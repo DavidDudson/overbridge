@@ -10,7 +10,7 @@ import { childError, type Finished } from "./child";
 import { pressLayoutPane } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
-import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
+import { forwardApp, forwardButtonRun, forwardFitHeights, forwardPr, type Outcome } from "./pane-actions";
 import { slugOfDir } from "./repo-slug";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
@@ -24,6 +24,7 @@ import { isFocused, readView, shouldPoll } from "./mux-view";
 const POLL_MS = 2_000;
 const REFRESH_MS = 60_000;
 const READY_TIMEOUT_MS = 60_000;
+const FIT_RETRY_MS = 5_000;
 
 const ESC = "\x1b";
 
@@ -116,6 +117,9 @@ class TopSession {
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
   wantedRows: number | undefined;
+  /** When the last height fit was sent (0 once it answered): a fit that failed waits `FIT_RETRY_MS` before the next draw sends it again. */
+  private fitSentAtMs = 0;
+  private fitInFlight = false;
   readonly painter = createPanePainter();
   lastReloadAtMs = 0;
   lastRefreshAtMs = 0;
@@ -197,9 +201,6 @@ class TopSession {
   }
 
   private pressMerge(pr: Parameters<ActDeps["merge"]>[0]) {
-    // the daemon merges one PR; a stack merges in order from its bottom, which a press on one layer must not start
-    if (pr.stack.length > 1) return "a stacked PR: merge it from gh stack, the panel merges single PRs only";
-
     const press = pressCleanup(this.mergeArmed.get(pr.number), Date.now());
 
     if (press.armedAt === undefined) this.mergeArmed.delete(pr.number);
@@ -215,7 +216,7 @@ class TopSession {
     if (!slug) return `PR #${pr.number}: no repo to act on`;
 
     this.showNow(verb === "merge" ? { kind: "merge", pr } : { kind: "ready", pr, ready: verb === "ready" });
-    const done = verb === "ready" && pr.stack.length > 1 ? forwardReadyStack(slug, pr.stack, pr) : forwardPr(verb, `${slug}#${pr.number}`, pr.head);
+    const done = forwardPr(verb, `${slug}#${pr.number}`, pr.head);
     void done.then((outcome) => this.finish(outcome, true));
     this.holdsReload = true;
 
@@ -244,8 +245,18 @@ class TopSession {
 
     if (needed === this.wantedRows) return;
 
+    if (this.fitInFlight || Date.now() - this.fitSentAtMs < FIT_RETRY_MS) return;
+    this.fitInFlight = true;
+    this.fitSentAtMs = Date.now();
+
     // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
-    if (this.mux.setPaneRows(this.ownPaneId, needed) && this.mux.fitHeights()) this.wantedRows = needed;
+    void forwardFitHeights(this.ownPaneId, needed).then((done) => {
+      this.fitInFlight = false;
+      if (done.ok) {
+        this.wantedRows = needed;
+        this.fitSentAtMs = 0;
+      }
+    });
   }
 
   readonly draw = () => {

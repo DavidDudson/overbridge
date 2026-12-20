@@ -3,7 +3,7 @@ import type { PrRow } from "./pr-rows";
 import { WATCH_MARKER } from "./watch-turn";
 import type { State, WatchEntry } from "./state";
 
-/** Pure rules for watching a finished workspace's open PR (`State.watching`); `src/watch-run.ts` runs them. */
+/** Pure rules for watching a finished workspace's open PR (`State.watching`); the `watch_*.rs` files of obd and ob-life run them. */
 
 /** The `State.watching` key of a PR. */
 const watchKey = (slug: string, pr: number) => `${slug}#${pr}`;

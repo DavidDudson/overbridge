@@ -284,6 +284,20 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     if let Some(code) = forward(&words) {
         return Some(code);
     }
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let code = life_local(&env, &words, &mut stdout, &mut stderr);
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
+}
+
+/// Run a workspace lifecycle command in this process, writing to `out` and `err`.
+fn life_local(
+    env: &Env,
+    words: &[String],
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Option<i32> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -293,18 +307,18 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         &|key| std::env::var(key).ok(),
         Some(&env.meta().join("tmux.conf")),
     );
-    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
     let obd = obd_api();
     let host = obd
         .as_ref()
         .filter(|_| ob_life::enabled(&|key| std::env::var(key).ok()));
-    let code = ob_life::run(
-        &env,
-        &words,
+
+    ob_life::run(
+        env,
+        words,
         &mut ob_life::Io {
             now_ms,
-            out: &mut stdout,
-            err: &mut stderr,
+            out,
+            err,
             mux: &mux,
             var: &|key| std::env::var(key).ok(),
             host,
@@ -316,10 +330,7 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
                 text
             },
         },
-    );
-    std::io::stdout().flush().unwrap_or_default();
-
-    code
+    )
 }
 
 /// Send a lifecycle command to the daemon's action API when it hosts one: its exit code, or none to run it here.
@@ -658,6 +669,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             version: env!("CARGO_PKG_VERSION"),
             events: server_socket(),
             ping: presence_ping(&own),
+            next: next_tab(),
             err: &mut stderr,
         },
     )
@@ -693,6 +705,48 @@ fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
 
     std::sync::Arc::new(move |timeout| {
         let _answered = client.owns_sweep(timeout);
+    })
+}
+
+/// The sidebar's next-tab key: the server's `next` action, run here only when no server takes it. Prints nothing, since the pane owns the terminal.
+fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
+    std::sync::Arc::new(|| {
+        let var = |key: &str| std::env::var(key).ok();
+        let sent = if obd_client::forwarding_allowed(var) {
+            let client = obd_client::Client::from_env(
+                var,
+                rustix::process::getuid().as_raw(),
+                &std::env::temp_dir(),
+                Vec::new(),
+                std::time::SystemTime::now(),
+            );
+            let pid = std::process::id();
+
+            obd_client::send_action(
+                &client,
+                &format!("sidebar-{pid}"),
+                ob_action::Action::Next,
+                serde_json::Map::new(),
+                &format!("sidebar-{pid}-{}", epoch_ms()),
+            )
+        } else {
+            obd_client::Sent::Unreachable
+        };
+
+        // a refusal means the daemon ran nothing (an older build does not know the action), so running it here cannot run it twice
+        if matches!(
+            sent,
+            obd_client::Sent::Unreachable | obd_client::Sent::Refused(_)
+        )
+            && let Some(env) = Env::from_process()
+        {
+            let _ran = life_local(
+                &env,
+                &["next".to_owned()],
+                &mut std::io::sink(),
+                &mut std::io::sink(),
+            );
+        }
     })
 }
 

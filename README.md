@@ -1884,7 +1884,7 @@ It is coloured when the step is yours and dim when you are waiting. The footer l
 `m` merge (asks `y` to confirm, then merges only the commit the row showed; the repo's first allowed method: squash, merge, rebase), `y` mark ready, `u` update
 branch, `R` rerun the failed workflow runs, `A` turn auto-merge on (or off when it is on; the row then reads `+auto`, in the section of whatever still blocks it). A key a stage does not allow
 does nothing, so a draft or red PR cannot be merged from here. Each runs `overbridge prs act <action> <owner/repo#n>` in a
-child, so the pane keeps drawing, then re-reads the list. The sidebar card shows a count per stage (`󰉁1 󰅙2 󰗠1`) instead of an icon per PR.
+child, so the pane keeps drawing, then re-reads the list. On a PR in a stack, `ready`, `auto`, `no-auto` and `merge` act on every layer, bottom first, and stop at the first layer that fails; `merge` turns auto-merge on for each layer, so GitHub merges them in order, and the one result line names the failing layer. Only the layer you pressed is pinned to the commit the row showed; the others use the head read when the stack was looked up. A PR from a fork never joins a stack, and a lookup that fails or fills a page of 200 open PRs acts on nothing. The sidebar card shows a count per stage (`󰉁1 󰅙2 󰗠1`) instead of an icon per PR.
 `github-orgs` in the root `config.yml` limits both to some owners, so each machine can differ:
 
 ```yaml

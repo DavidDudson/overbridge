@@ -10,6 +10,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "{\"squashMergeAllowed\":true}",
     "stderr": ""
    },
@@ -24,6 +29,18 @@
    "stdout": "",
    "stderr": "merged PR #7\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "repo",
      "view",
@@ -55,6 +72,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "{\"squashMergeAllowed\":true,\"mergeCommitAllowed\":false}",
     "stderr": ""
    },
@@ -79,6 +101,18 @@
    "stdout": "",
    "stderr": "merged PR #7\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "repo",
      "view",
@@ -127,6 +161,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "{}",
     "stderr": ""
    }
@@ -136,6 +175,18 @@
    "stdout": "",
    "stderr": "overbridge: PR #7: could not tell which merge method the repo allows\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "repo",
      "view",
@@ -171,6 +222,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "{\"rebaseMergeAllowed\":true}",
     "stderr": ""
    },
@@ -185,6 +241,18 @@
    "stdout": "",
    "stderr": "overbridge: PR #7: exit 3\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "repo",
      "view",
@@ -214,6 +282,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "",
     "stderr": ""
    }
@@ -223,6 +296,18 @@
    "stdout": "",
    "stderr": "PR #12 ready for review\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "pr",
      "ready",
@@ -417,6 +502,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "{\"squashMergeAllowed\":true}",
     "stderr": ""
    },
@@ -431,6 +521,18 @@
    "stdout": "",
    "stderr": "PR #4: auto-merge on\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "repo",
      "view",
@@ -461,6 +563,11 @@
   "replies": [
    {
     "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
     "stdout": "",
     "stderr": ""
    }
@@ -470,6 +577,18 @@
    "stdout": "",
    "stderr": "PR #4: auto-merge off\n",
    "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
     [
      "pr",
      "merge",
@@ -534,6 +653,525 @@
    "stdout": "",
    "stderr": "overbridge: usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
    "calls": []
+  }
+ },
+ {
+  "name": "stack-ready-every-layer",
+  "args": [
+   "ready",
+   "a/b#6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":5,\"baseRefName\":\"main\",\"headRefName\":\"l1\",\"headRefOid\":\"s5\"},{\"number\":6,\"baseRefName\":\"l1\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"},{\"number\":7,\"baseRefName\":\"l2\",\"headRefName\":\"l3\",\"headRefOid\":\"s7\"},{\"number\":9,\"baseRefName\":\"main\",\"headRefName\":\"other\",\"headRefOid\":\"s9\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "3 PRs ready for review\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "5",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "6",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "7",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "stack-merge-arms-every-layer",
+  "args": [
+   "merge",
+   "a/b#6",
+   "--head",
+   "h6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":5,\"baseRefName\":\"main\",\"headRefName\":\"l1\",\"headRefOid\":\"s5\"},{\"number\":6,\"baseRefName\":\"l1\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"},{\"number\":7,\"baseRefName\":\"l2\",\"headRefName\":\"l3\",\"headRefOid\":\"s7\"},{\"number\":9,\"baseRefName\":\"main\",\"headRefName\":\"other\",\"headRefOid\":\"s9\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "3 PRs auto-merge on\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "5",
+     "--squash",
+     "--match-head-commit",
+     "s5",
+     "--auto",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "merge",
+     "6",
+     "--squash",
+     "--match-head-commit",
+     "h6",
+     "--auto",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "merge",
+     "7",
+     "--squash",
+     "--match-head-commit",
+     "s7",
+     "--auto",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "stack-ready-stops-at-failure",
+  "args": [
+   "ready",
+   "a/b#6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":5,\"baseRefName\":\"main\",\"headRefName\":\"l1\",\"headRefOid\":\"s5\"},{\"number\":6,\"baseRefName\":\"l1\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"},{\"number\":7,\"baseRefName\":\"l2\",\"headRefName\":\"l3\",\"headRefOid\":\"s7\"},{\"number\":9,\"baseRefName\":\"main\",\"headRefName\":\"other\",\"headRefOid\":\"s9\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "boom"
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #6: boom (layer 2 of 3; 1 before it done)\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "5",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "6",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "stack-list-fails-acts-on-nothing",
+  "args": [
+   "ready",
+   "a/b#6"
+  ],
+  "replies": [
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "rate limited"
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #6: could not read the open PRs to find its stack: rate limited\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "lone-pr-keeps-the-single-pr-path",
+  "args": [
+   "ready",
+   "a/b#6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":6,\"baseRefName\":\"main\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #6 ready for review\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "6",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "stack-ignores-a-fork-pr",
+  "args": [
+   "ready",
+   "a/b#6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":5,\"baseRefName\":\"main\",\"headRefName\":\"l1\",\"headRefOid\":\"s5\"},{\"number\":6,\"baseRefName\":\"l1\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"},{\"number\":7,\"baseRefName\":\"l2\",\"headRefName\":\"l3\",\"headRefOid\":\"s7\"},{\"number\":9,\"baseRefName\":\"main\",\"headRefName\":\"other\",\"headRefOid\":\"s9\"},{\"number\":8,\"baseRefName\":\"z\",\"headRefName\":\"main\",\"headRefOid\":\"s8\",\"isCrossRepository\":true}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "3 PRs ready for review\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "5",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "6",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "ready",
+     "7",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "stack-no-auto-every-layer",
+  "args": [
+   "no-auto",
+   "a/b#6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":5,\"baseRefName\":\"main\",\"headRefName\":\"l1\",\"headRefOid\":\"s5\"},{\"number\":6,\"baseRefName\":\"l1\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"},{\"number\":7,\"baseRefName\":\"l2\",\"headRefName\":\"l3\",\"headRefOid\":\"s7\"},{\"number\":9,\"baseRefName\":\"main\",\"headRefName\":\"other\",\"headRefOid\":\"s9\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "3 PRs auto-merge off\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "merge",
+     "5",
+     "--disable-auto",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "merge",
+     "6",
+     "--disable-auto",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "merge",
+     "7",
+     "--disable-auto",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "stack-merge-stops-at-failure",
+  "args": [
+   "merge",
+   "a/b#6",
+   "--head",
+   "h6"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":5,\"baseRefName\":\"main\",\"headRefName\":\"l1\",\"headRefOid\":\"s5\"},{\"number\":6,\"baseRefName\":\"l1\",\"headRefName\":\"l2\",\"headRefOid\":\"h6\"},{\"number\":7,\"baseRefName\":\"l2\",\"headRefName\":\"l3\",\"headRefOid\":\"s7\"},{\"number\":9,\"baseRefName\":\"main\",\"headRefName\":\"other\",\"headRefOid\":\"s9\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "not mergeable"
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #6: not mergeable (layer 2 of 3; 1 before it done)\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "5",
+     "--squash",
+     "--match-head-commit",
+     "s5",
+     "--auto",
+     "-R",
+     "a/b"
+    ],
+    [
+     "pr",
+     "merge",
+     "6",
+     "--squash",
+     "--match-head-commit",
+     "h6",
+     "--auto",
+     "-R",
+     "a/b"
+    ]
+   ]
   }
  }
 ]

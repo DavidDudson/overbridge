@@ -1,0 +1,4024 @@
+{
+ "cases": [
+  {
+   "name": "rich",
+   "snapshot": {
+    "ws": "dark-mode",
+    "dir": "/w/dark-mode",
+    "links": [
+     {
+      "label": "ENG-1",
+      "url": "https://t/ENG-1",
+      "item": {
+       "id": "ENG-1",
+       "title": "The initiative",
+       "status": "In Progress"
+      }
+     },
+     {
+      "label": "ENG-12",
+      "url": "https://t/ENG-12",
+      "item": {
+       "id": "ENG-12",
+       "title": "Add dark mode",
+       "status": ""
+      }
+     },
+     {
+      "label": "owner/overbridge#10",
+      "url": "https://github.com/o/r/pull/10",
+      "status": "mergeable",
+      "pr": {
+       "repo": "owner/overbridge",
+       "number": 10,
+       "title": "title of pull request 10",
+       "draft": false,
+       "dir": "/w/ob",
+       "stack": [
+        10,
+        11,
+        12
+       ],
+       "layer": {
+        "n": 1,
+        "of": 3
+       },
+       "claimed": false,
+       "reviewers": [
+        {
+         "name": "Copilot",
+         "state": "reviewed"
+        }
+       ]
+      }
+     },
+     {
+      "label": "owner/overbridge#11",
+      "url": "https://github.com/o/r/pull/11",
+      "status": "mergeable",
+      "pr": {
+       "repo": "owner/overbridge",
+       "number": 11,
+       "title": "title of pull request 11",
+       "draft": false,
+       "dir": "/w/ob",
+       "stack": [
+        10,
+        11,
+        12
+       ],
+       "layer": {
+        "n": 2,
+        "of": 3
+       },
+       "claimed": true,
+       "head": "abc",
+       "reviewers": [
+        {
+         "name": "Copilot",
+         "state": "reviewing"
+        },
+        {
+         "name": "CodeRabbit",
+         "state": "limited",
+         "detail": "56m",
+         "url": "https://cr/11"
+        }
+       ]
+      }
+     },
+     {
+      "label": "owner/overbridge#12",
+      "url": "https://github.com/o/r/pull/12",
+      "status": "failing",
+      "pr": {
+       "repo": "owner/overbridge",
+       "number": 12,
+       "title": "title of pull request 12",
+       "draft": true,
+       "dir": "/w/ob",
+       "stack": [
+        10,
+        11,
+        12
+       ],
+       "layer": {
+        "n": 3,
+        "of": 3
+       },
+       "claimed": true
+      }
+     },
+     {
+      "label": "owner/other#3",
+      "url": "https://github.com/o/o/pull/3",
+      "status": "merged",
+      "pr": {
+       "repo": "owner/other",
+       "number": 3,
+       "title": "title of pull request 3",
+       "draft": false,
+       "dir": "/w/ob",
+       "stack": []
+      }
+     },
+     {
+      "label": "owner/other#4",
+      "url": "https://github.com/o/o/pull/4",
+      "status": "conflict",
+      "pr": {
+       "repo": "owner/other",
+       "number": 4,
+       "title": "日本語のタイトルがとても長い pull request で、幅に収まらない",
+       "draft": false,
+       "dir": "/w/ob",
+       "stack": [],
+       "reviewers": [
+        {
+         "name": "Copilot",
+         "state": "changes"
+        },
+        {
+         "name": "CodeRabbit",
+         "state": "none"
+        }
+       ]
+      }
+     },
+     {
+      "label": "notes",
+      "url": "https://example.com/notes"
+     }
+    ],
+    "apps": [
+     {
+      "repo": "ob",
+      "id": "web",
+      "label": "Web",
+      "status": "running",
+      "available": true,
+      "port": 3001,
+      "url": "http://localhost:3001"
+     },
+     {
+      "repo": "ob",
+      "id": "api",
+      "label": "API",
+      "status": "starting",
+      "available": true,
+      "port": 3002,
+      "url": "http://localhost:3002"
+     },
+     {
+      "repo": "ob",
+      "id": "db",
+      "label": "DB",
+      "status": "stopped",
+      "available": true
+     },
+     {
+      "repo": "ob",
+      "id": "bad",
+      "label": "Bad",
+      "status": "exited",
+      "available": true,
+      "port": 3003,
+      "url": "http://localhost:3003"
+     },
+     {
+      "repo": "ob",
+      "id": "hid",
+      "label": "Hidden",
+      "status": "running",
+      "available": false,
+      "port": 3004,
+      "url": "http://localhost:3004"
+     },
+     {
+      "repo": "ob",
+      "id": "chk",
+      "label": "Checked",
+      "status": "running",
+      "available": true,
+      "port": 3005,
+      "url": "http://localhost:3005/health"
+     }
+    ],
+    "headline": "ENG-12 Add dark mode",
+    "title": "Add dark mode",
+    "usage": "3% 1.2G 14p",
+    "ide": "zed",
+    "cleanup": true,
+    "message": "refreshing…",
+    "custom": [
+     {
+      "repo": "ob",
+      "id": "docs",
+      "label": "Docs",
+      "side": "left",
+      "run": false,
+      "env": {
+       "OVERBRIDGE_NAME": "ws",
+       "OVERBRIDGE_REPO": "ob",
+       "OVERBRIDGE_BRANCH": "feat/a b",
+       "OVERBRIDGE_PR": "12",
+       "OVERBRIDGE_ITEM": "ENG-1",
+       "OVERBRIDGE_PR_JSON": ""
+      },
+      "url": "https://docs/{repo}/{branch}?pr={pr}&i={item}&w={ws}"
+     },
+     {
+      "repo": "ob",
+      "id": "deploy",
+      "label": "Deploy",
+      "side": "right",
+      "run": true,
+      "env": {
+       "OVERBRIDGE_NAME": "ws",
+       "OVERBRIDGE_REPO": "ob",
+       "OVERBRIDGE_BRANCH": "feat/a b",
+       "OVERBRIDGE_PR": "12",
+       "OVERBRIDGE_ITEM": "ENG-1",
+       "OVERBRIDGE_PR_JSON": ""
+      },
+      "text": "v1.2",
+      "color": "green"
+     },
+     {
+      "repo": "web",
+      "id": "lint",
+      "label": "Lint",
+      "side": "left",
+      "run": true,
+      "env": {
+       "OVERBRIDGE_NAME": "ws",
+       "OVERBRIDGE_REPO": "web",
+       "OVERBRIDGE_BRANCH": "feat/a b",
+       "OVERBRIDGE_PR": "12",
+       "OVERBRIDGE_ITEM": "ENG-1",
+       "OVERBRIDGE_PR_JSON": ""
+      },
+      "text": "3 errors",
+      "color": "red"
+     },
+     {
+      "repo": "web",
+      "id": "plain",
+      "label": "Plain",
+      "side": "right",
+      "run": false,
+      "env": {
+       "OVERBRIDGE_NAME": "ws",
+       "OVERBRIDGE_REPO": "web",
+       "OVERBRIDGE_BRANCH": "feat/a b",
+       "OVERBRIDGE_PR": "12",
+       "OVERBRIDGE_ITEM": "ENG-1",
+       "OVERBRIDGE_PR_JSON": ""
+      }
+     }
+    ]
+   },
+   "buttons": [
+    {
+     "label": "󰅍 ENG-1 (In Progress): The initiative",
+     "key": null,
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": 0,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://t/ENG-1"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰅍 ENG-12: Add dark mode",
+     "key": "i",
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": 1,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://t/ENG-12"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 owner/overbridge #10 1/3 title of pull request 10",
+     "key": "p",
+     "color": "green",
+     "side": "left",
+     "prRow": 0,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/pull/10"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 Copilot",
+     "key": null,
+     "color": "green",
+     "side": "right",
+     "prRow": 0,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/pull/10"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 owner/overbridge #11 2/3 title of pull request 11",
+     "key": "u",
+     "color": "green",
+     "side": "left",
+     "prRow": 1,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/pull/11"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰦖 Copilot",
+     "key": null,
+     "color": "yellow",
+     "side": "right",
+     "prRow": 1,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/pull/11"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰜺 CodeRabbit 56m",
+     "key": null,
+     "color": "yellow",
+     "side": "right",
+     "prRow": 1,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://cr/11"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰏫 Draft",
+     "key": null,
+     "color": null,
+     "side": "right",
+     "prRow": 1,
+     "itemRow": null,
+     "kind": "ready",
+     "calls": [
+      {
+       "ready": [
+        11,
+        false
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰘭 Merge stack",
+     "key": null,
+     "color": "purple",
+     "side": "right",
+     "prRow": 1,
+     "itemRow": null,
+     "kind": "merge",
+     "calls": [
+      {
+       "merge": 11
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰅙 owner/overbridge #12 3/3 title of pull request 12",
+     "key": "w",
+     "color": "red",
+     "side": "left",
+     "prRow": 2,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/pull/12"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰄬 Ready",
+     "key": null,
+     "color": null,
+     "side": "right",
+     "prRow": 2,
+     "itemRow": null,
+     "kind": "ready",
+     "calls": [
+      {
+       "ready": [
+        12,
+        true
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰘭 owner/other #3 title of pull request 3",
+     "key": "c",
+     "color": "purple",
+     "side": "left",
+     "prRow": 3,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/o/pull/3"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない",
+     "key": null,
+     "color": "red",
+     "side": "left",
+     "prRow": 4,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/o/pull/4"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰀨 Copilot",
+     "key": null,
+     "color": "red",
+     "side": "right",
+     "prRow": 4,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/o/pull/4"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰝦 CodeRabbit",
+     "key": null,
+     "color": "grey",
+     "side": "right",
+     "prRow": 4,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/o/pull/4"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰏫 Draft",
+     "key": null,
+     "color": null,
+     "side": "right",
+     "prRow": 4,
+     "itemRow": null,
+     "kind": "ready",
+     "calls": [
+      {
+       "ready": [
+        4,
+        false
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰅍 notes",
+     "key": null,
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://example.com/notes"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰃢 Cleanup",
+     "key": "C",
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "cleanup",
+     "calls": [
+      {
+       "cleanup": true
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "ob Docs",
+     "key": null,
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "custom",
+     "calls": [
+      {
+       "open": "https://docs/ob/feat%2Fa%20b?pr=12&i=ENG-1&w=ws"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "ob Deploy: v1.2",
+     "key": null,
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "custom",
+     "calls": [
+      {
+       "run": "deploy"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "web Lint: 3 errors",
+     "key": null,
+     "color": "red",
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "custom",
+     "calls": [
+      {
+       "run": "lint"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "web Plain",
+     "key": null,
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "custom",
+     "calls": [],
+     "open": null
+    },
+    {
+     "label": "󰗠 Web :3001",
+     "key": "1",
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "web"
+      }
+     ],
+     "open": "http://localhost:3001"
+    },
+    {
+     "label": "󰦖 API :3002",
+     "key": "2",
+     "color": "yellow",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "api"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰝥 DB",
+     "key": "3",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "db"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰀨 Bad :3003",
+     "key": "4",
+     "color": "red",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "bad"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 Checked :3005",
+     "key": "5",
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "chk"
+      }
+     ],
+     "open": "http://localhost:3005/health"
+    },
+    {
+     "label": "󰏫 zed",
+     "key": "e",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "editor",
+     "calls": [
+      {
+       "spawn": [
+        "zed",
+        "/w/dark-mode"
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰆍 terminal",
+     "key": "t",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "terminal"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰢪 diff",
+     "key": "D",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "diff"
+      }
+     ],
+     "open": null
+    }
+   ],
+   "widths": [
+    {
+     "width": 24,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ Add dark mode · 3… ─╮",
+      "│ [ 󰅍 ENG-1 (In Progr… │",
+      "│ [ 󰅍 ENG-12: Add dar… │",
+      "│ [ 󰗠 …  [ 󰗠 Copilot ] │",
+      "│ [ 󰦖 Copilot ][ 󰜺 Co… │",
+      "│ [ 󰅙 ow…  [ 󰄬 Ready ] │",
+      "│ [ 󰘭 owner/other #3 … │",
+      "│ [ 󰀨 Copilot ][ 󰝦 Co… │",
+      "│ [ 󰅍 notes ]          │",
+      "│ [ 󰃢 Cleanup · C ]    │",
+      "│ [ ob Docs ]          │",
+      "│ [ web Lint: 3 error… │",
+      "│ ── actions ───────── │",
+      "│ [ ob Deploy: v1.2 ]  │",
+      "│ [ web Plain ]        │",
+      "│ [ 󰗠 Web :3001 · 1 ]  │",
+      "│ [ 󰦖 API :3002 · 2 ]  │",
+      "│ [ 󰝥 DB · 3 ]         │",
+      "│ [ 󰀨 Bad :3003 · 4 ]  │",
+      "│ [ 󰗠 Checked :3005 ·… │",
+      "│ [ 󰏫 zed · e ]        │",
+      "│ [ 󰆍 terminal · t ]   │",
+      "│ [ 󰢪 diff · D ]       │",
+      "╰─ refreshing… ────────╯"
+     ],
+     "title": "Add dark mode · 3% 1.2G 14p",
+     "message": "refreshing…",
+     "placed": [
+      {
+       "label": "󰅍 ENG-1 (In Progress): The initiative",
+       "key": null,
+       "row": 1,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰅍 ENG-12: Add dark mode",
+       "key": "i",
+       "row": 2,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰗠 owner/overbridge #10 1/3 title of pull request 10",
+       "key": "p",
+       "row": 3,
+       "col": 2,
+       "width": 5
+      },
+      {
+       "label": "󰗠 Copilot",
+       "key": null,
+       "row": 3,
+       "col": 9,
+       "width": 13
+      },
+      {
+       "label": "󰗠 owner/overbridge #11 2/3 title of pull request 11",
+       "key": "u",
+       "row": 4,
+       "col": 2,
+       "width": 1
+      },
+      {
+       "label": "󰦖 Copilot",
+       "key": null,
+       "row": 4,
+       "col": -42,
+       "width": 13
+      },
+      {
+       "label": "󰜺 CodeRabbit 56m",
+       "key": null,
+       "row": 4,
+       "col": -28,
+       "width": 20
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 4,
+       "col": -7,
+       "width": 11
+      },
+      {
+       "label": "󰘭 Merge stack",
+       "key": null,
+       "row": 4,
+       "col": 5,
+       "width": 17
+      },
+      {
+       "label": "󰅙 owner/overbridge #12 3/3 title of pull request 12",
+       "key": "w",
+       "row": 5,
+       "col": 2,
+       "width": 7
+      },
+      {
+       "label": "󰄬 Ready",
+       "key": null,
+       "row": 5,
+       "col": 11,
+       "width": 11
+      },
+      {
+       "label": "󰘭 owner/other #3 title of pull request 3",
+       "key": "c",
+       "row": 6,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない",
+       "key": null,
+       "row": 7,
+       "col": 2,
+       "width": 1
+      },
+      {
+       "label": "󰀨 Copilot",
+       "key": null,
+       "row": 7,
+       "col": -20,
+       "width": 13
+      },
+      {
+       "label": "󰝦 CodeRabbit",
+       "key": null,
+       "row": 7,
+       "col": -6,
+       "width": 16
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 7,
+       "col": 11,
+       "width": 11
+      },
+      {
+       "label": "󰅍 notes",
+       "key": null,
+       "row": 8,
+       "col": 2,
+       "width": 11
+      },
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 9,
+       "col": 2,
+       "width": 17
+      },
+      {
+       "label": "ob Docs",
+       "key": null,
+       "row": 10,
+       "col": 2,
+       "width": 11
+      },
+      {
+       "label": "web Lint: 3 errors",
+       "key": null,
+       "row": 11,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "ob Deploy: v1.2",
+       "key": null,
+       "row": 13,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "web Plain",
+       "key": null,
+       "row": 14,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰗠 Web :3001",
+       "key": "1",
+       "row": 15,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰦖 API :3002",
+       "key": "2",
+       "row": 16,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰝥 DB",
+       "key": "3",
+       "row": 17,
+       "col": 2,
+       "width": 12
+      },
+      {
+       "label": "󰀨 Bad :3003",
+       "key": "4",
+       "row": 18,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰗠 Checked :3005",
+       "key": "5",
+       "row": 19,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 20,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 21,
+       "col": 2,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 22,
+       "col": 2,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 12,
+       "text": "── actions ─────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m Add dark mode · 3… \u001b[0m\u001b[38;5;245m─╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[9;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[10;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[11;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[12;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[13;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[14;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[15;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[16;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[17;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[18;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[19;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[20;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[21;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[22;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[23;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[24;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m refreshing… \u001b[0m\u001b[38;5;245m────────╯\u001b[0m\u001b[13;3H\u001b[2m── actions ─────────\u001b[0m\u001b[2;3H[ 󰅍 ENG-1 (In Progr…\u001b[3;3H\u001b[7m[ 󰅍 ENG-12: Add dar…\u001b[0m\u001b[4;3H\u001b[32m[ 󰗠 …\u001b[0m\u001b[4;10H\u001b[32m[ 󰗠 Copilot ]\u001b[0m\u001b[5;3H\u001b[32m…\u001b[0m\u001b[5;-41H\u001b[33m[ 󰦖 Copilot ]\u001b[0m\u001b[5;-27H\u001b[33m[ 󰜺 CodeRabbit 56m ]\u001b[0m\u001b[5;-6H[ 󰏫 Draft ]\u001b[5;6H\u001b[35m[ 󰘭 Merge stack ]\u001b[0m\u001b[6;3H\u001b[31m[ 󰅙 ow…\u001b[0m\u001b[6;12H[ 󰄬 Ready ]\u001b[7;3H\u001b[35m[ 󰘭 owner/other #3 …\u001b[0m\u001b[8;3H\u001b[31m…\u001b[0m\u001b[8;-19H\u001b[31m[ 󰀨 Copilot ]\u001b[0m\u001b[8;-5H\u001b[38;5;245m[ 󰝦 CodeRabbit ]\u001b[0m\u001b[8;12H[ 󰏫 Draft ]\u001b[9;3H[ 󰅍 notes ]\u001b[10;3H[ 󰃢 Cleanup · C ]\u001b[11;3H[ ob Docs ]\u001b[12;3H\u001b[31m[ web Lint: 3 error…\u001b[0m\u001b[14;3H\u001b[32m[ ob Deploy: v1.2 ]\u001b[0m\u001b[15;3H[ web Plain ]\u001b[16;3H\u001b[32m[ 󰗠 Web :3001 · 1 ]\u001b[0m\u001b[17;3H\u001b[33m[ 󰦖 API :3002 · 2 ]\u001b[0m\u001b[18;3H[ 󰝥 DB · 3 ]\u001b[19;3H\u001b[31m[ 󰀨 Bad :3003 · 4 ]\u001b[0m\u001b[20;3H\u001b[32m[ 󰗠 Checked :3005 ·…\u001b[0m\u001b[21;3H[ 󰏫 zed · e ]\u001b[22;3H[ 󰆍 terminal · t ]\u001b[23;3H[ 󰢪 diff · D ]",
+     "needed": 24,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+     ]
+    },
+    {
+     "width": 40,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ Add dark mode · 3% 1.2G 14p ────────╮",
+      "│ [ 󰅍 ENG-1 (In Progress): The initia… │",
+      "│ [ 󰅍 ENG-12: Add dark mode · i ]      │",
+      "│ [ 󰗠 owner/overbridge…  [ 󰗠 Copilot ] │",
+      "│ [ 󰦖 Copilot ][ 󰜺 CodeRabbit 56m ]…[… │",
+      "│ [ 󰅙 owner/overbridge #…  [ 󰄬 Ready ] │",
+      "│ [ 󰘭 owner/other #3 title of pull re… │",
+      "│ [ 󰀨 Copilot ]…[ 󰝦 CodeRabbit ][ 󰏫 D… │",
+      "│ [ 󰅍 notes ] [ 󰃢 Cleanup · C ]        │",
+      "│ [ ob Docs ] [ web Lint: 3 errors ]   │",
+      "│ ── actions ───────────────────────── │",
+      "│ [ ob Deploy: v1.2 ] [ web Plain ]    │",
+      "│ [ 󰗠 Web :3001 · 1 ]                  │",
+      "│ [ 󰦖 API :3002 · 2 ] [ 󰝥 DB · 3 ]     │",
+      "│ [ 󰀨 Bad :3003 · 4 ]                  │",
+      "│ [ 󰗠 Checked :3005 · 5 ]              │",
+      "│ [ 󰏫 zed · e ] [ 󰆍 terminal · t ]     │",
+      "│ [ 󰢪 diff · D ]                       │",
+      "╰─ refreshing… ────────────────────────╯"
+     ],
+     "title": "Add dark mode · 3% 1.2G 14p",
+     "message": "refreshing…",
+     "placed": [
+      {
+       "label": "󰅍 ENG-1 (In Progress): The initiative",
+       "key": null,
+       "row": 1,
+       "col": 2,
+       "width": 36
+      },
+      {
+       "label": "󰅍 ENG-12: Add dark mode",
+       "key": "i",
+       "row": 2,
+       "col": 2,
+       "width": 31
+      },
+      {
+       "label": "󰗠 owner/overbridge #10 1/3 title of pull request 10",
+       "key": "p",
+       "row": 3,
+       "col": 2,
+       "width": 21
+      },
+      {
+       "label": "󰗠 Copilot",
+       "key": null,
+       "row": 3,
+       "col": 25,
+       "width": 13
+      },
+      {
+       "label": "󰗠 owner/overbridge #11 2/3 title of pull request 11",
+       "key": "u",
+       "row": 4,
+       "col": 2,
+       "width": 1
+      },
+      {
+       "label": "󰦖 Copilot",
+       "key": null,
+       "row": 4,
+       "col": -26,
+       "width": 13
+      },
+      {
+       "label": "󰜺 CodeRabbit 56m",
+       "key": null,
+       "row": 4,
+       "col": -12,
+       "width": 20
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 4,
+       "col": 9,
+       "width": 11
+      },
+      {
+       "label": "󰘭 Merge stack",
+       "key": null,
+       "row": 4,
+       "col": 21,
+       "width": 17
+      },
+      {
+       "label": "󰅙 owner/overbridge #12 3/3 title of pull request 12",
+       "key": "w",
+       "row": 5,
+       "col": 2,
+       "width": 23
+      },
+      {
+       "label": "󰄬 Ready",
+       "key": null,
+       "row": 5,
+       "col": 27,
+       "width": 11
+      },
+      {
+       "label": "󰘭 owner/other #3 title of pull request 3",
+       "key": "c",
+       "row": 6,
+       "col": 2,
+       "width": 36
+      },
+      {
+       "label": "󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない",
+       "key": null,
+       "row": 7,
+       "col": 2,
+       "width": 1
+      },
+      {
+       "label": "󰀨 Copilot",
+       "key": null,
+       "row": 7,
+       "col": -4,
+       "width": 13
+      },
+      {
+       "label": "󰝦 CodeRabbit",
+       "key": null,
+       "row": 7,
+       "col": 10,
+       "width": 16
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 7,
+       "col": 27,
+       "width": 11
+      },
+      {
+       "label": "󰅍 notes",
+       "key": null,
+       "row": 8,
+       "col": 2,
+       "width": 11
+      },
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 8,
+       "col": 14,
+       "width": 17
+      },
+      {
+       "label": "ob Docs",
+       "key": null,
+       "row": 9,
+       "col": 2,
+       "width": 11
+      },
+      {
+       "label": "web Lint: 3 errors",
+       "key": null,
+       "row": 9,
+       "col": 14,
+       "width": 22
+      },
+      {
+       "label": "ob Deploy: v1.2",
+       "key": null,
+       "row": 11,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "web Plain",
+       "key": null,
+       "row": 11,
+       "col": 22,
+       "width": 13
+      },
+      {
+       "label": "󰗠 Web :3001",
+       "key": "1",
+       "row": 12,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰦖 API :3002",
+       "key": "2",
+       "row": 13,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰝥 DB",
+       "key": "3",
+       "row": 13,
+       "col": 22,
+       "width": 12
+      },
+      {
+       "label": "󰀨 Bad :3003",
+       "key": "4",
+       "row": 14,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰗠 Checked :3005",
+       "key": "5",
+       "row": 15,
+       "col": 2,
+       "width": 23
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 16,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 16,
+       "col": 16,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 17,
+       "col": 2,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 10,
+       "text": "── actions ─────────────────────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m Add dark mode · 3% 1.2G 14p \u001b[0m\u001b[38;5;245m────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[9;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[10;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[11;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[12;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[13;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[14;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[15;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[16;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[17;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[18;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[19;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m refreshing… \u001b[0m\u001b[38;5;245m────────────────────────╯\u001b[0m\u001b[11;3H\u001b[2m── actions ─────────────────────────\u001b[0m\u001b[2;3H[ 󰅍 ENG-1 (In Progress): The initia…\u001b[3;3H\u001b[7m[ 󰅍 ENG-12: Add dark mode · i ]\u001b[0m\u001b[4;3H\u001b[32m[ 󰗠 owner/overbridge…\u001b[0m\u001b[4;26H\u001b[32m[ 󰗠 Copilot ]\u001b[0m\u001b[5;3H\u001b[32m…\u001b[0m\u001b[5;-25H\u001b[33m[ 󰦖 Copilot ]\u001b[0m\u001b[5;-11H\u001b[33m[ 󰜺 CodeRabbit 56m ]\u001b[0m\u001b[5;10H[ 󰏫 Draft ]\u001b[5;22H\u001b[35m[ 󰘭 Merge stack ]\u001b[0m\u001b[6;3H\u001b[31m[ 󰅙 owner/overbridge #…\u001b[0m\u001b[6;28H[ 󰄬 Ready ]\u001b[7;3H\u001b[35m[ 󰘭 owner/other #3 title of pull re…\u001b[0m\u001b[8;3H\u001b[31m…\u001b[0m\u001b[8;-3H\u001b[31m[ 󰀨 Copilot ]\u001b[0m\u001b[8;11H\u001b[38;5;245m[ 󰝦 CodeRabbit ]\u001b[0m\u001b[8;28H[ 󰏫 Draft ]\u001b[9;3H[ 󰅍 notes ]\u001b[9;15H[ 󰃢 Cleanup · C ]\u001b[10;3H[ ob Docs ]\u001b[10;15H\u001b[31m[ web Lint: 3 errors ]\u001b[0m\u001b[12;3H\u001b[32m[ ob Deploy: v1.2 ]\u001b[0m\u001b[12;23H[ web Plain ]\u001b[13;3H\u001b[32m[ 󰗠 Web :3001 · 1 ]\u001b[0m\u001b[14;3H\u001b[33m[ 󰦖 API :3002 · 2 ]\u001b[0m\u001b[14;23H[ 󰝥 DB · 3 ]\u001b[15;3H\u001b[31m[ 󰀨 Bad :3003 · 4 ]\u001b[0m\u001b[16;3H\u001b[32m[ 󰗠 Checked :3005 · 5 ]\u001b[0m\u001b[17;3H[ 󰏫 zed · e ]\u001b[17;17H[ 󰆍 terminal · t ]\u001b[18;3H[ 󰢪 diff · D ]",
+     "needed": 19,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+     ]
+    },
+    {
+     "width": 80,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ Add dark mode · 3% 1.2G 14p ────────────────────────────────────────────────╮",
+      "│ [ 󰅍 ENG-1 (In Progress): The initiative ]                                    │",
+      "│ [ 󰅍 ENG-12: Add dark mode · i ]                                              │",
+      "│ [ 󰗠 owner/overbridge #10 1/3 title of pull request 10 · p ]    [ 󰗠 Copilot ] │",
+      "│ [ 󰗠 owner…  [ 󰦖 Copilot ] [ 󰜺 CodeRabbit 56m ] [ 󰏫 Draft ] [ 󰘭 Merge stack ] │",
+      "│ [ 󰅙 owner/overbridge #12 3/3 title of pull request 12 · w ]      [ 󰄬 Ready ] │",
+      "│ [ 󰘭 owner/other #3 title of pull request 3 · c ]                             │",
+      "│ [ 󰉁 owner/other #4 日本語のタイトルがとても…  [ 󰀨 Copilot ] [ 󰝦 CodeRabbit ] [ 󰏫 Draft ] │",
+      "│ [ 󰅍 notes ] [ 󰃢 Cleanup · C ] [ ob Docs ] [ web Lint: 3 errors ]             │",
+      "│ ── actions ───────────────────────────────────────────────────────────────── │",
+      "│ [ ob Deploy: v1.2 ] [ web Plain ] [ 󰗠 Web :3001 · 1 ] [ 󰦖 API :3002 · 2 ]    │",
+      "│ [ 󰝥 DB · 3 ] [ 󰀨 Bad :3003 · 4 ] [ 󰗠 Checked :3005 · 5 ] [ 󰏫 zed · e ]       │",
+      "│ [ 󰆍 terminal · t ] [ 󰢪 diff · D ]                                            │",
+      "╰─ refreshing… ────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "Add dark mode · 3% 1.2G 14p",
+     "message": "refreshing…",
+     "placed": [
+      {
+       "label": "󰅍 ENG-1 (In Progress): The initiative",
+       "key": null,
+       "row": 1,
+       "col": 2,
+       "width": 41
+      },
+      {
+       "label": "󰅍 ENG-12: Add dark mode",
+       "key": "i",
+       "row": 2,
+       "col": 2,
+       "width": 31
+      },
+      {
+       "label": "󰗠 owner/overbridge #10 1/3 title of pull request 10",
+       "key": "p",
+       "row": 3,
+       "col": 2,
+       "width": 59
+      },
+      {
+       "label": "󰗠 Copilot",
+       "key": null,
+       "row": 3,
+       "col": 65,
+       "width": 13
+      },
+      {
+       "label": "󰗠 owner/overbridge #11 2/3 title of pull request 11",
+       "key": "u",
+       "row": 4,
+       "col": 2,
+       "width": 10
+      },
+      {
+       "label": "󰦖 Copilot",
+       "key": null,
+       "row": 4,
+       "col": 14,
+       "width": 13
+      },
+      {
+       "label": "󰜺 CodeRabbit 56m",
+       "key": null,
+       "row": 4,
+       "col": 28,
+       "width": 20
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 4,
+       "col": 49,
+       "width": 11
+      },
+      {
+       "label": "󰘭 Merge stack",
+       "key": null,
+       "row": 4,
+       "col": 61,
+       "width": 17
+      },
+      {
+       "label": "󰅙 owner/overbridge #12 3/3 title of pull request 12",
+       "key": "w",
+       "row": 5,
+       "col": 2,
+       "width": 59
+      },
+      {
+       "label": "󰄬 Ready",
+       "key": null,
+       "row": 5,
+       "col": 67,
+       "width": 11
+      },
+      {
+       "label": "󰘭 owner/other #3 title of pull request 3",
+       "key": "c",
+       "row": 6,
+       "col": 2,
+       "width": 48
+      },
+      {
+       "label": "󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない",
+       "key": null,
+       "row": 7,
+       "col": 2,
+       "width": 32
+      },
+      {
+       "label": "󰀨 Copilot",
+       "key": null,
+       "row": 7,
+       "col": 36,
+       "width": 13
+      },
+      {
+       "label": "󰝦 CodeRabbit",
+       "key": null,
+       "row": 7,
+       "col": 50,
+       "width": 16
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 7,
+       "col": 67,
+       "width": 11
+      },
+      {
+       "label": "󰅍 notes",
+       "key": null,
+       "row": 8,
+       "col": 2,
+       "width": 11
+      },
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 8,
+       "col": 14,
+       "width": 17
+      },
+      {
+       "label": "ob Docs",
+       "key": null,
+       "row": 8,
+       "col": 32,
+       "width": 11
+      },
+      {
+       "label": "web Lint: 3 errors",
+       "key": null,
+       "row": 8,
+       "col": 44,
+       "width": 22
+      },
+      {
+       "label": "ob Deploy: v1.2",
+       "key": null,
+       "row": 10,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "web Plain",
+       "key": null,
+       "row": 10,
+       "col": 22,
+       "width": 13
+      },
+      {
+       "label": "󰗠 Web :3001",
+       "key": "1",
+       "row": 10,
+       "col": 36,
+       "width": 19
+      },
+      {
+       "label": "󰦖 API :3002",
+       "key": "2",
+       "row": 10,
+       "col": 56,
+       "width": 19
+      },
+      {
+       "label": "󰝥 DB",
+       "key": "3",
+       "row": 11,
+       "col": 2,
+       "width": 12
+      },
+      {
+       "label": "󰀨 Bad :3003",
+       "key": "4",
+       "row": 11,
+       "col": 15,
+       "width": 19
+      },
+      {
+       "label": "󰗠 Checked :3005",
+       "key": "5",
+       "row": 11,
+       "col": 35,
+       "width": 23
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 11,
+       "col": 59,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 12,
+       "col": 2,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 12,
+       "col": 21,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 9,
+       "text": "── actions ─────────────────────────────────────────────────────────────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m Add dark mode · 3% 1.2G 14p \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[9;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[10;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[11;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[12;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[13;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[14;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m refreshing… \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[10;3H\u001b[2m── actions ─────────────────────────────────────────────────────────────────\u001b[0m\u001b[2;3H[ 󰅍 ENG-1 (In Progress): The initiative ]\u001b[3;3H\u001b[7m[ 󰅍 ENG-12: Add dark mode · i ]\u001b[0m\u001b[4;3H\u001b[32m[ 󰗠 owner/overbridge #10 1/3 title of pull request 10 · p ]\u001b[0m\u001b[4;66H\u001b[32m[ 󰗠 Copilot ]\u001b[0m\u001b[5;3H\u001b[32m[ 󰗠 owner…\u001b[0m\u001b[5;15H\u001b[33m[ 󰦖 Copilot ]\u001b[0m\u001b[5;29H\u001b[33m[ 󰜺 CodeRabbit 56m ]\u001b[0m\u001b[5;50H[ 󰏫 Draft ]\u001b[5;62H\u001b[35m[ 󰘭 Merge stack ]\u001b[0m\u001b[6;3H\u001b[31m[ 󰅙 owner/overbridge #12 3/3 title of pull request 12 · w ]\u001b[0m\u001b[6;68H[ 󰄬 Ready ]\u001b[7;3H\u001b[35m[ 󰘭 owner/other #3 title of pull request 3 · c ]\u001b[0m\u001b[8;3H\u001b[31m[ 󰉁 owner/other #4 日本語のタイトルがとても…\u001b[0m\u001b[8;37H\u001b[31m[ 󰀨 Copilot ]\u001b[0m\u001b[8;51H\u001b[38;5;245m[ 󰝦 CodeRabbit ]\u001b[0m\u001b[8;68H[ 󰏫 Draft ]\u001b[9;3H[ 󰅍 notes ]\u001b[9;15H[ 󰃢 Cleanup · C ]\u001b[9;33H[ ob Docs ]\u001b[9;45H\u001b[31m[ web Lint: 3 errors ]\u001b[0m\u001b[11;3H\u001b[32m[ ob Deploy: v1.2 ]\u001b[0m\u001b[11;23H[ web Plain ]\u001b[11;37H\u001b[32m[ 󰗠 Web :3001 · 1 ]\u001b[0m\u001b[11;57H\u001b[33m[ 󰦖 API :3002 · 2 ]\u001b[0m\u001b[12;3H[ 󰝥 DB · 3 ]\u001b[12;16H\u001b[31m[ 󰀨 Bad :3003 · 4 ]\u001b[0m\u001b[12;36H\u001b[32m[ 󰗠 Checked :3005 · 5 ]\u001b[0m\u001b[12;60H[ 󰏫 zed · e ]\u001b[13;3H[ 󰆍 terminal · t ]\u001b[13;22H[ 󰢪 diff · D ]",
+     "needed": 14,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+     ]
+    },
+    {
+     "width": 120,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ Add dark mode · 3% 1.2G 14p ────────────────────────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰅍 ENG-1 (In Progress): The initiative ]                                                                            │",
+      "│ [ 󰅍 ENG-12: Add dark mode · i ]                                                                                      │",
+      "│ [ 󰗠 owner/overbridge #10 1/3 title of pull request 10 · p ]                                            [ 󰗠 Copilot ] │",
+      "│ [ 󰗠 owner/overbridge #11 2/3 title of pull reques…  [ 󰦖 Copilot ] [ 󰜺 CodeRabbit 56m ] [ 󰏫 Draft ] [ 󰘭 Merge stack ] │",
+      "│ [ 󰅙 owner/overbridge #12 3/3 title of pull request 12 · w ]                                              [ 󰄬 Ready ] │",
+      "│ [ 󰘭 owner/other #3 title of pull request 3 · c ]                                                                     │",
+      "│ [ 󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない ]                [ 󰀨 Copilot ] [ 󰝦 CodeRabbit ] [ 󰏫 Draft ] │",
+      "│ [ 󰅍 notes ] [ 󰃢 Cleanup · C ] [ ob Docs ] [ web Lint: 3 errors ]                                                     │",
+      "│ ── actions ───────────────────────────────────────────────────────────────────────────────────────────────────────── │",
+      "│ [ ob Deploy: v1.2 ] [ web Plain ] [ 󰗠 Web :3001 · 1 ] [ 󰦖 API :3002 · 2 ] [ 󰝥 DB · 3 ] [ 󰀨 Bad :3003 · 4 ]           │",
+      "│ [ 󰗠 Checked :3005 · 5 ] [ 󰏫 zed · e ] [ 󰆍 terminal · t ] [ 󰢪 diff · D ]                                              │",
+      "╰─ refreshing… ────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "Add dark mode · 3% 1.2G 14p",
+     "message": "refreshing…",
+     "placed": [
+      {
+       "label": "󰅍 ENG-1 (In Progress): The initiative",
+       "key": null,
+       "row": 1,
+       "col": 2,
+       "width": 41
+      },
+      {
+       "label": "󰅍 ENG-12: Add dark mode",
+       "key": "i",
+       "row": 2,
+       "col": 2,
+       "width": 31
+      },
+      {
+       "label": "󰗠 owner/overbridge #10 1/3 title of pull request 10",
+       "key": "p",
+       "row": 3,
+       "col": 2,
+       "width": 59
+      },
+      {
+       "label": "󰗠 Copilot",
+       "key": null,
+       "row": 3,
+       "col": 105,
+       "width": 13
+      },
+      {
+       "label": "󰗠 owner/overbridge #11 2/3 title of pull request 11",
+       "key": "u",
+       "row": 4,
+       "col": 2,
+       "width": 50
+      },
+      {
+       "label": "󰦖 Copilot",
+       "key": null,
+       "row": 4,
+       "col": 54,
+       "width": 13
+      },
+      {
+       "label": "󰜺 CodeRabbit 56m",
+       "key": null,
+       "row": 4,
+       "col": 68,
+       "width": 20
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 4,
+       "col": 89,
+       "width": 11
+      },
+      {
+       "label": "󰘭 Merge stack",
+       "key": null,
+       "row": 4,
+       "col": 101,
+       "width": 17
+      },
+      {
+       "label": "󰅙 owner/overbridge #12 3/3 title of pull request 12",
+       "key": "w",
+       "row": 5,
+       "col": 2,
+       "width": 59
+      },
+      {
+       "label": "󰄬 Ready",
+       "key": null,
+       "row": 5,
+       "col": 107,
+       "width": 11
+      },
+      {
+       "label": "󰘭 owner/other #3 title of pull request 3",
+       "key": "c",
+       "row": 6,
+       "col": 2,
+       "width": 48
+      },
+      {
+       "label": "󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない",
+       "key": null,
+       "row": 7,
+       "col": 2,
+       "width": 58
+      },
+      {
+       "label": "󰀨 Copilot",
+       "key": null,
+       "row": 7,
+       "col": 76,
+       "width": 13
+      },
+      {
+       "label": "󰝦 CodeRabbit",
+       "key": null,
+       "row": 7,
+       "col": 90,
+       "width": 16
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": null,
+       "row": 7,
+       "col": 107,
+       "width": 11
+      },
+      {
+       "label": "󰅍 notes",
+       "key": null,
+       "row": 8,
+       "col": 2,
+       "width": 11
+      },
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 8,
+       "col": 14,
+       "width": 17
+      },
+      {
+       "label": "ob Docs",
+       "key": null,
+       "row": 8,
+       "col": 32,
+       "width": 11
+      },
+      {
+       "label": "web Lint: 3 errors",
+       "key": null,
+       "row": 8,
+       "col": 44,
+       "width": 22
+      },
+      {
+       "label": "ob Deploy: v1.2",
+       "key": null,
+       "row": 10,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "web Plain",
+       "key": null,
+       "row": 10,
+       "col": 22,
+       "width": 13
+      },
+      {
+       "label": "󰗠 Web :3001",
+       "key": "1",
+       "row": 10,
+       "col": 36,
+       "width": 19
+      },
+      {
+       "label": "󰦖 API :3002",
+       "key": "2",
+       "row": 10,
+       "col": 56,
+       "width": 19
+      },
+      {
+       "label": "󰝥 DB",
+       "key": "3",
+       "row": 10,
+       "col": 76,
+       "width": 12
+      },
+      {
+       "label": "󰀨 Bad :3003",
+       "key": "4",
+       "row": 10,
+       "col": 89,
+       "width": 19
+      },
+      {
+       "label": "󰗠 Checked :3005",
+       "key": "5",
+       "row": 11,
+       "col": 2,
+       "width": 23
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 11,
+       "col": 26,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 11,
+       "col": 40,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 11,
+       "col": 59,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 9,
+       "text": "── actions ─────────────────────────────────────────────────────────────────────────────────────────────────────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m Add dark mode · 3% 1.2G 14p \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[9;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[10;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[11;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[12;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[13;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m refreshing… \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[10;3H\u001b[2m── actions ─────────────────────────────────────────────────────────────────────────────────────────────────────────\u001b[0m\u001b[2;3H[ 󰅍 ENG-1 (In Progress): The initiative ]\u001b[3;3H\u001b[7m[ 󰅍 ENG-12: Add dark mode · i ]\u001b[0m\u001b[4;3H\u001b[32m[ 󰗠 owner/overbridge #10 1/3 title of pull request 10 · p ]\u001b[0m\u001b[4;106H\u001b[32m[ 󰗠 Copilot ]\u001b[0m\u001b[5;3H\u001b[32m[ 󰗠 owner/overbridge #11 2/3 title of pull reques…\u001b[0m\u001b[5;55H\u001b[33m[ 󰦖 Copilot ]\u001b[0m\u001b[5;69H\u001b[33m[ 󰜺 CodeRabbit 56m ]\u001b[0m\u001b[5;90H[ 󰏫 Draft ]\u001b[5;102H\u001b[35m[ 󰘭 Merge stack ]\u001b[0m\u001b[6;3H\u001b[31m[ 󰅙 owner/overbridge #12 3/3 title of pull request 12 · w ]\u001b[0m\u001b[6;108H[ 󰄬 Ready ]\u001b[7;3H\u001b[35m[ 󰘭 owner/other #3 title of pull request 3 · c ]\u001b[0m\u001b[8;3H\u001b[31m[ 󰉁 owner/other #4 日本語のタイトルがとても長い pull request で、幅に収まらない ]\u001b[0m\u001b[8;77H\u001b[31m[ 󰀨 Copilot ]\u001b[0m\u001b[8;91H\u001b[38;5;245m[ 󰝦 CodeRabbit ]\u001b[0m\u001b[8;108H[ 󰏫 Draft ]\u001b[9;3H[ 󰅍 notes ]\u001b[9;15H[ 󰃢 Cleanup · C ]\u001b[9;33H[ ob Docs ]\u001b[9;45H\u001b[31m[ web Lint: 3 errors ]\u001b[0m\u001b[11;3H\u001b[32m[ ob Deploy: v1.2 ]\u001b[0m\u001b[11;23H[ web Plain ]\u001b[11;37H\u001b[32m[ 󰗠 Web :3001 · 1 ]\u001b[0m\u001b[11;57H\u001b[33m[ 󰦖 API :3002 · 2 ]\u001b[0m\u001b[11;77H[ 󰝥 DB · 3 ]\u001b[11;90H\u001b[31m[ 󰀨 Bad :3003 · 4 ]\u001b[0m\u001b[12;3H\u001b[32m[ 󰗠 Checked :3005 · 5 ]\u001b[0m\u001b[12;27H[ 󰏫 zed · e ]\u001b[12;41H[ 󰆍 terminal · t ]\u001b[12;60H[ 󰢪 diff · D ]",
+     "needed": 13,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+     ]
+    }
+   ]
+  },
+  {
+   "name": "manyApps",
+   "snapshot": {
+    "ws": "many",
+    "dir": "/w/many",
+    "links": [],
+    "apps": [
+     {
+      "repo": "ob",
+      "id": "a0",
+      "label": "App 0",
+      "status": "stopped",
+      "available": true,
+      "port": 4000,
+      "url": "http://localhost:4000"
+     },
+     {
+      "repo": "ob",
+      "id": "a1",
+      "label": "App 1",
+      "status": "running",
+      "available": true,
+      "port": 4001,
+      "url": "http://localhost:4001"
+     },
+     {
+      "repo": "ob",
+      "id": "a2",
+      "label": "App 2",
+      "status": "stopped",
+      "available": true,
+      "port": 4002,
+      "url": "http://localhost:4002"
+     },
+     {
+      "repo": "ob",
+      "id": "a3",
+      "label": "App 3",
+      "status": "running",
+      "available": true,
+      "port": 4003,
+      "url": "http://localhost:4003"
+     },
+     {
+      "repo": "ob",
+      "id": "a4",
+      "label": "App 4",
+      "status": "stopped",
+      "available": true,
+      "port": 4004,
+      "url": "http://localhost:4004"
+     },
+     {
+      "repo": "ob",
+      "id": "a5",
+      "label": "App 5",
+      "status": "running",
+      "available": true,
+      "port": 4005,
+      "url": "http://localhost:4005"
+     },
+     {
+      "repo": "ob",
+      "id": "a6",
+      "label": "App 6",
+      "status": "stopped",
+      "available": true,
+      "port": 4006,
+      "url": "http://localhost:4006"
+     },
+     {
+      "repo": "ob",
+      "id": "a7",
+      "label": "App 7",
+      "status": "running",
+      "available": true,
+      "port": 4007,
+      "url": "http://localhost:4007"
+     },
+     {
+      "repo": "ob",
+      "id": "a8",
+      "label": "App 8",
+      "status": "stopped",
+      "available": true,
+      "port": 4008,
+      "url": "http://localhost:4008"
+     },
+     {
+      "repo": "ob",
+      "id": "a9",
+      "label": "App 9",
+      "status": "running",
+      "available": true,
+      "port": 4009,
+      "url": "http://localhost:4009"
+     },
+     {
+      "repo": "ob",
+      "id": "a10",
+      "label": "App 10",
+      "status": "stopped",
+      "available": true,
+      "port": 4010,
+      "url": "http://localhost:4010"
+     }
+    ],
+    "editor": "code -w",
+    "cleanup": true
+   },
+   "buttons": [
+    {
+     "label": "󰃢 Cleanup",
+     "key": "C",
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "cleanup",
+     "calls": [
+      {
+       "cleanup": true
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰝥 App 0",
+     "key": "1",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "a0"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 App 1 :4001",
+     "key": "2",
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "a1"
+      }
+     ],
+     "open": "http://localhost:4001"
+    },
+    {
+     "label": "󰝥 App 2",
+     "key": "3",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "a2"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 App 3 :4003",
+     "key": "4",
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "a3"
+      }
+     ],
+     "open": "http://localhost:4003"
+    },
+    {
+     "label": "󰝥 App 4",
+     "key": "5",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "a4"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 App 5 :4005",
+     "key": "6",
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "a5"
+      }
+     ],
+     "open": "http://localhost:4005"
+    },
+    {
+     "label": "󰝥 App 6",
+     "key": "7",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "a6"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 App 7 :4007",
+     "key": "8",
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "a7"
+      }
+     ],
+     "open": "http://localhost:4007"
+    },
+    {
+     "label": "󰝥 App 8",
+     "key": "9",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "a8"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰗠 App 9 :4009",
+     "key": null,
+     "color": "green",
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "stop": "a9"
+      }
+     ],
+     "open": "http://localhost:4009"
+    },
+    {
+     "label": "󰝥 App 10",
+     "key": null,
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "a10"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰏫 code",
+     "key": "e",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "editor",
+     "calls": [
+      {
+       "spawn": [
+        "code",
+        "-w",
+        "/w/many"
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰆍 terminal",
+     "key": "t",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "terminal"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰢪 diff",
+     "key": "D",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "diff"
+      }
+     ],
+     "open": null
+    }
+   ],
+   "widths": [
+    {
+     "width": 24,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ many ───────────────╮",
+      "│ [ 󰃢 Cleanup · C ]    │",
+      "│      [ 󰝥 App 0 · 1 ] │",
+      "│ [ 󰗠 App 1 :4001 · 2… │",
+      "│      [ 󰝥 App 2 · 3 ] │",
+      "│ [ 󰗠 App 3 :4003 · 4… │",
+      "│      [ 󰝥 App 4 · 5 ] │",
+      "│ [ 󰗠 App 5 :4005 · 6… │",
+      "│      [ 󰝥 App 6 · 7 ] │",
+      "│ [ 󰗠 App 7 :4007 · 8… │",
+      "│      [ 󰝥 App 8 · 9 ] │",
+      "│    [ 󰗠 App 9 :4009 ] │",
+      "│         [ 󰝥 App 10 ] │",
+      "│       [ 󰏫 code · e ] │",
+      "│   [ 󰆍 terminal · t ] │",
+      "│       [ 󰢪 diff · D ] │",
+      "╰──────────────────────╯"
+     ],
+     "title": "many",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 1,
+       "col": 2,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 0",
+       "key": "1",
+       "row": 2,
+       "col": 7,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 1 :4001",
+       "key": "2",
+       "row": 3,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰝥 App 2",
+       "key": "3",
+       "row": 4,
+       "col": 7,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 3 :4003",
+       "key": "4",
+       "row": 5,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰝥 App 4",
+       "key": "5",
+       "row": 6,
+       "col": 7,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 5 :4005",
+       "key": "6",
+       "row": 7,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰝥 App 6",
+       "key": "7",
+       "row": 8,
+       "col": 7,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 7 :4007",
+       "key": "8",
+       "row": 9,
+       "col": 2,
+       "width": 20
+      },
+      {
+       "label": "󰝥 App 8",
+       "key": "9",
+       "row": 10,
+       "col": 7,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 9 :4009",
+       "key": null,
+       "row": 11,
+       "col": 5,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 10",
+       "key": null,
+       "row": 12,
+       "col": 10,
+       "width": 12
+      },
+      {
+       "label": "󰏫 code",
+       "key": "e",
+       "row": 13,
+       "col": 8,
+       "width": 14
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 14,
+       "col": 4,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 15,
+       "col": 8,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m many \u001b[0m\u001b[38;5;245m───────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[9;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[10;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[11;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[12;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[13;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[14;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[15;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[16;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[17;1H\u001b[38;5;245m╰──────────────────────╯\u001b[0m\u001b[2;3H[ 󰃢 Cleanup · C ]\u001b[3;8H\u001b[7m[ 󰝥 App 0 · 1 ]\u001b[0m\u001b[4;3H\u001b[32m[ 󰗠 App 1 :4001 · 2…\u001b[0m\u001b[5;8H[ 󰝥 App 2 · 3 ]\u001b[6;3H\u001b[32m[ 󰗠 App 3 :4003 · 4…\u001b[0m\u001b[7;8H[ 󰝥 App 4 · 5 ]\u001b[8;3H\u001b[32m[ 󰗠 App 5 :4005 · 6…\u001b[0m\u001b[9;8H[ 󰝥 App 6 · 7 ]\u001b[10;3H\u001b[32m[ 󰗠 App 7 :4007 · 8…\u001b[0m\u001b[11;8H[ 󰝥 App 8 · 9 ]\u001b[12;6H\u001b[32m[ 󰗠 App 9 :4009 ]\u001b[0m\u001b[13;11H[ 󰝥 App 10 ]\u001b[14;9H[ 󰏫 code · e ]\u001b[15;5H[ 󰆍 terminal · t ]\u001b[16;9H[ 󰢪 diff · D ]",
+     "needed": 17,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ]
+    },
+    {
+     "width": 40,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ many ───────────────────────────────╮",
+      "│ [ 󰃢 Cleanup · C ]                    │",
+      "│                      [ 󰝥 App 0 · 1 ] │",
+      "│                [ 󰗠 App 1 :4001 · 2 ] │",
+      "│                      [ 󰝥 App 2 · 3 ] │",
+      "│                [ 󰗠 App 3 :4003 · 4 ] │",
+      "│                      [ 󰝥 App 4 · 5 ] │",
+      "│                [ 󰗠 App 5 :4005 · 6 ] │",
+      "│                      [ 󰝥 App 6 · 7 ] │",
+      "│                [ 󰗠 App 7 :4007 · 8 ] │",
+      "│    [ 󰝥 App 8 · 9 ] [ 󰗠 App 9 :4009 ] │",
+      "│          [ 󰝥 App 10 ] [ 󰏫 code · e ] │",
+      "│    [ 󰆍 terminal · t ] [ 󰢪 diff · D ] │",
+      "╰──────────────────────────────────────╯"
+     ],
+     "title": "many",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 1,
+       "col": 2,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 0",
+       "key": "1",
+       "row": 2,
+       "col": 23,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 1 :4001",
+       "key": "2",
+       "row": 3,
+       "col": 17,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 2",
+       "key": "3",
+       "row": 4,
+       "col": 23,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 3 :4003",
+       "key": "4",
+       "row": 5,
+       "col": 17,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 4",
+       "key": "5",
+       "row": 6,
+       "col": 23,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 5 :4005",
+       "key": "6",
+       "row": 7,
+       "col": 17,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 6",
+       "key": "7",
+       "row": 8,
+       "col": 23,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 7 :4007",
+       "key": "8",
+       "row": 9,
+       "col": 17,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 8",
+       "key": "9",
+       "row": 10,
+       "col": 5,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 9 :4009",
+       "key": null,
+       "row": 10,
+       "col": 21,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 10",
+       "key": null,
+       "row": 11,
+       "col": 11,
+       "width": 12
+      },
+      {
+       "label": "󰏫 code",
+       "key": "e",
+       "row": 11,
+       "col": 24,
+       "width": 14
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 12,
+       "col": 5,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 12,
+       "col": 24,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m many \u001b[0m\u001b[38;5;245m───────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[9;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[10;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[11;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[12;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[13;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[14;1H\u001b[38;5;245m╰──────────────────────────────────────╯\u001b[0m\u001b[2;3H[ 󰃢 Cleanup · C ]\u001b[3;24H\u001b[7m[ 󰝥 App 0 · 1 ]\u001b[0m\u001b[4;18H\u001b[32m[ 󰗠 App 1 :4001 · 2 ]\u001b[0m\u001b[5;24H[ 󰝥 App 2 · 3 ]\u001b[6;18H\u001b[32m[ 󰗠 App 3 :4003 · 4 ]\u001b[0m\u001b[7;24H[ 󰝥 App 4 · 5 ]\u001b[8;18H\u001b[32m[ 󰗠 App 5 :4005 · 6 ]\u001b[0m\u001b[9;24H[ 󰝥 App 6 · 7 ]\u001b[10;18H\u001b[32m[ 󰗠 App 7 :4007 · 8 ]\u001b[0m\u001b[11;6H[ 󰝥 App 8 · 9 ]\u001b[11;22H\u001b[32m[ 󰗠 App 9 :4009 ]\u001b[0m\u001b[12;12H[ 󰝥 App 10 ]\u001b[12;25H[ 󰏫 code · e ]\u001b[13;6H[ 󰆍 terminal · t ]\u001b[13;25H[ 󰢪 diff · D ]",
+     "needed": 14,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ]
+    },
+    {
+     "width": 80,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ many ───────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰃢 Cleanup · C ]                                                            │",
+      "│  [ 󰝥 App 0 · 1 ] [ 󰗠 App 1 :4001 · 2 ] [ 󰝥 App 2 · 3 ] [ 󰗠 App 3 :4003 · 4 ] │",
+      "│  [ 󰝥 App 4 · 5 ] [ 󰗠 App 5 :4005 · 6 ] [ 󰝥 App 6 · 7 ] [ 󰗠 App 7 :4007 · 8 ] │",
+      "│                [ 󰝥 App 8 · 9 ] [ 󰗠 App 9 :4009 ] [ 󰝥 App 10 ] [ 󰏫 code · e ] │",
+      "│                                            [ 󰆍 terminal · t ] [ 󰢪 diff · D ] │",
+      "│                                                                              │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "many",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 1,
+       "col": 2,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 0",
+       "key": "1",
+       "row": 2,
+       "col": 3,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 1 :4001",
+       "key": "2",
+       "row": 2,
+       "col": 19,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 2",
+       "key": "3",
+       "row": 2,
+       "col": 41,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 3 :4003",
+       "key": "4",
+       "row": 2,
+       "col": 57,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 4",
+       "key": "5",
+       "row": 3,
+       "col": 3,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 5 :4005",
+       "key": "6",
+       "row": 3,
+       "col": 19,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 6",
+       "key": "7",
+       "row": 3,
+       "col": 41,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 7 :4007",
+       "key": "8",
+       "row": 3,
+       "col": 57,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 8",
+       "key": "9",
+       "row": 4,
+       "col": 17,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 9 :4009",
+       "key": null,
+       "row": 4,
+       "col": 33,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 10",
+       "key": null,
+       "row": 4,
+       "col": 51,
+       "width": 12
+      },
+      {
+       "label": "󰏫 code",
+       "key": "e",
+       "row": 4,
+       "col": 64,
+       "width": 14
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 5,
+       "col": 45,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 5,
+       "col": 64,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m many \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;3H[ 󰃢 Cleanup · C ]\u001b[3;4H\u001b[7m[ 󰝥 App 0 · 1 ]\u001b[0m\u001b[3;20H\u001b[32m[ 󰗠 App 1 :4001 · 2 ]\u001b[0m\u001b[3;42H[ 󰝥 App 2 · 3 ]\u001b[3;58H\u001b[32m[ 󰗠 App 3 :4003 · 4 ]\u001b[0m\u001b[4;4H[ 󰝥 App 4 · 5 ]\u001b[4;20H\u001b[32m[ 󰗠 App 5 :4005 · 6 ]\u001b[0m\u001b[4;42H[ 󰝥 App 6 · 7 ]\u001b[4;58H\u001b[32m[ 󰗠 App 7 :4007 · 8 ]\u001b[0m\u001b[5;18H[ 󰝥 App 8 · 9 ]\u001b[5;34H\u001b[32m[ 󰗠 App 9 :4009 ]\u001b[0m\u001b[5;52H[ 󰝥 App 10 ]\u001b[5;65H[ 󰏫 code · e ]\u001b[6;46H[ 󰆍 terminal · t ]\u001b[6;65H[ 󰢪 diff · D ]",
+     "needed": 7,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ]
+    },
+    {
+     "width": 120,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ many ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰃢 Cleanup · C ]                                                                                                    │",
+      "│    [ 󰝥 App 0 · 1 ] [ 󰗠 App 1 :4001 · 2 ] [ 󰝥 App 2 · 3 ] [ 󰗠 App 3 :4003 · 4 ] [ 󰝥 App 4 · 5 ] [ 󰗠 App 5 :4005 · 6 ] │",
+      "│                  [ 󰝥 App 6 · 7 ] [ 󰗠 App 7 :4007 · 8 ] [ 󰝥 App 8 · 9 ] [ 󰗠 App 9 :4009 ] [ 󰝥 App 10 ] [ 󰏫 code · e ] │",
+      "│                                                                                    [ 󰆍 terminal · t ] [ 󰢪 diff · D ] │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "many",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰃢 Cleanup",
+       "key": "C",
+       "row": 1,
+       "col": 2,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 0",
+       "key": "1",
+       "row": 2,
+       "col": 5,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 1 :4001",
+       "key": "2",
+       "row": 2,
+       "col": 21,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 2",
+       "key": "3",
+       "row": 2,
+       "col": 43,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 3 :4003",
+       "key": "4",
+       "row": 2,
+       "col": 59,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 4",
+       "key": "5",
+       "row": 2,
+       "col": 81,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 5 :4005",
+       "key": "6",
+       "row": 2,
+       "col": 97,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 6",
+       "key": "7",
+       "row": 3,
+       "col": 19,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 7 :4007",
+       "key": "8",
+       "row": 3,
+       "col": 35,
+       "width": 21
+      },
+      {
+       "label": "󰝥 App 8",
+       "key": "9",
+       "row": 3,
+       "col": 57,
+       "width": 15
+      },
+      {
+       "label": "󰗠 App 9 :4009",
+       "key": null,
+       "row": 3,
+       "col": 73,
+       "width": 17
+      },
+      {
+       "label": "󰝥 App 10",
+       "key": null,
+       "row": 3,
+       "col": 91,
+       "width": 12
+      },
+      {
+       "label": "󰏫 code",
+       "key": "e",
+       "row": 3,
+       "col": 104,
+       "width": 14
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 4,
+       "col": 85,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 4,
+       "col": 104,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m many \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;3H[ 󰃢 Cleanup · C ]\u001b[3;6H\u001b[7m[ 󰝥 App 0 · 1 ]\u001b[0m\u001b[3;22H\u001b[32m[ 󰗠 App 1 :4001 · 2 ]\u001b[0m\u001b[3;44H[ 󰝥 App 2 · 3 ]\u001b[3;60H\u001b[32m[ 󰗠 App 3 :4003 · 4 ]\u001b[0m\u001b[3;82H[ 󰝥 App 4 · 5 ]\u001b[3;98H\u001b[32m[ 󰗠 App 5 :4005 · 6 ]\u001b[0m\u001b[4;20H[ 󰝥 App 6 · 7 ]\u001b[4;36H\u001b[32m[ 󰗠 App 7 :4007 · 8 ]\u001b[0m\u001b[4;58H[ 󰝥 App 8 · 9 ]\u001b[4;74H\u001b[32m[ 󰗠 App 9 :4009 ]\u001b[0m\u001b[4;92H[ 󰝥 App 10 ]\u001b[4;105H[ 󰏫 code · e ]\u001b[5;86H[ 󰆍 terminal · t ]\u001b[5;105H[ 󰢪 diff · D ]",
+     "needed": 6,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ]
+    }
+   ]
+  },
+  {
+   "name": "minimal",
+   "snapshot": {
+    "ws": "bare",
+    "dir": "/w/bare",
+    "links": [],
+    "apps": []
+   },
+   "buttons": [
+    {
+     "label": "󰆍 terminal",
+     "key": "t",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "terminal"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰢪 diff",
+     "key": "D",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "diff"
+      }
+     ],
+     "open": null
+    }
+   ],
+   "widths": [
+    {
+     "width": 24,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ bare ───────────────╮",
+      "│   [ 󰆍 terminal · t ] │",
+      "│       [ 󰢪 diff · D ] │",
+      "│                      │",
+      "│                      │",
+      "│                      │",
+      "│                      │",
+      "╰──────────────────────╯"
+     ],
+     "title": "bare",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 1,
+       "col": 4,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 2,
+       "col": 8,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m bare \u001b[0m\u001b[38;5;245m───────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────╯\u001b[0m\u001b[2;5H[ 󰆍 terminal · t ]\u001b[3;9H\u001b[7m[ 󰢪 diff · D ]\u001b[0m",
+     "needed": 4,
+     "hits": [
+      0,
+      1
+     ]
+    },
+    {
+     "width": 40,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ bare ───────────────────────────────╮",
+      "│    [ 󰆍 terminal · t ] [ 󰢪 diff · D ] │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "╰──────────────────────────────────────╯"
+     ],
+     "title": "bare",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 1,
+       "col": 5,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 1,
+       "col": 24,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m bare \u001b[0m\u001b[38;5;245m───────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────╯\u001b[0m\u001b[2;6H[ 󰆍 terminal · t ]\u001b[2;25H\u001b[7m[ 󰢪 diff · D ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0,
+      1
+     ]
+    },
+    {
+     "width": 80,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ bare ───────────────────────────────────────────────────────────────────────╮",
+      "│                                            [ 󰆍 terminal · t ] [ 󰢪 diff · D ] │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "bare",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 1,
+       "col": 45,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 1,
+       "col": 64,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m bare \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;46H[ 󰆍 terminal · t ]\u001b[2;65H\u001b[7m[ 󰢪 diff · D ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0,
+      1
+     ]
+    },
+    {
+     "width": 120,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ bare ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
+      "│                                                                                    [ 󰆍 terminal · t ] [ 󰢪 diff · D ] │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "bare",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 1,
+       "col": 85,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 1,
+       "col": 104,
+       "width": 14
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m bare \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;86H[ 󰆍 terminal · t ]\u001b[2;105H\u001b[7m[ 󰢪 diff · D ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "name": "explore",
+   "snapshot": {
+    "ws": "@explore",
+    "dir": "/w/explore",
+    "links": [],
+    "apps": [
+     {
+      "repo": "ob",
+      "id": "web",
+      "label": "Web",
+      "status": "stopped",
+      "available": true
+     }
+    ],
+    "title": "overbridge",
+    "editor": "/usr/bin/vim",
+    "panes": [
+     "terminal"
+    ],
+    "back": "repos"
+   },
+   "buttons": [
+    {
+     "label": "⇄ repos",
+     "key": "b",
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "back",
+     "calls": [
+      {
+       "back": true
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰝥 Web",
+     "key": "1",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "app",
+     "calls": [
+      {
+       "start": "web"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰏫 vim",
+     "key": "e",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "editor",
+     "calls": [
+      {
+       "spawn": [
+        "/usr/bin/vim",
+        "/w/explore"
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰆍 terminal",
+     "key": "t",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "terminal"
+      }
+     ],
+     "open": null
+    }
+   ],
+   "widths": [
+    {
+     "width": 24,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ overbridge ─────────╮",
+      "│ [ ⇄ repos · b ]      │",
+      "│        [ 󰝥 Web · 1 ] │",
+      "│        [ 󰏫 vim · e ] │",
+      "│   [ 󰆍 terminal · t ] │",
+      "│                      │",
+      "│                      │",
+      "╰──────────────────────╯"
+     ],
+     "title": "overbridge",
+     "message": "",
+     "placed": [
+      {
+       "label": "⇄ repos",
+       "key": "b",
+       "row": 1,
+       "col": 2,
+       "width": 15
+      },
+      {
+       "label": "󰝥 Web",
+       "key": "1",
+       "row": 2,
+       "col": 9,
+       "width": 13
+      },
+      {
+       "label": "󰏫 vim",
+       "key": "e",
+       "row": 3,
+       "col": 9,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 4,
+       "col": 4,
+       "width": 18
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m overbridge \u001b[0m\u001b[38;5;245m─────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────╯\u001b[0m\u001b[2;3H[ ⇄ repos · b ]\u001b[3;10H\u001b[7m[ 󰝥 Web · 1 ]\u001b[0m\u001b[4;10H[ 󰏫 vim · e ]\u001b[5;5H[ 󰆍 terminal · t ]",
+     "needed": 6,
+     "hits": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "width": 40,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ overbridge ─────────────────────────╮",
+      "│ [ ⇄ repos · b ]                      │",
+      "│          [ 󰝥 Web · 1 ] [ 󰏫 vim · e ] │",
+      "│                   [ 󰆍 terminal · t ] │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "╰──────────────────────────────────────╯"
+     ],
+     "title": "overbridge",
+     "message": "",
+     "placed": [
+      {
+       "label": "⇄ repos",
+       "key": "b",
+       "row": 1,
+       "col": 2,
+       "width": 15
+      },
+      {
+       "label": "󰝥 Web",
+       "key": "1",
+       "row": 2,
+       "col": 11,
+       "width": 13
+      },
+      {
+       "label": "󰏫 vim",
+       "key": "e",
+       "row": 2,
+       "col": 25,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 3,
+       "col": 20,
+       "width": 18
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m overbridge \u001b[0m\u001b[38;5;245m─────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────╯\u001b[0m\u001b[2;3H[ ⇄ repos · b ]\u001b[3;12H\u001b[7m[ 󰝥 Web · 1 ]\u001b[0m\u001b[3;26H[ 󰏫 vim · e ]\u001b[4;21H[ 󰆍 terminal · t ]",
+     "needed": 5,
+     "hits": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "width": 80,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ overbridge ─────────────────────────────────────────────────────────────────╮",
+      "│ [ ⇄ repos · b ]               [ 󰝥 Web · 1 ] [ 󰏫 vim · e ] [ 󰆍 terminal · t ] │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "overbridge",
+     "message": "",
+     "placed": [
+      {
+       "label": "⇄ repos",
+       "key": "b",
+       "row": 1,
+       "col": 2,
+       "width": 15
+      },
+      {
+       "label": "󰝥 Web",
+       "key": "1",
+       "row": 1,
+       "col": 32,
+       "width": 13
+      },
+      {
+       "label": "󰏫 vim",
+       "key": "e",
+       "row": 1,
+       "col": 46,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 1,
+       "col": 60,
+       "width": 18
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m overbridge \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;3H[ ⇄ repos · b ]\u001b[2;33H\u001b[7m[ 󰝥 Web · 1 ]\u001b[0m\u001b[2;47H[ 󰏫 vim · e ]\u001b[2;61H[ 󰆍 terminal · t ]",
+     "needed": 3,
+     "hits": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "width": 120,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ overbridge ─────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
+      "│ [ ⇄ repos · b ]                                                       [ 󰝥 Web · 1 ] [ 󰏫 vim · e ] [ 󰆍 terminal · t ] │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "overbridge",
+     "message": "",
+     "placed": [
+      {
+       "label": "⇄ repos",
+       "key": "b",
+       "row": 1,
+       "col": 2,
+       "width": 15
+      },
+      {
+       "label": "󰝥 Web",
+       "key": "1",
+       "row": 1,
+       "col": 72,
+       "width": 13
+      },
+      {
+       "label": "󰏫 vim",
+       "key": "e",
+       "row": 1,
+       "col": 86,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 1,
+       "col": 100,
+       "width": 18
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m overbridge \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;3H[ ⇄ repos · b ]\u001b[2;73H\u001b[7m[ 󰝥 Web · 1 ]\u001b[0m\u001b[2;87H[ 󰏫 vim · e ]\u001b[2;101H[ 󰆍 terminal · t ]",
+     "needed": 3,
+     "hits": [
+      0,
+      1,
+      2,
+      3
+     ]
+    }
+   ]
+  },
+  {
+   "name": "noneEditor",
+   "snapshot": {
+    "ws": "n",
+    "dir": "/w/n",
+    "links": [
+     {
+      "label": "#5",
+      "url": "https://github.com/o/r/issues/5"
+     }
+    ],
+    "apps": [],
+    "editor": "none",
+    "panes": []
+   },
+   "buttons": [
+    {
+     "label": "󰅍 #5",
+     "key": "p",
+     "color": null,
+     "side": "left",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/issues/5"
+      }
+     ],
+     "open": null
+    }
+   ],
+   "widths": [
+    {
+     "width": 24,
+     "height": 8,
+     "cursor": 0,
+     "rows": [
+      "╭─ n ──────────────────╮",
+      "│ [ 󰅍 #5 · p ]         │",
+      "│                      │",
+      "│                      │",
+      "│                      │",
+      "│                      │",
+      "│                      │",
+      "╰──────────────────────╯"
+     ],
+     "title": "n",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰅍 #5",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 12
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m n \u001b[0m\u001b[38;5;245m──────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────╯\u001b[0m\u001b[2;3H\u001b[7m[ 󰅍 #5 · p ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0
+     ]
+    },
+    {
+     "width": 40,
+     "height": 8,
+     "cursor": 0,
+     "rows": [
+      "╭─ n ──────────────────────────────────╮",
+      "│ [ 󰅍 #5 · p ]                         │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "│                                      │",
+      "╰──────────────────────────────────────╯"
+     ],
+     "title": "n",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰅍 #5",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 12
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m n \u001b[0m\u001b[38;5;245m──────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────╯\u001b[0m\u001b[2;3H\u001b[7m[ 󰅍 #5 · p ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0
+     ]
+    },
+    {
+     "width": 80,
+     "height": 8,
+     "cursor": 0,
+     "rows": [
+      "╭─ n ──────────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰅍 #5 · p ]                                                                 │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "╰──────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "n",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰅍 #5",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 12
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m n \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;3H\u001b[7m[ 󰅍 #5 · p ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0
+     ]
+    },
+    {
+     "width": 120,
+     "height": 8,
+     "cursor": 0,
+     "rows": [
+      "╭─ n ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰅍 #5 · p ]                                                                                                         │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
+     ],
+     "title": "n",
+     "message": "",
+     "placed": [
+      {
+       "label": "󰅍 #5",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 12
+      }
+     ],
+     "rules": [],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m n \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m\u001b[2;3H\u001b[7m[ 󰅍 #5 · p ]\u001b[0m",
+     "needed": 3,
+     "hits": [
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "zedEnv",
+   "snapshot": {
+    "ws": "z",
+    "dir": "/w/z",
+    "links": [
+     {
+      "label": "owner/r#1",
+      "url": "https://github.com/o/r/pull/1",
+      "status": "pending",
+      "pr": {
+       "repo": "owner/r",
+       "number": 1,
+       "title": "title of pull request 1",
+       "draft": false,
+       "dir": "/w/ob",
+       "stack": [],
+       "reviewers": []
+      }
+     }
+    ],
+    "apps": [],
+    "editor": "zed",
+    "message": "a rather long message that has to be cut to fit the bottom border of the narrow frame"
+   },
+   "buttons": [
+    {
+     "label": "󰦖 owner/r #1 title of pull request 1",
+     "key": "p",
+     "color": "yellow",
+     "side": "left",
+     "prRow": 0,
+     "itemRow": null,
+     "kind": "link",
+     "calls": [
+      {
+       "open": "https://github.com/o/r/pull/1"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰏫 Draft",
+     "key": "y",
+     "color": null,
+     "side": "right",
+     "prRow": 0,
+     "itemRow": null,
+     "kind": "ready",
+     "calls": [
+      {
+       "ready": [
+        1,
+        false
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰏫 zed",
+     "key": "e",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "editor",
+     "calls": [
+      {
+       "spawn": [
+        "zed",
+        "/w/z"
+       ]
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰆍 terminal",
+     "key": "t",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "terminal"
+      }
+     ],
+     "open": null
+    },
+    {
+     "label": "󰢪 diff",
+     "key": "D",
+     "color": null,
+     "side": "right",
+     "prRow": null,
+     "itemRow": null,
+     "kind": "pane",
+     "calls": [
+      {
+       "pane": "diff"
+      }
+     ],
+     "open": null
+    }
+   ],
+   "widths": [
+    {
+     "width": 24,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ z ──────────────────╮",
+      "│ [ …  [ 󰏫 Draft · y ] │",
+      "│ ── actions ───────── │",
+      "│ [ 󰏫 zed · e ]        │",
+      "│ [ 󰆍 terminal · t ]   │",
+      "│ [ 󰢪 diff · D ]       │",
+      "│                      │",
+      "╰─ a rather long mes… ─╯"
+     ],
+     "title": "z",
+     "message": "a rather long message that has to be cut to fit the bottom border of the narrow frame",
+     "placed": [
+      {
+       "label": "󰦖 owner/r #1 title of pull request 1",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 3
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": "y",
+       "row": 1,
+       "col": 7,
+       "width": 15
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 3,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 4,
+       "col": 2,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 5,
+       "col": 2,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 2,
+       "text": "── actions ─────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m z \u001b[0m\u001b[38;5;245m──────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m a rather long mes… \u001b[0m\u001b[38;5;245m─╯\u001b[0m\u001b[3;3H\u001b[2m── actions ─────────\u001b[0m\u001b[2;3H\u001b[33m[ …\u001b[0m\u001b[2;8H\u001b[7m[ 󰏫 Draft · y ]\u001b[0m\u001b[4;3H[ 󰏫 zed · e ]\u001b[5;3H[ 󰆍 terminal · t ]\u001b[6;3H[ 󰢪 diff · D ]",
+     "needed": 7,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "width": 40,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ z ──────────────────────────────────╮",
+      "│ [ 󰦖 owner/r #1 tit…  [ 󰏫 Draft · y ] │",
+      "│ ── actions ───────────────────────── │",
+      "│ [ 󰏫 zed · e ] [ 󰆍 terminal · t ]     │",
+      "│ [ 󰢪 diff · D ]                       │",
+      "│                                      │",
+      "│                                      │",
+      "╰─ a rather long message that has to… ─╯"
+     ],
+     "title": "z",
+     "message": "a rather long message that has to be cut to fit the bottom border of the narrow frame",
+     "placed": [
+      {
+       "label": "󰦖 owner/r #1 title of pull request 1",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 19
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": "y",
+       "row": 1,
+       "col": 23,
+       "width": 15
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 3,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 3,
+       "col": 16,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 4,
+       "col": 2,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 2,
+       "text": "── actions ─────────────────────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m z \u001b[0m\u001b[38;5;245m──────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m a rather long message that has to… \u001b[0m\u001b[38;5;245m─╯\u001b[0m\u001b[3;3H\u001b[2m── actions ─────────────────────────\u001b[0m\u001b[2;3H\u001b[33m[ 󰦖 owner/r #1 tit…\u001b[0m\u001b[2;24H\u001b[7m[ 󰏫 Draft · y ]\u001b[0m\u001b[4;3H[ 󰏫 zed · e ]\u001b[4;17H[ 󰆍 terminal · t ]\u001b[5;3H[ 󰢪 diff · D ]",
+     "needed": 6,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "width": 80,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ z ──────────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰦖 owner/r #1 title of pull request 1 · p ]                 [ 󰏫 Draft · y ] │",
+      "│ ── actions ───────────────────────────────────────────────────────────────── │",
+      "│ [ 󰏫 zed · e ] [ 󰆍 terminal · t ] [ 󰢪 diff · D ]                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "│                                                                              │",
+      "╰─ a rather long message that has to be cut to fit the bottom border of the … ─╯"
+     ],
+     "title": "z",
+     "message": "a rather long message that has to be cut to fit the bottom border of the narrow frame",
+     "placed": [
+      {
+       "label": "󰦖 owner/r #1 title of pull request 1",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 44
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": "y",
+       "row": 1,
+       "col": 63,
+       "width": 15
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 3,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 3,
+       "col": 16,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 3,
+       "col": 35,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 2,
+       "text": "── actions ─────────────────────────────────────────────────────────────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m z \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m a rather long message that has to be cut to fit the bottom border of the … \u001b[0m\u001b[38;5;245m─╯\u001b[0m\u001b[3;3H\u001b[2m── actions ─────────────────────────────────────────────────────────────────\u001b[0m\u001b[2;3H\u001b[33m[ 󰦖 owner/r #1 title of pull request 1 · p ]\u001b[0m\u001b[2;64H\u001b[7m[ 󰏫 Draft · y ]\u001b[0m\u001b[4;3H[ 󰏫 zed · e ]\u001b[4;17H[ 󰆍 terminal · t ]\u001b[4;36H[ 󰢪 diff · D ]",
+     "needed": 5,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "width": 120,
+     "height": 8,
+     "cursor": 1,
+     "rows": [
+      "╭─ z ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
+      "│ [ 󰦖 owner/r #1 title of pull request 1 · p ]                                                         [ 󰏫 Draft · y ] │",
+      "│ ── actions ───────────────────────────────────────────────────────────────────────────────────────────────────────── │",
+      "│ [ 󰏫 zed · e ] [ 󰆍 terminal · t ] [ 󰢪 diff · D ]                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "│                                                                                                                      │",
+      "╰─ a rather long message that has to be cut to fit the bottom border of the narrow frame ──────────────────────────────╯"
+     ],
+     "title": "z",
+     "message": "a rather long message that has to be cut to fit the bottom border of the narrow frame",
+     "placed": [
+      {
+       "label": "󰦖 owner/r #1 title of pull request 1",
+       "key": "p",
+       "row": 1,
+       "col": 2,
+       "width": 44
+      },
+      {
+       "label": "󰏫 Draft",
+       "key": "y",
+       "row": 1,
+       "col": 103,
+       "width": 15
+      },
+      {
+       "label": "󰏫 zed",
+       "key": "e",
+       "row": 3,
+       "col": 2,
+       "width": 13
+      },
+      {
+       "label": "󰆍 terminal",
+       "key": "t",
+       "row": 3,
+       "col": 16,
+       "width": 18
+      },
+      {
+       "label": "󰢪 diff",
+       "key": "D",
+       "row": 3,
+       "col": 35,
+       "width": 14
+      }
+     ],
+     "rules": [
+      {
+       "row": 2,
+       "text": "── actions ─────────────────────────────────────────────────────────────────────────────────────────────────────────"
+      }
+     ],
+     "paint": "\u001b[H\u001b[2J\u001b[1;1H\u001b[38;5;245m╭─\u001b[0m\u001b[1m z \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m\u001b[2;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[3;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[4;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[5;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[6;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[7;1H\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m\u001b[8;1H\u001b[38;5;245m╰─\u001b[0m\u001b[33m a rather long message that has to be cut to fit the bottom border of the narrow frame \u001b[0m\u001b[38;5;245m──────────────────────────────╯\u001b[0m\u001b[3;3H\u001b[2m── actions ─────────────────────────────────────────────────────────────────────────────────────────────────────────\u001b[0m\u001b[2;3H\u001b[33m[ 󰦖 owner/r #1 title of pull request 1 · p ]\u001b[0m\u001b[2;104H\u001b[7m[ 󰏫 Draft · y ]\u001b[0m\u001b[4;3H[ 󰏫 zed · e ]\u001b[4;17H[ 󰆍 terminal · t ]\u001b[4;36H[ 󰢪 diff · D ]",
+     "needed": 5,
+     "hits": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ]
+  }
+ ],
+ "urls": [
+  [
+   "https://x/{ws}/{repo}/{branch}/{pr}/{item}",
+   "https://x/a%20b/o%2Fr/feat%2Fx%20y%3F/7/ENG-1"
+  ],
+  [
+   "https://x/{unknown}/{ws}{ws}",
+   "https://x/{unknown}/a%20ba%20b"
+  ],
+  [
+   "plain",
+   "plain"
+  ],
+  [
+   "https://é/{branch}",
+   "https://é/feat%2Fx%20y%3F"
+  ]
+ ],
+ "env": {
+  "OVERBRIDGE_NAME": "a b",
+  "OVERBRIDGE_REPO": "o/r",
+  "OVERBRIDGE_BRANCH": "feat/x y?",
+  "OVERBRIDGE_PR": "7",
+  "OVERBRIDGE_ITEM": "ENG-1"
+ },
+ "optimistic": {
+  "ready": [
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    "mergeable",
+    false
+   ],
+   [
+    "mergeable",
+    false
+   ],
+   [
+    "failing",
+    false
+   ],
+   [
+    "merged",
+    false
+   ],
+   [
+    "conflict",
+    false
+   ],
+   [
+    null,
+    null
+   ]
+  ],
+  "draft": [
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    "mergeable",
+    true
+   ],
+   [
+    "mergeable",
+    true
+   ],
+   [
+    "failing",
+    true
+   ],
+   [
+    "merged",
+    false
+   ],
+   [
+    "conflict",
+    false
+   ],
+   [
+    null,
+    null
+   ]
+  ],
+  "merge": [
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    "mergeable",
+    false
+   ],
+   [
+    "mergeable",
+    false
+   ],
+   [
+    "failing",
+    true
+   ],
+   [
+    "merged",
+    false
+   ],
+   [
+    "conflict",
+    false
+   ],
+   [
+    null,
+    null
+   ]
+  ],
+  "single": [
+   [
+    null,
+    null
+   ],
+   [
+    null,
+    null
+   ],
+   [
+    "mergeable",
+    false
+   ],
+   [
+    "mergeable",
+    false
+   ],
+   [
+    "failing",
+    true
+   ],
+   [
+    "merged",
+    false
+   ],
+   [
+    "merged",
+    false
+   ],
+   [
+    null,
+    null
+   ]
+  ]
+ }
+}

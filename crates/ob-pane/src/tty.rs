@@ -100,6 +100,10 @@ pub trait Pane {
     fn woken(&mut self) {
         self.tick();
     }
+    /// Whether the pane closed itself on a timer or a wake (a key pressed from outside it); checked after each.
+    fn done(&self) -> bool {
+        false
+    }
 }
 
 /// The terminal in raw mode; it goes back to how it was when this drops.
@@ -302,7 +306,7 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
             }
         }
 
-        if !paint(pane, &mut last) {
+        if pane.done() || !paint(pane, &mut last) {
             break;
         }
     }
