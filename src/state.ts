@@ -93,7 +93,7 @@ export const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "
 export type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
 
 /** A review environment (`src/review-env.ts`): a workspace opened to review someone else's PR. */
-export type ReviewEnv = {
+type ReviewEnv = {
   /** The GitHub `owner/name` and number of the PR under review. */
   slug: string;
   pr: number;
@@ -167,7 +167,7 @@ export type WorkspaceState = {
 };
 
 /** What a watched PR's triggers last fired for, so each fires once: the PR head commit for CI and conflicts. */
-export type WatchFired = {
+type WatchFired = {
   ci?: string;
   conflict?: string;
   /** The count (as text) of open bot threads the feedback trigger last fired for; cleared once none are open. */

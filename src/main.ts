@@ -384,14 +384,6 @@ async function viaOb(command: string, rest: readonly string[], timeout = 60_000)
   return await child.exited;
 }
 
-async function runWatch({ rest }: Ctx): Promise<number> {
-  // a bare `watch` lists, which ob serves
-  if (!rest.length) return await viaOb("watch", ["ls"]);
-  await (await import("./watch-cmd")).watchCommand(rest);
-
-  return 0;
-}
-
 async function runShell({ rest, ws }: Ctx): Promise<number> {
   // everything after `--` belongs to the child: never parse its flags
   const cut = rest.indexOf("--");
@@ -551,7 +543,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
-  ["watch", runWatch],
   ["shell", runShell],
   ["check", runCheck],
 ]);
