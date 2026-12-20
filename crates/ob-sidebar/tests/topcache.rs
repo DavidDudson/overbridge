@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod cases {
-    use ob_sidebar::{CacheFile, read_top_cache, top_cache_fault};
+    use ob_sidebar::{FileText, read_top_cache, top_cache_fault};
     use pretty_assertions::assert_eq;
     use serde_json::Value;
 
@@ -18,10 +18,10 @@ mod cases {
     #[test]
     fn a_file_reads_as_a_cache_or_the_empty_one_with_a_reason() {
         let table = [
-            (CacheFile::Missing, None),
-            (CacheFile::Unreadable("EACCES".to_owned()), Some("top cache: EACCES")),
-            (CacheFile::Text("[]".to_owned()), Some("top cache: expected a mapping, got an array")),
-            (CacheFile::Text("{\"links\":[],\"at\":5,\"title\":3}".to_owned()), Some("top cache: title is a number")),
+            (FileText::Missing, None),
+            (FileText::Unreadable("EACCES".to_owned()), Some("top cache: EACCES")),
+            (FileText::Text("[]".to_owned()), Some("top cache: expected a mapping, got an array")),
+            (FileText::Text("{\"links\":[],\"at\":5,\"title\":3}".to_owned()), Some("top cache: title is a number")),
         ];
 
         for (file, fault) in table {
@@ -34,14 +34,14 @@ mod cases {
     #[test]
     fn a_good_file_keeps_what_the_card_reads() {
         let text = "{\"links\":[],\"at\":7,\"headline\":\"ENG-1 x\",\"priorityIcon\":\"P\",\"extra\":1}";
-        let (cache, fault) = read_top_cache(&CacheFile::Text(text.to_owned()));
+        let (cache, fault) = read_top_cache(&FileText::Text(text.to_owned()));
 
         assert_eq!((fault, cache.at, cache.head.headline.as_deref(), cache.priority_icon.as_deref()), (None, Some(7.0), Some("ENG-1 x"), Some("P")));
     }
 
     #[test]
     fn broken_json_is_a_fault_not_a_panic() {
-        let (_, fault) = read_top_cache(&CacheFile::Text("{".to_owned()));
+        let (_, fault) = read_top_cache(&FileText::Text("{".to_owned()));
 
         assert_eq!(fault.is_some_and(|why| why.starts_with("top cache: ")), true);
     }
