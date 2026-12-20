@@ -744,6 +744,8 @@ ide: vscode           # vscode | zed | webstorm | none; or { name, link, github 
 `config.yml` alone when that is the path. Unknown keys get a suggestion.
 `overbridge config show [path]` prints the resolved config as JSON, and says on stderr which files went into it.
 
+The `mux:` section (root `config.yml` default or a repo's `overbridge.yml`; reference: `docs/config-sections-reference.md`) has one key, `hidden-poll` (30s): how often a sidebar on a hidden tab still gathers and draws; the focused tab polls every tick.
+
 The `stack:` section (root `config.yml` default, a repo's `overbridge.yml` or `repos.<name>` overrides; reference: `docs/config-sections-reference.md`) sets how stacks are built: `style` (`gh-stack`, `branch`, `none`), `max-depth` (4; 0 is unlimited), `on-depth` (`squash` or `refuse`), `intensity` (`off`, `low`, `medium`, `high`) and `thresholds` (`single-pr-lines`, `target-lines`, `min-lines`, `max-lines`, `max-files`, `siblings`), each replacing one number of the intensity preset.
 `overbridge config get <key> [path]` prints one resolved value (`commands.test`, `review.local-dir`) and exits
 non-zero when it is unset.

@@ -10,6 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_cli::Env;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
+use ob_mux::config::MuxSection;
+use ob_section::Section as _;
 use ob_sidebar::{Layout, OrchestrationTab, QueueView};
 use ob_view::read::pid_alive;
 use ob_ws::find_pane;
@@ -40,6 +42,7 @@ use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
+use crate::throttle::Throttle;
 use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
 use crate::world::{Parts, Sidebar};
@@ -546,6 +549,13 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         bindings,
         views,
         polling,
+        throttle: Throttle::new(
+            mux,
+            meta.clone(),
+            own,
+            hidden_poll_ms(&env.root),
+            Box::new(|| i64::try_from(whole_ms()).unwrap_or(i64::MAX)),
+        ),
         drawing,
     });
     let mut app = App::new(world, own);
@@ -575,6 +585,15 @@ fn group_lister(root: &Path) -> Box<Lister> {
             .find(|spec| spec.id == id)
             .map_or_default(|spec| spec.groups)
     })
+}
+
+/// `mux.hidden-poll` of the root config, in milliseconds; the default when the config is missing or does not fit the section.
+fn hidden_poll_ms(root: &Path) -> i64 {
+    ob_config::load_root_layers(&root.join("config.yml"))
+        .ok()
+        .and_then(|layers| MuxSection::load(layers.to_json()).ok())
+        .unwrap_or_default()
+        .hidden_poll_ms()
 }
 
 /// `[sidebar] layout` of `repos.toml`; `auto` when it is missing, unreadable or names no layout.

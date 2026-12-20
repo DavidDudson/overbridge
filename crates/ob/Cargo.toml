@@ -32,6 +32,7 @@ ob-gui-chat = { path = "../ob-gui-chat" }
 ob-gui-views = { path = "../ob-gui-views" }
 ob-life = { path = "../ob-life" }
 ob-lsp = { path = "../ob-lsp" }
+ob-mux = { path = "../ob-mux" }
 ob-stack = { path = "../ob-stack" }
 ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }

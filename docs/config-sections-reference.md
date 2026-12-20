@@ -134,3 +134,13 @@ Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
 | `stack.thresholds.max-lines` | integer or null | `` | A layer with more changed lines than this must be split. |
 | `stack.thresholds.max-files` | integer or null | `` | A layer touching more files than this must be split. |
 | `stack.thresholds.siblings` | boolean or null | `` | Independent changes become sibling PRs on the default branch instead of layers of one stack. |
+
+## mux
+
+What a pane does while its tab is not the focused one.
+
+Reload: restart. Set from: the root config.yml and a repo's overbridge.yml.
+
+| key | type | default | description |
+|---|---|---|---|
+| `mux.hidden-poll` | string (such as 30s) | `"30s"` | How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls. |

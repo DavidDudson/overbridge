@@ -181,3 +181,8 @@ stack:
     max-files: null
     # Independent changes become sibling PRs on the default branch instead of layers of one stack.
     siblings: null
+
+# What a pane does while its tab is not the focused one.
+mux:
+  # How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.
+  hidden-poll: "30s"

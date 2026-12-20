@@ -1009,6 +1009,25 @@
       },
       "x-reload": "hot",
       "x-scope": "repo"
+    },
+    "mux": {
+      "additionalProperties": false,
+      "title": "MuxSection",
+      "description": "What a pane does while its tab is not the focused one.",
+      "type": "object",
+      "properties": {
+        "hidden-poll": {
+          "description": "How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30s"
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "repo"
     }
   }
 }

@@ -15,7 +15,7 @@ mod cases {
     };
     use ob_sidebar_run::{
         DrawReads, Drawing, Facts, MuxActions, MuxBindings, MuxTabs, Parts, Poll as _, Polling,
-        Reach, Settled as _, Sidebar, Site, Views,
+        Reach, Settled as _, Sidebar, Site, Throttle, Views,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -168,6 +168,7 @@ mod cases {
                 Adding,
                 Box::new(|| vec!["rank".to_owned()]),
             ),
+            throttle: Throttle::new(mux, meta.to_path_buf(), "a", 30_000, Box::new(|| 1_000)),
             drawing: Drawing::new(
                 "a",
                 None,
