@@ -121,7 +121,7 @@ or it has no commits to raise one for. Otherwise the card shows 󰹇 `stopped ·
 leaves CI to the watch. Nothing waits on CI. Only a PR on the @prs list is taken, and that list holds only your own PRs, so
 a PR someone else opened is never watched; a PR your work waits on is a blocker instead (**Block**, below). The card moves under a 󰛐 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
-workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
+workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute the server runs the watch tick. It
 refreshes the @prs list and fires a trigger for each watched PR where:
 
 - a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,

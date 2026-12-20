@@ -3,9 +3,9 @@ import { readPrList } from "./prlist-data";
 import { OverbridgeError } from "./util";
 import { loadRootLayers } from "./config-read";
 import { watchEffect, type WatchEffectInput } from "./watch-effect";
-import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched } from "./watch-run";
+import { defaultWakeDeps, openPrRow, releaseWatchLock, takeWatchLock, wakeWatched } from "./watch-run";
 
-const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
+const USAGE = "usage: overbridge watch [ls|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
 
 const refOf = (ref: string): { repo: string; number: number } => {
   const parsed = parseRef(ref);
@@ -36,7 +36,7 @@ function wake(ref: string): string {
   }
 
   try {
-    return wakeWatched(defaultWatchDeps(), repo, number, row);
+    return wakeWatched(defaultWakeDeps(), repo, number, row);
   } catch (e) {
     throw new OverbridgeError(e instanceof Error ? e.message : String(e));
   } finally {
@@ -58,15 +58,9 @@ async function effectReply(name: string): Promise<string> {
   }
 }
 
-/** `overbridge watch`: list watched PRs, run one tick, or stop watching one. */
+/** `overbridge watch`: the commands Rust does not serve yet. */
 export async function watchCommand(args: string[]): Promise<void> {
   const [sub = "ls", ...rest] = args;
-
-  if (sub === "tick" && !rest.length) {
-    const report = await runWatchTick();
-
-    return console.log(JSON.stringify(report));
-  }
 
   // internal: the Rust daemon's tick asks for what it has no port for (JSON in on stdin, JSON out on stdout)
   if (sub === "effect" && rest.length === 1) {
