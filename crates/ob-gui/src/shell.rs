@@ -12,7 +12,7 @@ use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
-use ob_gui_views::{FetchError, GuiViewsSection, std_duration};
+use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
@@ -495,7 +495,6 @@ impl Shell {
         self.follows.insert(workspace.to_owned(), task);
     }
 
-    /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     /// The orchestration tab shown over the pane, if any.
     const fn open_tab(&self) -> Option<Tab> {
         match self.overlay {
@@ -505,6 +504,7 @@ impl Shell {
         }
     }
 
+    /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -531,6 +531,7 @@ impl Shell {
             turns: TurnsHost::new(&ws),
             turns_focused: false,
             scroll: ScrollHandle::new(),
+            turns_scroll: ScrollHandle::new(),
             shown: None,
             _link: link,
             _listen: listen,
@@ -1247,7 +1248,13 @@ impl Shell {
         self.prepare_frame(window, cx);
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let turns = self.top.as_mut().map(|top| top.turns.lines());
+        let turns = self.top.as_mut().map(|top| {
+            let rows = top.turns.lines();
+            if let Some(index) = rows.iter().position(|row| row.selected) {
+                top.turns_scroll.scroll_to_item(index);
+            }
+            (rows, top.turns_scroll.clone())
+        });
         let turns_edge = if self.turns_focused() {
             Token::Accent
         } else {
@@ -1322,15 +1329,8 @@ impl Shell {
                             .border_b_1()
                             .border_color(rgb(self.theme.color(edge).hex()))
                             .child(div().flex_1().h_full().overflow_hidden().child(element))
-                            .children(turns.map(|rows| {
-                                div()
-                                    .w(px(TURNS_WIDTH))
-                                    .h_full()
-                                    .flex_none()
-                                    .overflow_hidden()
-                                    .border_l_1()
-                                    .border_color(rgb(self.theme.color(turns_edge).hex()))
-                                    .child(lines_view::lines(&rows, &self.theme))
+                            .children(turns.map(|(rows, scroll)| {
+                                turns_column(&self.theme, &rows, &scroll, turns_edge)
                             }))
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
@@ -1371,6 +1371,23 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
         "r" => Some(Overlay::Requests),
         _ => None,
     }
+}
+
+/// The turns panel beside the top pane, its border on `edge`.
+fn turns_column(
+    theme: &Theme,
+    rows: &[ViewLine],
+    scroll: &ScrollHandle,
+    edge: Token,
+) -> impl IntoElement + use<> {
+    div()
+        .w(px(TURNS_WIDTH))
+        .h_full()
+        .flex_none()
+        .overflow_hidden()
+        .border_l_1()
+        .border_color(rgb(theme.color(edge).hex()))
+        .child(lines_view::scrolled(rows, theme, scroll))
 }
 
 fn on_first_frame(options: Options, started: Instant, cx: &App) {

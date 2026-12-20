@@ -15,6 +15,8 @@ pub(crate) struct TopState {
     /// Whether the keyboard is with the turns panel.
     pub(crate) turns_focused: bool,
     pub(crate) scroll: ScrollHandle,
+    /// Keeps the turn under the cursor in view.
+    pub(crate) turns_scroll: ScrollHandle,
     pub(crate) shown: Option<usize>,
     pub(crate) _link: Option<Link>,
     pub(crate) _listen: Option<Task<()>>,

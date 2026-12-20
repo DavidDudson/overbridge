@@ -2,8 +2,6 @@
 
 use gpui::KeyDownEvent;
 
-use crate::tabs::Tab;
-
 /// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
 pub(crate) fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
@@ -16,12 +14,12 @@ pub(crate) fn is_toggle_top(event: &KeyDownEvent) -> bool {
 
 /// Alt-N hands the keyboard to the turns panel and back.
 pub(crate) fn is_toggle_turns(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "n"
+    plain_alt(event) && event.keystroke.key == "n"
 }
 
 /// Alt-M shows or hides the review statistics.
 pub(crate) fn is_toggle_perf(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "m"
+    plain_alt(event) && event.keystroke.key == "m"
 }
 
 /// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.
