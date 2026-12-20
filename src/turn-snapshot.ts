@@ -185,7 +185,7 @@ function treeMap(raw: JsonValue | undefined) {
 }
 
 /** The recorded turns, oldest first; empty when none, or when the file cannot be read. */
-export function readTurnRing(meta: string, ws: string): RingTurn[] {
+function readTurnRing(meta: string, ws: string): RingTurn[] {
   try {
     const raw = parseJson(readFileSync(turnRingPath(meta, ws), "utf8"));
 

@@ -1,5 +1,5 @@
 //! What the diff viewer shows, read from git: each claimed repo's changed files as the focused analysis sees them, and the lines
-//! to draw for them (`src/diff-viewer-data.ts` and the readers of `src/panes.ts` it uses). The layout of rows is in `rows` and `step`.
+//! to draw for them. The layout of rows is in `rows` and `step`.
 
 use std::path::{Path, PathBuf};
 

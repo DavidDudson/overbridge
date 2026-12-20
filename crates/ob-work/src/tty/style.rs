@@ -1,4 +1,4 @@
-//! Styling and measuring for the interactive panes: twin of the helpers in `src/term.ts` and `src/diff-viewer.ts`.
+//! Styling and measuring for the interactive panes.
 
 pub(crate) const ESC: char = '\u{1b}';
 

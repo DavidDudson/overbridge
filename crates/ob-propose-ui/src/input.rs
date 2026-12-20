@@ -1,4 +1,4 @@
-//! What a raw terminal sends: keys, wheel notches and mouse reports (`decodeViewerInput` in `src/viewer-input.ts`).
+//! What a raw terminal sends: keys, wheel notches and mouse reports.
 
 use std::sync::LazyLock;
 

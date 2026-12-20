@@ -1,5 +1,4 @@
-//! A mouse selection in screen cells: which cells it covers, how it is painted, and the plain text it copies, as the
-//! selection functions of `src/diff-viewer.ts`.
+//! A mouse selection in screen cells: which cells it covers, how it is painted, and the plain text it copies.
 
 use super::term::{ESC, walk_cells};
 

@@ -1,4 +1,4 @@
-//! The diff viewer's layout and key handling, pure (`src/diff-viewer.ts`): the list column, the chosen file, scrolling, and the
+//! The diff viewer's layout and key handling, pure: the list column, the chosen file, scrolling, and the
 //! summary view.
 
 use ob_diff::FileStatus;

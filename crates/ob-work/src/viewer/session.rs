@@ -1,4 +1,4 @@
-//! One running viewer: the state, the handlers and the frame (`src/diff-viewer-run.ts`). The terminal is behind `Term`, so a test feeds keys and
+//! One running viewer: the state, the handlers and the frame. The terminal is behind `Term`, so a test feeds keys and
 //! reads frames.
 
 use std::fmt::Write as _;

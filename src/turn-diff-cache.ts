@@ -9,9 +9,6 @@ import { join } from "node:path";
 
 export const turnDiffDir = (meta: string) => join(meta, "turn-diff");
 
-/** Lines of context the cached diff holds: the viewer asks git for the larger of the repo's two settings, never less than this. */
-export const MIN_CONTEXT = 3;
-
 /** The `git diff` arguments every focused view is built from, shared so a precomputed diff is the one the viewer would have read. */
 export const focusedDiffArgs = (context: number, base: string, target?: string): string[] => [
   "-c",

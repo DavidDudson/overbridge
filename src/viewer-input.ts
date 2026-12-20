@@ -9,37 +9,37 @@ const SGR = "\\x1b\\[(?:(?:0|1|2|3|4|22|23|24|27|3[0-79]|4[0-79]|9[0-7]|10[0-7]|
 const unsafe = (ch: string): boolean => isUnsafeCode(ch.codePointAt(0)!);
 
 /** `s` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. Everything else unsafe is dropped. */
-export function clipAnsi(s: string, width: number): string {
+export function clipAnsi(text: string, width: number): string {
   const colour = new RegExp(SGR, "uy");
   let out = "";
   let used = 0;
-  let i = 0;
+  let index = 0;
 
-  while (i < s.length) {
-    if (s[i] === ESC) {
-      colour.lastIndex = i;
+  while (index < text.length) {
+    if (text[index] === ESC) {
+      colour.lastIndex = index;
 
-      const end = colour.exec(s);
+      const end = colour.exec(text);
 
       out += end ? end[0] : "";
-      i += end ? end[0].length : 1;
+      index += end ? end[0].length : 1;
       continue;
     }
 
-    const ch = String.fromCodePoint(s.codePointAt(i)!);
+    const ch = String.fromCodePoint(text.codePointAt(index)!);
 
     if (unsafe(ch)) {
-      i += ch.length;
+      index += ch.length;
       continue;
     }
 
-    const w = textWidth(ch);
+    const charWidth = textWidth(ch);
 
-    if (used + w > width) break;
+    if (used + charWidth > width) break;
 
     out += ch;
-    used += w;
-    i += ch.length;
+    used += charWidth;
+    index += ch.length;
   }
 
   return `${out}${RESET}`;
