@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentStateFile, EndReason } from "../src/agent-state";
@@ -7,8 +7,7 @@ import { CleanupCause } from "../src/cleanup-log";
 import { tmuxMux } from "../src/mux";
 import { beginRemoval, Landing, type RemovalDeps } from "../src/remove";
 import { cleanable, taskWithoutCommits } from "../src/top";
-import { entries } from "../src/sidebar";
-import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type WorkspaceState } from "../src/state";
+import { isRemoving, REMOVING_GRACE_MS, watchState, withState, type WorkspaceState } from "../src/state";
 import type { RunResult } from "../src/util";
 import { checkout } from "../src/commands";
 import { initRoot, registerRepo } from "./helpers/register-repo";
@@ -69,11 +68,6 @@ function fakeDeps(listTabs: string, focused = "", refusal?: string) {
 
   return { deps, calls, began };
 }
-
-const markEmpty = (ws: string) => {
-  mkdirSync(join(root, ".overbridge", "agent"), { recursive: true });
-  writeFileSync(agentStateFile(ws), JSON.stringify({ state: "empty", at: Date.now() }));
-};
 
 async function until(check: () => boolean, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
