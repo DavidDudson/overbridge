@@ -69,6 +69,7 @@ mod widths;
 
 pub use decorators_list::decorate_list;
 pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
+pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
 

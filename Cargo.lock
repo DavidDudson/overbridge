@@ -5389,6 +5389,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-prs-run"
+version = "2.0.0"
+dependencies = [
+ "ob-bindings",
+ "ob-cli",
+ "ob-config",
+ "ob-decor",
+ "ob-fs",
+ "ob-mux",
+ "ob-pane",
+ "ob-proto",
+ "ob-prs-cmd",
+ "ob-sidebar",
+ "ob-spawn",
+ "ob-watch",
+ "ob-work",
+ "ob-ws",
+ "pretty_assertions",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-pty"
 version = "2.0.0"
 dependencies = [
