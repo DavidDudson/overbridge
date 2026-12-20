@@ -25,7 +25,16 @@ mod mark_tests;
 mod post;
 #[cfg(test)]
 mod post_tests;
+mod aggregate;
+mod aggregate_out;
+#[cfg(test)]
+mod aggregate_tests;
+mod aggregate_run;
+mod locale;
 mod stats;
+mod writers;
+#[cfg(test)]
+mod writers_tests;
 #[cfg(test)]
 mod stats_tests;
 mod status;
@@ -228,6 +237,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
         ["show", rest @ ..] => show(env, rest, io),
         ["plan", rest @ ..] => plan::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
+        ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["toggle" | "post" | "approve", ..] if under_agent() => Exit::Fallback,

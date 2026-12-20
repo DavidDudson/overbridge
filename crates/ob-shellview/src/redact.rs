@@ -1,0 +1,98 @@
+//! `redactCommand` of `src/history.ts`: a command line for history, with what looks like a secret blanked.
+
+use std::sync::LazyLock;
+
+use regress::{Match, Regex};
+
+use crate::js::{self, group, replace_with, trim, utf16_prefix};
+
+/// `redact_command` keeps at most this many characters.
+const REDACTED_MAX_CHARS: usize = 500;
+
+const SECRET_FLAG: &str = r"--?[\w-]*(?:token|secret|passw|key|auth|cred)[\w-]*";
+const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'"]+"#;
+
+/// One secret shape and what replaces it; `$1` and `$2` in `to` are the match's groups.
+struct Redaction {
+    re: Regex,
+    to: &'static str,
+}
+
+static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
+    let rule = |pattern: &str, flags: &str, to: &'static str| Redaction {
+        re: js::re(pattern, flags),
+        to,
+    };
+
+    vec![
+        rule(
+            r#"(\b[a-z][a-z0-9+.-]{0,15}://)[^/\s@'"]+@"#,
+            "gi",
+            "$1***@",
+        ),
+        rule(
+            r#"([?&;][\w-]*(?:token|secret|passw|key|auth|cred|sig)[\w-]*=)[^&\s'"]*"#,
+            "gi",
+            "$1***",
+        ),
+        rule(
+            r#"(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+"#,
+            "gi",
+            "$1***",
+        ),
+        rule(r#"\b(bearer|basic)\s+[^\s'"]+"#, "gi", "$1 ***"),
+        rule(
+            &format!(r#"(^|[\s'"])([A-Za-z_]\w*)=(?:{VALUE})?"#),
+            "g",
+            "$1$2=***",
+        ),
+        rule(
+            &format!(r"({SECRET_FLAG})(=|\s+)(?!-)(?:{VALUE})"),
+            "gi",
+            "$1$2***",
+        ),
+        rule(
+            &format!(r"(-H|--header|--user)(=|\s*)(?:{VALUE})"),
+            "g",
+            "$1$2***",
+        ),
+        rule(r#"(\s-u\s*)[^\s'"]*:[^\s'"]*"#, "g", "$1***"),
+    ]
+});
+
+static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
+
+fn expand(to: &str, msg: &Match, text: &str) -> String {
+    let mut out = String::with_capacity(to.len());
+    let mut chars = to.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        match (ch, chars.peek().and_then(|data| data.to_digit(10))) {
+            ('$', Some(idx)) => {
+                chars.next();
+                out.push_str(
+                    group(msg, text, usize::try_from(idx).unwrap_or(usize::MAX)).unwrap_or(""),
+                );
+            }
+            _ => out.push(ch),
+        }
+    }
+
+    out
+}
+
+/// A command line for history: the whole line with what looks like a secret blanked, at most 500 characters.
+/// The key of an estimate is built from this text.
+pub fn redact_command(command: &str) -> String {
+    let flat = replace_with(
+        &WHITESPACE,
+        &utf16_prefix(trim(command), 2000),
+        true,
+        |_| " ".to_owned(),
+    );
+    let blanked = REDACTIONS.iter().fold(flat, |text, res| {
+        replace_with(&res.re, &text, true, |msg| expand(res.to, msg, &text))
+    });
+
+    utf16_prefix(&blanked, REDACTED_MAX_CHARS)
+}

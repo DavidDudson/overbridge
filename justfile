@@ -27,8 +27,8 @@ lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
 
 lint-config:
-    cargo build --locked -p ob-hook
-    OVERBRIDGE_HOOK_BIN="$PWD/target/debug/ob-hook" bun test/run.ts {{config_tests}}
+    cargo build --locked -p ob
+    OVERBRIDGE_OB="$PWD/target/debug/ob" bun test/run.ts {{config_tests}}
 
 typecheck:
     bun run typecheck

@@ -194,3 +194,31 @@ pub(super) fn record_marked(meta: &Path, ws: &str, at_ms: u64) -> bool {
 
     known
 }
+
+/// Set the review fact of `ws` under the writers' lock (`recordReviewFindings`): a panel ran at `at_ms` and kept `findings` to fix. Same contract as `record_marked`.
+pub(super) fn record_review(meta: &Path, ws: &str, findings: u64, at_ms: u64) -> bool {
+    let file = path(meta, ws);
+    let lock = PathBuf::from(format!("{}.lock", file.display()));
+    let Ok(held) = StateLock::acquire(&lock, lock_policy(), &SystemPace) else {
+        return true;
+    };
+    let raw = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let facts = raw.as_ref().map_or_else(|| Some(Map::new()), parsed);
+    let known = facts.is_some();
+
+    if let Some(mut facts) = facts {
+        facts.insert("review".to_owned(), json!({ "at": at_ms, "findings": findings }));
+        facts.insert("v".to_owned(), json!(VERSION));
+
+        drop(ob_fs::write_atomic_mode(
+            &file,
+            format!("{}\n", Value::Object(facts)).as_bytes(),
+            0o600,
+        ));
+    }
+    drop(held);
+
+    known
+}
