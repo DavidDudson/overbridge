@@ -29,7 +29,7 @@ Whether the PR should be split is not a persona: `overbridge review plan` report
 
 `ext: panel`: use `ext.panel` from `skill begin` if present (extra reviewers or personas to run).
 
-`overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `src/persona-guard.ts`); the table above is the human description of the same guards. Launch exactly `personas`. Each entry has the `path` of its skill, its `model`, whether it is `judge`, and any `addenda` (Step 3 hands them to its reviewer).
+`overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `crates/ob-work/src/review/persona.rs`); the table above is the human description of the same guards. Launch exactly `personas`. Each entry has the `path` of its skill, its `model`, whether it is `judge`, and any `addenda` (Step 3 hands them to its reviewer).
 
 A `judge` persona's guard asks for a judgement the command cannot make (the changed lines must "touch a failure path", say) or has none (a local persona with no guard keys). Look at the hunks for it in `diff.patch` (grep, not a full read): when it plainly has no work, skip it and say `skipped (no <topic> in the hunks)`. In doubt, launch it; it self-guards.
 

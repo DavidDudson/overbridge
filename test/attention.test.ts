@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, listSubagents, markSubagent, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
+import { agentStateFile, agentStatePath, clearSubagents, listSubagents, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
 import { seedState } from "./helpers/seed-state";
 import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
@@ -233,6 +233,13 @@ describe("subagents", () => {
     save === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = save);
     clearSubagents(meta2, "w1");
   });
+
+  const markSubagent = (meta: string, ws: string, id: string, type = "") => {
+    mkdirSync(join(meta, "agent", `${ws}.sub`), { recursive: true });
+    writeFileSync(join(meta, "agent", `${ws}.sub`, id), type);
+  };
+
+  const clearSubagent = (meta: string, ws: string, id: string) => rmSync(join(meta, "agent", `${ws}.sub`, id), { force: true });
   const put = (state: string, at: number) => writeFileSync(agentStatePath(meta2, "w1"), JSON.stringify({ state, at }));
 
   test("done reads as bg while a subagent runs, and as done after it stops", () => {

@@ -3,12 +3,12 @@ import { AgentKind } from "./agent-kind";
 import { type Bindings } from "./binding-types";
 import type { TimeoutRule } from "./check-timeout";
 import { type TimeoutSeconds } from "./bounded";
-import { GateMode } from "./assertion-gate";
+import type { GateMode } from "./assertion-gate";
 import { type AgentRule } from "./agent-rules";
-import { type CodeRabbitConfig, DEFAULT_CODERABBIT } from "./coderabbit";
+import { type CodeRabbitConfig } from "./coderabbit";
 import { DEFAULT_CLASSES, type PriorityClass, type PriorityRule } from "./check-priority";
 import { type LogConfig } from "./log";
-import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
+import { type PreCommitConfig } from "./pre-commit";
 import type { PriceTable } from "./prices";
 import type { WorkStatus } from "./pm/worklist";
 import { type UniqueMode } from "./branch-unique";
@@ -157,21 +157,19 @@ export interface CheckQueue {
 }
 
 /** `check-changed` in `overbridge.yml`. */
-export interface CheckChangedConfig {
+interface CheckChangedConfig {
   /** Run each changed project and target as its own check (default true); false is one `nx run-many` over all of them. */
   split: boolean;
   /** Words added to a `test` target so it runs only what the branch changed; `{base}` is the base ref. Default `["--changed", "{base}"]`. */
   testArgs: string[];
 }
 
-const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
-
 /** What `overbridge check` does with a command that runs more than the branch changed. */
 export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
 
 export type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
 
-export interface CheckScope {
+interface CheckScope {
   /** `enforce` refuses the command, `warn` prints why and runs it, `off` skips the check. */
   mode: CheckScopeMode;
   /** `nx run-many` with a longer `-p` list counts as unscoped. */
@@ -179,16 +177,11 @@ export interface CheckScope {
 }
 
 /** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
-export interface CheckAssertions {
+interface CheckAssertions {
   mode: GateMode;
   /** Extra function names that count as an assertion. */
   helpers: string[];
 }
-
-/** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
-const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
-
-const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
@@ -210,8 +203,6 @@ export const defaultCheckQueue = (): CheckQueue => ({
   priorityRules: [],
   classes: DEFAULT_CLASSES,
 });
-
-const DEFAULT_PERSONA_DIR = ".overbridge/personas";
 
 interface ReviewConfig {
   /** Reviewer personas to run; unset means auto-select by diff signals. */
@@ -323,29 +314,6 @@ export interface ProjectConfig {
   extensions?: Record<string, Json>;
 }
 
-export const defaultConfig = (): ProjectConfig => ({
-  version: CONFIG_VERSION,
-  boardColumns: {},
-  apps: [],
-  commands: {},
-  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true, coderabbit: { ...DEFAULT_CODERABBIT } },
-  ci: { gates: [] },
-  diff: { generated: [], context: 1, relaxedContext: 3 },
-  checkQueue: defaultCheckQueue(),
-  checkInputs: {},
-  agent: { zeroComments: false },
-  checkChanged: defaultCheckChanged(),
-  checkScope: defaultCheckScope(),
-  checkAssertions: defaultCheckAssertions(),
-  icebox: { prune: [] },
-  browser: { mode: "manual", idleCloseMinutes: 10, profile: "workspace" },
-  preCommit: defaultPreCommit(),
-  loop: { pr: true, approve: "ask" },
-  branch: { unique: "collision" },
-  buttons: [],
-  mcpServers: [],
-});
-
 const BROWSER_MODES = ["auto", "manual", "off"] as const;
 
 const BROWSER_PROFILES = ["workspace", "repo"] as const;
@@ -402,16 +370,8 @@ interface PerfConfig {
 
 
 /** The GitHub webhook events the receiver acts on. */
-const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
-
-const DEFAULT_WEBHOOK_PORT = 47821;
-
-const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
-
-const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
-
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
-export interface WebhookConfig {
+interface WebhookConfig {
   /** Whether the server listens (on 127.0.0.1 only) for GitHub deliveries. Default false. */
   enabled: boolean;
   /** The loopback port. */
@@ -426,10 +386,8 @@ export interface WebhookConfig {
   events: string[];
 }
 
-const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
-
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
-export interface WatchConfig {
+interface WatchConfig {
   /** Whether finished workspaces with an open PR are watched, removed when idle and brought back on a trigger. */
   enabled: boolean;
   /** A watched workspace whose agent has been at rest this long is removed; its PR stays watched. */
@@ -457,37 +415,6 @@ export interface WatchConfig {
   /** Opt-in webhook receiver: deliveries become targeted invalidations and an immediate watch tick. */
   webhooks: WebhookConfig;
 }
-
-const DEFAULT_WATCH_IDLE_MINUTES = 10;
-
-const DEFAULT_LOCAL_REVIEW_IDLE_MINUTES = 30;
-
-const DEFAULT_DRAFT_HOLD_HOURS = 24;
-
-const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
-
-const DEFAULT_NUDGE_MAX = 3;
-
-const DEFAULT_RECONCILE_MINUTES = 5;
-
-const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
-
-export const defaultWatchConfig = (): WatchConfig => ({
-  enabled: true,
-  idleMinutes: DEFAULT_WATCH_IDLE_MINUTES,
-  localReview: true,
-  localReviewIdleMinutes: DEFAULT_LOCAL_REVIEW_IDLE_MINUTES,
-  bots: DEFAULT_WATCH_BOTS.map((b) => new RegExp(b, "i")),
-  nudge: true,
-  nudgeCooldownMinutes: DEFAULT_NUDGE_COOLDOWN_MINUTES,
-  nudgeMax: DEFAULT_NUDGE_MAX,
-  nudgeThaw: false,
-  draftHoldHours: DEFAULT_DRAFT_HOLD_HOURS,
-  skipMainRed: true,
-  conditionalPoll: true,
-  reconcileMinutes: DEFAULT_RECONCILE_MINUTES,
-  webhooks: defaultWebhookConfig(),
-});
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
 interface GhBulkConfig {
@@ -599,7 +526,6 @@ interface ReviewEnvConfig {
   /** Also open one for a request made of one of your teams, not only of you. */
   includeTeams: boolean;
 }
-
 
 /** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
 export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];

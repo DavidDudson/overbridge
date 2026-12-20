@@ -92,7 +92,7 @@ const parseTurn = (raw: Json): TurnSummary => {
 };
 
 /** The turn summary of `ws`, if the hook has written one. */
-export const readTurn = (ws: string, meta = metaDir()): TurnSummary | undefined => cachedRead(turnPath(meta, ws), parseTurn);
+const readTurn = (ws: string, meta = metaDir()): TurnSummary | undefined => cachedRead(turnPath(meta, ws), parseTurn);
 
 /** `ws`'s context gauge, or undefined without a fresh reading. */
 export function readGauge(ws: string, now = Date.now(), meta = metaDir()): Gauge | undefined {

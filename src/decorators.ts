@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { DecoratorList, DecoratorSpec } from "./project-config";
 import { SORT_LABEL, SORT_MODES, type SortMode } from "./sort-mode";
 import { isDue } from "./stamp";
-import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, parseJson } from "./json";
+import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue } from "./json";
 import { type Color, colorize, fit, isColor, stripControl, textWidth } from "./term";
 import { naturalSort } from "./util";
 
@@ -81,7 +81,7 @@ export interface DecorRecord {
 export const MAX_BADGES = 4;
 
 /** Longest badge text. */
-export const MAX_BADGE_COLS = 32;
+const MAX_BADGE_COLS = 32;
 
 /** Longest group name. */
 export const MAX_GROUP_COLS = 24;
@@ -182,25 +182,6 @@ const rowsOf = (rows: JsonObject): Record<string, DecorRow> =>
     return row ? [[name, row] as const] : [];
   }));
 
-/**
- * A decorator's stdout: one JSON object of row key (workspace name, ticket key, PR url) to `{ badges, sort, group, fields }`.
- * Anything else is an error; a row or field that is not valid is left out, so one bad row never costs the rest. Unknown
- * colours are dropped, as a button's are.
- */
-export function parseDecoratorOutput(out: string): { rows: Record<string, DecorRow> } | { error: string } {
-  let parsed: JsonValue;
-
-  try {
-    parsed = parseJson(out.trim() || "{}");
-  } catch {
-    return { error: "printed something that is not JSON" };
-  }
-
-  if (!isJsonObject(parsed)) return { error: "expected a JSON object of row key to { badges, sort, group, fields }" };
-
-  return { rows: rowsOf(parsed) };
-}
-
 /** A record file of any shape: undefined unless it has a key, a time and rows. */
 export function parseRecord(raw: JsonValue): DecorRecord | undefined {
   if (!isJsonObject(raw) || !isJsonString(raw.key) || !isJsonNumber(raw.at) || !isJsonObject(raw.rows)) return undefined;
@@ -228,46 +209,6 @@ export const parseStarted = (raw: JsonValue): Started | undefined => (isJsonObje
 
 /** `<meta>/decorators/<id>.refresh.json`, which `overbridge decorators refresh` writes: when the refresh was asked for. */
 export const parseRefresh = (raw: JsonValue): number | undefined => (isJsonObject(raw) && isJsonNumber(raw.at) ? raw.at : undefined);
-
-/** The input file a sidebar writes for a run, `{ key, input }`. */
-export interface InputFile {
-  key: string;
-  input: DecorInput;
-}
-
-const reposOf = (raw: JsonValue | undefined): DecorInputRepo[] =>
-  Array.isArray(raw)
-    ? raw.flatMap((r): DecorInputRepo[] => {
-        if (!isJsonObject(r) || !isJsonString(r.repo)) return [];
-        const repo: DecorInputRepo = { repo: r.repo };
-
-        if (isJsonString(r.branch)) repo.branch = r.branch;
-
-        if (isJsonNumber(r.pr)) repo.pr = r.pr;
-
-        return [repo];
-      })
-    : [];
-
-/** The input file read back; undefined unless it has a key and a list of workspaces, each with a name and a title. */
-export function parseInputFile(raw: JsonValue): InputFile | undefined {
-  if (!isJsonObject(raw) || !isJsonString(raw.key) || !isJsonObject(raw.input) || !Array.isArray(raw.input.workspaces)) return undefined;
-
-  const workspaces = raw.input.workspaces.flatMap((w): DecorInputRow[] => {
-    if (!isJsonObject(w) || !isJsonString(w.name) || !isJsonString(w.title)) return [];
-    const row: DecorInputRow = { name: w.name, title: w.title, repos: reposOf(w.repos) };
-
-    if (isJsonString(w.item)) row.item = w.item;
-
-    if (isJsonString(w.agent)) row.agent = w.agent;
-
-    if (isJsonString(w.lane)) row.lane = w.lane;
-
-    return [row];
-  });
-
-  return { key: raw.key, input: { workspaces } };
-}
 
 /**
  * Whether a decorator should run now, from its last start (`Started`, else the record a run wrote): it never started, its

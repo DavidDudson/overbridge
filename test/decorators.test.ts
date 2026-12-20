@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  cleanText,
   compareByDecor,
   type Decor,
   decorError,
@@ -10,8 +9,6 @@ import {
   type DecorRecord,
   groupOrder,
   inputKey,
-  MAX_BADGE_COLS,
-  MAX_BADGES,
   MIN_RUN_GAP_MS,
   nextGrouping,
   nextSidebarSort,
@@ -20,8 +17,6 @@ import {
   MAX_GROUP_COLS,
   offeredGrouping,
   offeredSort,
-  parseDecoratorOutput,
-  parseInputFile,
   parseRecord,
   parseRefresh,
   parseStarted,
@@ -30,7 +25,6 @@ import {
   specsFor,
 } from "../src/decorators";
 import { type DecoratorSpec } from "../src/project-config";
-import type { JsonValue } from "../src/json";
 import { textWidth } from "../src/term";
 
 const spec = (id: string, extra: Partial<DecoratorSpec> = {}): DecoratorSpec => ({ id, run: "x", timeoutSeconds: 10, refreshSeconds: 60, ...extra });
@@ -50,47 +44,7 @@ describe("specsFor", () => {
   });
 });
 
-describe("parseDecoratorOutput", () => {
-  test("keeps each valid row and field, drops the rest; an unknown colour is dropped as a button's is", () => {
-    const out = JSON.stringify({
-      "ENG-1": { badges: [{ text: "✎ waits on #4321", color: "yellow" }, { text: "x", color: "pink" }, { text: "" }, 7], sort: 0, group: "MINE" },
-      "ENG-2": { sort: "high", group: "" },
-      "ENG-3": "nope",
-      "ENG-4": { sort: -1.5 },
-    });
-
-    expect(parseDecoratorOutput(out)).toEqual({ rows: { "ENG-1": { badges: [{ text: "✎ waits on #4321", color: "yellow" }, { text: "x" }], sort: 0, group: "MINE" }, "ENG-4": { sort: -1.5 } } });
-  });
-
-  test("fields: names and values cleaned and cut, a number as text, junk left out, three at most", () => {
-    const out = JSON.stringify({
-      "https://github.com/o/r/pull/2": { fields: { pr: "#4353", "a very long column name": "x", size: 3, bad: { no: 1 }, "": "y", qa: "a value far too long to keep whole", more: "dropped" } },
-      "ENG-1": { fields: "nope" },
-    });
-
-    expect(parseDecoratorOutput(out)).toEqual({ rows: { "https://github.com/o/r/pull/2": { fields: { pr: "#4353", "a very long…": "x", size: "3" } } } });
-    expect(parseDecoratorOutput(JSON.stringify({ k: { fields: { qa: "a value far too long to keep whole" } } }))).toEqual({ rows: { k: { fields: { qa: "a value far too…" } } } });
-  });
-
-  test("text goes on one line without control characters, and long text and many badges are cut", () => {
-    const long = "a".repeat(MAX_BADGE_COLS + 10);
-    const badges = Array.from({ length: MAX_BADGES + 2 }, (_, i) => ({ text: `b${i}\n\x1b[31mred` }));
-    const parsed = parseDecoratorOutput(JSON.stringify({ w: { badges: [{ text: long }, ...badges] } }));
-    expect("rows" in parsed && parsed.rows.w?.badges?.length).toBe(MAX_BADGES);
-    const rows = "rows" in parsed ? parsed.rows : {};
-    expect(textWidth(rows.w!.badges![0]!.text)).toBe(MAX_BADGE_COLS);
-    expect(rows.w!.badges![1]!.text).toBe("b0 [31mred");
-    expect(cleanText("  a \t b  ", 10)).toBe("a b");
-  });
-
-  test("anything but a JSON object is an error; no output is no rows", () => {
-    expect(parseDecoratorOutput("not json")).toEqual({ error: "printed something that is not JSON" });
-    expect(parseDecoratorOutput("[1]")).toEqual({ error: "expected a JSON object of row key to { badges, sort, group, fields }" });
-    expect(parseDecoratorOutput("  \n")).toEqual({ rows: {} });
-  });
-});
-
-describe("record and input files", () => {
+describe("record files", () => {
   test("a record needs a key, a time and rows; its rows are checked like a run's output", () => {
     expect(parseRecord({ key: "k", at: 5, rows: { w: { sort: 1, badges: [{ text: "x", color: "nope" }] } }, error: "boom" })).toEqual({ key: "k", at: 5, rows: { w: { sort: 1, badges: [{ text: "x" }] } }, error: "boom" });
     expect(parseRecord({ key: "k", rows: {} })).toBeUndefined();
@@ -113,12 +67,6 @@ describe("record and input files", () => {
     expect(parseRefresh({ at: "soon" })).toBeUndefined();
   });
 
-  test("the input file reads back as written, dropping rows without a name or title", () => {
-    const given = input();
-    const written: JsonValue = JSON.parse(JSON.stringify({ key: "k", input: { workspaces: [...given.workspaces, { name: "x" }] } }));
-    expect(parseInputFile(written)).toEqual({ key: "k", input: given });
-    expect(parseInputFile({ key: "k" })).toBeUndefined();
-  });
 });
 
 describe("when a decorator runs", () => {

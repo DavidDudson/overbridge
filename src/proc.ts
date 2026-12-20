@@ -62,17 +62,6 @@ export function readProc(pid: number): Proc | undefined {
   return ps(["-p", String(pid)])[0];
 }
 
-/** Every process. */
-export function listProcs(): Proc[] {
-  if (hasProc) {
-    return readdirSync("/proc")
-      .filter((d) => /^\d+$/.test(d))
-      .flatMap((d) => readProc(Number(d)) ?? []);
-  }
-
-  return ps(["-A"]);
-}
-
 /** Whether `pid` is a live, non-zombie process. */
 export const pidAlive = (pid: number): boolean => {
   const p = readProc(pid);
@@ -279,22 +268,6 @@ export function listEnvProcs(name: string): EnvProc[] | undefined {
   }
 
   return r.stdout.split("\n").flatMap((l) => parseEnvPsLine(l, name) ?? []);
-}
-
-/**
- * The thread ids of `pid`, for a renice that has to reach every thread: Linux keeps a nice per thread, so
- * `renice -p <pid>` alone leaves the threads that already exist where they were. macOS sets it per process.
- */
-export function threadIds(pid: number): number[] {
-  if (!hasProc) {
-    return [pid];
-  }
-
-  try {
-    return readdirSync(`/proc/${pid}/task`).flatMap((t) => (/^\d+$/.test(t) ? [Number(t)] : []));
-  } catch {
-    return [pid];
-  }
 }
 
 /** A process with what a usage view needs: command line, CPU, memory, age, and the overbridge variables it started with. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { appendCleanup, CleanupCause, CLEANUP_LOG_LIMIT, CleanupOutcome, type CleanupRecord, FinishedAs, finishedAs, PrFate, prFateOf, RECENTLY_FINISHED_MAX, recentlyFinished, withFacts } from "../src/cleanup-log";
+import { CleanupCause, CleanupOutcome, type CleanupRecord, FinishedAs, finishedAs, PrFate, prFateOf, RECENTLY_FINISHED_MAX, recentlyFinished } from "../src/cleanup-log";
 import { Stage } from "../src/progress";
 
 const MINUTE_MS = 60_000;
@@ -13,18 +13,16 @@ const record = (ws: string, agoMs = MINUTE_MS, outcome: CleanupOutcome = Cleanup
   cause,
 });
 
-describe("appendCleanup", () => {
-  test("keeps the newest records only", () => {
-    const log = Array.from({ length: CLEANUP_LOG_LIMIT }, (_, i) => record(String(i)));
-    const out = appendCleanup(log, record("new"));
-    expect(out).toHaveLength(CLEANUP_LOG_LIMIT);
-    expect(out[0]!.ws).toBe("1");
-    expect(out.at(-1)!.ws).toBe("new");
-  });
-});
-
 describe("finishedAs", () => {
-  const removed = (cause: CleanupCause, stage?: Stage, pr?: PrFate): CleanupRecord => withFacts(record("w", MINUTE_MS, CleanupOutcome.Removed, cause), { stage, pr });
+  const removed = (cause: CleanupCause, stage?: Stage, pr?: PrFate): CleanupRecord => {
+    const made = record("w", MINUTE_MS, CleanupOutcome.Removed, cause);
+
+    if (stage !== undefined) made.stage = stage;
+
+    if (pr !== undefined) made.pr = pr;
+
+    return made;
+  };
 
   test.each(Object.values(CleanupCause))("cause %s with a merged stage is merged", (cause) => {
     expect(finishedAs(removed(cause, Stage.Merged))).toBe(FinishedAs.Merged);

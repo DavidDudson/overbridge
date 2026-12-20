@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,7 +13,6 @@ import {
   portFree,
   processAlive,
   readRecord,
-  recordIds,
   startApp,
   stopApp,
   withPort,
@@ -28,6 +27,15 @@ const savedRoot = process.env.OVERBRIDGE_ROOT;
 const started: { ws: string; spec: AppSpec }[] = [];
 
 const dirOf = (ws: string) => join(tmp, ws, "app");
+
+/** Ids that have a record file under the workspace's app folder for `repo`. */
+const recordIds = (ws: string, repo: string): string[] => {
+  try {
+    return readdirSync(join(tmp, ws, ".overbridge", "apps", repo)).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -".json".length));
+  } catch {
+    return [];
+  }
+};
 
 /** A spec through the real config parser (`ob config resolve`), so the fixtures stay valid. */
 function spec(yaml: string): AppSpec {

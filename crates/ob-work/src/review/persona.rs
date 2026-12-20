@@ -1,5 +1,5 @@
-//! Reviewer persona guards (`src/persona-guard.ts`): the frontmatter of a persona skill says when it has work, so `review plan` can pick the panel from the changed
-//! files and lines. Pure: text in, verdict out. A glob or expression this port does not read as TypeScript does makes the whole plan TypeScript's.
+//! Reviewer persona guards: the frontmatter of a persona skill says when it has work, so `review plan` can pick the panel from the changed
+//! files and lines. Pure: text in, verdict out. A glob or expression it cannot judge makes the whole plan defer.
 
 use std::collections::BTreeMap;
 

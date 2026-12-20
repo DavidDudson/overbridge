@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { PriorityClass } from "../src/check-priority";
 import type { Provider } from "../src/pm/provider";
-import { defaultCheckQueue, defaultConfig, type ProjectConfig } from "../src/project-config";
+import { defaultCheckQueue, type ProjectConfig } from "../src/project-config";
 import { type ClaimContext, workspaceClass } from "../src/workspace-class";
 
 const CLASSES: readonly PriorityClass[] = [
@@ -14,11 +14,12 @@ const CLASSES: readonly PriorityClass[] = [
 // SAFETY: workspaceClass reaches the provider only through itemIdOf, which calls idFromBranch and nothing else
 const make = (): Provider => ({ idFromBranch: (branch: string) => branch.split("/")[1]?.split("-").slice(0, 2).join("-") }) as Provider;
 
-const configWith = (queue: Partial<ProjectConfig["checkQueue"]>): ProjectConfig => ({
-  ...defaultConfig(),
-  projectManagement: { name: "jira", project: "TIP" },
-  checkQueue: { ...defaultCheckQueue(), classes: CLASSES, ...queue },
-});
+// SAFETY: workspaceClass reads only projectManagement and checkQueue from the config
+const configWith = (queue: Partial<ProjectConfig["checkQueue"]>): ProjectConfig =>
+  ({
+    projectManagement: { name: "jira", project: "TIP" },
+    checkQueue: { ...defaultCheckQueue(), classes: CLASSES, ...queue },
+  }) as ProjectConfig;
 
 const noFacts = () => undefined;
 

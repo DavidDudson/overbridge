@@ -243,13 +243,3 @@ export function parseThreads(out: string | undefined): (Omit<ThreadCounts, "huma
     return undefined;
   }
 }
-
-/** Unresolved review threads per reviewer, from `threadsCommand`'s output. */
-export function parseUnresolved(out: string | undefined): NonNullable<ReviewerView["unresolved"]> {
-  try {
-    return countUnresolved(threadNodes(out));
-  } catch {
-    // no output or not JSON: no counts
-    return {};
-  }
-}

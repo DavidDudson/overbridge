@@ -808,6 +808,11 @@
             "30s"
           ],
           "default": "10s"
+        },
+        "agent-attach": {
+          "description": "Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.",
+          "type": "boolean",
+          "default": false
         }
       },
       "x-reload": "restart",
@@ -848,6 +853,146 @@
       },
       "x-reload": "restart",
       "x-scope": "root"
+    },
+    "stack": {
+      "additionalProperties": false,
+      "title": "StackSection",
+      "description": "The `stack:` section.",
+      "type": "object",
+      "properties": {
+        "style": {
+          "description": "How a stack is built.",
+          "oneOf": [
+            {
+              "description": "A real `gh stack`: the extension tracks the layers, rebases them and links the PRs.",
+              "type": "string",
+              "const": "gh-stack"
+            },
+            {
+              "description": "Plain branches, each based on the previous one, each PR targeting the previous branch. No `gh stack`.",
+              "type": "string",
+              "const": "branch"
+            },
+            {
+              "description": "No stack: one branch per item, every PR targets the default branch, conflicts with it are merged or rebased away.",
+              "type": "string",
+              "const": "none"
+            }
+          ],
+          "default": "gh-stack"
+        },
+        "max-depth": {
+          "description": "The most layers one stack may have; `0` is unlimited. Sibling PRs on the default branch do not count.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 4
+        },
+        "on-depth": {
+          "description": "What to do with a stack past `max-depth`.",
+          "oneOf": [
+            {
+              "description": "The layers past the cap are squashed into the top allowed layer.",
+              "type": "string",
+              "const": "squash"
+            },
+            {
+              "description": "Refuse to build a stack past the cap.",
+              "type": "string",
+              "const": "refuse"
+            }
+          ],
+          "default": "squash"
+        },
+        "intensity": {
+          "description": "How hard to push work into small PRs and stacks.",
+          "oneOf": [
+            {
+              "description": "No advice: the plan keeps the layers as given, only `max-depth` applies.",
+              "type": "string",
+              "const": "off"
+            },
+            {
+              "description": "Split only what is far too big; a change under 800 lines stays one PR.",
+              "type": "string",
+              "const": "low"
+            },
+            {
+              "description": "Aim for PRs a reviewer finishes in one sitting; independent work becomes sibling PRs.",
+              "type": "string",
+              "const": "medium"
+            },
+            {
+              "description": "Small PRs everywhere: split early, keep one-PR changes tiny.",
+              "type": "string",
+              "const": "high"
+            }
+          ],
+          "default": "medium"
+        },
+        "thresholds": {
+          "description": "Overrides of single numbers of the intensity preset.",
+          "type": "object",
+          "properties": {
+            "single-pr-lines": {
+              "description": "A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "target-lines": {
+              "description": "The size a layer aims for, in changed lines.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "min-lines": {
+              "description": "A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "max-lines": {
+              "description": "A layer with more changed lines than this must be split.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "max-files": {
+              "description": "A layer touching more files than this must be split.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "siblings": {
+              "description": "Independent changes become sibling PRs on the default branch instead of layers of one stack.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "repo"
     }
   }
 }

@@ -363,12 +363,12 @@ export interface SeverityCounts {
 /** What started a mob-review panel. */
 const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
 
-export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
+type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
 /** How a panel or one of its reviewers ended. `skipped`: its guard or its own `inScope:false` left it out; `mark-reused`: the tree was already marked reviewed, so no panel ran. */
 const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
 
-export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
+type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
 
 /**
  * What became of a finding. `open` is what the aggregate kept; `duplicate`, `copilot-duplicate` and `style-dropped` are the aggregate's own
@@ -894,25 +894,6 @@ export interface RepoSummary {
   queuedMs: number;
   failed: number;
   groups: Record<string, GroupTally>;
-}
-
-/** Fold check records from every workspace into one summary per repo. Records need not be sorted. */
-export function summarizeRepos(records: readonly HistoryRecord[]): RepoSummary[] {
-  const repos = new Map<string, RepoSummary>();
-
-  for (const r of [...records].sort((a, b) => a.at - b.at)) {
-    if (r.kind !== "check") continue;
-    const t = repos.get(r.repo) ?? { repo: r.repo, count: 0, ms: 0, queuedMs: 0, failed: 0, groups: {} };
-    t.count++;
-    t.ms += r.runMs;
-    t.queuedMs += r.queuedMs;
-
-    if (checkFailed(r)) t.failed++;
-    addCheck(t.groups, r);
-    repos.set(r.repo, t);
-  }
-
-  return [...repos.values()];
 }
 
 /** Claude Bash calls of one command label: what it was (`cls`), how often, how long. */

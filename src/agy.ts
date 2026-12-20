@@ -4,10 +4,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, parseJson, type JsonObject } from "./json";
 import { isInside, packageRoot, realPath, root, wsDir } from "./paths";
-import { REQUIRED_SKILLS, requiredSkillProblems, skillDirs, type PluginProblems } from "./plugins";
-import { fail, log, run, shellQuote } from "./util";
-
-const AGY = "agy";
+import { REQUIRED_SKILLS, skillDirs } from "./plugins";
+import { fail, log, shellQuote } from "./util";
 
 /** agy's customization folder inside the workspace. */
 export const AGY_DIR = ".agents";
@@ -20,15 +18,6 @@ const HOOK_NAME = "overbridge";
 
 /** Plugin folders in the package, each with a `skills/` folder. */
 const PLUGIN_FOLDERS = ["plugin", "plugin-review"];
-
-/** agy's argv from a workspace agent's arguments: a prompt after `--` becomes `-i <prompt>`, agy's interactive first message. */
-export function agyArgs(extra: readonly string[]): string[] {
-  const cut = extra.indexOf("--");
-  const flags = cut < 0 ? extra : extra.slice(0, cut);
-  const prompt = cut < 0 ? "" : extra.slice(cut + 1).join(" ");
-
-  return [AGY, ...flags, ...(prompt ? ["-i", prompt] : [])];
-}
 
 /** One agy hook handler: the hook binary `bin`, with the workspace in its environment so it never depends on agy passing its own on. */
 const handler = (ws: string, sub: string[], bin: string) => ({
@@ -159,21 +148,6 @@ export function copyAgySkills(dest: string, skills: readonly AgySkill[]) {
 
     record(done);
   }
-}
-
-/** Problems that leave a new agy workspace without its agent, the overbridge skills or the skills they require, each with its fix. */
-export function agyPluginProblems(pkg = packageRoot(), onPath = () => run(["which", AGY]).ok, skills = () => requiredSkillProblems()): PluginProblems {
-  const errors = [
-    ...(onPath() ? [] : [`${AGY} is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude.`]),
-    ...PLUGIN_FOLDERS.flatMap((p) => {
-      const dir = join(pkg, p, "skills");
-
-      return existsSync(dir) ? [] : [`skills folder ${dir} is missing. Reinstall overbridge.`];
-    }),
-    ...skills(),
-  ];
-
-  return { errors, warnings: [] };
 }
 
 /** Write `file` through a sibling and a rename, so an agy starting at the same moment never reads half of it. */

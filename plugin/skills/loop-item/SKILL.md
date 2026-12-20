@@ -77,7 +77,7 @@ If `prs` holds an open PR that covers it, stop and offer `resolve-feedback` (it 
 
 Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait.
 If the item splits, this loop runs the first slice only (continue with its id). The rest are separate runs, stacked with `gh stack add` in this
-same workspace: never a new workspace for a layer. Keep the verdict and its one-line reason for the plan.
+same workspace: never a new workspace for a layer. Size the layers with `overbridge stack policy --layers ...` (`ship-pr` step 1) before `gh stack add`. Keep the verdict and its one-line reason for the plan.
 
 ## 4. Claim the branch
 

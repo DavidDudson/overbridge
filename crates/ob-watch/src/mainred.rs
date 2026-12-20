@@ -1,4 +1,4 @@
-//! Main-wide CI breakage: the checks red on a repo's default branch, read for every repo in one GraphQL call (`src/main-red.ts`).
+//! Main-wide CI breakage: the checks red on a repo's default branch, read for every repo in one GraphQL call.
 //!
 //! A check red there is red on every PR, so the watch tells one workspace to fix it, not all of them.
 

@@ -30,8 +30,6 @@ export function root(): string {
 }
 
 /** A directory from the root config: absolute, `~/`-relative, or relative to the root. */
-export const expandRootDir = (d: string, home = homedir()): string => (d === "~" || d.startsWith("~/") ? join(home, d.slice(1)) : isAbsolute(d) ? d : resolve(root(), d));
-
 /** State dir. */
 export const metaDir = (): string => join(root(), ".overbridge");
 
@@ -56,7 +54,6 @@ export function scratchEnv(ws: string) {
 export const PLANS_DIR = ".overbridge-plans";
 
 /** Where an orchestration tab's plan-mode plans go: it has no workspace folder, so they live in the meta dir. */
-export const orchestrationPlansDir = () => join(metaDir(), "orchestration", "plans");
 export const reposFile = () => join(root(), "repos.toml");
 export const barePath = (repo: string) => join(root(), ".bare", `${repo}.git`);
 

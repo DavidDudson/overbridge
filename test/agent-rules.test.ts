@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AgentKind } from "../src/agent-kind";
-import { type AgentRule, matchingRule, ruleMatches } from "../src/agent-rules";
+import { type AgentRule, ruleMatches } from "../src/agent-rules";
 import type { ItemFacts } from "../src/pm/provider";
 
 const rule = (over: Partial<AgentRule> = {}): AgentRule => ({ agent: AgentKind.Agy, priority: [], labels: [], parent: [], ...over });
@@ -27,14 +27,5 @@ describe("ruleMatches", () => {
 
   test("a label is compared whole, so a leading # is part of it", () => {
     expect(ruleMatches(rule({ labels: ["urgent"] }), facts({ labels: ["#urgent"] }))).toBe(false);
-  });
-});
-
-describe("matchingRule", () => {
-  test("the first matching rule wins, and -1 means none", () => {
-    const rules = [rule({ labels: ["spike"], agent: AgentKind.Claude }), rule({ labels: ["tech-debt"] }), rule({ labels: ["tech-debt"], agent: AgentKind.Claude })];
-
-    expect(matchingRule(rules, facts({ labels: ["tech-debt"] }))).toBe(1);
-    expect(matchingRule(rules, facts({ labels: ["feature"] }))).toBe(-1);
   });
 });

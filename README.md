@@ -414,7 +414,7 @@ persona-dirs:
 ```
 
 Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
-`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `src/persona-guard.ts`).
+`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `crates/ob-work/src/review/persona.rs`).
 A local persona may use the same keys; with none it always runs and judges for itself.
 To keep the panel cheap, the built-in `tests` persona runs only when a test file changed (`guard-tests: "only"`) and `readability` only when a changed source line is a comment or doc line (`guard-lines`). A persona the guards leave out is not spawned and shows in the coverage table as `skipped (<reason>)`. Compare `overbridge history --by reviews` (useful findings per minute) before and after to check a guard.
 
@@ -743,6 +743,8 @@ ide: vscode           # vscode | zed | webstorm | none; or { name, link, github 
 `overbridge config check [path]` validates a repo's file together with the root `config.yml`, or the root
 `config.yml` alone when that is the path. Unknown keys get a suggestion.
 `overbridge config show [path]` prints the resolved config as JSON, and says on stderr which files went into it.
+
+The `stack:` section (root `config.yml` default, a repo's `overbridge.yml` or `repos.<name>` overrides; reference: `docs/config-sections-reference.md`) sets how stacks are built: `style` (`gh-stack`, `branch`, `none`), `max-depth` (4; 0 is unlimited), `on-depth` (`squash` or `refuse`), `intensity` (`off`, `low`, `medium`, `high`) and `thresholds` (`single-pr-lines`, `target-lines`, `min-lines`, `max-lines`, `max-files`, `siblings`), each replacing one number of the intensity preset.
 `overbridge config get <key> [path]` prints one resolved value (`commands.test`, `review.local-dir`) and exits
 non-zero when it is unset.
 `overbridge config set <key> <value> [--repo name]` writes one value to the root `config.yml`, such as

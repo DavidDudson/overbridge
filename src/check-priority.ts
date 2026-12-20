@@ -41,13 +41,6 @@ export interface ClassTarget {
 export const classTargets = (classes: readonly PriorityClass[]): ClassTarget[] =>
   classes.map((c, rank) => ({ name: c.name, nice: c.nice ?? defaultNice(rank), background: c.background === true }));
 
-/** The target of class `name`; an unknown name gets the default class's. */
-export function classTarget(classes: readonly PriorityClass[], name: string): ClassTarget {
-  const { rank } = classInfo(classes, name);
-
-  return classTargets(classes)[rank] ?? { name, nice: defaultNice(rank), background: false };
-}
-
 /** A claim's class as tickets and the sidebar carry it: `rank` 0 starts first. */
 export interface ClassInfo {
   name: string;

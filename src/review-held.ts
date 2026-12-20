@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, numberField, stringField, type JsonValue } from "./json";
 import { metaDir } from "./paths";
-import { Severity, type RankedFinding } from "./review-types";
+import { Severity } from "./review-types";
 
 /**
  * Review feedback prepared for someone else's PR and held until the user posts it (`<meta>/review-held/<ws>.json`).
@@ -36,26 +36,6 @@ export interface Held {
 }
 
 const heldPath = (ws: string) => join(metaDir(), "review-held", `${ws}.json`);
-
-/** Whether a finding is sent by default: what must change and nits, never ideas for later. */
-const keptByDefault = (s: Severity): boolean => s !== Severity.Future;
-
-export function holdFindings(findings: readonly RankedFinding[], ctx: { slug: string; pr: number; head: string; at: string; summary: string }): Held {
-  return {
-    ...ctx,
-    findings: findings.map((f, i) => ({
-      id: i,
-      severity: f.severity,
-      persona: f.persona,
-      file: f.file,
-      line: f.line,
-      summary: f.summary,
-      detail: f.detail,
-      suggestion: f.suggestion,
-      keep: keptByDefault(f.severity),
-    })),
-  };
-}
 
 const TIER: Record<Severity, string> = { [Severity.ChangeRequested]: "Change requested", [Severity.Nit]: "Nit", [Severity.Future]: "Later" };
 

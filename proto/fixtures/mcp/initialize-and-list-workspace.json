@@ -1747,6 +1747,48 @@
             }
           },
           {
+            "name": "stack_policy",
+            "description": "The repo's stack rules (style, max-depth, intensity thresholds) as JSON; with layers, the PR plan and build steps they call for. Read it instead of hardcoding PR sizes or stack depth; exit 1 when the depth cap refuses the plan.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "layers": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Layers bottom first as branch:lines:files, with :independent for work that can land alone, as an array or comma-separated; adds the plan and build steps [array of strings, or one comma-separated string, e.g. [\"feat/1-a:120:3\",\"feat/2-b:300:8:independent\"]]"
+                },
+                "trunk": {
+                  "type": "string",
+                  "description": "Default branch the plan is based on; read from origin when omitted [string, e.g. \"main\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "ci_rerun",
             "description": "Rerun one failed check, within the 2-rerun budget.",
             "inputSchema": {

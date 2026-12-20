@@ -82,13 +82,6 @@ export function bindingConflicts(bindings: Bindings | undefined): string[] {
   );
 }
 
-/** The clashes in `after` that `before` did not have: what an edit of the root config adds. */
-export const newConflicts = (before: Bindings | undefined, after: Bindings | undefined): string[] => {
-  const had = new Set(bindingConflicts(before));
-
-  return bindingConflicts(after).filter((line) => !had.has(line));
-};
-
 /** The bindings `pane` takes: every one whose key it does not use itself, in config order. */
 export function paneBindings(bindings: Bindings | undefined, pane: BindingPane): KeyBinding[] {
   return Object.entries(bindings?.[pane] ?? {}).flatMap(([key, b]) => (keyOwner(pane, key) === undefined ? [{ ...b, key }] : []));

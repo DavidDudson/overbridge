@@ -15,6 +15,7 @@ mod human;
 mod machine;
 mod procs;
 mod review;
+mod sessions;
 mod text;
 mod timeouts;
 mod usage;
@@ -60,6 +61,10 @@ pub use review::{
     FindingNote, PanelReviewer, REVIEWER_COLUMNS, REVIEWER_DEFAULT, REVIEWER_PRESETS, RUN_COLUMNS,
     RUN_DEFAULT, RUN_PRESETS, ReviewList, ReviewScope, ReviewerRow, RunRow, SeverityCounts,
     SkippedWhy, list_reviewers, list_runs, render_review,
+};
+pub use sessions::{
+    REPO_COLUMNS, REPO_DEFAULT, RepoGroup, RepoSummary, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT,
+    WorkspaceSummary, list_repos, list_sessions, render_repos, render_sessions,
 };
 pub use timeouts::{
     TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, TimeoutRow, list_timeouts, render_timeouts,

@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ORCHESTRATION_TABS } from "../src/orchestration";
 import { root, worktreePath, wsDir } from "../src/paths";
-import { withState } from "../src/state";
-import { agentDir, canResume, chooseLayout, layoutSpecs, orchestrationTabSpec, resumable, SIDEBAR_WIDTH, transcriptDir, workspaceTabSpec } from "../src/layout";
+import { agentDir, layoutSpecs, orchestrationTabSpec, SIDEBAR_WIDTH, transcriptDir, workspaceTabSpec } from "../src/layout";
 import { TOP_ROWS } from "../src/pane-widths";
 import { layoutScript, tabFill } from "../src/tmux-layout";
 
@@ -88,58 +87,11 @@ describe("layout script", () => {
   });
 });
 
-describe("transcripts", () => {
-  test("resumable sees a .jsonl transcript for the workspace dir", () => {
-    const home = join(tmp, "home");
-    mkdirSync(transcriptDir(wsDir("a"), home), { recursive: true });
-    writeFileSync(join(transcriptDir(wsDir("a"), home), "s.jsonl"), "{}\n");
-    mkdirSync(transcriptDir(wsDir("b"), home), { recursive: true });
-    expect([...resumable(["a", "b", "c"], home)]).toEqual(["a"]);
-  });
-
-  test("resumable sees a transcript for the root as the root orchestration tab", () => {
-    const home = join(tmp, "home");
-    mkdirSync(transcriptDir(root(), home), { recursive: true });
-    writeFileSync(join(transcriptDir(root(), home), "s.jsonl"), "{}\n");
-    expect([...resumable(["a"], home)]).toEqual(["@root"]);
-  });
-});
-
-describe("chooseLayout", () => {
-  test("gives the generated script and the tmux config", () => {
-    const choice = chooseLayout(["a"], self, "workspaces");
-    expect(choice.text).toStartWith('"new-session"');
-    expect(choice.conf).toContain("set -g prefix None");
-  });
-});
-
 describe("a single workspace tab", () => {
   test("a prompt reaches the agent after its own `--`; resuming continues the conversation first", () => {
     expect(workspaceTabSpec("ENG-1", self, { prompt: "/loop-item ENG-1" }).main.command).toEqual([...self, "claude", "ENG-1", "--", "--", "/loop-item ENG-1"]);
     const resumed = workspaceTabSpec("ENG-1", self, { prompt: "/loop-item ENG-1", resume: true });
     expect(resumed.main.command).toEqual([...self, "claude", "ENG-1", "--", "--continue", "--", "/loop-item ENG-1"]);
-  });
-});
-
-describe("canResume", () => {
-  const home = () => join(tmp, "home");
-
-  test("a workspace with no conversation has nothing to continue, so its first launch must start fresh", () => {
-    withState((s) => {
-      s.workspaces.w1 = { created: "now", repos: { app: { branch: "b" } } };
-    });
-    expect(canResume("w1", home())).toBe(false);
-    mkdirSync(transcriptDir(worktreePath("w1", "app"), home()), { recursive: true });
-    expect(canResume("w1", home())).toBe(false);
-    writeFileSync(join(transcriptDir(worktreePath("w1", "app"), home()), "s.jsonl"), "{}\n");
-    expect(canResume("w1", home())).toBe(true);
-  });
-
-  test("agy starts afresh by itself, so it always may", () => {
-    withState((s) => {
-      s.workspaces.a = { created: "now", repos: {}, agent: "agy" };
-    });
-    expect(canResume("a", home())).toBe(true);
   });
 });
 
@@ -176,12 +128,6 @@ describe("agentDir", () => {
     expect(spec.sidebar.cwd).toBe(wsDir("a"));
     expect(spec.top!.cwd).toBe(wsDir("a"));
     expect(workspaceTabSpec("a", self, { agentCwd: "/x/y" }).main.cwd).toBe("/x/y");
-  });
-
-  test("resumable looks in the agent dir", () => {
-    transcript(worktreePath("a", "app"));
-    expect([...resumable(["a"], home(), { a: worktreePath("a", "app") })]).toEqual(["a"]);
-    expect([...resumable(["a"], home())]).toEqual([]);
   });
 });
 

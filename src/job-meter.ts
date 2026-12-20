@@ -21,7 +21,7 @@ export const countChild = (): void => {
 };
 
 /** Count one `gh` call, where it is spawned (`run`, `runAsync`, the rate-limit probe). */
-export const countGh = (): void => {
+const countGh = (): void => {
   counts.gh += 1;
 };
 

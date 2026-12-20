@@ -1,25 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_LINKS, fileLinkSection, fillLink, GITHUB_LINK, linkTemplateProblems } from "../src/file-links";
+import { fileLinkSection, fillLink, GITHUB_LINK } from "../src/file-links";
 import { resolveCommitted } from "../src/config-read";
 import { ideFromEnv, IdeName } from "../src/ide";
 
 const ideOf = (yaml: string) => resolveCommitted(yaml, undefined, "f.yml").ide;
-
-describe("linkTemplateProblems", () => {
-  test("every default and the GitHub link are valid", () => {
-    for (const link of [...Object.values(DEFAULT_LINKS).filter((l) => l !== undefined), GITHUB_LINK]) {
-      expect(linkTemplateProblems(link)).toEqual([]);
-    }
-  });
-
-  test("an unknown placeholder and a link with no file are reported", () => {
-    expect(linkTemplateProblems("x://{file}:{line}")).toEqual([
-      "unknown placeholder {file} (allowed: {path}, {line}, {relpath}, {owner}, {repo}, {sha})",
-      "needs {path} or {relpath}, so the link names a file",
-    ]);
-    expect(linkTemplateProblems("x://{relpath}")).toEqual([]);
-  });
-});
 
 describe("fillLink", () => {
   test("fills the placeholders it is given and keeps the rest", () => {
