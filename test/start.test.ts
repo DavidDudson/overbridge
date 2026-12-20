@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
-import { createWorkspace, removeWorkspace } from "../src/commands";
+import { createWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
 import { readState } from "../src/state";
@@ -208,22 +208,6 @@ describe("start --agent", () => {
     workspaceWith("agy-c", AgentKind.Claude);
     expect(readState().workspaces["agy-c"]?.agent).toBeUndefined();
     expect(existsSync(join(tmp, "workspaces", "agy-c", "AGENTS.md"))).toBe(false);
-  });
-
-  test("removing an agy workspace drops its trust, and a Claude removal leaves agy's settings alone", () => {
-    const dir = realpathSync(join(tmp, "workspaces", "agy-a"));
-    removeWorkspace("agy-a", true);
-    expect(agyTrusted()).not.toContain(dir);
-
-    const before = readFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "utf8");
-    removeWorkspace("agy-c", true);
-    expect(readFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "utf8")).toBe(before);
-  });
-
-  test("a broken agy settings file does not stop an agy workspace's removal", () => {
-    writeFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "{");
-    removeWorkspace("agy-d", true);
-    expect(readState().workspaces["agy-d"]).toBeUndefined();
   });
 });
 

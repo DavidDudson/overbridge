@@ -8,7 +8,7 @@ export interface LiveSession {
 }
 
 /** The session `overbridge up` last launched, from the last line of `launch.log`: `<time> tmux <session> <action> ...`. */
-export function lastLaunch(text: string): LiveSession | undefined {
+function lastLaunch(text: string): LiveSession | undefined {
   const line = text.trimEnd().split("\n").at(-1) ?? "";
   const [, word, session] = line.split(" ");
 
