@@ -31,7 +31,10 @@ const CONFIG_SECTIONS: [&str; 1] = ["gui-views"];
 /// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a section not on the list.
 fn config_section(root: &Path, name: &str) -> Reply {
     if !CONFIG_SECTIONS.contains(&name) {
-        return Reply::json(404, &json!({ "error": format!("no config section {name}") }));
+        return Reply::json(
+            404,
+            &json!({ "error": format!("no config section {name}") }),
+        );
     }
 
     Reply::json(
@@ -107,7 +110,13 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
             alive: &pid_alive,
         };
 
-        view_with(&meta, &rest, probe, &ob_view::read::look(&root_config(&root))).ok()
+        view_with(
+            &meta,
+            &rest,
+            probe,
+            &ob_view::read::look(&root_config(&root)),
+        )
+        .ok()
     })
     .await
     .ok()

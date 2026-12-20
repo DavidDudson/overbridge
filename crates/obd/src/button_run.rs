@@ -195,7 +195,16 @@ fn facts_of(sidebar: &Value, top: Option<&Value>, ws: &str, repo: &str) -> Facts
         claim
             .and_then(|found| found.get(name))
             .map_or_else(String::new, |value| {
-                value.as_str().map_or_else(|| value.to_string(), str::to_owned)
+                value.as_str().map_or_else(
+                    || {
+                        if value.is_number() {
+                            value.to_string()
+                        } else {
+                            String::new()
+                        }
+                    },
+                    str::to_owned,
+                )
             })
     };
     let item = top
@@ -325,7 +334,10 @@ mod tests {
     #[case("/button/press/../app/check", None)]
     #[case("/button/press/w1/a b/check", None)]
     #[case("/button/other/w1/app/check", None)]
-    fn a_press_path_is_three_plain_names(#[case] path: &str, #[case] want: Option<(&str, &str, &str)>) {
+    fn a_press_path_is_three_plain_names(
+        #[case] path: &str,
+        #[case] want: Option<(&str, &str, &str)>,
+    ) {
         let want = want.map(|(ws, repo, id)| (ws.to_owned(), repo.to_owned(), id.to_owned()));
 
         assert_eq!(parse(path), want);
@@ -349,7 +361,9 @@ mod tests {
         );
         assert_eq!(
             plan(&config(), "pr", &facts()),
-            Ok(Press::Open("https://x.test/app/pull/7/feat%2Fx%20y/ENG-3".to_owned()))
+            Ok(Press::Open(
+                "https://x.test/app/pull/7/feat%2Fx%20y/ENG-3".to_owned()
+            ))
         );
         assert_eq!(
             plan(&config(), "docs", &facts()),

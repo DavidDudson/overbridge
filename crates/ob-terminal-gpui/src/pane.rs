@@ -367,6 +367,33 @@ impl TerminalPane {
         cx: &mut App,
     ) -> Result<Self, SessionError> {
         let session = Session::open(client.clone(), id, request, config.screen)?;
+
+        Ok(Self::mount(client, session, (id, kind), config, cx))
+    }
+
+    /// Attaches to the running session `id` and never starts it: the daemon owns the program.
+    ///
+    /// # Errors
+    /// [`SessionError`] when the daemon cannot be reached, refuses, or runs no session `id`.
+    pub fn attach(
+        client: PtydClient,
+        (id, kind): (&str, PaneKind),
+        size: (u16, u16),
+        config: PaneConfig,
+        cx: &mut App,
+    ) -> Result<Self, SessionError> {
+        let session = Session::attach(client.clone(), id, size, config.screen)?;
+
+        Ok(Self::mount(client, session, (id, kind), config, cx))
+    }
+
+    fn mount(
+        client: PtydClient,
+        session: Session,
+        (id, kind): (&str, PaneKind),
+        config: PaneConfig,
+        cx: &mut App,
+    ) -> Self {
         let id = id.to_owned();
         let (update_sender, update_receiver) = async_channel::bounded(4);
         let (job_sender, job_receiver) = mpsc::channel();
@@ -408,14 +435,14 @@ impl TerminalPane {
             {}
         })
         .detach();
-        Ok(Self {
+        Self {
             view,
             shared,
             kind,
             writer,
             jobs: job_sender,
             visible,
-        })
+        }
     }
 
     /// The view's focus handle, for the shell to focus the pane.

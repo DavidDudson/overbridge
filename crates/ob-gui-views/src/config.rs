@@ -22,6 +22,8 @@ pub struct GuiViewsSection {
     pub reconnect_max: Duration,
     /// How long a button press may take: the server reads the repo's config before it answers.
     pub config_timeout: Duration,
+    /// Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.
+    pub agent_attach: bool,
 }
 
 impl Default for GuiViewsSection {
@@ -31,6 +33,7 @@ impl Default for GuiViewsSection {
             reconnect_delay: Duration::from(Millis::from(1_000)),
             reconnect_max: Duration::from(Millis::from(30_000)),
             config_timeout: Duration::from(Millis::from(10_000)),
+            agent_attach: false,
         }
     }
 }
@@ -65,6 +68,7 @@ mod tests {
                 "reconnect-delay": "1s",
                 "reconnect-max": "30s",
                 "config-timeout": "10s",
+                "agent-attach": false,
             })
         );
     }

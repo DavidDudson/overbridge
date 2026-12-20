@@ -1,10 +1,10 @@
 //! What a key press does to the window's state: pure, so the bindings are tested without a window.
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
-use ob_proto::gui::{Sidebar, Top};
 use ob_gui_api::{
     Action, Command, Key, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
+use ob_proto::gui::{Sidebar, Top};
 
 use crate::sidebar;
 
@@ -99,7 +99,9 @@ impl Controller {
             return self.press_in_palette(&name, text);
         }
         if name == OPEN_PALETTE {
-            self.palette = Some(Palette::new(self.commands.iter().chain(&self.buttons).cloned().collect()));
+            self.palette = Some(Palette::new(
+                self.commands.iter().chain(&self.buttons).cloned().collect(),
+            ));
             return Outcome::Idle;
         }
         resolve(&WORKSPACE_LIST, &name).map_or(Outcome::Idle, |action| self.run(action))
@@ -305,7 +307,12 @@ mod tests {
 
         assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(()));
 
-        let names: Vec<_> = controller.workspaces().cards().iter().map(|card| card.ws.as_str()).collect();
+        let names: Vec<_> = controller
+            .workspaces()
+            .cards()
+            .iter()
+            .map(|card| card.ws.as_str())
+            .collect();
         assert_eq!(names, ["ws1", "ws2"]);
         assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
     }

@@ -80,12 +80,7 @@ mod tests {
     #[test]
     fn the_p95_is_the_nearest_rank() {
         let twenty: Vec<u64> = (1..=20).collect();
-        let cases: [(&[u64], u64); 4] = [
-            (&[], 0),
-            (&[7], 7),
-            (&[9, 1, 5], 9),
-            (&twenty, 19),
-        ];
+        let cases: [(&[u64], u64); 4] = [(&[], 0), (&[7], 7), (&[9, 1, 5], 9), (&twenty, 19)];
         for (times, want) in cases {
             assert_eq!(stats_of(times).p95_micros(), want, "{times:?}");
         }
@@ -112,7 +107,10 @@ mod tests {
         for _ in 0..KEPT_SAMPLES + 10 {
             stats.record(Duration::from_micros(3));
         }
-        assert_eq!(stats.idle_renders(), u64::try_from(KEPT_SAMPLES + 10).unwrap_or(0));
+        assert_eq!(
+            stats.idle_renders(),
+            u64::try_from(KEPT_SAMPLES + 10).unwrap_or(0)
+        );
         assert_eq!(stats.micros.len(), KEPT_SAMPLES);
     }
 }

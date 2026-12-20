@@ -5,7 +5,7 @@
 //! as [`Event`]s on a channel the window waits on, so it redraws when a read arrived and at no other time. Dropping the [`Link`] ends both:
 //! the commands thread when its channel closes, the events thread at its next wait or frame.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
 
@@ -131,7 +131,9 @@ impl Worker {
     }
 
     fn read_all(&self) -> bool {
-        views(self.ws.as_deref()).into_iter().all(|key| self.read(key))
+        views(self.ws.as_deref())
+            .into_iter()
+            .all(|key| self.read(key))
     }
 
     /// Follows one open change stream until it closes; false once the window is gone.
@@ -205,11 +207,16 @@ impl Worker {
         let body: serde_json::Value = serde_json::from_str(&reply.body).unwrap_or_default();
         let said = |name: &str| body.get(name).and_then(serde_json::Value::as_str);
         if !(200..300).contains(&reply.status) {
-            return format!("{key}: {}", said("error").unwrap_or("the server refused it"));
+            return format!(
+                "{key}: {}",
+                said("error").unwrap_or("the server refused it")
+            );
         }
         said("open").map_or_else(
             || format!("ran {key}"),
-            |url| open_link(url).map_or_else(|error| error.to_string(), |()| format!("opened {url}")),
+            |url| {
+                open_link(url).map_or_else(|error| error.to_string(), |()| format!("opened {url}"))
+            },
         )
     }
 
@@ -234,6 +241,18 @@ impl Worker {
     }
 }
 
+/// The `gui-views` section as the server serves it; the defaults when it cannot be read.
+pub(crate) fn load_section(sock: &Path) -> GuiViewsSection {
+    let defaults = GuiViewsSection::default();
+
+    Daemon::new(sock.to_path_buf(), std_duration(defaults.request_timeout))
+        .get("/view/config/gui-views")
+        .ok()
+        .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+        .and_then(|value| GuiViewsSection::load(&serde_json::json!({ "gui-views": value })).ok())
+        .unwrap_or(defaults)
+}
+
 /// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.
 pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
@@ -241,16 +260,13 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let (events, arrived) = async_channel::unbounded();
     let ws = ws.map(str::to_owned);
     std::thread::spawn(move || {
-        let defaults = GuiViewsSection::default();
-        let section = Daemon::new(sock.clone(), std_duration(defaults.request_timeout))
-            .get("/view/config/gui-views")
-            .ok()
-            .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
-            .and_then(|value| GuiViewsSection::load(&serde_json::json!({ "gui-views": value })).ok())
-            .unwrap_or(defaults);
+        let section = load_section(&sock);
         let worker = std::sync::Arc::new(Worker {
             ws,
-            presser: Daemon::new(sock.clone(), std_duration(section.config_timeout)),
+            presser: Daemon::new(
+                sock.clone(),
+                std_duration(section.config_timeout).saturating_add(std_duration(section.request_timeout)),
+            ),
             daemon: Daemon::new(sock, std_duration(section.request_timeout)),
             section,
             events,
@@ -274,8 +290,6 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
-    use std::path::Path;
     use std::time::Duration;
 
     use pretty_assertions::assert_eq;
@@ -293,17 +307,9 @@ mod tests {
 
     #[test]
     fn the_environment_names_the_socket() {
+        assert_eq!(settings(&[("HOME", "/home/u")]), Settings { sock: None });
         assert_eq!(
-            settings(&[("HOME", "/home/u")]),
-            Settings {
-                sock: None,
-            }
-        );
-        assert_eq!(
-            settings(&[
-                ("OB_GUI_SOCKET", "/run/s.sock"),
-                ("HOME", "/home/u"),
-            ]),
+            settings(&[("OB_GUI_SOCKET", "/run/s.sock"), ("HOME", "/home/u"),]),
             Settings {
                 sock: Some(PathBuf::from("/run/s.sock")),
             }
@@ -317,7 +323,11 @@ mod tests {
 
     /// Answers one connection of the fake list server: `/events` announces a change of the list at once and then stays open; the
     /// first read of `/view/sidebar` gets `first` and every later one `later`.
-    fn answer_list(stream: std::os::unix::net::UnixStream, reads: &std::sync::atomic::AtomicUsize, bodies: (&str, &str)) {
+    fn answer_list(
+        stream: std::os::unix::net::UnixStream,
+        reads: &std::sync::atomic::AtomicUsize,
+        bodies: (&str, &str),
+    ) {
         use std::io::{BufRead as _, BufReader, Write as _};
         use std::sync::atomic::Ordering;
 
@@ -334,7 +344,11 @@ mod tests {
         } else if path == "/view/config/gui-views" {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
         } else {
-            let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 { bodies.0 } else { bodies.1 };
+            let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 {
+                bodies.0
+            } else {
+                bodies.1
+            };
             write!(out, "HTTP/1.0 200 OK\r\n\r\n{body}").expect("writes");
         }
     }
@@ -354,7 +368,11 @@ mod tests {
     fn a_workspace_started_elsewhere_reaches_the_list_when_the_server_announces_it() {
         let dir = PathBuf::from("/tmp").join(format!("obg-list-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
-        serve_list(&dir.join("s.sock"), r#"{"workspaces":["one"]}"#, r#"{"workspaces":["one","two"]}"#);
+        serve_list(
+            &dir.join("s.sock"),
+            r#"{"workspaces":["one"]}"#,
+            r#"{"workspaces":["one","two"]}"#,
+        );
         let link = start(
             None,
             &Settings {
@@ -374,13 +392,19 @@ mod tests {
             reads,
             [
                 (ViewKey::Sidebar, Ok(r#"{"workspaces":["one"]}"#.to_owned())),
-                (ViewKey::Sidebar, Ok(r#"{"workspaces":["one","two"]}"#.to_owned())),
+                (
+                    ViewKey::Sidebar,
+                    Ok(r#"{"workspaces":["one","two"]}"#.to_owned())
+                ),
             ]
         );
     }
 
     /// Answers each connection with the next canned reply and returns the request lines it saw.
-    fn answer_each(replies: Vec<&'static str>, sock: &Path) -> std::thread::JoinHandle<Vec<String>> {
+    fn answer_each(
+        replies: Vec<&'static str>,
+        sock: &Path,
+    ) -> std::thread::JoinHandle<Vec<String>> {
         use std::io::{BufRead as _, BufReader, Write as _};
 
         let listener = std::os::unix::net::UnixListener::bind(sock).expect("binds");
@@ -421,7 +445,11 @@ mod tests {
             events,
         };
 
-        let notes = [worker.press("app/check"), worker.press("app/nope"), worker.press("app/odd")];
+        let notes = [
+            worker.press("app/check"),
+            worker.press("app/nope"),
+            worker.press("app/odd"),
+        ];
 
         assert_eq!(
             notes,

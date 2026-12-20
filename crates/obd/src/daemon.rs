@@ -466,7 +466,10 @@ async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
     .ok()
     .flatten();
 
-    reply(&answered.unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "press aborted" }))))
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "press aborted" }))),
+    )
 }
 
 /// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.

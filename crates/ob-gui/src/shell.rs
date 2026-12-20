@@ -15,6 +15,7 @@ use ob_gui_views::TopView;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
+use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, load};
 use crate::frame_stats::FrameStats;
 use crate::options::Options;
@@ -22,8 +23,8 @@ use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
 use crate::worker::{self, Event, Link, Settings};
-use ob_gui_views::ViewKey;
 use crate::workspace_list;
+use ob_gui_views::{ViewKey, std_duration};
 
 const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
@@ -146,6 +147,15 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
+        let mut terminals = Terminals::new(root.clone());
+        if let Some(sock) = launch.settings.sock.as_ref() {
+            let section = worker::load_section(sock);
+            terminals.attach_agents(
+                section
+                    .agent_attach
+                    .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
+            );
+        }
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -153,7 +163,7 @@ impl Shell {
         Self {
             _list: list,
             started: launch.started,
-            diffs: Diffs::new(root.clone(), launch.theme.clone()),
+            diffs: Diffs::new(root, launch.theme.clone()),
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -172,7 +182,7 @@ impl Shell {
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
-            terminals: Terminals::new(root),
+            terminals,
         }
     }
 
