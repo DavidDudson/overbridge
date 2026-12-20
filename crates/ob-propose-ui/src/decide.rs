@@ -1,0 +1,189 @@
+//! `propose-ui decide <id> <rev> <approve|deny|change> [--note text]`: one decision of the review pane, made without a terminal.
+//!
+//! The daemon runs this as the `proposal.decide` action, so the pane only sends the key it saw and the apply, the batch write and the
+//! typed revise message happen here, once, whichever frontend asked. A proposal the agent revised meanwhile, or one already decided, is
+//! left alone and the command fails: that is what stops two approvers from applying a diff twice.
+
+use ob_propose::Status;
+
+use crate::act::{ActDeps, act};
+use crate::ui::Action;
+
+const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change> [--note text]";
+
+fn number(word: &str) -> Result<u64, String> {
+    word.parse()
+        .map_err(|_unreadable| format!("{word} is not a number; {USAGE}"))
+}
+
+fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
+    let [id, rev, verdict, rest @ ..] = words else {
+        return Err(USAGE.to_owned());
+    };
+    let action = match (verdict.as_str(), rest) {
+        ("approve", []) => Action::Approve,
+        ("deny", []) => Action::Deny,
+        ("change", [flag, note]) if flag == "--note" && !note.trim().is_empty() => {
+            Action::Change(note.clone())
+        }
+        _ => return Err(USAGE.to_owned()),
+    };
+
+    Ok((number(id)?, number(rev)?, action))
+}
+
+/// Decide the proposal the words name: the word for what it became, or why it did not change.
+///
+/// # Errors
+/// When the words are not a decision, the proposal changed or was decided already, or the apply failed (its message).
+pub fn decide(deps: &ActDeps<'_>, words: &[String]) -> Result<String, String> {
+    let (id, rev, action) = parse(words)?;
+    let batch = act(deps, id, rev, &action)
+        .ok_or_else(|| format!("proposal {id} changed or was already decided"))?;
+    let proposal = batch
+        .proposals
+        .iter()
+        .find(|item| item.id == id)
+        .ok_or_else(|| format!("proposal {id} is gone"))?;
+
+    match (&proposal.status, &proposal.error) {
+        (Status::Pending, Some(why)) => Err(why.clone()),
+        (status, _) => Ok(status.word().to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::Path;
+
+    use ob_propose::{ApplyMode, Kind, ModelError, NewProposal, add, read_batch, update_batch};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const WS: &str = "w1";
+
+    fn words(text: &str) -> Vec<String> {
+        text.split(' ').map(str::to_owned).collect()
+    }
+
+    fn seeded(meta: &Path) {
+        let item = NewProposal {
+            dir: "/repo".to_owned(),
+            file: "a.md".to_owned(),
+            kind: Kind::Docs,
+            why: "why".to_owned(),
+            diff: "diff".to_owned(),
+            applied: false,
+        };
+
+        update_batch::<ModelError>(meta, WS, |batch| Ok(add(&batch, vec![item]).0)).expect("seed");
+    }
+
+    /// A git that counts its applies and a pane that records what it typed.
+    struct World {
+        applies: RefCell<Vec<ApplyMode>>,
+        typed: RefCell<Vec<String>>,
+        fail_apply: bool,
+    }
+
+    fn run(world: &World, meta: &Path, text: &str) -> Result<String, String> {
+        let apply = |_dir: &Path, _diff: &str, mode: ApplyMode| {
+            world.applies.borrow_mut().push(mode);
+            world.fail_apply.then(|| "patch does not apply".to_owned())
+        };
+        let type_text = |text: &str| {
+            world.typed.borrow_mut().push(text.to_owned());
+            true
+        };
+        let deps = ActDeps {
+            meta,
+            ws: WS,
+            apply: &apply,
+            edit: &|_file, _line| None,
+            alive: &|_pid| false,
+            type_text: &type_text,
+        };
+
+        decide(&deps, &words(text))
+    }
+
+    fn world(fail_apply: bool) -> World {
+        World {
+            applies: RefCell::new(vec![]),
+            typed: RefCell::new(vec![]),
+            fail_apply,
+        }
+    }
+
+    #[test]
+    fn two_approvals_of_one_proposal_apply_the_diff_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = world(false);
+
+        seeded(dir.path());
+        let first = run(&item, dir.path(), "1 0 approve");
+        let second = run(&item, dir.path(), "1 0 approve");
+
+        assert_eq!(
+            (first, second, item.applies.borrow().len()),
+            (
+                Ok("approved".to_owned()),
+                Err("proposal 1 changed or was already decided".to_owned()),
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn a_failed_apply_leaves_the_proposal_pending_and_says_why() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        seeded(dir.path());
+        let got = run(&world(true), dir.path(), "1 0 approve");
+
+        assert_eq!(
+            (got, read_batch(dir.path(), WS).proposals[0].status),
+            (Err("patch does not apply".to_owned()), Status::Pending)
+        );
+    }
+
+    #[test]
+    fn a_change_types_the_revise_message_and_a_stale_revision_is_left_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = world(false);
+
+        seeded(dir.path());
+        let stale = run(&item, dir.path(), "1 7 deny");
+        let changed = run(&item, dir.path(), "1 0 change --note shorter");
+
+        assert_eq!(
+            (stale.is_err(), changed, item.typed.borrow().len()),
+            (true, Ok("changed".to_owned()), 1)
+        );
+    }
+
+    #[test]
+    fn words_that_are_not_a_decision_are_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = world(false);
+
+        seeded(dir.path());
+
+        for text in [
+            "",
+            "1 1",
+            "x 1 approve",
+            "1 1 maybe",
+            "1 1 change",
+            "1 1 approve now",
+        ] {
+            assert!(
+                run(&item, dir.path(), text).is_err(),
+                "{text:?} must be refused"
+            );
+        }
+        assert_eq!(item.applies.borrow().len(), 0);
+    }
+}

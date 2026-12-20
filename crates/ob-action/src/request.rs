@@ -34,10 +34,12 @@ pub enum Action {
     PrReady,
     /// Merge a pull request at the head commit the person was shown (a human decision).
     PrMerge,
+    /// Approve, deny or ask for a change to a proposal at the revision the person was shown (a human decision).
+    ProposalDecide,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 15] = [
+const ALL: [Action; 16] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -53,6 +55,7 @@ const ALL: [Action; 15] = [
     Action::WatchToggle,
     Action::PrReady,
     Action::PrMerge,
+    Action::ProposalDecide,
 ];
 
 impl Action {
@@ -81,6 +84,7 @@ impl Action {
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
             Self::PrMerge => "pr-merge",
+            Self::ProposalDecide => "proposal-decide",
         }
     }
 
@@ -94,6 +98,7 @@ impl Action {
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
+                | Self::ProposalDecide
         )
     }
 }
@@ -196,6 +201,14 @@ fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusa
             })
         })
         .ok_or_else(|| refused(400, format!("args.{key} must look like owner/repo#number")))
+}
+
+/// A whole number argument, as the digits it is written with.
+fn count(args: &Map<String, Value>, key: &str) -> Result<String, Refusal> {
+    args.get(key)
+        .and_then(Value::as_u64)
+        .map(|number| number.to_string())
+        .ok_or_else(|| refused(400, format!("args.{key} must be a whole number")))
 }
 
 /// One button key: a single visible character that is not a dash.
@@ -318,6 +331,26 @@ fn top_args(
                 line.extend(["--head".to_owned(), head_sha(args, "head")?.to_owned()]);
             }
         }
+        Action::ProposalDecide => {
+            only(args, &["workspace", "id", "rev", "verdict", "note"])?;
+            line.push(count(args, "id")?);
+            line.push(count(args, "rev")?);
+            let verdict = word(args, "verdict")?;
+            if !matches!(verdict, "approve" | "deny" | "change") {
+                return Err(refused(400, "args.verdict must be approve, deny or change"));
+            }
+            line.push(verdict.to_owned());
+            if (verdict == "change") != args.contains_key("note") {
+                return Err(refused(
+                    400,
+                    "args.note goes with change and only with change",
+                ));
+            }
+            if args.contains_key("note") {
+                line.extend(["--note".to_owned(), text(args, "note")?.to_owned()]);
+            }
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+        }
         Action::Start
         | Action::Rm
         | Action::Icebox
@@ -349,6 +382,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
         Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
+        Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
     };
     match action {
         Action::RequestApprove => {
@@ -398,7 +432,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::ButtonPress
         | Action::WatchToggle
         | Action::PrReady
-        | Action::PrMerge => top_args(action, args, &mut line)?,
+        | Action::PrMerge
+        | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => {
             only(args, &["repo", "id", "prompt"])?;
             line.push(word(args, "repo")?.to_owned());
@@ -566,6 +601,8 @@ mod tests {
     #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
     #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve"}), &["propose-ui", "decide", "3", "2", "approve", "--ws", "w1"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "w1"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
@@ -587,6 +624,10 @@ mod tests {
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
     #[case("approve", json!({}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve", "note": "x"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": "3", "rev": 2, "verdict": "deny"}), 400)]
     #[case("button-press", json!({"workspace": "w1", "key": "rr"}), 400)]
     #[case("button-press", json!({"workspace": "w1", "key": "-"}), 400)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
