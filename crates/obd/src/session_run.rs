@@ -114,7 +114,6 @@ impl SessionHandle {
         true
     }
 
-    /// The host on real pseudo-terminals, with the default scrollback.
     /// Whether session `id` exists and still runs.
     #[must_use]
     pub fn running(&self, id: &str) -> bool {
@@ -126,6 +125,7 @@ impl SessionHandle {
         drop(self.host.reap(id));
     }
 
+    /// The host on real pseudo-terminals, with the default scrollback.
     #[must_use]
     pub fn native() -> Self {
         Self::native_with(ob_pty::settings::DEFAULT_SCROLLBACK)

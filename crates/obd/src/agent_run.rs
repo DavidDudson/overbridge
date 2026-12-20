@@ -1,7 +1,7 @@
 //! `POST /agent/ensure/<ws>`: the session a GUI attaches to for a workspace's agent or an orchestration tab, started when it is not running.
 //!
 //! The launch is the spawn spec of `GET /ws/<ws>/spawn/agent` (`@root` and `@explore` too, percent-encoded), run in the session host
-//! under `agent-<ws>`, or `agent-orch-<tab>` for a tab. The session is not supervised. An answer is `{"id": "<session id>"}`.
+//! under `agent-<ws>`, or `orchestration-<tab>` for a tab. The session is not supervised. An answer is `{"id": "<session id>"}`.
 
 use serde_json::{Value, json};
 
@@ -21,11 +21,11 @@ pub(crate) fn named(path: &str) -> Option<&str> {
     (!name.is_empty() && !name.contains('/')).then_some(name)
 }
 
-/// The session a name runs in: `agent-<ws>`, and `agent-orch-<tab>` for an orchestration tab.
+/// The session a name runs in: `agent-<ws>`, and `orchestration-<tab>` for an orchestration tab, which no `agent-<ws>` id can equal.
 fn session_id(name: &str) -> String {
     name.strip_prefix('@').map_or_else(
         || ob_pty::agent_id(name),
-        |tab| ob_pty::agent_id(&format!("orch-{tab}")),
+        |tab| format!("orchestration-{tab}"),
     )
 }
 
@@ -64,7 +64,8 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
     sessions.clear(&id);
     let started = session_run::answer(sessions, &Call::Spawn, body.to_string().as_bytes());
 
-    if started.status == 200 {
+    // a second ensure that lost the race finds the session the first one started
+    if started.status == 200 || sessions.running(&id) {
         Reply::json(200, &json!({ "id": id }))
     } else {
         started
@@ -93,7 +94,7 @@ mod tests {
     fn a_tab_has_its_own_session_id() {
         assert_eq!(
             [session_id("w1"), session_id("@root"), session_id("@explore")],
-            ["agent-w1", "agent-orch-root", "agent-orch-explore"]
+            ["agent-w1", "orchestration-root", "orchestration-explore"]
         );
     }
 }
