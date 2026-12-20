@@ -5,7 +5,9 @@
 //! (`requests_host.rs`) because a decision is posted from it.
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
-use ob_gui_views::{Fetch as _, FetchError, StatsPane, ViewKey, ViewLine};
+use ob_gui_views::{
+    Fetch as _, FetchError, PrKind, PrsPane, ReviewPane, StatsPane, ViewKey, ViewLine, WorklistPane,
+};
 
 use crate::daemon::Daemon;
 use crate::top_host::Prefetched;
@@ -13,26 +15,44 @@ use crate::top_host::Prefetched;
 /// One orchestration tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tab {
+    /// `@work`: the tickets.
+    Work,
+    /// `@prs`: your pull requests and the ones asked of you.
+    Prs,
     /// `@requests`: what waits on the user's decision.
     Requests,
+    /// `@local-review`: the workspaces ready for review.
+    Review,
     /// `@perf`: the review statistics.
     Perf,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 2] = [Self::Requests, Self::Perf];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Work,
+        Self::Prs,
+        Self::Requests,
+        Self::Review,
+        Self::Perf,
+    ];
 
     /// The name the tmux tab goes by.
     pub(crate) const fn name(self) -> &'static str {
         match self {
+            Self::Work => "@work",
+            Self::Prs => "@prs",
             Self::Requests => "@requests",
+            Self::Review => "@local-review",
             Self::Perf => "@perf",
         }
     }
 
     const fn label(self) -> &'static str {
         match self {
+            Self::Work => "Tickets",
+            Self::Prs => "Pull Requests",
             Self::Requests => "Requests",
+            Self::Review => "Local review",
             Self::Perf => "Stats",
         }
     }
@@ -41,11 +61,14 @@ impl Tab {
         Self::ALL.into_iter().find(|tab| tab.name() == name)
     }
 
-    /// The view the tab shows.
-    pub(crate) const fn view(self) -> ViewKey {
+    /// The views the tab shows.
+    pub(crate) fn views(self) -> Vec<ViewKey> {
         match self {
-            Self::Requests => ViewKey::Requests,
-            Self::Perf => ViewKey::Stats,
+            Self::Work => vec![ViewKey::Worklist],
+            Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
+            Self::Requests => vec![ViewKey::Requests],
+            Self::Review => vec![ViewKey::Review],
+            Self::Perf => vec![ViewKey::Stats],
         }
     }
 }
@@ -85,6 +108,9 @@ impl Reader {
 /// The panes of the tabs that only read.
 #[derive(Default)]
 pub(crate) struct Tabs {
+    work: WorklistPane,
+    prs: PrsPane,
+    review: ReviewPane,
     stats: StatsPane,
 }
 
@@ -96,12 +122,27 @@ impl Tabs {
             body,
         };
 
-        *key == ViewKey::Stats && self.stats.refresh(&fetch)
+        match key {
+            ViewKey::Stats => self.stats.refresh(&fetch),
+            ViewKey::Worklist => self.work.refresh(&fetch),
+            ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
+            ViewKey::Review => self.review.refresh(&fetch),
+            ViewKey::Sidebar
+            | ViewKey::Agent(_)
+            | ViewKey::Top(_)
+            | ViewKey::Turns(_)
+            | ViewKey::Requests
+            | ViewKey::Proposals
+            | ViewKey::Diff(_) => false,
+        }
     }
 
     /// Gives `key` to the pane of `tab`.
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
+            Tab::Work => self.work.key(key),
+            Tab::Prs => self.prs.key(key),
+            Tab::Review => self.review.key(key),
             Tab::Perf => self.stats.key(key),
             Tab::Requests => KeyOutcome::Ignored,
         }
@@ -110,6 +151,9 @@ impl Tabs {
     /// What to draw for `tab`.
     pub(crate) fn lines(&mut self, tab: Tab) -> Vec<ViewLine> {
         match tab {
+            Tab::Work => self.work.view(),
+            Tab::Prs => self.prs.view(),
+            Tab::Review => self.review.view(),
             Tab::Perf => self.stats.view(),
             Tab::Requests => Vec::new(),
         }
@@ -129,24 +173,53 @@ mod tests {
     fn each_tab_is_a_palette_command_that_names_it() {
         let titles: Vec<_> = commands()
             .into_iter()
-            .map(|command| (command.title, command.target))
+            .map(|command| command.title)
             .collect();
 
         assert_eq!(
             titles,
             [
-                (
-                    "Tab: @requests Requests".to_owned(),
-                    Target::Tab("@requests".to_owned())
-                ),
-                (
-                    "Tab: @perf Stats".to_owned(),
-                    Target::Tab("@perf".to_owned())
-                ),
+                "Tab: @work Tickets",
+                "Tab: @prs Pull Requests",
+                "Tab: @requests Requests",
+                "Tab: @local-review Local review",
+                "Tab: @perf Stats",
             ]
+        );
+        assert_eq!(
+            commands().first().map(|command| command.target.clone()),
+            Some(Target::Tab("@work".to_owned()))
         );
         assert_eq!(Tab::from_name("@perf"), Some(Tab::Perf));
         assert_eq!(Tab::from_name("@nope"), None);
+    }
+
+    #[test]
+    fn a_read_fills_the_pane_of_the_tab_that_shows_that_view() {
+        let mut tabs = Tabs::default();
+        let reads = [
+            (
+                ViewKey::Worklist,
+                include_str!("../../../proto/fixtures/gui/gui-worklist.full.json"),
+                Tab::Work,
+            ),
+            (
+                ViewKey::Prs(PrKind::Prs),
+                include_str!("../../../proto/fixtures/gui/gui-prs.full.json"),
+                Tab::Prs,
+            ),
+            (
+                ViewKey::Review,
+                include_str!("../../../proto/fixtures/gui/gui-review.full.json"),
+                Tab::Review,
+            ),
+        ];
+
+        for (key, body, tab) in reads {
+            assert!(tabs.apply(&key, Ok(body.to_owned())), "{key:?}");
+            assert!(tabs.lines(tab).len() > 1 || tab == Tab::Review, "{tab:?}");
+        }
+        assert_eq!(tabs.apply(&ViewKey::Requests, Ok("{}".to_owned())), false);
     }
 
     #[test]
@@ -156,7 +229,6 @@ mod tests {
 
         assert!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())));
         assert_eq!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())), false);
-        assert_eq!(tabs.apply(&ViewKey::Worklist, Ok("{}".to_owned())), false);
         assert!(tabs.lines(Tab::Perf).len() > 2);
     }
 

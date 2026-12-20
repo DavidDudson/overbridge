@@ -660,7 +660,14 @@ impl Shell {
 
     /// Reads the view of `tab` on a background thread, then shows it.
     fn read_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
-        let reader = Reader::new(tab.view(), self.daemon.clone());
+        for view in tab.views() {
+            self.read_view(view, cx);
+        }
+    }
+
+    /// Reads one view on a background thread, then shows it.
+    fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
+        let reader = Reader::new(view, self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let (key, body) = cx
                 .background_executor()
@@ -917,9 +924,13 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
-            Event::Read(key @ ViewKey::Stats, body) => {
+            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
                 self.tab_read(&key, body, cx);
                 false
+            }
+            Event::Read(ViewKey::Worklist, body) => {
+                self.tab_read(&ViewKey::Worklist, body.clone(), cx);
+                return Some(Event::Read(ViewKey::Worklist, body));
             }
             other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
         };
