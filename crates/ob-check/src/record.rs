@@ -1,6 +1,4 @@
 //! The check history record, the workspace's queue class, and the command redaction behind estimate keys.
-//!
-//! It mirrors.
 
 use std::collections::BTreeMap;
 use std::fs;
