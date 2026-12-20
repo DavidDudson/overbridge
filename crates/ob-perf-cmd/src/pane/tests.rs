@@ -160,9 +160,12 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     let mut pane = PerfPane::new(dir.path(), &mut host);
     let flow = press(&mut pane, &["r"]);
 
+    let waiting = screen(&pane);
+
     pane.work();
 
     assert_eq!(flow, vec![Flow::Work]);
+    assert!(waiting.contains("reloading…"));
     assert_eq!(calls.borrow().refreshes, vec![true]);
     assert!(screen(&pane).contains("server unavailable: showing the last views"));
 }

@@ -466,18 +466,19 @@ impl ob_perf_cmd::Host for PerfHost {
     }
 
     fn refresh(&mut self, force: bool) -> Result<(), String> {
-        let path = if force {
-            "/refresh/perf?force=1"
+        // a tick only queues the rebuild, so a key is never held up behind it; the user's `r` waits for it
+        let (path, wait) = if force {
+            ("/refresh/perf?force=1", 20)
         } else {
-            "/refresh/perf"
+            ("/refresh/perf?async=1", 2)
         };
         let opts = obd_client::CallOptions {
-            timeout: Some(std::time::Duration::from_secs(20)),
+            timeout: Some(std::time::Duration::from_secs(wait)),
             body: None,
         };
 
         match self.client.call("POST", path, &opts) {
-            Some(reply) if reply.status == 200 => Ok(()),
+            Some(reply) if matches!(reply.status, 200 | 202) => Ok(()),
             Some(_) => Err("perf.json could not be rebuilt: showing the last views".to_owned()),
             None => Err("server unavailable: showing the last views".to_owned()),
         }

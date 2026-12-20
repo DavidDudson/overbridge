@@ -335,7 +335,11 @@ impl Pane for PerfPane<'_> {
 
         match key.as_str() {
             "q" | "ctrl-c" => return Flow::Quit,
-            "r" => return Flow::Work,
+            "r" => {
+                "reloading…".clone_into(&mut self.notice);
+
+                return Flow::Work;
+            }
             "v" => {
                 self.view = match self.view {
                     View::Dashboard => View::Sessions,
