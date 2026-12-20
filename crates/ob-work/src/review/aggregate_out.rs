@@ -4,7 +4,9 @@
 use ob_shellview::js::utf16_len;
 use serde_json::{Map, Number, Value, json};
 
-use super::aggregate::{Aggregate, CODE_REVIEW, CODERABBIT, Finding, LINE_WINDOW, Persona, Plan, Severity, name_of};
+use super::aggregate::{
+    Aggregate, CODE_REVIEW, CODERABBIT, Finding, LINE_WINDOW, Persona, Plan, Severity, name_of,
+};
 use super::writers::finding_id;
 
 /// Findings the summary lists; the rest are counted.
@@ -73,12 +75,16 @@ impl Tally {
         out.insert("kept".to_owned(), counts_json(self.kept));
         out.insert("status".to_owned(), json!(self.status));
 
-        if self.ms_first && let Some(ms) = self.ms {
+        if self.ms_first
+            && let Some(ms) = self.ms
+        {
             out.insert("ms".to_owned(), js_number(ms));
         }
         timing(&mut out);
 
-        if !self.ms_first && let Some(ms) = self.ms {
+        if !self.ms_first
+            && let Some(ms) = self.ms
+        {
             out.insert("ms".to_owned(), js_number(ms));
         }
 
@@ -106,9 +112,7 @@ fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
         .find(|(name, _)| *name == result.name)
         .map(|(_, at)| *at);
     let started = plan.and_then(|one| one.started_at);
-    let span = started
-        .zip(ended)
-        .filter(|(start, end)| end >= start);
+    let span = started.zip(ended).filter(|(start, end)| end >= start);
 
     Tally {
         name: result.name.clone(),
@@ -121,9 +125,10 @@ fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
                 .filter(|one| one.persona == result.name)
                 .map(|one| one.finding.severity),
         ),
-        status: result.status.clone().unwrap_or_else(|| {
-            if result.in_scope { "ok" } else { "skipped" }.to_owned()
-        }),
+        status: result
+            .status
+            .clone()
+            .unwrap_or_else(|| if result.in_scope { "ok" } else { "skipped" }.to_owned()),
         ms: span.map(|(start, end)| end - start).or(result.ms),
         ms_first: result.ms.is_some(),
         span,
@@ -174,7 +179,9 @@ pub(super) fn tallies(found: &Aggregate, plan: Option<&Plan>) -> Vec<Tally> {
 }
 
 fn total(counts: &[(String, u64)]) -> u64 {
-    counts.iter().fold(0_u64, |sum, (_, count)| sum.saturating_add(*count))
+    counts
+        .iter()
+        .fold(0_u64, |sum, (_, count)| sum.saturating_add(*count))
 }
 
 fn by_persona(counts: &[(String, u64)]) -> String {
@@ -191,19 +198,31 @@ pub(super) fn notes(found: &Aggregate) -> Vec<String> {
     let (copilot, style) = (total(&dropped.copilot), total(&dropped.style));
 
     if copilot > 0 {
-        out.push(format!("Dropped {copilot} findings Copilot already raised ({}).", by_persona(&dropped.copilot)));
+        out.push(format!(
+            "Dropped {copilot} findings Copilot already raised ({}).",
+            by_persona(&dropped.copilot)
+        ));
     }
 
     if dropped.code_review > 0 {
-        out.push(format!("Dropped {} code-review findings a persona already made.", dropped.code_review));
+        out.push(format!(
+            "Dropped {} code-review findings a persona already made.",
+            dropped.code_review
+        ));
     }
 
     if dropped.coderabbit > 0 {
-        out.push(format!("Dropped {} coderabbit-cli findings another reviewer already made.", dropped.coderabbit));
+        out.push(format!(
+            "Dropped {} coderabbit-cli findings another reviewer already made.",
+            dropped.coderabbit
+        ));
     }
 
     if style > 0 {
-        out.push(format!("Dropped {style} style nits on someone else's code ({}).", by_persona(&dropped.style)));
+        out.push(format!(
+            "Dropped {style} style nits on someone else's code ({}).",
+            by_persona(&dropped.style)
+        ));
     }
     let merged: Vec<String> = found
         .kept
@@ -226,11 +245,20 @@ pub(super) fn notes(found: &Aggregate) -> Vec<String> {
 fn ran_names(plan: Option<&Plan>, results: &[Persona]) -> Vec<String> {
     let external = |name: &str| name == CODE_REVIEW || name == CODERABBIT;
     let planned: Vec<String> = plan.map_or_else(
-        || results.iter().filter(|one| !external(&one.name)).map(|one| one.name.clone()).collect(),
+        || {
+            results
+                .iter()
+                .filter(|one| !external(&one.name))
+                .map(|one| one.name.clone())
+                .collect()
+        },
         |one| one.personas.clone(),
     );
     let code_review = plan.is_none_or(|one| one.code_review != Some(false));
-    let rabbit = plan.map_or_else(|| results.iter().any(|one| one.name == CODERABBIT), |one| one.coderabbit);
+    let rabbit = plan.map_or_else(
+        || results.iter().any(|one| one.name == CODERABBIT),
+        |one| one.coderabbit,
+    );
 
     planned
         .into_iter()
@@ -258,7 +286,9 @@ fn status_of(name: &str, result: Option<&Persona>, unparsed: &[(String, String)]
     if let Some(one) = result {
         return result_status(name, one);
     }
-    let had_file = unparsed.iter().any(|(file, _)| name_of(file.strip_suffix(".json").unwrap_or(file)) == name);
+    let had_file = unparsed
+        .iter()
+        .any(|(file, _)| name_of(file.strip_suffix(".json").unwrap_or(file)) == name);
 
     if had_file { "unparsed" } else { "no result" }.to_owned()
 }
@@ -266,24 +296,55 @@ fn status_of(name: &str, result: Option<&Persona>, unparsed: &[(String, String)]
 fn pad(text: &str, width: usize, left: bool) -> String {
     let fill = " ".repeat(width.saturating_sub(utf16_len(text)));
 
-    if left { format!("{fill}{text}") } else { format!("{text}{fill}") }
+    if left {
+        format!("{fill}{text}")
+    } else {
+        format!("{text}{fill}")
+    }
 }
 
 /// The coverage table: one row per reviewer that ran or was skipped, counts after the filters.
 pub(super) fn table(found: &Aggregate, plan: Option<&Plan>) -> String {
     let ran = ran_names(plan, &found.results);
-    let strays = found.results.iter().filter(|one| !ran.contains(&one.name)).map(|one| one.name.clone());
-    let mut rows: Vec<[String; 5]> = vec![["Persona", "CR", "Nit", "Future", "Status"].map(str::to_owned)];
+    let strays = found
+        .results
+        .iter()
+        .filter(|one| !ran.contains(&one.name))
+        .map(|one| one.name.clone());
+    let mut rows: Vec<[String; 5]> =
+        vec![["Persona", "CR", "Nit", "Future", "Status"].map(str::to_owned)];
 
     for name in ran.iter().cloned().chain(strays) {
-        let counts = count_of(found.kept.iter().filter(|one| one.persona == name).map(|one| one.finding.severity));
-        let status = status_of(&name, found.results.iter().find(|one| one.name == name), &found.unparsed);
+        let counts = count_of(
+            found
+                .kept
+                .iter()
+                .filter(|one| one.persona == name)
+                .map(|one| one.finding.severity),
+        );
+        let status = status_of(
+            &name,
+            found.results.iter().find(|one| one.name == name),
+            &found.unparsed,
+        );
 
-        rows.push([name, counts[0].to_string(), counts[1].to_string(), counts[2].to_string(), status]);
+        rows.push([
+            name,
+            counts[0].to_string(),
+            counts[1].to_string(),
+            counts[2].to_string(),
+            status,
+        ]);
     }
 
     for (name, reason) in plan.map_or(&[][..], |one| one.skipped.as_slice()) {
-        rows.push([name.clone(), "—".to_owned(), "—".to_owned(), "—".to_owned(), format!("skipped ({reason})")]);
+        rows.push([
+            name.clone(),
+            "—".to_owned(),
+            "—".to_owned(),
+            "—".to_owned(),
+            format!("skipped ({reason})"),
+        ]);
     }
     let width = rows.iter().map(|row| utf16_len(&row[0])).max().unwrap_or(0);
 
@@ -317,7 +378,9 @@ fn identified(one: &super::aggregate::Kept) -> Value {
         "id": finding_id(&one.persona, finding.severity.name(), &finding.file, i64::from(finding.line)),
     });
 
-    if one.reviewers.len() > 1 && let Some(fields) = out.as_object_mut() {
+    if one.reviewers.len() > 1
+        && let Some(fields) = out.as_object_mut()
+    {
         fields.insert("reviewers".to_owned(), json!(one.reviewers));
     }
 
@@ -325,15 +388,28 @@ fn identified(one: &super::aggregate::Kept) -> Value {
 }
 
 fn id_of(one: &super::aggregate::Kept) -> String {
-    finding_id(&one.persona, one.finding.severity.name(), &one.finding.file, i64::from(one.finding.line))
+    finding_id(
+        &one.persona,
+        one.finding.severity.name(),
+        &one.finding.file,
+        i64::from(one.finding.line),
+    )
 }
 
 fn names_of(one: &super::aggregate::Kept) -> Vec<String> {
-    if one.reviewers.len() > 1 { one.reviewers.clone() } else { vec![one.persona.clone()] }
+    if one.reviewers.len() > 1 {
+        one.reviewers.clone()
+    } else {
+        vec![one.persona.clone()]
+    }
 }
 
 fn nit_lines(found: &Aggregate) -> Vec<Value> {
-    let nits: Vec<&super::aggregate::Kept> = found.kept.iter().filter(|one| one.finding.severity == Severity::Nit).collect();
+    let nits: Vec<&super::aggregate::Kept> = found
+        .kept
+        .iter()
+        .filter(|one| one.finding.severity == Severity::Nit)
+        .collect();
     let mut reviewers: Vec<String> = Vec::new();
 
     for name in nits.iter().flat_map(|one| names_of(one)) {
@@ -345,7 +421,11 @@ fn nit_lines(found: &Aggregate) -> Vec<Value> {
     reviewers
         .iter()
         .map(|reviewer| {
-            let ids: Vec<String> = nits.iter().filter(|one| names_of(one).contains(reviewer)).map(|one| id_of(one)).collect();
+            let ids: Vec<String> = nits
+                .iter()
+                .filter(|one| names_of(one).contains(reviewer))
+                .map(|one| id_of(one))
+                .collect();
 
             json!({ "reviewer": reviewer, "count": ids.len(), "ids": ids })
         })
@@ -360,12 +440,19 @@ fn applicable(found: &Aggregate) -> Vec<String> {
         .filter(|one| one.finding.severity == Severity::ChangeRequested)
         .map(|one| &one.finding)
         .collect();
-    let beside = |finding: &Finding| blocking.iter().any(|one| one.file == finding.file && one.line.abs_diff(finding.line) <= LINE_WINDOW);
+    let beside = |finding: &Finding| {
+        blocking
+            .iter()
+            .any(|one| one.file == finding.file && one.line.abs_diff(finding.line) <= LINE_WINDOW)
+    };
 
     found
         .kept
         .iter()
-        .filter(|one| one.finding.severity == Severity::ChangeRequested || (one.finding.severity == Severity::Nit && beside(&one.finding)))
+        .filter(|one| {
+            one.finding.severity == Severity::ChangeRequested
+                || (one.finding.severity == Severity::Nit && beside(&one.finding))
+        })
         .map(id_of)
         .collect()
 }
@@ -379,14 +466,22 @@ fn summary_finding(one: &super::aggregate::Kept) -> Value {
         "summary": one.finding.summary,
     });
 
-    if one.reviewers.len() > 1 && let Some(fields) = row.as_object_mut() {
+    if one.reviewers.len() > 1
+        && let Some(fields) = row.as_object_mut()
+    {
         fields.insert("reviewers".to_owned(), json!(one.reviewers));
     }
 
     row
 }
 
-fn next_steps(found: &Aggregate, tally: &[Tally], dir: &str, own: bool, apply: &[String]) -> Vec<String> {
+fn next_steps(
+    found: &Aggregate,
+    tally: &[Tally],
+    dir: &str,
+    own: bool,
+    apply: &[String],
+) -> Vec<String> {
     let failed: Vec<&str> = tally
         .iter()
         .filter(|one| one.status == "failed" || one.status == "timed-out")
@@ -395,17 +490,29 @@ fn next_steps(found: &Aggregate, tally: &[Tally], dir: &str, own: bool, apply: &
     let mut next = Vec::new();
 
     if !failed.is_empty() {
-        next.push(format!("rerun the reviewers that returned nothing usable ({}) once, then aggregate again", failed.join(", ")));
+        next.push(format!(
+            "rerun the reviewers that returned nothing usable ({}) once, then aggregate again",
+            failed.join(", ")
+        ));
     }
 
     if !found.unparsed.is_empty() {
-        let files: Vec<&str> = found.unparsed.iter().map(|(file, _)| file.as_str()).collect();
+        let files: Vec<&str> = found
+            .unparsed
+            .iter()
+            .map(|(file, _)| file.as_str())
+            .collect();
 
-        next.push(format!("say which output did not parse: {}", files.join(", ")));
+        next.push(format!(
+            "say which output did not parse: {}",
+            files.join(", ")
+        ));
     }
 
     if found.copilot_bodies > 0 {
-        next.push("compare the Copilot review bodies with what is left (aggregate-cases.md)".to_owned());
+        next.push(
+            "compare the Copilot review bodies with what is left (aggregate-cases.md)".to_owned(),
+        );
     }
     next.push("triage for merge, not polish, then report once with ReportFindings".to_owned());
 
@@ -417,7 +524,9 @@ fn next_steps(found: &Aggregate, tally: &[Tally], dir: &str, own: bool, apply: &
     } else if found.kept.is_empty() {
         next.push("no findings: run review mark".to_owned());
     } else {
-        next.push(format!("nothing to apply: review outcome {dir} --skipped <every id>, then run review mark"));
+        next.push(format!(
+            "nothing to apply: review outcome {dir} --skipped <every id>, then run review mark"
+        ));
     }
 
     next
@@ -443,7 +552,11 @@ fn summary(found: &Aggregate, tally: &[Tally], dir: &str, own: bool) -> Value {
             row
         })
         .collect();
-    let ranked: Vec<&super::aggregate::Kept> = found.kept.iter().filter(|one| one.finding.severity != Severity::Nit).collect();
+    let ranked: Vec<&super::aggregate::Kept> = found
+        .kept
+        .iter()
+        .filter(|one| one.finding.severity != Severity::Nit)
+        .collect();
     let apply = applicable(found);
 
     json!({
@@ -462,7 +575,13 @@ fn summary(found: &Aggregate, tally: &[Tally], dir: &str, own: bool) -> Value {
 pub(super) fn to_value(found: &Aggregate, plan: Option<&Plan>, dir: &str, own: bool) -> Value {
     let tally = tallies(found, plan);
     let dropped = &found.dropped;
-    let counts = |list: &[(String, u64)]| Value::Object(list.iter().map(|(name, count)| (name.clone(), json!(count))).collect());
+    let counts = |list: &[(String, u64)]| {
+        Value::Object(
+            list.iter()
+                .map(|(name, count)| (name.clone(), json!(count)))
+                .collect(),
+        )
+    };
 
     json!({
         "findings": found.kept.iter().map(identified).collect::<Vec<_>>(),

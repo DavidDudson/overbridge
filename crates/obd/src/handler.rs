@@ -14,6 +14,7 @@ use crate::action_run::ActionHandle;
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
+use crate::diff_run::{DiffHandle, diff_of};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::keep_run::KeepHandle;
@@ -53,6 +54,8 @@ pub struct Core {
     silence: OnceLock<SilenceHandle>,
     /// `POST /v1/action`, once obd can run actions.
     actions: OnceLock<ActionHandle>,
+    /// `GET /view/diff/<ws>`, once obd can read workspace diffs.
+    diffs: OnceLock<DiffHandle>,
     /// The item store routes (`/gh/read`, `/gh/invalidate`), once obd holds the client they read through.
     gh: OnceLock<GhHandle>,
     /// `GET /pr-context`, once obd holds the bundle store.
@@ -116,6 +119,7 @@ impl Core {
             prlist: OnceLock::new(),
             silence: OnceLock::new(),
             actions: OnceLock::new(),
+            diffs: OnceLock::new(),
             gh: OnceLock::new(),
             context: OnceLock::new(),
             batch: OnceLock::new(),
@@ -150,6 +154,17 @@ impl Core {
     /// Let obd answer `POST /v1/action` from now on. The first handle set stays.
     pub fn set_actions(&self, handle: ActionHandle) {
         let _first = self.actions.set(handle).is_ok();
+    }
+
+    /// Let obd answer `GET /view/diff/<ws>` from now on. The first handle set stays.
+    pub fn set_diffs(&self, handle: DiffHandle) {
+        let _first = self.diffs.set(handle).is_ok();
+    }
+
+    /// The diff host, when obd answers the route.
+    #[must_use]
+    pub fn diffs(&self) -> Option<&DiffHandle> {
+        self.diffs.get()
     }
 
     /// The action host, once installed.
@@ -407,6 +422,8 @@ pub enum Route {
     Silence,
     /// `POST /v1/action`, a mutation a frontend forwards; only once the action host is installed.
     Action,
+    /// `GET /view/diff/<ws>`; only once the diff host is installed.
+    DiffView,
     /// `POST /gh/read`, read through obd's item store; only once it is installed.
     GhRead,
     /// `POST /gh/invalidate`; only once the item store is installed.
@@ -549,6 +566,9 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::POST, ob_action::ROUTE) if core.actions().is_some() => Route::Action,
+        (&Method::GET, item) if core.diffs().is_some() && diff_of(item).is_some() => {
+            Route::DiffView
+        }
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

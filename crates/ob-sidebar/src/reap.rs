@@ -86,7 +86,8 @@ impl Reaper {
 
         let clean = host.git_clean(ws)?;
 
-        self.memos.insert(ws.to_owned(), Memo::Git { at_ms: now, clean });
+        self.memos
+            .insert(ws.to_owned(), Memo::Git { at_ms: now, clean });
 
         Ok(clean)
     }
@@ -113,7 +114,11 @@ impl Reaper {
         for candidate in candidates {
             let ws = candidate.tab.as_str();
 
-            if candidate.orchestration || candidate.admin || candidate.error.is_some() || candidate.fault.is_some() {
+            if candidate.orchestration
+                || candidate.admin
+                || candidate.error.is_some()
+                || candidate.fault.is_some()
+            {
                 continue;
             }
 
@@ -134,7 +139,13 @@ impl Reaper {
                 Ok(Verdict::Removed) => seen.push(ws),
                 Err(HostError(fault)) => {
                     seen.push(ws);
-                    self.memos.insert(ws.to_owned(), Memo::Fault { at_ms: now, fault: fault.clone() });
+                    self.memos.insert(
+                        ws.to_owned(),
+                        Memo::Fault {
+                            at_ms: now,
+                            fault: fault.clone(),
+                        },
+                    );
                     reaped.faults.insert(ws.to_owned(), fault);
                 }
             }

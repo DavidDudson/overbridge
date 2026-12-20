@@ -1483,7 +1483,7 @@ false, or the prompt cannot be stored, the hook prints nothing and Claude shows 
 **Removal without a prompt.** The orchestrator's guard allows `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with
 `--force`) outright, so Claude's auto-mode classifier never asks, only when the workspace has a live `overbridge cleanup mark` (no commit,
 push or PR since), nothing uncommitted or unpushed, and is not an admin workspace, a review environment or already being removed
-(`src/rm-allow.ts`). Every other `rm` is judged as before.
+(`crates/ob-guard/src/rm_allow.rs`). Every other `rm` is judged as before.
 
 **Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
 Claude or agy (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),

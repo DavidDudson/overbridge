@@ -230,6 +230,7 @@ fn on_workspace(ctx: &mut Ctx<'_>, ws: &str, on: &str) -> Result<(), Failure> {
             blocked: Some(json!({"on": blocker})),
             next: &next,
             reclaim: Reclaim::default(),
+            keeps_commits: false,
         },
     )?;
 
@@ -316,7 +317,7 @@ fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
 }
 
 /// Whether the root config leaves the watch on, which is what reads a PR block and thaws it.
-fn watch_enabled(ctx: &Ctx<'_>) -> Result<bool, Failure> {
+pub(crate) fn watch_enabled(ctx: &Ctx<'_>) -> Result<bool, Failure> {
     let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
         .map_err(|error| Failure::say(error.to_string()))?;
     let settings = layers.to_json();
@@ -384,6 +385,7 @@ fn on_pr(ctx: &mut Ctx<'_>, ws: &str, reference: &str) -> Result<(), Failure> {
             blocked: Some(blocked),
             next: &pr_blocked_next(&on),
             reclaim: Reclaim::default(),
+            keeps_commits: false,
         },
     )?;
 

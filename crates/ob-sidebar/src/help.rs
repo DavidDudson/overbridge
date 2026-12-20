@@ -42,7 +42,11 @@ fn group_lines(group: &HelpGroup, inner: usize) -> Vec<String> {
             lines.push(fit(&format!("  {text}"), inner));
         } else if line.is_empty() {
             line = text;
-        } else if text_width(&line).saturating_add(text_width(GAP)).saturating_add(text_width(&text)) <= inner {
+        } else if text_width(&line)
+            .saturating_add(text_width(GAP))
+            .saturating_add(text_width(&text))
+            <= inner
+        {
             line.push_str(GAP);
             line.push_str(&text);
         } else {
@@ -100,7 +104,11 @@ pub fn render_help(lines: &[String], offset: usize, rows: usize, width: usize) -
     let inner = width.saturating_sub(4);
     let visible = rows.saturating_sub(PANEL_CHROME);
     let at = scroll_help(offset, 0, lines.len(), rows);
-    let more = if lines.len() > visible { " · j/k scroll" } else { "" };
+    let more = if lines.len() > visible {
+        " · j/k scroll"
+    } else {
+        ""
+    };
     let body: Vec<String> = lines
         .iter()
         .skip(at)
@@ -111,7 +119,10 @@ pub fn render_help(lines: &[String], offset: usize, rows: usize, width: usize) -
     let blank = box_row(&" ".repeat(inner));
 
     std::iter::once(box_divider(width))
-        .chain(std::iter::once(box_row(&bold(&fit(&format!("Hotkeys{more} · ? close"), inner)))))
+        .chain(std::iter::once(box_row(&bold(&fit(
+            &format!("Hotkeys{more} · ? close"),
+            inner,
+        )))))
         .chain(body)
         .chain(std::iter::repeat_n(blank, pad))
         .take(rows)

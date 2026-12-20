@@ -211,6 +211,67 @@ fn a_port_a_workspace_holds_is_skipped_and_an_empty_pool_names_who_holds_it() {
 }
 
 #[test]
+fn an_app_running_in_the_explore_tab_holds_its_port_too() {
+    let world = world(spec(&[3000, 3001]));
+    let host = Fake {
+        ready: Cell::new(true),
+        ..Fake::default()
+    };
+
+    host.alive.borrow_mut().push(77);
+    std::fs::create_dir_all(apps_dir(&world.env.root, "@explore", "app")).unwrap_or_default();
+    assert!(write_record(
+        &world.env.root,
+        "@explore",
+        "app",
+        "web",
+        &Record {
+            pid: 77,
+            port: Some(3000),
+            started_at_ms: 1,
+        },
+    ));
+
+    assert_eq!(go(&world, &host, false, start).0, Ok(()));
+    assert_eq!(host.ran.borrow().as_slice(), ["serve 3001"]);
+}
+
+#[test]
+fn a_port_freed_by_stop_is_handed_out_again_and_an_app_without_ports_gets_none() {
+    let world = world(spec(&[3000]));
+    let host = Fake {
+        ready: Cell::new(true),
+        ..Fake::default()
+    };
+
+    assert_eq!(go(&world, &host, false, start).0, Ok(()));
+    assert_eq!(go(&world, &host, false, stop).0, Ok(()));
+    assert_eq!(go(&world, &host, false, start).0, Ok(()));
+    assert_eq!(host.ran.borrow().as_slice(), ["serve 3000", "serve 3000"]);
+
+    let (bare, bare_host) = (self::world(spec(&[])), Fake::default());
+
+    bare_host.ready.set(true);
+    assert_eq!(go(&bare, &bare_host, false, start).0, Ok(()));
+    assert_eq!(bare_host.ran.borrow().as_slice(), ["serve "]);
+}
+
+#[test]
+fn prepare_finishes_before_the_app_starts() {
+    let mut item = spec(&[]);
+
+    item.prepare = Some("make".into());
+    let world = world(item);
+    let host = Fake {
+        ready: Cell::new(true),
+        ..Fake::default()
+    };
+
+    assert_eq!(go(&world, &host, false, start).0, Ok(()));
+    assert_eq!(host.ran.borrow().as_slice(), ["make", "serve "]);
+}
+
+#[test]
 fn an_app_that_dies_before_it_is_ready_is_reported_not_waited_for() {
     let world = world(spec(&[]));
     let host = Fake {

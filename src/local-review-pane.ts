@@ -1,5 +1,5 @@
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
-import { decodeViewerInput, type ViewerInput } from "./diff-viewer";
+import { decodeViewerInput, type ViewerInput } from "./viewer-input";
 import { reportError } from "./engine-error";
 import { onResize } from "./frame-budget";
 import { Action, Keyset, moveSelection, resolve } from "./keys";

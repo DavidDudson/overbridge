@@ -1,4 +1,4 @@
-//! `overbridge diff panel toggle|close`: the targeted diff panel's state file and the column it opens in, as `updatePanel` of `src/diff-panel.ts` and `showDiffPanel` of `src/panes.ts` do.
+//! `overbridge diff panel toggle|close`: the targeted diff panel's state file and the column it opens in.
 //!
 //! The file is `<meta>/diff-panel/<ws>.json`, written under a `.lock` folder that is waited for as `diff focus` waits. A tab with no diff column
 //! gets the viewer overlay. A turn time that is not a whole number is a usage error here (TypeScript would keep the fraction).

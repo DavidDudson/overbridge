@@ -5,7 +5,6 @@ import { beginRemoval, Landing } from "./remove";
 import { CleanupCause } from "./cleanup-log";
 import { typeInto } from "./send";
 import { thaw } from "./icebox";
-import { runLocalReviewTick } from "./local-review-tick";
 import { serverRefreshPrList } from "./server-client";
 import { refreshPrList } from "./prlist-refresh";
 import type { WatchEntry } from "./state";
@@ -51,16 +50,10 @@ export async function watchEffect(kind: string, input: WatchEffectInput): Promis
   }
 }
 
-/** What `runWatchTick` does before the PR tick: refresh the @prs list, run the local review tick and the check wake. Says which workspaces the wake just typed into. */
+/** What `runWatchTick` does before the PR tick: refresh the @prs list and run the check wake. Says which workspaces the wake just typed into. */
 async function preTick(): Promise<{ woken: string[] }> {
   const layers = loadRootLayers();
   const woken = new Set<string>();
-
-  try {
-    await runLocalReviewTick();
-  } catch (e) {
-    reportError("watch", e, { what: "local review tick" });
-  }
 
   if (layers.checkWake.enabled) {
     try {

@@ -3,13 +3,19 @@
 //! A request names an action, its arguments, an idempotency key and the client. The daemon refuses what it cannot
 //! vouch for ([`refuse`]), maps the rest to one command line ([`argv`]) and runs it once per key ([`Ledger`]).
 
+mod error;
 mod ledger;
 mod request;
+mod runner;
+mod worktree;
 
+pub use error::Failure;
 pub use ledger::{Begin, Entry, Ledger, Outcome, Snapshot};
 pub use request::{
     Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, refuse,
 };
+pub use runner::{Git, SystemGit};
+pub use worktree::{DiffHost, DiffView, PatchArgs, PatchKind, RepoDiff};
 
 /// The schema version of the action API; a request of another version is refused.
 pub const SCHEMA_VERSION: u32 = 1;

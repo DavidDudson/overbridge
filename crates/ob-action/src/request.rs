@@ -42,10 +42,14 @@ pub enum Action {
     CiRerun,
     /// Choose the layout every sidebar draws, or clear the choice.
     LayoutChoose,
+    /// Stage, unstage or revert one hunk of a workspace repo's diff.
+    DiffPatch,
+    /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
+    ReviewApprove,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 18] = [
+const ALL: [Action; 20] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -64,6 +68,8 @@ const ALL: [Action; 18] = [
     Action::ProposalDecide,
     Action::CiRerun,
     Action::LayoutChoose,
+    Action::DiffPatch,
+    Action::ReviewApprove,
 ];
 
 impl Action {
@@ -95,6 +101,8 @@ impl Action {
             Self::ProposalDecide => "proposal-decide",
             Self::CiRerun => "ci-rerun",
             Self::LayoutChoose => "layout-choose",
+            Self::DiffPatch => "diff-patch",
+            Self::ReviewApprove => "review-approve",
         }
     }
 
@@ -109,6 +117,7 @@ impl Action {
                 | Self::ProposalReject
                 | Self::PrMerge
                 | Self::ProposalDecide
+                | Self::ReviewApprove
         )
     }
 }
@@ -402,8 +411,38 @@ fn top_args(
         | Action::ProposalApply
         | Action::ProposalReject
         | Action::CiRerun
-        | Action::LayoutChoose => {}
+        | Action::LayoutChoose
+        | Action::ReviewApprove
+        | Action::DiffPatch => {}
     }
+    Ok(())
+}
+
+/// The hunk patch of `diff patch`: text for `git apply`, which starts with `diff` or `---`, so a dash is fine after its flag.
+fn patch_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    match args.get(key).and_then(Value::as_str) {
+        Some(value) if !value.is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
+        _ => Err(refused(
+            400,
+            format!(
+                "args.{key} must be a non-empty patch of at most {} bytes",
+                BODY_MAX / 2
+            ),
+        )),
+    }
+}
+
+/// `diff patch <workspace> <repo> <kind> --patch <text>`.
+fn diff_patch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "repo", "kind", "patch"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.push(word(args, "repo")?.to_owned());
+    let kind = word(args, "kind")?;
+    if !matches!(kind, "stage" | "unstage" | "revert") {
+        return Err(refused(400, "args.kind must be stage, unstage or revert"));
+    }
+    line.push(kind.to_owned());
+    line.extend(["--patch".to_owned(), patch_text(args, "patch")?.to_owned()]);
     Ok(())
 }
 
@@ -434,6 +473,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
         Action::LayoutChoose => vec!["layout".to_owned(), "choose".to_owned()],
+        Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
+        Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
@@ -459,6 +500,12 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "digest")?.to_owned());
         }
         Action::LayoutChoose => layout_arg(args, &mut line)?,
+        Action::DiffPatch => diff_patch_args(args, &mut line)?,
+        Action::ReviewApprove => {
+            only(args, &["workspace", "since"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            line.push(word(args, "since")?.to_owned());
+        }
         Action::CiRerun => {
             only(args, &["repo", "pr", "check"])?;
             line.push(word(args, "repo")?.to_owned());
@@ -672,6 +719,8 @@ mod tests {
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
     #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
+    #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
@@ -713,6 +762,10 @@ mod tests {
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]
     #[case("layout-choose", json!({"layout": "huge"}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage"}), 400)]
     #[case("layout-choose", json!({}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
@@ -743,6 +796,7 @@ mod tests {
     #[case(&["watch", "toggle", "acme/app"], false)]
     #[case(&["app", "web", "start"], false)]
     #[case(&["status"], false)]
+    #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
         #[case] forwards: bool,

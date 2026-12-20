@@ -1,5 +1,4 @@
-//! Keys, wheel notches and left-button events read from a raw terminal with SGR mouse reporting on, as `decodeViewerInput` of
-//! `src/diff-viewer.ts`.
+//! Keys, wheel notches and left-button events read from a raw terminal with SGR mouse reporting on.
 
 /// One decoded input.
 #[derive(Debug, Clone, PartialEq, Eq)]

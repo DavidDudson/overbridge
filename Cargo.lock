@@ -4639,6 +4639,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -4646,8 +4647,10 @@ name = "ob-apps"
 version = "2.0.0"
 dependencies = [
  "ob-fs",
+ "pretty_assertions",
  "rustix",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -4950,6 +4953,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "gpui_platform",
+ "ob-action",
  "ob-browser",
  "ob-diff",
  "ob-gui-api",
@@ -5115,6 +5119,7 @@ dependencies = [
 name = "ob-life"
 version = "2.0.0"
 dependencies = [
+ "ob-action",
  "ob-apps",
  "ob-check",
  "ob-checkq",
@@ -5123,6 +5128,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-guard",
  "ob-history-native",
  "ob-mux",
  "ob-proc",

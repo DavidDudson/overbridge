@@ -3,7 +3,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { sidebar } from "./sidebar";
-import { sweepWithServer } from "./merge-sweep";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -354,8 +353,8 @@ async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
   if (positionals[0] === "press") return await viaOb("top", rest);
+  else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
   else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-  else if (positionals[0] === "sweep") await sweepWithServer();
   else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
   else await topPanel(values.ws);
 
@@ -370,15 +369,17 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
+const SWEEP_MS = 10 * 60_000;
+
 /** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
-async function viaOb(command: string, rest: readonly string[]): Promise<number> {
+async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
   if (!bin) {
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 60_000 });
+  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout });
 
   return await child.exited;
 }

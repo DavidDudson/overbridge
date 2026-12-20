@@ -2,7 +2,6 @@
 //!
 //! A turn's start and end are git trees, so the diff between them is fixed by those two ids.
 //! The hook writes each turn's raw diff here when the turn stops and the viewer reads it back instead of running git.
-//! Port of `src/turn-diff-cache.ts`; the file names are the same, so either side reads the other's.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -99,5 +98,56 @@ pub fn prune_diff_cache(meta: &Path, now: SystemTime, max_age: Duration) {
         if old {
             fs::remove_file(entry.path()).unwrap_or_default();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diff_reads_back_for_its_two_trees_and_nothing_else() {
+        let meta = tempfile::tempdir().expect("meta dir");
+
+        write_cached_diff(meta.path(), "a", "b", 3, "diff text\n");
+
+        assert_eq!(
+            read_cached_diff(meta.path(), "a", "b", 3).as_deref(),
+            Some("diff text\n")
+        );
+        assert_eq!(read_cached_diff(meta.path(), "a", "b", 5), None);
+        assert_eq!(read_cached_diff(meta.path(), "b", "a", 3), None);
+    }
+
+    #[test]
+    fn pruning_drops_old_entries_and_keeps_new_ones() {
+        let meta = tempfile::tempdir().expect("meta dir");
+        let max_age = Duration::from_secs(60);
+
+        write_cached_diff(meta.path(), "a", "b", 3, "x");
+        prune_diff_cache(
+            meta.path(),
+            SystemTime::now() + Duration::from_secs(1),
+            max_age,
+        );
+        assert_eq!(
+            read_cached_diff(meta.path(), "a", "b", 3).as_deref(),
+            Some("x")
+        );
+
+        prune_diff_cache(
+            meta.path(),
+            SystemTime::now() + Duration::from_secs(120),
+            max_age,
+        );
+        assert_eq!(read_cached_diff(meta.path(), "a", "b", 3), None);
+    }
+
+    #[test]
+    fn the_diff_args_end_with_the_context_and_both_trees() {
+        let args = focused_diff_args(3, "a", Some("b"));
+
+        assert_eq!(args[args.len() - 4..], ["-U3", "a", "b", "--"]);
+        assert!(focused_diff_args(3, "a", None).contains(&"--no-ext-diff".to_owned()));
     }
 }

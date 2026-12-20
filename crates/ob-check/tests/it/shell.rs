@@ -85,15 +85,16 @@ fn refusals_exit_1_with_the_text_typescript_fails_with(#[case] args: &[&str], #[
     assert_eq!((exit, log), (Exit::Code(1), vec![want]));
 }
 
+/// The lines `bun src/cli.ts shell <args>` failed with, recorded before the TypeScript arm was deleted.
 #[rstest]
-#[case::check_flag(&["app", "--force", "--", "true"])]
-#[case::unknown_flag(&["app", "--nope", "--", "true"])]
-#[case::short_flag(&["app", "-w", "x", "--", "true"])]
-#[case::missing_value(&["app", "--ws", "--", "true"])]
-fn what_typescript_words_falls_back(#[case] args: &[&str]) {
+#[case::check_flag(&["app", "--force", "--", "true"], "overbridge: Unknown option '--force'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--force\"")]
+#[case::unknown_flag(&["app", "--nope", "--", "true"], "overbridge: Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\"")]
+#[case::short_flag(&["app", "-w", "x", "--", "true"], "overbridge: Unknown option '-w'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-w\"")]
+#[case::missing_value(&["app", "--ws", "--", "true"], "overbridge: Option '--ws <value>' argument missing")]
+fn what_typescript_words_is_worded_here(#[case] args: &[&str], #[case] said: &str) {
     let file = Fixture::new("");
 
-    assert_eq!(shell(&file, args).0, Exit::Fallback);
+    assert_eq!(shell(&file, args), (Exit::Code(1), vec![said.to_owned()]));
 }
 
 #[test]

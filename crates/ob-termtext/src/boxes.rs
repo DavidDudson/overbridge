@@ -22,16 +22,28 @@ fn padded(text: &str, width: usize) -> String {
         return String::new();
     }
 
-    format!(" {} ", fit(text, width.saturating_sub(LABEL_MARGIN).max(1)).trim_end())
+    format!(
+        " {} ",
+        fit(text, width.saturating_sub(LABEL_MARGIN).max(1)).trim_end()
+    )
 }
 
 /// The top border with `title` set into it in bold.
 #[must_use]
 pub fn box_top(title: &str, width: usize) -> String {
     let label = padded(title, width);
-    let fill = rule(width.saturating_sub(RULE_MARGIN).saturating_sub(text_width(&label)));
+    let fill = rule(
+        width
+            .saturating_sub(RULE_MARGIN)
+            .saturating_sub(text_width(&label)),
+    );
 
-    format!("{}{}{}", edge("╭─"), bold(&label), edge(&format!("{fill}╮")))
+    format!(
+        "{}{}{}",
+        edge("╭─"),
+        bold(&label),
+        edge(&format!("{fill}╮"))
+    )
 }
 
 /// A rule across the frame.
@@ -48,9 +60,18 @@ pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     }
 
     let text = padded(label, width);
-    let fill = rule(width.saturating_sub(RULE_MARGIN).saturating_sub(text_width(&text)));
+    let fill = rule(
+        width
+            .saturating_sub(RULE_MARGIN)
+            .saturating_sub(text_width(&text)),
+    );
 
-    format!("{}{}{}", edge("╰─"), colorize(&text, color), edge(&format!("{fill}╯")))
+    format!(
+        "{}{}{}",
+        edge("╰─"),
+        colorize(&text, color),
+        edge(&format!("{fill}╯"))
+    )
 }
 
 /// A row of content (already styled, fitted to `width - 4`) between the side borders with one column of padding.
@@ -71,13 +92,34 @@ mod tests {
         let reset = "\u{1b}[0m";
         let bold_on = "\u{1b}[1m";
         let cases = [
-            (box_top("Workspaces", 30), format!("{grey}╭─{reset}{bold_on} Workspaces {reset}{grey}───────────────╮{reset}")),
-            (box_top("", 10), format!("{grey}╭─{reset}{bold_on}{reset}{grey}───────╮{reset}")),
-            (box_top("a very long title that cannot fit here", 14), format!("{grey}╭─{reset}{bold_on} a very … {reset}{grey}─╮{reset}")),
-            (box_top("日本語", 12), format!("{grey}╭─{reset}{bold_on} 日本語 {reset}{grey}────╮{reset}")),
-            (box_bottom(20, "", Color::Yellow), format!("{grey}╰──────────────────╯{reset}")),
-            (box_bottom(30, "? keys · v1", Color::Grey), format!("{grey}╰─{reset}{grey} ? keys · v1 {reset}{grey}──────────────╯{reset}")),
-            (box_bottom(14, "a long label that is cut", Color::Red), format!("{grey}╰─{reset}\u{1b}[31m a long … {reset}{grey}─╯{reset}")),
+            (
+                box_top("Workspaces", 30),
+                format!("{grey}╭─{reset}{bold_on} Workspaces {reset}{grey}───────────────╮{reset}"),
+            ),
+            (
+                box_top("", 10),
+                format!("{grey}╭─{reset}{bold_on}{reset}{grey}───────╮{reset}"),
+            ),
+            (
+                box_top("a very long title that cannot fit here", 14),
+                format!("{grey}╭─{reset}{bold_on} a very … {reset}{grey}─╮{reset}"),
+            ),
+            (
+                box_top("日本語", 12),
+                format!("{grey}╭─{reset}{bold_on} 日本語 {reset}{grey}────╮{reset}"),
+            ),
+            (
+                box_bottom(20, "", Color::Yellow),
+                format!("{grey}╰──────────────────╯{reset}"),
+            ),
+            (
+                box_bottom(30, "? keys · v1", Color::Grey),
+                format!("{grey}╰─{reset}{grey} ? keys · v1 {reset}{grey}──────────────╯{reset}"),
+            ),
+            (
+                box_bottom(14, "a long label that is cut", Color::Red),
+                format!("{grey}╰─{reset}\u{1b}[31m a long … {reset}{grey}─╯{reset}"),
+            ),
             (box_row("hi"), format!("{grey}│{reset} hi {grey}│{reset}")),
             (box_divider(10), format!("{grey}├────────┤{reset}")),
             (box_divider(1), format!("{grey}├┤{reset}")),

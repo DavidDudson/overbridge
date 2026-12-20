@@ -265,7 +265,8 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
             ws,
             presser: Daemon::new(
                 sock.clone(),
-                std_duration(section.config_timeout).saturating_add(std_duration(section.request_timeout)),
+                std_duration(section.config_timeout)
+                    .saturating_add(std_duration(section.request_timeout)),
             ),
             daemon: Daemon::new(sock, std_duration(section.request_timeout)),
             section,

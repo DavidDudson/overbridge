@@ -1,4 +1,4 @@
-//! Terminal text: widths, clipping and frames (`src/term.ts`, `clipAnsi` in `src/diff-viewer.ts`).
+//! Terminal text: widths, clipping and frames.
 
 use std::sync::LazyLock;
 

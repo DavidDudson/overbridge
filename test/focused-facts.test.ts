@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { difftFacts, parseFactsOutput } from "../src/difft-facts";
 import { analyze, type FileFacts, focusedDiff, Noise, parseDiff, renderStats, statsOf } from "../src/focused-diff";
-import type { JsonObject } from "../src/json";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -32,67 +30,6 @@ describe("line numbers", () => {
     const lines = parseDiff(text)[0]!.hunks[0]!.lines;
 
     expect(lines.map((l) => [l.kind, l.no])).toEqual([[" ", 20], ["-", 11], ["+", 21], [" ", 22]]);
-  });
-});
-
-describe("difftastic facts", () => {
-  const json = (file: JsonObject) => `${JSON.stringify(file)}\n`;
-
-  const row = (lhs: number, rhs: number, highlight: string) => ({
-    lhs: { line_number: lhs, changes: [{ content: "x", highlight }] },
-    rhs: { line_number: rhs, changes: [{ content: "y", highlight }] },
-  });
-
-  test("reads changed and comment-only lines, one-based", () => {
-    const out = json({ path: "a.ts", language: "TypeScript", status: "changed", chunks: [[row(2, 1, "comment"), row(4, 3, "normal")]] });
-    const got = parseFactsOutput(out).get("a.ts")!;
-
-    expect([...got.oldChanged]).toEqual([3, 5]);
-    expect([...got.newChanged]).toEqual([2, 4]);
-    expect([...got.oldComment]).toEqual([3]);
-    expect([...got.newComment]).toEqual([2]);
-  });
-
-  test("collects the changed tokens of each line, in order, with their class", () => {
-    const out = json({
-      path: "a.ts",
-      language: "TypeScript",
-      status: "changed",
-      chunks: [[{ lhs: { line_number: 0, changes: [{ content: "export", highlight: "keyword" }, { content: "count", highlight: "normal" }, { highlight: "normal" }] }, rhs: { line_number: 0, changes: [{ content: "total", highlight: "normal" }] } }]],
-    });
-
-    const got = parseFactsOutput(out).get("a.ts")!;
-
-    expect(got.oldTokens?.get(1)).toEqual([{ text: "export", kind: "keyword" }, { text: "count", kind: "normal" }]);
-    expect(got.newTokens?.get(1)).toEqual([{ text: "total", kind: "normal" }]);
-  });
-
-  test("a file difftastic read as plain text, or a line that is not JSON, gives nothing", () => {
-    const text = json({ path: "a.html", language: "Text (4 HTML parse errors)", status: "changed", chunks: [] }) + "not json\n{broken\n";
-
-    expect(parseFactsOutput(text).size).toBe(0);
-  });
-
-  test("an unchanged file has no changed lines", () => {
-    const got = parseFactsOutput(json({ path: "a.ts", language: "TypeScript", status: "unchanged", chunks: [] })).get("a.ts")!;
-
-    expect(got.newChanged.size).toBe(0);
-  });
-
-  test("runs git with difftastic as the external diff, and gives nothing when it is missing or fails", () => {
-    const seen: { cmd: string[]; env: Record<string, string> }[] = [];
-
-    const ok = (cmd: string[], env: Record<string, string>) => {
-      seen.push({ cmd, env });
-
-      return { exitCode: 0, stdout: json({ path: "a.ts", language: "TypeScript", status: "unchanged", chunks: [] }) };
-    };
-
-    expect(difftFacts("/r", "abc", ok, true)?.has("a.ts")).toBe(true);
-    expect(seen[0]!.env).toMatchObject({ GIT_EXTERNAL_DIFF: "difft", DFT_DISPLAY: "json" });
-    expect(seen[0]!.cmd).toContain("--ext-diff");
-    expect(difftFacts("/r", "abc", ok, false)).toBeUndefined();
-    expect(difftFacts("/r", "abc", () => ({ exitCode: 1, stdout: "" }), true)).toBeUndefined();
   });
 });
 

@@ -58,7 +58,12 @@ fn repo() -> Res<TempDir> {
 }
 
 fn apply(dir: &Path, action: PatchAction, patch: &str) -> Res<()> {
-    git(dir, action.git_args(), patch).map(drop)
+    let args: &[&str] = match action {
+        PatchAction::Stage => &["apply", "--cached", "--recount", "-"],
+        PatchAction::Unstage => &["apply", "--cached", "--reverse", "--recount", "-"],
+        PatchAction::Revert => &["apply", "--reverse", "--recount", "-"],
+    };
+    git(dir, args, patch).map(drop)
 }
 
 fn hunk(dir: &Path, cached: bool, index: usize) -> Res<String> {

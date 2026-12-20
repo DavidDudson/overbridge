@@ -53,6 +53,18 @@ pub(crate) fn drive(
     mux: &dyn ob_life::Session,
     extra: &[(&str, &str)],
 ) -> Res<Ran> {
+    drive_with(world, bound, words, mux, extra, "")
+}
+
+/// `drive` with `stdin` piped to the command.
+pub(crate) fn drive_with(
+    world: &World,
+    bound: Option<&str>,
+    words: &[String],
+    mux: &dyn ob_life::Session,
+    extra: &[(&str, &str)],
+    stdin: &str,
+) -> Res<Ran> {
     let env = Env {
         root: world.root.clone(),
         cwd: world.root.clone(),
@@ -88,6 +100,7 @@ pub(crate) fn drive(
             var: &|key| vars.get(key).cloned(),
             host: None,
             obd: None,
+            stdin: &|| stdin.to_owned(),
         },
     )
     .unwrap_or(-1);

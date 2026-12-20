@@ -31,6 +31,7 @@ mod cleanup_rounds;
 mod cleanup_scan;
 mod cleanup_tracker;
 pub mod config;
+mod diff_patch;
 mod failure;
 mod go;
 mod gui;
@@ -56,6 +57,7 @@ mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod review_approve;
 mod review_dismiss;
 mod rm;
 mod rm_apps;
@@ -80,7 +82,12 @@ mod state;
 mod supervisor;
 mod tab;
 mod thaw;
+mod top_sweep;
 mod up;
+mod watch_cmd;
+mod watch_deliver;
+mod watch_local_review;
+mod watch_wake;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
@@ -111,6 +118,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["cleanup"],
     &["send"],
     &["layout"],
+    &["diff", "patch"],
     &["go"],
     &["tab"],
     &["thaw"],
@@ -125,10 +133,14 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["review", "approve"],
     &["review", "dismiss"],
     &["top", "press"],
+    &["top", "sweep"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
+    &["watch", "effect"],
+    &["watch", "wake"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -148,6 +160,8 @@ pub struct Io<'io> {
     pub host: Option<&'io SocketApi>,
     /// obd, which `rm` asks to end the PTY sessions of the removed workspace; none when the server is disabled.
     pub obd: Option<&'io SocketApi>,
+    /// What was piped to the command, read when a command asks.
+    pub stdin: &'io dyn Fn() -> String,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -169,6 +183,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
     pub(crate) host: Option<&'ctx SocketApi>,
     pub(crate) obd: Option<&'ctx SocketApi>,
+    pub(crate) stdin: &'ctx dyn Fn() -> String,
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -183,6 +198,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         var: io.var,
         host: io.host,
         obd: io.obd,
+        stdin: io.stdin,
     }
 }
 
@@ -194,8 +210,16 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     if let ["review", "dismiss", rest @ ..] = words.as_slice() {
         return Some(review_dismiss::run(env, rest, io));
     }
+    if let ["review", "approve", rest @ ..] = words.as_slice() {
+        return Some(review_approve::run(env, rest, io));
+    }
     let mut ctx = ctx_of(env, io);
 
+    if let ["top", "sweep", rest @ ..] = words.as_slice() {
+        let done = top_sweep::run(&mut ctx, session, rest);
+
+        return finish(&mut ctx, done);
+    }
     if let ["keep", rest @ ..] = words.as_slice() {
         let done = keep::run(&ctx, session, rest);
 
@@ -209,6 +233,15 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
             }
             said @ (Failure::Message(_) | Failure::Reported) => said,
         });
+
+        return finish(&mut ctx, done);
+    }
+    if let ["watch", rest @ ..] = words.as_slice() {
+        let done = match rest {
+            ["wake", ..] => watch_wake::run(&mut ctx, rest),
+            _ => watch_cmd::run(&mut ctx, session, rest),
+        }
+        .map(|()| 0);
 
         return finish(&mut ctx, done);
     }
@@ -236,6 +269,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
+        ["diff", "patch", rest @ ..] => diff_patch::run(&mut ctx, rest),
         ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),

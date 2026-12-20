@@ -75,9 +75,6 @@ fn view_refusal(flags: &Flags) -> Option<Parse> {
     {
         return Some(Parse::Refuse(refusal.to_string()));
     }
-    if matches!(flags.tail.as_deref().map(positive), Some(Ok(None))) {
-        return Some(Parse::Fallback);
-    }
 
     (flags.on("quiet") || tail || flags.grep.is_some()).then(|| {
         refuse("--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary")
@@ -97,8 +94,7 @@ pub(super) fn parse(flags: Flags, mode: Mode, has_command: bool) -> Parse {
     }
     let timeout_seconds = match flags.timeout.as_deref().map(positive) {
         None => None,
-        Some(Ok(Some(total))) => Some(total),
-        Some(Ok(None)) => return Parse::Fallback,
+        Some(Ok(total)) => Some(total),
         Some(Err(())) => {
             let got = flags.timeout.as_deref().unwrap_or_default();
 

@@ -261,7 +261,6 @@ fn ending_a_workspace_kills_its_sessions_and_a_supervisor_cannot_bring_them_back
         .expect("an explicit spawn lifts the retirement");
 }
 
-
 const fn size(rows: u16, cols: u16) -> Size {
     Size { rows, cols }
 }
@@ -273,8 +272,12 @@ fn only_the_controller_drives_the_child_and_a_viewer_is_refused() {
     let fake = pty.take();
     session.claim("gui", false).expect("nobody holds control");
 
-    session.write_as("gui", b"mine").expect("the controller types");
-    session.resize_as("gui", size(30, 90)).expect("the controller sizes");
+    session
+        .write_as("gui", b"mine")
+        .expect("the controller types");
+    session
+        .resize_as("gui", size(30, 90))
+        .expect("the controller sizes");
     let typed = session.write_as("tui", b"theirs");
     let sized = session.resize_as("tui", size(5, 5));
     let anonymous = session.write(b"http");
@@ -282,8 +285,16 @@ fn only_the_controller_drives_the_child_and_a_viewer_is_refused() {
     assert!(matches!(&typed, Err(error::Failure::Controlled(holder)) if holder == "gui"));
     assert!(matches!(sized, Err(error::Failure::Controlled(_))));
     assert!(matches!(anonymous, Err(error::Failure::Controlled(_))));
-    assert_eq!(*fake.written.lock().expect("lock"), b"mine".to_vec(), "only the controller's bytes");
-    assert_eq!(*fake.sizes.lock().expect("lock"), vec![size(30, 90)], "only the controller's size");
+    assert_eq!(
+        *fake.written.lock().expect("lock"),
+        b"mine".to_vec(),
+        "only the controller's bytes"
+    );
+    assert_eq!(
+        *fake.sizes.lock().expect("lock"),
+        vec![size(30, 90)],
+        "only the controller's size"
+    );
 }
 
 #[test]
@@ -292,17 +303,35 @@ fn control_changes_hands_only_on_a_release_or_an_explicit_take() {
     let session = start(&pty).expect("starts");
     let first = session.claim("gui", false).expect("first claim");
 
-    assert!(matches!(session.claim("tui", false), Err(error::Failure::Controlled(_))), "no silent steal");
-    let again = session.claim("gui", false).expect("holding it again is fine");
+    assert!(
+        matches!(
+            session.claim("tui", false),
+            Err(error::Failure::Controlled(_))
+        ),
+        "no silent steal"
+    );
+    let again = session
+        .claim("gui", false)
+        .expect("holding it again is fine");
     session.release("gui", first);
-    assert_eq!(session.controller().as_deref(), Some("gui"), "an old stream's release leaves the newer claim");
+    assert_eq!(
+        session.controller().as_deref(),
+        Some("gui"),
+        "an old stream's release leaves the newer claim"
+    );
     let taken = session.claim("tui", true).expect("an explicit take");
     assert_eq!(session.controller().as_deref(), Some("tui"));
     session.release("gui", again);
-    assert_eq!(session.controller().as_deref(), Some("tui"), "a non-holder cannot release");
+    assert_eq!(
+        session.controller().as_deref(),
+        Some("tui"),
+        "a non-holder cannot release"
+    );
     session.release("tui", taken);
     assert_eq!(session.controller(), None);
-    session.write(b"x").expect("with nobody in control an unowned write goes through");
+    session
+        .write(b"x")
+        .expect("with nobody in control an unowned write goes through");
 }
 
 #[test]
@@ -313,15 +342,32 @@ fn attaching_never_resizes_and_two_clients_get_one_reply_to_a_query() {
     session.claim("gui", false).expect("claim");
     let first = session.attach();
     let second = session.attach();
-    fake.emit(b"\x1b[6n").expect("the child asks where the cursor is");
+    fake.emit(b"\x1b[6n")
+        .expect("the child asks where the cursor is");
 
     // both frontends see the query and both would answer it
     for attached in [&first, &second] {
-        assert_eq!(attached.events.recv().expect("event"), Event::Output(b"\x1b[6n".to_vec()));
+        assert_eq!(
+            attached.events.recv().expect("event"),
+            Event::Output(b"\x1b[6n".to_vec())
+        );
     }
-    session.write_as("gui", b"\x1b[1;1R").expect("the controller answers");
-    assert!(session.write_as("tui", b"\x1b[1;1R").is_err(), "the viewer's answer is dropped");
+    session
+        .write_as("gui", b"\x1b[1;1R")
+        .expect("the controller answers");
+    assert!(
+        session.write_as("tui", b"\x1b[1;1R").is_err(),
+        "the viewer's answer is dropped"
+    );
 
-    assert_eq!(*fake.written.lock().expect("lock"), b"\x1b[1;1R".to_vec(), "one reply reached the child");
-    assert_eq!(*fake.sizes.lock().expect("lock"), Vec::<Size>::new(), "attaching resized nothing");
+    assert_eq!(
+        *fake.written.lock().expect("lock"),
+        b"\x1b[1;1R".to_vec(),
+        "one reply reached the child"
+    );
+    assert_eq!(
+        *fake.sizes.lock().expect("lock"),
+        Vec::<Size>::new(),
+        "attaching resized nothing"
+    );
 }

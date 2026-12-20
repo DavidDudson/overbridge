@@ -111,6 +111,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         tracing::warn!(error = %err, "the session socket is not served; GUI terminals cannot attach");
     }
     install_lsp(&daemon.core(), &cfg);
+    install_diffs(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -152,6 +153,16 @@ fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::Ac
         Ok(()) => host.with_human(obd::action_run::token_verifier(path)),
         Err(_) => host,
     }
+}
+
+/// Answer `GET /view/diff/<ws>` and tell the frontends when a workspace's diff moves behind their back.
+fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    let handle = obd::diff_run::DiffHandle::new(cfg.root.clone());
+    core.set_diffs(handle.clone());
+    let events = std::sync::Arc::clone(core);
+    tokio::spawn(obd::diff_run::watch(handle, move |key: &str| {
+        events.events().publish(key);
+    }));
 }
 
 fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {

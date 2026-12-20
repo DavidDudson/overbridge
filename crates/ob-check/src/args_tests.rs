@@ -124,7 +124,7 @@ fn numbers_read_as_javascript_reads_them() {
         ]));
         let tail = match got {
             Parse::Run(pred) => (pred.tail, pred.timeout_seconds),
-            other @ (Parse::Fallback | Parse::Refuse(_) | Parse::Mode(_)) => {
+            other @ (Parse::Refuse(_) | Parse::Mode(_)) => {
                 panic!("{text}: {other:?}")
             }
         };
@@ -244,23 +244,125 @@ fn the_first_bad_value_wins_in_the_order_of_the_cli() {
     );
 }
 
+/// The text `bun src/cli.ts check <args>` printed after `overbridge: `, recorded before the TypeScript arm was deleted.
+const PARSE_ERRORS: [(&[&str], &str); 18] = [
+    (
+        &["--tail", "-3", "--", "x"],
+        "Option '--tail' argument is ambiguous.\nDid you forget to specify the option argument for '--tail'?\nTo specify an option argument starting with a dash use '--tail=-XYZ'.",
+    ),
+    (&["--ws"], "Option '--ws <value>' argument missing"),
+    (
+        &["--ws", "--", "x"],
+        "Option '--ws <value>' argument missing",
+    ),
+    (
+        &["--ws", "-x", "--", "y"],
+        "Option '--ws' argument is ambiguous.\nDid you forget to specify the option argument for '--ws'?\nTo specify an option argument starting with a dash use '--ws=-XYZ'.",
+    ),
+    (
+        &["-p", "-x", "--", "y"],
+        "Option '-p' argument is ambiguous.\nDid you forget to specify the option argument for '-p'?\nTo specify an option argument starting with a dash use '--projects=-XYZ' or '-p-XYZ'.",
+    ),
+    (&["-p"], "Option '-p, --projects <value>' argument missing"),
+    (
+        &["--force=1", "--", "y"],
+        "Option '--force' does not take an argument",
+    ),
+    (
+        &["--force=", "--", "y"],
+        "Option '--force' does not take an argument",
+    ),
+    (
+        &["--bogus", "--", "x"],
+        "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"",
+    ),
+    (
+        &["--bogus=1", "--", "x"],
+        "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"",
+    ),
+    (
+        &["--Force", "--", "x"],
+        "Unknown option '--Force'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--Force\"",
+    ),
+    (
+        &["--=x", "--", "x"],
+        "Unknown option '--=x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--=x\"",
+    ),
+    (
+        &["--=", "--", "x"],
+        "Unknown option '--='. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--=\"",
+    ),
+    (
+        &["-x", "--", "y"],
+        "Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\"",
+    ),
+    (
+        &["-xy", "--", "y"],
+        "Unknown option 'x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"x\"",
+    ),
+    (
+        &["-fp", "a", "--", "y"],
+        "Unknown option 'f'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"f\"",
+    ),
+    (
+        &["-x=1", "--", "y"],
+        "Unknown option 'x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"x\"",
+    ),
+    (
+        &["--no-force", "--", "y"],
+        "Unknown option '--no-force'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--no-force\"",
+    ),
+];
+
 #[test]
-fn what_typescript_judges_is_left_to_it() {
-    let cases: [Vec<&str>; 9] = [
-        vec!["--tail", "-3", "--", "x"],
-        vec!["--ws"],
-        vec!["--ws", "--", "x"],
-        vec!["--ws", "-x", "--", "y"],
-        vec!["--force=1", "--", "y"],
-        vec!["--bogus", "--", "x"],
-        vec!["-x", "--", "y"],
-        vec!["--tail", "1e300", "--", "x"],
-        vec!["--timeout-seconds", "0xffffffffffffffffff", "--", "x"],
+fn parse_args_errors_are_worded_as_typescript_worded_them() {
+    for (args, text) in PARSE_ERRORS {
+        assert_eq!(parse(&argv(args)), refused(text), "{args:?}");
+    }
+}
+
+#[test]
+fn shell_takes_only_ws_and_dir() {
+    let cases: [(&[&str], &str); 4] = [
+        (
+            &["--bogus", "x", "--", "true"],
+            "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"",
+        ),
+        (
+            &["--force", "x", "--", "true"],
+            "Unknown option '--force'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--force\"",
+        ),
+        (
+            &["-pa", "--", "true"],
+            "Unknown option 'p'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"p\"",
+        ),
+        (&["--ws"], "Option '--ws <value>' argument missing"),
     ];
 
-    for args in cases {
-        assert_eq!(parse(&argv(&args)), Parse::Fallback, "{args:?}");
+    for (args, text) in cases {
+        assert_eq!(parse_shell(&argv(args)), refused(text), "{args:?}");
     }
+}
+
+#[test]
+fn a_number_too_large_to_hold_is_still_a_valid_count() {
+    let got = parse(&argv(&[
+        "--tail",
+        "1e300",
+        "--timeout-seconds",
+        "0xffffffffffffffffff",
+        "--",
+        "x",
+    ]));
+
+    let Parse::Run(run) = got else {
+        panic!("{got:?}")
+    };
+
+    assert_eq!(
+        (run.tail, run.timeout_seconds),
+        (Some(u64::MAX), Some(u64::MAX))
+    );
 }
 
 #[test]
@@ -892,7 +994,7 @@ fn mode_of(words: &[&str]) -> Option<Seen> {
             targets: run.targets,
             projects: run.projects,
         }),
-        Parse::Run(_) | Parse::Fallback | Parse::Refuse(_) => None,
+        Parse::Run(_) | Parse::Refuse(_) => None,
     }
 }
 

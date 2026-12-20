@@ -28,17 +28,30 @@ mod cases {
     }
 
     fn turn_of(value: &Value) -> SweepTurn {
-        SweepTurn { ask_server: value["asked"] == 1, claim: value["claimed"] == 1 }
+        SweepTurn {
+            ask_server: value["asked"] == 1,
+            claim: value["claimed"] == 1,
+        }
     }
 
     #[test]
     fn the_server_is_asked_every_ten_seconds_and_the_sidebar_claims_only_once_it_is_down() {
-        let golden: Value = serde_json::from_str(include_str!("golden/sweep.json")).expect("golden json");
+        let golden: Value =
+            serde_json::from_str(include_str!("golden/sweep.json")).expect("golden json");
 
         for case in golden["cases"].as_array().expect("cases") {
-            let want: Vec<SweepTurn> = case["turns"].as_array().expect("turns").iter().map(turn_of).collect();
+            let want: Vec<SweepTurn> = case["turns"]
+                .as_array()
+                .expect("turns")
+                .iter()
+                .map(turn_of)
+                .collect();
 
-            assert_eq!(play(case["steps"].as_array().expect("steps")), want, "case {case}");
+            assert_eq!(
+                play(case["steps"].as_array().expect("steps")),
+                want,
+                "case {case}"
+            );
         }
     }
 }

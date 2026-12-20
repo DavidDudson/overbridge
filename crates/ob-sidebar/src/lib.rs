@@ -7,12 +7,12 @@ mod card;
 mod decor;
 mod entry;
 mod finished;
+mod focus;
 mod footer;
 mod frame;
 mod help;
 mod help_keys;
 mod input;
-mod focus;
 mod lane;
 mod limits;
 mod look;
@@ -22,30 +22,41 @@ mod poll;
 mod read;
 mod reap;
 mod scroll;
-mod sweep;
 mod sort;
+mod sweep;
 mod text;
 
-pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
-pub use entry::{Badge, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
-pub use limits::{Hours, Limit, Limits, limit_rows};
-pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
+pub use card::{
+    CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane,
+};
+pub use decor::{
+    Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor,
+};
+pub use entry::{
+    Badge, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack,
+};
 pub use finished::{Finished, finished_rows};
+pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use footer::{BusyVerb, Footer, Prompt, footer_rows};
 pub use frame::{Frame, render_sidebar, workspaces_title};
-pub use help::{HelpEntry, HelpGroup, border_label, help_lines, panel_rows, render_help, scroll_help};
-pub use focus::{Arranged, arrange_entries, focus_entries};
-pub use input::{HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step, hits_help_hint, step_for, target_for};
-pub use decor::{Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
+pub use help::{
+    HelpEntry, HelpGroup, border_label, help_lines, panel_rows, render_help, scroll_help,
+};
 pub use help_keys::{BoundKeys, HelpOptions, help_groups};
-pub use sweep::{SERVER_CHECK_MS, SweepTrigger, SweepTurn};
-pub use reap::{HostError, ReapCandidate, ReapHost, Reaped, Reaper};
-pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
-pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
-pub use plan::{KillStep, StartPlan, kill_step, parse_start};
+pub use input::{
+    HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step,
+    hits_help_hint, step_for, target_for,
+};
 pub use lane::{Lane, lane_of, wants_you};
+pub use limits::{Hours, Limit, Limits, limit_rows};
+pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
+pub use plan::{KillStep, StartPlan, kill_step, parse_start};
+pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
+pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
+pub use reap::{HostError, ReapCandidate, ReapHost, Reaped, Reaper};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
 pub use sort::{SidebarSort, sort_entries};
+pub use sweep::{SERVER_CHECK_MS, SweepTrigger, SweepTurn};
 pub use text::{
     BadgedRow, StatusLine, Tint, badged_row, bar_text, duration_text, state_text, status_for,
     wrap_text,

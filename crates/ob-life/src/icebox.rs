@@ -60,7 +60,7 @@ fn unusable(error: &ConfigError) -> Failure {
 }
 
 /// The repos of `record` whose worktree holds uncommitted changes or unpushed commits.
-fn unsaved(root: &Path, ws: &str, repos: &[String]) -> Vec<String> {
+fn unsaved(root: &Path, ws: &str, repos: &[String], keeps_commits: bool) -> Vec<String> {
     let git = Git::default();
 
     repos
@@ -68,14 +68,20 @@ fn unsaved(root: &Path, ws: &str, repos: &[String]) -> Vec<String> {
         .filter(|repo| {
             let tree = root.join(ws).join(repo);
 
-            tree.exists() && (git.is_dirty(&tree) || git.has_unpushed(&tree))
+            tree.exists() && (git.is_dirty(&tree) || (!keeps_commits && git.has_unpushed(&tree)))
         })
         .cloned()
         .collect()
 }
 
 /// Why `ws` cannot be iceboxed, as TypeScript's `refuseIcebox` says it.
-fn refuse(ctx: &Ctx<'_>, ws: &str, record: &Record, repos: &[String]) -> Result<(), Failure> {
+fn refuse(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    record: &Record,
+    repos: &[String],
+    keeps_commits: bool,
+) -> Result<(), Failure> {
     if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Err(Failure::say(format!(
             "{ws} is an orchestration tab; it cannot be iceboxed"
@@ -87,10 +93,15 @@ fn refuse(ctx: &Ctx<'_>, ws: &str, record: &Record, repos: &[String]) -> Result<
     if record.contains_key("iceboxed") {
         return Err(Failure::say(format!("{ws} is already iceboxed")));
     }
-    let unsaved = unsaved(&ctx.env.root, ws, repos);
+    let unsaved = unsaved(&ctx.env.root, ws, repos, keeps_commits);
 
     if unsaved.is_empty() {
         Ok(())
+    } else if keeps_commits {
+        Err(Failure::say(format!(
+            "{ws} has uncommitted changes in {}; commit first",
+            unsaved.join(", ")
+        )))
     } else {
         Err(Failure::say(format!(
             "{ws} has uncommitted changes or unpushed commits in {}; commit and push first",
@@ -451,6 +462,8 @@ pub(crate) struct Freezing<'how> {
     pub(crate) blocked: Option<Value>,
     pub(crate) next: &'how str,
     pub(crate) reclaim: Reclaim,
+    /// Unpushed commits are kept; only uncommitted changes refuse.
+    pub(crate) keeps_commits: bool,
 }
 
 /// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed, reclaim what was asked and close
@@ -463,7 +476,7 @@ pub(crate) fn freeze(
 ) -> Result<String, Failure> {
     let repos = repo_names(record)?;
 
-    refuse(ctx, ws, record, &repos)?;
+    refuse(ctx, ws, record, &repos, how.keeps_commits)?;
     let paths = if how.reclaim.prune {
         prune_paths(ctx, ws, &repos)?
     } else {
@@ -562,6 +575,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             blocked: None,
             next: &next,
             reclaim,
+            keeps_commits: false,
         },
     )?;
 

@@ -47,6 +47,36 @@ pub struct SortState {
 /// ICU root-collation order of the ASCII punctuation, which sorts before digits and letters.
 const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
+/// The unaccented letter a Latin-1 accented lowercase letter sorts as; any other character is its own base.
+const fn base(letter: char) -> char {
+    match letter {
+        'à'..='å' => 'a',
+        'ç' => 'c',
+        'è'..='ë' => 'e',
+        'ì'..='ï' => 'i',
+        'ñ' => 'n',
+        'ò'..='ö' | 'ø' => 'o',
+        'ù'..='ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        other => other,
+    }
+}
+
+fn lower(letter: char) -> char {
+    letter.to_lowercase().next().unwrap_or(letter)
+}
+
+/// Accent weight: none for a plain letter, else the accented letter itself, so a plain letter sorts first.
+fn accent(letter: char) -> u32 {
+    let folded = lower(letter);
+
+    if base(folded) == folded {
+        0
+    } else {
+        u32::from(folded)
+    }
+}
+
 fn primary(letter: char) -> (u8, u32) {
     if letter.is_whitespace() {
         (0, u32::from(letter))
@@ -55,17 +85,19 @@ fn primary(letter: char) -> (u8, u32) {
     } else if letter.is_ascii_digit() {
         (2, u32::from(letter))
     } else {
-        (3, u32::from(letter.to_lowercase().next().unwrap_or(letter)))
+        (3, u32::from(base(lower(letter))))
     }
 }
 
 /// `a.localeCompare(b)`: punctuation, then digits, then letters ignoring case, a lowercase letter before its capital.
-/// Exact for ASCII; other characters fall back to their lowercase code point.
+///
+/// Exact for ASCII and the Latin-1 letters (an accent only breaks a tie between equal base letters); other characters fall back to their lowercase code point.
 pub fn locale_cmp(first: &str, second: &str) -> Ordering {
     first
         .chars()
         .map(primary)
         .cmp(second.chars().map(primary))
+        .then_with(|| first.chars().map(accent).cmp(second.chars().map(accent)))
         .then_with(|| {
             first
                 .chars()

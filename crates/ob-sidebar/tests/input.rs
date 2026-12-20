@@ -3,8 +3,9 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        Entry, HelpStep, Input, KillStep, ListLayout, Prompt, Section, StartPlan, Step, Travel, commit_digit, entry_at,
-        help_key_step, hits_help_hint, kill_step, parse_start, step_for, target_for,
+        Entry, HelpStep, Input, KillStep, ListLayout, Prompt, Section, StartPlan, Step, Travel,
+        commit_digit, entry_at, help_key_step, hits_help_hint, kill_step, parse_start, step_for,
+        target_for,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -42,7 +43,14 @@ mod cases {
         }
 
         if let Some(way) = step.travel {
-            out.insert("travel".to_owned(), json!(if way == Travel::Back { "back" } else { "forward" }));
+            out.insert(
+                "travel".to_owned(),
+                json!(if way == Travel::Back {
+                    "back"
+                } else {
+                    "forward"
+                }),
+            );
         }
 
         out.insert("pending".to_owned(), json!(step.pending));
@@ -52,8 +60,16 @@ mod cases {
 
     fn sorted(value: &Value) -> Value {
         match value {
-            Value::Object(map) => Value::Object(map.iter().map(|(key, item)| (key.clone(), sorted(item))).collect()),
-            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => value.clone(),
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(key, item)| (key.clone(), sorted(item)))
+                    .collect(),
+            ),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => value.clone(),
         }
     }
 
@@ -71,8 +87,16 @@ mod cases {
             let current = case["current"].as_i64().expect("current");
             let pending = case["pending"].as_str().expect("pending");
 
-            assert_eq!(optional(target_for(&input, current, &layout)), case["target"], "target of {case}");
-            assert_eq!(sorted(&step_json(&step_for(&input, current, &layout, pending))), sorted(&case["step"]), "step of {case}");
+            assert_eq!(
+                optional(target_for(&input, current, &layout)),
+                case["target"],
+                "target of {case}"
+            );
+            assert_eq!(
+                sorted(&step_json(&step_for(&input, current, &layout, pending))),
+                sorted(&case["step"]),
+                "step of {case}"
+            );
         }
     }
 
@@ -80,7 +104,13 @@ mod cases {
     fn rows_map_to_entries() {
         for case in golden()["entryAts"].as_array().expect("entryAts") {
             let heights: Vec<usize> = parse(&case["heights"]);
-            let hit = entry_at(count(&case["row"]), count(&case["offset"]), &heights, count(&case["rows"]), count(&case["top"]));
+            let hit = entry_at(
+                count(&case["row"]),
+                count(&case["offset"]),
+                &heights,
+                count(&case["rows"]),
+                count(&case["top"]),
+            );
 
             assert_eq!(optional(hit), case["out"], "entry at of {case}");
         }
@@ -95,11 +125,20 @@ mod cases {
                 .iter()
                 .map(|tab| Entry {
                     tab: tab["tab"].as_str().expect("tab").to_owned(),
-                    section: if tab["section"] == "orchestration" { Section::Orchestration } else { Section::Workspaces },
+                    section: if tab["section"] == "orchestration" {
+                        Section::Orchestration
+                    } else {
+                        Section::Workspaces
+                    },
                     ..Entry::default()
                 })
                 .collect();
-            let out = commit_digit(case["pending"].as_str().expect("pending"), &list, case["own"].as_str().expect("own"), case["focused"].as_str());
+            let out = commit_digit(
+                case["pending"].as_str().expect("pending"),
+                &list,
+                case["own"].as_str().expect("own"),
+                case["focused"].as_str(),
+            );
 
             assert_eq!(optional(out), case["out"], "commit of {case}");
         }
@@ -121,9 +160,17 @@ mod cases {
 
         for case in golden()["kills"].as_array().expect("kills") {
             let ws = case["ws"].as_str().expect("ws");
-            let out = match kill_step(ws, case["orchestration"].as_bool().expect("orchestration"), case["armed"].as_f64(), case["now"].as_f64().expect("now")) {
+            let out = match kill_step(
+                ws,
+                case["orchestration"].as_bool().expect("orchestration"),
+                case["armed"].as_f64(),
+                case["now"].as_f64().expect("now"),
+            ) {
                 KillStep::Refuse { message } => json!({ "kind": "refuse", "message": message }),
-                KillStep::Arm { armed_at_ms, message } => json!({ "kind": "arm", "armedAtMs": number(armed_at_ms), "message": message }),
+                KillStep::Arm {
+                    armed_at_ms,
+                    message,
+                } => json!({ "kind": "arm", "armedAtMs": number(armed_at_ms), "message": message }),
                 KillStep::Kill => json!({ "kind": "kill" }),
             };
 
@@ -135,7 +182,11 @@ mod cases {
     fn help_keys_match() {
         for case in golden()["helps"].as_array().expect("helps") {
             let input: Input = parse(&case["input"]);
-            let out = match help_key_step(case["open"].as_bool().expect("open"), &input, count(&case["height"])) {
+            let out = match help_key_step(
+                case["open"].as_bool().expect("open"),
+                &input,
+                count(&case["height"]),
+            ) {
                 HelpStep::Toggle => json!({ "kind": "toggle" }),
                 HelpStep::Close => json!({ "kind": "close" }),
                 HelpStep::Scroll(delta) => json!({ "kind": "scroll", "delta": delta }),
@@ -146,7 +197,11 @@ mod cases {
         }
 
         for case in golden()["hints"].as_array().expect("hints") {
-            let hit = hits_help_hint(count(&case["col"]), count(&case["row"]), count(&case["height"]));
+            let hit = hits_help_hint(
+                count(&case["col"]),
+                count(&case["row"]),
+                count(&case["height"]),
+            );
 
             assert_eq!(Value::Bool(hit), case["out"], "hint of {case}");
         }
