@@ -964,6 +964,42 @@ fn an_invalid_repo_config_is_refused_with_its_text() {
     );
 }
 
+#[test]
+fn the_owner_layer_of_the_registered_remote_applies() {
+    let ws = workspace(&["app"], None);
+
+    std::fs::write(
+        ws.env.root.join("config.yml"),
+        "owners:\n  acme:\n    ci:\n      gates: ['^deploy']\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ws.env.root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:Acme/app.git\"\n",
+    )
+    .unwrap();
+    let config = repo_config(&ws.env, &ws.env.root.join("w1/app"), "app").unwrap();
+
+    assert_eq!(config["ci"]["gates"], serde_json::json!(["^deploy"]));
+}
+
+#[test]
+fn an_unreadable_registry_is_refused_when_an_owner_layer_exists() {
+    let ws = workspace(&["app"], None);
+
+    std::fs::write(
+        ws.env.root.join("config.yml"),
+        "owners:\n  acme:\n    ci:\n      gates: ['^deploy']\n",
+    )
+    .unwrap();
+    std::fs::write(ws.env.root.join("repos.toml"), "[repos").unwrap();
+
+    assert_eq!(
+        repo_config(&ws.env, &ws.env.root.join("w1/app"), "app").unwrap_err(),
+        stop("repos.toml could not be read")
+    );
+}
+
 /// What a mode run read: the mode, `--base`, `--targets` and `-p`.
 #[derive(Debug, PartialEq, Eq)]
 struct Seen {

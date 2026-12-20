@@ -2,14 +2,14 @@
 
 use crate::args::{self, Parsed};
 
-/// `DEFAULT_TAIL` of `src/check-output.ts`.
+/// The lines `--quiet` keeps of a failed run.
 const DEFAULT_TAIL: usize = 40;
 
 const fn is_js_space(ch: char) -> bool {
     ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
-/// `renderOutput` of `src/check-output.ts`: what to print of a finished run's output.
+/// What to print of a finished run's output.
 fn render_output(
     output: &str,
     exit: i32,

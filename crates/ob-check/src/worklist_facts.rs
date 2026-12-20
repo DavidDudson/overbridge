@@ -1,5 +1,4 @@
-//! The type and labels of a work item, from the work list cache (`cachedFacts` of `src/worklist-class.ts`, over
-//! `readWorklist` of `src/worklist-data.ts`).
+//! The type and labels of a work item, from the work list cache: rows with repo, item, type and labels, where `repos` wins over `repo`.
 
 use std::path::Path;
 

@@ -1,4 +1,4 @@
-//! `changed` over the cases in `tests/changed/cases.json`, recorded from `src/check-changed.ts` and `src/check-summary.ts`.
+//! `changed` over the cases in `tests/changed/cases.json`, recorded from the reference implementation.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;

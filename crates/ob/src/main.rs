@@ -186,8 +186,7 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     Some(ob_check::run_shell(&env, &words, &mut log))
 }
 
-/// Run `ob check` and the other clients in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed). `check` itself has no
-/// TypeScript to fall back to, so what it cannot read is reported here.
+/// Run `ob check` and the other clients in Rust: the exit code, or None to run the TypeScript CLI; `check` reports what it cannot read itself.
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let Some(env) = Env::from_process() else {
         return args.first().is_some_and(|arg| arg == "check").then(|| {

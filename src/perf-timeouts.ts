@@ -149,7 +149,6 @@ function listBody(list: readonly TimeoutRow[], cursor: ListCursor, body: number,
   return rows;
 }
 
-/** The rule to raise for the selected row, when it hit its time limit. */
 /** What a rule for a command that keeps timing out would look like, with room over the slowest run seen. */
 export const suggestedRule = (match: string, slowestSeconds: number): string => {
   const seconds = Math.max(30, Math.ceil((slowestSeconds * 1.5) / 30) * 30);
@@ -157,6 +156,7 @@ export const suggestedRule = (match: string, slowestSeconds: number): string => 
   return `check-queue: { timeout-rules: [{ match: ${JSON.stringify(match)}, seconds: ${seconds} }] }`;
 };
 
+/** The rule to raise for the selected row, when it hit its time limit. */
 const suggestionFor = (r: TimeoutRow | undefined): string => (r && r.timedOut > 0 ? suggestedRule(r.command, Math.max(r.limitS ?? 0, (r.slowestPassMs ?? 0) / 1_000)) : "");
 
 /** The timeouts view as screen rows; the selected row's suggested rule shows below. */

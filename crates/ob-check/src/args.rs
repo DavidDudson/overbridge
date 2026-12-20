@@ -1,7 +1,6 @@
-//! `ob check`: parse the arguments, find the workspace and repo, and enter the repo's dev shell, as
-//! `src/main.ts` (the `check` case), `src/commands.ts` (`enterDir`, `checkRepo`, `inRepoShell`) and `src/shell.ts` do.
+//! `ob check`: parse the arguments, find the workspace and repo, and enter the repo's dev shell.
 //!
-//! A refusal carries the exact text the TypeScript CLI failed with, or the reason native code could not read its input.
+//! A refusal carries the message printed as `overbridge: <message>` (exit 1).
 
 use std::path::{Component, Path, PathBuf};
 
@@ -733,7 +732,7 @@ pub mod shell {
     /// else captured with `spec.env` and stored. Only variables that differ from the caller's env are kept.
     ///
     /// # Errors
-    /// A failed capture refuses with TypeScript's text; a cache that cannot be written is ignored.
+    /// A failed capture refuses with its message; a cache that cannot be written is ignored.
     pub fn resolve_env(
         repo: &str,
         dir: &Path,
