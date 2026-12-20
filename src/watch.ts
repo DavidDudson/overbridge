@@ -15,10 +15,10 @@ export const WatchMark = { Watching: "watching", Paused: "paused", Stuck: "stuck
 export type WatchMark = (typeof WatchMark)[keyof typeof WatchMark];
 
 /** Whether the user paused `entry` from @prs: no trigger fires and its workspace is not removed while idle. */
-export const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
+const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
 
 /** The one of `keys` naming `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently. */
-export function matchWatchKey(keys: readonly string[], slug: string, pr: number): string | undefined {
+function matchWatchKey(keys: readonly string[], slug: string, pr: number): string | undefined {
   const want = watchKey(slug, pr).toLowerCase();
 
   return keys.find((k) => k.toLowerCase() === want);

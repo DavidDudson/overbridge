@@ -1,4 +1,4 @@
-//! When a draft's conflicts and red CI wait, and when red CI is not the PR's (`src/ci-hold.ts`).
+//! When a draft's conflicts and red CI wait, and when red CI is not the PR's.
 
 use std::collections::BTreeMap;
 

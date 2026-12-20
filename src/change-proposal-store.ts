@@ -59,7 +59,7 @@ function parseBatch(text: string): Batch {
   return batch;
 }
 
-export function readBatch(meta: string, ws: string): Batch {
+function readBatch(meta: string, ws: string): Batch {
   try {
     return parseBatch(readFileSync(batchPath(meta, ws), "utf8"));
   } catch {

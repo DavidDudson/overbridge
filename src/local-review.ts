@@ -6,8 +6,6 @@ import { iceboxReason, IceboxReason, isIceboxed, isRemoving, type RiskMark, type
 import { naturalSort } from "./util";
 import { idleExpired } from "./watch";
 
-export const LOCAL_REVIEW_NEXT = "the user is reviewing this work locally: wait for their word before you push or open a PR";
-
 export interface ExpiryFacts {
   w: WorkspaceState;
   live: boolean;
