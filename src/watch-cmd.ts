@@ -18,7 +18,7 @@ const refOf = (ref: string): { repo: string; number: number } => {
 };
 
 /** `overbridge watch wake`: the PR must be open on the @prs list, the watch on, and no tick running, so a task is never sent twice. */
-function wake(ref: string): string {
+async function wake(ref: string): Promise<string> {
   const { repo, number } = refOf(ref);
 
   if (!loadRootLayers().watch.enabled) {
@@ -36,7 +36,7 @@ function wake(ref: string): string {
   }
 
   try {
-    return wakeWatched(defaultWakeDeps(), repo, number, row);
+    return await wakeWatched(defaultWakeDeps(), repo, number, row);
   } catch (e) {
     throw new OverbridgeError(e instanceof Error ? e.message : String(e));
   } finally {
@@ -68,7 +68,7 @@ export async function watchCommand(args: string[]): Promise<void> {
   }
 
   if (sub === "wake" && rest.length === 1) {
-    return console.log(wake(rest[0]!));
+    return console.log(await wake(rest[0]!));
   }
 
   throw new OverbridgeError(USAGE);

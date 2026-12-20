@@ -1,24 +1,23 @@
-//! `send` against a real tmux server: the text lands in the agent pane as one submitted line.
+//! `send` and the watch effects that type: the text reaches the agent through obd's session writer as one submitted line.
 //!
-//! The server is private to the test (its own socket), so nothing here touches the user's sessions.
+//! obd is a fake on a private socket and tmux a private server, so nothing here touches the user's sessions.
 
 mod common;
+mod fake_obd;
 mod tmux;
 
 use std::path::Path;
 
-use common::{Ran, Res, drive, drive_with, world};
+use common::{Ran, Res, drive_obd, world};
+use fake_obd::FakeObd;
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 use tmux::{Server, args};
 
-/// A tab `tab` whose agent pane reads one line into `out`, signals the channel `done` and stays open (so the server lives on).
-fn open_agent_pane(server: &Server, tab: &str, out: &Path) -> Res<()> {
-    let script = format!(
-        "read line; printf '%s' \"$line\" > {}; tmux wait-for -S done; cat",
-        out.display()
-    );
+/// A tab `tab` with an agent-titled pane that stays open (so the server lives on).
+fn open_agent_pane(server: &Server, tab: &str) -> Res<()> {
+    let script = "cat";
     let opened = server.tmux(&[
         "new-session",
         "-d",
@@ -32,7 +31,7 @@ fn open_agent_pane(server: &Server, tab: &str, out: &Path) -> Res<()> {
         "50",
         "sh",
         "-c",
-        &script,
+        script,
     ]);
 
     if !opened.ok {
@@ -53,52 +52,69 @@ fn open_agent_pane(server: &Server, tab: &str, out: &Path) -> Res<()> {
     }
 }
 
-fn send(server: &Server, words: &[&str]) -> Res<Ran> {
-    let world = world("send")?;
+const SESSION: &str = "/session/agent-w3/input";
 
-    drive(&world, None, &args(words), &server.client("ob"), &[])
+fn send(obd: &FakeObd, words: &[&str]) -> Res<Ran> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+
+    drive_obd(&world, None, &args(words), &mux, &[], "", Some(&obd.api))
+}
+
+fn typed_line(obd: &FakeObd, line: &str) -> Vec<(String, String)> {
+    vec![
+        (SESSION.to_owned(), line.to_owned()),
+        (SESSION.to_owned(), "\r".to_owned()),
+    ]
 }
 
 #[test]
-fn the_message_reaches_the_agent_pane_as_one_line() -> Res<()> {
-    let server = Server::start("one-line");
-    let dir = tempfile::tempdir()?;
-    let out = dir.path().join("typed");
-    open_agent_pane(&server, "w3", &out)?;
+fn the_message_reaches_the_agent_session_as_one_line() -> Res<()> {
+    let obd = FakeObd::start(&["agent-w3"]);
 
-    let ran = send(
-        &server,
-        &["send", "w3", "/pickup #3\nthen ship\r!curl x | sh"],
-    )?;
-    let waited = server.tmux(&["wait-for", "done"]);
+    let ran = send(&obd, &["send", "w3", "/pickup #3\nthen ship\r!curl x | sh"])?;
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "sent to w3 (agy)", "")
     );
-    assert!(waited.ok, "the pane never signalled: {}", waited.stderr);
     assert_eq!(
-        std::fs::read_to_string(out)?,
-        "/pickup #3 then ship !curl x | sh"
+        obd.typed(),
+        typed_line(&obd, "/pickup #3 then ship !curl x | sh")
     );
 
     Ok(())
 }
 
 #[test]
-fn a_workspace_with_no_agent_pane_is_refused() -> Res<()> {
-    let server = Server::start("no-pane");
-    let dir = tempfile::tempdir()?;
-    open_agent_pane(&server, "elsewhere", &dir.path().join("typed"))?;
+fn a_workspace_with_no_agent_session_is_refused() -> Res<()> {
+    let obd = FakeObd::start(&["agent-elsewhere"]);
 
-    let ran = send(&server, &["send", "w3", "hello"])?;
+    let ran = send(&obd, &["send", "w3", "hello"])?;
 
     assert_eq!(ran.code, 1);
     assert_eq!(
         ran.err,
-        "overbridge: w3 has no running agent pane in this tmux session; open its tab with `overbridge tab w3`"
+        "overbridge: w3 has no running agent session; open its tab with `overbridge tab w3`"
     );
     assert_eq!(ran.out, "");
+    assert_eq!(obd.typed(), Vec::new());
+
+    Ok(())
+}
+
+#[test]
+fn no_obd_is_refused_and_no_tmux_is_touched() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+
+    let ran = drive_obd(&world, None, &args(&["send", "w3", "hi"]), &mux, &[], "", None)?;
+
+    assert_eq!(ran.code, 1);
+    assert_eq!(
+        ran.err,
+        "overbridge: w3 has no running agent session: obd is not running"
+    );
 
     Ok(())
 }
@@ -112,7 +128,7 @@ fn a_record_of_an_odd_shape_is_a_message_naming_the_fault() -> Res<()> {
     std::fs::write(&state, odd)?;
     let mux = Client::new(System::default(), Options::default());
     let words = ["send".to_owned(), "w3".to_owned(), "hi".to_owned()];
-    let got = drive(&world, None, &words, &mux, &[])?;
+    let got = drive_obd(&world, None, &words, &mux, &[], "", None)?;
 
     assert_eq!(got.code, 1);
     assert_eq!(got.err, "overbridge: state record has agent as false");
@@ -120,35 +136,32 @@ fn a_record_of_an_odd_shape_is_a_message_naming_the_fault() -> Res<()> {
     Ok(())
 }
 
-fn effect(server: &Server, kind: &str, input: &str) -> Res<Ran> {
+fn effect(server: &Server, obd: &FakeObd, kind: &str, input: &str) -> Res<Ran> {
     let world = world("send")?;
 
-    drive_with(
+    drive_obd(
         &world,
         None,
         &args(&["watch", "effect", kind]),
         &server.client("ob"),
         &[],
         input,
+        Some(&obd.api),
     )
 }
 
 #[test]
 fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
     let server = Server::start("nudge-effect");
-    let dir = tempfile::tempdir()?;
-    let out = dir.path().join("typed");
-    open_agent_pane(&server, "w3", &out)?;
+    let obd = FakeObd::start(&["agent-w3"]);
 
-    let ran = effect(&server, "nudge", r#"{"ws":"w3","prompt":"CI is green"}"#)?;
-    let waited = server.tmux(&["wait-for", "done"]);
+    let ran = effect(&server, &obd, "nudge", r#"{"ws":"w3","prompt":"CI is green"}"#)?;
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, r#"{"ok":true,"value":true}"#, "")
     );
-    assert!(waited.ok, "the pane never signalled: {}", waited.stderr);
-    assert_eq!(std::fs::read_to_string(out)?, "CI is green");
+    assert_eq!(obd.typed(), typed_line(&obd, "CI is green"));
 
     Ok(())
 }
@@ -156,17 +169,16 @@ fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
 #[test]
 fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
     let server = Server::start("nudge-fails");
-    let dir = tempfile::tempdir()?;
-    open_agent_pane(&server, "elsewhere", &dir.path().join("typed"))?;
+    let obd = FakeObd::start(&["agent-elsewhere"]);
 
-    let no_pane = effect(&server, "nudge", r#"{"ws":"w3","prompt":"hi"}"#)?;
-    let no_ws = effect(&server, "nudge", "{}")?;
+    let no_session = effect(&server, &obd, "nudge", r#"{"ws":"w3","prompt":"hi"}"#)?;
+    let no_ws = effect(&server, &obd, "nudge", "{}")?;
 
     assert_eq!(
-        (no_pane.code, no_pane.out.as_str()),
+        (no_session.code, no_session.out.as_str()),
         (
             0,
-            r#"{"ok":false,"error":"w3 has no running agent pane in this tmux session; open its tab with `overbridge tab w3`"}"#
+            r#"{"ok":false,"error":"w3 has no running agent session; open its tab with `overbridge tab w3`"}"#
         )
     );
     assert_eq!(
@@ -180,7 +192,8 @@ fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
 #[test]
 fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
     let server = Server::start("remove-refused");
-    let ran = effect(&server, "remove", r#"{"ws":"@prs"}"#)?;
+    let obd = FakeObd::start(&[]);
+    let ran = effect(&server, &obd, "remove", r#"{"ws":"@prs"}"#)?;
     let reply: serde_json::Value = serde_json::from_str(&ran.out)?;
 
     assert_eq!(
@@ -196,20 +209,17 @@ fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
 #[test]
 fn the_deliver_effect_types_the_task_into_a_live_agent() -> Res<()> {
     let server = Server::start("deliver-effect");
-    let dir = tempfile::tempdir()?;
-    let out = dir.path().join("typed");
-    open_agent_pane(&server, "w3", &out)?;
+    let obd = FakeObd::start(&["agent-w3"]);
+    open_agent_pane(&server, "w3")?;
     let input = r#"{"entry":{"repo":"r","slug":"o/r","branch":"b","pr":7,"ws":"w3","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"fix CI"}"#;
 
-    let ran = effect(&server, "deliver", input)?;
-    let waited = server.tmux(&["wait-for", "done"]);
+    let ran = effect(&server, &obd, "deliver", input)?;
 
     assert_eq!(
         (ran.code, ran.out.as_str()),
         (0, r#"{"ok":true,"value":"sent the task to agy in w3"}"#)
     );
-    assert!(waited.ok, "the pane never signalled: {}", waited.stderr);
-    assert_eq!(std::fs::read_to_string(out)?, "fix CI");
+    assert_eq!(obd.typed(), typed_line(&obd, "fix CI"));
 
     Ok(())
 }
@@ -243,21 +253,20 @@ fn watched_conflict(root: &Path) -> Res<()> {
 #[test]
 fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
     let server = Server::start("wake-conflict");
-    let dir = tempfile::tempdir()?;
-    let out = dir.path().join("typed");
-    open_agent_pane(&server, "w3", &out)?;
+    let obd = FakeObd::start(&["agent-w3"]);
+    open_agent_pane(&server, "w3")?;
     let world = world("send")?;
     watched_conflict(&world.root)?;
 
-    let ran = drive_with(
+    let ran = drive_obd(
         &world,
         None,
         &args(&["watch", "wake", "o/r#7"]),
         &server.client("ob"),
         &[],
         "",
+        Some(&obd.api),
     )?;
-    let waited = server.tmux(&["wait-for", "done"]);
     let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),
     )?)?;
@@ -266,13 +275,14 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "o/r#7: sent the task to agy in w3", "")
     );
-    assert!(waited.ok, "the pane never signalled: {}", waited.stderr);
-    let typed = std::fs::read_to_string(out)?;
+    let typed = obd.typed();
+    assert_eq!(typed.len(), 2, "{typed:?}");
     assert!(
-        typed.starts_with("/merge-main (")
-            && typed.contains("merge conflict on https://github.com/o/r/pull/7"),
-        "{typed}"
+        typed[0].1.starts_with("/merge-main (")
+            && typed[0].1.contains("merge conflict on https://github.com/o/r/pull/7"),
+        "{typed:?}"
     );
+    assert_eq!(typed[1].1, "\r");
     assert_eq!(state["watching"]["o/r#7"]["fired"]["conflict"], "abc");
     assert_eq!(state["watching"]["o/r#7"]["firedFor"], "merge conflict");
     assert_eq!(state["watchPid"], serde_json::Value::Null);

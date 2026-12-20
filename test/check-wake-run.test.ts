@@ -47,7 +47,7 @@ function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: num
     focused: () => o.focused,
     inSession: () => o.inSession ?? true,
     report: () => "/tmp/report.txt",
-    deliver: (ws, prompt) => (delivered.push(`${ws}: ${prompt}`), "sent"),
+    deliver: async (ws, prompt) => (delivered.push(`${ws}: ${prompt}`), "sent"),
     thaw: (ws, prompt) => void thawed.push(`${ws}: ${prompt}`),
     icebox: async (ws) => void iceboxed.push(ws),
     now: () => o.nowMs ?? 1_000,
@@ -224,7 +224,7 @@ describe("wakeTick, giving up", () => {
     await wakeTick(f.deps);
 
     f.deps.inbox.update("ws1", (file) => markRead(file, file.events.map((e) => e.id), nowMs));
-    f.deps.deliver = (ws, prompt) => (f.delivered.push(`${ws}: ${prompt}`), "sent");
+    f.deps.deliver = async (ws, prompt) => (f.delivered.push(`${ws}: ${prompt}`), "sent");
     nowMs += 15 * 60_000;
     await wakeTick(f.deps);
 

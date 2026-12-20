@@ -8,7 +8,7 @@ import { defaultMux, type Mux } from "./mux";
 import { findPane } from "./panes";
 import type { PrRow } from "./pr-rows";
 import { scaffold } from "./scaffold";
-import { typeInto } from "./send";
+import { typeIntoSession } from "./send";
 import { digestOf } from "./watch-digest";
 import { contextDir, readStored } from "./pr-context-run";
 import { bundleFile, type PrContext } from "./pr-context";
@@ -40,7 +40,7 @@ export interface WakeDeps {
   /** The held context bundle of `slug#pr` and the file it is in: a cache read, never a GitHub call. Absent: no digest. */
   context?: (slug: string, pr: number) => { bundle: PrContext; file: string } | undefined;
   /** Hand `prompt` to `entry`'s workspace: type it, reopen its agent, or recreate the workspace. Returns what it did. */
-  deliver: (entry: WatchEntry, prompt: string) => string;
+  deliver: (entry: WatchEntry, prompt: string) => Promise<string>;
   update: (fn: (s: State) => void) => void;
   now: () => number;
 }
@@ -83,7 +83,7 @@ function layerOf(state: Pick<State, "workspaces">, entry: WatchEntry): TaskLayer
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** Send `slug#pr`'s watched workspace its task now and mark the triggers fired, so the next tick does not repeat them; throws when it cannot. */
-export function wakeWatched(deps: WakeDeps, slug: string, pr: number, row: WatchRow & Pick<PrRow, "url">): string {
+export async function wakeWatched(deps: WakeDeps, slug: string, pr: number, row: WatchRow & Pick<PrRow, "url">): Promise<string> {
   const state = deps.state();
   const key = findWatchKey(state.watching, slug, pr);
   const entry = key ? state.watching?.[key] : undefined;
@@ -99,7 +99,7 @@ export function wakeWatched(deps: WakeDeps, slug: string, pr: number, row: Watch
   }
 
   const triggers = manualTriggers(row);
-  const outcome = deps.deliver(entry, taskFor(deps, { triggers, slug, pr, row, layer: layerOf(state, entry) }));
+  const outcome = await deps.deliver(entry, taskFor(deps, { triggers, slug, pr, row, layer: layerOf(state, entry) }));
   const nowIso = iso(deps.now());
   deps.update((s) => {
     const current = s.watching?.[key];
@@ -137,7 +137,7 @@ function refuseWake(entry: WatchEntry, w: WorkspaceState, state: State, agent: A
  * Hand `prompt` to `entry`'s workspace: type it into a running agent, reopen a closed agent pane or tab on the last
  * conversation, or recreate a removed workspace under the same name on the PR's branch and start it with `--continue`.
  */
-export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defaultMux()): string {
+export async function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defaultMux()): Promise<string> {
   // outside a session openTab opens nothing and still says ok, so the task would be lost
   if (!mux.inSession()) {
     throw new Error(`no tmux session to open ${entry.ws} in`);
@@ -150,10 +150,10 @@ export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defa
     return `recreated ${entry.ws} on ${entry.branch}`;
   }
 
-  return deliverTo(entry.ws, prompt, mux);
+  return await deliverTo(entry.ws, prompt, mux);
 }
 
-export function deliverTo(ws: string, prompt: string, mux: Mux = defaultMux()): string {
+export async function deliverTo(ws: string, prompt: string, mux: Mux = defaultMux()): Promise<string> {
   if (!mux.inSession()) {
     throw new Error(`no tmux session to open ${ws} in`);
   }
@@ -171,7 +171,7 @@ export function deliverTo(ws: string, prompt: string, mux: Mux = defaultMux()): 
   }
 
   if (findPane(mux.listPanes(), ws, "claude")) {
-    typeInto(ws, prompt, mux);
+    await typeIntoSession(ws, prompt);
 
     return `sent the task to ${agentOf(w)} in ${ws}`;
   }
