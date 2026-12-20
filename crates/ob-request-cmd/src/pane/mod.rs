@@ -2,7 +2,8 @@
 //!
 //! The model, its keys and its screen are pure; `run` puts them on the terminal through `ob-pane`. A decision is a separate, read step: a decision
 //! key only arms a confirmation, and the `y` after it carries out the action the row showed, bound to the digest of the request as it was drawn.
-//! Approval runs the request here, in the pane's own process, which is the user's terminal and never the agent's.
+//! A decision goes to the daemon through the `Forward` the caller gives, so the daemon runs an approved request and closing the pane does not stop
+//! it. Only when no daemon answers does the pane decide here, in the user's own terminal and never the agent's.
 
 use ob_pane::{
     Flow, Input, Pane, Size, box_bottom, box_divider, box_row, box_top, run as run_terminal,
@@ -16,6 +17,26 @@ use crate::reply::Facts;
 use crate::run::{self, Decision};
 use crate::store::{Record, Status, list_requests, read_request};
 use crate::view::{age_text, describe_request, escape_arg, short_id};
+
+/// What a person decided about the request they were shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Once,
+    Workspace,
+    Deny,
+}
+
+/// What the daemon did with a decision the pane forwarded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Forwarded {
+    /// No daemon to ask, or one without the action: the pane decides here.
+    Unreachable,
+    /// The daemon answered; a refusal or an answer that never came is final and never retried here.
+    Answered(Result<(), String>),
+}
+
+/// Forwards `(id, digest, verdict)` to the daemon as the person who holds its human token.
+pub type Forward<'forward> = &'forward dyn Fn(&str, &str, Verdict) -> Forwarded;
 
 /// How often the pane reads the store again.
 const REFRESH_MS: i64 = 1_000;
@@ -58,6 +79,19 @@ impl Action {
     fn digest(&self) -> &str {
         match self {
             Self::Approve { digest, .. } | Self::Deny { digest, .. } => digest,
+        }
+    }
+
+    const fn verdict(&self) -> Verdict {
+        match self {
+            Self::Deny { .. } => Verdict::Deny,
+            Self::Approve {
+                scope: Scope::Once, ..
+            } => Verdict::Once,
+            Self::Approve {
+                scope: Scope::Workspace,
+                ..
+            } => Verdict::Workspace,
         }
     }
 }
@@ -371,8 +405,17 @@ fn outcome_words(result: &crate::store::Finished) -> String {
 }
 
 /// Carry out a confirmed decision and say how it went in one line.
-fn decide(action: &Action, facts: &Facts<'_>) -> String {
+fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
     let permission = read_request(facts.meta, action.id()).is_some_and(|record| record.permission);
+    let verdict = action.verdict();
+
+    if let Forwarded::Answered(outcome) = forward(action.id(), action.digest(), verdict) {
+        return answered(
+            verdict,
+            permission,
+            outcome.as_ref().map_err(String::as_str),
+        );
+    }
 
     match action {
         Action::Deny { id, digest } => match deny_shown(id, digest, facts, (facts.now)()) {
@@ -404,8 +447,32 @@ fn decide(action: &Action, facts: &Facts<'_>) -> String {
     }
 }
 
+/// One line for what the daemon answered.
+fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> String {
+    let (denied, allowed) = (verdict == Verdict::Deny, !permission);
+
+    match (verdict, outcome) {
+        (Verdict::Deny, Ok(())) if permission => "declined: the agent is told to carry on with other work".to_owned(),
+        (Verdict::Deny, Ok(())) => "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
+        (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
+        (Verdict::Once | Verdict::Workspace, Ok(())) => "running in the daemon: the output goes to the agent".to_owned(),
+        (_, Err(text)) => {
+            let first = text.lines().next().unwrap_or_default();
+            let what = match (denied, allowed) {
+                (true, true) => "not denied",
+                (true, false) => "not declined",
+                (false, true) => "not run",
+                (false, false) => "not allowed",
+            };
+
+            format!("{what}: {first}")
+        }
+    }
+}
+
 struct Inbox<'facts> {
     facts: &'facts Facts<'facts>,
+    forward: Forward<'facts>,
     model: Model,
     asked: Option<Action>,
 }
@@ -453,7 +520,7 @@ impl Pane for Inbox<'_> {
 
     fn work(&mut self) {
         if let Some(action) = self.asked.take() {
-            self.model.notice = decide(&action, self.facts);
+            self.model.notice = decide(&action, self.facts, self.forward);
         }
 
         self.tick();
@@ -467,7 +534,7 @@ impl Pane for Inbox<'_> {
 }
 
 /// Run the inbox on the terminal until the user quits. The user's alone: an agent, or an admin workspace, never decides a request.
-pub(crate) fn run(facts: &Facts<'_>, io: &mut Io<'_>) -> i32 {
+pub(crate) fn run(facts: &Facts<'_>, forward: Forward<'_>, io: &mut Io<'_>) -> i32 {
     if facts.under_agent || facts.admin {
         writeln!(
             io.err,
@@ -480,6 +547,7 @@ pub(crate) fn run(facts: &Facts<'_>, io: &mut Io<'_>) -> i32 {
 
     let mut inbox = Inbox {
         facts,
+        forward,
         model: Model::default(),
         asked: None,
     };

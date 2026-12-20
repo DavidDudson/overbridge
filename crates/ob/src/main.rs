@@ -311,6 +311,58 @@ fn obd_api() -> Option<ob_life::SocketApi> {
     Some(ob_life::SocketApi::new(client.sock(), headers))
 }
 
+/// Asks the daemon to decide the request a person was shown, as the holder of its human token; Unreachable when it cannot, and the pane decides itself.
+///
+/// The key names the decision, so two frontends confirming the same request at the same digest run it once.
+fn forward_request(
+    client: &obd_client::Client,
+    id: &str,
+    digest: &str,
+    verdict: ob_request_cmd::Verdict,
+) -> ob_request_cmd::Forwarded {
+    use ob_request_cmd::{Forwarded, Verdict};
+
+    let Some(token) = obd_client::human_token(client) else {
+        return Forwarded::Unreachable;
+    };
+    let (action, word) = match verdict {
+        Verdict::Once => (ob_action::Action::RequestApprove, "once"),
+        Verdict::Workspace => (ob_action::Action::RequestApprove, "workspace"),
+        Verdict::Deny => (ob_action::Action::RequestDeny, "deny"),
+    };
+    let mut args = serde_json::Map::new();
+
+    args.insert("id".to_owned(), id.into());
+    args.insert("digest".to_owned(), digest.into());
+
+    if verdict == Verdict::Workspace {
+        args.insert("workspace".to_owned(), true.into());
+    }
+
+    let key = format!("{id}:{digest}:{word}");
+
+    match obd_client::send_human_action(
+        client,
+        &format!("tui-{}", std::process::id()),
+        action,
+        args,
+        &key,
+        &token,
+    ) {
+        obd_client::Sent::Unreachable => Forwarded::Unreachable,
+        obd_client::Sent::Done(done) => Forwarded::Answered(match done.status {
+            ob_action::Status::Failed => Err(if done.error.is_empty() {
+                done.output
+            } else {
+                done.error
+            }),
+            ob_action::Status::Ok | ob_action::Status::Running => Ok(()),
+        }),
+        obd_client::Sent::Refused(refusal) => Forwarded::Answered(Err(refusal.error)),
+        obd_client::Sent::Indeterminate(reason) => Forwarded::Answered(Err(reason)),
+    }
+}
+
 /// Run `request` in Rust: its exit code, or None when the command is not `request`.
 fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(REQUEST, args) != Route::Rust {
@@ -332,7 +384,17 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
         err: &mut stderr,
     };
     let code = if words.first().is_some_and(|word| word == "requests") {
-        ob_request_cmd::requests_pane(&env, &mut io)
+        let client = obd_client::Client::from_env(
+            |key| std::env::var(key).ok(),
+            rustix::process::getuid().as_raw(),
+            &std::env::temp_dir(),
+            Vec::new(),
+            std::time::SystemTime::now(),
+        );
+        let forward =
+            |id: &str, digest: &str, verdict| forward_request(&client, id, digest, verdict);
+
+        ob_request_cmd::requests_pane(&env, &forward, &mut io)
     } else {
         ob_request_cmd::run(&env, &words, &mut io)
     };
