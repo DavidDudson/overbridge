@@ -2,7 +2,7 @@
 //! workspace's history, findings store and progress facts (`reviewAggregate` in `src/review-run.ts`).
 //!
 //! Anything but a plain run is `Exit::Fallback`, decided before a byte is written: another flag, a plan or output this port reads differently, a config that
-//! does not load, a facts file with a number JavaScript prints differently, or a panel that may settle an earlier panel's findings (that inference is TypeScript's).
+//! does not load, or a facts file with a number JavaScript prints differently. A panel that follows an earlier one on the branch also settles that panel's undecided change requests.
 
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -14,13 +14,10 @@ use serde_json::Value;
 use super::aggregate::{Aggregate, Input, Output, Plan, aggregate};
 use super::aggregate_out::{tally_values, to_value};
 use super::writers::{
-    Full, PanelMeta, RecordMeta, append_findings, append_history, findings_to_fix, panel_records, review_record, safe_name,
+    Full, PanelMeta, RecordMeta, append_findings, append_history, findings_to_fix, panel_records, review_record,
 };
-use super::{facts, outcome, print};
+use super::{facts, infer_run, outcome, print};
 use crate::{Exit, Io};
-
-/// A previous panel older than this is not settled by a later one.
-const INFER_MAX_AGE_MS: u64 = 3 * 24 * 60 * 60 * 1000;
 
 struct Ask<'a> {
     dir: &'a str,
@@ -93,43 +90,6 @@ fn outputs(dir: &Path) -> Option<Vec<Output>> {
         .collect()
 }
 
-/// Whether the panel just aggregated might settle findings of the last one on this branch. That bookkeeping is TypeScript's, so a history that might call for it
-/// sends the whole command there: any recent own panel of another run and tree with a change request still open.
-fn may_infer(meta: &Path, ws: &str, record: &Value, now: u64) -> bool {
-    let (Some(run), Some(tree)) = (
-        record.get("run").and_then(Value::as_str),
-        record.get("tree").and_then(Value::as_str),
-    ) else {
-        return false;
-    };
-    let file = meta.join("history").join(format!("{}.jsonl", safe_name(ws)));
-    let Ok(text) = std::fs::read_to_string(file) else {
-        return false;
-    };
-
-    text.lines()
-        .filter_map(|row| serde_json::from_str::<Value>(row).ok())
-        .filter(|one| one.get("kind").and_then(Value::as_str) == Some("review"))
-        .filter(|one| one.get("own").and_then(Value::as_bool) == Some(true))
-        .filter(|one| one.get("run").and_then(Value::as_str).is_some_and(|other| other != run))
-        .filter(|one| one.get("tree").and_then(Value::as_str).is_some_and(|other| other != tree))
-        .filter(|one| one.get("at").and_then(Value::as_u64).is_none_or(|at| now.saturating_sub(at) <= INFER_MAX_AGE_MS))
-        .any(|one| has_open_change_request(&one))
-}
-
-fn has_open_change_request(panel: &Value) -> bool {
-    panel
-        .get("reviewers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .flat_map(|tally| tally.get("findings").and_then(Value::as_array).into_iter().flatten())
-        .any(|one| {
-            one.get("outcome").and_then(Value::as_str) == Some("open")
-                && one.get("severity").and_then(Value::as_str) == Some("change-requested")
-        })
-}
-
 /// The text of a finding as its reviewer wrote it.
 fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64) -> Option<Full<'a>> {
     move |reviewer, severity, file, line| {
@@ -151,6 +111,8 @@ fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64) -> Option
 /// What the run records about the panel, decided before anything is written.
 struct Recording<'a> {
     ws: &'a str,
+    /// The repo's top folder; empty outside a repo.
+    top: String,
     record: Value,
     /// The findings store's records of the panel.
     stored: Vec<Value>,
@@ -184,9 +146,6 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
         },
     );
 
-    if recorded && !top.is_empty() && may_infer(&env.meta(), ws, &record, now) {
-        return None;
-    }
     let text = |key: &str| record.get(key).and_then(Value::as_str);
     let plan = |first: &str, second: &str| panel.plan_json.and_then(|raw| raw.get(first)).and_then(|one| one.get(second));
     let stored = panel_records(
@@ -214,6 +173,7 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
 
     Some(Recording {
         ws,
+        top,
         fact: (panel.found.unparsed.is_empty() && ran).then(|| findings_to_fix(&record)),
         record,
         stored,
@@ -225,6 +185,17 @@ impl Recording<'_> {
     /// The history and findings records, after the report is saved. A store that cannot be written loses the stats, never the review.
     fn save(self, env: &Env, io: &mut Io<'_>) {
         let meta = env.meta();
+
+        infer_run::settle(
+            &infer_run::Scene {
+                meta: &meta,
+                ws: self.ws,
+                top: &self.top,
+                current: &self.record,
+                now: io.now_ms,
+            },
+            io,
+        );
 
         if !append_history(&meta, self.ws, &self.record) {
             drop(writeln!(
