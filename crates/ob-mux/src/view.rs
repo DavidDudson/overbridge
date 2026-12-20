@@ -117,7 +117,9 @@ pub fn should_poll(
     now_ms: i64,
     hidden_poll_ms: i64,
 ) -> bool {
-    is_focused(tab, view) || now_ms.saturating_sub(last_poll_at_ms) >= hidden_poll_ms
+    is_focused(tab, view)
+        || hidden_poll_ms <= 0
+        || now_ms.saturating_sub(last_poll_at_ms) >= hidden_poll_ms
 }
 
 #[cfg(test)]
@@ -225,11 +227,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_zero_interval_polls_a_hidden_tab_every_tick_whatever_the_clock_does() {
+        assert!(should_poll("a", &view(Some("b")), 1_000, 999, 0));
+    }
+
     #[rstest]
     #[case::focused(Some("a"), (0, 0), true)]
     #[case::unknown_focus_never_goes_quiet(None, (0, 0), true)]
     #[case::hidden_waits(Some("b"), (0, 29_999), false)]
     #[case::hidden_polls_at_the_interval(Some("b"), (0, 30_000), true)]
+    #[case::hidden_after_a_backward_clock_waits(Some("b"), (1_000, 999), false)]
     fn polling(
         #[case] focused: Option<&str>,
         #[case] last_and_now: (i64, i64),
