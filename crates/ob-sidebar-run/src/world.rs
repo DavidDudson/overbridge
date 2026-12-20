@@ -58,6 +58,15 @@ impl<'a, So, Ju, Ex> Sidebar<'a, So, Ju, Ex> {
     }
 }
 
+impl<So, Ju, Ex> Sidebar<'_, So, Ju, Ex> {
+    /// The focused sidebar's numbering is the one the user's keys follow; an unknown focus keeps the last file.
+    fn publish_digits(&self, model: &Model<Value>) {
+        if self.parts.mux.view().1.as_deref() == Some(self.parts.own.as_str()) {
+            self.parts.digits.publish(&model.list);
+        }
+    }
+}
+
 impl<So, Ju, Ex> TabHost for Sidebar<'_, So, Ju, Ex> {
     fn visit(&mut self, tab: &str) {
         self.parts.tabs.visit(tab);
@@ -168,10 +177,7 @@ where
         let parts = &mut self.parts;
         let model = parts.polling.poll(&mut parts.views, &parts.own, last);
 
-        // the focused sidebar's numbering is the one the user's keys follow; an unknown focus keeps the last file
-        if parts.mux.view().1.as_deref() == Some(parts.own.as_str()) {
-            parts.digits.publish(&model.list);
-        }
+        self.publish_digits(&model);
 
         model
     }
@@ -190,6 +196,7 @@ where
         self.parts
             .polling
             .rearrange(&self.parts.views, &self.parts.own, model);
+        self.publish_digits(model);
     }
 }
 

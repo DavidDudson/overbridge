@@ -222,7 +222,7 @@ mod cases {
         mux.front = Some("b".to_owned());
 
         poll_once(&mux, dir.path());
-        assert_eq!(file.exists(), false);
+        assert!(!file.exists());
 
         mux.front = Some("a".to_owned());
 
@@ -230,6 +230,29 @@ mod cases {
         assert_eq!(
             std::fs::read_to_string(&file).unwrap_or_default(),
             r#"{"a":1,"b":2}"#
+        );
+    }
+
+    #[test]
+    fn a_sort_key_republishes_the_numbers_the_cards_now_show() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("sidebar-digits.json");
+        let mut mux = super::common::Fake::new();
+
+        mux.front = Some("a".to_owned());
+
+        let mut world = sidebar(&mux, dir.path(), Rc::default());
+        let mut shown = world.poll(&world.initial());
+
+        for _ in 0..3 {
+            world.cycle_sort();
+        }
+
+        world.rearrange(&mut shown);
+
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap_or_default(),
+            r#"{"b":1,"a":2}"#
         );
     }
 
