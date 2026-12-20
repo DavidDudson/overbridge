@@ -326,6 +326,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         }
         None => Vec::new(),
     };
+    let whole = layers.clone();
     let lower = below.unwrap_or_else(|| {
         let at = layers
             .iter()
@@ -355,7 +356,11 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return refuse(io, &message);
     }
     let layers = verify(&git, &lower, fix);
-    let ok = layers.iter().all(|line| line.stop.is_none());
+    let depth = match crate::stack_policy::section(env, dir) {
+        Ok(found) => crate::stack_policy::depth_stop(&ob_stack::Policy::of(&found), whole.len()),
+        Err(message) => return refuse(io, &message),
+    };
+    let ok = depth.is_none() && layers.iter().all(|line| line.stop.is_none());
     let mut msg = Map::new();
 
     msg.insert("ok".to_owned(), ok.into());
@@ -363,6 +368,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         "layers".to_owned(),
         Value::Array(layers.iter().map(Layer::json).collect()),
     );
+
+    if let Some(stop) = depth {
+        msg.insert("depth".to_owned(), stop.into());
+    }
 
     match writeln!(io.out, "{}", Value::Object(msg)) {
         Ok(()) if ok => Exit::Code(0),

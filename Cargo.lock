@@ -5642,6 +5642,7 @@ dependencies = [
  "ob-proc",
  "ob-shellview",
  "ob-spawn",
+ "ob-stack",
  "ob-stacks",
  "ob-turn",
  "ob-view",
