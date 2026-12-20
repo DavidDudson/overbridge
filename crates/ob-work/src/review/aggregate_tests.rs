@@ -293,3 +293,31 @@ fn a_change_request_the_new_panel_still_reports_stays_undecided() {
     assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
     assert_eq!(lines(root.path(), "history/alpha.jsonl").len(), 2);
 }
+
+#[test]
+fn an_unwritable_findings_store_leaves_the_earlier_panel_undecided() {
+    let (root, env, dir) = follow_up(&serde_json::json!([
+        { "id": "near", "severity": "change-requested", "file": "src/auth.ts", "line": 11, "outcome": "open" },
+    ]));
+
+    std::fs::write(root.path().join(".overbridge/findings"), "not a folder").expect("blocker");
+
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = run_as(
+        &env,
+        &["aggregate", dir.to_str().expect("path")],
+        &mut Io {
+            now_ms: NOW,
+            out: &mut out,
+            err: &mut err,
+        },
+        &|| false,
+    );
+
+    assert_eq!(exit, Exit::Code(0));
+    assert!(String::from_utf8(err).expect("utf8").contains("could not infer the previous panel's outcomes (the findings store cannot be written)"));
+    assert_eq!(
+        lines(root.path(), "history/alpha.jsonl").iter().map(|row| row["kind"].clone()).collect::<Vec<_>>(),
+        vec![serde_json::json!("review"), serde_json::json!("review")]
+    );
+}
