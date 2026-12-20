@@ -13,7 +13,7 @@ use crate::failure::Failure;
 use crate::layout::own_command;
 use crate::state::{read_workspace, repo_names, require_ws};
 
-const USAGE: &str = "usage: overbridge layout pane <workspace> <claude|terminal|diff> [--open]";
+const USAGE: &str = "usage: overbridge layout pane <workspace> <claude|terminal|diff> [--open] [--anchor <pane id>]";
 const NO_CLAUDE: &str = "no claude pane in this tab";
 
 /// What a press does.
@@ -117,7 +117,7 @@ fn terminal_command(own: Vec<String>, shelled_repo: Option<&str>, ws: &str, user
 
 /// `overbridge layout pane`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &[], &["open"])?;
+    let parsed = parse(words, &["anchor"], &["open"])?;
     let [ws, kind] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
@@ -126,7 +126,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let ws = require_ws(ctx, Some(ws))?;
     let panes = ctx.mux.list_panes();
-    let step = plan(&panes, &ws, kind, ctx.mux.own_pane_id(), parsed.flag("open")).map_err(Failure::say)?;
+    let step = plan(&panes, &ws, kind, parsed.value("anchor").or_else(|| ctx.mux.own_pane_id()), parsed.flag("open")).map_err(Failure::say)?;
 
     match step {
         // a pane that already has focus can refuse, and so can one that just closed

@@ -484,9 +484,9 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     }
 }
 
-/// `layout pane <workspace> <claude|terminal|diff>`.
+/// `layout pane <workspace> <claude|terminal|diff> [--open] [--anchor <pane id>]`.
 fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["workspace", "pane", "open"])?;
+    only(args, &["workspace", "pane", "open", "anchor"])?;
     line.push(word(args, "workspace")?.to_owned());
     let pane = word(args, "pane")?;
     if !matches!(pane, "claude" | "terminal" | "diff") {
@@ -495,6 +495,13 @@ fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result
     line.push(pane.to_owned());
     if flag(args, "open")? {
         line.push("--open".to_owned());
+    }
+    if args.contains_key("anchor") {
+        let anchor = word(args, "anchor")?;
+        if !anchor.starts_with('%') || !anchor[1..].bytes().all(|byte| byte.is_ascii_digit()) || anchor.len() < 2 {
+            return Err(refused(400, "args.anchor must be a tmux pane id"));
+        }
+        line.extend(["--anchor".to_owned(), anchor.to_owned()]);
     }
     Ok(())
 }
@@ -720,11 +727,16 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
                 Action::AppStop
             }
         }
-        ["layout", "pane", workspace, pane, tail @ ..] if matches!(tail, [] | ["--open"]) => {
+        ["layout", "pane", workspace, pane, tail @ ..]
+            if matches!(tail, [] | ["--open"] | ["--anchor", _] | ["--open", "--anchor", _]) =>
+        {
             put("workspace", workspace);
             put("pane", pane);
-            if !tail.is_empty() {
+            if let ["--open", ..] = tail {
                 open_only = true;
+            }
+            if let [.., "--anchor", anchor] = tail {
+                put("anchor", anchor);
             }
             Action::LayoutPane
         }
@@ -820,6 +832,7 @@ mod tests {
     #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "terminal"}), &["layout", "pane", "w1", "terminal"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
@@ -874,6 +887,8 @@ mod tests {
     #[case("app-start", json!({"workspace": "w1"}), 400)]
     #[case("layout-choose", json!({"layout": "huge"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "top"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "main"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "%"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
@@ -918,6 +933,7 @@ mod tests {
     #[case(&["status"], false)]
     #[case(&["layout", "pane", "w1", "diff"], true)]
     #[case(&["layout", "pane", "w1", "diff", "--open"], true)]
+    #[case(&["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"], true)]
     #[case(&["layout", "pane", "w1", "top"], false)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(

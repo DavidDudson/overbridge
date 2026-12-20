@@ -21,8 +21,8 @@ import { foldStacks, ownRow, ownRows, stackKeyOf, toggleStack } from "./pr-stack
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
-import { childError, type Finished, spawnAsync } from "./child";
-import { runAction } from "./lifecycle-actions";
+import { childError, type Finished } from "./child";
+import { pressLayoutPane } from "./lifecycle-actions";
 import { type Checklist, type Effect, openChecklist, renderChecklist, stepChecklist } from "./review-checklist";
 import { readHeld, writeHeld } from "./review-held";
 import { postHeld, realGh } from "./review-post";
@@ -601,9 +601,7 @@ class PrPanel {
 
   /** Ask the daemon to open the diff viewer overlay of `ws`; a refusal lands on the message row. */
   private openDiff(ws: string): void {
-    const local = () => spawnAsync([...selfCommand(), "layout", "pane", ws, "diff", "--open"]);
-
-    void runAction("layout-pane", { workspace: ws, pane: "diff", open: true }, local)
+    void pressLayoutPane(ws, "diff", { open: true, anchor: process.env.TMUX_PANE })
       .catch((cause: unknown): Finished => ({ code: -1, stderr: `could not open the diff viewer: ${errorMessage(cause)}` }))
       .then((done) => {
         if (done.code === 0) return;
