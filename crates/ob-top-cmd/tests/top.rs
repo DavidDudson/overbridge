@@ -178,7 +178,8 @@ fn shows_a_press_before_the_refetch_confirms_it() {
                 .iter()
                 .map(|link| {
                     json!([
-                        link.status.map(|status| format!("{status:?}").to_lowercase()),
+                        link.status
+                            .map(|status| format!("{status:?}").to_lowercase()),
                         link.pr.as_ref().map(|pr| pr.draft)
                     ])
                 })
@@ -196,7 +197,10 @@ fn shows_a_press_before_the_refetch_confirms_it() {
         let pr = targets.get(at).expect("pr exists").clone();
         let change = ready.map_or_else(
             || PrChange::Merge { pr: pr.clone() },
-            |ready| PrChange::Ready { pr: pr.clone(), ready },
+            |ready| PrChange::Ready {
+                pr: pr.clone(),
+                ready,
+            },
         );
 
         assert_eq!(

@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-pane = { path = "../ob-pane" }
 ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true
 
