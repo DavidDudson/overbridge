@@ -1,5 +1,5 @@
-//! The workspace inbox file the wake tick writes: `<meta>/inbox/<ws>.json` under the `mkdir` lock `src/inbox-store.ts` and
-//! `ob-work`'s `inbox` command take, so all three can write it at once. Keep the event shape in step with `ob-work/src/inbox.rs`.
+//! The workspace inbox file the wake tick writes: `<meta>/inbox/<ws>.json` under the `mkdir` lock that `ob-work`'s `inbox`
+//! command also takes. Keep the event shape in step with `ob-work/src/inbox.rs`.
 
 use std::fs::{self, DirBuilder};
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-/// `PRIORITY` of `src/inbox.ts` for a check result.
+/// The inbox priority of a check result.
 const CHECK_RESULT_PRIORITY: u8 = 3;
 const CATEGORIES: [(&str, u8); 6] = [
     ("conflict", 0),
@@ -22,7 +22,7 @@ const LOCK_WAIT: Duration = Duration::from_millis(2_000);
 const LOCK_STALE: Duration = Duration::from_millis(10_000);
 const LOCK_POLL: Duration = Duration::from_millis(10);
 
-/// One inbox event, in the key order the TypeScript writes.
+/// One inbox event, in the key order the inbox file keeps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Event {
@@ -45,7 +45,7 @@ pub(crate) struct Event {
 }
 
 impl Event {
-    /// A check result, as `eventOf` makes it.
+    /// A check result event.
     pub(crate) fn check_result(
         id: String,
         at_ms: u64,
@@ -69,7 +69,7 @@ impl Event {
     }
 }
 
-/// `parseEvent`: none when a required field is missing or of the wrong type.
+/// The event in `value`: none when a required field is missing or of the wrong type.
 fn parse_event(value: &Value) -> Option<Event> {
     let text = |key: &str| value.get(key)?.as_str().map(str::to_owned);
     let number = |key: &str| value.get(key)?.as_u64();
@@ -97,7 +97,7 @@ fn file_of(meta: &Path, ws: &str) -> PathBuf {
     meta.join("inbox").join(format!("{ws}.json"))
 }
 
-/// `readInbox`.
+/// The events in the workspace's inbox file.
 pub(crate) fn read(meta: &Path, ws: &str) -> Vec<Event> {
     fs::read_to_string(file_of(meta, ws))
         .ok()
@@ -127,7 +127,7 @@ fn try_lock(lock: &Path) -> bool {
     false
 }
 
-/// `updateInbox`: apply `change` under the workspace's lock; false when the lock was not got in time.
+/// Applies `change` under the workspace's lock; false when the lock was not got in time or the file was not written.
 pub(crate) fn update(
     meta: &Path,
     ws: &str,
@@ -153,16 +153,16 @@ pub(crate) fn update(
     }
     let next = change(read(meta, ws));
 
-    if next.is_empty() {
-        drop(fs::remove_file(&file));
+    let written = if next.is_empty() {
+        fs::remove_file(&file).is_ok() || !file.exists()
     } else {
         let text = format!("{}\n", json!({ "events": next }));
 
-        drop(ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600));
-    }
+        ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).is_ok()
+    };
     drop(fs::remove_dir(&lock));
 
-    true
+    written
 }
 
 #[cfg(test)]

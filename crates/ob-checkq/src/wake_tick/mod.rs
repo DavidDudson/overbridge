@@ -1,8 +1,7 @@
-//! The wake tick's rules (`src/check-wake.ts`).
+//! The wake tick's rules.
 //!
 //! Which finished batches are ready, what a lost run is, the text typed into the agent and stored in its inbox, and what a
-//! workspace's queued checks call for now. Pure; `obd` does the I/O. Replayed from `proto/fixtures/wake/cases.json`, which was
-//! recorded from the TypeScript.
+//! workspace's queued checks call for now. Pure; `obd` does the I/O. Replayed from `proto/fixtures/wake/cases.json`.
 
 use crate::wake::{Batch, Check, Entry, GAVE_UP, Outcome, Pending, Settled};
 
@@ -15,7 +14,7 @@ pub const REFUSED_RETRY_MS: u64 = 30_000;
 /// The longest gap between two refused deliveries.
 pub const REFUSED_RETRY_MAX_MS: u64 = 15 * 60_000;
 
-/// `pendingEntries`: the entries with no result yet.
+/// The entries with no result yet.
 #[must_use]
 pub fn pending_entries(file: &Pending) -> Vec<&Entry> {
     file.batches
@@ -25,7 +24,7 @@ pub fn pending_entries(file: &Pending) -> Vec<&Entry> {
         .collect()
 }
 
-/// `readyBatches`: the batches whose every entry has a result.
+/// The batches whose every entry has a result.
 #[must_use]
 pub fn ready_batches(file: &Pending) -> Vec<Batch> {
     file.batches
@@ -35,7 +34,7 @@ pub fn ready_batches(file: &Pending) -> Vec<Batch> {
         .collect()
 }
 
-/// `sweepLost`: an entry no live holder runs for [`crate::wake::LOST_AFTER_MS`] ends as lost; one that is live again is not missing.
+/// An entry no live holder runs for [`crate::wake::LOST_AFTER_MS`] ends as lost; one that is live again is not missing.
 #[must_use]
 pub fn sweep_lost(file: &Pending, live: &dyn Fn(&Check) -> bool, now_ms: i64) -> Pending {
     let mut next = file.clone();
@@ -67,7 +66,7 @@ pub fn sweep_lost(file: &Pending, live: &dyn Fn(&Check) -> bool, now_ms: i64) ->
     next
 }
 
-/// `withoutDelivered`: what was delivered leaves `file`; a batch that took another check after the read keeps it.
+/// What was delivered leaves `file`; a batch that took another check after the read keeps it.
 #[must_use]
 pub fn without_delivered(file: &Pending, delivered: &[Batch]) -> Pending {
     let batches = file
@@ -128,7 +127,7 @@ fn not_passed<'a>(entries: &[&'a Entry]) -> Vec<&'a Entry> {
         .collect()
 }
 
-/// `wakeReport`: each entry's head, why it did not run, and its tail.
+/// Each entry's head, why it did not run, and its tail.
 #[must_use]
 pub fn report(batches: &[Batch]) -> String {
     entries_of(batches)
@@ -182,7 +181,7 @@ fn bad_list(bad: &[&Entry]) -> (String, String) {
     (list, more)
 }
 
-/// `wakePrompt`: the line typed into the agent; `marker` is the watch's turn marker.
+/// The line typed into the agent; `marker` is the watch's turn marker.
 #[must_use]
 pub fn prompt(batches: &[Batch], report_path: &str, marker: &str) -> String {
     let entries = entries_of(batches);
@@ -206,7 +205,7 @@ pub fn prompt(batches: &[Batch], report_path: &str, marker: &str) -> String {
     )
 }
 
-/// The one line of the inbox event (`wakeEvent`).
+/// The one line of the inbox event.
 #[must_use]
 pub fn summary(batches: &[Batch]) -> String {
     let entries = entries_of(batches);
@@ -225,7 +224,7 @@ pub fn summary(batches: &[Batch]) -> String {
     }
 }
 
-/// `hashOf`: the djb2 variant of the TypeScript, over code points, in base 36.
+/// The djb2 variant over code points, in base 36.
 fn hash_of(text: &str) -> String {
     let mut hash: i32 = 5381;
 
@@ -258,7 +257,7 @@ fn to_base36(mut value: u32) -> String {
     String::from_utf8(digits).unwrap_or_default()
 }
 
-/// `wakeEventId`: stable for the same finished entries, so a retried delivery never adds a second event.
+/// Stable for the same finished entries, so a retried delivery never adds a second event.
 #[must_use]
 pub fn event_id(batches: &[Batch]) -> String {
     let ids = batches
@@ -334,7 +333,7 @@ pub enum Ice {
     Otherwise,
 }
 
-/// `WakeFacts`.
+/// What the tick knows about one workspace's queued checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facts {
     pub queued: Queued,
@@ -345,7 +344,7 @@ pub struct Facts {
     pub icebox_after_minutes: i64,
 }
 
-/// `wakeStep`.
+/// What the tick does for a workspace given its facts.
 #[must_use]
 pub fn step(facts: &Facts) -> Step {
     if facts.queued.ready {

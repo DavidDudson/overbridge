@@ -250,6 +250,23 @@ fn an_icebox_for_checks_is_thawed_with_the_results() {
 }
 
 #[test]
+fn an_icebox_for_checks_keeps_its_results_while_no_session_can_open_its_tab() {
+    let dir = tempfile::tempdir().expect("tmp");
+    seed(dir.path(), true);
+    let st = state(&json!({ "repos": {}, "iceboxed": { "since": "t", "reason": "check-wait" } }));
+    let mut acts = Acts::default();
+    let world = World {
+        in_session: false,
+        ..open()
+    };
+    let got = run(dir.path(), &st, 5_000, &world, &mut acts);
+
+    assert_eq!(got.thawed, Vec::<String>::new());
+    assert_eq!(acts.calls, Vec::<String>::new());
+    assert_eq!(left(dir.path()), 1);
+}
+
+#[test]
 fn an_idle_workspace_with_queued_checks_is_iceboxed() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), false);

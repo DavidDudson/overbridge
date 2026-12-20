@@ -1,5 +1,5 @@
-//! The real ports of the check wake: the queue, agent and multiplexer it reads, the report file it writes, and the effects it
-//! reaches the TypeScript for (a tab to reopen, a thaw with a prompt, an icebox).
+//! The real ports of the check wake: the queue, agent and multiplexer it reads, the report file it writes, and the watch
+//! effects it runs (a tab to reopen, a thaw with a prompt, an icebox).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -26,7 +26,7 @@ use crate::wake_run::{
 use crate::watch_facts::agent_facts;
 use crate::watch_host::{MuxFacts, deliver_to_live_pane, live_mux_facts};
 
-/// The marker the watch types in front of a task (`WATCH_MARKER`).
+/// The marker the watch types in front of a task.
 const MARKER: &str = "overbridge watch:";
 
 /// `<meta>/../.overbridge/tmp/<ws>/check-wake`: the agent's scratch folder, where it may read.
@@ -37,7 +37,7 @@ fn report_dir(root: &Path, ws: &str) -> PathBuf {
         .join("check-wake")
 }
 
-/// `writeWakeReport`: the results of `batches` in a 0600 file under a 0700 folder; its path.
+/// Writes the results of `batches` in a 0600 file under a 0700 folder; its path.
 pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<String, Refusal> {
     let dir = report_dir(root, ws);
 
@@ -149,7 +149,7 @@ impl WakeActs for Reach<'_> {
     }
 
     fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal> {
-        // a live agent pane just takes the text; opening a tab or pane is the TypeScript effect's work
+        // a live agent pane just takes the text; opening a tab or pane is the watch effect's work
         if let Some(mux) = session_mux(&self.meta)
             && let Some(sent) = deliver_to_live_pane(&mux, &self.state, ws, prompt)
         {
@@ -195,7 +195,7 @@ fn epoch() -> (i64, f64) {
     )
 }
 
-/// One wake tick over the real machine; `effect` runs the TypeScript effects.
+/// One wake tick over the real machine; `effect` runs the watch effects.
 pub(crate) fn run(
     meta: &Path,
     state: &State,

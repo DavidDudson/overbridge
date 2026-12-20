@@ -1,4 +1,4 @@
-//! The check wake that runs before each watch tick (`src/check-wake-run.ts`): types the results of finished queued checks into
+//! The check wake that runs before each watch tick: types the results of finished queued checks into
 //! the agent's pane, thaws a workspace iceboxed for them and iceboxes one that only waits. The rules are `ob_checkq::wake_tick`;
 //! this is the order of reads and writes around them, over injected ports.
 
@@ -373,7 +373,7 @@ fn wake_one(
     }
 }
 
-/// `wakeTick`: each workspace with a wake file, one failure never stopping the next.
+/// One wake tick: each workspace with a wake file, one failure never stopping the next.
 pub(crate) fn wake_tick(
     tick: &Tick<'_>,
     world: &dyn WakeWorld,

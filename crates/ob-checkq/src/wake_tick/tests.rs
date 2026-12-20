@@ -106,6 +106,8 @@ fn steps_match_the_typescript() {
 fn a_run_no_holder_has_is_lost_after_two_minutes() {
     let doc = cases();
     let sweep = &doc["sweep"];
+
+    assert!(!batches_of(&sweep["file"]["batches"]).is_empty());
     let live: Vec<String> = items(sweep, "live")
         .iter()
         .filter_map(|word| word.as_str().map(str::to_owned))
@@ -127,6 +129,8 @@ fn delivered_entries_leave_and_a_late_one_stays() {
     let doc = cases();
     let case = &doc["delivered"];
     let file = pending(&case["file"]["batches"]);
+
+    assert!(!file.batches.is_empty());
     let got = without_delivered(&file, &batches_of(&case["delivered"]));
     let ready: Vec<String> = ready_batches(&file)
         .into_iter()
@@ -148,6 +152,7 @@ fn delivered_entries_leave_and_a_late_one_stays() {
 fn outcomes_follow_the_exit_code() {
     let doc = cases();
 
+    assert_eq!(items(&doc, "outcome").len(), 7);
     for case in items(&doc, "outcome") {
         assert_eq!(
             Outcome::of_exit(number(case, "exit")).as_str(),
