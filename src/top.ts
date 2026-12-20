@@ -459,7 +459,7 @@ const OPTIONAL_FIELDS: readonly (readonly [string, (v: JsonValue | undefined) =>
  * Why a parsed cache file is not a `TopCache`, or undefined when every field the panes read has the right type:
  * the optional fields when present, and `links` and `at` always (the sweep's age check needs a real `at`).
  */
-export function topCacheFault(raw: JsonValue | undefined): string | undefined {
+function topCacheFault(raw: JsonValue | undefined): string | undefined {
   if (!isJsonObject(raw)) return `expected a mapping, got ${describeValue(raw)}`;
   const wrong = (field: string, ok: boolean) => (ok ? undefined : `${field} is ${describeValue(raw[field])}`);
   const optional = (field: string, ok: boolean) => (raw[field] === undefined ? undefined : wrong(field, ok));

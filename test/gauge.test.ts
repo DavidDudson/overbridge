@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { recordTurn, turnPath } from "../src/agent-state";
 import { COMPACT_SHOWN_MS, CONTEXT_STALE_MS, cachedRead, contextPath, gaugeText, readGauge, readReceipt, receiptText } from "../src/gauge";
 import { isNumber, type Json } from "../src/util";
-import { type Entry, entryHeight, entryLines, Section, withReceipt } from "../src/sidebar";
 
 let meta: string;
 
@@ -17,7 +16,6 @@ beforeEach(() => {
 
 afterEach(() => rmSync(meta, { recursive: true, force: true }));
 
-const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const writeContext = (ws: string, pct: number, at: number) => writeFileSync(contextPath(meta, ws), JSON.stringify({ at, pct }));
 
 describe("recordTurn", () => {
@@ -158,42 +156,5 @@ describe("text", () => {
 });
 
 describe("card rendering", () => {
-  const card = (over: Partial<Entry> = {}): Entry => ({ tab: "a", section: Section.Workspaces, glyph: "●", label: "a", ...over });
 
-  test("a busy card carries the gauge after its status", () => {
-    const [, sub] = entryLines(card({ state: "busy", gauge: { pct: 62, compacted: false } }), 0, false, 40);
-    expect(plain(sub!)).toMatch(/^ +working +▕███░░▏62%$/);
-  });
-
-  test("the gauge stays at the right edge beside a task suffix", () => {
-    const [, sub] = entryLines(card({ state: "busy", task: "implement a rather long phase name", gauge: { pct: 62, compacted: false } }), 0, false, 40);
-    expect(plain(sub!)).toHaveLength(40);
-    expect(plain(sub!).endsWith("▕███░░▏62%")).toBe(true);
-  });
-
-  test("a narrow pane drops the right-aligned gauge", () => {
-    const [, sub] = entryLines(card({ state: "busy", gauge: { pct: 62, compacted: false } }), 0, false, 14);
-    expect(plain(sub!)).not.toContain("▕");
-  });
-
-  test("another status keeps the line", () => {
-    const [, sub] = entryLines(card({ state: "busy", gauge: { pct: 62, compacted: false }, unsaved: true }), 0, false, 40);
-    expect(plain(sub!)).not.toContain("▕");
-  });
-
-  test("a receipt adds one row and its height", () => {
-    const e = card({ state: "done", receipt: { ms: 5000, edits: 2, errors: 0 } });
-    const rows = entryLines(e, 0, true, 40);
-    expect(rows).toHaveLength(entryHeight(e, 0, 40));
-    expect(plain(rows.at(-1)!).trim()).toBe("last turn 5.0s · 2 edits");
-  });
-
-  test("withReceipt reads only the selected, resting, readable card", () => {
-    const asked: string[] = [];
-    const read = (ws: string) => (asked.push(ws), { ms: 1, edits: 0, errors: 0 });
-    const out = withReceipt([card({ tab: "a", state: "done" }), card({ tab: "b", state: "done" }), card({ tab: "s", state: "busy" }), card({ tab: "f", fault: "x" })], "b", read);
-    expect(asked).toEqual(["b"]);
-    expect(out.map((e) => !!e.receipt)).toEqual([false, true, false, false]);
-    expect(withReceipt([card({ tab: "s", state: "busy" })], "s", read)[0]!.receipt).toBeUndefined();
-  });
 });

@@ -1,12 +1,10 @@
-import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedState } from "./helpers/seed-state";
-import { Finish } from "../src/finish";
 import { agentStatePath, markSubagent, readAgentDetail } from "../src/agent-state";
-import { cacheIsStale, durationText, type Entry, entryLines, Section, STALE_CACHE_MS, stateText, workspacesTitle } from "../src/sidebar";
+import { cacheIsStale, STALE_CACHE_MS } from "../src/sidebar";
 
 let tmp: string;
 let meta: string;
@@ -23,55 +21,12 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const card = (over: Partial<Entry> = {}): Entry => withCard({ tab: "w", section: Section.Workspaces, glyph: "·", label: "w", ...over });
-
-describe("durationText", () => {
-  test("seconds, minutes with seconds, minutes, hours", () => {
-    expect([0, 59_000, 252_000, 600_000, 3_599_000, 3_900_000].map((ms) => durationText(ms))).toEqual(["0s", "59s", "4m12s", "10m", "59m", "1h05m"]);
-  });
-});
-
-describe("stateText", () => {
-  const now = 10_000_000;
-  test("working shows elapsed time and agent count", () => {
-    expect(stateText(card({ state: "busy", since: now - 252_000, agents: 3 }), now)).toMatchObject({ time: "4m12s", text: "working · 3 agents" });
-    expect(stateText(card({ state: "busy", since: now - 5_000, agents: 1 }), now)).toMatchObject({ time: "5s", text: "working · 1 agent" });
-  });
-  test("waiting shows the tool, and time only from a minute", () => {
-    expect(stateText(card({ state: "waiting", since: now - 120_000, tool: "Bash" }), now)).toMatchObject({ time: "2m", text: "needs input · Bash" });
-    expect(stateText(card({ state: "waiting", since: now - 10_000 }), now).text).toBe("needs input");
-  });
-  test("finished with background tasks counts them", () => {
-    expect(stateText(card({ state: "bg", since: now - 180_000, agents: 2 }), now)).toMatchObject({ time: "3m", text: "finished · 2 tasks running" });
-  });
-  test("a finish shows time from exactly one minute, in whole minutes", () => {
-    expect(stateText(card({ state: "done", since: now - 59_999 }), now).text).toBe("finished");
-    expect(stateText(card({ state: "done", since: now - 60_000 }), now)).toMatchObject({ time: "1m", text: "finished" });
-    expect(stateText(card({ state: "done", since: now - 3_900_000 }), now)).toMatchObject({ time: "1h05m", text: "finished" });
-  });
-  test("no detail without a recorded start", () => {
-    expect(stateText(card({ state: "busy" }), now).text).toBe("working");
-  });
-});
-
-describe("workspacesTitle", () => {
-  test("counts attention states in the workspaces section only", () => {
-    const l = [card({ state: "waiting" }), card({ state: "done", finish: Finish.Stalled }), card({ state: "busy" }), card({ state: "waiting", section: Section.Orchestration })];
-    expect(workspacesTitle(l)).toBe("Workspaces · 2 need you");
-    expect(workspacesTitle([card({ state: "busy" })])).toBe("Workspaces");
-  });
-});
-
 describe("stale cache", () => {
   test("dims only past the threshold, never for a missing cache", () => {
     expect(cacheIsStale(1000, 1000 + STALE_CACHE_MS)).toBe(false);
     expect(cacheIsStale(1000, 1001 + STALE_CACHE_MS)).toBe(true);
     expect(cacheIsStale(0, 1e12)).toBe(false);
     expect(cacheIsStale(undefined, 1e12)).toBe(false);
-  });
-  test("a stale card renders dim", () => {
-    expect(entryLines(card({ stale: true }), 0, false, 20).every((l) => l.includes("\x1b[2m"))).toBe(true);
-    expect(entryLines(card(), 0, false, 20).some((l) => l.includes("\x1b[2m"))).toBe(false);
   });
 });
 

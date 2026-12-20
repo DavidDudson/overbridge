@@ -3,8 +3,7 @@ import { difftFacts } from "./difft-facts";
 import { difftOptions, ignoreCommentsFor, type DifftOptions } from "./difft-options";
 import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
-import { metaDir, root, selfCommand, worktreePath, wsDir } from "./paths";
-import { orchestrationTab } from "./orchestration";
+import { metaDir, selfCommand, worktreePath, wsDir } from "./paths";
 import { addNumstat, headerLine, parseNumstat, type DiffView, type Numstat } from "./diff-view";
 import { type DiffConfig } from "./project-config";
 import { loadRepoConfig } from "./config-read";
@@ -267,23 +266,6 @@ export function openDiffOverlay(ws: string, deps: PaneDeps = defaultDeps()): str
   });
 
   return opened ? undefined : "could not open the diff viewer";
-}
-
-/** Opens the artifacts viewer over the tab: `ws`'s artifacts, or every workspace's when `ws` is an orchestration tab (it has none of its own). */
-export function openArtifactsOverlay(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
-  const orchestration = orchestrationTab(ws) !== undefined;
-
-  const opened = deps.mux.newPane({
-    anchor: deps.mux.ownPaneId() ?? findPane(deps.mux.listPanes(), ws, "claude")?.id ?? "",
-    direction: "right",
-    title: `${ws} · artifacts`,
-    cwd: orchestration ? root() : terminalDir(ws),
-    command: [...deps.self, "artifacts", "viewer", ...(orchestration ? ["--all"] : ["--ws", ws])],
-    closeOnExit: true,
-    floating: true,
-  });
-
-  return opened ? undefined : "could not open the artifacts viewer";
 }
 
 /** What an empty diff says, by view: a turn view with no recorded turn is told apart from a turn that changed nothing. */

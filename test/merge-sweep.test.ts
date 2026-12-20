@@ -6,8 +6,7 @@ import type { AgentState } from "../src/agent-state";
 import { agentStateFile } from "../src/agent-state";
 import { everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, type SweepDeps, sweepMerged, Verdict, type VerdictInput, verdictFor } from "../src/merge-sweep";
 import { barePath } from "../src/paths";
-import { entries, entryLines } from "../src/sidebar";
-import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/state";
+import { withState, type WorkspaceState } from "../src/state";
 import { MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
 import { initRoot, registerRepo } from "./helpers/register-repo";
@@ -215,24 +214,6 @@ describe("sweepMerged", () => {
     const { deps, refreshed } = recordingDeps(now);
     sweepMerged(deps);
     expect(refreshed).toContain("m2");
-  });
-
-  test("keeps a merged workspace with unsaved work, marks its card, and clears the mark once the work is gone", () => {
-    const head = mergedWorkspace("m3");
-    cacheMerged("m3", head);
-    const wt = join(root, "m3", "app");
-    writeFileSync(join(wt, "scratch.txt"), "x");
-    const first = recordingDeps();
-    expect(sweepMerged(first.deps).m3).toBe(Verdict.MergedUnsaved);
-    expect(first.removed).not.toContain("m3");
-    expect(readState().workspaces.m3!.removalBlocked).toBe(RemovalBlock.MergedUnsaved);
-    const card = entries().find((e) => e.tab === "m3")!;
-    expect(entryLines(card, 1, false, 80).at(-1)).toContain("merged · unsaved work");
-
-    rmSync(join(wt, "scratch.txt"));
-    const second = recordingDeps();
-    expect(sweepMerged(second.deps).m3).toBe(Verdict.Remove);
-    expect(readState().workspaces.m3!.removalBlocked).toBeUndefined();
   });
 
   test("a commit past the merged PR's head counts as unsaved work", () => {

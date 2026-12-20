@@ -48,7 +48,7 @@ export const withFacts = (record: CleanupRecord, facts: FinishFacts): CleanupRec
   return facts.pr === undefined ? staged : { ...staged, pr: facts.pr };
 };
 
-export const lastStage = (record: Pick<CleanupRecord, "stage">): Stage | undefined => STAGES.find((s) => s === record.stage);
+const lastStage = (record: Pick<CleanupRecord, "stage">): Stage | undefined => STAGES.find((s) => s === record.stage);
 
 export const FinishedAs = { Merged: "merged", PrOpen: "PR open", Abandoned: "abandoned", Unknown: "unknown" } as const;
 
