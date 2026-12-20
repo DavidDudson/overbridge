@@ -68,6 +68,9 @@ pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 /// The commands `ob-explore` runs with the process's terminal and exit code: the bare `explore` list.
 pub const EXPLORE: &[Ported] = ob_explore::ROUTES;
 
+/// The commands `ob-perf-cmd` runs with the process's terminal and exit code: `perf`.
+pub const PERF: &[Ported] = ob_perf_cmd::ROUTES;
+
 /// The commands `ob-sidebar-run` runs with the process's terminal and exit code: `sidebar`.
 pub const SIDEBAR: &[Ported] = ob_sidebar_run::ROUTES;
 
@@ -149,6 +152,8 @@ mod tests {
     #[case(WORK, &["prs", "triage", "--cached"], Route::Rust)]
     #[case(CLIENTS, &["prs"], Route::TypeScript)]
     #[case(CLIENTS, &["reviews"], Route::TypeScript)]
+    #[case(PERF, &["perf"], Route::Rust)]
+    #[case(PERF, &["sidebar"], Route::TypeScript)]
     fn check_is_a_client_not_a_text_command(
         #[case] table: &[Ported],
         #[case] words: &[&str],
