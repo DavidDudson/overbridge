@@ -143,7 +143,7 @@ impl ActionHandle {
         let bytes = serde_json::to_vec(&ledger.snapshot()).ok()?;
 
         Some(Pending {
-            number: kept.taken.fetch_add(1, Ordering::SeqCst) + 1,
+            number: kept.taken.fetch_add(1, Ordering::SeqCst).saturating_add(1),
             bytes,
         })
     }
@@ -153,10 +153,9 @@ impl ActionHandle {
         let (Some(kept), Some(pending)) = (&self.kept, pending) else {
             return Ok(());
         };
-        let mut last = kept
-            .written
-            .lock()
-            .map_err(|_poisoned| "the ledger writer is poisoned".to_owned())?;
+        let Ok(mut last) = kept.written.lock() else {
+            return Err("the ledger writer is poisoned".to_owned());
+        };
 
         if pending.number < *last {
             return Ok(());
@@ -255,7 +254,9 @@ fn human_gate(
 /// Claim `key` in the ledger; the lock is held no longer than the claim.
 fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
     let (begun, pending) = {
-        let mut ledger = handle.ledger.lock().map_err(|_poisoned| ())?;
+        let Ok(mut ledger) = handle.ledger.lock() else {
+            return Err(());
+        };
         let begun = ledger.begin(key);
         let pending = matches!(begun, Begin::Fresh(_))
             .then(|| handle.take(&ledger))
