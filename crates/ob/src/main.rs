@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result};
 use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
-    SERVER, SIDEBAR, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
+    SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -27,6 +27,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         explore,
         perf,
         sidebar,
+        worklist,
         guard,
         propose,
         propose_ui,
@@ -426,6 +427,24 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     std::io::stdout().flush().unwrap_or_default();
 
     Some(code)
+}
+
+/// Run the bare `worklist` pane in Rust: the exit code, or None for another `worklist` command.
+fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(WORKLIST, args) != Route::Rust || args.len() != 1 {
+        return None;
+    }
+    let mut stderr = std::io::stderr();
+    // the TypeScript CLI hands `worklist` back to ob, so no root is an error here, never a fallback
+    let Some(env) = Env::from_process() else {
+        writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
+
+        return Some(1);
+    };
+    let var = |key: &str| std::env::var(key).ok();
+    let mux = ob_life::tmux(&var, None);
+
+    Some(ob_worklist_run::run(env, self_command(), &mux, &mut stderr))
 }
 
 /// Run `explore` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).

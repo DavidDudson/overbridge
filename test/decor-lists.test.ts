@@ -9,7 +9,6 @@ import { prsView } from "../src/prs-view";
 import { type Node, reviewsOf } from "../src/review-batch";
 import { reviewsView } from "../src/reviews-view";
 import { textWidth } from "../src/term";
-import { renderWorklist } from "../src/worklist-run";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -94,8 +93,6 @@ describe("listDecor", () => {
     expect({ ...decor.rows.get("ENG-1")!.fields }).toEqual({ constructor: "c", toString: "t", ["__proto__"]: "p" });
     // ENG-2 has none of them: its cells are blank, never an inherited function
     expect(fieldColumns(decor, 120, 20).map((c) => c.width)).toEqual([11, 8, 9]);
-    const out = renderWorklist(rank([work("ENG-1"), work("ENG-2")]), { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", decor }).map(strip);
-    expect(out[2]).toMatch(/ENG-1\s+c\s+t\s+p\s+title ENG-1/);
   });
 
   test("a column is as wide as its name or widest value, and the last ones give way to the title", () => {
@@ -118,29 +115,6 @@ describe("listDecor", () => {
 });
 
 describe("the lists drawn with decorations", () => {
-  const tickets = rank([work("ENG-1"), work("ENG-2")]);
-  const ticketDecor: ListDecor = { rows: new Map([["ENG-1", { badges: [{ text: "⚑ blocked", color: "red" }], fields: { pr: "#4353" } }]]), columns: ["pr"] };
-
-  test("Tickets: a column before the title, its value on the row, and the badge after the title", () => {
-    const out = renderWorklist(tickets, { selected: 1, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", decor: ticketDecor }).map(strip);
-    expect(out[1]).toMatch(/item\s+pr\s+title/);
-    expect(out[2]).toMatch(/ENG-1\s+#4353 title ENG-1 ⚑ blocked/);
-    expect(out[3]).toMatch(/ENG-2\s+ {5} title ENG-2/);
-    expect(new Set(out.map((l) => textWidth(l))).size).toBe(1);
-  });
-
-  test("Tickets: a sorted list keeps its sort mark and title with a decorator's column beside it", () => {
-    const out = renderWorklist(tickets, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "title", desc: true }, decor: ticketDecor }).map(strip);
-    expect(out[0]).toContain("Tickets · ");
-    expect(out[1]).toMatch(/item\s+pr\s+title▼/);
-    expect(new Set(out.map((l) => textWidth(l))).size).toBe(1);
-  });
-
-  test("Tickets: with no decorations, the list is exactly today's", () => {
-    const empty: ListDecor = { rows: new Map(), columns: [] };
-    expect(renderWorklist(tickets, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", decor: empty })).toEqual(renderWorklist(tickets, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0 }));
-  });
-
   const reviewsDecor: ListDecor = { rows: new Map([["https://github.com/o/r/pull/2", { badges: [{ text: "⟳ re-review", color: "yellow" }], fields: { mine: "c1" } }]]), columns: ["mine"] };
   const ui = { selected: -1, offset: 0, height: 12, width: 200, message: "", now: Date.parse("2026-12-02T00:00:00Z") };
 
@@ -167,25 +141,6 @@ describe("a selected or quiet row with badges", () => {
   const ui = { selected: -1, offset: 0, height: 12, width: 200, message: "", now: Date.parse("2026-12-02T00:00:00Z") };
   const lineOf = (out: string[], text: string) => out.find((l) => strip(l).includes(text))!;
   const sameWidth = (out: string[]) => new Set(out.map((l) => textWidth(strip(l)))).size === 1;
-
-  test("Tickets: the badge is painted on a plain row, and drawn with the row when it is selected or silenced", () => {
-    const list = rank([work("ENG-1"), work("ENG-2"), work("ENG-3")]);
-    const decor: ListDecor = { rows: new Map(["ENG-1", "ENG-2", "ENG-3"].map((k) => [k, badge])), columns: ["f"] };
-    const out = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(["uENG-3"]), bound: "", decor });
-    const selected = lineOf(out, "title ENG-1");
-    const plain = lineOf(out, "title ENG-2");
-    const silenced = lineOf(out, "title ENG-3");
-    expect(plain).toContain(`${PURPLE}◆ mark`);
-    expect(selected).toContain("\x1b[7m");
-    expect(silenced).toContain("\x1b[2m");
-
-    for (const row of [selected, silenced]) {
-      expect(strip(row)).toContain("◆ mark");
-      expect(row).not.toContain(`${PURPLE}◆ mark`);
-    }
-
-    expect(sameWidth(out)).toBe(true);
-  });
 
   test("Pull Requests, both tables: the same for a selected row and a draft", () => {
     const rows = [pr(1), pr(2), pr(3, { draft: true })];

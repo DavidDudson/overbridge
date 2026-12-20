@@ -13,6 +13,7 @@ mod compositor;
 mod config;
 mod detect;
 mod driver;
+mod emulation;
 mod geometry;
 mod host;
 mod input;
@@ -36,6 +37,7 @@ pub use config::{
 };
 pub use detect::{Missing, Session, detect};
 pub use driver::{Driver, Process, ProcessError, Surface};
+pub use emulation::{Emulation, MAX_SIDE, Preset, Side, clear_requests};
 pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
 pub use input::{
