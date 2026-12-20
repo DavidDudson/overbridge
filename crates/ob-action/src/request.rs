@@ -299,6 +299,24 @@ fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refu
         .ok_or_else(|| refused(400, format!("args.{key} must be a commit hash")))
 }
 
+/// The text of `send`, after `--` when it starts with a dash.
+fn push_typed(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    let typed = free_text(args, "text")?;
+    if typed.starts_with('-') {
+        line.push("--".to_owned());
+    }
+    line.push(typed.to_owned());
+    Ok(())
+}
+
+/// Text typed by a person: a leading dash is fine where the receiving command takes it as a value or after `--`.
+fn free_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    match args.get(key).and_then(Value::as_str) {
+        Some(value) if !value.trim().is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
+        _ => Err(refused(400, format!("args.{key} must be non-empty text"))),
+    }
+}
+
 fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
         Some(value)
@@ -419,7 +437,7 @@ fn top_args(
                 ));
             }
             if args.contains_key("note") {
-                line.extend(["--note".to_owned(), text(args, "note")?.to_owned()]);
+                line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
             }
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
         }
@@ -608,7 +626,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Send => {
             only(args, &["workspace", "text"])?;
             line.push(word(args, "workspace")?.to_owned());
-            line.push(text(args, "text")?.to_owned());
+            push_typed(args, &mut line)?;
         }
         Action::AppStart
         | Action::AppStop
@@ -802,6 +820,8 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
+    #[case("send", json!({"workspace": "w1", "text": "--force"}), &["send", "w1", "--", "--force"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "-shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "-shorter", "--ws", "w1"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
@@ -845,7 +865,7 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "merged"}), 400)]
     #[case("rm", json!({"workspace": "w1", "cause": "kill"}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
-    #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "  "}), 400)]
     #[case("approve", json!({}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "merge"}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve", "note": "x"}), 400)]
