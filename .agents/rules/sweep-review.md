@@ -31,7 +31,7 @@ paths:
 - Keep each sidebar card its own failure domain: guard each card build and report a throw per workspace.
 - Read state in panes with `tryReadState`. Writers keep `readState`, so a file `withState` cannot parse is never overwritten.
 
-- Post a review only from `src/review-post.ts` (or `review/post.rs`), with `gh` injected.
+- Post a review only from `review/post.rs`, with `gh` injected.
 - Keep `post|approve|toggle|dismiss` user-only in `BASH_RULES`. `GuardCtx.review` blocks `gh` writes.
 - Put any new posting path behind a confirm step.
 - Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.

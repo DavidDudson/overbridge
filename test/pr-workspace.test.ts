@@ -1,13 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { mergeability } from "../src/pr-stage";
 import { doingOf, watchActivity, wsCells, wsText } from "../src/pr-workspace";
-import { detailLine, prsView, watchSummary } from "../src/prs-view";
-import { WatchMark } from "../src/watch";
-import { textWidth } from "../src/term";
 import type { PrRow } from "../src/pr-rows";
 import type { WatchEntry } from "../src/state";
 
-const strip = (s: string) => s.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "");
 const row = (over: Partial<PrRow> = {}): PrRow => ({ repo: "o/r", number: 7, title: "Fix", url: "u7", author: "me", draft: false, updatedAt: "2026-01-01T00:00:00Z", mergeable: "MERGEABLE", mergeState: "CLEAN", ci: "success", decision: "APPROVED", ...over });
 const entry = (over: Partial<WatchEntry> = {}): WatchEntry => ({ repo: "r", slug: "o/r", branch: "b", pr: 7, ws: "w1", since: "2026-01-01T00:00:00Z", noticedAt: "2026-01-01T00:00:00Z", ...over });
 
@@ -79,44 +75,3 @@ describe("watch activity", () => {
   });
 });
 
-describe("pull requests view columns", () => {
-  const now = Date.parse("2026-01-01T01:00:00Z");
-  const e = entry({ firedAt: "2026-01-01T00:55:00Z", firedFor: "merge conflict" });
-  const cell = { ws: "w1", digit: 3, state: "busy" as const, iceboxed: false, asleep: false, watchTurn: true };
-  const ui = { selected: 0, offset: 0, height: 14, width: 130, message: "", now, watch: { marks: new Map([["u7", WatchMark.Watching]]), checkedAt: now - 300_000, entries: new Map([["u7", e]]) }, workspaces: new Map([["u7", cell]]) };
-
-  test("merge and workspace columns, the detail line and the summary", () => {
-    const out = prsView.render([row({ ci: "failure", mergeState: "UNSTABLE" })], ui).map(strip).join("\n");
-    expect(out).toContain("merge");
-    expect(out).toContain("yes CI✗");
-    expect(out).toContain("workspace");
-    expect(out).toContain("3 ");
-    expect(out).toContain("resolving conflicts (merge conflict) since 5m ago");
-    expect(out).toContain("workspace w1: #3 busy");
-    expect(out).toContain("checked 5m ago");
-    expect(out).toContain("1 resolving conflicts");
-  });
-
-  test("rows never run past the frame, and narrow panes drop the extra columns", () => {
-    const long = { ...cell, digit: 10, state: "waiting" as const };
-    const u = { ...ui, workspaces: new Map([["u7", long]]) };
-
-    for (const width of [70, 80, 90, 100, 130]) {
-      for (const line of prsView.render([row()], { ...u, width })) expect(textWidth(strip(line))).toBeLessThanOrEqual(width);
-    }
-
-    const narrow = prsView.render([row()], { ...u, width: 80 }).map(strip).join("\n");
-    expect(narrow).not.toContain("workspace  ");
-    expect(narrow).not.toContain("yes");
-  });
-
-  test("the frame keeps its height", () => {
-    expect(prsView.render([row()], ui)).toHaveLength(ui.height);
-  });
-
-  test("details are empty for a PR nothing holds", () => {
-    expect(detailLine(row(), undefined, undefined, now)).toBe("");
-    expect(watchSummary(ui.watch, now, ui.workspaces)[1]).toBe("1 resolving conflicts");
-    expect(watchSummary(ui.watch, now)).toHaveLength(1);
-  });
-});

@@ -4618,6 +4618,7 @@ dependencies = [
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
+ "ob-prs-run",
  "ob-request-cmd",
  "ob-sandbox",
  "ob-sidebar-run",

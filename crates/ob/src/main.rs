@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
-    SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
+    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS, REQUEST,
+    Route, SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -19,7 +19,7 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 20] = [
         shell_command,
         check,
         work,
@@ -29,6 +29,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         perf,
         sidebar,
         worklist,
+        prs_pane,
         guard,
         propose,
         propose_ui,
@@ -493,6 +494,32 @@ fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
     let mux = ob_life::tmux(&var, None);
 
     Some(ob_worklist_run::run(env, self_command(), &mux, &mut stderr))
+}
+
+/// Run the bare `prs` or `reviews` pane in Rust: the exit code, or None for another command of theirs.
+fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(PRS, args) != Route::Rust || args.len() != 1 {
+        return None;
+    }
+
+    let reviews = args.first().is_some_and(|word| word == "reviews");
+    let mut stderr = std::io::stderr();
+    // the TypeScript CLI hands the pane back to ob, so no root is an error here, never a fallback
+    let Some(env) = Env::from_process() else {
+        writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
+
+        return Some(1);
+    };
+    let var = |key: &str| std::env::var(key).ok();
+    let mux = ob_life::tmux(&var, None);
+
+    Some(ob_prs_run::run(
+        env,
+        self_command(),
+        &mux,
+        reviews,
+        &mut stderr,
+    ))
 }
 
 /// Run `explore` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
