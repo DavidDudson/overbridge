@@ -62,6 +62,7 @@ mod review_dismiss;
 mod rm;
 mod rm_apps;
 mod rm_begin;
+mod rm_begin_cmd;
 mod rm_cache;
 mod rm_finish;
 mod rm_folder;
@@ -237,6 +238,13 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
             }
             said @ (Failure::Message(_) | Failure::Reported) => said,
         });
+
+        return finish(&mut ctx, done);
+    }
+    if let ["rm", rest @ ..] = words.as_slice()
+        && rest.contains(&"--begin")
+    {
+        let done = rm_begin_cmd::run(&mut ctx, session, rest).map(|()| 0);
 
         return finish(&mut ctx, done);
     }
