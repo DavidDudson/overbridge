@@ -1,5 +1,5 @@
 //! `overbridge layout choose <auto|compact|wide|clear>`: the layout every sidebar draws (`sidebar-layout.json` in the meta folder, which
-//! `src/sidebar-layout-choice.ts` reads). `clear` removes the choice, so the `repos.toml` setting applies again.
+//! `src/sidebar-layout-choice.ts` reads). A choice stays until `clear`, even when it equals the `repos.toml` setting (the view key's toggle removes it then; `layout choose` does not read the setting). `clear` removes the choice, so the `repos.toml` setting applies again.
 
 use std::fs;
 use std::path::Path;
