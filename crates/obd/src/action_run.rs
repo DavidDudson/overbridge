@@ -11,7 +11,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ob_action::{Begin, Ledger, Outcome, Request, Response, Status};
+use ob_action::{Begin, Ledger, Outcome, Request, Response, Snapshot, Status};
 use serde_json::json;
 
 use crate::handler::Reply;
@@ -74,6 +74,8 @@ pub struct ActionHandle {
     ledger: Arc<Mutex<Ledger>>,
     runner: Runner,
     human: Option<Verifier>,
+    /// Where the ledger is kept between daemon runs, when it is.
+    kept: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for ActionHandle {
@@ -89,6 +91,37 @@ impl ActionHandle {
             ledger: Arc::new(Mutex::new(Ledger::new(LEDGER_CAPACITY))),
             runner,
             human: None,
+            kept: None,
+        }
+    }
+
+    /// Keep the ledger in `path` (0600): what an earlier daemon recorded is loaded now, and every change is written back, so a
+    /// restart never runs a key again. A file that cannot be read starts an empty ledger.
+    #[must_use]
+    pub fn with_ledger_file(mut self, path: PathBuf) -> Self {
+        let snapshot = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Snapshot>(&bytes).ok())
+            .unwrap_or_default();
+
+        self.ledger = Arc::new(Mutex::new(Ledger::restore(LEDGER_CAPACITY, snapshot)));
+        self.kept = Some(path);
+        self
+    }
+
+    /// Write the ledger down, under the lock so an older state never lands after a newer one.
+    fn keep(&self, ledger: &Ledger) {
+        let Some(path) = &self.kept else {
+            return;
+        };
+        let written = serde_json::to_vec(&ledger.snapshot())
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| {
+                ob_fs::write_atomic_mode(path, &bytes, 0o600).map_err(|error| error.to_string())
+            });
+
+        if let Err(error) = written {
+            tracing::warn!(%error, "the action ledger could not be kept; a restart may run a key again");
         }
     }
 
@@ -181,7 +214,14 @@ fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
     handle
         .ledger
         .lock()
-        .map(|mut ledger| ledger.begin(key))
+        .map(|mut ledger| {
+            let begun = ledger.begin(key);
+
+            if matches!(begun, Begin::Fresh(_)) {
+                handle.keep(&ledger);
+            }
+            begun
+        })
         .map_err(|_poisoned| ())
 }
 
@@ -232,6 +272,7 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
     };
     if let Ok(mut ledger) = handle.ledger.lock() {
         ledger.finish(&request.idempotency_key, response.clone());
+        handle.keep(&ledger);
     }
     (response_reply(&response), Some(format!("action:{id}")))
 }
@@ -241,6 +282,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
+    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     type Seen = Arc<Mutex<Vec<Vec<String>>>>;
@@ -289,6 +331,50 @@ mod tests {
         assert_eq!(parsed(&first)["status"], "ok");
         assert_eq!(key, Some("action:act-1".to_owned()));
         assert_eq!(again, None);
+    }
+
+    #[test]
+    fn a_restarted_daemon_never_runs_a_finished_key_again() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(ob_action::LEDGER_FILE);
+        let (before, runs, _seen) = counting();
+        let before = before.with_ledger_file(file.clone());
+        let (first, _key) = answer(&before, &body("gui", "k1", 1));
+
+        let (after, reruns, _seen) = counting();
+        let after = after.with_ledger_file(file.clone());
+        let (second, again) = answer(&after, &body("tui", "k1", 1));
+
+        assert_eq!(
+            (runs.load(Ordering::SeqCst), reruns.load(Ordering::SeqCst)),
+            (1, 0)
+        );
+        assert_eq!(parsed(&first), parsed(&second));
+        assert_eq!(again, None);
+        let (fresh, _key) = answer(&after, &body("tui", "k2", 1));
+        assert_eq!(parsed(&fresh)["id"], "act-2");
+        assert_eq!(
+            std::fs::metadata(&file)?.permissions().mode() & 0o777,
+            0o600
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_ledger_file_that_is_garbled_starts_empty() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(ob_action::LEDGER_FILE);
+        std::fs::write(&file, "{not json")?;
+        let (handle, runs, _seen) = counting();
+        let handle = handle.with_ledger_file(file);
+
+        drop(answer(&handle, &body("gui", "k1", 1)));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+
+        Ok(())
     }
 
     #[test]

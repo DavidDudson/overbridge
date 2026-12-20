@@ -2,7 +2,9 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use crate::Response;
+use serde::{Deserialize, Serialize};
+
+use crate::{Response, Status};
 
 /// How a key stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +22,32 @@ pub enum Begin {
     Fresh(String),
     /// A key seen before.
     Seen(Outcome),
+}
+
+/// One key as it is kept on disk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub key: String,
+    pub id: String,
+    /// The first answer; none while the key is running.
+    pub done: Option<Response>,
+}
+
+/// The whole ledger as it is kept on disk, oldest key first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub next: u64,
+    pub entries: Vec<Entry>,
+}
+
+/// What a key that was running when the daemon stopped answers: it may have run, so it is never run again.
+fn interrupted(id: &str) -> Response {
+    Response {
+        id: id.to_owned(),
+        status: Status::Failed,
+        output: String::new(),
+        error: "the daemon stopped while this action ran; it may have run".to_owned(),
+    }
 }
 
 /// The keys seen, oldest dropped past `capacity`.
@@ -40,6 +68,43 @@ impl Ledger {
             order: VecDeque::new(),
             seen: HashMap::new(),
         }
+    }
+
+    /// The ledger as it stands, to keep on disk.
+    #[must_use]
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            next: self.next,
+            entries: self
+                .order
+                .iter()
+                .filter_map(|key| {
+                    self.seen.get(key).map(|(id, done)| Entry {
+                        key: key.clone(),
+                        id: id.clone(),
+                        done: done.clone(),
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    /// A ledger holding what `snapshot` kept. A key that was still running stays refused for a rerun, answered as failed.
+    #[must_use]
+    pub fn restore(capacity: usize, snapshot: Snapshot) -> Self {
+        let mut ledger = Self::new(capacity);
+        ledger.next = snapshot.next;
+        for entry in snapshot.entries {
+            let done = entry.done.unwrap_or_else(|| interrupted(&entry.id));
+            ledger.order.push_back(entry.key.clone());
+            ledger.seen.insert(entry.key, (entry.id, Some(done)));
+        }
+        while ledger.order.len() > ledger.capacity {
+            if let Some(old) = ledger.order.pop_front() {
+                ledger.seen.remove(&old);
+            }
+        }
+        ledger
     }
 
     /// Claim `key`: a fresh one gets a run id, a known one gets what the first run holds.
@@ -81,7 +146,6 @@ impl Ledger {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Status;
     use pretty_assertions::assert_eq;
 
     fn ok(id: &str) -> Response {
@@ -113,6 +177,24 @@ mod tests {
         ledger.finish("a", ok("act-1"));
         ledger.begin("b");
         assert_eq!(ledger.begin("a"), Begin::Fresh("act-3".to_owned()));
+    }
+
+    #[test]
+    fn a_restored_ledger_answers_like_the_one_it_came_from_and_numbers_on() {
+        let mut first = Ledger::new(8);
+        first.begin("done");
+        first.finish("done", ok("act-1"));
+        first.begin("mid-run");
+        let kept = serde_json::to_string(&first.snapshot()).unwrap();
+
+        let mut again = Ledger::restore(8, serde_json::from_str(&kept).unwrap());
+
+        assert_eq!(again.begin("done"), Begin::Seen(Outcome::Done(ok("act-1"))));
+        let Begin::Seen(Outcome::Done(lost)) = again.begin("mid-run") else {
+            panic!("a key that was running is answered, never run again");
+        };
+        assert_eq!((lost.id.as_str(), lost.status), ("act-2", Status::Failed));
+        assert_eq!(again.begin("new"), Begin::Fresh("act-3".to_owned()));
     }
 
     #[test]

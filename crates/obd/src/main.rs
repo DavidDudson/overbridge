@@ -143,8 +143,10 @@ async fn main() -> anyhow::Result<ExitCode> {
 /// Host language servers when the root config turns `lsp.enabled` on. A section that does not load leaves them off.
 /// The action host, which also serves human decisions when its token file can be made.
 fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
-    let host = obd::action_run::ActionHandle::new(obd::action_run::command_runner(base));
-    let path = obd::files::meta_dir(root).join(ob_action::HUMAN_TOKEN_FILE);
+    let meta = obd::files::meta_dir(root);
+    let host = obd::action_run::ActionHandle::new(obd::action_run::command_runner(base))
+        .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
+    let path = meta.join(ob_action::HUMAN_TOKEN_FILE);
 
     match obd::action_run::ensure_token(&path) {
         Ok(()) => host.with_human(obd::action_run::token_verifier(path)),
