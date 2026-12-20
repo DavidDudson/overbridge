@@ -77,7 +77,11 @@ impl ProposalsPane {
             self.cursor = step(self.cursor, 0, len);
             self.reviewing = false;
         }
-        if self.picked.as_ref().is_some_and(|picked| !self.current(picked)) {
+        if self
+            .picked
+            .as_ref()
+            .is_some_and(|picked| !self.current(picked))
+        {
             self.picked = None;
         }
         if self
@@ -456,7 +460,10 @@ mod tests {
 
     #[test]
     fn the_cursor_follows_its_proposal_when_one_above_it_leaves() {
-        let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws1", 2, 1), row("ws2", 1, 1)], false);
+        let mut pane = pane_with(
+            vec![row("ws1", 1, 1), row("ws1", 2, 1), row("ws2", 1, 1)],
+            false,
+        );
         press(&mut pane, &["j", "enter", "a"]);
         serve(&mut pane, vec![row("ws1", 2, 1), row("ws2", 1, 1)]);
 
