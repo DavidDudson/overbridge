@@ -224,7 +224,7 @@ ob-worklist = 26
 ob-worklist-cmd = 10
 ob-sweep = 52
 ob-state = 78
-ob-terminal = 103
+ob-terminal = 104
 ob-terminal-gpui = 30 # +1: the hidden-pane polling switch (#1347)
 ob-testkit = 8
 ob-turn = 63
@@ -238,7 +238,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
-obd = 451             # +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
+obd = 452             # +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.

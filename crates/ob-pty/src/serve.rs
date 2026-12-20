@@ -161,7 +161,8 @@ fn stream_attach(host: &Host, id: &str, stream: &mut UnixStream) -> io::Result<(
         match event {
             Event::Output(bytes) => stream.write_all(&encode(TAG_OUTPUT, &bytes))?,
             Event::Exit(info) => {
-                return stream.write_all(&encode(TAG_EXIT, exit_json(&info).to_string().as_bytes()));
+                return stream
+                    .write_all(&encode(TAG_EXIT, exit_json(&info).to_string().as_bytes()));
             }
         }
     }

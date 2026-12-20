@@ -105,9 +105,8 @@ async fn main() -> anyhow::Result<ExitCode> {
             .set_actions(action_host(&cfg.root, cli.action_arg));
     }
     if let Some(sessions) = daemon.core().sessions()
-        && let Err(err) = sessions.serve_wire(
-            &obd::files::meta_dir(&cfg.root).join(ob_pty::SOCKET_NAME),
-        )
+        && let Err(err) =
+            sessions.serve_wire(&obd::files::meta_dir(&cfg.root).join(ob_pty::SOCKET_NAME))
     {
         tracing::warn!(error = %err, "the session socket is not served; GUI terminals cannot attach");
     }

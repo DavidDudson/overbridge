@@ -145,7 +145,12 @@ impl FrameDecoder {
 
                 (raws.as_slice(), announced)
             },
-            |at| (raws.get(..at).unwrap_or_default(), raws.get(at).map(|raw| raw.payload.len())),
+            |at| {
+                (
+                    raws.get(..at).unwrap_or_default(),
+                    raws.get(at).map(|raw| raw.payload.len()),
+                )
+            },
         );
         let frames: Vec<Frame> = kept
             .iter()
@@ -193,8 +198,14 @@ mod tests {
         assert_eq!(
             frames,
             [
-                Raw { tag: 0, payload: b"a" },
-                Raw { tag: 7, payload: b"z" }
+                Raw {
+                    tag: 0,
+                    payload: b"a"
+                },
+                Raw {
+                    tag: 7,
+                    payload: b"z"
+                }
             ]
         );
         assert_eq!(&wire[used..], &encode(0, b"cut")[..6]);
@@ -214,7 +225,10 @@ mod tests {
 
         assert_eq!(
             got,
-            [Frame::Output(b"hello".to_vec()), Frame::Exit(b"{}".to_vec())]
+            [
+                Frame::Output(b"hello".to_vec()),
+                Frame::Exit(b"{}".to_vec())
+            ]
         );
         assert_eq!(decoder.pending(), b"");
     }
@@ -225,7 +239,10 @@ mod tests {
         let mut bytes = encode(TAG_OUTPUT, b"ok");
         bytes.extend([TAG_OUTPUT, 0, 0, 0, 8]);
 
-        assert_eq!(decoder.push(&bytes), Ok(vec![Frame::Output(b"ok".to_vec())]));
+        assert_eq!(
+            decoder.push(&bytes),
+            Ok(vec![Frame::Output(b"ok".to_vec())])
+        );
         assert_eq!(
             decoder.push(&encode(TAG_OUTPUT, b"more")),
             Err(FrameError::TooLarge { length: 8, max: 4 }),

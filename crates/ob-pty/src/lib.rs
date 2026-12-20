@@ -19,11 +19,11 @@ pub mod settings;
 pub mod spec;
 pub mod supervise;
 
-pub use ob_frame as frame;
 pub use backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 pub use error::Failure;
 pub use host::{Host, SOCKET_NAME, SessionInfo, agent_id, belongs_to};
 pub use modes::Modes;
+pub use ob_frame as frame;
 pub use real::NativePty;
 pub use scrollback::Scrollback;
 pub use session::{Attachment, Event, Session};

@@ -260,13 +260,22 @@ pub fn run_hosted(
     }
     term.attached();
 
-    Ok(Some(attach_loop(api, &ob_pty::agent_id(hosted.ws), term, wait)))
+    Ok(Some(attach_loop(
+        api,
+        &ob_pty::agent_id(hosted.ws),
+        term,
+        wait,
+    )))
 }
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
-    api.call("POST", &format!("/session/{}/input", ob_pty::agent_id(ws)), Some(bytes))
-        .is_some()
+    api.call(
+        "POST",
+        &format!("/session/{}/input", ob_pty::agent_id(ws)),
+        Some(bytes),
+    )
+    .is_some()
 }
 
 /// Tell the session its terminal changed size.
@@ -480,7 +489,8 @@ mod tests {
 
     const LISTED_DOWN: &str =
         r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":false}]}"#;
-    const LISTED_UP: &str = r#"{"sessions":[{"id":"agent-w","pid":7,"running":true,"supervised":true}]}"#;
+    const LISTED_UP: &str =
+        r#"{"sessions":[{"id":"agent-w","pid":7,"running":true,"supervised":true}]}"#;
     const LISTED_WAITING: &str =
         r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":true}]}"#;
 

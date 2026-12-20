@@ -232,14 +232,18 @@ fn ending_a_workspace_kills_its_sessions_and_a_supervisor_cannot_bring_them_back
         .expect("starts");
     host.spawn("gui-w1-shell", &spec(), Size::default())
         .expect("starts");
-    host.spawn("agent-w10", &spec(), Size::default()).expect("starts");
+    host.spawn("agent-w10", &spec(), Size::default())
+        .expect("starts");
     let (agent, shell, other) = (pty.take(), pty.take(), pty.take());
 
     let (dropped, kept) = host.reap_workspace("w1");
 
     assert_eq!(
         (dropped, kept),
-        (vec!["agent-w1".to_owned(), "gui-w1-shell".to_owned()], vec![])
+        (
+            vec!["agent-w1".to_owned(), "gui-w1-shell".to_owned()],
+            vec![]
+        )
     );
     assert_eq!(
         (

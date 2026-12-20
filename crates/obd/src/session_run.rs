@@ -604,12 +604,14 @@ mod tests {
         text
     }
 
-    fn output_text(frames: &[ob_frame::Frame]) -> String {
+    fn output_text(frames: &[ob_pty::frame::Frame]) -> String {
         frames
             .iter()
             .filter_map(|frame| match frame {
-                ob_frame::Frame::Output(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
-                ob_frame::Frame::Exit(_) => None,
+                ob_pty::frame::Frame::Output(bytes) => {
+                    Some(String::from_utf8_lossy(bytes).into_owned())
+                }
+                ob_pty::frame::Frame::Exit(_) => None,
             })
             .collect()
     }
@@ -625,7 +627,7 @@ mod tests {
         let mut reader = BufReader::new(stream);
         let mut line = String::new();
         reader.read_line(&mut line).unwrap();
-        let mut decoder = ob_frame::FrameDecoder::default();
+        let mut decoder = ob_pty::frame::FrameDecoder::default();
         let mut seen = String::new();
         let mut chunk = [0_u8; 4096];
         while !seen.contains("hello") {
@@ -655,16 +657,27 @@ mod tests {
         let sock = dir.path().join(ob_pty::SOCKET_NAME);
         handle.serve_wire(&sock).unwrap();
         let id = ob_pty::agent_id("w1");
-        let spawned = answer(&handle, &Call::Spawn, spawn_body(&id, "echo hello; cat", dir.path(), None).as_bytes());
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body(&id, "echo hello; cat", dir.path(), None).as_bytes(),
+        );
         assert_eq!(spawned.status, 200);
 
         let mut tmux = attach(&handle, &id).unwrap();
         first_output(&mut tmux, "hello").await;
         let gui = tokio::task::spawn_blocking(move || socket_output(&sock, &id));
 
-        assert!(gui.await.unwrap().contains("hello"), "the socket client sees what the route client saw");
+        assert!(
+            gui.await.unwrap().contains("hello"),
+            "the socket client sees what the route client saw"
+        );
         assert_eq!(listed(&handle), [ob_pty::agent_id("w1")]);
-        let killed = answer(&handle, &Call::Signal(ob_pty::agent_id("w1")), br#"{"signal":"kill"}"#);
+        let killed = answer(
+            &handle,
+            &Call::Signal(ob_pty::agent_id("w1")),
+            br#"{"signal":"kill"}"#,
+        );
         assert_eq!(killed.status, 200);
         wait_idle(&handle).await;
     }
@@ -673,8 +686,18 @@ mod tests {
     async fn ending_a_workspace_leaves_no_session_of_it_and_keeps_the_others() {
         let dir = tempfile::tempdir().unwrap();
         let handle = SessionHandle::native();
-        for id in ["agent-w1", "gui-w1-claude", "gui-w1-shell", "gui-w10-claude", "gui-w2-shell"] {
-            let spawned = answer(&handle, &Call::Spawn, spawn_body(id, "cat", dir.path(), None).as_bytes());
+        for id in [
+            "agent-w1",
+            "gui-w1-claude",
+            "gui-w1-shell",
+            "gui-w10-claude",
+            "gui-w2-shell",
+        ] {
+            let spawned = answer(
+                &handle,
+                &Call::Spawn,
+                spawn_body(id, "cat", dir.path(), None).as_bytes(),
+            );
             assert_eq!(spawned.status, 200, "{id}");
         }
 
@@ -694,14 +717,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let handle = SessionHandle::native();
-        let spawned = answer(&handle, &Call::Spawn, spawn_body(&ob_pty::agent_id("w"), "cat", dir.path(), Some(&meta)).as_bytes());
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body(&ob_pty::agent_id("w"), "cat", dir.path(), Some(&meta)).as_bytes(),
+        );
         assert_eq!(spawned.status, 200);
         assert!(handle.busy());
 
         let reply = answer(&handle, &Call::ReapWorkspace("w".into()), b"");
 
         assert_eq!(reply.status, 200);
-        assert!(!handle.busy(), "nothing runs and nothing is supervised any more");
+        assert!(
+            !handle.busy(),
+            "nothing runs and nothing is supervised any more"
+        );
     }
 
     #[tokio::test]

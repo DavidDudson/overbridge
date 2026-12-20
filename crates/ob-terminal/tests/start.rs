@@ -53,7 +53,10 @@ fn a_starter_that_brings_nothing_up_leaves_the_connection_error() {
     drop(std::fs::remove_file(&sock));
     let client = PtydClient::new(&sock, ClientConfig::default()).with_starter(|| {});
 
-    assert!(matches!(client.running("agent-w"), Err(SessionError::Io(_))));
+    assert!(matches!(
+        client.running("agent-w"),
+        Err(SessionError::Io(_))
+    ));
 }
 
 #[test]

@@ -43,9 +43,9 @@ pub fn belongs_to(id: &str, ws: &str) -> bool {
     };
 
     matches!(kind, "claude" | "shell")
-        || kind
-            .strip_prefix("editor-")
-            .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        || kind.strip_prefix("editor-").is_some_and(|hash| {
+            hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
 }
 
 pub struct Host {
@@ -55,7 +55,6 @@ pub struct Host {
     /// Ids ended with their workspace: a supervisor must not start them again, only an explicit spawn may.
     retired: Mutex<BTreeSet<String>>,
 }
-
 
 impl std::fmt::Debug for Host {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -174,7 +173,11 @@ impl Host {
     /// Returns the ids dropped, then the ids kept.
     pub fn reap_workspace(&self, ws: &str) -> (Vec<String>, Vec<String>) {
         let mut map = self.map();
-        let ids: Vec<String> = map.keys().filter(|id| belongs_to(id, ws)).cloned().collect();
+        let ids: Vec<String> = map
+            .keys()
+            .filter(|id| belongs_to(id, ws))
+            .cloned()
+            .collect();
         let (mut dropped, mut kept) = (Vec::new(), Vec::new());
         for id in ids {
             let ended = map.get(&id).is_none_or(|session| {
