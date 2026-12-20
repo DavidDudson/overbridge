@@ -36,6 +36,7 @@ paths:
 - Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.
 - Append to a history file with `ob_history::store::append_record`, which cuts the file to its newest half past 4 MiB.
 - Key check outcomes by repo and redacted command so another command passing never clears a failure.
+- Publish `sidebar-digits.json` (`ob-sidebar-run`'s `Digits`) from the poll of the focused sidebar only, numbering workspaces from 1 in list order and skipping orchestration tabs. Write it only when the text changed, through `write_atomic`; keep the `@prs` panel's reader working.
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.

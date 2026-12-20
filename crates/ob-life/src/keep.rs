@@ -1,4 +1,4 @@
-//! `overbridge keep tick` (`keepTick` of `src/auto-remove.ts`): the layout and cleanup keepers that no pane owns.
+//! `overbridge keep tick`: the layout and cleanup keepers that no pane owns.
 //!
 //! One turn reopens a missing orchestration tab, brings Claude back in the tab in view, removes the workspaces that ended for good with
 //! their work pushed, and publishes what the reaper found for the sidebars to show. obd runs it every few seconds, so with no sidebar open

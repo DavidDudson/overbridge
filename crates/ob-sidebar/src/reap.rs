@@ -1,4 +1,4 @@
-//! What the reaper (obd's keep tick) found, as the sidebar shows it (`readReapMarks` of `src/auto-remove.ts`).
+//! What the reaper (obd's keep tick) found, as the sidebar shows it.
 
 use std::collections::{BTreeMap, BTreeSet};
 

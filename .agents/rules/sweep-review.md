@@ -2,7 +2,6 @@
 paths:
   - "crates/ob-sweep/**"
   - "proto/fixtures/sweep/**"
-  - "src/auto-remove.ts"
   - "src/remove.ts"
   - "src/reap.ts"
   - "src/orphan.ts"

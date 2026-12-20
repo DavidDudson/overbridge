@@ -18,6 +18,8 @@ pub(crate) enum Outcome {
     Quit,
     /// A top-panel button was chosen; its `<repo>/<id>` key.
     Press(String),
+    /// An orchestration tab was chosen, by its name.
+    Tab(String),
     /// The browser took the diff pane's slot or gave it back; the shell carries it out.
     Slot(SlotAction),
     /// An action for obd to carry out; the shell posts it.
@@ -224,6 +226,7 @@ impl Controller {
             Target::Action(action) => self.run(action),
             Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
             Target::Button(key) => Outcome::Press(key),
+            Target::Tab(name) => Outcome::Tab(name),
         }
     }
 

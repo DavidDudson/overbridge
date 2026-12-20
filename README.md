@@ -628,7 +628,7 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 
 `review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
-A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+A nudge backs the rule up (`crates/ob-comments`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
 `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
 and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
@@ -1937,13 +1937,14 @@ The width (default 60) comes from the global config:
 [sidebar]
 width = 60                # 12 to 200
 motion = "while-active"   # or "off"
+frame-ms = 1000           # how long each busy clock frame shows
 layout = "auto"           # auto, compact or wide
 ```
 
 With `motion = "while-active"` (the default) a card's 󰓦 becomes a clock hand turning a quarter each second, only
-while its agent is working. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
+while its agent is working; a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash, and a PR chip with a merge conflict pulses. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
 sidebar's existing redraw rate (once a second on the focused tab, slower on hidden ones), and the sidebar still writes only
-frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
+frames that changed. `frame-ms` sets how long each clock frame shows. `off` keeps every glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
 
 `overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); set `[gui] default` to make it the default. It is off until you turn it on, and tmux

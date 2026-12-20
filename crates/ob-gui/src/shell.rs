@@ -9,13 +9,18 @@ use gpui::{
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
-use ob_gui_views::{GuiViewsSection, TopView, std_duration};
+use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
+use crate::chords::{
+    TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume, is_toggle_diff,
+    is_toggle_perf, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
+    under_agent,
+};
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
@@ -23,20 +28,22 @@ use crate::diffs::{Diffs, Loaded, Loader};
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
+use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
+use crate::top_state::TopState;
 use crate::top_view;
+use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
 use ob_gui_views::ViewKey;
 
-const PALETTE_WIDTH: f32 = 520.0;
-const PALETTE_TOP: f32 = 60.0;
-const PALETTE_ROWS: usize = 8;
-const PALETTE_PAD: f32 = 8.0;
+/// How wide the turns panel is beside the top pane.
+const TURNS_WIDTH: f32 = 420.0;
 /// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -62,15 +69,6 @@ fn show_loaded(
     })
 }
 
-/// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
-struct TopState {
-    host: TopHost,
-    scroll: ScrollHandle,
-    shown: Option<usize>,
-    _link: Option<Link>,
-    _listen: Option<Task<()>>,
-}
-
 /// Hands each event of the pane's threads to the shell, until the shell is gone or the threads end.
 fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Task<()> {
     cx.spawn(async move |this, cx| {
@@ -81,22 +79,6 @@ fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Ta
             }
         }
     })
-}
-
-impl TopState {
-    /// What to draw now; the list scrolls to the cursor's row when the cursor moved.
-    fn prepare(&mut self) -> (TopView, Option<String>, ScrollHandle) {
-        let (view, note) = self.host.view();
-        let note = note.map(str::to_owned);
-        if view.selected != self.shown {
-            if let Some(index) = view.selected {
-                self.scroll.scroll_to_item(index);
-            }
-            self.shown = view.selected;
-        }
-
-        (view, note, self.scroll.clone())
-    }
 }
 
 /// What the window starts with.
@@ -116,6 +98,8 @@ enum Overlay {
     Proposals,
     Review,
     Composer,
+    /// An orchestration tab other than the requests.
+    Tab(Tab),
 }
 
 pub(crate) struct Shell {
@@ -145,7 +129,7 @@ pub(crate) struct Shell {
     /// The editor session each workspace's tab shows over its pane, until the editor exits.
     editors: HashMap<String, Vec<String>>,
     diffs: Diffs,
-    /// The requests pane, drawn over the tab while it is open.
+    /// The requests pane, drawn over the tab while its orchestration tab is open.
     requests: RequestsHost,
     /// The proposals pane, drawn over the tab while it is open.
     proposals: ProposalsHost,
@@ -157,6 +141,8 @@ pub(crate) struct Shell {
     /// What a composer needs to post, and the composer of each workspace that has opened one.
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
+    /// The other orchestration tabs' panes.
+    tabs: Tabs,
     composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
@@ -224,6 +210,7 @@ impl Shell {
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
             root,
             daemon,
+            tabs: Tabs::default(),
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -508,6 +495,15 @@ impl Shell {
         self.follows.insert(workspace.to_owned(), task);
     }
 
+    /// The orchestration tab shown over the pane, if any.
+    const fn open_tab(&self) -> Option<Tab> {
+        match self.overlay {
+            Overlay::Requests => Some(Tab::Requests),
+            Overlay::Tab(tab) => Some(tab),
+            Overlay::None | Overlay::Proposals | Overlay::Review | Overlay::Composer => None,
+        }
+    }
+
     /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -532,7 +528,10 @@ impl Shell {
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
         self.top = Some(TopState {
             host,
+            turns: TurnsHost::new(&ws),
+            turns_focused: false,
             scroll: ScrollHandle::new(),
+            turns_scroll: ScrollHandle::new(),
             shown: None,
             _link: link,
             _listen: listen,
@@ -542,6 +541,9 @@ impl Shell {
 
     fn focus_top(&mut self, focused: bool) {
         self.top_focused = focused;
+        if focused {
+            self.focus_turns(false);
+        }
         if let Some(top) = self.top.as_mut() {
             top.host.focus_changed(focused);
         }
@@ -561,18 +563,106 @@ impl Shell {
         }
     }
 
-    /// Alt-R: the requests pane over the tab, or back to the tab. Opening reads the requests.
-    fn toggle_requests(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.overlay = if self.overlay == Overlay::Requests {
-            Overlay::None
-        } else {
-            Overlay::Requests
-        };
-        if self.overlay == Overlay::Requests {
+    fn turns_focused(&self) -> bool {
+        self.top.as_ref().is_some_and(|top| top.turns_focused)
+    }
+
+    const fn focus_turns(&mut self, focused: bool) {
+        if let Some(top) = self.top.as_mut() {
+            top.turns_focused = focused;
+        }
+    }
+
+    /// Alt-N: the keyboard goes to the turns panel, or back to the tab's terminal.
+    fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.top.is_none() {
+            return;
+        }
+        self.focus_top(false);
+        self.focus_turns(!self.turns_focused());
+        if self.turns_focused() {
             window.focus(&self.focus, cx);
-            Self::run_job(self.requests.reader(), cx);
         } else {
             self.focus_tab(window, cx);
+        }
+    }
+
+    /// Whether the turns panel used `key`; a file it opened shows its workspace's diff.
+    fn route_to_turns(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !self.turns_focused() || self.controller.palette().is_some() {
+            return false;
+        }
+        let Some(top) = self.top.as_mut() else {
+            return false;
+        };
+        let (outcome, target) = top.turns.key(key);
+        if target.is_some() {
+            top.turns_focused = false;
+            if self.diff_workspace().is_none() {
+                self.flip_diff();
+            }
+            window.focus(&self.focus, cx);
+        }
+
+        outcome == KeyOutcome::Consumed
+    }
+
+    /// An orchestration tab over the pane, or back to the pane. Opening reads its view.
+    fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let target = if tab == Tab::Requests {
+            Overlay::Requests
+        } else {
+            Overlay::Tab(tab)
+        };
+        if self.overlay == target {
+            self.overlay = Overlay::None;
+            self.focus_tab(window, cx);
+            return;
+        }
+        self.overlay = target;
+        window.focus(&self.focus, cx);
+        if tab == Tab::Requests {
+            Self::run_job(self.requests.reader(), cx);
+        } else {
+            self.read_tab(tab, cx);
+        }
+    }
+
+    /// Reads the view of `tab` on a background thread, then shows it.
+    fn read_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
+        for view in tab.views() {
+            self.read_view(view, cx);
+        }
+    }
+
+    /// Reads one view on a background thread, then shows it.
+    fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
+        let reader = Reader::new(view, self.daemon.clone());
+        cx.spawn(async move |this, cx| {
+            let (key, body) = cx
+                .background_executor()
+                .spawn(async move { reader.run() })
+                .await;
+            this.update(cx, |shell, cx| shell.tab_read(&key, body, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Shows a read of a tab's view, redrawing only when it changed something.
+    fn tab_read(
+        &mut self,
+        key: &ViewKey,
+        body: Result<String, FetchError>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.tabs.apply(key, body) {
+            cx.notify();
         }
     }
 
@@ -587,7 +677,8 @@ impl Shell {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => self.toggle_review(window, cx),
             Overlay::Proposals => self.toggle_proposals(window, cx),
-            Overlay::Requests => self.toggle_requests(window, cx),
+            Overlay::Requests => self.toggle_tab(Tab::Requests, window, cx),
+            Overlay::Tab(tab) => self.toggle_tab(tab, window, cx),
             Overlay::None => {}
         }
     }
@@ -777,36 +868,62 @@ impl Shell {
         .detach();
     }
 
-    /// Gives `key` to the requests pane while it is open; true when the pane used it.
-    fn requests_key(&mut self, key: &Key, window: &mut Window, cx: &mut Context<'_, Self>) -> bool {
-        let (outcome, job) = self.requests.key(key);
-        if let Some(job) = job {
-            Self::run_job(job, cx);
-        }
+    /// Gives `key` to the pane of the open orchestration tab; true when the pane used it.
+    fn tab_key(
+        &mut self,
+        tab: Tab,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let outcome = if tab == Tab::Requests {
+            let (outcome, job) = self.requests.key(key);
+            if let Some(job) = job {
+                Self::run_job(job, cx);
+            }
+            outcome
+        } else {
+            self.tabs.key(tab, key)
+        };
         if outcome == KeyOutcome::Ignored && key.name == "q" {
-            self.toggle_requests(window, cx);
+            self.toggle_tab(tab, window, cx);
             return true;
         }
 
         outcome == KeyOutcome::Consumed
     }
 
+    /// Shows a read of an overlay's view and returns None, or gives back any other event.
+    fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
+        let changed = match event {
+            Event::Read(ViewKey::Review, body) => self.review.apply(body),
+            Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
+            Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+                self.tab_read(&key, body, cx);
+                false
+            }
+            Event::Read(ViewKey::Worklist, body) => {
+                self.tab_read(&ViewKey::Worklist, body.clone(), cx);
+                return Some(Event::Read(ViewKey::Worklist, body));
+            }
+            other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
+        };
+        if changed {
+            cx.notify();
+        }
+
+        None
+    }
+
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
-        if let Event::Read(ViewKey::Review, body) = event {
-            if self.review.apply(body) {
-                cx.notify();
-            }
+        let Some(event) = self.on_overlay_read(event, cx) else {
             return;
-        }
-        if let Event::Read(ViewKey::Proposals, body) = event {
-            if self.proposals.apply(body) {
-                cx.notify();
-            }
-            return;
-        }
-        if let Event::Read(ViewKey::Requests, body) = event {
-            if self.requests.apply(body) {
+        };
+        if let Event::Read(ViewKey::Turns(ws), body) = event {
+            let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
+            if shown.is_some_and(|top| top.turns.apply(body)) {
                 cx.notify();
             }
             return;
@@ -866,14 +983,18 @@ impl Shell {
             let rows = self.proposals.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
-        if self.overlay == Overlay::Requests {
-            let rows = self.requests.lines();
+        if let Some(tab) = self.open_tab() {
+            let rows = if tab == Tab::Requests {
+                self.requests.lines()
+            } else {
+                self.tabs.lines(tab)
+            };
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         if let Some(message) = &self.diff_error {
             return Some(
                 div()
-                    .p(px(PALETTE_PAD))
+                    .p(px(PAD))
                     .text_color(rgb(self.theme.color(Token::Danger).hex()))
                     .child(format!("{workspace}: {message}"))
                     .into_any_element(),
@@ -893,7 +1014,7 @@ impl Shell {
         Some(match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => div()
-                .p(px(PALETTE_PAD))
+                .p(px(PAD))
                 .text_color(rgb(self.theme.color(Token::Danger).hex()))
                 .child(format!("{workspace}: {message}"))
                 .into_any_element(),
@@ -914,7 +1035,24 @@ impl Shell {
             self.toggle_top(window, cx);
         } else if let Some(overlay) = overlay_chord(event) {
             self.toggle_overlay(overlay, window, cx);
-        } else if is_toggle_diff(event) {
+        } else if is_toggle_turns(event) {
+            self.toggle_turns(window, cx);
+        } else if is_toggle_perf(event) {
+            self.toggle_tab(Tab::Perf, window, cx);
+        } else {
+            return self.on_view_chord(event, window, cx);
+        }
+        true
+    }
+
+    /// The Alt chords of the tab's own panes (diff, shell, editor, resume); true when one matched.
+    fn on_view_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
             self.toggle_shell();
@@ -956,7 +1094,7 @@ impl Shell {
     /// Does what a key press asked of the window.
     fn carry_out(&mut self, outcome: Outcome, cx: &Context<'_, Self>) {
         match outcome {
-            Outcome::Idle => {}
+            Outcome::Idle | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
             Outcome::Slot(action) => {
                 let shown = match action {
@@ -1015,10 +1153,14 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.overlay == Overlay::Requests
+        if let Some(tab) = self.open_tab()
             && self.controller.palette().is_none()
-            && self.requests_key(&key, window, cx)
+            && self.tab_key(tab, &key, window, cx)
         {
+            cx.notify();
+            return;
+        }
+        if self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -1035,52 +1177,22 @@ impl Shell {
         }
         self.notice = None;
         let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
-        self.carry_out(outcome, cx);
+        if let Outcome::Tab(name) = outcome {
+            if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
+                self.toggle_tab(tab, window, cx);
+            }
+        } else {
+            self.carry_out(outcome, cx);
+        }
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
+            && !self.turns_focused()
             && self.diff_workspace().is_none()
         {
             self.focus_tab(window, cx);
         }
         cx.notify();
-    }
-
-    fn palette_view(&self, palette: &Palette) -> impl IntoElement {
-        let colour = |token: Token| rgb(self.theme.color(token).hex());
-        let rows: Vec<_> = palette
-            .matches()
-            .take(PALETTE_ROWS)
-            .enumerate()
-            .map(|(index, command)| {
-                let background = if index == palette.highlighted() {
-                    Token::Selection
-                } else {
-                    Token::Panel
-                };
-                div()
-                    .px(px(PALETTE_PAD))
-                    .bg(colour(background))
-                    .child(command.title.clone())
-            })
-            .collect();
-        div()
-            .absolute()
-            .top(px(PALETTE_TOP))
-            .left(px(PALETTE_PAD))
-            .w(px(PALETTE_WIDTH))
-            .flex()
-            .flex_col()
-            .border_1()
-            .border_color(colour(Token::Border))
-            .bg(colour(Token::Panel))
-            .child(
-                div()
-                    .px(px(PALETTE_PAD))
-                    .text_color(colour(Token::Accent))
-                    .child(format!("> {}", palette.query())),
-            )
-            .children(rows)
     }
 
     /// Runs the bench timeline: after `SETTLE` the renders are counted for `hold`, then the counts print and the window quits.
@@ -1103,8 +1215,8 @@ impl Shell {
         })
     }
 
-    /// The element tree of one frame.
-    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+    /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
+    fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -1129,8 +1241,25 @@ impl Shell {
                 height: u32::from(window.viewport_size().height),
             });
         }
+    }
+
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        self.prepare_frame(window, cx);
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
+        let turns = self.top.as_mut().map(|top| {
+            let rows = top.turns.lines();
+            if let Some(index) = rows.iter().position(|row| row.selected) {
+                top.turns_scroll.scroll_to_item(index);
+            }
+            (rows, top.turns_scroll.clone())
+        });
+        let turns_edge = if self.turns_focused() {
+            Token::Accent
+        } else {
+            Token::Border
+        };
         let top = prepared
             .as_ref()
             .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
@@ -1142,7 +1271,7 @@ impl Shell {
         let palette = self
             .controller
             .palette()
-            .map(|palette| self.palette_view(palette));
+            .map(|palette| palette_view::view(palette, &self.theme));
         div()
             .size_full()
             .flex()
@@ -1180,7 +1309,7 @@ impl Shell {
                     )
                     .children(self.notice.as_ref().map(|message| {
                         div()
-                            .px(px(PALETTE_PAD))
+                            .px(px(PAD))
                             .text_color(rgb(self.theme.color(Token::Danger).hex()))
                             .child(message.clone())
                     })),
@@ -1195,10 +1324,14 @@ impl Shell {
                         div()
                             .h(px(f32::from(self.section.top_height)))
                             .flex_none()
+                            .flex()
                             .overflow_hidden()
                             .border_b_1()
                             .border_color(rgb(self.theme.color(edge).hex()))
-                            .child(element)
+                            .child(div().flex_1().h_full().overflow_hidden().child(element))
+                            .children(turns.map(|(rows, scroll)| {
+                                turns_column(&self.theme, &rows, &scroll, turns_edge)
+                            }))
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
@@ -1224,16 +1357,6 @@ fn key_of(keystroke: &gpui::Keystroke) -> Key {
     }
 }
 
-/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
-fn is_leave(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
-}
-
-/// Alt-T hands the keyboard to the top pane and back.
-fn is_toggle_top(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "t"
-}
-
 /// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
 /// proposals and R the requests that wait on the user.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
@@ -1250,71 +1373,21 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-/// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.
-fn under_agent() -> bool {
-    std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty())
-}
-
-/// Alt-D shows or hides the diff of the tab.
-fn is_toggle_diff(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "d"
-}
-
-/// Alt-S switches the tab between the agent and the shell.
-fn is_toggle_shell(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "s"
-}
-
-/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
-fn is_open_editor(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "e"
-}
-
-/// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
-fn is_next_waiting(event: &KeyDownEvent) -> bool {
-    plain_alt(event) && event.keystroke.key == "w"
-}
-
-/// Alt-X closes the focused tab.
-fn is_close_tab(event: &KeyDownEvent) -> bool {
-    plain_alt(event) && event.keystroke.key == "x"
-}
-
-/// Alt held with no Ctrl, Shift or platform key, so a wider chord reaches the terminal.
-const fn plain_alt(event: &KeyDownEvent) -> bool {
-    let modifiers = &event.keystroke.modifiers;
-    modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.platform
-}
-
-/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
-fn is_resume(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
-}
-
-/// A tab move an Alt chord asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TabMove {
-    Step(bool),
-    Goto(usize),
-}
-
-/// Alt-] and Alt-. move to the next tab, Alt-[ and Alt-, to the previous, and Alt-1 to Alt-9 to the tab of that
-/// number, as the tmux bindings do.
-fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
-    if !alt {
-        return None;
-    }
-    match key {
-        "]" | "." => Some(TabMove::Step(true)),
-        "[" | "," => Some(TabMove::Step(false)),
-        digit => {
-            let number = digit
-                .parse::<usize>()
-                .ok()
-                .filter(|number| (1..=9).contains(number))?;
-            Some(TabMove::Goto(number.saturating_sub(1)))
-        }
-    }
+/// The turns panel beside the top pane, its border on `edge`.
+fn turns_column(
+    theme: &Theme,
+    rows: &[ViewLine],
+    scroll: &ScrollHandle,
+    edge: Token,
+) -> impl IntoElement + use<> {
+    div()
+        .w(px(TURNS_WIDTH))
+        .h_full()
+        .flex_none()
+        .overflow_hidden()
+        .border_l_1()
+        .border_color(rgb(theme.color(edge).hex()))
+        .child(lines_view::scrolled(rows, theme, scroll))
 }
 
 fn on_first_frame(options: Options, started: Instant, cx: &App) {
@@ -1338,31 +1411,5 @@ impl Render for Shell {
         self.stats.record(begun.elapsed());
 
         element
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use pretty_assertions::assert_eq;
-
-    use super::{TabMove, tab_move};
-
-    #[test]
-    fn alt_chords_move_between_tabs_like_tmux() {
-        let cases = [
-            (true, "]", Some(TabMove::Step(true))),
-            (true, ".", Some(TabMove::Step(true))),
-            (true, "[", Some(TabMove::Step(false))),
-            (true, ",", Some(TabMove::Step(false))),
-            (true, "1", Some(TabMove::Goto(0))),
-            (true, "9", Some(TabMove::Goto(8))),
-            (true, "0", None),
-            (true, "x", None),
-            (false, "1", None),
-            (false, "]", None),
-        ];
-        for (alt, key, expect) in cases {
-            assert_eq!(tab_move(alt, key), expect, "{key}");
-        }
     }
 }

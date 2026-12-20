@@ -138,7 +138,7 @@ fn fit_text(text: &str, width: usize) -> String {
 }
 
 /// `a` and `b` taking turns every half second (`alternate`).
-fn alternate<'a>(first: &'a str, second: &'a str, now: f64) -> &'a str {
+pub(crate) fn alternate<'a>(first: &'a str, second: &'a str, now: f64) -> &'a str {
     if (now / 500.0).floor() % 2.0 == 0.0 {
         first
     } else {

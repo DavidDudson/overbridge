@@ -7,6 +7,7 @@
 
 mod actions;
 mod agent_attach;
+mod chords;
 mod composer_host;
 mod controller;
 mod daemon;
@@ -14,17 +15,21 @@ mod diffs;
 mod frame_stats;
 mod lines_view;
 mod options;
+mod palette_view;
 mod proposals_host;
 mod requests_host;
 mod review_host;
 mod shell;
 mod sidebar;
+mod tabs;
 mod terminals;
 #[cfg(test)]
 mod test_obd;
 mod theme_file;
 mod top_host;
+mod top_state;
 mod top_view;
+mod turns_host;
 mod worker;
 mod workspace_list;
 
@@ -53,6 +58,7 @@ fn controller() -> Controller {
         title: "Browser: show or hide in the diff pane".to_owned(),
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
+    commands.extend(tabs::commands());
     let window_available = !matches!(
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
