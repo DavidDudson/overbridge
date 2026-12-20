@@ -104,7 +104,7 @@ default = 3
 
 [fan-out.crates]
 ob-sidebar-run = 18  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); the card readers add more
-ob = 29              # +ob-perf-cmd and +ob-mux: the `perf` pane and its tab view; +ob-stack: the `stack` section; +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
+ob = 30              # +ob-perf-cmd and +ob-mux: the `perf` pane and its tab view; +ob-stack: the `stack` section; +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
 ob-gui-diff = 4
 ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws

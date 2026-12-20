@@ -18,7 +18,7 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 18] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
         shell_command,
         check,
         work,
