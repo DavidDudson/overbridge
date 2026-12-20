@@ -1,4 +1,4 @@
-//! The Jira board reader of `overbridge worklist refresh`: the twin of `src/pm/board-jira.ts`.
+//! The Jira board reader of `overbridge worklist refresh`: one row per assigned ticket.
 
 use std::collections::{HashMap, HashSet};
 
@@ -121,7 +121,7 @@ fn ticket_json(info: &Info) -> String {
     .to_string()
 }
 
-/// `cachedTicket(viewTicket(runner))`: a ticket, kept in `values.json` for `PARENT_TTL_MS`.
+/// A ticket, kept in `values.json` for `PARENT_TTL_MS`.
 fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
     let stored = ctx.values.cached(
         &format!("jira:ticket:{key}"),
@@ -302,7 +302,7 @@ fn list_issues(ctx: &Ctx<'_>, project: &str, filter: Option<&str>) -> Result<Vec
     Ok(issues)
 }
 
-/// `jiraRows`: open tickets assigned to the signed-in user in `project`, one row per ticket.
+/// open tickets assigned to the signed-in user in `project`, one row per ticket.
 ///
 /// # Errors
 ///
