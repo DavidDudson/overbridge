@@ -1,4 +1,4 @@
-//! The nudge half of a tick (`nudgeTick` in `src/nudge-run.ts`).
+//! The nudge half of a tick.
 //!
 //! Tell each idle workspace whose PRs have needs what they are,
 //! once per need-set and cooldown, and flag the ones that stay stuck. Rules are `ob-watch`'s (`needs_of`, `decide_nudge`,
