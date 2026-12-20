@@ -1,0 +1,23 @@
+[package]
+name = "ob-perf"
+description = "The views of the @perf Stats pane, drawn as the TypeScript pane draws them (a port of src/perf-*.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-history = { path = "../ob-history" }
+ob-table = { path = "../ob-table" }
+ob-termtext = { path = "../ob-termtext" }
+serde.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

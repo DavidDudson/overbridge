@@ -1,0 +1,26 @@
+//! The views of the @perf Stats pane. Each view is pure: rows and a screen description in, screen rows out.
+
+mod commands;
+mod denials;
+mod errors;
+mod fmt;
+mod frame;
+mod text;
+mod usage;
+
+pub use commands::{
+    COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, CommandRow, CommandSource, FilterNote,
+    list_commands, render_commands,
+};
+pub use denials::{
+    DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, DenialRow, list_denials, render_denials,
+};
+pub use errors::{
+    ERROR_COLUMNS, ERROR_DEFAULT, ERROR_PRESETS, ErrorOp, ErrorRow, ErrorsScreen, list_errors,
+    render_errors,
+};
+pub use frame::{ListCursor, ViewFrame};
+pub use usage::{
+    LimitLast, LimitStats, LimitsView, Stat, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS,
+    UsageFrame, UsageRow, list_usage, render_usage,
+};

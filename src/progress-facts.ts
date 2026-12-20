@@ -176,9 +176,6 @@ export const withCheck = (f: LocalFacts, key: string, result: CheckResult, at: n
 /** A mob-review panel ran and kept `findings` to fix. */
 const withReview = (f: LocalFacts, findings: number, at: number): LocalFacts => ({ ...f, review: { at, findings } });
 
-/** Adds `fixed` to how many of the last panel's findings were fixed (`review outcome`, once per call). */
-const withFixed = (f: LocalFacts, fixed: number): LocalFacts => (f.review ? { ...f, review: { ...f.review, fixed: (f.review.fixed ?? 0) + fixed } } : f);
-
 /** The panel's fixes are in (`review mark`). */
 const withMarked = (f: LocalFacts, at: number): LocalFacts => ({ ...f, markedAt: at });
 
@@ -186,8 +183,6 @@ export const recordCheckOutcome = (ws: string, group: string, result: CheckResul
   updateLocalFacts(ws, (f) => withCheck(f, group, result, at), meta);
 
 export const recordReviewFindings = (ws: string, findings: number, at = Date.now(), meta = metaDir()) => updateLocalFacts(ws, (f) => withReview(f, findings, at), meta);
-
-export const recordReviewFixed = (ws: string, fixed: number, meta = metaDir()) => updateLocalFacts(ws, (f) => withFixed(f, fixed), meta);
 
 export const recordReviewMarked = (ws: string, at = Date.now(), meta = metaDir()) => updateLocalFacts(ws, (f) => withMarked(f, at), meta);
 

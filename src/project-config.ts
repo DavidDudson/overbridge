@@ -512,7 +512,7 @@ interface GhBulkConfig {
 }
 
 /** The request channel (`request`, root-only): what an agent may ask the user to run, and the limits on asking. */
-export interface RequestConfig {
+interface RequestConfig {
   /** False turns the channel off: `overbridge request` refuses every command, an agent's or the user's. */
   enabled: boolean;
   /** Exact argv lists that run with no click (never when the turn is tainted, and never past the hard deny list). */
@@ -537,7 +537,6 @@ export interface RequestConfig {
   promptTimeoutSeconds: number;
 }
 
-export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12, prompts: false, promptTimeoutSeconds: 300 });
 
 /**
  * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`

@@ -10,9 +10,11 @@ pub enum Kind {
 }
 
 /// One value of a column.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
     Number(i64),
+    /// A measure that is not a whole number; compares by `f64::total_cmp`.
+    Float(f64),
     Text(String),
 }
 
@@ -59,7 +61,7 @@ fn primary(letter: char) -> (u8, u32) {
 
 /// `a.localeCompare(b)`: punctuation, then digits, then letters ignoring case, a lowercase letter before its capital.
 /// Exact for ASCII; other characters fall back to their lowercase code point.
-pub(crate) fn locale_cmp(first: &str, second: &str) -> Ordering {
+pub fn locale_cmp(first: &str, second: &str) -> Ordering {
     first
         .chars()
         .map(primary)
@@ -76,12 +78,20 @@ pub(crate) fn locale_cmp(first: &str, second: &str) -> Ordering {
         .then_with(|| first.cmp(second))
 }
 
+const fn variant_rank(cell: &Cell) -> u8 {
+    match cell {
+        Cell::Number(_) => 0,
+        Cell::Float(_) => 1,
+        Cell::Text(_) => 2,
+    }
+}
+
 fn compare(first: &Cell, second: &Cell) -> Ordering {
     match (first, second) {
         (Cell::Number(left), Cell::Number(right)) => left.cmp(right),
+        (Cell::Float(left), Cell::Float(right)) => left.total_cmp(right),
         (Cell::Text(left), Cell::Text(right)) => locale_cmp(left, right),
-        (Cell::Number(_), Cell::Text(_)) => Ordering::Less,
-        (Cell::Text(_), Cell::Number(_)) => Ordering::Greater,
+        _ => variant_rank(first).cmp(&variant_rank(second)),
     }
 }
 
@@ -128,7 +138,7 @@ const fn start_of<T>(column: &Column<T>) -> SortState {
 
 /// The sort one column to the right (`forward`) or left, wrapping; from no sort, the first or last column.
 #[must_use]
-pub(crate) fn step_column<T>(
+pub fn step_column<T>(
     state: Option<SortState>,
     columns: &[Column<T>],
     forward: bool,
@@ -148,10 +158,7 @@ pub(crate) fn step_column<T>(
 
 /// The same column the other way round. From no sort, the first column's natural direction flipped.
 #[must_use]
-pub(crate) fn flip_direction<T>(
-    state: Option<SortState>,
-    columns: &[Column<T>],
-) -> Option<SortState> {
+pub fn flip_direction<T>(state: Option<SortState>, columns: &[Column<T>]) -> Option<SortState> {
     state
         .map(|sort| SortState {
             desc: !sort.desc,
@@ -167,7 +174,7 @@ pub(crate) fn flip_direction<T>(
 
 /// The next of `presets` (column ids) after the current column, each in its natural direction; the first when the current is not one.
 #[must_use]
-pub(crate) fn cycle_preset<T>(
+pub fn cycle_preset<T>(
     state: Option<SortState>,
     columns: &[Column<T>],
     presets: &[&str],

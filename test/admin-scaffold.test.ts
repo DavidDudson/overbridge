@@ -6,7 +6,6 @@ import { ADMIN_ASK } from "../src/admin";
 import { AgentKind } from "../src/agent-kind";
 import { createWorkspace } from "../src/commands";
 import { scaffold, workspaceSettingsPath } from "../src/scaffold";
-import { isAdminWorkspace } from "../src/request-cmd";
 import { withState } from "../src/state";
 import { zeroCommentsMarker } from "../src/zero-comments-nudge";
 
@@ -64,11 +63,5 @@ describe("admin workspace settings", () => {
 
     expect(env.CLAUDE_CODE_TMPDIR).toBe(join(realpathSync(process.env.OVERBRIDGE_ROOT!), ".overbridge", "tmp", "plain"));
     expect(env.CLAUDE_CODE_TMPDIR).toBe(env.TMPDIR);
-  });
-
-  test("state marks only the admin workspace, and an unreadable state counts as admin", () => {
-    expect(isAdminWorkspace("admin-home")).toBe(true);
-    expect(isAdminWorkspace("plain")).toBe(false);
-    expect(isAdminWorkspace(undefined)).toBe(false);
   });
 });

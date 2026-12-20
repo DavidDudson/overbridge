@@ -13,8 +13,7 @@ const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--tri
        overbridge review show [--ws <name>]
        overbridge review toggle <id>...|all [--keep | --drop] [--ws <name>]
        overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
-       overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]
-       overbridge review dismiss [--ws <name>]`;
+       overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]`;
 
 type Values = ReturnType<typeof parseReview>["values"];
 
@@ -58,18 +57,11 @@ const HANDLERS = new Map<string, Factory>(Object.entries<Factory>({
 
     return JSON.stringify(reviewStatus(pos[0] ?? ""));
   },
-  coderabbit: () => async (_v, pos) => {
-    if (pos.length !== 1) return undefined;
-    const { reviewCoderabbitCommand } = await import("./coderabbit-run");
-
-    return await reviewCoderabbitCommand(pos[0] ?? "");
-  },
   hold: () => (values, pos, run) => (pos.length === 1 ? run.reviewHold(pos[0] ?? "", values.summary ?? "") : undefined),
   show: () => (values, pos, run) => (pos.length === 0 ? run.reviewShow(values.ws) : undefined),
   toggle: () => (values, pos, run) => (pos.length > 0 && !(values.keep && values.drop) ? run.reviewToggle(values.ws, pos, values.keep ? true : values.drop ? false : undefined) : undefined),
   post: (sub) => (values, pos, run) => (pos.length === 0 ? postText(sub, values, run) : undefined),
   approve: (sub) => (values, pos, run) => (pos.length === 0 ? postText(sub, values, run) : undefined),
-  dismiss: () => (values, pos, run) => (pos.length === 0 ? run.reviewDismiss(values.ws) : undefined),
   mark: () => (_v, pos, run) => (pos.length === 0 ? run.reviewMark() : undefined),
 }));
 
@@ -79,7 +71,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
   const { values, positionals } = parseReview(rest);
 
   // only the user sends, changes or drops held feedback: an agent can clear CLAUDECODE, not the claude process above it
-  if (["post", "approve", "toggle", "dismiss"].includes(sub ?? "") && agentModsRefusal(process.env, ancestorNames())) {
+  if (["post", "approve", "toggle"].includes(sub ?? "") && agentModsRefusal(process.env, ancestorNames())) {
     throw new OverbridgeError("posting, approving and dismissing a review are the user's: run this from a terminal outside Claude");
   }
 

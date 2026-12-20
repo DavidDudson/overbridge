@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-proto = { path = "../ob-proto" }
+ob-table = { path = "../ob-table" }
 ob-termtext = { path = "../ob-termtext" }
 jiff.workspace = true
 

@@ -87,6 +87,7 @@ pub(crate) fn drive(
             mux,
             var: &|key| vars.get(key).cloned(),
             host: None,
+            obd: None,
         },
     )
     .unwrap_or(-1);

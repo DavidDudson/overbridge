@@ -55,6 +55,7 @@ mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod review_dismiss;
 mod rm;
 mod rm_apps;
 mod rm_begin;
@@ -64,6 +65,7 @@ mod rm_folder;
 mod rm_orphan;
 mod rm_recheck;
 mod rm_run;
+mod rm_sessions;
 mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
@@ -122,6 +124,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["review", "dismiss"],
     &["top", "press"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
@@ -142,6 +145,8 @@ pub struct Io<'io> {
     pub var: &'io dyn Fn(&str) -> Option<String>,
     /// obd's agent session host, which `claude` asks to run the agent; none runs the agent in this process.
     pub host: Option<&'io SocketApi>,
+    /// obd, which `rm` asks to end the PTY sessions of the removed workspace; none when the server is disabled.
+    pub obd: Option<&'io SocketApi>,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -162,6 +167,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
     pub(crate) host: Option<&'ctx SocketApi>,
+    pub(crate) obd: Option<&'ctx SocketApi>,
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -175,6 +181,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         tabs: io.mux,
         var: io.var,
         host: io.host,
+        obd: io.obd,
     }
 }
 
@@ -182,6 +189,10 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let session = io.mux;
+
+    if let ["review", "dismiss", rest @ ..] = words.as_slice() {
+        return Some(review_dismiss::run(env, rest, io));
+    }
     let mut ctx = ctx_of(env, io);
 
     if let ["keep", rest @ ..] = words.as_slice() {

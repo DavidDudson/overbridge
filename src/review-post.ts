@@ -1,12 +1,10 @@
-import { CleanupCause } from "./cleanup-log";
 import { currentWorkspace } from "./paths";
-import { beginRemoval, Landing } from "./remove";
-import { commentBody, type Held, keptFindings, readHeld, reviewKey } from "./review-held";
+import { commentBody, type Held, keptFindings, readHeld } from "./review-held";
 import { readState, ReviewStatus, withState } from "./state";
 import { fail } from "./util";
 
 /**
- * Sending held feedback to GitHub. Only the user reaches this: the guard blocks an agent from `overbridge review post|approve|dismiss`.
+ * Sending held feedback to GitHub. Only the user reaches this: the guard blocks an agent from `overbridge review post|approve`.
  * `gh` is injected, so tests post nothing.
  */
 
@@ -131,24 +129,6 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
   const how = used.comments.length ? `${used.comments.length} comment(s)` : used === payload ? "the summary" : "everything folded into the summary";
 
   return { message: `posted ${opts.event} to ${held.slug}#${held.pr} with ${how}`, payload: used, sent: true };
-}
-
-/** Dismiss the review request in `ws`: never open an environment for it again, and remove this one. Returns a refusal, if any. */
-export function dismissReview(ws: string): string | undefined {
-  const review = readState().workspaces[ws]?.review;
-
-  if (!review) return `${ws} is not a review environment`;
-
-  const refusal = beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Cleanup });
-
-  // only a removal that is under way stops the request coming back
-  if (!refusal) {
-    withState((s) => {
-      s.reviewDismissed = [...new Set([...(s.reviewDismissed ?? []), reviewKey(review.slug, review.pr)])];
-    });
-  }
-
-  return refusal;
 }
 
 /** The review environment a command acts on: `--ws`, else the workspace it runs in. */

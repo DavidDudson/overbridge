@@ -7,7 +7,7 @@ use std::str::FromStr as _;
 use ob_proto::state::{Blocked, IceboxReason, Iceboxed, State};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse};
 
-use crate::table::locale_cmp;
+use ob_table::locale_cmp;
 
 /// One iceboxed workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]

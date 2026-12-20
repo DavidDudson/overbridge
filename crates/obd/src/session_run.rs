@@ -213,10 +213,14 @@ async fn respawn(
     let id = &body.id;
     loop {
         tokio::time::sleep(restart.delay).await;
+        if !handle.supervised.lock().is_ok_and(|text| text.contains(id)) {
+            // the workspace was removed while the agent waited to start again
+            return None;
+        }
         let started = Instant::now();
         let mut spec = body.spec();
         spec.argv = sup.argv(&restart.extra);
-        match handle.host.spawn(id, &spec, body.size()) {
+        match handle.host.restart(id, &spec, body.size()) {
             Ok(_) => {
                 return Some(Restarted {
                     streak: restart.streak,
@@ -333,6 +337,16 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
             }),
             Err(reply) => reply,
         },
+        Call::ReapWorkspace(ws) => {
+            if let Ok(mut text) = handle.supervised.lock() {
+                // a supervisor waiting to start the agent again must not bring it back
+                text.retain(|id| !ob_pty::host::belongs_to(id, ws));
+            }
+
+            let (dropped, kept) = handle.host.reap_workspace(ws);
+
+            Reply::json(200, &json!({ "reaped": dropped, "kept": kept }))
+        }
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),
             Err(err) => pty_error(&err),
@@ -566,6 +580,53 @@ mod tests {
             text.push_str(&String::from_utf8_lossy(&right[5..]));
         }
         text
+    }
+
+    fn listed(handle: &SessionHandle) -> Vec<String> {
+        let reply = answer(handle, &Call::List, b"");
+        let body: Value = serde_json::from_str(&reply.body).unwrap();
+
+        body["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn ending_a_workspace_leaves_no_session_of_it_and_keeps_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        for id in ["w1", "gui-w1-claude", "gui-w1-shell", "gui-w10-claude", "gui-w2-shell"] {
+            let spawned = answer(&handle, &Call::Spawn, spawn_body(id, "cat", dir.path(), None).as_bytes());
+            assert_eq!(spawned.status, 200, "{id}");
+        }
+
+        let reply = answer(&handle, &Call::ReapWorkspace("w1".into()), b"");
+
+        assert_eq!(reply.status, 200);
+        assert_eq!(listed(&handle), ["gui-w10-claude", "gui-w2-shell"]);
+        for id in ["gui-w10-claude", "gui-w2-shell"] {
+            let killed = answer(&handle, &Call::Signal(id.into()), br#"{"signal":"kill"}"#);
+            assert_eq!(killed.status, 200);
+        }
+        wait_idle(&handle).await;
+    }
+
+    #[tokio::test]
+    async fn ending_a_workspace_stops_its_supervisor_from_starting_the_agent_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let handle = SessionHandle::native();
+        let spawned = answer(&handle, &Call::Spawn, spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes());
+        assert_eq!(spawned.status, 200);
+        assert!(handle.busy());
+
+        let reply = answer(&handle, &Call::ReapWorkspace("w".into()), b"");
+
+        assert_eq!(reply.status, 200);
+        assert!(!handle.busy(), "nothing runs and nothing is supervised any more");
     }
 
     #[tokio::test]

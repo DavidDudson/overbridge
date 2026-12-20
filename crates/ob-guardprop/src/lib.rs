@@ -27,6 +27,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["guard", "show"],
     &["guard", "apply"],
     &["guard", "reject"],
+    &["guard", "apply-shown"],
+    &["guard", "reject-shown"],
     &["guard", "propose"],
     &["guard", "draft"],
 ];
@@ -76,6 +78,17 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
     }
 }
 
+/// The digest of the diff a person is shown for the proposal `prefix` names: a frontend sends it with `apply-shown` or `reject-shown`.
+///
+/// # Errors
+/// The proposal is unknown or the root config cannot be read.
+pub fn shown_digest(env: &Env<'_>, prefix: &str) -> Result<String, String> {
+    let found = find(env, Some(prefix)).map_err(|failure| failure.0)?;
+    let diff = shown_diff(env, &found).map_err(|failure| failure.0)?;
+
+    Ok(decide::digest_of(diff.as_deref().unwrap_or_default()))
+}
+
 /// Run `overbridge guard <argv>`; none for a word this crate does not serve.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
@@ -87,6 +100,8 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
         "propose" => Some(write::propose(env, rest)),
         "draft" => Some(write::draft(env, rest)),
         "apply" | "reject" => Some(decide::decide(env, word.as_str(), rest)),
+        "apply-shown" => Some(decide::decide_shown(env, "apply", rest)),
+        "reject-shown" => Some(decide::decide_shown(env, "reject", rest)),
         _ => None,
     }
 }

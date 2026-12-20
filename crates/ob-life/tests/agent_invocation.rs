@@ -194,6 +194,7 @@ fn launched(name: &str, case: &Value) -> Res<Value> {
             mux: &mux,
             var: &|key| lookup.get(key).cloned(),
             host: None,
+            obd: None,
         },
         ws,
         &extra,

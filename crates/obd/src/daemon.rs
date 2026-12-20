@@ -414,6 +414,17 @@ fn reply(result: &Reply) -> Response<Body> {
 /// `/events/publish` bodies are one key.
 const PUBLISH_BODY_MAX: usize = 4096;
 
+/// The `Last-Event-ID` a reconnecting client sends: the seq of the last frame it saw.
+fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
+    headers
+        .get("last-event-id")?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
 async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let now = Instant::now();
     match route(core, req.method(), req.uri().path(), req.headers(), now) {
@@ -428,7 +439,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             .header("connection", "keep-alive")
             .body(
                 core.events()
-                    .subscribe(HEARTBEAT)
+                    .subscribe(HEARTBEAT, last_event_id(req.headers()))
                     .map_err(|never| match never {})
                     .boxed_unsync(),
             )

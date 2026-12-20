@@ -1,4 +1,4 @@
-//! The sidebar's merged-PR sweep turn (`createSweepTrigger` of `src/sweep-trigger.ts`), as a state machine the pane loop drives.
+//! The sidebar's merged-PR sweep turn as a state machine the pane loop drives.
 //!
 //! While the server runs the sweep on its timer the sidebar does nothing; with the server down it claims the interval and
 //! starts a detached sweep, once it has been seen to be down. The server's answer is asked for at most every
