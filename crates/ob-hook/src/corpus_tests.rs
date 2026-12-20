@@ -341,6 +341,7 @@ fn missing_paths_match() {
             "/w/ws/repo/src",
             "/w/ws/repo/lib",
             "/w/ws/repo/lib/deep",
+            "/w/ws/repo/lib/deep/target",
             "/w/ws/.tmp",
             "/elsewhere",
         ],

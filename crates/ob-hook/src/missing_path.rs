@@ -18,6 +18,10 @@ pub(crate) enum Cause {
     Near,
     /// The folder exists and holds nothing close.
     Gone,
+    /// Gone from the workspace's scratch folder: scratch files do not outlive a workspace or a cleanup.
+    GoneScratch,
+    /// Gone from a build output or dependency folder: the file is generated, so a build may not have run.
+    GoneGenerated,
 }
 
 impl Cause {
@@ -28,6 +32,8 @@ impl Cause {
             Self::NoDir => "no directory",
             Self::Near => "near name",
             Self::Gone => "gone",
+            Self::GoneScratch => "gone (scratch)",
+            Self::GoneGenerated => "gone (generated)",
         }
     }
 }
@@ -192,7 +198,12 @@ fn relative_hit(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Option<Missin
 }
 
 /// The hint for a path that is gone with no near match: the nearest folder that exists and what it holds.
-fn nearest_folder_missing(abs: &str, forced: Option<Cause>, fs: &dyn PathFs) -> Missing {
+fn nearest_folder_missing(
+    abs: &str,
+    forced: Option<Cause>,
+    scope: &PathScope,
+    fs: &dyn PathFs,
+) -> Missing {
     // walk up to the folder that exists
     let mut dir = dirname(abs);
 
@@ -236,10 +247,38 @@ fn nearest_folder_missing(abs: &str, forced: Option<Cause>, fs: &dyn PathFs) -> 
         };
     }
 
+    let (cause, advice) = gone_shape(abs, scope);
+
     Missing {
-        cause: forced.unwrap_or(Cause::Gone),
-        hint: format!("Not found; {dir} holds: {shown_or_nothing}."),
+        cause: forced.unwrap_or(cause),
+        hint: format!("Not found; {dir} holds: {shown_or_nothing}.{advice}"),
     }
+}
+
+/// Folders whose contents a build writes: a missing file there was never generated or was cleaned.
+const GENERATED_DIRS: [&str; 4] = ["target", "node_modules", "dist", "build"];
+
+/// The class of a path that is gone with no near match, and the advice that fits it. The class never keeps the path.
+fn gone_shape(abs: &str, scope: &PathScope) -> (Cause, &'static str) {
+    if scope
+        .roots
+        .get(1)
+        .is_some_and(|scratch| inside(abs, scratch))
+    {
+        return (
+            Cause::GoneScratch,
+            " Scratch files do not outlive a cleanup: regenerate it or search with Glob instead of retrying.",
+        );
+    }
+
+    if abs.split('/').any(|part| GENERATED_DIRS.contains(&part)) {
+        return (
+            Cause::GoneGenerated,
+            " It is build output: run the build, or search the source with Grep instead of retrying.",
+        );
+    }
+
+    (Cause::Gone, "")
 }
 
 /// The cause and a hint for a missing `path`, or `None` when it exists.
@@ -287,7 +326,7 @@ pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Op
         });
     }
 
-    Some(nearest_folder_missing(&abs, forced, fs))
+    Some(nearest_folder_missing(&abs, forced, scope, fs))
 }
 
 /// The scope of workspace `ws` under `root`, with `cwd` as the call's working folder (the workspace folder when Claude sent none).
