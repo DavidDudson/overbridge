@@ -10,7 +10,7 @@ use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_cli::worklist::Row;
 use ob_proto::gui::WorkRow;
-use ob_worklist::{Class, key_of};
+use ob_worklist::{Class, FrozenRow, frozen_rows, key_of};
 use ob_worklist_cmd::{Actions, Cache, Failure, Refresher, Source, Worklist};
 
 /// How often the pane reads the world.
@@ -161,6 +161,16 @@ impl Source for Machine {
         }
     }
 
+    fn frozen(&mut self) -> Result<Vec<FrozenRow>, Failure> {
+        let path = self.env.meta().join("state.json");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| Failure(format!("{}: {error}", path.display())))?;
+        let state =
+            serde_json::from_str(&text).map_err(|error| Failure(format!("state.json: {error}")))?;
+
+        Ok(frozen_rows(&state))
+    }
+
     fn class_of(&self, row: &WorkRow) -> Option<Class> {
         self.classes
             .get(&(key_of(row), row.labels.clone()))
@@ -244,6 +254,21 @@ impl Actions for Machine {
             .ok_or_else(|| Failure("could not run overbridge start: no command".to_owned()))?;
         let done = ob_spawn::capture(&mut command, START_LIMIT)
             .map_err(|error| Failure(format!("could not run overbridge start: {error}")))?;
+
+        if done.success {
+            Ok(())
+        } else {
+            Err(Failure(child_error(&what, &done.stderr, None)))
+        }
+    }
+
+    fn thaw(&mut self, ws: &str) -> Result<(), Failure> {
+        let what = format!("overbridge thaw {ws}");
+        let mut command = self
+            .command(&["thaw", ws])
+            .ok_or_else(|| Failure("could not run overbridge thaw: no command".to_owned()))?;
+        let done = ob_spawn::capture(&mut command, START_LIMIT)
+            .map_err(|error| Failure(format!("could not run overbridge thaw: {error}")))?;
 
         if done.success {
             Ok(())
