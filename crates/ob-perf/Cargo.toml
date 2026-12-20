@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-history = { path = "../ob-history" }
 ob-table = { path = "../ob-table" }
 ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true

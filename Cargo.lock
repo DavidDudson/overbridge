@@ -5232,6 +5232,7 @@ dependencies = [
 name = "ob-perf"
 version = "2.0.0"
 dependencies = [
+ "ob-history",
  "ob-table",
  "ob-termtext",
  "pretty_assertions",
