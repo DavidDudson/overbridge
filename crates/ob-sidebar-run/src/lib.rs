@@ -35,7 +35,7 @@ mod world;
 pub use actions::{MuxActions, Site};
 pub use agent_cards::AgentCards;
 pub use app::{App, Look, Looks, Poll, Settled, World};
-pub use bindings::{Facts, MuxBindings};
+pub use bindings::{Facts, MuxBindings, own_item};
 pub use bound_keys::{
     BindingSource, Reads as BoundReads, bound_keys, fault_line, has_bindings_block,
 };

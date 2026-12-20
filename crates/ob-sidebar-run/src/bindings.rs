@@ -9,7 +9,7 @@ use ob_bindings::{
     binding_env, run_outcome, send_target_of, send_text_of,
 };
 use ob_pane::Input as PaneInput;
-use ob_sidebar::{BindingHost, BusyVerb, Footer, Input, Prompt};
+use ob_sidebar::{BindingHost, BusyVerb, FileText, Footer, Input, Prompt, card_id, read_top_cache};
 
 use crate::runner::{ChildRunner, Ends};
 
@@ -29,6 +29,18 @@ pub struct Facts<'a> {
     pub type_text: Box<Typer<'a>>,
     /// `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF`, which every `run` binding gets.
     pub env: Vec<(String, String)>,
+}
+
+/// The ticket the pane's own card names, read from its workspace's top cache each time a binding asks.
+pub fn own_item(meta: &Path, own: &str) -> Box<dyn Fn() -> Option<String>> {
+    let file = meta.join("top").join(format!("{own}.json"));
+
+    Box::new(move || {
+        let text = std::fs::read_to_string(&file).ok()?;
+        let (cache, fault) = read_top_cache(&FileText::Text(text));
+
+        fault.is_none().then(|| card_id(&cache.head)).flatten()
+    })
 }
 
 impl std::fmt::Debug for Facts<'_> {

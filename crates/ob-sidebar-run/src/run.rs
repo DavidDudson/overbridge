@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::actions::{MuxActions, Site};
 use crate::agent_cards::AgentCards;
 use crate::app::App;
-use crate::bindings::{Facts, MuxBindings};
+use crate::bindings::{Facts, MuxBindings, own_item};
 use crate::bound_keys::{BindingSource, Reads as BoundReads, bound_keys, has_bindings_block};
 use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
@@ -491,12 +491,11 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         remove: &remove,
     };
     let source = binding_source(env.root.join("config.yml"));
-    let bindings = MuxBindings::new(
-        own,
-        &meta,
-        &program,
-        binding_facts(env, mux, &meta, &program, Rc::clone(&source)),
-    );
+    let mut facts = binding_facts(env, mux, &meta, &program, Rc::clone(&source));
+
+    facts.item = own_item(&meta, own);
+
+    let bindings = MuxBindings::new(own, &meta, &program, facts);
     let layout_file: PathBuf = meta.join("layout-choice");
     let views = Views::new(
         sidebar_layout(&env.root),
