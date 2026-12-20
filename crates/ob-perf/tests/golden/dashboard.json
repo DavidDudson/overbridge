@@ -1,0 +1,3138 @@
+{
+ "cases": [
+  {
+   "name": "rich0",
+   "summary": {
+    "sessions": 4,
+    "turns": 37,
+    "turnMs": 5400000,
+    "modelMs": 2000000,
+    "toolMs": 1900000,
+    "permissionMs": 120000,
+    "permissions": 6,
+    "questionMs": 90000,
+    "questions": 3,
+    "human": {
+     "prompts": 7,
+     "auto": 2,
+     "measured": 6,
+     "chars": 5657,
+     "maxChars": 3000,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 5,
+     "questionsAnswered": 3,
+     "questionsDeclined": 1,
+     "permissionsAsked": 4,
+     "permissionsAnswered": 4,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 210000,
+    "idleMs": 900000,
+    "userMs": 900000,
+    "awayMs": 3600000,
+    "toolCalls": 410,
+    "maxCallsPerTurn": 44,
+    "toolFailures": 3,
+    "interrupted": 1,
+    "tools": {
+     "Bash": {
+      "count": 210,
+      "ms": 1100000
+     },
+     "Read": {
+      "count": 120,
+      "ms": 40000
+     },
+     "Edit": {
+      "count": 60,
+      "ms": 30000
+     },
+     "mcp__overbridge__status": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Zebra": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Éclair": {
+      "count": 20,
+      "ms": 5000
+     }
+    },
+    "bash": {
+     "check": {
+      "count": 30,
+      "ms": 900000
+     },
+     "git": {
+      "count": 80,
+      "ms": 60000
+     },
+     "other": {
+      "count": 100,
+      "ms": 140000
+     }
+    },
+    "commands": {},
+    "skills": {
+     "overbridge:ship-pr": {
+      "count": 5,
+      "ms": 0
+     },
+     "humanizer": {
+      "count": 9,
+      "ms": 0
+     },
+     "gh-stack": {
+      "count": 9,
+      "ms": 0
+     },
+     "a-very-long-skill-name-that-goes-past-thirty-two-characters": {
+      "count": 1,
+      "ms": 0
+     }
+    },
+    "checks": {
+     "lint": {
+      "count": 10,
+      "ms": 200000
+     },
+     "test": {
+      "count": 5,
+      "ms": 700000
+     }
+    },
+    "groups": {
+     "cargo test": {
+      "count": 5,
+      "ms": 700000,
+      "failed": 2,
+      "queuedMs": 60000,
+      "cls": "test",
+      "maxMs": 200000,
+      "fulls": []
+     },
+     "clippy": {
+      "count": 10,
+      "ms": 200000,
+      "failed": 0,
+      "queuedMs": 0,
+      "cls": "lint",
+      "maxMs": 30000,
+      "fulls": []
+     },
+     "a-group-with-a-really-long-name-here": {
+      "count": 1,
+      "ms": 3000,
+      "failed": 0,
+      "queuedMs": 12,
+      "cls": "lint",
+      "maxMs": 3000,
+      "fulls": []
+     }
+    },
+    "tokens": {
+     "input": 12345,
+     "output": 230000,
+     "cacheCreate": 80000,
+     "cacheCreate1h": 0,
+     "cacheRead": 9500000,
+     "thinking": 44000,
+     "calls": 520,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 37,
+     "peakContext": 610000,
+     "contextSum": 7400000,
+     "sidechainCalls": 31,
+     "models": {}
+    },
+    "cost": {
+     "usd": 41.237,
+     "priced": 35,
+     "unpriced": 2
+    },
+    "compaction": {
+     "count": 3,
+     "auto": 2,
+     "manual": 1,
+     "beforeSum": 900000,
+     "afterSum": 150000,
+     "measured": 3,
+     "gapTurns": 20,
+     "gaps": 2
+    },
+    "subagents": {
+     "count": 12,
+     "ms": 800000,
+     "measured": 10,
+     "tokens": {
+      "input": 1000,
+      "output": 5000,
+      "cacheCreate": 2000,
+      "cacheCreate1h": 0,
+      "cacheRead": 300000,
+      "thinking": 0,
+      "calls": 40,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0.004,
+      "priced": 10,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {
+     "humanizer": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 9000,
+      "usd": 1.5,
+      "priced": 9
+     },
+     "overbridge:ship-pr": {
+      "turns": 5,
+      "tokens": 800,
+      "output": 100,
+      "usd": 0,
+      "priced": 0
+     },
+     "gh-stack": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 1,
+      "usd": 0.2,
+      "priced": 9
+     }
+    }
+   },
+   "workspaces": 3,
+   "sorts": [],
+   "focus": null,
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       ████████░░░░░░░░░░░░  39.9%   33m20s",
+    "  tools       ████████░░░░░░░░░░░░  37.9%   31m40s",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s",
+    "  idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s",
+    "\u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m",
+    "\u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m",
+    "\u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m",
+    "\u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m",
+    "",
+    "\u001b[1mTokens\u001b[0m",
+    "  tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%",
+    "  context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
+    "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
+    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "",
+    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns  120.0k tokens    $0.20",
+    "  humanizer                       9 turns  120.0k tokens    $1.50",
+    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "",
+    "\u001b[1mTime in each tool · by time ▼\u001b[0m",
+    "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
+    "  Bash                  210   18m20s  92.8%     5.2s",
+    "  Read                  120      40s   3.4%    333ms",
+    "  Edit                   60      30s   2.5%    500ms",
+    "  Éclair                 20     5.0s   0.4%    250ms",
+    "  mcp__overbridge__s     20     5.0s   0.4%    250ms",
+    "  Zebra                  20     5.0s   0.4%    250ms",
+    "",
+    "\u001b[1mBash by kind · by time ▼\u001b[0m",
+    "  check                  30   15m00s  81.8%      30s",
+    "  other                 100    2m20s  12.7%     1.4s",
+    "  git                    80    1m00s   5.5%    750ms",
+    "",
+    "\u001b[1mChecks · by time ▼\u001b[0m",
+    "  cargo test              5   11m40s  77.8%    2m20s\u001b[31m  2 failed\u001b[0m\u001b[2m  queued 1m00s\u001b[0m",
+    "  clippy                 10    3m20s  22.2%      20s",
+    "  a-group-with-a-rea      1     3.0s   0.3%     3.0s\u001b[2m  queued 12ms\u001b[0m",
+    "",
+    "\u001b[1mSkills · by runs ▼\u001b[0m",
+    "  gh-stack                            9×",
+    "  humanizer                           9×",
+    "  overbridge:ship-pr                  5×",
+    "  a-very-long-skill-name-that-goes    1×"
+   ],
+   "tables": [
+    [
+     "skill tokens",
+     25
+    ],
+    [
+     "tools",
+     30
+    ],
+    [
+     "bash",
+     39
+    ],
+    [
+     "checks",
+     44
+    ],
+    [
+     "skills",
+     49
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       ████████░░░░░░░░░░░░  39.9%   33m20s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTokens\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by tokens · by tokens ▼\u001b[0m                                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   gh-stack                        9 turns  120.0k tokens    $0.20                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn o… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "rich0tools",
+   "summary": {
+    "sessions": 4,
+    "turns": 37,
+    "turnMs": 5400000,
+    "modelMs": 2000000,
+    "toolMs": 1900000,
+    "permissionMs": 120000,
+    "permissions": 6,
+    "questionMs": 90000,
+    "questions": 3,
+    "human": {
+     "prompts": 7,
+     "auto": 2,
+     "measured": 6,
+     "chars": 5657,
+     "maxChars": 3000,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 5,
+     "questionsAnswered": 3,
+     "questionsDeclined": 1,
+     "permissionsAsked": 4,
+     "permissionsAnswered": 4,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 210000,
+    "idleMs": 900000,
+    "userMs": 900000,
+    "awayMs": 3600000,
+    "toolCalls": 410,
+    "maxCallsPerTurn": 44,
+    "toolFailures": 3,
+    "interrupted": 1,
+    "tools": {
+     "Bash": {
+      "count": 210,
+      "ms": 1100000
+     },
+     "Read": {
+      "count": 120,
+      "ms": 40000
+     },
+     "Edit": {
+      "count": 60,
+      "ms": 30000
+     },
+     "mcp__overbridge__status": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Zebra": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Éclair": {
+      "count": 20,
+      "ms": 5000
+     }
+    },
+    "bash": {
+     "check": {
+      "count": 30,
+      "ms": 900000
+     },
+     "git": {
+      "count": 80,
+      "ms": 60000
+     },
+     "other": {
+      "count": 100,
+      "ms": 140000
+     }
+    },
+    "commands": {},
+    "skills": {
+     "overbridge:ship-pr": {
+      "count": 5,
+      "ms": 0
+     },
+     "humanizer": {
+      "count": 9,
+      "ms": 0
+     },
+     "gh-stack": {
+      "count": 9,
+      "ms": 0
+     },
+     "a-very-long-skill-name-that-goes-past-thirty-two-characters": {
+      "count": 1,
+      "ms": 0
+     }
+    },
+    "checks": {
+     "lint": {
+      "count": 10,
+      "ms": 200000
+     },
+     "test": {
+      "count": 5,
+      "ms": 700000
+     }
+    },
+    "groups": {
+     "cargo test": {
+      "count": 5,
+      "ms": 700000,
+      "failed": 2,
+      "queuedMs": 60000,
+      "cls": "test",
+      "maxMs": 200000,
+      "fulls": []
+     },
+     "clippy": {
+      "count": 10,
+      "ms": 200000,
+      "failed": 0,
+      "queuedMs": 0,
+      "cls": "lint",
+      "maxMs": 30000,
+      "fulls": []
+     },
+     "a-group-with-a-really-long-name-here": {
+      "count": 1,
+      "ms": 3000,
+      "failed": 0,
+      "queuedMs": 12,
+      "cls": "lint",
+      "maxMs": 3000,
+      "fulls": []
+     }
+    },
+    "tokens": {
+     "input": 12345,
+     "output": 230000,
+     "cacheCreate": 80000,
+     "cacheCreate1h": 0,
+     "cacheRead": 9500000,
+     "thinking": 44000,
+     "calls": 520,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 37,
+     "peakContext": 610000,
+     "contextSum": 7400000,
+     "sidechainCalls": 31,
+     "models": {}
+    },
+    "cost": {
+     "usd": 41.237,
+     "priced": 35,
+     "unpriced": 2
+    },
+    "compaction": {
+     "count": 3,
+     "auto": 2,
+     "manual": 1,
+     "beforeSum": 900000,
+     "afterSum": 150000,
+     "measured": 3,
+     "gapTurns": 20,
+     "gaps": 2
+    },
+    "subagents": {
+     "count": 12,
+     "ms": 800000,
+     "measured": 10,
+     "tokens": {
+      "input": 1000,
+      "output": 5000,
+      "cacheCreate": 2000,
+      "cacheCreate1h": 0,
+      "cacheRead": 300000,
+      "thinking": 0,
+      "calls": 40,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0.004,
+      "priced": 10,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {
+     "humanizer": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 9000,
+      "usd": 1.5,
+      "priced": 9
+     },
+     "overbridge:ship-pr": {
+      "turns": 5,
+      "tokens": 800,
+      "output": 100,
+      "usd": 0,
+      "priced": 0
+     },
+     "gh-stack": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 1,
+      "usd": 0.2,
+      "priced": 9
+     }
+    }
+   },
+   "workspaces": 3,
+   "sorts": [],
+   "focus": "tools",
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       ████████░░░░░░░░░░░░  39.9%   33m20s",
+    "  tools       ████████░░░░░░░░░░░░  37.9%   31m40s",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s",
+    "  idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s",
+    "\u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m",
+    "\u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m",
+    "\u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m",
+    "\u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m",
+    "",
+    "\u001b[1mTokens\u001b[0m",
+    "  tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%",
+    "  context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
+    "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
+    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "",
+    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns  120.0k tokens    $0.20",
+    "  humanizer                       9 turns  120.0k tokens    $1.50",
+    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "",
+    "\u001b[1m▸ Time in each tool · by time ▼\u001b[0m",
+    "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
+    "  Bash                  210   18m20s  92.8%     5.2s",
+    "  Read                  120      40s   3.4%    333ms",
+    "  Edit                   60      30s   2.5%    500ms",
+    "  Éclair                 20     5.0s   0.4%    250ms",
+    "  mcp__overbridge__s     20     5.0s   0.4%    250ms",
+    "  Zebra                  20     5.0s   0.4%    250ms",
+    "",
+    "\u001b[1mBash by kind · by time ▼\u001b[0m",
+    "  check                  30   15m00s  81.8%      30s",
+    "  other                 100    2m20s  12.7%     1.4s",
+    "  git                    80    1m00s   5.5%    750ms",
+    "",
+    "\u001b[1mChecks · by time ▼\u001b[0m",
+    "  cargo test              5   11m40s  77.8%    2m20s\u001b[31m  2 failed\u001b[0m\u001b[2m  queued 1m00s\u001b[0m",
+    "  clippy                 10    3m20s  22.2%      20s",
+    "  a-group-with-a-rea      1     3.0s   0.3%     3.0s\u001b[2m  queued 12ms\u001b[0m",
+    "",
+    "\u001b[1mSkills · by runs ▼\u001b[0m",
+    "  gh-stack                            9×",
+    "  humanizer                           9×",
+    "  overbridge:ship-pr                  5×",
+    "  a-very-long-skill-name-that-goes    1×"
+   ],
+   "tables": [
+    [
+     "skill tokens",
+     25
+    ],
+    [
+     "tools",
+     30
+    ],
+    [
+     "bash",
+     39
+    ],
+    [
+     "checks",
+     44
+    ],
+    [
+     "skills",
+     49
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       ████████░░░░░░░░░░░░  39.9%   33m20s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTokens\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by tokens · by tokens ▼\u001b[0m                                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   gh-stack                        9 turns  120.0k tokens    $0.20                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn o… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "rich1",
+   "summary": {
+    "sessions": 4,
+    "turns": 37,
+    "turnMs": 5400000,
+    "modelMs": 2000000,
+    "toolMs": 1900000,
+    "permissionMs": 120000,
+    "permissions": 6,
+    "questionMs": 90000,
+    "questions": 3,
+    "human": {
+     "prompts": 7,
+     "auto": 2,
+     "measured": 6,
+     "chars": 5657,
+     "maxChars": 3000,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 5,
+     "questionsAnswered": 3,
+     "questionsDeclined": 1,
+     "permissionsAsked": 4,
+     "permissionsAnswered": 4,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 210000,
+    "idleMs": 900000,
+    "userMs": 900000,
+    "awayMs": 3600000,
+    "toolCalls": 410,
+    "maxCallsPerTurn": 44,
+    "toolFailures": 3,
+    "interrupted": 1,
+    "tools": {
+     "Bash": {
+      "count": 210,
+      "ms": 1100000
+     },
+     "Read": {
+      "count": 120,
+      "ms": 40000
+     },
+     "Edit": {
+      "count": 60,
+      "ms": 30000
+     },
+     "mcp__overbridge__status": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Zebra": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Éclair": {
+      "count": 20,
+      "ms": 5000
+     }
+    },
+    "bash": {
+     "check": {
+      "count": 30,
+      "ms": 900000
+     },
+     "git": {
+      "count": 80,
+      "ms": 60000
+     },
+     "other": {
+      "count": 100,
+      "ms": 140000
+     }
+    },
+    "commands": {},
+    "skills": {
+     "overbridge:ship-pr": {
+      "count": 5,
+      "ms": 0
+     },
+     "humanizer": {
+      "count": 9,
+      "ms": 0
+     },
+     "gh-stack": {
+      "count": 9,
+      "ms": 0
+     },
+     "a-very-long-skill-name-that-goes-past-thirty-two-characters": {
+      "count": 1,
+      "ms": 0
+     }
+    },
+    "checks": {
+     "lint": {
+      "count": 10,
+      "ms": 200000
+     },
+     "test": {
+      "count": 5,
+      "ms": 700000
+     }
+    },
+    "groups": {
+     "cargo test": {
+      "count": 5,
+      "ms": 700000,
+      "failed": 2,
+      "queuedMs": 60000,
+      "cls": "test",
+      "maxMs": 200000,
+      "fulls": []
+     },
+     "clippy": {
+      "count": 10,
+      "ms": 200000,
+      "failed": 0,
+      "queuedMs": 0,
+      "cls": "lint",
+      "maxMs": 30000,
+      "fulls": []
+     },
+     "a-group-with-a-really-long-name-here": {
+      "count": 1,
+      "ms": 3000,
+      "failed": 0,
+      "queuedMs": 12,
+      "cls": "lint",
+      "maxMs": 3000,
+      "fulls": []
+     }
+    },
+    "tokens": {
+     "input": 12345,
+     "output": 230000,
+     "cacheCreate": 80000,
+     "cacheCreate1h": 0,
+     "cacheRead": 9500000,
+     "thinking": 44000,
+     "calls": 520,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 37,
+     "peakContext": 610000,
+     "contextSum": 7400000,
+     "sidechainCalls": 31,
+     "models": {}
+    },
+    "cost": {
+     "usd": 41.237,
+     "priced": 35,
+     "unpriced": 2
+    },
+    "compaction": {
+     "count": 3,
+     "auto": 2,
+     "manual": 1,
+     "beforeSum": 900000,
+     "afterSum": 150000,
+     "measured": 3,
+     "gapTurns": 20,
+     "gaps": 2
+    },
+    "subagents": {
+     "count": 12,
+     "ms": 800000,
+     "measured": 10,
+     "tokens": {
+      "input": 1000,
+      "output": 5000,
+      "cacheCreate": 2000,
+      "cacheCreate1h": 0,
+      "cacheRead": 300000,
+      "thinking": 0,
+      "calls": 40,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0.004,
+      "priced": 10,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {
+     "humanizer": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 9000,
+      "usd": 1.5,
+      "priced": 9
+     },
+     "overbridge:ship-pr": {
+      "turns": 5,
+      "tokens": 800,
+      "output": 100,
+      "usd": 0,
+      "priced": 0
+     },
+     "gh-stack": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 1,
+      "usd": 0.2,
+      "priced": 9
+     }
+    }
+   },
+   "workspaces": 3,
+   "sorts": [
+    [
+     "tools",
+     "calls",
+     false
+    ],
+    [
+     "checks",
+     "failed",
+     true
+    ],
+    [
+     "skill tokens",
+     "cost",
+     true
+    ],
+    [
+     "skills",
+     "name",
+     false
+    ]
+   ],
+   "focus": null,
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       ████████░░░░░░░░░░░░  39.9%   33m20s",
+    "  tools       ████████░░░░░░░░░░░░  37.9%   31m40s",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s",
+    "  idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s",
+    "\u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m",
+    "\u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m",
+    "\u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m",
+    "\u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m",
+    "",
+    "\u001b[1mTokens\u001b[0m",
+    "  tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%",
+    "  context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
+    "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
+    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "",
+    "\u001b[1mTop skills by tokens · by cost ▼\u001b[0m",
+    "  humanizer                       9 turns  120.0k tokens    $1.50",
+    "  gh-stack                        9 turns  120.0k tokens    $0.20",
+    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "",
+    "\u001b[1mTime in each tool · by calls ▲\u001b[0m",
+    "\u001b[2m  tool               ▲calls     time  share     mean\u001b[0m",
+    "  Éclair                 20     5.0s   0.4%    250ms",
+    "  mcp__overbridge__s     20     5.0s   0.4%    250ms",
+    "  Zebra                  20     5.0s   0.4%    250ms",
+    "  Edit                   60      30s   2.5%    500ms",
+    "  Read                  120      40s   3.4%    333ms",
+    "  Bash                  210   18m20s  92.8%     5.2s",
+    "",
+    "\u001b[1mBash by kind · by time ▼\u001b[0m",
+    "  check                  30   15m00s  81.8%      30s",
+    "  other                 100    2m20s  12.7%     1.4s",
+    "  git                    80    1m00s   5.5%    750ms",
+    "",
+    "\u001b[1mChecks · by failed ▼\u001b[0m",
+    "  cargo test              5   11m40s  77.8%    2m20s\u001b[31m  2 failed\u001b[0m\u001b[2m  queued 1m00s\u001b[0m",
+    "  clippy                 10    3m20s  22.2%      20s",
+    "  a-group-with-a-rea      1     3.0s   0.3%     3.0s\u001b[2m  queued 12ms\u001b[0m",
+    "",
+    "\u001b[1mSkills · by name ▲\u001b[0m",
+    "  a-very-long-skill-name-that-goes    1×",
+    "  gh-stack                            9×",
+    "  humanizer                           9×",
+    "  overbridge:ship-pr                  5×"
+   ],
+   "tables": [
+    [
+     "skill tokens",
+     25
+    ],
+    [
+     "tools",
+     30
+    ],
+    [
+     "bash",
+     39
+    ],
+    [
+     "checks",
+     44
+    ],
+    [
+     "skills",
+     49
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       ████████░░░░░░░░░░░░  39.9%   33m20s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTokens\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by tokens · by cost ▼\u001b[0m                                                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   humanizer                       9 turns  120.0k tokens    $1.50                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn o… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "rich1tools",
+   "summary": {
+    "sessions": 4,
+    "turns": 37,
+    "turnMs": 5400000,
+    "modelMs": 2000000,
+    "toolMs": 1900000,
+    "permissionMs": 120000,
+    "permissions": 6,
+    "questionMs": 90000,
+    "questions": 3,
+    "human": {
+     "prompts": 7,
+     "auto": 2,
+     "measured": 6,
+     "chars": 5657,
+     "maxChars": 3000,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 5,
+     "questionsAnswered": 3,
+     "questionsDeclined": 1,
+     "permissionsAsked": 4,
+     "permissionsAnswered": 4,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 210000,
+    "idleMs": 900000,
+    "userMs": 900000,
+    "awayMs": 3600000,
+    "toolCalls": 410,
+    "maxCallsPerTurn": 44,
+    "toolFailures": 3,
+    "interrupted": 1,
+    "tools": {
+     "Bash": {
+      "count": 210,
+      "ms": 1100000
+     },
+     "Read": {
+      "count": 120,
+      "ms": 40000
+     },
+     "Edit": {
+      "count": 60,
+      "ms": 30000
+     },
+     "mcp__overbridge__status": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Zebra": {
+      "count": 20,
+      "ms": 5000
+     },
+     "Éclair": {
+      "count": 20,
+      "ms": 5000
+     }
+    },
+    "bash": {
+     "check": {
+      "count": 30,
+      "ms": 900000
+     },
+     "git": {
+      "count": 80,
+      "ms": 60000
+     },
+     "other": {
+      "count": 100,
+      "ms": 140000
+     }
+    },
+    "commands": {},
+    "skills": {
+     "overbridge:ship-pr": {
+      "count": 5,
+      "ms": 0
+     },
+     "humanizer": {
+      "count": 9,
+      "ms": 0
+     },
+     "gh-stack": {
+      "count": 9,
+      "ms": 0
+     },
+     "a-very-long-skill-name-that-goes-past-thirty-two-characters": {
+      "count": 1,
+      "ms": 0
+     }
+    },
+    "checks": {
+     "lint": {
+      "count": 10,
+      "ms": 200000
+     },
+     "test": {
+      "count": 5,
+      "ms": 700000
+     }
+    },
+    "groups": {
+     "cargo test": {
+      "count": 5,
+      "ms": 700000,
+      "failed": 2,
+      "queuedMs": 60000,
+      "cls": "test",
+      "maxMs": 200000,
+      "fulls": []
+     },
+     "clippy": {
+      "count": 10,
+      "ms": 200000,
+      "failed": 0,
+      "queuedMs": 0,
+      "cls": "lint",
+      "maxMs": 30000,
+      "fulls": []
+     },
+     "a-group-with-a-really-long-name-here": {
+      "count": 1,
+      "ms": 3000,
+      "failed": 0,
+      "queuedMs": 12,
+      "cls": "lint",
+      "maxMs": 3000,
+      "fulls": []
+     }
+    },
+    "tokens": {
+     "input": 12345,
+     "output": 230000,
+     "cacheCreate": 80000,
+     "cacheCreate1h": 0,
+     "cacheRead": 9500000,
+     "thinking": 44000,
+     "calls": 520,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 37,
+     "peakContext": 610000,
+     "contextSum": 7400000,
+     "sidechainCalls": 31,
+     "models": {}
+    },
+    "cost": {
+     "usd": 41.237,
+     "priced": 35,
+     "unpriced": 2
+    },
+    "compaction": {
+     "count": 3,
+     "auto": 2,
+     "manual": 1,
+     "beforeSum": 900000,
+     "afterSum": 150000,
+     "measured": 3,
+     "gapTurns": 20,
+     "gaps": 2
+    },
+    "subagents": {
+     "count": 12,
+     "ms": 800000,
+     "measured": 10,
+     "tokens": {
+      "input": 1000,
+      "output": 5000,
+      "cacheCreate": 2000,
+      "cacheCreate1h": 0,
+      "cacheRead": 300000,
+      "thinking": 0,
+      "calls": 40,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0.004,
+      "priced": 10,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {
+     "humanizer": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 9000,
+      "usd": 1.5,
+      "priced": 9
+     },
+     "overbridge:ship-pr": {
+      "turns": 5,
+      "tokens": 800,
+      "output": 100,
+      "usd": 0,
+      "priced": 0
+     },
+     "gh-stack": {
+      "turns": 9,
+      "tokens": 120000,
+      "output": 1,
+      "usd": 0.2,
+      "priced": 9
+     }
+    }
+   },
+   "workspaces": 3,
+   "sorts": [
+    [
+     "tools",
+     "calls",
+     false
+    ],
+    [
+     "checks",
+     "failed",
+     true
+    ],
+    [
+     "skill tokens",
+     "cost",
+     true
+    ],
+    [
+     "skills",
+     "name",
+     false
+    ]
+   ],
+   "focus": "tools",
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       ████████░░░░░░░░░░░░  39.9%   33m20s",
+    "  tools       ████████░░░░░░░░░░░░  37.9%   31m40s",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s",
+    "  idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s",
+    "\u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m",
+    "\u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m",
+    "\u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m",
+    "\u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m",
+    "",
+    "\u001b[1mTokens\u001b[0m",
+    "  tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%",
+    "  context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
+    "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
+    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "",
+    "\u001b[1mTop skills by tokens · by cost ▼\u001b[0m",
+    "  humanizer                       9 turns  120.0k tokens    $1.50",
+    "  gh-stack                        9 turns  120.0k tokens    $0.20",
+    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "",
+    "\u001b[1m▸ Time in each tool · by calls ▲\u001b[0m",
+    "\u001b[2m  tool               ▲calls     time  share     mean\u001b[0m",
+    "  Éclair                 20     5.0s   0.4%    250ms",
+    "  mcp__overbridge__s     20     5.0s   0.4%    250ms",
+    "  Zebra                  20     5.0s   0.4%    250ms",
+    "  Edit                   60      30s   2.5%    500ms",
+    "  Read                  120      40s   3.4%    333ms",
+    "  Bash                  210   18m20s  92.8%     5.2s",
+    "",
+    "\u001b[1mBash by kind · by time ▼\u001b[0m",
+    "  check                  30   15m00s  81.8%      30s",
+    "  other                 100    2m20s  12.7%     1.4s",
+    "  git                    80    1m00s   5.5%    750ms",
+    "",
+    "\u001b[1mChecks · by failed ▼\u001b[0m",
+    "  cargo test              5   11m40s  77.8%    2m20s\u001b[31m  2 failed\u001b[0m\u001b[2m  queued 1m00s\u001b[0m",
+    "  clippy                 10    3m20s  22.2%      20s",
+    "  a-group-with-a-rea      1     3.0s   0.3%     3.0s\u001b[2m  queued 12ms\u001b[0m",
+    "",
+    "\u001b[1mSkills · by name ▲\u001b[0m",
+    "  a-very-long-skill-name-that-goes    1×",
+    "  gh-stack                            9×",
+    "  humanizer                           9×",
+    "  overbridge:ship-pr                  5×"
+   ],
+   "tables": [
+    [
+     "skill tokens",
+     25
+    ],
+    [
+     "tools",
+     30
+    ],
+    [
+     "bash",
+     39
+    ],
+    [
+     "checks",
+     44
+    ],
+    [
+     "skills",
+     49
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   3 workspaces · 4 session starts · 37 turns · 1h30m in turns · 15 check runs (15m00s)                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       ████████░░░░░░░░░░░░  39.9%   33m20s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn over, waiting for more work\u001b[0m  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  410 tool calls, 11.1 per turn, most 44 in one turn\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTokens\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tokens   in 12.3k  out 230.0k (thinking 44.0k)  cache write 80.0k  cache read 9.5M  hit rate 99.0%                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   context  mean 200.0k per turn, peak 610.0k; 520 API calls in 37 turns, 31 by subagents                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTop skills by tokens · by cost ▼\u001b[0m                                                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   humanizer                       9 turns  120.0k tokens    $1.50                                                              \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ████████░░░░░░░░░░░░  37.9%   31m40s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   2.4%    2m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   1.8%    1m30s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ████░░░░░░░░░░░░░░░░  18.0%   15m00s                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    7 prompts (+2 automated), 5657 chars, mean 943, longest 3000\u001b[0m                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  lengths  ≤20 3  ≤100 0  ≤500 1  ≤2000 0  >2000 2\u001b[0m                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 5 (3 answered, 1 declined)  permissions 4 (4 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 3m30s (6 prompts, 3 questions); idle: turn o… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  away 1h00m (gaps over 30m, not counted)\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 54 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty0",
+   "summary": {
+    "sessions": 0,
+    "turns": 0,
+    "turnMs": 0,
+    "modelMs": 0,
+    "toolMs": 0,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 0,
+    "maxCallsPerTurn": 0,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {},
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0,
+     "priced": 0,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 0,
+   "sorts": [],
+   "focus": null,
+   "lines": [
+    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+   ],
+   "tables": [],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty0tools",
+   "summary": {
+    "sessions": 0,
+    "turns": 0,
+    "turnMs": 0,
+    "modelMs": 0,
+    "toolMs": 0,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 0,
+    "maxCallsPerTurn": 0,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {},
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0,
+     "priced": 0,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 0,
+   "sorts": [],
+   "focus": "tools",
+   "lines": [
+    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+   ],
+   "tables": [],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty1",
+   "summary": {
+    "sessions": 0,
+    "turns": 0,
+    "turnMs": 0,
+    "modelMs": 0,
+    "toolMs": 0,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 0,
+    "maxCallsPerTurn": 0,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {},
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0,
+     "priced": 0,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 0,
+   "sorts": [
+    [
+     "tools",
+     "calls",
+     false
+    ],
+    [
+     "checks",
+     "failed",
+     true
+    ],
+    [
+     "skill tokens",
+     "cost",
+     true
+    ],
+    [
+     "skills",
+     "name",
+     false
+    ]
+   ],
+   "focus": null,
+   "lines": [
+    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+   ],
+   "tables": [],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty1tools",
+   "summary": {
+    "sessions": 0,
+    "turns": 0,
+    "turnMs": 0,
+    "modelMs": 0,
+    "toolMs": 0,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 0,
+    "maxCallsPerTurn": 0,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {},
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0,
+     "priced": 0,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 0,
+   "sorts": [
+    [
+     "tools",
+     "calls",
+     false
+    ],
+    [
+     "checks",
+     "failed",
+     true
+    ],
+    [
+     "skill tokens",
+     "cost",
+     true
+    ],
+    [
+     "skills",
+     "name",
+     false
+    ]
+   ],
+   "focus": "tools",
+   "lines": [
+    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+   ],
+   "tables": [],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 lines \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lean0",
+   "summary": {
+    "sessions": 1,
+    "turns": 1,
+    "turnMs": 0,
+    "modelMs": 100,
+    "toolMs": 50,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "human": {
+     "prompts": 1,
+     "auto": 2,
+     "measured": 0,
+     "chars": 0,
+     "maxChars": 0,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 0,
+     "questionsAnswered": 0,
+     "questionsDeclined": 1,
+     "permissionsAsked": 0,
+     "permissionsAnswered": 0,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 1,
+    "maxCallsPerTurn": 1,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {
+     "Read": {
+      "count": 1,
+      "ms": 50
+     }
+    },
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0.004,
+     "priced": 1,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 1,
+   "sorts": [],
+   "focus": null,
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       █████████████░░░░░░░  66.7%    100ms",
+    "  tools       ███████░░░░░░░░░░░░░  33.3%     50ms",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "\u001b[2m  human    1 prompt (+2 automated)\u001b[0m",
+    "\u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     <$0.01 over 1 turn, $0.004 per priced turn",
+    "",
+    "\u001b[1mTime in each tool · by time ▼\u001b[0m",
+    "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
+    "  Read                    1     50ms 100.0%     50ms"
+   ],
+   "tables": [
+    [
+     "tools",
+     17
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       █████████████░░░░░░░  66.7%    100ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                                                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     <$0.01 over 1 turn, $0.004 per priced turn                                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTime in each tool · by time ▼\u001b[0m                                                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  tool                calls    ▼time  share     mean\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   Read                    1     50ms 100.0%     50ms                                                                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn ove… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lean0tools",
+   "summary": {
+    "sessions": 1,
+    "turns": 1,
+    "turnMs": 0,
+    "modelMs": 100,
+    "toolMs": 50,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "human": {
+     "prompts": 1,
+     "auto": 2,
+     "measured": 0,
+     "chars": 0,
+     "maxChars": 0,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 0,
+     "questionsAnswered": 0,
+     "questionsDeclined": 1,
+     "permissionsAsked": 0,
+     "permissionsAnswered": 0,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 1,
+    "maxCallsPerTurn": 1,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {
+     "Read": {
+      "count": 1,
+      "ms": 50
+     }
+    },
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0.004,
+     "priced": 1,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 1,
+   "sorts": [],
+   "focus": "tools",
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       █████████████░░░░░░░  66.7%    100ms",
+    "  tools       ███████░░░░░░░░░░░░░  33.3%     50ms",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "\u001b[2m  human    1 prompt (+2 automated)\u001b[0m",
+    "\u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     <$0.01 over 1 turn, $0.004 per priced turn",
+    "",
+    "\u001b[1m▸ Time in each tool · by time ▼\u001b[0m",
+    "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
+    "  Read                    1     50ms 100.0%     50ms"
+   ],
+   "tables": [
+    [
+     "tools",
+     17
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       █████████████░░░░░░░  66.7%    100ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                                                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     <$0.01 over 1 turn, $0.004 per priced turn                                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Time in each tool · by time ▼\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  tool                calls    ▼time  share     mean\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   Read                    1     50ms 100.0%     50ms                                                                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn ove… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lean1",
+   "summary": {
+    "sessions": 1,
+    "turns": 1,
+    "turnMs": 0,
+    "modelMs": 100,
+    "toolMs": 50,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "human": {
+     "prompts": 1,
+     "auto": 2,
+     "measured": 0,
+     "chars": 0,
+     "maxChars": 0,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 0,
+     "questionsAnswered": 0,
+     "questionsDeclined": 1,
+     "permissionsAsked": 0,
+     "permissionsAnswered": 0,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 1,
+    "maxCallsPerTurn": 1,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {
+     "Read": {
+      "count": 1,
+      "ms": 50
+     }
+    },
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0.004,
+     "priced": 1,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 1,
+   "sorts": [
+    [
+     "tools",
+     "calls",
+     false
+    ],
+    [
+     "checks",
+     "failed",
+     true
+    ],
+    [
+     "skill tokens",
+     "cost",
+     true
+    ],
+    [
+     "skills",
+     "name",
+     false
+    ]
+   ],
+   "focus": null,
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       █████████████░░░░░░░  66.7%    100ms",
+    "  tools       ███████░░░░░░░░░░░░░  33.3%     50ms",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "\u001b[2m  human    1 prompt (+2 automated)\u001b[0m",
+    "\u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     <$0.01 over 1 turn, $0.004 per priced turn",
+    "",
+    "\u001b[1mTime in each tool · by calls ▲\u001b[0m",
+    "\u001b[2m  tool               ▲calls     time  share     mean\u001b[0m",
+    "  Read                    1     50ms 100.0%     50ms"
+   ],
+   "tables": [
+    [
+     "tools",
+     17
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       █████████████░░░░░░░  66.7%    100ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                                                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     <$0.01 over 1 turn, $0.004 per priced turn                                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTime in each tool · by calls ▲\u001b[0m                                                                                         \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  tool               ▲calls     time  share     mean\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   Read                    1     50ms 100.0%     50ms                                                                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn ove… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lean1tools",
+   "summary": {
+    "sessions": 1,
+    "turns": 1,
+    "turnMs": 0,
+    "modelMs": 100,
+    "toolMs": 50,
+    "permissionMs": 0,
+    "permissions": 0,
+    "questionMs": 0,
+    "questions": 0,
+    "human": {
+     "prompts": 1,
+     "auto": 2,
+     "measured": 0,
+     "chars": 0,
+     "maxChars": 0,
+     "buckets": [
+      3,
+      0,
+      1,
+      0,
+      2
+     ],
+     "questionsAsked": 0,
+     "questionsAnswered": 0,
+     "questionsDeclined": 1,
+     "permissionsAsked": 0,
+     "permissionsAnswered": 0,
+     "permissionsDeclined": 0
+    },
+    "blockedMs": 0,
+    "idleMs": 0,
+    "userMs": 0,
+    "awayMs": 0,
+    "toolCalls": 1,
+    "maxCallsPerTurn": 1,
+    "toolFailures": 0,
+    "interrupted": 0,
+    "tools": {
+     "Read": {
+      "count": 1,
+      "ms": 50
+     }
+    },
+    "bash": {},
+    "commands": {},
+    "skills": {},
+    "checks": {},
+    "groups": {},
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "cacheCreate": 0,
+     "cacheCreate1h": 0,
+     "cacheRead": 0,
+     "thinking": 0,
+     "calls": 0,
+     "webSearch": 0,
+     "webFetch": 0,
+     "turns": 0,
+     "peakContext": 0,
+     "contextSum": 0,
+     "sidechainCalls": 0,
+     "models": {}
+    },
+    "cost": {
+     "usd": 0.004,
+     "priced": 1,
+     "unpriced": 0
+    },
+    "compaction": {
+     "count": 0,
+     "auto": 0,
+     "manual": 0,
+     "beforeSum": 0,
+     "afterSum": 0,
+     "measured": 0,
+     "gapTurns": 0,
+     "gaps": 0
+    },
+    "subagents": {
+     "count": 0,
+     "ms": 0,
+     "measured": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cacheCreate": 0,
+      "cacheCreate1h": 0,
+      "cacheRead": 0,
+      "thinking": 0,
+      "calls": 0,
+      "webSearch": 0,
+      "webFetch": 0
+     },
+     "cost": {
+      "usd": 0,
+      "priced": 0,
+      "unpriced": 0
+     },
+     "types": {}
+    },
+    "skillTokens": {}
+   },
+   "workspaces": 1,
+   "sorts": [
+    [
+     "tools",
+     "calls",
+     false
+    ],
+    [
+     "checks",
+     "failed",
+     true
+    ],
+    [
+     "skill tokens",
+     "cost",
+     true
+    ],
+    [
+     "skills",
+     "name",
+     false
+    ]
+   ],
+   "focus": "tools",
+   "lines": [
+    "\u001b[1mTotals\u001b[0m",
+    "  1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)",
+    "",
+    "\u001b[1mWhere Claude's time went\u001b[0m",
+    "  model       █████████████░░░░░░░  66.7%    100ms",
+    "  tools       ███████░░░░░░░░░░░░░  33.3%     50ms",
+    "  permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "  idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms",
+    "\u001b[2m  human    1 prompt (+2 automated)\u001b[0m",
+    "\u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m",
+    "\u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m",
+    "\u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m",
+    "",
+    "\u001b[1mCost, compaction, subagents\u001b[0m",
+    "  cost     <$0.01 over 1 turn, $0.004 per priced turn",
+    "",
+    "\u001b[1m▸ Time in each tool · by calls ▲\u001b[0m",
+    "\u001b[2m  tool               ▲calls     time  share     mean\u001b[0m",
+    "  Read                    1     50ms 100.0%     50ms"
+   ],
+   "tables": [
+    [
+     "tools",
+     17
+    ]
+   ],
+   "renders": [
+    {
+     "offset": 0,
+     "height": 30,
+     "width": 130,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mTotals\u001b[0m                                                                                                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   1 workspace · 1 session start · 1 turn · 0ms in turns · 0 check runs (0ms)                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mWhere Claude's time went\u001b[0m                                                                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   model       █████████████░░░░░░░  66.7%    100ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                                                             \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                                                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m                                 \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn over, waiting for more work\u001b[0m    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                                                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mCost, compaction, subagents\u001b[0m                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   cost     <$0.01 over 1 turn, $0.004 per priced turn                                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Time in each tool · by calls ▲\u001b[0m                                                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  tool               ▲calls     time  share     mean\u001b[0m                                                                   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   Read                    1     50ms 100.0%     50ms                                                                           \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 5,
+     "height": 12,
+     "width": 100,
+     "message": "hello",
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   tools       ███████░░░░░░░░░░░░░  33.3%     50ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   permission  ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   question    ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m   idle        ░░░░░░░░░░░░░░░░░░░░   0.0%      0ms                                               \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  human    1 prompt (+2 automated)\u001b[0m                                                       \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  asked    questions 0 (0 answered, 1 declined)  permissions 0 (0 allowed, 0 declined)\u001b[0m   \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  blocked on the user: permission + question = 0ms (0 prompts, 0 questions); idle: turn ove… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m  1 tool call, 1.0 per turn, most 1 in one turn\u001b[0m                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "offset": 200,
+     "height": 8,
+     "width": 60,
+     "message": null,
+     "out": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                          \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k scroll   g/G ends   </> column   tab table   v view…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 20 lines \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ]
+  }
+ ]
+}

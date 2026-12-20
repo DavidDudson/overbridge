@@ -96,6 +96,26 @@ fn signed(value: f64, body: &str, unit: &str) -> String {
     format!("{}{body}{unit}", if value < 0.0 { "-" } else { "" })
 }
 
+/// `1.2M`, `34.5k`, `812`: a token count.
+pub(crate) fn format_tokens(count: f64) -> String {
+    if count >= 1e6 {
+        format!("{}M", to_fixed(count / 1e6, 1))
+    } else if count >= 1e4 {
+        format!("{}k", to_fixed(count / 1e3, 1))
+    } else {
+        js_str(round_js(count))
+    }
+}
+
+/// `$1.23`, `<$0.01`: a cost for display.
+pub(crate) fn format_usd(usd: f64) -> String {
+    if usd > 0.0 && usd < 0.01 {
+        "<$0.01".to_owned()
+    } else {
+        format!("${}", to_fixed(usd, 2))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
