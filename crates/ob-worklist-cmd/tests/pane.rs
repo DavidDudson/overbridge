@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
+use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_pane::{Flow, Input, Pane as _, Size};
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, FrozenRow};
-use ob_worklist_cmd::{Actions, Cache, Failure, REFRESH_MS, Refresher, Source, Worklist};
+use ob_worklist_cmd::{Actions, Bound, Cache, Failure, REFRESH_MS, Refresher, Source, Worklist};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -33,6 +34,9 @@ struct Fake {
     start_error: Option<Failure>,
     frozen: Vec<FrozenRow>,
     thawed: Vec<String>,
+    bindings: Vec<KeyBinding>,
+    ran: Vec<(String, Option<String>)>,
+    outcome: Option<Outcome>,
 }
 
 impl Source for Fake {
@@ -156,6 +160,29 @@ fn enter_opens_the_detail_and_o_opens_the_link() {
     assert_eq!(key(&mut pane, "q"), Flow::Quit);
 }
 
+impl Bound for Fake {
+    fn bindings(&mut self, _reload: bool) -> (Vec<KeyBinding>, Option<String>) {
+        (self.bindings.clone(), None)
+    }
+    fn target(&mut self, row: &WorkRow) -> BindingTarget {
+        BindingTarget {
+            item: Some(row.id.clone()),
+            ..BindingTarget::default()
+        }
+    }
+    fn begin(&mut self, binding: &KeyBinding, _target: &BindingTarget, input: Option<&str>) {
+        self.ran
+            .push((binding.label.clone(), input.map(str::to_owned)));
+        self.outcome = Some(Outcome {
+            ok: true,
+            message: format!("{}: done", binding.label),
+        });
+    }
+    fn poll_binding(&mut self) -> Option<Outcome> {
+        self.outcome.take()
+    }
+}
+
 fn frozen_row(ws: &str) -> FrozenRow {
     FrozenRow {
         ws: ws.to_owned(),
@@ -192,4 +219,55 @@ fn q_quits_from_the_frozen_view() {
 
     key(&mut pane, "v");
     assert_eq!(key(&mut pane, "q"), Flow::Quit);
+}
+
+fn binding(key: &str, label: &str, prompt: Option<&str>) -> KeyBinding {
+    KeyBinding {
+        key: key.to_owned(),
+        label: label.to_owned(),
+        run: Some("true".to_owned()),
+        send: None,
+        prompt: prompt.map(str::to_owned),
+        to: None,
+    }
+}
+
+#[test]
+fn a_bound_key_runs_and_its_outcome_shows_on_the_next_tick() {
+    let mut host = fake(10, 5);
+
+    host.bindings = vec![binding("N", "note", None)];
+
+    let mut pane = Worklist::new(host);
+
+    let wide = Size {
+        height: 20,
+        width: 200,
+    };
+
+    assert!(pane.render(wide).join("\n").contains("N note"));
+    key(&mut pane, "N");
+    assert!(screen(&pane).contains("note…"));
+    pane.tick();
+    assert_eq!(pane.host().ran, vec![("note".to_owned(), None)]);
+    assert!(screen(&pane).contains("note: done"));
+}
+
+#[test]
+fn a_binding_with_a_prompt_takes_typed_text_before_it_runs() {
+    let mut host = fake(10, 5);
+
+    host.bindings = vec![binding("T", "sync", Some("which?"))];
+
+    let mut pane = Worklist::new(host);
+
+    key(&mut pane, "T");
+    assert!(screen(&pane).contains("which?"));
+    for typed in ["a", "b", "enter"] {
+        key(&mut pane, typed);
+    }
+    assert_eq!(
+        pane.host().ran,
+        vec![("sync".to_owned(), Some("ab".to_owned()))]
+    );
 }

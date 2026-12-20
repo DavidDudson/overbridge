@@ -6,12 +6,14 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_cli::worklist::Row;
+use ob_mux::Mux;
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, FrozenRow, frozen_rows, key_of};
-use ob_worklist_cmd::{Actions, Cache, Failure, Refresher, Source, Worklist};
+use ob_worklist_cmd::{Actions, Bound, Cache, Failure, Refresher, Source, Worklist};
 
 /// How often the pane reads the world.
 const TICK_MS: i64 = 1000;
@@ -22,24 +24,37 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 /// A start that runs longer than this is killed.
 const START_LIMIT: Duration = Duration::from_secs(120);
 
+mod bound;
+
 /// What a class is looked up by: rows sharing a key still differ in labels.
 type ClassKey = (String, Vec<String>);
 
 /// The pane's host on this machine.
-#[derive(Debug)]
-pub struct Machine {
+pub struct Machine<'mux> {
     env: Env,
     own: Vec<String>,
+    mux: &'mux dyn Mux,
+    runs: bound::Runs,
     refresh: Option<(Child, Instant)>,
     classes: HashMap<ClassKey, Class>,
 }
 
-impl Machine {
+impl std::fmt::Debug for Machine<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Machine")
+            .field("own", &self.own)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'mux> Machine<'mux> {
     #[must_use]
-    pub fn new(env: Env, own: Vec<String>) -> Self {
+    pub fn new(env: Env, own: Vec<String>, mux: &'mux dyn Mux) -> Self {
         Self {
             env,
             own,
+            mux,
+            runs: bound::Runs::default(),
             refresh: None,
             classes: HashMap::new(),
         }
@@ -129,7 +144,7 @@ fn child_error(what: &str, stderr: &str, exit: Option<i32>) -> String {
         )
 }
 
-impl Source for Machine {
+impl Source for Machine<'_> {
     fn read(&mut self) -> Cache {
         let text = std::fs::read_to_string(self.cache_path()).unwrap_or_default();
         let (at, rows, notes) = read_cache(&text);
@@ -182,7 +197,7 @@ impl Source for Machine {
     }
 }
 
-impl Refresher for Machine {
+impl Refresher for Machine<'_> {
     fn begin_refresh(&mut self, _force: bool) {
         self.refresh = self
             .command(&["worklist", "refresh"])
@@ -228,7 +243,28 @@ impl Refresher for Machine {
     }
 }
 
-impl Actions for Machine {
+impl Bound for Machine<'_> {
+    fn bindings(&mut self, reload: bool) -> (Vec<KeyBinding>, Option<String>) {
+        self.runs.bindings(&self.env, reload)
+    }
+
+    fn target(&mut self, row: &WorkRow) -> BindingTarget {
+        bound::Runs::target(&self.env, row)
+    }
+
+    fn begin(&mut self, binding: &KeyBinding, target: &BindingTarget, input: Option<&str>) {
+        let mut runs = std::mem::take(&mut self.runs);
+
+        runs.begin(self, binding, target, input);
+        self.runs = runs;
+    }
+
+    fn poll_binding(&mut self) -> Option<Outcome> {
+        self.runs.poll()
+    }
+}
+
+impl Actions for Machine<'_> {
     fn open(&mut self, url: &str) {
         let opener = if cfg!(target_os = "macos") {
             "open"
@@ -288,8 +324,8 @@ impl Actions for Machine {
 }
 
 /// Run the Tickets pane in this terminal: the exit code.
-pub fn run(env: Env, own: Vec<String>, err: &mut dyn std::io::Write) -> i32 {
-    let mut pane = Worklist::new(Machine::new(env, own));
+pub fn run(env: Env, own: Vec<String>, mux: &dyn Mux, err: &mut dyn std::io::Write) -> i32 {
+    let mut pane = Worklist::new(Machine::new(env, own, mux));
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
         // a closed stderr cannot be reported anywhere
