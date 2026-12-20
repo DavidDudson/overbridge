@@ -23,8 +23,8 @@ use crate::bound_keys::{BindingSource, Reads as BoundReads, bound_keys, has_bind
 use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
 use crate::config::RootConfig;
-use crate::diff_seed::DiffSeeder;
 use crate::decorators::{Decorators, Wiring as DecoratorWiring};
+use crate::diff_seed::DiffSeeder;
 use crate::drawing::{Drawing, Reads as DrawReads};
 use crate::errors::ErrorHint;
 use crate::extras::{Around, RootExtras};

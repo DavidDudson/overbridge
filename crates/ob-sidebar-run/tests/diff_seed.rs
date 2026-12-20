@@ -93,7 +93,10 @@ mod cases {
         seeder(&plain, "@prs").seed(Some("@prs"));
         seeder(&with_diff, "w1").seed(Some("w1"));
 
-        assert_eq!(plain.opened.borrow().len() + with_diff.opened.borrow().len(), 0);
+        assert_eq!(
+            plain.opened.borrow().len() + with_diff.opened.borrow().len(),
+            0
+        );
     }
 
     #[test]
@@ -106,7 +109,10 @@ mod cases {
 
         // the tab's panes show up later: the next poll opens the diff
         drop(seed);
-        mux.panes = vec![pane("%1", "sidebar", false), pane("%5", "w1 · claude", false)];
+        mux.panes = vec![
+            pane("%1", "sidebar", false),
+            pane("%5", "w1 · claude", false),
+        ];
         let mut seed = seeder(&mux, "w1");
 
         seed.seed(Some("w1"));

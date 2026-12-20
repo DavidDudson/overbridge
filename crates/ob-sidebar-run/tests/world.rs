@@ -14,8 +14,8 @@ mod cases {
         Progress, Reaped, Section, Source, StateRead, ViewHost as _,
     };
     use ob_sidebar_run::{
-        DrawReads, Drawing, Facts, MuxActions, MuxBindings, MuxTabs, Parts, Poll as _, Polling,
-        Reach, Settled as _, DiffSeeder, Sidebar, Site, Views,
+        DiffSeeder, DrawReads, Drawing, Facts, MuxActions, MuxBindings, MuxTabs, Parts, Poll as _,
+        Polling, Reach, Settled as _, Sidebar, Site, Views,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};

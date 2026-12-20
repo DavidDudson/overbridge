@@ -1,8 +1,7 @@
 //! Opening the diff column of the pane's own tab once the tab is in view (`createReaders`' `seedDiff` of `src/sidebar.ts`).
 //! A layout seed, not a scheduler: obd keeps the agent pane and the tabs.
 
-use ob_mux::tmux::{Direction, Mux, NewPane};
-use ob_mux::tmux::MuxPane;
+use ob_mux::tmux::{Direction, Mux, MuxPane, NewPane};
 use ob_ws::{find_pane, pane_title};
 
 /// What seeding found: `Retry` while the tab's panes are not listed yet, else done or the Claude pane to open beside.
