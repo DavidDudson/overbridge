@@ -57,9 +57,18 @@ impl RequestsPane {
 
     /// Reads the requests again. Returns whether anything to draw changed.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
+        let before = self.shown_id();
         let changed = self.slot.refresh(fetch, &Self::view_key());
-        let len = self.slot.model().map_or(0, |model| model.rows.len());
-        self.cursor = step(self.cursor, 0, len);
+        let followed = before
+            .as_deref()
+            .and_then(|id| self.slot.model()?.rows.iter().position(|row| row.id == id));
+        if let Some(index) = followed {
+            self.cursor = index;
+        } else {
+            let len = self.slot.model().map_or(0, |model| model.rows.len());
+            self.cursor = step(self.cursor, 0, len);
+            self.inbox.cancel();
+        }
 
         changed
     }
@@ -72,6 +81,15 @@ impl RequestsPane {
     /// The decision the user confirmed since the last call, once.
     pub const fn take_call(&mut self) -> Option<ActionCall> {
         self.call.take()
+    }
+
+    /// The id of the request under the cursor.
+    fn shown_id(&self) -> Option<String> {
+        self.slot
+            .model()?
+            .rows
+            .get(self.cursor)
+            .map(|row| row.id.clone())
     }
 
     fn move_cursor(&mut self, delta: isize) {
@@ -323,6 +341,36 @@ mod tests {
             texts(&pane).last().map(String::as_str),
             Some("! the request changed or is gone: read it again")
         );
+    }
+
+    #[test]
+    fn a_row_that_leaves_above_the_cursor_neither_moves_the_request_nor_keeps_a_stale_choice() {
+        let mut pane = pane_with(
+            vec![row("pppp", "d0"), row("aaaa", "d1"), row("bbbb", "d2")],
+            false,
+        );
+        press(&mut pane, &["j", "enter", "a"]);
+        let gone = serde_json::to_string(&Requests {
+            rows: vec![row("aaaa", "d1"), row("bbbb", "d2")],
+        })
+        .unwrap_or_default();
+        pane.refresh(&Served(gone));
+        press(&mut pane, &["y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(request_approve_call("aaaa", "d1", false))
+        );
+
+        press(&mut pane, &["enter", "a"]);
+        let removed = serde_json::to_string(&Requests {
+            rows: vec![row("bbbb", "d2")],
+        })
+        .unwrap_or_default();
+        pane.refresh(&Served(removed));
+        press(&mut pane, &["y"]);
+
+        assert_eq!(pane.take_call(), None);
     }
 
     #[test]
