@@ -22,6 +22,7 @@ const HEADER: &str = "# overbridge repo registry. Add with `overbridge repo add 
 # [sidebar]
 # width = 60                # columns of the tab sidebar, 12 to 200
 # motion = \"while-active\"   # \"while-active\" animates the busy glyph, \"off\" keeps it still
+# frame-ms = 1000           # milliseconds each busy clock frame shows
 # layout = \"auto\"           # auto (compact when narrow), compact or wide
 #
 # [keys]

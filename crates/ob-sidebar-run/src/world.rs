@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::actions::MuxActions;
 use crate::app::{Look, Looks, Poll, Settled};
 use crate::bindings::MuxBindings;
+use crate::digits::Digits;
 use crate::drawing::Drawing;
 use crate::polling::Polling;
 use crate::tabs::MuxTabs;
@@ -28,6 +29,7 @@ pub struct Parts<'a, So, Ju, Ex> {
     pub polling: Polling<'a, So, Ju, Ex>,
     pub throttle: Throttle<'a>,
     pub drawing: Drawing<'a>,
+    pub digits: Digits,
 }
 
 impl<So, Ju, Ex> std::fmt::Debug for Parts<'_, So, Ju, Ex> {
@@ -55,6 +57,15 @@ impl<'a, So, Ju, Ex> Sidebar<'a, So, Ju, Ex> {
     #[must_use]
     pub const fn new(parts: Parts<'a, So, Ju, Ex>) -> Self {
         Self { parts }
+    }
+}
+
+impl<So, Ju, Ex> Sidebar<'_, So, Ju, Ex> {
+    /// The focused sidebar's numbering is the one the user's keys follow; an unknown focus keeps the last file.
+    fn publish_digits(&self, model: &Model<Value>) {
+        if self.parts.mux.view().1.as_deref() == Some(self.parts.own.as_str()) {
+            self.parts.digits.publish(&model.list);
+        }
     }
 }
 
@@ -171,7 +182,11 @@ where
             return last.clone();
         }
 
-        parts.polling.poll(&mut parts.views, &parts.own, last)
+        let model = parts.polling.poll(&mut parts.views, &parts.own, last);
+
+        self.publish_digits(&model);
+
+        model
     }
 
     fn holds(&self, state: &Value) -> Vec<String> {
@@ -188,6 +203,7 @@ where
         self.parts
             .polling
             .rearrange(&self.parts.views, &self.parts.own, model);
+        self.publish_digits(model);
     }
 }
 
