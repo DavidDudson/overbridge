@@ -98,11 +98,14 @@ fn what_typescript_words_is_worded_here(#[case] args: &[&str], #[case] said: &st
 }
 
 #[test]
-fn a_command_that_cannot_start_falls_back() {
+fn a_command_that_cannot_start_is_refused() {
     let file = Fixture::new("");
+    let (exit, log) = shell(&file, &["app", "--", "no-such-program-here"]);
 
-    assert_eq!(
-        shell(&file, &["app", "--", "no-such-program-here"]).0,
-        Exit::Fallback
+    assert_eq!(exit, Exit::Code(1));
+    assert_eq!(log.len(), 1);
+    assert!(
+        log[0].starts_with("overbridge: no-such-program-here: "),
+        "{log:?}"
     );
 }

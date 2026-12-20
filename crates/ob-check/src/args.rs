@@ -1,8 +1,7 @@
 //! `ob check`: parse the arguments, find the workspace and repo, and enter the repo's dev shell, as
 //! `src/main.ts` (the `check` case), `src/commands.ts` (`enterDir`, `checkRepo`, `inRepoShell`) and `src/shell.ts` do.
 //!
-//! Whatever TypeScript derives more from than this reads is [`Parse::Fallback`] or [`Stop::Fallback`]: the caller then runs the
-//! TypeScript CLI with the same arguments. A refusal carries the exact text TypeScript fails with.
+//! A refusal carries the exact text TypeScript failed with, or, where TypeScript crashed with a stack trace, a plain line.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -269,8 +268,6 @@ pub fn parse_shell(args: &[String]) -> Parse {
 /// Why a command stops before it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
-    /// Native code cannot judge this input: run the TypeScript CLI.
-    Fallback,
     /// TypeScript fails with this text (exit 1).
     Refuse(String),
 }
@@ -342,21 +339,6 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
         .then(|| repo.to_owned())
 }
 
-const OBJECT_PROTOTYPE: [&str; 12] = [
-    "__proto__",
-    "constructor",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "toLocaleString",
-    "toString",
-    "valueOf",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
-];
-
 /// A key JavaScript treats as an array index, so it moves ahead of the others in an object.
 fn is_index(key_k: &str) -> bool {
     !key_k.is_empty()
@@ -367,35 +349,35 @@ fn is_index(key_k: &str) -> bool {
 
 /// The workspace `ws` of the state file and the repos it holds, in the order TypeScript lists them.
 fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
-    let meta = env.meta();
-    let state: Json = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => serde_json::from_str(&text).ok().ok_or(Stop::Fallback)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
+    let state_file = env.meta().join("state.json");
+    let state: Json = match std::fs::read_to_string(&state_file) {
+        Ok(text) => serde_json::from_str(&text)
+            .or_else(|why| refuse(format!("{}: {why}", state_file.display())))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             serde_json::json!({ "version": 1, "workspaces": {} })
         }
-        Err(_) => return Err(Stop::Fallback),
+        Err(why) => return refuse(format!("{}: {why}", state_file.display())),
     };
-    let workspaces = state
+    let Some(workspace) = state
         .get("workspaces")
         .and_then(Json::as_object)
-        .ok_or(Stop::Fallback)?;
-    let Some(workspace) = workspaces.get(ws) else {
-        if OBJECT_PROTOTYPE.contains(&ws) {
-            return Err(Stop::Fallback);
-        }
-
+        .and_then(|workspaces| workspaces.get(ws))
+    else {
         return refuse(format!("no workspace '{ws}'"));
     };
-    let repos = workspace
-        .get("repos")
-        .and_then(Json::as_object)
-        .ok_or(Stop::Fallback)?;
+    let Some(repos) = workspace.get("repos").and_then(Json::as_object) else {
+        return refuse(format!("workspace '{ws}' holds no repos in its state"));
+    };
+    let mut indexed: Vec<&String> = repos.keys().filter(|key| is_index(key)).collect();
 
-    if repos.keys().any(|key_k| is_index(key_k)) {
-        return Err(Stop::Fallback);
-    }
+    // an array index moves ahead of the other keys, in numeric order
+    indexed.sort_by_key(|key| key.parse::<u32>().unwrap_or(u32::MAX));
 
-    Ok(repos.keys().cloned().collect())
+    Ok(indexed
+        .into_iter()
+        .chain(repos.keys().filter(|key| !is_index(key)))
+        .cloned()
+        .collect())
 }
 
 /// Where a check runs, before the repo's config is read.
@@ -416,7 +398,7 @@ fn worktree(env: &Env, ws: &str, repo: &str) -> PathBuf {
 /// `requireWs`, `enterDir` (when `--dir` is given) and `checkRepo`, in that order.
 ///
 /// # Errors
-/// [`Stop::Refuse`] with TypeScript's text, or [`Stop::Fallback`].
+/// [`Stop::Refuse`] with TypeScript's text.
 pub fn locate(env: &Env, parsed: &Parsed) -> Result<Located, Stop> {
     let ws = parsed
         .ws
@@ -530,7 +512,7 @@ impl Target {
 /// `inRepoShell` up to the shell: the membership check, the worktree and the repo's config with the root layers.
 ///
 /// # Errors
-/// [`Stop::Refuse`] with TypeScript's text, or [`Stop::Fallback`] for what native code does not judge.
+/// [`Stop::Refuse`] with TypeScript's text.
 pub fn load(env: &Env, located: &Located) -> Result<Target, Stop> {
     let Located {
         ws,
@@ -540,10 +522,6 @@ pub fn load(env: &Env, located: &Located) -> Result<Target, Stop> {
     } = located;
 
     if !repos.contains(repo) {
-        if OBJECT_PROTOTYPE.contains(&repo.as_str()) {
-            return Err(Stop::Fallback);
-        }
-
         return refuse(format!("{repo} is not in {ws}"));
     }
     let dir = worktree(env, ws, repo);
@@ -567,23 +545,24 @@ pub(crate) fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Sto
     let layers = load_root_layers(&env.root.join("config.yml")).map_err(config_stop)?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Json::as_object)
-        .is_none_or(|opt| !opt.is_empty())
-    {
-        return Err(Stop::Fallback);
-    }
+    let owner = ob_cli::repos::owner_of(env, &layers, repo)
+        .ok_or_else(|| Stop::Refuse("cannot read repos.toml".to_owned()))?;
 
-    load_config_file(&dir.join("overbridge.yml"), Some(repo), &layers, None).map_err(config_stop)
+    load_config_file(
+        &dir.join("overbridge.yml"),
+        Some(repo),
+        &layers,
+        owner.as_deref(),
+    )
+    .map_err(config_stop)
 }
 
+/// The text `ob config resolve` refuses with, which the TypeScript arm threw.
 fn config_stop(error: ConfigError) -> Stop {
-    match error {
-        ConfigError::Rejected(text) => Stop::Refuse(text),
-        ConfigError::Yaml(_) | ConfigError::Io(_) | ConfigError::Defer(_) => Stop::Fallback,
-    }
+    Stop::Refuse(match error {
+        ConfigError::Defer(why) => format!("cannot judge this config: {why}"),
+        ConfigError::Rejected(text) | ConfigError::Yaml(text) | ConfigError::Io(text) => text,
+    })
 }
 
 /// `src/shell.ts`: the dev shell a repo's commands run in.
@@ -775,8 +754,7 @@ pub mod shell {
             .map(|(key_k, val)| (key_k.clone(), Value::String(val.clone())))
             .collect();
         deps.store(&file, &Value::Object(json).to_string())
-            .ok()
-            .ok_or(Stop::Fallback)?;
+            .map_err(|err| Stop::Refuse(format!("{}: {err}", file.display())))?;
 
         Ok(env)
     }
