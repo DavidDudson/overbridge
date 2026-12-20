@@ -7,6 +7,7 @@ mod agent;
 mod assemble;
 mod cache;
 mod card;
+mod cleanmark;
 mod decor;
 mod entry;
 mod finished;
@@ -44,6 +45,7 @@ pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_
 pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse_agent_detail};
 pub use meters::{gauge_of, receipt_of, tooling_running};
 pub use hints::{HeldCounts, IdleFacts, ReviewRecord, icebox_hint, idle_days_for, parse_held, review_line};
+pub use cleanmark::{HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review, ref_sha};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
 pub use statefile::{StateDoc, try_read_state};
 pub use staterec::workspace_fault;
