@@ -1,4 +1,4 @@
-//! What obd's reaper left for the sidebars (`readReapMarks` of `src/auto-remove.ts`): the reaper runs in the server, a pane only reads this.
+//! What obd's reaper left for the sidebars: the reaper runs in the server, a pane only reads this.
 
 use std::path::Path;
 
