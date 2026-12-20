@@ -813,6 +813,22 @@
           "description": "Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.",
           "type": "boolean",
           "default": false
+        },
+        "list-width": {
+          "description": "The width of the workspace list, in logical pixels.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 360
+        },
+        "top-height": {
+          "description": "The height of the top pane above the terminal pane, in logical pixels.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 300
         }
       },
       "x-reload": "restart",
