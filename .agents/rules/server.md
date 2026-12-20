@@ -52,4 +52,6 @@ paths:
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.
 - Only read agent state files. A relaunch request file wins over the restart policy.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
-- `src/session-host.ts` stays opt-in behind `OVERBRIDGE_SESSION_HOST=1`: an obd restart ends its child agents.
+- Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::adopt_held`). A restart of obd must leave the agents running.
+- Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
+- The tmux pane is a thin client of `agent-<ws>` whenever the server is on (`OVERBRIDGE_NO_SERVER` unset); there is no opt-in variable.

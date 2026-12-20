@@ -2,8 +2,14 @@
 
 mod support;
 
+use std::fs;
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use ob_pty::holder::{Holders, Holding, Launch, adopt_all, hold};
 use ob_pty::{Event, ExitInfo, Host, Session, Signal, Size, error};
 use pretty_assertions::assert_eq;
 
@@ -161,7 +167,7 @@ fn a_client_that_stops_reading_is_dropped_not_waited_for() {
     // The pump runs on its own thread: wait until it has taken all 300 chunks. A probe client like `settle` uses would
     // itself overflow its 256-chunk queue if it attached while most of them were still pending.
     while session.attach().replay.len() < 300 {
-        std::thread::yield_now();
+        thread::yield_now();
     }
 
     assert_eq!(
@@ -370,4 +376,127 @@ fn attaching_never_resizes_and_two_clients_get_one_reply_to_a_query() {
         Vec::<Size>::new(),
         "attaching resized nothing"
     );
+}
+
+// a session held by a holder outlives the host that started it
+
+const DEADLINE: Duration = Duration::from_secs(20);
+
+/// Runs the holder on a thread over the scripted terminal, where obd would start a process.
+struct OnThread(FakePty);
+
+impl Launch for OnThread {
+    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()> {
+        let (pty, dir, stem) = (self.0.clone(), dir.to_path_buf(), stem.to_owned());
+        thread::spawn(move || {
+            let ran = hold(
+                &pty,
+                &Holding {
+                    dir: &dir,
+                    stem: &stem,
+                    size,
+                    scrollback,
+                    linger: DEADLINE,
+                },
+            );
+            assert!(ran.is_ok(), "{ran:?}");
+        });
+
+        Ok(())
+    }
+}
+
+fn until(mut done: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    while began.elapsed() < DEADLINE {
+        if done() {
+            return true;
+        }
+        thread::park_timeout(Duration::from_millis(5));
+    }
+
+    false
+}
+
+/// What the session shows a new client, until it contains `want`.
+fn shown(session: &Session, want: &str) -> bool {
+    let attached = session.attach();
+    let mut seen = attached.replay;
+    while !String::from_utf8_lossy(&seen).contains(want) {
+        match attached.events.recv_timeout(DEADLINE) {
+            Ok(Event::Output(bytes)) => seen.extend(bytes),
+            Ok(Event::Exit(_)) | Err(_) => return false,
+        }
+    }
+
+    true
+}
+
+fn host_over(pty: &FakePty, dir: &Path) -> Host {
+    Host::new(
+        Box::new(Holders::new(dir, 1024, Box::new(OnThread(pty.clone())))),
+        1024,
+    )
+}
+
+#[test]
+fn a_second_host_takes_over_the_child_the_first_started() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let first = host_over(&pty, dir.path());
+    let started = first
+        .spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    fake.emit(b"before restart").map_err(io::Error::other)?;
+    assert!(shown(&started, "before restart"), "the first host sees it");
+
+    let mut held = adopt_all(dir.path());
+    let (id, spawned) = held.pop().ok_or_else(|| io::Error::other("no holder"))?;
+    assert_eq!((id.as_str(), held.len()), ("agent-w", 0));
+    let second = host_over(&FakePty::default(), dir.path());
+    let adopted = second.adopt(&id, spawned).map_err(io::Error::other)?;
+
+    assert_eq!(adopted.pid(), started.pid(), "the same child");
+    assert!(shown(&adopted, "before restart"), "the ring comes back");
+    adopted.write(b"typed").map_err(io::Error::other)?;
+    assert!(
+        until(|| {
+            fake.written
+                .lock()
+                .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("typed"))
+        }),
+        "input reaches the child"
+    );
+    adopted.signal(Signal::Kill).map_err(io::Error::other)?;
+    assert!(
+        until(|| fake
+            .signals
+            .lock()
+            .is_ok_and(|got| got.contains(&Signal::Kill))),
+        "a signal reaches the child"
+    );
+    fake.finish(3).map_err(io::Error::other)?;
+    assert!(
+        until(|| adopted.exit().is_some_and(|info| info.code == Some(3))),
+        "the exit comes through"
+    );
+    assert!(
+        until(|| fs::read_dir(dir.path()).is_ok_and(|mut left| left.next().is_none())),
+        "the holder leaves once told"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_holder_nobody_answers_for_is_cleaned_up() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("gone.id"), "agent-gone")?;
+    fs::write(dir.path().join("gone.sock"), "")?;
+
+    assert!(adopt_all(dir.path()).is_empty());
+    assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+
+    Ok(())
 }
