@@ -1,0 +1,137 @@
+//! A decision a person confirmed in a frontend (`apply-shown`, `reject-shown`) is bound to the diff they read.
+
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+
+use ob_guardprop::{Env, run, shown_digest};
+use pretty_assertions::assert_eq;
+
+type Res<Item> = Result<Item, Box<dyn Error>>;
+
+const ID: &str = "aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const BEFORE: &str = "guard:\n  read-paths:\n    - /srv/docs\n";
+const AFTER: &str = "guard:\n  read-paths:\n    - /srv/docs\n    - /srv/more\n";
+const PATCH: &str = "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n";
+
+const fn never(_question: &str) -> bool {
+    false
+}
+
+fn fixed_id() -> String {
+    ID.to_owned()
+}
+
+fn world(dir: &Path) -> Res<()> {
+    let proposals = dir.join("meta").join("proposals");
+
+    fs::create_dir_all(&proposals)?;
+    fs::write(dir.join("config.yml"), BEFORE)?;
+    let stored = serde_json::json!({
+        "v": 1, "id": ID, "ws": "beta", "why": "allow docs reads", "status": "drafted",
+        "createdAt": 1_799_999_400_000_i64, "patch": PATCH, "draftedBy": "admin1",
+    });
+    fs::write(proposals.join(format!("{ID}.json")), stored.to_string())?;
+
+    Ok(())
+}
+
+fn call(dir: &Path, under_agent: bool, words: &[&str]) -> Res<(i32, String)> {
+    let (meta, config) = (dir.join("meta"), dir.join("config.yml"));
+    let env = Env {
+        meta: &meta,
+        config_file: &config,
+        now_ms: 1_800_000_000_000,
+        ws: None,
+        admin: false,
+        under_agent,
+        interactive: false,
+        confirm: never,
+        new_id: fixed_id,
+    };
+    let argv: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    let reply = run(&argv, &env).ok_or("a served word replies")?;
+
+    Ok((reply.code, format!("{}{}", reply.stdout, reply.stderr)))
+}
+
+fn digest(dir: &Path) -> Res<String> {
+    let (meta, config) = (dir.join("meta"), dir.join("config.yml"));
+    let env = Env {
+        meta: &meta,
+        config_file: &config,
+        now_ms: 0,
+        ws: None,
+        admin: false,
+        under_agent: false,
+        interactive: false,
+        confirm: never,
+        new_id: fixed_id,
+    };
+
+    Ok(shown_digest(&env, "aaab")?)
+}
+
+#[test]
+fn the_diff_a_person_read_is_applied_and_nothing_else() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    world(dir.path())?;
+    let stale = "0".repeat(64);
+
+    let (code, text) = call(dir.path(), false, &["apply-shown", "aaab", &stale])?;
+    assert_eq!(
+        (code, text.trim()),
+        (1, "the proposal changed since it was shown: look again")
+    );
+    assert_eq!(fs::read_to_string(dir.path().join("config.yml"))?, BEFORE);
+
+    let (code, _text) = call(
+        dir.path(),
+        false,
+        &["apply-shown", "aaab", &digest(dir.path())?],
+    )?;
+    assert_eq!(code, 0);
+    assert_eq!(fs::read_to_string(dir.path().join("config.yml"))?, AFTER);
+
+    Ok(())
+}
+
+#[test]
+fn an_agent_cannot_decide_even_with_the_digest() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    world(dir.path())?;
+
+    let (code, _text) = call(
+        dir.path(),
+        true,
+        &["apply-shown", "aaab", &digest(dir.path())?],
+    )?;
+
+    assert_eq!(code, 77);
+    assert_eq!(fs::read_to_string(dir.path().join("config.yml"))?, BEFORE);
+
+    Ok(())
+}
+
+#[test]
+fn a_shown_rejection_settles_the_proposal_and_leaves_the_config() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    world(dir.path())?;
+
+    let (code, text) = call(
+        dir.path(),
+        false,
+        &["reject-shown", "aaab", &digest(dir.path())?],
+    )?;
+
+    assert_eq!((code, text.trim()), (0, "rejected aaabbbbb"));
+    assert_eq!(fs::read_to_string(dir.path().join("config.yml"))?, BEFORE);
+    let (_code, again) = call(
+        dir.path(),
+        false,
+        &["reject-shown", "aaab", &digest(dir.path())?],
+    )?;
+    assert_eq!(again.trim(), "proposal aaabbbbb is already rejected");
+
+    Ok(())
+}

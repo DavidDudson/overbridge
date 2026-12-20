@@ -6,6 +6,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt 
 use std::path::Path;
 
 use ob_fs::{LockPolicy, StateLock, SystemPace, f64_from_i64};
+use sha2::{Digest as _, Sha256};
 
 use crate::env::{Env, Reply, find};
 use crate::failure::Failure;
@@ -99,15 +100,44 @@ fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
     }))
 }
 
-fn reject(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
-    let question = describe(found, shown(env, found)?.as_deref(), env.now_ms)
+/// What a person reads of a proposal, as the lowercase hex SHA-256 of its diff (empty when it has none): a decision made in a frontend
+/// carries it, so a proposal that changed since it was shown decides nothing.
+#[must_use]
+pub(crate) fn digest_of(diff: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+
+    Sha256::digest(diff.as_bytes())
+        .iter()
+        .flat_map(|byte| [byte >> 4, byte & 15])
+        .map(|nibble| char::from(HEX.get(usize::from(nibble)).copied().unwrap_or(b'0')))
+        .collect()
+}
+
+/// How a decision was confirmed: at the terminal, or by the frontend that showed the diff with this digest.
+#[derive(Clone, Copy)]
+enum Confirmed<'seen> {
+    Asked,
+    Shown(&'seen str),
+}
+
+const CHANGED: &str = "the proposal changed since it was shown: look again";
+
+fn reject(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, Failure> {
+    let diff = shown(env, found)?;
+    let question = describe(found, diff.as_deref(), env.now_ms)
         .into_iter()
         .chain([String::new(), "Reject this proposal? [y/N] ".to_owned()])
         .collect::<Vec<_>>()
         .join("\n");
 
-    if !(env.confirm)(&question) {
-        return Ok(Reply::said(1, "not confirmed: nothing changed"));
+    match how {
+        Confirmed::Asked if !(env.confirm)(&question) => {
+            return Ok(Reply::said(1, "not confirmed: nothing changed"));
+        }
+        Confirmed::Shown(digest) if digest_of(diff.as_deref().unwrap_or_default()) != digest => {
+            return Ok(Reply::said(1, CHANGED));
+        }
+        Confirmed::Asked | Confirmed::Shown(_) => {}
     }
     let _held = match claim(env, found)? {
         Claim::Held(lock) => lock,
@@ -125,7 +155,7 @@ fn reject(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
     Ok(Reply::said(0, &format!("rejected {}", short(&found.id))))
 }
 
-fn apply(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
+fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, Failure> {
     let Some(patch) = found.patch.as_deref() else {
         return Ok(Reply::said(
             1,
@@ -158,8 +188,14 @@ fn apply(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
         .collect::<Vec<_>>()
         .join("\n");
 
-    if !(env.confirm)(&question) {
-        return Ok(Reply::said(1, "not confirmed: nothing changed"));
+    match how {
+        Confirmed::Asked if !(env.confirm)(&question) => {
+            return Ok(Reply::said(1, "not confirmed: nothing changed"));
+        }
+        Confirmed::Shown(digest) if digest_of(&made.diff) != digest => {
+            return Ok(Reply::said(1, CHANGED));
+        }
+        Confirmed::Asked | Confirmed::Shown(_) => {}
     }
     let _held = match claim(env, found)? {
         Claim::Held(lock) => lock,
@@ -203,15 +239,59 @@ fn apply(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
     ))
 }
 
-/// `guard apply <id>` or `guard reject <id>`.
-pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
-    if env.under_agent || env.admin {
-        return Reply::said(
+/// The refusal of a call an agent or an admin workspace makes.
+fn refused(env: &Env<'_>, word: &str) -> Option<Reply> {
+    (env.under_agent || env.admin).then(|| {
+        Reply::said(
             REFUSED,
             &format!(
                 "overbridge guard {word}: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace"
             ),
+        )
+    })
+}
+
+/// `guard apply-shown <id> <digest>` or `guard reject-shown <id> <digest>`: the daemon's half of a decision a person confirmed in a frontend,
+/// bound to the diff they read. Refused under an agent like `apply`; the confirmation is the frontend's.
+pub(crate) fn decide_shown(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
+    if let Some(refusal) = refused(env, word) {
+        return refusal;
+    }
+    let [id, digest] = rest else {
+        return Reply::said(
+            1,
+            &format!("usage: overbridge guard {word}-shown <id> <digest>"),
         );
+    };
+    let found = match find(env, Some(id)) {
+        Ok(found) => found,
+        Err(failure) => return Reply::said(1, &failure.0),
+    };
+
+    if !found.status.is_open() {
+        return Reply::said(
+            1,
+            &format!(
+                "proposal {} is already {}",
+                short(&found.id),
+                found.status.word()
+            ),
+        );
+    }
+    let how = Confirmed::Shown(digest);
+    let done = if word == "reject" {
+        reject(env, &found, how)
+    } else {
+        apply(env, &found, how)
+    };
+
+    done.unwrap_or_else(|failure| Reply::thrown(&failure.0))
+}
+
+/// `guard apply <id>` or `guard reject <id>`.
+pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
+    if let Some(refusal) = refused(env, word) {
+        return refusal;
     }
     let found = match find(env, rest.first().map(String::as_str)) {
         Ok(found) => found,
@@ -235,9 +315,9 @@ pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
         );
     }
     let done = if word == "reject" {
-        reject(env, &found)
+        reject(env, &found, Confirmed::Asked)
     } else {
-        apply(env, &found)
+        apply(env, &found, Confirmed::Asked)
     };
 
     done.unwrap_or_else(|failure| Reply::thrown(&failure.0))

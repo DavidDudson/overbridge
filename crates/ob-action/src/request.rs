@@ -18,6 +18,10 @@ pub enum Action {
     RequestApprove,
     /// Deny a pending request the user was shown (a human decision).
     RequestDeny,
+    /// Write the root config change a person was shown (a human decision).
+    ProposalApply,
+    /// Reject the root config change a person was shown (a human decision).
+    ProposalReject,
 }
 
 impl Action {
@@ -32,6 +36,8 @@ impl Action {
             Self::Send,
             Self::RequestApprove,
             Self::RequestDeny,
+            Self::ProposalApply,
+            Self::ProposalReject,
         ]
         .into_iter()
         .find(|action| action.name() == name)
@@ -48,13 +54,18 @@ impl Action {
             Self::Send => "send",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
+            Self::ProposalApply => "proposal-apply",
+            Self::ProposalReject => "proposal-reject",
         }
     }
 
     /// Whether only a person may ask for it: the request must carry the human token, which no agent holds.
     #[must_use]
     pub const fn needs_human(self) -> bool {
-        matches!(self, Self::RequestApprove | Self::RequestDeny)
+        matches!(
+            self,
+            Self::RequestApprove | Self::RequestDeny | Self::ProposalApply | Self::ProposalReject
+        )
     }
 }
 
@@ -196,6 +207,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
     let mut line = match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
+        Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
+        Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
@@ -209,7 +222,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.push("--workspace".to_owned());
             }
         }
-        Action::RequestDeny => {
+        Action::RequestDeny | Action::ProposalApply | Action::ProposalReject => {
             only(args, &["id", "digest"])?;
             line.push(word(args, "id")?.to_owned());
             line.push(word(args, "digest")?.to_owned());
@@ -320,7 +333,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    fn request(action: &str, args: Value) -> Request {
+    fn request(action: &str, args: &Value) -> Request {
         Request {
             version: SCHEMA_VERSION,
             action: action.to_owned(),
@@ -340,12 +353,16 @@ mod tests {
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
+    #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
+    #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
         #[case] args: Value,
         #[case] want: &[&str],
     ) {
-        let action = refuse(&request(name, args.clone())).unwrap();
+        let mut asked = request(name, &args);
+        asked.human_token = Some("secret".to_owned());
+        let action = refuse(&asked).unwrap();
         assert_eq!(argv(action, args.as_object().unwrap()).unwrap(), want);
     }
 
@@ -359,7 +376,7 @@ mod tests {
     #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
     #[case("approve", json!({}), 400)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
-        assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
+        assert_eq!(refuse(&request(name, &args)).unwrap_err().status, status);
     }
 
     #[rstest]
@@ -388,14 +405,14 @@ mod tests {
         let mut again = argv(action, &args).unwrap();
         // flag order is the wire order, so compare as sets of words
         again.sort();
-        let mut want = words.clone();
+        let mut want = words;
         want.sort();
         assert_eq!(again, want);
     }
 
     #[test]
     fn another_schema_version_is_a_409_naming_both() {
-        let mut item = request("thaw", json!({"workspace": "w1"}));
+        let mut item = request("thaw", &json!({"workspace": "w1"}));
         item.version = 2;
         assert_eq!(
             refuse(&item).unwrap_err(),
@@ -411,7 +428,7 @@ mod tests {
     #[case(Some(""), 403)]
     #[case(Some("secret"), 0)]
     fn a_human_action_needs_the_token(#[case] token: Option<&str>, #[case] status: u16) {
-        let mut item = request("request-deny", json!({"id": "ab12", "digest": "d1"}));
+        let mut item = request("request-deny", &json!({"id": "ab12", "digest": "d1"}));
         item.human_token = token.map(str::to_owned);
         assert_eq!(
             refuse(&item).map_or_else(|refusal| refusal.status, |_| 0),
@@ -427,7 +444,7 @@ mod tests {
 
     #[test]
     fn a_request_needs_a_key_and_a_client() {
-        let mut item = request("thaw", json!({"workspace": "w1"}));
+        let mut item = request("thaw", &json!({"workspace": "w1"}));
         item.client_id = String::new();
         assert_eq!(refuse(&item).unwrap_err().status, 400);
     }
