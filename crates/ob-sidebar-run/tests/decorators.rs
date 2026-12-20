@@ -46,6 +46,7 @@ mod cases {
                     id: "rank".to_owned(),
                     timeout_seconds: 10,
                     refresh_seconds: 60,
+                    groups: Vec::new(),
                 }]
             }),
             alive: Box::new(|_pid| true),

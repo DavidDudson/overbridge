@@ -22,6 +22,8 @@ pub struct Spec {
     pub id: String,
     pub timeout_seconds: u64,
     pub refresh_seconds: u64,
+    /// The order its group view lists the groups in; groups it does not name follow.
+    pub groups: Vec<String>,
 }
 
 /// The configured decorators of the workspaces list.

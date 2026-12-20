@@ -502,7 +502,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         sidebar_layout(&env.root),
         layout_file,
         ViewReach {
-            listed: Box::new(|_id| Vec::new()),
+            listed: group_lister(&env.root),
             reload: Box::new({
                 let source = Rc::clone(&source);
 
@@ -556,6 +556,23 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
             1
         }
     }
+}
+
+/// What a group view asks of the decorators: the group order of the one it names.
+type Lister = dyn Fn(&str) -> Vec<String>;
+
+/// The group order of the decorator a group view names, read from the root config.
+fn group_lister(root: &Path) -> Box<Lister> {
+    let config = RefCell::new(RootConfig::new(root.join("config.yml"), Box::new(now_ms)));
+
+    Box::new(move |id| {
+        config
+            .borrow_mut()
+            .decorators()
+            .into_iter()
+            .find(|spec| spec.id == id)
+            .map_or_default(|spec| spec.groups)
+    })
 }
 
 /// `[sidebar] layout` of `repos.toml`; `auto` when it is missing, unreadable or names no layout.
