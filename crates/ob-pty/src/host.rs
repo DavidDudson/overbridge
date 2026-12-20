@@ -16,13 +16,22 @@ pub struct SessionInfo {
     pub exit: Option<ExitInfo>,
 }
 
+/// The id of the agent session of workspace `ws`: the one session every frontend of the workspace attaches to.
+#[must_use]
+pub fn agent_id(ws: &str) -> String {
+    format!("agent-{ws}")
+}
+
+/// The file name of the socket the host serves its attach wire on, under the meta directory.
+pub const SOCKET_NAME: &str = "session.sock";
+
 /// Whether session `id` is one of workspace `ws`.
 ///
-/// That is the agent's own id (`ws`) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
+/// That is the agent's own id (`agent-ws`; a bare `ws` is nobody's, so `agent-x` is only ever workspace `x`'s) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
 /// The kind after the workspace is spelled out, so `gui-a-b-shell` is never taken for workspace `a`.
 #[must_use]
 pub fn belongs_to(id: &str, ws: &str) -> bool {
-    if id == ws {
+    if id.strip_prefix("agent-") == Some(ws) {
         return true;
     }
     let Some(kind) = id
@@ -34,9 +43,9 @@ pub fn belongs_to(id: &str, ws: &str) -> bool {
     };
 
     matches!(kind, "claude" | "shell")
-        || kind
-            .strip_prefix("editor-")
-            .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        || kind.strip_prefix("editor-").is_some_and(|hash| {
+            hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
 }
 
 pub struct Host {
@@ -47,13 +56,19 @@ pub struct Host {
     retired: Mutex<BTreeSet<String>>,
 }
 
-
 impl std::fmt::Debug for Host {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Host")
             .field("scrollback_cap", &self.scrollback_cap)
             .finish_non_exhaustive()
     }
+}
+
+/// Who starts a session: a caller that asks for it, or a supervisor that must not revive a retired id.
+#[derive(Clone, Copy)]
+enum Start {
+    Explicit,
+    Supervised,
 }
 
 impl Host {
@@ -79,12 +94,7 @@ impl Host {
     ///
     /// [`Failure::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
     pub fn spawn(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
-        self.retired
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(id);
-
-        self.start(id, spec, size)
+        self.start(id, spec, size, Start::Explicit)
     }
 
     /// Start `id` again for a supervisor: as [`Host::spawn`], but refused while the id is retired with its workspace.
@@ -93,20 +103,25 @@ impl Host {
     ///
     /// [`Failure::Unknown`] when the id was ended with its workspace and not spawned since; otherwise as [`Host::spawn`].
     pub fn restart(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
-        let retired = self
-            .retired
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(id);
-        if retired {
-            return Err(Failure::Unknown(id.to_owned()));
-        }
-
-        self.start(id, spec, size)
+        self.start(id, spec, size, Start::Supervised)
     }
 
-    fn start(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
+    /// Start under the sessions lock, so retirement is read and written in the same order reaping takes (sessions, then retired).
+    fn start(&self, id: &str, spec: &Spawn, size: Size, by: Start) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
+        {
+            let mut retired = self
+                .retired
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match by {
+                Start::Supervised if retired.contains(id) => return Err(Failure::Unknown(id.to_owned())),
+                Start::Supervised => {}
+                Start::Explicit => {
+                    retired.remove(id);
+                }
+            }
+        }
         if map.get(id).is_some_and(|live| live.running()) {
             return Err(Failure::Exists(id.to_owned()));
         }
@@ -165,7 +180,11 @@ impl Host {
     /// Returns the ids dropped, then the ids kept.
     pub fn reap_workspace(&self, ws: &str) -> (Vec<String>, Vec<String>) {
         let mut map = self.map();
-        let ids: Vec<String> = map.keys().filter(|id| belongs_to(id, ws)).cloned().collect();
+        let ids: Vec<String> = map
+            .keys()
+            .filter(|id| belongs_to(id, ws))
+            .cloned()
+            .collect();
         let (mut dropped, mut kept) = (Vec::new(), Vec::new());
         for id in ids {
             let ended = map.get(&id).is_none_or(|session| {
@@ -179,11 +198,11 @@ impl Host {
                 kept.push(id);
             }
         }
-        drop(map);
         self.retired
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .extend(dropped.iter().cloned());
+        drop(map);
 
         (dropped, kept)
     }
@@ -206,11 +225,18 @@ impl Host {
 mod tests {
     use rstest::rstest;
 
-    use super::belongs_to;
+    use super::{agent_id, belongs_to};
+
+    #[test]
+    fn the_agent_session_is_named_for_its_workspace() {
+        assert_eq!(agent_id("w1"), "agent-w1");
+        assert!(belongs_to(&agent_id("w1"), "w1"));
+    }
 
     #[rstest]
-    #[case("w1", "w1", true)]
-    #[case("agent-w1", "w1", false)]
+    #[case("w1", "w1", false)]
+    #[case("agent-x", "agent-x", false)]
+    #[case("agent-w1", "w1", true)]
     #[case("gui-w1-claude", "w1", true)]
     #[case("gui-w1-shell", "w1", true)]
     #[case("gui-w1-editor-af63dc4c8601ec8c", "w1", true)]

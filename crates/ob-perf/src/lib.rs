@@ -5,7 +5,10 @@ mod denials;
 mod errors;
 mod fmt;
 mod frame;
+mod hooks;
+mod procs;
 mod text;
+mod timeouts;
 mod usage;
 
 pub use commands::{
@@ -20,6 +23,17 @@ pub use errors::{
     render_errors,
 };
 pub use frame::{ListCursor, ViewFrame};
+pub use hooks::{
+    HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HookExtras, HookOffender, HookRow, list_hooks,
+    render_hooks,
+};
+pub use procs::{
+    GroupKind, PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, ProcNode, ProcRow, ProcsState,
+    SubagentNode, UsageGroup, UsageSnapshot, proc_rows, render_procs,
+};
+pub use timeouts::{
+    TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, TimeoutRow, list_timeouts, render_timeouts,
+};
 pub use usage::{
     LimitLast, LimitStats, LimitsView, Stat, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS,
     UsageFrame, UsageRow, list_usage, render_usage,

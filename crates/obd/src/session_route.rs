@@ -14,10 +14,7 @@ use serde_json::{Value, json};
 
 pub const PREFIX: &str = "/session";
 
-/// Frame tag: terminal output (the replay first, then live output).
-pub const TAG_OUTPUT: u8 = 0;
-/// Frame tag: the session ended; the payload is `{"code", "signal"}` and the stream ends after it.
-pub const TAG_EXIT: u8 = 1;
+pub use ob_pty::frame::{TAG_EXIT, TAG_OUTPUT};
 
 /// The largest request body: a spawn spec, or one paste of keystrokes.
 pub const BODY_MAX: usize = 1 << 20;
@@ -78,13 +75,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 /// One frame of the attach stream.
 #[must_use]
 pub fn frame(tag: u8, payload: &[u8]) -> Bytes {
-    let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(payload.len().saturating_add(5));
-    out.push(tag);
-    out.extend_from_slice(&len.to_be_bytes());
-    out.extend_from_slice(payload);
-
-    Bytes::from(out)
+    Bytes::from(ob_pty::frame::encode(tag, payload))
 }
 
 #[must_use]
@@ -185,7 +176,7 @@ pub struct SignalBody {
 pub const fn status_of(err: &error::Failure) -> u16 {
     match err {
         error::Failure::Unknown(_) => 404,
-        error::Failure::Exists(_) | error::Failure::Ended => 409,
+        error::Failure::Exists(_) | error::Failure::Ended | error::Failure::Controlled(_) => 409,
         error::Failure::EmptyArgv => 400,
         error::Failure::Spawn { .. } | error::Failure::Io(_) => 500,
     }
@@ -218,12 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn frames_are_tag_length_payload() {
-        assert_eq!(&*frame(TAG_OUTPUT, b"hi"), [0, 0, 0, 0, 2, b'h', b'i']);
-        assert_eq!(&*frame(TAG_EXIT, b""), [1, 0, 0, 0, 0]);
-    }
-
-    #[test]
     fn a_supervised_spec_is_head_extra_tail() {
         let body: SpawnBody = serde_json::from_str(
             r#"{"id":"w","cwd":"/x","supervise":{"ws":"w","meta":"/m","head":["claude"],"extra":["--continue"],"tail":["--p","q"]}}"#,
@@ -238,6 +223,7 @@ mod tests {
     #[case(error::Failure::Unknown("w".into()), 404)]
     #[case(error::Failure::Exists("w".into()), 409)]
     #[case(error::Failure::Ended, 409)]
+    #[case(error::Failure::Controlled("gui".into()), 409)]
     #[case(error::Failure::EmptyArgv, 400)]
     fn errors_map_to_statuses(#[case] err: error::Failure, #[case] status: u16) {
         assert_eq!(status_of(&err), status);

@@ -2,6 +2,7 @@
 //! tree and the batch, `tty` the terminal loop.
 
 mod act;
+mod decide;
 mod editor;
 #[cfg(test)]
 mod golden_tests;
@@ -15,5 +16,6 @@ mod word;
 pub const ROUTES: &[&[&str]] = &[&["propose-ui"]];
 
 pub use act::{ActDeps, act};
+pub use decide::decide;
 pub use tty::{Pane, review_pane};
 pub use ui::Action;

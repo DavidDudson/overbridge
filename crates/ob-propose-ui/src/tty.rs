@@ -25,6 +25,8 @@ pub struct Pane<'pane> {
     pub apply: &'pane dyn Fn(&std::path::Path, &str, ApplyMode) -> Option<String>,
     pub alive: &'pane dyn Fn(u32) -> bool,
     pub type_text: &'pane dyn Fn(&str) -> bool,
+    /// Asks the daemon to decide the proposal at its revision; false when it cannot, and the pane decides itself.
+    pub remote: &'pane dyn Fn(u64, u64, &Action) -> bool,
 }
 
 impl std::fmt::Debug for Pane<'_> {
@@ -180,7 +182,12 @@ fn handle(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, input: &Inpu
         Action::Quit => return Flow::Close,
         Action::None => {}
         Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
-            drop(act(deps, proposal.id, proposal.rev, &next.action));
+            let sent = !matches!(next.action, Action::Edit)
+                && (pane.remote)(proposal.id, proposal.rev, &next.action);
+
+            if !sent {
+                drop(act(deps, proposal.id, proposal.rev, &next.action));
+            }
             *state = settle(state.clone(), &read_batch(pane.meta, pane.ws));
         }
     }

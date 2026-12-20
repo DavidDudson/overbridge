@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -108,6 +109,18 @@ impl ExitInfo {
 pub struct PtydClient {
     socket: PathBuf,
     config: ClientConfig,
+    starter: Option<Starter>,
+    client: String,
+}
+
+/// What starts the host when nothing listens on its socket.
+#[derive(Clone)]
+struct Starter(Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for Starter {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Starter")
+    }
 }
 
 impl PtydClient {
@@ -117,7 +130,26 @@ impl PtydClient {
         Self {
             socket: socket.into(),
             config,
+            starter: None,
+            client: String::new(),
         }
+    }
+
+    /// Name this client to the host, so its input and size count only while it holds control (see [`PtydClient::attach_control`]).
+    #[must_use]
+    pub fn with_client(mut self, client: impl Into<String>) -> Self {
+        self.client = client.into();
+
+        self
+    }
+
+    /// Start the host with `start` when nothing listens on the socket, then connect once more. `start` owns the waiting: it returns
+    /// when the host answers or it gave up.
+    #[must_use]
+    pub fn with_starter(mut self, start: impl Fn() + Send + Sync + 'static) -> Self {
+        self.starter = Some(Starter(Arc::new(start)));
+
+        self
     }
 
     /// The socket this client talks to.
@@ -169,7 +201,7 @@ impl PtydClient {
     /// [`SessionError`] when the daemon cannot be reached or refuses.
     pub fn input(&self, id: &str, bytes: &[u8]) -> Result<(), SessionError> {
         for chunk in bytes.chunks(INPUT_CHUNK) {
-            self.call(&json!({ "op": "input", "id": id, "bytes": chunk }))?;
+            self.call(&self.named(json!({ "op": "input", "id": id, "bytes": chunk })))?;
         }
         Ok(())
     }
@@ -179,7 +211,7 @@ impl PtydClient {
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses.
     pub fn resize(&self, id: &str, columns: u16, rows: u16) -> Result<(), SessionError> {
-        self.call(&json!({ "op": "resize", "id": id, "rows": rows, "cols": columns }))
+        self.call(&self.named(json!({ "op": "resize", "id": id, "rows": rows, "cols": columns })))
             .map(drop)
     }
 
@@ -188,9 +220,33 @@ impl PtydClient {
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses (no such session).
     pub fn attach(&self, id: &str) -> Result<Attachment, SessionError> {
+        self.open(&self.named(json!({ "op": "attach", "id": id })))
+    }
+
+    /// Opens the attach stream as the controller: the only client whose input and size reach the program. Control lasts as long
+    /// as the stream; `take` takes it from the client holding it, else a held session is refused.
+    ///
+    /// # Errors
+    /// [`SessionError::Daemon`] when another client holds control and `take` is false; otherwise as [`PtydClient::attach`].
+    pub fn attach_control(&self, id: &str, take: bool) -> Result<Attachment, SessionError> {
+        self.open(&self.named(json!({ "op": "attach", "id": id, "mode": "control", "take": take })))
+    }
+
+    /// The request with this client's name on it; a client without one sends none, as before.
+    fn named(&self, mut request: Value) -> Value {
+        if !self.client.is_empty()
+            && let Some(fields) = request.as_object_mut()
+        {
+            fields.insert("client".to_owned(), Value::String(self.client.clone()));
+        }
+
+        request
+    }
+
+    fn open(&self, request: &Value) -> Result<Attachment, SessionError> {
         let stream = self.connect()?;
         let mut reader = BufReader::new(stream);
-        send(reader.get_mut(), &json!({ "op": "attach", "id": id }))?;
+        send(reader.get_mut(), request)?;
         let reply = read_reply(&mut reader)?;
         checked(reply)?;
         reader.get_ref().set_read_timeout(None)?;
@@ -201,8 +257,24 @@ impl PtydClient {
         })
     }
 
+    fn reach(&self) -> io::Result<UnixStream> {
+        let first = UnixStream::connect(&self.socket);
+        let (Err(err), Some(starter)) = (&first, &self.starter) else {
+            return first;
+        };
+        if !matches!(
+            err.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        ) {
+            return first;
+        }
+        (starter.0)();
+
+        UnixStream::connect(&self.socket)
+    }
+
     fn connect(&self) -> Result<UnixStream, SessionError> {
-        let stream = UnixStream::connect(&self.socket)?;
+        let stream = self.reach()?;
         stream.set_read_timeout(Some(self.config.timeout))?;
         stream.set_write_timeout(Some(self.config.timeout))?;
         Ok(stream)
