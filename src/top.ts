@@ -1111,7 +1111,7 @@ function mergedClean(ws: string, heads: Record<string, string>): boolean {
 }
 
 /** No repo in `ws` holds uncommitted changes, unpushed commits or a stash. Local and fast, so it can run before the tab closes. */
-export function gitClean(ws: string): boolean {
+function gitClean(ws: string): boolean {
   return Object.entries(getWorkspace(readState(), ws).repos).every(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 
