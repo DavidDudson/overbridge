@@ -237,7 +237,7 @@ interface CiConfig {
 }
 
 /** What `overbridge diff --focused` treats as generated; from the root `config.yml` only, so a branch can't hide its own files from a reviewer. */
-export interface DiffConfig {
+interface DiffConfig {
   /** Globs (matched against repo-relative paths) of files that are generated: their changes collapse to one line. */
   generated: string[];
   /** Unchanged lines the focused diff keeps either side of a change. Default 1: aggressive, so a change reads without its surroundings. */

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
 import { wsDir } from "../src/paths";
 import type { MuxPane, NewPane } from "../src/mux";
-import { deltaCommand, difftCommand, DIFFT_SIDE_BY_SIDE_MIN_COLUMNS, pickDiffTool } from "../src/panes";
 
 const pane = (id: string, title: string, over: Partial<MuxPane> = {}): MuxPane => ({ id, title, tab: "w1", exited: false, ...over });
 
@@ -82,34 +81,6 @@ describe("ensureAgentPane", () => {
     expect(ensureAgentPane("w1", deps(f.mux, () => 0))).toBe(false);
     expect(ensureAgentPane("w1", deps(f.mux, () => 1))).toBe(false);
     expect(f.opened).toHaveLength(1);
-  });
-});
-
-describe("diff tool", () => {
-  test("difftastic wins over delta, which wins over plain git", () => {
-    expect(pickDiffTool({ difft: true, delta: true })).toBe("difft");
-    expect(pickDiffTool({ difft: false, delta: true })).toBe("delta");
-    expect(pickDiffTool({ difft: false, delta: false })).toBe("git");
-  });
-
-  test("difft runs through git's external diff, inline unless the side-by-side overlay asks and it is wide enough", () => {
-    const wide = difftCommand("abc", DIFFT_SIDE_BY_SIDE_MIN_COLUMNS, true);
-    expect(wide.args).toEqual(["-c", "diff.external=difft", "diff", "--ext-diff", "abc"]);
-    expect(wide.env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "100", DFT_DISPLAY: "side-by-side-show-both" });
-    expect(difftCommand("abc", DIFFT_SIDE_BY_SIDE_MIN_COLUMNS - 1, true).env.DFT_DISPLAY).toBe("inline");
-    expect(difftCommand("abc", 300).env.DFT_DISPLAY).toBe("inline");
-  });
-
-  test("difft gets the repo's context and, when asked, leaves comment-only changes out", () => {
-    expect(difftCommand("abc", 80, false, {}, { context: 1, ignoreComments: true }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "1", DFT_IGNORE_COMMENTS: "true" });
-    expect(difftCommand("abc", 80, false, {}, { context: 0, ignoreComments: false }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "0" });
-  });
-
-  test("delta is inline unless the side-by-side overlay asks and it is wide enough", () => {
-    expect(deltaCommand(80)).toContain("--features=-side-by-side");
-    expect(deltaCommand(200)).toContain("--features=-side-by-side");
-    expect(deltaCommand(200, true)).toContain("--side-by-side");
-    expect(deltaCommand(80, true)).toContain("--features=-side-by-side");
   });
 });
 

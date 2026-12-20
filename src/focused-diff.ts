@@ -1311,5 +1311,3 @@ export function renderStats(s: Stats): string {
   return rows.join("\n");
 }
 
-/** The stats of a unified diff. */
-export const focusedStats = (diffText: string, options: FocusOptions = {}): string => renderStats(statsOf(analyze(parseDiff(diffText), options)));

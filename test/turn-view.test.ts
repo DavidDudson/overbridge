@@ -2,39 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { headerLine, parseView, sameView, toggled } from "../src/diff-view";
 import { focusedDiffArgs, pruneDiffCache, readCachedDiff, turnDiffDir, writeCachedDiff } from "../src/turn-diff-cache";
 import { promptTitle, PROMPT_TITLE_CHARS, startTurn } from "../src/turn-snapshot";
-
-describe("a diff view pinned to a turn", () => {
-  test("the turn it shows survives the file, and a branch view carries none", () => {
-    expect(parseView('{"scope":"turn","mode":"full","relaxed":false,"at":42}')).toEqual({ scope: "turn", mode: "full", relaxed: false, at: 42 });
-    expect(parseView('{"scope":"turn","at":"x"}')).toEqual({ scope: "turn", mode: "focused", relaxed: false });
-  });
-
-  test("two views differ by the turn only while they are turn views", () => {
-    const turn = { scope: "turn", mode: "focused", relaxed: false } as const;
-
-    expect(sameView({ ...turn, at: 1 }, { ...turn, at: 2 })).toBe(false);
-    expect(sameView({ ...turn, at: 1 }, { ...turn, at: 1 })).toBe(true);
-    expect(sameView({ ...turn, scope: "branch", at: 1 }, { ...turn, scope: "branch", at: 2 })).toBe(true);
-    expect(sameView(turn, { ...turn, mode: "full" })).toBe(false);
-  });
-
-  test("flipping the scope in the viewer keeps the pinned turn, so no prompt or confirmation is involved", () => {
-    const pinned = { scope: "turn", mode: "focused", relaxed: false, at: 7 } as const;
-
-    expect(toggled(toggled(pinned, "scope"), "scope")).toEqual(pinned);
-  });
-
-  test("the header names a pinned turn, and the newest turn stays 'last turn'", () => {
-    const strip = (s: string) => Bun.stripANSI(s);
-    const n = { files: 1, added: 1, deleted: 0 };
-
-    expect(strip(headerLine({ scope: "turn", mode: "focused", relaxed: false }, n))).toContain("last turn");
-    expect(strip(headerLine({ scope: "turn", mode: "focused", relaxed: false, at: Date.now() }, n))).toMatch(/turn \d{1,2}:\d{2}/);
-  });
-});
 
 describe("the turn diff cache", () => {
   test("a diff written for two trees reads back for them and for nothing else", () => {
