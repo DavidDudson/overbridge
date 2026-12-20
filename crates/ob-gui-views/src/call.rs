@@ -4,13 +4,13 @@
 use serde_json::{Map, Value};
 
 /// The action that approves a request the user was shown.
-pub const REQUEST_APPROVE: &str = "request-approve";
+const REQUEST_APPROVE: &str = "request-approve";
 /// The action that denies a request the user was shown.
-pub const REQUEST_DENY: &str = "request-deny";
+const REQUEST_DENY: &str = "request-deny";
 /// The action that types a message into a workspace's agent.
-pub const SEND: &str = "send";
+const SEND: &str = "send";
 /// The action that decides a proposal at the revision the user was shown.
-pub const PROPOSAL_DECIDE: &str = "proposal-decide";
+const PROPOSAL_DECIDE: &str = "proposal-decide";
 
 /// One action request: its name and arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,15 +31,6 @@ impl ActionCall {
                 .collect(),
         }
     }
-
-    /// Whether only a person's frontend may ask for it, so the post carries the human token.
-    #[must_use]
-    pub fn is_human(&self) -> bool {
-        matches!(
-            self.action,
-            REQUEST_APPROVE | REQUEST_DENY | PROPOSAL_DECIDE
-        )
-    }
 }
 
 /// What a person decided about a proposal.
@@ -58,10 +49,7 @@ pub enum Verdict {
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     ActionCall::new(
         SEND,
-        [
-            ("workspace", workspace.into()),
-            ("text", text.into()),
-        ],
+        [("workspace", workspace.into()), ("text", text.into())],
     )
 }
 
@@ -90,7 +78,7 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
 
 /// Approves request `id` as it was shown (`digest`); `workspace` also lets the workspace run what it asks later.
 #[must_use]
-pub fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
+pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
     let mut call = ActionCall::new(
         REQUEST_APPROVE,
         [("id", id.into()), ("digest", digest.into())],
@@ -103,11 +91,8 @@ pub fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCa
 
 /// Denies request `id` as it was shown (`digest`).
 #[must_use]
-pub fn request_deny_call(id: &str, digest: &str) -> ActionCall {
-    ActionCall::new(
-        REQUEST_DENY,
-        [("id", id.into()), ("digest", digest.into())],
-    )
+pub(crate) fn request_deny_call(id: &str, digest: &str) -> ActionCall {
+    ActionCall::new(REQUEST_DENY, [("id", id.into()), ("digest", digest.into())])
 }
 
 #[cfg(test)]
@@ -172,14 +157,17 @@ mod tests {
             .filter_map(|call| {
                 let action = ob_action::Action::parse(call.action)?;
                 let line = ob_action::argv(action, &call.args).ok()?;
-                Some((line, action.needs_human() == call.is_human()))
+                Some((line, action.needs_human()))
             })
             .collect();
 
         assert_eq!(
             words,
             vec![
-                (vec!["send".to_owned(), "ws1".to_owned(), "hello".to_owned()], true),
+                (
+                    vec!["send".to_owned(), "ws1".to_owned(), "hello".to_owned()],
+                    false
+                ),
                 (
                     ["request", "approve-shown", "abc", "d1", "--workspace"]
                         .map(str::to_owned)
@@ -187,13 +175,25 @@ mod tests {
                     true
                 ),
                 (
-                    ["request", "deny-shown", "abc", "d1"].map(str::to_owned).to_vec(),
+                    ["request", "deny-shown", "abc", "d1"]
+                        .map(str::to_owned)
+                        .to_vec(),
                     true
                 ),
                 (
-                    ["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "ws1"]
-                        .map(str::to_owned)
-                        .to_vec(),
+                    [
+                        "propose-ui",
+                        "decide",
+                        "3",
+                        "2",
+                        "change",
+                        "--note",
+                        "shorter",
+                        "--ws",
+                        "ws1"
+                    ]
+                    .map(str::to_owned)
+                    .to_vec(),
                     true
                 ),
                 (
@@ -203,18 +203,6 @@ mod tests {
                     true
                 ),
             ]
-        );
-    }
-
-    #[test]
-    fn only_decisions_are_human_calls() {
-        assert_eq!(
-            [
-                send_call("w", "t").is_human(),
-                request_deny_call("a", "d").is_human(),
-                proposal_decide_call("w", 1, 1, &Verdict::Deny).is_human(),
-            ],
-            [false, true, true]
         );
     }
 }
