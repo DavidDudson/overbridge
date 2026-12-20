@@ -42,6 +42,8 @@ pub enum Action {
     CiRerun,
     /// Choose the layout every sidebar draws, or clear the choice.
     LayoutChoose,
+    /// Press the claude, terminal or diff button of a workspace's tab.
+    LayoutPane,
     /// Stage, unstage or revert one hunk of a workspace repo's diff.
     DiffPatch,
     /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
@@ -49,7 +51,7 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 20] = [
+const ALL: [Action; 21] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -68,6 +70,7 @@ const ALL: [Action; 20] = [
     Action::ProposalDecide,
     Action::CiRerun,
     Action::LayoutChoose,
+    Action::LayoutPane,
     Action::DiffPatch,
     Action::ReviewApprove,
 ];
@@ -101,6 +104,7 @@ impl Action {
             Self::ProposalDecide => "proposal-decide",
             Self::CiRerun => "ci-rerun",
             Self::LayoutChoose => "layout-choose",
+            Self::LayoutPane => "layout-pane",
             Self::DiffPatch => "diff-patch",
             Self::ReviewApprove => "review-approve",
         }
@@ -415,6 +419,7 @@ fn top_args(
         | Action::ProposalReject
         | Action::CiRerun
         | Action::LayoutChoose
+        | Action::LayoutPane
         | Action::ReviewApprove
         | Action::DiffPatch => {}
     }
@@ -464,6 +469,18 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     }
 }
 
+/// `layout pane <workspace> <claude|terminal|diff>`.
+fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "pane"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    let pane = word(args, "pane")?;
+    if !matches!(pane, "claude" | "terminal" | "diff") {
+        return Err(refused(400, "args.pane must be claude, terminal or diff"));
+    }
+    line.push(pane.to_owned());
+    Ok(())
+}
+
 /// The causes a frontend may credit a begun removal to.
 const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
@@ -506,6 +523,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
         Action::LayoutChoose => vec!["layout".to_owned(), "choose".to_owned()],
+        Action::LayoutPane => vec!["layout".to_owned(), "pane".to_owned()],
         Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
@@ -533,6 +551,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "digest")?.to_owned());
         }
         Action::LayoutChoose => layout_arg(args, &mut line)?,
+        Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
@@ -678,6 +697,11 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
                 Action::AppStop
             }
         }
+        ["layout", "pane", workspace, pane] => {
+            put("workspace", workspace);
+            put("pane", pane);
+            Action::LayoutPane
+        }
         ["top", "press", key, "--ws", workspace] => {
             put("key", key);
             put("workspace", workspace);
@@ -755,6 +779,7 @@ mod tests {
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
     #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "terminal"}), &["layout", "pane", "w1", "terminal"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
@@ -802,6 +827,8 @@ mod tests {
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]
     #[case("layout-choose", json!({"layout": "huge"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "top"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
@@ -841,6 +868,8 @@ mod tests {
     #[case(&["watch", "toggle", "acme/app"], false)]
     #[case(&["app", "web", "start"], false)]
     #[case(&["status"], false)]
+    #[case(&["layout", "pane", "w1", "diff"], true)]
+    #[case(&["layout", "pane", "w1", "top"], false)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
