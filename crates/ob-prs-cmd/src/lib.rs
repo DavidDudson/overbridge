@@ -1,6 +1,7 @@
 //! overbridge prs: the Pull Requests tab's rows and the stacks folded in them. Pure: no clock, no terminal, no files.
 
 mod anim;
+mod keys;
 mod prs_view;
 mod reviews;
 mod row;
@@ -10,6 +11,10 @@ mod stage;
 mod time;
 mod ui;
 
+pub use keys::{
+    Cursor, KeyStep, Nav, Pair, Pending, Table, WatchStep, action_for_key, key_step, move_across,
+    split_height, watch_key_step,
+};
 pub use prs_view::{
     Line, PRS_CHROME, animated, detail_line, legend_for, line_count, lines_of, order, render,
     scroll, scroll_lines,

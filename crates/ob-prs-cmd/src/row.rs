@@ -58,6 +58,8 @@ pub struct PrRow {
     pub human_threads: Option<u64>,
     /// Unresolved review threads opened by bots.
     pub bot_threads: Option<u64>,
+    /// The PR's head commit, so an action acts on the commit it was asked for.
+    pub head: Option<String>,
     /// The PR's head branch.
     pub branch: Option<String>,
     /// The branch the PR merges into: another PR's head branch when the two are stacked.
