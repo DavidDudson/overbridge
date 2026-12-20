@@ -62,6 +62,11 @@ impl Default for Pace {
 
 /// The busy frame showing at `now`: a pure function of the clock, so it costs no I/O and no timer.
 fn busy_frame(now: f64, frame_ms: f64) -> &'static str {
+    let frame_ms = if frame_ms > 0.0 {
+        frame_ms
+    } else {
+        Pace::FRAME_MS
+    };
     let turn = usize::try_from(whole(now / frame_ms) % 4).unwrap_or(0);
 
     BUSY_FRAMES.get(turn).copied().unwrap_or_default()
@@ -121,17 +126,18 @@ fn moved(entry: &Entry, now: f64, frame_ms: f64) -> Entry {
 
     if is_busy(entry) {
         busy_frame(now, frame_ms).clone_into(&mut next.glyph);
-        if has_pr_conflict(entry) {
-            next.at = Some(now);
-        }
-    } else if has_pulsing_badge(entry) {
-        if let Some(badge) = next.badge.as_mut() {
-            badge.at = Some(now);
-        }
     } else if let Some(to) = pulse_to(entry) {
         alternate(&entry.glyph, to, now).clone_into(&mut next.glyph);
         next.at = Some(now);
-    } else if has_pr_conflict(entry) {
+    }
+
+    if has_pulsing_badge(entry)
+        && let Some(badge) = next.badge.as_mut()
+    {
+        badge.at = Some(now);
+    }
+
+    if has_pr_conflict(entry) {
         next.at = Some(now);
     }
 

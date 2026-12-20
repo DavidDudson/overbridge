@@ -32,6 +32,17 @@ mod cases {
             .clone()
     }
 
+    fn glyph_at_pace(entry: &Entry, now: f64, frame_ms: f64) -> String {
+        let pace = Pace {
+            motion: Motion::WhileActive,
+            frame_ms,
+        };
+
+        animate(std::slice::from_ref(entry), now, pace)[0]
+            .glyph
+            .clone()
+    }
+
     #[test]
     fn a_busy_card_turns_a_quarter_each_frame_and_wraps() {
         let busy = card(AgentState::Busy);
@@ -135,6 +146,25 @@ mod cases {
         });
         let list = [conflicted, busy, listing];
         let drawn = animate(&list, 1234.0, MOVING);
+        let mut both = card(AgentState::Busy);
+        both.badge = list[2].badge.clone();
+        both.prs = list[0].prs.clone();
+        let held = [both];
+        let both = animate(&held, 1234.0, MOVING);
+
+        assert_eq!(
+            (
+                both[0].at,
+                both[0].badge.as_ref().and_then(|badge| badge.at)
+            ),
+            (Some(1234.0), Some(1234.0)),
+            "a busy card with a conflict and a pulsing badge stamps both"
+        );
+        assert_eq!(
+            glyph_at_pace(&card(AgentState::Busy), 1000.0, 0.0),
+            "\u{f144d}",
+            "a frame length of zero falls back to the default"
+        );
 
         assert_eq!(drawn[0].at, Some(1234.0));
         assert_eq!(

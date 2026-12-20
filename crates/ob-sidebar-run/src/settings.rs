@@ -3,7 +3,8 @@
 use ob_sidebar::{Motion, Pace};
 
 const BAD_MOTION: &str = "repos.toml: sidebar.motion must be one of \"off\", \"while-active\"";
-const BAD_FRAME: &str = "repos.toml: sidebar.frame-ms must be a whole number of milliseconds above 0";
+const BAD_FRAME: &str =
+    "repos.toml: sidebar.frame-ms must be a whole number of milliseconds above 0";
 
 /// `[sidebar] motion` and `frame-ms` of the `repos.toml` in `text`, and why a value was not taken.
 ///
@@ -41,7 +42,10 @@ pub fn pace_of(text: Option<&str>) -> (Pace, Option<String>) {
         if let Some(ms) = ms {
             pace.frame_ms = f64::from(ms);
         } else {
-            fault = fault.or_else(|| Some(BAD_FRAME.to_owned()));
+            fault = Some(fault.map_or_else(
+                || BAD_FRAME.to_owned(),
+                |motion| format!("{motion}; {BAD_FRAME}"),
+            ));
         }
     }
 
