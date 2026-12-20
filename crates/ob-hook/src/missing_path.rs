@@ -230,10 +230,17 @@ fn nearest_folder_missing(
     };
 
     if dir != dirname(abs) {
+        let (shape, advice) = gone_shape(abs, scope);
+        let cause = if shape == Cause::Gone {
+            Cause::NoDir
+        } else {
+            shape
+        };
+
         return Missing {
-            cause: forced.unwrap_or(Cause::NoDir),
+            cause: forced.unwrap_or(cause),
             hint: format!(
-                "Not found; nearest folder that does is {dir} (holds: {shown_or_nothing})."
+                "Not found; nearest folder that does is {dir} (holds: {shown_or_nothing}).{advice}"
             ),
         };
     }
@@ -256,7 +263,7 @@ fn nearest_folder_missing(
 }
 
 /// Folders whose contents a build writes: a missing file there was never generated or was cleaned.
-const GENERATED_DIRS: [&str; 4] = ["target", "node_modules", "dist", "build"];
+const GENERATED_DIRS: [&str; 2] = ["target", "node_modules"];
 
 /// The class of a path that is gone with no near match, and the advice that fits it. The class never keeps the path.
 fn gone_shape(abs: &str, scope: &PathScope) -> (Cause, &'static str) {
