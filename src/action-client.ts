@@ -13,7 +13,7 @@ const CARRIED_ENV = ["OVERBRIDGE_NAME", "OVERBRIDGE_TAB"] as const;
 const HUMAN_TOKEN_FILE = "action-human-token";
 
 /** The daemon actions a pane forwards to. */
-export type PaneAction = "app-start" | "app-stop" | "button-press" | "watch-toggle" | "pr-ready" | "pr-draft" | "pr-merge";
+export type PaneAction = "app-start" | "app-stop" | "button-press" | "watch-toggle" | "button-run" | "pr-ready" | "pr-draft" | "pr-merge";
 
 /** What came back: `unreachable` leaves the command to the caller; `refused` and `indeterminate` are final and never retried locally. */
 export type Sent =

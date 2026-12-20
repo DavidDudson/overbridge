@@ -3,7 +3,6 @@ import { timeoutMs } from "./timeouts";
 import { readFileSync } from "node:fs";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
-import { reportError } from "./engine-error";
 import { AppStatus, logPath, openBrowser, readRecord, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
@@ -11,14 +10,14 @@ import { childError, type Finished, spawnAsync } from "./child";
 import { runAction } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
-import { forwardApp, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
+import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
 import { slugOfDir } from "./repo-slug";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
 import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
-import { errorMessage, log, spawnCwd } from "./util";
+import { log, spawnCwd } from "./util";
 import { subscribeEvents } from "./events-client";
 import { isFocused, readView, shouldPoll } from "./mux-view";
 
@@ -88,11 +87,6 @@ function cursorAfter(key: string, cursor: number, count: number): number | undef
   return undefined;
 }
 
-/** Runs a button's `run` command detached, with its env on top of ours. */
-function runDetached(command: string, dir: string, env: Record<string, string>): void {
-  Bun.spawn({ cmd: ["sh", "-c", command], cwd: dir, env: { ...process.env, ...env }, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
-}
-
 /** Starts `cmd` detached, through its alternative when only that is installed. */
 function spawnDetached(cmd: string[]): void {
   const head = cmd[0]!;
@@ -142,14 +136,7 @@ class TopSession {
 
     return {
       open: openBrowser,
-      run: (command, dir, env) => {
-        try {
-          runDetached(command, dir, env);
-        } catch (e) {
-          reportError("panes", e, { what: "run button command" });
-          this.note = errorMessage(e);
-        }
-      },
+      run: (button) => void forwardButtonRun(ws, button.repo, button.spec.id).then((done) => this.finish(done, false)),
       spawn: (cmd) => {
         try {
           spawnDetached(cmd);

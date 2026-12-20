@@ -343,15 +343,26 @@ async function runPrs({ rest, sub }: Ctx): Promise<number> {
 }
 
 async function runTop({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
+  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const }, repo: { type: "string" as const } });
 
   if (positionals[0] === "press") return await viaOb("top", rest);
   else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
+  else if (positionals[0] === "run") return await runTopButton(positionals[1], values.ws, values.repo);
   else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
+  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|run <id> --repo name] [--ws name] [--force]");
   else await topPanel(values.ws);
 
   return 0;
+}
+
+async function runTopButton(id: string | undefined, wsOpt: string | undefined, repo: string | undefined): Promise<number> {
+  if (!id || !repo) throw new OverbridgeError("usage: overbridge top run <id> --repo <name> [--ws name]");
+  const { runCustomButton } = await import("./top-button-run");
+  const done = await runCustomButton(cmd.requireWs(wsOpt), repo, id);
+
+  (done.code === 0 ? console.log : console.error)(done.message);
+
+  return done.code;
 }
 
 async function runLocalReviewPane(): Promise<number> {

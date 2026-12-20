@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Sent } from "../src/action-client";
-import { forwardApp, forwardPr, forwardReadyStack, forwardWatchToggle, type Outcome } from "../src/pane-actions";
+import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, forwardWatchToggle, type Outcome } from "../src/pane-actions";
 
 const harness = (sent: Sent) => {
   const calls: { action: string; args: unknown; human: boolean | undefined }[] = [];
@@ -36,6 +36,14 @@ describe("pane actions", () => {
     expect(await forwardPr("draft", "acme/app#12", undefined, h.deps)).toEqual({ ok: true, message: "ran here" });
     expect(h.calls).toEqual([{ action: "pr-draft", args: { ref: "acme/app#12" }, human: undefined }]);
     expect(h.locals).toEqual([["prs", "act", "draft", "acme/app#12"]]);
+  });
+
+  test("a custom button goes by id, never as shell text, and runs `top run` when no daemon answers", async () => {
+    const h = harness({ kind: "unreachable" } as Sent);
+
+    expect(await forwardButtonRun("w1", "app", "deploy", h.deps)).toEqual({ ok: true, message: "ran here" });
+    expect(h.calls).toEqual([{ action: "button-run", args: { workspace: "w1", repo: "app", id: "deploy" }, human: undefined }]);
+    expect(h.locals).toEqual([["top", "run", "deploy", "--ws", "w1", "--repo", "app"]]);
   });
 
   test("a merge is a human action and carries the head the person saw", async () => {

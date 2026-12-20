@@ -80,6 +80,10 @@ export async function forwardReadyStack(slug: string, numbers: readonly number[]
   return { ok: true, message: `${numbers.length} PRs ready for review` };
 }
 
+/** Run one configured button's command: the daemon finds it in the repo config by id, so no shell text crosses the socket. */
+export const forwardButtonRun = (ws: string, repo: string, id: string, deps: ForwardDeps = {}): Promise<Outcome> =>
+  forward("button-run", { workspace: ws, repo, id }, ["top", "run", id, "--ws", ws, "--repo", repo], deps);
+
 /** Pause or resume the watch of one PR. */
 export const forwardWatchToggle = (ref: string, deps: ForwardDeps = {}): Promise<Outcome> => forward("watch-toggle", { ref }, ["watch", "toggle", ref], deps);
 
