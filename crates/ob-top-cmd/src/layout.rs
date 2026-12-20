@@ -1,8 +1,6 @@
 //! The panel's frame: where each button sits at a width, which button a cell hits, and the paint that draws it.
 
-use ob_termtext::{
-    Color, box_bottom, box_row, box_top, colorize, dim, fit, inverse, text_width,
-};
+use ob_termtext::{Color, box_bottom, box_row, box_top, colorize, dim, fit, inverse, text_width};
 
 use crate::buttons::{Button, buttons};
 use crate::model::{Side, Snapshot};
@@ -327,7 +325,8 @@ fn content_rows(all: &[Button], area: &Area, rules: &[Rule], height: usize) -> V
                 .map_or_else(String::new, |rule| {
                     fit(&rule.text, area.inner).trim_end().to_owned()
                 });
-            let mut here: Vec<&Placed> = area.placed.iter().filter(|item| item.row == row).collect();
+            let mut here: Vec<&Placed> =
+                area.placed.iter().filter(|item| item.row == row).collect();
             here.sort_by_key(|item| item.col);
 
             for item in here {
@@ -371,11 +370,7 @@ pub fn layout_top(snap: &Snapshot, width: usize, height: usize) -> Frame {
         .map_or_else(|| task.clone(), |usage| format!("{task} · {usage}"));
     let message = snap.message.clone().unwrap_or_default();
     let mut rows = vec![plain(&box_top(&title, width))];
-    rows.extend(
-        content
-            .iter()
-            .map(|row| plain(&box_row(&fit(row, inner)))),
-    );
+    rows.extend(content.iter().map(|row| plain(&box_row(&fit(row, inner)))));
     rows.push(plain(&box_bottom(width, &message, Color::Yellow)));
 
     // inside the frame: one row down for the top border, two columns across for the border and padding
@@ -466,4 +461,68 @@ pub fn paint_top(frame: &Frame, all: &[Button], cursor: usize) -> String {
     }
 
     parts.concat()
+}
+
+/// One content row of the frame as styled text: rules dim at the left, each button at its column in its colour,
+/// inverse under `cursor`.
+fn styled_row(frame: &Frame, all: &[Button], cursor: usize, row: usize) -> String {
+    let inner = frame.width.saturating_sub(4).max(1);
+    let mut text = frame
+        .rules
+        .iter()
+        .find(|rule| rule.row == row)
+        .map_or_else(String::new, |rule| dim(fit(&rule.text, inner).trim_end()));
+    let mut used = frame
+        .rules
+        .iter()
+        .find(|rule| rule.row == row)
+        .map_or(0, |rule| text_width(fit(&rule.text, inner).trim_end()));
+    let mut here: Vec<(usize, &Placed)> = frame
+        .placed
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.row == row)
+        .collect();
+    here.sort_by_key(|(_, item)| item.col);
+
+    for (at, item) in here {
+        let Some(source) = all.get(item.button) else {
+            continue;
+        };
+        let start = usize::try_from(item.col.saturating_sub(2)).unwrap_or(0);
+        let gap = start.saturating_sub(used);
+        let room = inner.saturating_sub(used.saturating_add(gap));
+        let shown = clip(&cell_text(source), item.width.min(room));
+        let width = text_width(&shown);
+        let styled = if at == cursor {
+            inverse(&shown)
+        } else {
+            source
+                .color
+                .map_or_else(|| shown.clone(), |color| colorize(&shown, color))
+        };
+
+        text.push_str(&" ".repeat(gap));
+        text.push_str(&styled);
+        used = used.saturating_add(gap).saturating_add(width);
+    }
+
+    text.push_str(&" ".repeat(inner.saturating_sub(used)));
+
+    box_row(&text)
+}
+
+/// The screen rows of `frame`: the top border with the title, one row per content row, the bottom border with the message.
+#[must_use]
+pub fn render_top(frame: &Frame, all: &[Button], cursor: usize) -> Vec<String> {
+    let last = frame.rows.len().saturating_sub(1);
+    let mut rows = vec![box_top(&frame.title, frame.width)];
+
+    for row in 1..last {
+        rows.push(styled_row(frame, all, cursor, row));
+    }
+
+    rows.push(box_bottom(frame.width, &frame.message, Color::Yellow));
+
+    rows
 }

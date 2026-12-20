@@ -3,7 +3,7 @@
 use ob_termtext::Color;
 
 use crate::look::{
-    BROOM, CLIPBOARD, DIFF, DONE, EDIT, MERGED, OFF, OK, PENDING, ALERT, TERMINAL, item_label,
+    ALERT, BROOM, CLIPBOARD, DIFF, DONE, EDIT, MERGED, OFF, OK, PENDING, TERMINAL, item_label,
     reviewer_label, reviewer_look, status_look,
 };
 use crate::model::{AppStatus, Custom, Ide, Link, Pr, PrTarget, Side, Snapshot, Status};
@@ -30,7 +30,10 @@ impl Pane {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Link(String),
-    Editor { cmd: Vec<String>, dir: String },
+    Editor {
+        cmd: Vec<String>,
+        dir: String,
+    },
     /// The app at this index of the snapshot.
     App(usize),
     Pane(Pane),
@@ -235,13 +238,11 @@ fn link_buttons(snap: &Snapshot) -> Vec<Button> {
     let mut item_row = 0_usize;
 
     for (index, link) in snap.links.iter().enumerate() {
-        let (icon, color) = link
-            .status
-            .map_or((CLIPBOARD, None), |status| {
-                let (mark, hue) = status_look(status);
+        let (icon, color) = link.status.map_or((CLIPBOARD, None), |status| {
+            let (mark, hue) = status_look(status);
 
-                (mark, Some(hue))
-            });
+            (mark, Some(hue))
+        });
         let item_at = link.item.as_ref().map(|_| {
             let at = item_row;
             item_row = item_row.saturating_add(1);

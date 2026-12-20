@@ -15,7 +15,10 @@ pub enum Act {
     Pane(Pane),
     Cleanup,
     /// Turn the PR (or its stack) ready for review (`ready`), or back to draft.
-    Ready { pr: PrTarget, ready: bool },
+    Ready {
+        pr: PrTarget,
+        ready: bool,
+    },
     Merge(PrTarget),
     /// Run the configured button at this index of the snapshot.
     Run(usize),
@@ -59,7 +62,11 @@ pub fn activate(button: &Button, snap: &Snapshot) -> Option<Act> {
                 .get(*at)
                 .is_some_and(|app| matches!(app.status, AppStatus::Running | AppStatus::Starting));
 
-            Some(if live { Act::Stop(*at) } else { Act::Start(*at) })
+            Some(if live {
+                Act::Stop(*at)
+            } else {
+                Act::Start(*at)
+            })
         }
     }
 }

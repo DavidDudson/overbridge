@@ -5701,6 +5701,7 @@ dependencies = [
 name = "ob-top-cmd"
 version = "2.0.0"
 dependencies = [
+ "ob-pane",
  "ob-termtext",
  "pretty_assertions",
  "serde",
