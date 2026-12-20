@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "ProposalRow": {
+      "description": "One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.",
+      "properties": {
+        "diff": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rev": {
+          "description": "The revision the decision is bound to.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "id",
+        "rev",
+        "file",
+        "kind",
+        "why",
+        "diff",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/proposals`: the proposals open for a decision (pending, or sent back with a change), by workspace and number.",
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/ProposalRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "title": "Proposals",
+  "type": "object"
+}

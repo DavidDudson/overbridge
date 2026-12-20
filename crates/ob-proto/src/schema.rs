@@ -56,6 +56,7 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-stats", schema_of::<gui::Stats>()),
         ("gui-turns", schema_of::<gui::Turns>()),
         ("gui-requests", schema_of::<gui::Requests>()),
+        ("gui-proposals", schema_of::<gui::Proposals>()),
         ("gui-review", schema_of::<gui::Review>()),
         ("gui-spawn", schema_of::<gui::SpawnSpec>()),
     ]
@@ -92,6 +93,7 @@ mod tests {
                 "gui-stats",
                 "gui-turns",
                 "gui-requests",
+                "gui-proposals",
                 "gui-review",
                 "gui-spawn"
             ]
