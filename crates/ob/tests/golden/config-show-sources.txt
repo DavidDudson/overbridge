@@ -51,7 +51,13 @@ gui-views.request-timeout: 5s  # default
 gui-views.reconnect-delay: 1s  # default
 gui-views.reconnect-max: 30s  # default
 gui-views.config-timeout: 10s  # default
+gui-views.agent-attach: false  # default
 gui-chat.enabled: false  # default
 gui-chat.tool-output-lines: 8  # default
 gui-chat.history-size: 100  # default
 gui-chat.suggestions: 5  # default
+stack.style: gh-stack  # default
+stack.max-depth: 4  # default
+stack.on-depth: squash  # default
+stack.intensity: medium  # default
+stack.thresholds: {}  # default

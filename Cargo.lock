@@ -4617,6 +4617,7 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-request-cmd",
+ "ob-stack",
  "ob-state",
  "ob-testkit",
  "ob-work",
@@ -5466,6 +5467,18 @@ version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "rstest",
+]
+
+[[package]]
+name = "ob-stack"
+version = "2.0.0"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
