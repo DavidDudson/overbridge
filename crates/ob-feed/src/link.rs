@@ -71,6 +71,16 @@ fn read_header(reader: &mut impl BufRead) -> io::Result<()> {
     }
 }
 
+/// How a stream is opened and judged.
+#[derive(Debug, Clone, Copy)]
+pub struct Settings<'a> {
+    /// More header lines for the request, each ending in `\r\n`.
+    pub headers: &'a str,
+    /// How long the stream may go without a byte (the daemon sends a heartbeat every 15 s, so a few times that): past it the
+    /// stream counts as broken.
+    pub idle: Duration,
+}
+
 /// Open the stream on `sock` for `feed` and call `on_update` for every update until it ends.
 ///
 /// `Ok` when the daemon closes it, `Err` when it cannot open or breaks. `opened` runs once the header is read, so the caller
@@ -81,12 +91,13 @@ fn read_header(reader: &mut impl BufRead) -> io::Result<()> {
 pub fn follow(
     sock: &Path,
     feed: &mut Feed,
-    headers: &str,
+    link: &Settings<'_>,
     opened: &mut dyn FnMut(),
     on_update: &mut dyn FnMut(Update),
 ) -> io::Result<()> {
     let mut stream = UnixStream::connect(sock)?;
-    stream.write_all(request(feed, headers).as_bytes())?;
+    stream.set_read_timeout(Some(link.idle))?;
+    stream.write_all(request(feed, link.headers).as_bytes())?;
     let mut reader = BufReader::new(stream);
     read_header(&mut reader)?;
     opened();
