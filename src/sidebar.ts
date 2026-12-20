@@ -2049,6 +2049,7 @@ class SidebarPane {
       onChange: (key) => {
         if (key.startsWith("top:") || key === "worklist") paced.request();
       },
+      onReload: () => paced.request(),
       onConnection: (live) => {
         if (live) paced.request();
       },

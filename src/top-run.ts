@@ -382,6 +382,7 @@ class TopSession {
       onChange: (key) => {
         if (key === `top:${this.ws}`) void this.reload();
       },
+      onReload: () => void this.reload(),
       onConnection: (up) => {
         if (up) void this.reload();
       },

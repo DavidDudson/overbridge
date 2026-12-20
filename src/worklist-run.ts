@@ -554,6 +554,7 @@ function wireTimers(p: Pane): void {
     onChange: (key) => {
       if (key === "worklist") pickUp();
     },
+    onReload: () => pickUp(),
     onConnection: (up) => {
       if (up) pickUp();
     },
