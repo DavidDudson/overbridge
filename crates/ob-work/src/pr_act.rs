@@ -389,7 +389,10 @@ impl Act<'_> {
             };
 
             if !succeeded(&said) {
-                return Some(format!("{said} (layer {} of {total}; {at} before it done)", at.saturating_add(1)));
+                return Some(format!(
+                    "{said} (layer {} of {total}; {at} before it done)",
+                    at.saturating_add(1)
+                ));
             }
         }
 
@@ -542,9 +545,13 @@ fn succeeded(message: &str) -> bool {
     }
 
     digits_then(message).is_some_and(|rest| {
-        [" PRs ready for review", " PRs auto-merge on", " PRs auto-merge off"]
-            .iter()
-            .any(|tail| rest.starts_with(tail))
+        [
+            " PRs ready for review",
+            " PRs auto-merge on",
+            " PRs auto-merge off",
+        ]
+        .iter()
+        .any(|tail| rest.starts_with(tail))
     })
 }
 
