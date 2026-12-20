@@ -168,11 +168,16 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         );
     }
 
-    let words: Vec<String> = args
+    let Some(words) = args
         .iter()
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        log("overbridge: check arguments must be valid UTF-8");
+
+        return Some(1);
+    };
     let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
     let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
