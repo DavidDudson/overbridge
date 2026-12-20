@@ -42,10 +42,10 @@ const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" 
 /** `id|||name` rows as `tmux list-windows` prints them. */
 const windows = (...tabs: [string, string][]) => tabs.map(([id, name]) => `${id}|||${name}`).join("\n");
 
-/** Deps that record every tmux call and pretend to start a worker; `focused` is the tab tmux reports as current. */
-function fakeDeps(listTabs: string, focused = "") {
+/** Deps that record every tmux call and every begin sent to obd (answering `refusal`); `focused` is the tab tmux reports as current. */
+function fakeDeps(listTabs: string, focused = "", refusal?: string) {
   const calls: string[][] = [];
-  const spawned: string[] = [];
+  const began: { ws: string; cause: string }[] = [];
 
   const deps: RemovalDeps = {
     mux: tmuxMux(
@@ -60,14 +60,14 @@ function fakeDeps(listTabs: string, focused = "") {
       },
       { session: "s", env: { TMUX: "0" } },
     ),
-    spawnWorker: (ws) => {
-      spawned.push(ws);
+    begin: (ws, cause) => {
+      began.push({ ws, cause });
 
-      return process.pid;
+      return refusal;
     },
   };
 
-  return { deps, calls, spawned };
+  return { deps, calls, began };
 }
 
 const markEmpty = (ws: string) => {
@@ -164,19 +164,16 @@ describe("watchState", () => {
 });
 
 describe("beginRemoval", () => {
-  test("marks the workspace, starts the worker, lands on the neighbour and closes the tab by id", () => {
+  test("asks obd to begin, lands on the neighbour and closes the tab by id", () => {
     newWorkspace("b1");
     newWorkspace("b2");
-    const { deps, calls, spawned } = fakeDeps(windows(["@0", "@root"], ["@3", "b1"], ["@5", "b2"]));
+    const { deps, calls, began } = fakeDeps(windows(["@0", "@root"], ["@3", "b1"], ["@5", "b2"]));
 
     expect(beginRemoval("b1", { deps })).toBeUndefined();
 
-    expect(spawned).toEqual(["b1"]);
-    expect(readState().workspaces.b1!.removing?.pid).toBe(process.pid);
-    expect(entries().map((e) => e.tab)).not.toContain("b1");
+    expect(began).toEqual([{ ws: "b1", cause: "cleanup" }]);
     expect(calls.find((c) => c[1] === "select-window")).toEqual(["tmux", "select-window", "-t", "@5"]);
     expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@3"]);
-    expect(beginRemoval("b1", { deps })).toBe("b1 is already being removed");
   });
 
   test("lands on the tab the user came from when it is given", () => {
@@ -186,41 +183,26 @@ describe("beginRemoval", () => {
     expect(calls.find((c) => c[1] === "select-window")).toEqual(["tmux", "select-window", "-t", "@5"]);
   });
 
-  test("records what started the removal, for the cleanup log", () => {
-    newWorkspace("m1");
-    markEmpty("m1");
-    const { deps } = fakeDeps("");
-    expect(beginRemoval("m1", { deps, cause: CleanupCause.Merged })).toBeUndefined();
-    expect(readState().workspaces.m1!.removing?.cause).toBe(CleanupCause.Merged);
+  test("sends what started the removal, for the cleanup log", () => {
+    const { deps, began } = fakeDeps("");
+    expect(beginRemoval("m1", { deps, cause: CleanupCause.Kill })).toBeUndefined();
+    expect(began).toEqual([{ ws: "m1", cause: "kill" }]);
   });
 
-  test("refuses every orchestration tab, the work list included", async () => {
-    const { deps, calls, spawned } = fakeDeps("");
-    expect(beginRemoval("@work", { deps })).toContain("orchestration tab");
-    expect(spawned).toEqual([]);
-    expect(calls).toEqual([]);
-    expect(readState().cleanups ?? []).toEqual([]);
+  test("keeps the tab open and says why when obd refuses", () => {
+    const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@3", "d1"]), "", "d1 has uncommitted changes or unpushed commits; not removing");
+    expect(beginRemoval("d1", { deps })).toBe("d1 has uncommitted changes or unpushed commits; not removing");
+    expect(calls.some((c) => c[1] === "select-window" || c[1] === "kill-window")).toBe(false);
   });
 
-  test("refuses an orchestration tab without touching tmux", () => {
-    const { deps, calls, spawned } = fakeDeps("");
-    expect(beginRemoval("@root", { deps })).toContain("orchestration tab");
-    expect(spawned).toEqual([]);
-    expect(calls).toEqual([]);
-  });
-
-  test("refuses at once, without hiding anything, when a repo has uncommitted changes", () => {
-    newWorkspace("d1");
-    writeFileSync(join(root, "d1", "app", "dirty.txt"), "x");
-    const { deps, calls, spawned } = fakeDeps("");
-    expect(beginRemoval("d1", { deps })).toContain("uncommitted changes or unpushed commits");
-    expect(readState().workspaces.d1!.removing).toBeUndefined();
-    expect(spawned).toEqual([]);
+  test.each(["@work", "@root"])("refuses the orchestration tab %s without asking obd or touching tmux", (tab) => {
+    const { deps, calls, began } = fakeDeps("");
+    expect(beginRemoval(tab, { deps })).toContain("orchestration tab");
+    expect(began).toEqual([]);
     expect(calls).toEqual([]);
   });
 
   test("Landing.IfFocused closes another tab without pulling the user off theirs", () => {
-    newWorkspace("g1");
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@7", "g1"]), "@root");
     expect(beginRemoval("g1", { deps, landing: Landing.IfFocused })).toBeUndefined();
     expect(calls.some((c) => c[1] === "select-window")).toBe(false);
@@ -228,60 +210,52 @@ describe("beginRemoval", () => {
   });
 
   test("Landing.IfFocused still lands elsewhere when the removed tab has focus", () => {
-    newWorkspace("g2");
-    const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@8", "g2"], ...entries().map((e, i): [string, string] => [`@${20 + i}`, e.tab])), "g2");
+    const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@8", "g2"], ["@9", "g3"]), "g2");
     expect(beginRemoval("g2", { deps, landing: Landing.IfFocused })).toBeUndefined();
     expect(calls.some((c) => c[1] === "select-window")).toBe(true);
     expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@8"]);
   });
-
 });
 
-describe("beginRemoval worker", () => {
-  test("starts the worker as \`ob rm <ws> --background-finish\` from the ob binary, logging to the remove folder", async () => {
+describe("beginRemoval through ob", () => {
+  const withOb = (script: string, run: () => void) => {
     const fake = join(tmp, "fake-ob.sh");
-    writeFileSync(fake, `#!/bin/sh\necho "$@" > "${join(tmp, "worker-args")}"\n`, { mode: 0o755 });
-    newWorkspace("s1");
+    writeFileSync(fake, script, { mode: 0o755 });
     const before = process.env.OVERBRIDGE_OB;
     process.env.OVERBRIDGE_OB = fake;
 
     try {
-      expect(beginRemoval("s1", { landing: Landing.IfFocused })).toBeUndefined();
-      expect(await until(() => existsSync(join(tmp, "worker-args")) && readFileSync(join(tmp, "worker-args"), "utf8") !== "")).toBe(true);
+      run();
     } finally {
       if (before === undefined) delete process.env.OVERBRIDGE_OB;
       else process.env.OVERBRIDGE_OB = before;
     }
+  };
 
-    expect(readFileSync(join(tmp, "worker-args"), "utf8").trim()).toBe("rm s1 --background-finish");
-    expect(readState().workspaces.s1!.removing?.pid).toBeGreaterThan(0);
-    expect(existsSync(join(root, ".overbridge", "remove", "s1.log"))).toBe(true);
+  test("runs `ob rm <ws> --begin --cause <cause>`", () => {
+    const argsFile = join(tmp, "begin-args");
+    withOb(`#!/bin/sh\necho "$@" > "${argsFile}"\n`, () => {
+      expect(beginRemoval("s1", { cause: CleanupCause.Kill })).toBeUndefined();
+    });
+    expect(readFileSync(argsFile, "utf8").trim()).toBe("rm s1 --begin --cause kill");
   });
 
-  test("a spawn that fails leaves the workspace unmarked and says why", () => {
-    newWorkspace("s2");
+  test("a refusal is the words after the overbridge prefix", () => {
+    withOb('#!/bin/sh\necho "overbridge: s2 is already being removed" >&2\nexit 1\n', () => {
+      expect(beginRemoval("s2")).toBe("s2 is already being removed");
+    });
+  });
+
+  test("a program that cannot start is said, not thrown", () => {
     const before = process.env.OVERBRIDGE_OB;
     process.env.OVERBRIDGE_OB = join(tmp, "no-such-ob");
 
     try {
-      expect(beginRemoval("s2")).toContain("could not start the removal worker for s2");
+      expect(beginRemoval("s3")).toContain("could not start the removal of s3");
     } finally {
       if (before === undefined) delete process.env.OVERBRIDGE_OB;
       else process.env.OVERBRIDGE_OB = before;
     }
-
-    expect(readState().workspaces.s2!.removing).toBeUndefined();
-  });
-
-  test("a new Cleanup clears the old error", () => {
-    const { deps } = fakeDeps("");
-    withState((s) => {
-      s.workspaces.f1 = { created: new Date().toISOString(), repos: {}, removeError: "old", removeErrorAt: new Date().toISOString(), removeFailures: 2 };
-    });
-    expect(beginRemoval("f1", { deps })).toBeUndefined();
-    expect(readState().workspaces.f1!.removeError).toBeUndefined();
-    expect(readState().workspaces.f1!.removeErrorAt).toBeUndefined();
-    expect(readState().workspaces.f1!.removeFailures).toBe(2);
   });
 });
 

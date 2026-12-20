@@ -24,7 +24,7 @@ paths:
 - Keep a workspace whose agent is mid-turn with edits this turn. An agent that only watches or tidies up after the merge is reclaimed.
 - Mark a workspace `merged` only when its claimed PR and every other layer of its gh-stack merged. A layer with no PR, or an open or unreadable one, counts as unmerged.
 - Check that each HEAD is its PR head (`mergedClean`) before removing. A squash merge leaves no remote branch, so `hasUnpushed` cannot do it.
-- Remove through `beginRemoval`. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
+- Remove through `beginRemoval`, which asks obd (`rm --begin`, the `rm` action) and only moves the tab itself. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
 - Drop `TopCache.merged` and `prsOpen` once a claim moved, so no sweep acts on the PR a workspace was re-bound away from.
 - Treat a failed fact read as keep.
 - Run `top sweep` in `crates/ob-life/src/top_sweep.rs` and keep it a thin world over the `ob-sweep` rules: it refreshes stale caches through obd first, never reads GitHub itself, thaws a blocked workspace only on a recorded merged removal and surfaces a vanished blocker once (`iceboxed.blocked.gone`).
