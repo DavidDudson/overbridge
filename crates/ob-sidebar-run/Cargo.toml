@@ -10,12 +10,17 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-fs = { path = "../ob-fs" }
+ob-mux = { path = "../ob-mux" }
 ob-pane = { path = "../ob-pane" }
 ob-sidebar = { path = "../ob-sidebar" }
+ob-ws = { path = "../ob-ws" }
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
