@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-bindings = { path = "../ob-bindings" }
+ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-fs = { path = "../ob-fs" }
 ob-mux = { path = "../ob-mux" }
