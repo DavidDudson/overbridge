@@ -121,13 +121,25 @@ fn shape(words: &[String], table: &Table) -> Shape {
 /// The shape of a call against the committed tools table; none when the table cannot be read.
 #[must_use]
 fn shape_of(words: &[String]) -> Option<Shape> {
-    Table::load().ok().map(|table| shape(words, &table))
+    static TABLE: std::sync::OnceLock<Option<Table>> = std::sync::OnceLock::new();
+
+    TABLE
+        .get_or_init(|| Table::load().ok())
+        .as_ref()
+        .map(|table| shape(words, table))
 }
 
 /// Who made the call: `OVERBRIDGE_CALLER` when a launcher names itself, the daemon when it runs an action, an agent under
 /// Claude Code, else a person at a terminal (`interactive`) or a script.
 fn caller(get: impl Fn(&str) -> Option<String>, interactive: bool) -> CallCaller {
-    if let Some(named) = get("OVERBRIDGE_CALLER").filter(|name| is_word(name)) {
+    // a launcher's name is inherited by everything it starts, so an agent or the daemon's action fork wins over it
+    let inherited = get("OVERBRIDGE_ACTION_LOCAL").is_some()
+        || get("CLAUDECODE").is_some()
+        || get("CLAUDE_CODE_ENTRYPOINT").is_some();
+    if let Some(named) = get("OVERBRIDGE_CALLER")
+        .filter(|name| is_word(name))
+        .filter(|_| !inherited)
+    {
         return match named.as_str() {
             "agent" => CallCaller::Agent,
             "human" => CallCaller::Human,
@@ -169,7 +181,7 @@ struct Call {
     ws: Option<String>,
     shape: Shape,
     route: Option<CallRoute>,
-    /// The exit code; none when the process was replaced before it ended.
+    /// The exit code; none when the process was replaced before it ended, and then `ms` is only the time to the replacement.
     exit: Option<i32>,
 }
 
@@ -225,8 +237,17 @@ fn append(meta: &Path, record: CallRecord, max_bytes: u64) -> io::Result<()> {
     Ok(())
 }
 
-/// Set on the CLI a tool server runs for a call, so the call is one row, not two.
+/// Set to the tool server's pid on the CLI it runs for a call, so the call is one row, not two. Only the server's direct child
+/// honours it: whatever that child starts records its own calls.
 pub const RECORDED_VAR: &str = "OVERBRIDGE_CALL_RECORDED";
+
+/// Set to `off` to stop recording calls.
+const SWITCH_VAR: &str = "OVERBRIDGE_CALLS";
+
+/// Whether the tool server that set `var` is `parent`.
+fn recorded_by(var: Option<&str>, parent: u32) -> bool {
+    var.is_some_and(|text| text == parent.to_string())
+}
 
 /// A call of the CLI that has finished, as the process saw it.
 #[derive(Debug, Clone)]
@@ -244,7 +265,9 @@ pub struct Finished<'a> {
 /// failure changes nothing: the call's own exit code is the answer.
 pub fn note(meta: &Path, get: impl Fn(&str) -> Option<String>, done: Finished<'_>) {
     // the tool server runs this CLI as a child and has already written the call's row
-    if get(RECORDED_VAR).is_some() {
+    if recorded_by(get(RECORDED_VAR).as_deref(), std::os::unix::process::parent_id())
+        || get(SWITCH_VAR).as_deref() == Some("off")
+    {
         return;
     }
     if done
@@ -280,6 +303,9 @@ pub fn note_mcp(
     started: std::time::Instant,
     exit: i32,
 ) {
+    if std::env::var("OVERBRIDGE_CALLS").is_ok_and(|text| text == "off") {
+        return;
+    }
     let Some(shape) = shape_of(words) else {
         return;
     };
@@ -341,6 +367,7 @@ mod tests {
     #[case(&[("OVERBRIDGE_CALLER", "Bad Name")], true, CallCaller::Human)]
     #[case(&[("OVERBRIDGE_CALLER", "mod")], true, CallCaller::Unrecognized("mod".to_owned()))]
     #[case(&[("OVERBRIDGE_ACTION_LOCAL", "1"), ("CLAUDECODE", "1")], true, CallCaller::Daemon)]
+    #[case(&[("OVERBRIDGE_CALLER", "tui"), ("CLAUDECODE", "1")], true, CallCaller::Agent)]
     #[case(&[("CLAUDECODE", "1")], false, CallCaller::Agent)]
     #[case(&[], true, CallCaller::Human)]
     #[case(&[], false, CallCaller::Script)]
@@ -419,5 +446,12 @@ mod tests {
             .collect();
         assert!(kept.first().copied() > Some(1));
         assert_eq!(kept.last().copied(), Some(4));
+    }
+
+    #[test]
+    fn only_the_tool_servers_direct_child_skips_its_row() {
+        assert!(recorded_by(Some("4242"), 4242));
+        assert!(!recorded_by(Some("4242"), 7));
+        assert!(!recorded_by(None, 4242));
     }
 }
