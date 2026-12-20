@@ -1,4 +1,4 @@
-import { BASH_TOOL_TIMEOUT_SECONDS, type Clock, realClock, type Ticket, type TicketHold } from "./check-queue";
+import { type Clock, realClock, type Ticket, type TicketHold } from "./check-queue";
 import { isNumber, isRecord, isString } from "./util";
 
 export const HOLD_ENV = "OVERBRIDGE_CHECK_HOLD";
@@ -6,8 +6,6 @@ export const HOLD_ENV = "OVERBRIDGE_CHECK_HOLD";
 export interface CheckHold extends TicketHold {
   queuedAtMs: number;
 }
-
-const JOIN_MARGIN_SECONDS = 30;
 
 export function parseHold(raw: string | undefined): CheckHold | undefined {
   if (!raw) {
@@ -28,8 +26,6 @@ const holdsFor = (t: Ticket, who: Pick<Ticket, "ws" | "repo" | "command">, stamp
 
 export const holderFor = (live: readonly Ticket[], who: Pick<Ticket, "ws" | "repo" | "command">, stamp: string, passDir: string): Ticket | undefined =>
   live.find((t) => holdsFor(t, who, stamp, passDir));
-
-export const AGENT_JOIN_SECONDS = BASH_TOOL_TIMEOUT_SECONDS - JOIN_MARGIN_SECONDS;
 
 export async function awaitHolder(holder: Pick<Ticket, "pid">, untilMs: number, alive: (pid: number) => boolean, clock: Clock = realClock): Promise<boolean> {
   while (alive(holder.pid)) {
@@ -73,5 +69,3 @@ export function holderEnv<Env extends Readonly<Record<string, string | undefined
   return { ...rest, [HOLD_ENV]: JSON.stringify(hold) };
 }
 
-export const detachedMessage = (command: string): string =>
-  `overbridge check: this check keeps its place in the queue and runs detached once its turn comes; run the same command again, with no file changed, to get its result (it waits for the run, or replays it once done): ${command}`;

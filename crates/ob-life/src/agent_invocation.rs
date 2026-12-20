@@ -328,13 +328,8 @@ pub(crate) fn invoke(
         base: process_env,
         warned: &warned,
     };
-    let run =
-        invocation(&shell_repo, &shell_dir, spec.as_ref(), plain, &deps).map_err(
-            |stop| match stop {
-                Stop::Fallback => Failure::Fallback,
-                Stop::Refuse(text) => Failure::say(text),
-            },
-        )?;
+    let run = invocation(&shell_repo, &shell_dir, spec.as_ref(), plain, &deps)
+        .map_err(|Stop::Refuse(text)| Failure::say(text))?;
 
     for line in warned.take() {
         drop(writeln!(ctx.err, "{line}"));

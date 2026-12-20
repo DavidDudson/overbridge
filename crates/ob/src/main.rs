@@ -9,8 +9,8 @@ use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
     SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
 };
-use ob_job::calls::CallRoute;
 use ob_cli::{Env, GitCli, Outcome};
+use ob_job::calls::CallRoute;
 
 mod sandbox_cmd;
 
@@ -81,7 +81,12 @@ fn main() -> Result<()> {
             let written = std::io::stdout()
                 .write_all(text.as_bytes())
                 .context("cannot write to stdout");
-            note_call(&args, started, Some(CallRoute::Rust), Some(i32::from(written.is_err())));
+            note_call(
+                &args,
+                started,
+                Some(CallRoute::Rust),
+                Some(i32::from(written.is_err())),
+            );
 
             return written;
         }
@@ -181,9 +186,21 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     Some(ob_check::run_shell(&env, &words, &mut log))
 }
 
-/// Run `ob check` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Run `ob check` and the other clients in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed). `check` itself has no
+/// TypeScript to fall back to, so what it cannot read is reported here.
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
+    let Some(env) = Env::from_process() else {
+        return args.first().is_some_and(|arg| arg == "check").then(|| {
+            // a closed stderr cannot be reported anywhere
+            writeln!(
+                std::io::stderr(),
+                "overbridge: cannot find the overbridge root"
+            )
+            .unwrap_or_default();
+
+            1
+        });
+    };
 
     if route(CLIENTS, args) != Route::Rust {
         return None;
@@ -199,10 +216,9 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         && shell == "shell"
         && let Some(repo) = repo.to_str()
     {
-        return match ob_check::run_explore_shell(&env, repo, &mut log) {
-            ob_check::Exit::Code(code) => Some(code),
-            ob_check::Exit::Fallback => None,
-        };
+        let ob_check::Exit::Code(code) = ob_check::run_explore_shell(&env, repo, &mut log);
+
+        return Some(code);
     }
 
     if args.first().is_some_and(|arg| arg != "check") {
@@ -236,20 +252,22 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         );
     }
 
-    let words: Vec<String> = args
+    let Some(words) = args
         .iter()
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        log("overbridge: check takes arguments that are valid UTF-8");
+
+        return Some(1);
+    };
     let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
-    let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
+    let ob_check::Exit::Code(code) = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
     stdout.flush().unwrap_or_default();
 
-    match exit {
-        ob_check::Exit::Code(code) => Some(code),
-        ob_check::Exit::Fallback => None,
-    }
+    Some(code)
 }
 
 /// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).

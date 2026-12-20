@@ -1,8 +1,7 @@
 //! `ob check`: parse the arguments, find the workspace and repo, and enter the repo's dev shell, as
 //! `src/main.ts` (the `check` case), `src/commands.ts` (`enterDir`, `checkRepo`, `inRepoShell`) and `src/shell.ts` do.
 //!
-//! Whatever TypeScript derives more from than this reads is [`Parse::Fallback`] or [`Stop::Fallback`]: the caller then runs the
-//! TypeScript CLI with the same arguments. A refusal carries the exact text TypeScript fails with.
+//! A refusal carries the exact text the TypeScript CLI failed with, or the reason native code could not read its input.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -269,11 +268,12 @@ pub fn parse_shell(args: &[String]) -> Parse {
 /// Why a command stops before it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
-    /// Native code cannot judge this input: run the TypeScript CLI.
-    Fallback,
-    /// TypeScript fails with this text (exit 1).
+    /// The command fails with this text (exit 1).
     Refuse(String),
 }
+
+/// The refusal when the workspace state or a repo's config does not read.
+pub(crate) const UNREADABLE: &str = "the workspace state or the repo's config could not be read";
 
 fn refuse<Elem>(text: impl Into<String>) -> Result<Elem, Stop> {
     Err(Stop::Refuse(text.into()))
@@ -342,21 +342,6 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
         .then(|| repo.to_owned())
 }
 
-const OBJECT_PROTOTYPE: [&str; 12] = [
-    "__proto__",
-    "constructor",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "toLocaleString",
-    "toString",
-    "valueOf",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
-];
-
 /// A key JavaScript treats as an array index, so it moves ahead of the others in an object.
 fn is_index(key_k: &str) -> bool {
     !key_k.is_empty()
@@ -365,37 +350,41 @@ fn is_index(key_k: &str) -> bool {
         && key_k.parse::<u32>().is_ok_and(|total| total != u32::MAX)
 }
 
+/// Object keys in the order JavaScript lists them: array indexes ascending, then the rest as they were added.
+fn js_key_order<'a>(keys: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let (mut indexes, others): (Vec<&String>, Vec<&String>) =
+        keys.partition(|key_k| is_index(key_k));
+
+    indexes.sort_by_key(|key_k| key_k.parse::<u32>().unwrap_or(u32::MAX));
+
+    indexes.into_iter().chain(others).cloned().collect()
+}
+
 /// The workspace `ws` of the state file and the repos it holds, in the order TypeScript lists them.
 fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
     let meta = env.meta();
     let state: Json = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => serde_json::from_str(&text).ok().ok_or(Stop::Fallback)?,
+        Ok(text) => serde_json::from_str(&text)
+            .ok()
+            .ok_or_else(|| Stop::Refuse(UNREADABLE.to_owned()))?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
             serde_json::json!({ "version": 1, "workspaces": {} })
         }
-        Err(_) => return Err(Stop::Fallback),
+        Err(_) => return refuse(UNREADABLE),
     };
     let workspaces = state
         .get("workspaces")
         .and_then(Json::as_object)
-        .ok_or(Stop::Fallback)?;
+        .ok_or_else(|| Stop::Refuse(UNREADABLE.to_owned()))?;
     let Some(workspace) = workspaces.get(ws) else {
-        if OBJECT_PROTOTYPE.contains(&ws) {
-            return Err(Stop::Fallback);
-        }
-
         return refuse(format!("no workspace '{ws}'"));
     };
     let repos = workspace
         .get("repos")
         .and_then(Json::as_object)
-        .ok_or(Stop::Fallback)?;
+        .ok_or_else(|| Stop::Refuse(UNREADABLE.to_owned()))?;
 
-    if repos.keys().any(|key_k| is_index(key_k)) {
-        return Err(Stop::Fallback);
-    }
-
-    Ok(repos.keys().cloned().collect())
+    Ok(js_key_order(repos.keys()))
 }
 
 /// Where a check runs, before the repo's config is read.
@@ -416,7 +405,7 @@ fn worktree(env: &Env, ws: &str, repo: &str) -> PathBuf {
 /// `requireWs`, `enterDir` (when `--dir` is given) and `checkRepo`, in that order.
 ///
 /// # Errors
-/// [`Stop::Refuse`] with TypeScript's text, or [`Stop::Fallback`].
+/// [`Stop::Refuse`] with the text of the failure.
 pub fn locate(env: &Env, parsed: &Parsed) -> Result<Located, Stop> {
     let ws = parsed
         .ws
@@ -530,7 +519,7 @@ impl Target {
 /// `inRepoShell` up to the shell: the membership check, the worktree and the repo's config with the root layers.
 ///
 /// # Errors
-/// [`Stop::Refuse`] with TypeScript's text, or [`Stop::Fallback`] for what native code does not judge.
+/// [`Stop::Refuse`] with the text of the failure.
 pub fn load(env: &Env, located: &Located) -> Result<Target, Stop> {
     let Located {
         ws,
@@ -540,10 +529,6 @@ pub fn load(env: &Env, located: &Located) -> Result<Target, Stop> {
     } = located;
 
     if !repos.contains(repo) {
-        if OBJECT_PROTOTYPE.contains(&repo.as_str()) {
-            return Err(Stop::Fallback);
-        }
-
         return refuse(format!("{repo} is not in {ws}"));
     }
     let dir = worktree(env, ws, repo);
@@ -564,26 +549,24 @@ pub fn load(env: &Env, located: &Located) -> Result<Target, Stop> {
 }
 
 pub(crate) fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Stop> {
-    let layers = load_root_layers(&env.root.join("config.yml")).map_err(config_stop)?;
+    let layers =
+        load_root_layers(&env.root.join("config.yml")).map_err(|error| config_stop(&error))?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Json::as_object)
-        .is_none_or(|opt| !opt.is_empty())
-    {
-        return Err(Stop::Fallback);
-    }
+    let owner = ob_cli::repos::owner_of(env, &layers, repo)
+        .ok_or_else(|| Stop::Refuse("repos.toml could not be read".to_owned()))?;
 
-    load_config_file(&dir.join("overbridge.yml"), Some(repo), &layers, None).map_err(config_stop)
+    load_config_file(
+        &dir.join("overbridge.yml"),
+        Some(repo),
+        &layers,
+        owner.as_deref(),
+    )
+    .map_err(|error| config_stop(&error))
 }
 
-fn config_stop(error: ConfigError) -> Stop {
-    match error {
-        ConfigError::Rejected(text) => Stop::Refuse(text),
-        ConfigError::Yaml(_) | ConfigError::Io(_) | ConfigError::Defer(_) => Stop::Fallback,
-    }
+fn config_stop(error: &ConfigError) -> Stop {
+    Stop::Refuse(error.refusal())
 }
 
 /// `src/shell.ts`: the dev shell a repo's commands run in.
@@ -750,7 +733,7 @@ pub mod shell {
     /// else captured with `spec.env` and stored. Only variables that differ from the caller's env are kept.
     ///
     /// # Errors
-    /// A failed capture refuses with TypeScript's text; a cache that cannot be written is left to TypeScript.
+    /// A failed capture refuses with TypeScript's text; a cache that cannot be written is ignored.
     pub fn resolve_env(
         repo: &str,
         dir: &Path,
@@ -774,9 +757,8 @@ pub mod shell {
             .iter()
             .map(|(key_k, val)| (key_k.clone(), Value::String(val.clone())))
             .collect();
-        deps.store(&file, &Value::Object(json).to_string())
-            .ok()
-            .ok_or(Stop::Fallback)?;
+        // a cache that cannot be written only costs the next run another capture
+        drop(deps.store(&file, &Value::Object(json).to_string()));
 
         Ok(env)
     }
