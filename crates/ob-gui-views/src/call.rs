@@ -1,0 +1,170 @@
+//! What a pane asks the daemon to do, as the action API names it: an action and its arguments. A pane builds one and the shell
+//! posts it; nothing here runs anything. The names are those of `ob_action::Action::name`, which obd's tests pin.
+
+use serde_json::{Map, Value};
+
+/// The action that approves a request the user was shown.
+pub const REQUEST_APPROVE: &str = "request-approve";
+/// The action that denies a request the user was shown.
+pub const REQUEST_DENY: &str = "request-deny";
+/// The action that types a message into a workspace's agent.
+pub const SEND: &str = "send";
+/// The action that decides a proposal at the revision the user was shown.
+pub const PROPOSAL_DECIDE: &str = "proposal-decide";
+
+/// One action request: its name and arguments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionCall {
+    /// The action's name on the wire.
+    pub action: &'static str,
+    /// Its arguments.
+    pub args: Map<String, Value>,
+}
+
+impl ActionCall {
+    fn new(action: &'static str, args: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
+        Self {
+            action,
+            args: args
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .collect(),
+        }
+    }
+
+    /// Whether only a person's frontend may ask for it, so the post carries the human token.
+    #[must_use]
+    pub fn is_human(&self) -> bool {
+        matches!(
+            self.action,
+            REQUEST_APPROVE | REQUEST_DENY | PROPOSAL_DECIDE
+        )
+    }
+}
+
+/// What a person decided about a proposal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// Accept it.
+    Approve,
+    /// Refuse it.
+    Deny,
+    /// Ask for a change, with the note saying which.
+    Change(String),
+}
+
+/// Types `text` into the agent of `workspace`: the composer's message.
+#[must_use]
+pub fn send_call(workspace: &str, text: &str) -> ActionCall {
+    ActionCall::new(
+        SEND,
+        [
+            ("workspace", workspace.into()),
+            ("text", text.into()),
+        ],
+    )
+}
+
+/// Decides proposal `id` of `workspace` at revision `rev`, the one the person was shown.
+#[must_use]
+pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdict) -> ActionCall {
+    let (word, note) = match verdict {
+        Verdict::Approve => ("approve", None),
+        Verdict::Deny => ("deny", None),
+        Verdict::Change(note) => ("change", Some(note.as_str())),
+    };
+    let mut call = ActionCall::new(
+        PROPOSAL_DECIDE,
+        [
+            ("workspace", workspace.into()),
+            ("id", id.into()),
+            ("rev", rev.into()),
+            ("verdict", word.into()),
+        ],
+    );
+    if let Some(text) = note {
+        call.args.insert("note".to_owned(), text.into());
+    }
+    call
+}
+
+/// Approves request `id` as it was shown (`digest`); `workspace` also lets the workspace run what it asks later.
+#[must_use]
+pub fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
+    let mut call = ActionCall::new(
+        REQUEST_APPROVE,
+        [("id", id.into()), ("digest", digest.into())],
+    );
+    if workspace {
+        call.args.insert("workspace".to_owned(), Value::Bool(true));
+    }
+    call
+}
+
+/// Denies request `id` as it was shown (`digest`).
+#[must_use]
+pub fn request_deny_call(id: &str, digest: &str) -> ActionCall {
+    ActionCall::new(
+        REQUEST_DENY,
+        [("id", id.into()), ("digest", digest.into())],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    fn args(call: &ActionCall) -> Value {
+        Value::Object(call.args.clone())
+    }
+
+    #[test]
+    fn each_call_names_its_action_and_arguments() {
+        let send = send_call("ws1", "hello there");
+        let approve = request_approve_call("abc", "d1", true);
+        let deny = request_deny_call("abc", "d1");
+        let change = proposal_decide_call("ws1", 3, 2, &Verdict::Change("shorter".to_owned()));
+        let accept = proposal_decide_call("ws1", 3, 2, &Verdict::Approve);
+
+        assert_eq!(
+            (
+                (send.action, args(&send)),
+                (approve.action, args(&approve)),
+                (deny.action, args(&deny)),
+                (change.action, args(&change)),
+                (accept.action, args(&accept)),
+            ),
+            (
+                ("send", json!({"workspace": "ws1", "text": "hello there"})),
+                (
+                    "request-approve",
+                    json!({"id": "abc", "digest": "d1", "workspace": true})
+                ),
+                ("request-deny", json!({"id": "abc", "digest": "d1"})),
+                (
+                    "proposal-decide",
+                    json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"})
+                ),
+                (
+                    "proposal-decide",
+                    json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"})
+                ),
+            )
+        );
+    }
+
+    #[test]
+    fn only_decisions_are_human_calls() {
+        assert_eq!(
+            [
+                send_call("w", "t").is_human(),
+                request_deny_call("a", "d").is_human(),
+                proposal_decide_call("w", 1, 1, &Verdict::Deny).is_human(),
+            ],
+            [false, true, true]
+        );
+    }
+}
