@@ -515,6 +515,7 @@ class PerfPane {
       onChange: (key) => {
         if (key === "perf") this.showCached();
       },
+      onReload: () => this.showCached(),
       onConnection: (up) => {
         if (up) this.showCached();
       },

@@ -15,6 +15,7 @@ const RECONNECT_MAX_MS = 30_000;
 interface SseFrame {
   event: string;
   data: string;
+  id?: number;
 }
 
 interface SseParse {
@@ -29,17 +30,91 @@ function parseSse(buffer: string): SseParse {
 
   const frames = parts.flatMap((part) => {
     let event = "message";
+    let id: number | undefined;
     const data: string[] = [];
 
     for (const line of part.split("\n")) {
       if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("id:")) id = Number(line.slice(3).trim());
       else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
     }
 
-    return data.length ? [{ event, data: data.join("\n") }] : [];
+    return data.length ? [{ event, data: data.join("\n"), id: id !== undefined && Number.isSafeInteger(id) ? id : undefined }] : [];
   });
 
   return { frames, rest };
+}
+
+/** What a frame asks of a pane: read one view again, or every view (a new client, or changes the daemon no longer holds). */
+export type FeedUpdate = { kind: "changed"; key: string } | { kind: "reload" };
+
+/** The resume state of one pane across reconnects; mirrors `ob_feed::Feed`. */
+export class Feed {
+  private last: number | undefined;
+  private awaitingSnapshot = false;
+
+  /** The `Last-Event-ID` to send; none after a `resync` whose snapshot was lost with the connection. */
+  resumeId(): number | undefined {
+    return this.awaitingSnapshot ? undefined : this.last;
+  }
+
+  apply(frame: SseFrame): FeedUpdate | undefined {
+    const payload = this.payload(frame.data);
+
+    if (payload === undefined) return undefined;
+
+    const seq = numberField(payload, "seq");
+
+    switch (frame.event) {
+      case "changed": {
+        const key = stringField(payload, "key");
+        const seen = seq ?? frame.id;
+
+        if (key === undefined || (seen !== undefined && this.last !== undefined && seen <= this.last)) return undefined;
+
+        this.last = seen ?? this.last;
+
+        return { kind: "changed", key };
+      }
+      case "resync":
+        if (seq !== undefined) this.last = seq;
+        this.awaitingSnapshot = true;
+
+        return undefined;
+      case "snapshot":
+        if (seq === undefined) return undefined;
+
+        this.last = seq;
+        this.awaitingSnapshot = false;
+
+        return { kind: "reload" };
+      default:
+        return undefined;
+    }
+  }
+
+  private payload(data: string) {
+    try {
+      const parsed = parseJson(data);
+
+      return isJsonObject(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+function numberField(object: Record<string, unknown>, name: string): number | undefined {
+  const value = object[name];
+
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
+}
+
+/** The request headers with `last-event-id` when `feed` can resume. */
+export function resumeHeaders(feed: Feed, headers: Record<string, string>): Record<string, string> {
+  const id = feed.resumeId();
+
+  return id === undefined ? headers : { ...headers, "last-event-id": String(id) };
 }
 
 export interface Subscription {
@@ -50,6 +125,8 @@ export interface Subscription {
 
 export interface SubscribeOptions {
   onChange: (key: string) => void;
+  /** Every view may have changed: a snapshot arrived, so the pane reads again. A resumed stream sends none. */
+  onReload?: () => void;
   /** Called when the stream opens (true) or drops (false), so a pane can catch up after a gap. */
   onConnection?: (live: boolean) => void;
   sock?: string;
@@ -64,6 +141,7 @@ export function subscribeEvents(o: SubscribeOptions): Subscription {
   let current: { destroy: () => void } | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let backoff = o.reconnectMinMs ?? RECONNECT_MIN_MS;
+  const feed = new Feed();
 
   const setLive = (v: boolean) => {
     if (live === v) return;
@@ -90,7 +168,7 @@ export function subscribeEvents(o: SubscribeOptions): Subscription {
 
     try {
       const req = request(
-        { socketPath: o.sock ?? socketPath(), method: "GET", path: "/events", agent: false, headers: { ...clientHeaders(), accept: "text/event-stream" } },
+        { socketPath: o.sock ?? socketPath(), method: "GET", path: "/events", agent: false, headers: resumeHeaders(feed, { ...clientHeaders(), accept: "text/event-stream" }) },
         (res) => {
           if (res.statusCode !== 200) {
             res.resume();
@@ -115,16 +193,10 @@ export function subscribeEvents(o: SubscribeOptions): Subscription {
             buffer = parsed.rest;
 
             for (const f of parsed.frames) {
-              if (f.event !== "changed") continue;
+              const update = feed.apply(f);
 
-              try {
-                const payload = parseJson(f.data);
-                const key = isJsonObject(payload) ? stringField(payload, "key") : undefined;
-
-                if (key !== undefined) o.onChange(key);
-              } catch {
-                // a malformed frame is skipped; the poll covers it
-              }
+              if (update?.kind === "changed") o.onChange(update.key);
+              else if (update?.kind === "reload") (o.onReload ?? (() => undefined))();
             }
           });
           res.on("end", closeUp);
