@@ -56,10 +56,12 @@ pub enum Action {
     FitHeights,
     /// Bring every tab's widths back to the layout.
     FitWidths,
+    /// Go to the next tab that needs the user (the sidebar's next-tab key).
+    Next,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 25] = [
+const ALL: [Action; 26] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -85,6 +87,7 @@ const ALL: [Action; 25] = [
     Action::ReviewApprove,
     Action::FitHeights,
     Action::FitWidths,
+    Action::Next,
 ];
 
 impl Action {
@@ -123,6 +126,7 @@ impl Action {
             Self::ReviewApprove => "review-approve",
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
+            Self::Next => "next",
         }
     }
 
@@ -464,6 +468,7 @@ fn top_args(
         | Action::ReviewApprove
         | Action::FitHeights
         | Action::FitWidths
+        | Action::Next
         | Action::DiffPatch => {}
     }
     Ok(())
@@ -615,7 +620,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
-        Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
+        Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send | Action::Next => {
             vec![action.name().to_owned()]
         }
         Action::AppStart | Action::AppStop => vec!["app".to_owned()],
@@ -641,10 +646,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "id")?.to_owned());
             line.push(word(args, "digest")?.to_owned());
         }
+        Action::Next | Action::FitWidths => only(args, &[])?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::FitHeights => fit_heights_args(args, &mut line)?,
-        Action::FitWidths => only(args, &[])?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
@@ -707,6 +712,9 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     }
     let (name, rest) = words.split_first()?;
     let action = Action::parse(name).filter(|found| !found.needs_human())?;
+    if action == Action::Next {
+        return rest.is_empty().then(|| (action, Map::new()));
+    }
     let (mut args, mut tail) = (Map::new(), rest.iter());
     let first = tail.next()?;
     let lead = if action == Action::Start {
@@ -908,6 +916,7 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
+    #[case("next", json!({}), &["next"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
@@ -974,6 +983,7 @@ mod tests {
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage"}), 400)]
     #[case("layout-choose", json!({}), 400)]
+    #[case("next", json!({"workspace": "w1"}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]
@@ -1013,6 +1023,8 @@ mod tests {
     #[case(&["layout", "pane", "w1", "diff"], true)]
     #[case(&["layout", "pane", "w1", "diff", "--open"], true)]
     #[case(&["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"], true)]
+    #[case(&["next"], true)]
+    #[case(&["next", "w1"], false)]
     #[case(&["layout", "pane", "w1", "top"], false)]
     #[case(&["widths"], true)]
     #[case(&["widths", "x"], false)]

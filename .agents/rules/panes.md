@@ -39,6 +39,7 @@ paths:
 - Keep `@prs` keys `m y u R A` in the pane (`actionForKey`), not in `src/keys.ts`, whose keys top-panel buttons must avoid.
 - Implement `PrView.scroll` for a view that draws more lines than rows.
 - Act on `ownRow`, never a stack's summary row.
+- Let `prs act ready|merge|auto|no-auto` expand a stacked PR to every layer, so each frontend sends one call and shows one result.
 - Keep pure parts unit-tested; put tty loops in `*-run.ts`.
 
 - Paint every pane through `createPanePainter`. Never write a frame with a bare `process.stdout.write` or listen with `on("resize")`.
