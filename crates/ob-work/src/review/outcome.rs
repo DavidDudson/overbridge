@@ -3,7 +3,7 @@
 //! file, and adds the fixed count to the progress facts.
 //!
 //! Anything but a plain run (another flag, no workspace, a missing or odd plan or aggregate, an id the panel did not report, no ids, a config that does not
-//! load, a facts file with a number JavaScript prints differently) is `Exit::Fallback`, before anything is written.
+//! load, a store that cannot be written) is `overbridge: <message>` and exit 1, before anything is written where it can be.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -12,7 +12,7 @@ use ob_cli::Env;
 use serde_json::{Value, json};
 
 use super::writers::{self, append, cut_history, safe_name};
-use super::{facts, print};
+use super::{facts, fail, print, usage};
 use crate::{Exit, Io};
 
 /// The note a fixed finding's disposition carries.
@@ -113,20 +113,26 @@ pub(super) fn records(env: &Env, top: &str) -> Option<bool> {
 
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ask) = parse(args) else {
-        return Exit::Fallback;
+        return usage(io);
     };
     let Some(ws) = env.name.as_deref().filter(|name| !name.is_empty()) else {
-        return Exit::Fallback;
+        return fail(io, "review outcome runs in a workspace");
     };
     let dir = Path::new(ask.dir);
     let (Some(plan), Some(aggregate)) = (
         read_json(&dir.join("plan.json")),
         read_json(&dir.join("aggregate.json")),
     ) else {
-        return Exit::Fallback;
+        return fail(
+            io,
+            &format!(
+                "{0}/plan.json and {0}/aggregate.json must both be readable JSON: run overbridge review plan and aggregate first",
+                ask.dir
+            ),
+        );
     };
     let Some(run) = run_id(&plan) else {
-        return Exit::Fallback;
+        return fail(io, &format!("{}/plan.json has no run id", ask.dir));
     };
     let known: BTreeSet<&str> = aggregate
         .get("findings")
@@ -142,14 +148,14 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     for ((_, outcome), ids) in OUTCOMES.iter().zip(&ask.sets) {
         for id in ids {
             if !known.contains(id) {
-                return Exit::Fallback;
+                return fail(io, &format!("no finding {id} in this panel"));
             }
             outcomes.push(json!({ "id": id, "outcome": outcome }));
         }
     }
 
     if outcomes.is_empty() {
-        return Exit::Fallback;
+        return usage(io);
     }
     let top = crate::git::run(&env.cwd, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
     let record = if top.is_empty() {
@@ -158,14 +164,14 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         records(env, &top)
     };
     let Some(record) = record else {
-        return Exit::Fallback;
+        return fail(io, "the repo's config does not load");
     };
     let fixed = ask.sets.first().map_or_default(Vec::as_slice);
     let meta = env.meta();
     let fixed_count = u64::try_from(fixed.iter().collect::<BTreeSet<_>>().len()).unwrap_or(0);
 
     if fixed_count > 0 && !facts::record_fixed(&meta, ws, fixed_count) {
-        return Exit::Fallback;
+        return fail(io, &format!("could not record the fixed findings of {ws}"));
     }
 
     if record {
@@ -173,7 +179,10 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             json!({ "kind": "review-outcome", "at": io.now_ms, "run": run, "outcomes": outcomes });
 
         if !append(&meta.join("history"), ws, &[entry]) {
-            return Exit::Fallback;
+            return fail(
+                io,
+                &format!("could not record the outcomes in {ws}'s history"),
+            );
         }
         cut_history(
             &meta

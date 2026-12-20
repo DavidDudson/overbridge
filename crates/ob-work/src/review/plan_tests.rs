@@ -2,7 +2,7 @@
 //!
 //! The fixture is built by the recorded `ops` (git commands and file writes, with fixed dates), so its commit ids are the recorded ones. The personas are the package
 //! in `tests/golden/review-plan/package`. The only process boundary faked is `gh`, answered with the canned PR the recording used.
-//! A case recorded with a failing code is one TypeScript words itself: this port answers nothing for it (`Exit::Fallback`).
+//! A case recorded with a failing code is one TypeScript words itself: this port answers nothing for it (`Exit::Code(1)`).
 
 use std::path::Path;
 use std::process::Command;
@@ -165,7 +165,7 @@ fn plans_match_what_typescript_wrote() {
         let name = text(case, "name");
 
         if case["code"].as_i64() != Some(0) {
-            assert_eq!(exit, Exit::Fallback, "{name}");
+            assert_eq!(exit, Exit::Code(1), "{name}");
             assert_eq!(out, Vec::<u8>::new(), "{name}");
             continue;
         }

@@ -361,7 +361,7 @@ export interface SeverityCounts {
 }
 
 /** What started a mob-review panel. */
-export const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
+const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
 
 export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
@@ -376,7 +376,7 @@ export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
  */
 const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
 
-export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
+type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
 /** One finding as history keeps it: where it is and the one-line summary already in the report, never the diff, the detail or the fix. */
 export interface FindingRecord {
@@ -456,7 +456,7 @@ export interface ReviewRecord {
  * What became of findings after the panel (`overbridge review outcome`): the apply step fixed or skipped them, or CI or a human review
  * later confirmed or contradicted them. Names them by `FindingRecord.id` within a run; the newest record for an id wins.
  */
-export interface ReviewOutcomeRecord {
+interface ReviewOutcomeRecord {
   kind: "review-outcome";
   at: number;
   /** The panel's `ReviewRecord.run`. */

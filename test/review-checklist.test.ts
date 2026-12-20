@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Severity, type RankedFinding } from "../src/review-aggregate";
+import { Severity, type RankedFinding } from "../src/review-types";
 import { openChecklist, renderChecklist, ChecklistStep, stepChecklist, type Checklist } from "../src/review-checklist";
 import { holdFindings } from "../src/review-held";
 import { ReviewEvent } from "../src/review-post";

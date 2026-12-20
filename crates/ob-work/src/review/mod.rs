@@ -1,8 +1,12 @@
 //! `overbridge review status|show|toggle`: the panel's reviewer outputs and the feedback held for the user (`src/review-cmd.ts`, `src/review-run.ts`).
 //!
-//! Anything that is not a plain, valid use of these three (an unknown flag, a missing review environment, an id that is not a plain number,
-//! a held file this port reads differently) is `Exit::Fallback`: the TypeScript CLI words the error.
+//! A refusal is `overbridge: <message>` on stderr and exit 1; a command line that fits no subcommand prints the usage.
 
+mod aggregate;
+mod aggregate_out;
+mod aggregate_run;
+#[cfg(test)]
+mod aggregate_tests;
 mod coderabbit;
 mod coderabbit_run;
 #[cfg(test)]
@@ -15,6 +19,11 @@ pub(crate) mod held;
 mod hold;
 #[cfg(test)]
 mod hold_tests;
+mod infer;
+mod infer_run;
+#[cfg(test)]
+mod infer_tests;
+mod locale;
 mod mark;
 #[cfg(test)]
 mod mark_tests;
@@ -29,31 +38,44 @@ mod plan_tests;
 mod post;
 #[cfg(test)]
 mod post_tests;
-mod aggregate;
-mod aggregate_out;
-#[cfg(test)]
-mod aggregate_tests;
-mod aggregate_run;
-mod infer;
-mod infer_run;
-#[cfg(test)]
-mod infer_tests;
-mod locale;
 mod stats;
-mod writers;
-#[cfg(test)]
-mod writers_tests;
 #[cfg(test)]
 mod stats_tests;
 mod status;
 #[cfg(test)]
 mod tests;
+mod writers;
+#[cfg(test)]
+mod writers_tests;
 
 use ob_cli::Env;
 use serde_json::Value;
 
 use self::held::{Held, Read, Which, kept, read_held, toggled, write_held};
 use crate::{Exit, Io};
+
+const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
+       overbridge review aggregate <dir> [--own | --theirs]
+       overbridge review coderabbit <dir>
+       overbridge review status <dir>
+       overbridge review mark
+       overbridge review hold <dir> [--summary <text>]
+       overbridge review show [--ws <name>]
+       overbridge review toggle <id>...|all [--keep | --drop] [--ws <name>]
+       overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
+       overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]";
+
+/// The refusal `overbridge: <message>` and exit 1.
+pub(super) fn fail(io: &mut Io<'_>, message: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {message}"));
+
+    Exit::Code(1)
+}
+
+/// A command line that fits no subcommand.
+pub(super) fn usage(io: &mut Io<'_>) -> Exit {
+    fail(io, USAGE)
+}
 
 /// What the command line of `show` and `toggle` says.
 struct Args<'a> {
@@ -168,52 +190,59 @@ fn print(io: &mut Io<'_>, text: &str) -> Exit {
     }
 }
 
+const NAME_ONE: &str = "name a review environment with --ws <name>";
+
 fn show(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(asked) = parse(args).filter(|asked| asked.words.is_empty() && asked.keep.is_none())
     else {
-        return Exit::Fallback;
+        return usage(io);
     };
     let Some(ws) = target(env, asked.ws) else {
-        return Exit::Fallback;
+        return fail(io, NAME_ONE);
     };
 
     match read_held(&env.meta(), &ws) {
         Read::Held(found) => print(io, &show_text(&found)),
         Read::NotHeld => print(io, &format!("nothing is held for {ws}")),
-        Read::Declined => Exit::Fallback,
+        Read::Declined => fail(io, &format!("the feedback held for {ws} cannot be read")),
     }
 }
 
-/// The ids a toggle names: `all` alone, or whole numbers in plain digits (JavaScript's `Number` also reads padding, exponents and hex).
-fn ids_of(words: &[&str]) -> Option<Which> {
+/// The ids a toggle names: `all` alone, or whole numbers in plain digits. A word that is not one names no finding.
+fn ids_of(words: &[&str]) -> Which {
     if words == ["all"] {
-        return Some(Which::All);
-    }
-    let mut ids = Vec::new();
-
-    for word in words {
-        if word.is_empty() || !word.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        ids.push(word.parse().ok()?);
+        return Which::All;
     }
 
-    (!ids.is_empty()).then_some(Which::Ids(ids))
+    Which::Ids(
+        words
+            .iter()
+            .map(|word| {
+                if word.is_empty() || !word.bytes().all(|byte| byte.is_ascii_digit()) {
+                    -1
+                } else {
+                    word.parse().unwrap_or(-1)
+                }
+            })
+            .collect(),
+    )
 }
 
 fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Some(asked) = parse(args) else {
-        return Exit::Fallback;
+    let Some(asked) = parse(args).filter(|asked| !asked.words.is_empty()) else {
+        return usage(io);
     };
-    let Some(which) = ids_of(&asked.words) else {
-        return Exit::Fallback;
-    };
+    let which = ids_of(&asked.words);
     let Some(ws) = target(env, asked.ws) else {
-        return Exit::Fallback;
+        return fail(io, NAME_ONE);
     };
     let meta = env.meta();
-    let Read::Held(current) = read_held(&meta, &ws) else {
-        return Exit::Fallback;
+    let current = match read_held(&meta, &ws) {
+        Read::Held(current) => current,
+        Read::NotHeld => return fail(io, &format!("nothing is held for {ws}")),
+        Read::Declined => {
+            return fail(io, &format!("the feedback held for {ws} cannot be read"));
+        }
     };
 
     if let Which::Ids(ids) = &which
@@ -221,12 +250,12 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             .iter()
             .any(|id| !current.findings.iter().any(|found| found.id == *id))
     {
-        return Exit::Fallback;
+        return fail(io, &format!("unknown finding in {}", asked.words.join(" ")));
     }
     let next = toggled(&current, &which, asked.keep);
 
     if !write_held(&meta, &ws, &next) {
-        return Exit::Fallback;
+        return fail(io, &format!("could not write the feedback held for {ws}"));
     }
 
     print(io, &show_text(&next))
@@ -237,8 +266,8 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     run_as(env, args, io, &crate::audited::is_agent)
 }
 
-/// `run` with the agent check injected. Changing held feedback is the user's: under an agent a `toggle` is left to TypeScript,
-/// which refuses it (an agent can clear `CLAUDECODE`, but not the `claude` process it runs under).
+/// `run` with the agent check injected. Changing held feedback is the user's: under an agent `toggle`, `post` and `approve` are refused
+/// (an agent can clear `CLAUDECODE`, but not the `claude` process it runs under).
 fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> bool) -> Exit {
     match args {
         ["status", rest @ ..] => status::run(rest, io),
@@ -249,11 +278,14 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
-        ["toggle" | "post" | "approve", ..] if under_agent() => Exit::Fallback,
+        ["toggle" | "post" | "approve", ..] if under_agent() => fail(
+            io,
+            "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude",
+        ),
         ["mark", rest @ ..] => mark::run(env, rest, io, &mark::process()),
         ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
         ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),
         ["toggle", rest @ ..] => toggle(env, rest, io),
-        _ => Exit::Fallback,
+        _ => usage(io),
     }
 }

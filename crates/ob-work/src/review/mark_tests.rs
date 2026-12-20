@@ -126,7 +126,7 @@ fn every_recorded_mark_writes_what_typescript_did() {
                 format!("{}\n", case["out"].as_str().expect("out")),
             )
         } else {
-            (Exit::Fallback, String::new())
+            (Exit::Code(1), String::new())
         };
 
         assert_eq!((exit, printed), want, "{name}");

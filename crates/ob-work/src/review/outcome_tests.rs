@@ -1,6 +1,6 @@
 //! `review outcome` against what the TypeScript CLI wrote over one fixture folder: `tests/golden/review-outcome.json`.
 //!
-//! A case recorded with no `code` is one TypeScript fails: this port answers nothing for it (`Exit::Fallback`) and writes nothing.
+//! A case recorded with no `code` is one TypeScript fails: this port answers nothing for it (`Exit::Code(1)`) and writes nothing.
 
 use std::path::Path;
 
@@ -87,7 +87,7 @@ fn outcomes_write_what_typescript_wrote() {
         );
 
         if case["code"].is_null() {
-            assert_eq!(exit, Exit::Fallback, "{args:?}");
+            assert_eq!(exit, Exit::Code(1), "{args:?}");
         } else {
             assert_eq!(exit, Exit::Code(0), "{args:?}");
             assert_eq!(

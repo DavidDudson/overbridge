@@ -12,7 +12,7 @@ use ob_fs::{LockPolicy, SystemPace, update_json};
 use serde_json::{Value, json};
 
 use super::held::{Finding, Held, Severity, write_held};
-use super::{print, review_of};
+use super::{fail, print, review_of, usage};
 use crate::{Exit, Io};
 
 /// The `<dir>` and `--summary` of the command line. None for any other flag, a `--summary` with no value, or not exactly one folder.
@@ -114,19 +114,28 @@ pub(super) fn run(
     head_of: &dyn Fn(&Path) -> Option<String>,
 ) -> Exit {
     let Some((dir, summary)) = parse(args) else {
-        return Exit::Fallback;
+        return usage(io);
     };
-    let Some(ws) = env.name.as_deref() else {
-        return Exit::Fallback;
-    };
-    let Some((slug, pr)) = review_of(env, ws) else {
-        return Exit::Fallback;
+    let Some((ws, (slug, pr))) = env
+        .name
+        .as_deref()
+        .and_then(|name| review_of(env, name).map(|found| (name, found)))
+    else {
+        return fail(
+            io,
+            "review hold runs in a review environment (a workspace the review tick opened)",
+        );
     };
     let Some(findings) = aggregated(Path::new(dir)) else {
-        return Exit::Fallback;
+        return fail(
+            io,
+            &format!(
+                "{dir}/aggregate.json cannot be read: run overbridge review aggregate {dir} first"
+            ),
+        );
     };
     let Some(head) = head_of(&env.cwd) else {
-        return Exit::Fallback;
+        return fail(io, "could not read the PR head: git rev-parse failed");
     };
     let meta = env.meta();
     let count = findings.len();
@@ -140,7 +149,7 @@ pub(super) fn run(
     };
 
     if !write_held(&meta, ws, &feedback) || !mark_ready(&meta, ws, &head) {
-        return Exit::Fallback;
+        return fail(io, &format!("could not hold the feedback for {ws}"));
     }
 
     print(

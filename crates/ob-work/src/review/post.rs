@@ -1,9 +1,8 @@
 //! `overbridge review post|approve [--ws <name>] [--dry-run] [--force] [--request-changes] [--with-comments]`: send the held feedback to
 //! GitHub as one review (`postHeld` in `src/review-post.ts`).
 //!
-//! A refusal before anything is sent (not held, already sent, the PR moved on, a flag this port does not read) is `Exit::Fallback`: the
-//! TypeScript CLI words it and sends nothing. Once a send was tried a failure is worded here, because running TypeScript afterwards
-//! could send the review twice. Under an agent both commands are left to TypeScript, which refuses them.
+//! A refusal before anything is sent (not held, already sent, the PR moved on, an unknown flag) is `overbridge: <message>` and exit 1,
+//! and so is a failed send. Under an agent both commands are refused.
 
 use std::convert::Infallible;
 use std::io::Write as _;
@@ -16,7 +15,7 @@ use ob_fs::{LockPolicy, SystemPace, update_json};
 use serde_json::{Value, json};
 
 use super::held::{Finding, Held, Read, read_held};
-use super::{print, review_value, target};
+use super::{fail, print, review_value, target, usage};
 use crate::{Exit, Io};
 
 const GH_LIMIT: Duration = Duration::from_secs(30);
@@ -237,19 +236,33 @@ fn line_comment_refused(reply: &str) -> bool {
 
 /// The held feedback for the review environment this run targets, when sending it is allowed: not sent yet (or `--force`) and the PR still at
 /// the commit the feedback was prepared for (or `--force`).
-fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Option<(String, Held)> {
-    let ws = target(env, opts.ws)?;
-    let Read::Held(held) = read_held(&env.meta(), &ws) else {
-        return None;
+fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), String> {
+    let ws = target(env, opts.ws).ok_or("name a review environment with --ws <name>")?;
+    let held = match read_held(&env.meta(), &ws) {
+        Read::Held(held) => held,
+        Read::NotHeld => {
+            return Err(format!(
+                "nothing is held for {ws}: the review has not been prepared yet"
+            ));
+        }
+        Read::Declined => return Err(format!("the feedback held for {ws} cannot be read")),
     };
-    let review = review_value(env, &ws)?;
+    let review =
+        review_value(env, &ws).ok_or_else(|| format!("{ws} is not a review environment"))?;
     let sent = matches!(
         review.get("status").and_then(Value::as_str),
         Some("posted" | "approved")
     );
 
     if sent && !opts.has("--force") {
-        return None;
+        let status = review
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+
+        return Err(format!(
+            "{ws} was already {status}; check the PR before sending again, or pass --force"
+        ));
     }
     let number = held.pr.to_string();
     let reply = gh(
@@ -267,7 +280,27 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Option<(String, Held)> {
         None,
     );
 
-    (reply.ok && (opts.has("--force") || js_trim(&reply.stdout) == held.head)).then_some((ws, held))
+    if !reply.ok {
+        return Err(format!(
+            "could not read {}#{}: {}",
+            held.slug,
+            held.pr,
+            js_trim(&reply.stderr)
+        ));
+    }
+    let current = js_trim(&reply.stdout);
+
+    if current != held.head && !opts.has("--force") {
+        return Err(format!(
+            "{}#{} has new commits since the feedback was prepared ({} -> {}); wait for the refresh or pass --force",
+            held.slug,
+            held.pr,
+            held.head.chars().take(8).collect::<String>(),
+            current.chars().take(8).collect::<String>()
+        ));
+    }
+
+    Ok((ws, held))
 }
 
 /// Set the review environment's `status` once its feedback is sent, under the state lock.
@@ -358,10 +391,11 @@ fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool), NotSent> 
 
 pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: Gh<'_>) -> Exit {
     let Some(opts) = parse(args) else {
-        return Exit::Fallback;
+        return usage(io);
     };
-    let Some((ws, held)) = sendable(env, &opts, gh) else {
-        return Exit::Fallback;
+    let (ws, held) = match sendable(env, &opts, gh) {
+        Ok(found) => found,
+        Err(why) => return fail(io, &why),
     };
     let event = if approve {
         Event::Approve

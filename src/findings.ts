@@ -9,9 +9,9 @@
 /** `coderabbit-cli` is CodeRabbit's CLI run as a panel reviewer; `coderabbit` is its PR bot. */
 const SOURCES = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"] as const;
 
-export type Source = (typeof SOURCES)[number];
+type Source = (typeof SOURCES)[number];
 
-export const FINDING_SEVERITIES = ["change-requested", "nit", "future", "unrated"] as const;
+const FINDING_SEVERITIES = ["change-requested", "nit", "future", "unrated"] as const;
 
 type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
@@ -111,9 +111,6 @@ export type FindingsRecord = StoredFinding | Disposition | FindingLink;
 export interface Resolved extends StoredFinding {
   disposition?: Disposition;
 }
-
-/** The source of a panel reviewer: CodeRabbit's CLI is its own source, every persona and `code-review` is `panel`. */
-export const sourceOfReviewer = (name: string): Source => (name === "coderabbit-cli" ? "coderabbit-cli" : "panel");
 
 // reading the store
 
