@@ -1,4 +1,4 @@
-import { forwarded } from "./lifecycle-actions";
+import { type ActionDeps, forwarded } from "./lifecycle-actions";
 import { defaultMux, type Mux } from "./mux";
 import { findPane } from "./panes";
 import { flatLine } from "./term";
@@ -13,7 +13,7 @@ export function typeInto(ws: string, text: string, mux: Mux = defaultMux()) {
   if (!mux.sendText(pane.id, flatLine(text))) fail(`could not type into ${ws}'s agent pane (${pane.id}); tmux refused the input`);
 }
 
-/** The longest text the daemon's `send` action takes (`ob_action::BODY_MAX / 2`). */
+/** The most bytes of text the daemon's `send` action takes. */
 const SEND_MAX = 32768;
 
 /**
@@ -21,9 +21,9 @@ const SEND_MAX = 32768;
  * refuses by rule (a leading dash, too long) and a daemon that is not there fall back to `typeInto`. Throws what `typeInto` throws,
  * or the daemon's refusal.
  */
-export async function sendInto(ws: string, text: string, mux: Mux = defaultMux()): Promise<void> {
+export async function sendInto(ws: string, text: string, mux: Mux = defaultMux(), deps?: ActionDeps): Promise<void> {
   const plain = flatLine(text);
-  const done = plain.startsWith("-") || plain.length > SEND_MAX ? undefined : await forwarded("send", { workspace: ws, text: plain });
+  const done = plain.startsWith("-") || Buffer.byteLength(plain) > SEND_MAX ? undefined : await forwarded("send", { workspace: ws, text: plain }, deps);
 
   if (done === undefined) return typeInto(ws, text, mux);
 
