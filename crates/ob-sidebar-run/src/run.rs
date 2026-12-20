@@ -45,6 +45,7 @@ use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
 use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
+use crate::wake;
 use crate::world::{Parts, Sidebar};
 
 /// The commands this module answers.
@@ -62,6 +63,8 @@ pub struct Io<'a> {
     /// The command that runs `overbridge`, for the commands the keys start.
     pub self_command: &'a [String],
     pub version: &'a str,
+    /// The server's socket, for its change stream; none redraws on the state file and the timer only.
+    pub events: Option<PathBuf>,
     pub err: &'a mut dyn Write,
 }
 
@@ -561,7 +564,24 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     });
     let mut app = App::new(world, own);
 
-    exit_code(io, ob_pane::run(&mut app, TICK_MS))
+    let events = io.events.take();
+
+    exit_code(io, run_pane(&mut app, &meta, events))
+}
+
+/// Run the pane on the timer and on a wake from the state file and the server's change stream; on the timer alone when the wake source cannot be made.
+fn run_pane<P: ob_pane::Pane>(
+    app: &mut P,
+    meta: &Path,
+    events: Option<PathBuf>,
+) -> std::io::Result<()> {
+    let Ok((poke, source)) = ob_pane::wakes() else {
+        return ob_pane::run(app, TICK_MS);
+    };
+
+    wake::start(&poke, meta.join("state.json"), events);
+
+    ob_pane::run_woken(app, TICK_MS, &source)
 }
 
 /// The pane's exit code: 0 after a clean loop, else 1 with the reason on stderr.

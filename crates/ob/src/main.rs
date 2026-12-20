@@ -565,9 +565,23 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             mux: &mux,
             self_command: &own,
             version: env!("CARGO_PKG_VERSION"),
+            events: server_socket(),
             err: &mut stderr,
         },
     )
+}
+
+/// The server's socket, for a pane that follows its change stream; none when the server is switched off.
+fn server_socket() -> Option<std::path::PathBuf> {
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+
+    (!client.disabled).then(|| client.sock())
 }
 
 /// The command that runs this program again: `OVERBRIDGE_SELF`, else the executable itself.

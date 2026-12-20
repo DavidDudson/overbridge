@@ -14,6 +14,7 @@ mod cases {
     struct Fake {
         visited: Vec<String>,
         polls: usize,
+        away: bool,
     }
 
     impl TabHost for Fake {
@@ -131,7 +132,7 @@ mod cases {
 
     impl Settled for Fake {
         fn focused(&self) -> Option<String> {
-            Some("b".to_owned())
+            Some(if self.away { "z" } else { "b" }.to_owned())
         }
         fn finished(&mut self) -> Option<Footer> {
             None
@@ -167,6 +168,38 @@ mod cases {
             "the second card is drawn"
         );
         assert_eq!(app.into_world().polls, 1);
+    }
+
+    #[test]
+    fn a_wake_polls_a_shown_tab_but_not_a_hidden_one() {
+        let mut shown = drawn();
+
+        shown.woken();
+        assert_eq!(shown.into_world().polls, 2);
+
+        let mut hidden = App::new(
+            Fake {
+                away: true,
+                ..Fake::default()
+            },
+            "b",
+        );
+
+        hidden.woken();
+        assert_eq!(hidden.into_world().polls, 0);
+    }
+
+    #[test]
+    fn a_wake_does_not_end_the_wait_of_a_held_digit() {
+        let mut app = drawn();
+
+        app.on_input(&key("1"), SIZE);
+        app.tick();
+        app.woken();
+        assert!(
+            app.into_world().visited.is_empty(),
+            "a wake is not the timer's second tick"
+        );
     }
 
     #[test]
