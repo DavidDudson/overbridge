@@ -37,8 +37,8 @@
   {
     "id": "diff",
     "surface": "Diff panel",
-    "status": "partial",
-    "note": "Alt-D mounts the diff pane over git diff HEAD; s/u/Shift-r stage, unstage and revert the hunk, o opens the file in the editor, f follows changes; syntax highlighting is not built.",
+    "status": "done",
+    "note": "Alt-D mounts the diff pane over git diff HEAD; s/u/Shift-r stage, unstage and revert the hunk through obd, o opens the file in the editor, f follows changes, tree-sitter colours Rust and JSON. 96k rows: view 1.7 ms p50 cold, 1.4 ms warm, 1.5 ms per key (bench, 16.7 ms budget).",
     "blocking": false
   },
   {
