@@ -74,6 +74,16 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
     )
 }
 
+/// The views whose change the threads announce: what they read, and for the workspace list also the requests.
+fn watched(ws: Option<&str>) -> Vec<ViewKey> {
+    let mut keys = views(ws);
+    if ws.is_none() {
+        keys.push(ViewKey::Requests);
+    }
+
+    keys
+}
+
 /// Waits on a child so it never stays a zombie, without making the caller wait.
 fn reap(mut child: Child) {
     std::thread::spawn(move || child.wait().unwrap_or_default());
@@ -147,7 +157,7 @@ impl Worker {
             Update::Hello(_) => true,
             Update::Reload => self.read_all(),
             Update::Changed(name) => {
-                let shown = views(self.ws.as_deref());
+                let shown = watched(self.ws.as_deref());
                 ViewKey::from_changed(&name)
                     .filter(|key| shown.contains(key))
                     .is_none_or(|key| self.read(key))
