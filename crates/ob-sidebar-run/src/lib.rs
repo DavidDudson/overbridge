@@ -12,6 +12,7 @@ mod history;
 mod judge;
 mod listing;
 mod queue;
+mod reap_marks;
 mod runner;
 mod source;
 mod tabs;
@@ -29,6 +30,7 @@ pub use history::{History, Travelled, move_with_history, read_history, travel, v
 pub use judge::{Reads as JudgeReads, RootJudge};
 pub use listing::{Inputs as ListingInputs, Listing};
 pub use queue::QueueRead;
+pub use reap_marks::read_reap_marks;
 pub use runner::{ChildRunner, Ends, child_error};
 pub use tabs::MuxTabs;
 pub use source::{Reach as SourceReach, StateSource};

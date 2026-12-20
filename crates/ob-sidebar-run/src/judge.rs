@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::StateCard;
-use ob_sidebar::{Entry, Finish, FinishFacts, Finisher, HostError, Judge, Progress, ReapCandidate, ReapHost, Reaped, Reaper, Section, progress_of_card};
+use ob_sidebar::{Entry, Finish, FinishFacts, Finisher, HostError, Judge, Progress, Reaped, progress_of_card};
 
 /// Reads the server's cards, by workspace.
 type Cards<'a> = dyn FnMut() -> Result<BTreeMap<String, StateCard>, HostError> + 'a;
@@ -12,8 +12,10 @@ type Facts<'a> = dyn Fn(&str) -> Option<FinishFacts> + 'a;
 /// Records a workspace's stage when it moved.
 type Noted<'a> = dyn FnMut(&str, &Progress) + 'a;
 
-/// What the judge reads and runs beyond the reaper's host.
+/// What the judge reads.
 pub struct Reads<'a> {
+    /// What obd's reaper found at its last keep tick; the sidebar only shows it.
+    pub reaped: Box<dyn Fn() -> Reaped + 'a>,
     pub cards: Box<Cards<'a>>,
     pub facts: Box<Facts<'a>>,
     /// Epoch milliseconds.
@@ -29,36 +31,28 @@ impl std::fmt::Debug for Reads<'_> {
     }
 }
 
-/// The poll's judgement of one root: the reaper, the finisher, the server's cards and the progress bars.
-pub struct RootJudge<'a, H: ReapHost> {
-    host: H,
-    reaper: Reaper,
+/// The poll's judgement of one root: the reaper's marks, the finisher, the server's cards and the progress bars.
+pub struct RootJudge<'a> {
     finisher: Finisher,
     reads: Reads<'a>,
 }
 
-impl<H: ReapHost> std::fmt::Debug for RootJudge<'_, H> {
+impl std::fmt::Debug for RootJudge<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("RootJudge").finish_non_exhaustive()
     }
 }
 
-impl<'a, H: ReapHost> RootJudge<'a, H> {
+impl<'a> RootJudge<'a> {
     #[must_use]
-    pub fn new(host: H, reads: Reads<'a>) -> Self {
-        Self { host, reaper: Reaper::default(), finisher: Finisher::default(), reads }
+    pub fn new(reads: Reads<'a>) -> Self {
+        Self { finisher: Finisher::default(), reads }
     }
 }
 
-fn candidate(entry: &Entry) -> ReapCandidate {
-    ReapCandidate { tab: entry.tab.clone(), error: entry.error.clone(), fault: entry.fault.clone(), admin: entry.admin, orchestration: entry.section == Section::Orchestration }
-}
-
-impl<H: ReapHost> Judge for RootJudge<'_, H> {
-    fn reap(&mut self, list: &[Entry]) -> Result<Reaped, HostError> {
-        let candidates: Vec<ReapCandidate> = list.iter().map(candidate).collect();
-
-        Ok(self.reaper.reap(&self.host, &candidates, (self.reads.now_ms)()))
+impl Judge for RootJudge<'_> {
+    fn reap(&mut self, _list: &[Entry]) -> Result<Reaped, HostError> {
+        Ok((self.reads.reaped)())
     }
 
     fn finish(&mut self, stopped: &[String]) -> Result<BTreeMap<String, Finish>, HostError> {

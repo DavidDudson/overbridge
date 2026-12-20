@@ -68,7 +68,7 @@ pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use input::{HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step, hits_help_hint, step_for, target_for};
 pub use decor::{Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
 pub use help_keys::{BoundKeys, HelpOptions, help_groups};
-pub use reap::{HostError, ReapCandidate, ReapHost, Reaped, Reaper};
+pub use reap::{HostError, Reaped};
 pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
 pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
 pub use order::{Record, workspace_order};
