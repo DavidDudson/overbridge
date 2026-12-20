@@ -1,6 +1,8 @@
 //! How a draw looks and what the world reports back (`viewFor`, the sort, group and help of a draw in `src/sidebar.ts`).
 
-use ob_sidebar::{BoundKeys, CardView, Expanded, HelpGroup, HelpOptions, ToolCall, help_groups};
+use ob_sidebar::{
+    BoundKeys, CardView, Expanded, HelpGroup, HelpOptions, Pace, ToolCall, help_groups,
+};
 
 use crate::app::Looks;
 use crate::views::Views;
@@ -34,6 +36,8 @@ pub struct Drawing<'a> {
     /// The pane this tab shows, whose keys the help lists first; none for a workspace tab.
     pane: Option<String>,
     own: String,
+    pace: Pace,
+    setting_fault: Option<String>,
 }
 
 impl std::fmt::Debug for Drawing<'_> {
@@ -52,7 +56,18 @@ impl<'a> Drawing<'a> {
             version,
             pane,
             own: own.to_owned(),
+            pace: Pace::default(),
+            setting_fault: None,
         }
+    }
+
+    /// This pane with how its cards move, and why a setting was not taken.
+    #[must_use]
+    pub fn with_pace(mut self, pace: Pace, fault: Option<String>) -> Self {
+        self.pace = pace;
+        self.setting_fault = fault;
+
+        self
     }
 
     /// Epoch milliseconds.
@@ -89,6 +104,8 @@ impl<'a> Drawing<'a> {
             hidden: views.hidden(),
             version: self.version.clone(),
             offset_min: (self.reads.offset_min)(),
+            pace: self.pace,
+            setting_fault: self.setting_fault.clone(),
         }
     }
 

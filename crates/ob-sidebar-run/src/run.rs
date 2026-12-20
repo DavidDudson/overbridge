@@ -35,6 +35,7 @@ use crate::polling::Polling;
 use crate::queue::QueueRead;
 use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
+use crate::settings::pace_of;
 use crate::silence::Silence;
 use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
@@ -514,6 +515,11 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let offset = zone_offset_min();
     let history_dir = meta.join("history");
     let calls = RefCell::new(ToolCallCache::default());
+    let (pace, setting_fault) = pace_of(
+        std::fs::read_to_string(env.root.join("repos.toml"))
+            .ok()
+            .as_deref(),
+    );
     let drawing = Drawing::new(
         own,
         None,
@@ -532,7 +538,8 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
                 (bound_keys(read.bindings()), read.fault().map(str::to_owned))
             }),
         },
-    );
+    )
+    .with_pace(pace, setting_fault);
     let world = Sidebar::new(Parts {
         mux,
         own: own_tab,
