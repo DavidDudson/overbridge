@@ -5354,6 +5354,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-prs-cmd"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-pty"
 version = "2.0.0"
 dependencies = [
