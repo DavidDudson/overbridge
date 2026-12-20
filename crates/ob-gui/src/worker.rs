@@ -5,15 +5,12 @@
 //! as [`Event`]s on a channel the window waits on, so it redraws when a read arrived and at no other time. Dropping the [`Link`] ends both:
 //! the commands thread when its channel closes, the events thread at its next wait or frame.
 
-use std::io::Read as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
 
 use ob_gui_views::{
-    Fetch as _, FetchError, Frames, GuiViewsSection, Press, Request, ViewKey, press_plan,
-    std_duration,
+    Fetch as _, FetchError, Frames, GuiViewsSection, Request, ViewKey, std_duration,
 };
 use ob_section::Section as _;
 
@@ -39,29 +36,20 @@ pub(crate) enum Event {
     Note(String),
 }
 
-/// Where the server is and who the pane is for, from the environment.
+/// Where the server is, from the environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settings {
     /// The server's socket; none when the launcher did not name one.
     pub(crate) sock: Option<PathBuf>,
-    /// The folder holding the workspaces.
-    pub(crate) root: PathBuf,
-    /// The `overbridge` command that prints the config.
-    pub(crate) bin: String,
 }
 
 impl Settings {
-    /// Reads `OB_GUI_SOCKET`, `OB_GUI_ROOT` (else `$HOME/workspaces`) and `OB_GUI_OVERBRIDGE` (else `overbridge`) through `value`.
+    /// Reads `OB_GUI_SOCKET` through `value`.
     pub(crate) fn from_lookup(value: impl Fn(&str) -> Option<String>) -> Self {
-        let set = |name: &str| value(name).filter(|text| !text.is_empty());
-
         Self {
-            sock: set("OB_GUI_SOCKET").map(PathBuf::from),
-            root: set("OB_GUI_ROOT").map_or_else(
-                || PathBuf::from(set("HOME").unwrap_or_default()).join("workspaces"),
-                PathBuf::from,
-            ),
-            bin: set("OB_GUI_OVERBRIDGE").unwrap_or_else(|| "overbridge".to_owned()),
+            sock: value("OB_GUI_SOCKET")
+                .filter(|text| !text.is_empty())
+                .map(PathBuf::from),
         }
     }
 }
@@ -79,42 +67,6 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         || vec![ViewKey::Sidebar],
         |ws| vec![ViewKey::Top(ws.to_owned()), ViewKey::Worklist],
     )
-}
-
-/// Runs `process` and returns what it printed, or none when it failed or ran past `limit` (it is then killed).
-fn run_bounded(mut process: Process, limit: Duration) -> Option<String> {
-    let mut child = process
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut out = child.stdout.take()?;
-    let (done, printed) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = String::new();
-        let read = out.read_to_string(&mut text);
-        done.send(read.ok().map(|_| text)).unwrap_or_default();
-    });
-    let text = printed.recv_timeout(limit).ok().flatten();
-    if text.is_none() {
-        child.kill().unwrap_or_default();
-    }
-    child.wait().unwrap_or_default();
-
-    text
-}
-
-/// `overbridge config show [dir]` as JSON.
-fn config_of(
-    settings: &Settings,
-    dir: Option<&Path>,
-    limit: Duration,
-) -> Option<serde_json::Value> {
-    let mut process = Process::new(&settings.bin);
-    process.args(["config", "show"]).args(dir);
-
-    serde_json::from_str(&run_bounded(process, limit)?).ok()
 }
 
 /// Waits on a child so it never stays a zombie, without making the caller wait.
@@ -156,33 +108,12 @@ fn open_link(url: &str) -> Result<(), SpawnFailed> {
     Ok(())
 }
 
-/// Starts a button's command detached, in the repo's worktree.
-fn run_command(dir: &Path, command: &str, env: &[(String, String)]) -> Result<(), SpawnFailed> {
-    use std::os::unix::process::CommandExt as _;
-
-    let child = Process::new("sh")
-        .args(["-c", command])
-        .envs(env.iter().map(|(name, text)| (name, text)))
-        .current_dir(dir)
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|source| SpawnFailed {
-            program: "sh",
-            source,
-        })?;
-    reap(child);
-
-    Ok(())
-}
-
 struct Worker {
     ws: Option<String>,
-    settings: Settings,
     section: GuiViewsSection,
     daemon: Daemon,
+    /// The same socket with the longer limit a button press gets: the server reads the config before it answers.
+    presser: Daemon,
     events: async_channel::Sender<Event>,
 }
 
@@ -260,30 +191,26 @@ impl Worker {
         }
     }
 
+    /// Asks the server to press the button `key` (`<repo>/<id>`) and says what came of it. The server resolves the config and runs the
+    /// command; a link it answers is opened here, since only this window can reach the user's desktop.
     fn press(&self, key: &str) -> String {
         let Some(ws) = self.ws.as_deref() else {
             return format!("{key}: no workspace is open");
         };
-        let Some((repo, _id)) = key.split_once('/') else {
-            return format!("{key} is not a button key");
+        let path = format!("/button/press/{ws}/{key}");
+        let reply = match self.presser.call("POST", &path) {
+            Ok(reply) => reply,
+            Err(error) => return format!("{key}: {error}"),
         };
-        let dir = self.settings.root.join(ws).join(repo);
-        let limit = std_duration(self.section.config_timeout);
-        let Some(config) = config_of(&self.settings, Some(&dir), limit) else {
-            return "could not read the config for the button".to_owned();
-        };
-        match press_plan(&config, key, ws) {
-            Ok(Press::Run { repo, command, env }) => run_command(
-                &self.settings.root.join(ws).join(repo),
-                &command,
-                &env,
-            )
-            .map_or_else(|error| error.to_string(), |()| format!("ran {key}")),
-            Ok(Press::Open(url)) => {
-                open_link(&url).map_or_else(|error| error.to_string(), |()| format!("opened {url}"))
-            }
-            Err(refusal) => format!("{key}: {refusal}"),
+        let body: serde_json::Value = serde_json::from_str(&reply.body).unwrap_or_default();
+        let said = |name: &str| body.get(name).and_then(serde_json::Value::as_str);
+        if !(200..300).contains(&reply.status) {
+            return format!("{key}: {}", said("error").unwrap_or("the server refused it"));
         }
+        said("open").map_or_else(
+            || format!("ran {key}"),
+            |url| open_link(url).map_or_else(|error| error.to_string(), |()| format!("opened {url}")),
+        )
     }
 
     fn carry_out(&self, command: Command) -> bool {
@@ -308,20 +235,23 @@ impl Worker {
 }
 
 /// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.
-pub(crate) fn start(ws: Option<&str>, settings: Settings) -> Option<Link> {
+pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();
     let ws = ws.map(str::to_owned);
     std::thread::spawn(move || {
         let defaults = GuiViewsSection::default();
-        let section = config_of(&settings, None, std_duration(defaults.config_timeout))
-            .and_then(|config| GuiViewsSection::load(&config).ok())
+        let section = Daemon::new(sock.clone(), std_duration(defaults.request_timeout))
+            .get("/view/config/gui-views")
+            .ok()
+            .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+            .and_then(|value| GuiViewsSection::load(&serde_json::json!({ "gui-views": value })).ok())
             .unwrap_or(defaults);
         let worker = std::sync::Arc::new(Worker {
             ws,
+            presser: Daemon::new(sock.clone(), std_duration(section.config_timeout)),
             daemon: Daemon::new(sock, std_duration(section.request_timeout)),
-            settings,
             section,
             events,
         });
@@ -344,6 +274,10 @@ pub(crate) fn start(ws: Option<&str>, settings: Settings) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+    use std::path::Path;
+    use std::time::Duration;
+
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -358,63 +292,60 @@ mod tests {
     }
 
     #[test]
-    fn the_environment_names_the_socket_root_and_command_with_defaults() {
+    fn the_environment_names_the_socket() {
         assert_eq!(
             settings(&[("HOME", "/home/u")]),
             Settings {
                 sock: None,
-                root: PathBuf::from("/home/u/workspaces"),
-                bin: "overbridge".to_owned()
             }
         );
         assert_eq!(
             settings(&[
                 ("OB_GUI_SOCKET", "/run/s.sock"),
-                ("OB_GUI_ROOT", "/w"),
-                ("OB_GUI_OVERBRIDGE", "/bin/ob"),
                 ("HOME", "/home/u"),
             ]),
             Settings {
                 sock: Some(PathBuf::from("/run/s.sock")),
-                root: PathBuf::from("/w"),
-                bin: "/bin/ob".to_owned()
             }
         );
     }
 
     #[test]
     fn no_socket_starts_no_threads() {
-        assert_eq!(start(Some("w1"), settings(&[])).map(|_| ()), None);
+        assert_eq!(start(Some("w1"), &settings(&[])).map(|_| ()), None);
     }
 
-    /// A fake server on `sock`: `/events` announces a change of the workspace list at once and then stays open; the first read of
-    /// `/view/sidebar` gets `first` and every later one `later`.
-    fn serve_list(sock: &Path, first: &'static str, later: &'static str) {
+    /// Answers one connection of the fake list server: `/events` announces a change of the list at once and then stays open; the
+    /// first read of `/view/sidebar` gets `first` and every later one `later`.
+    fn answer_list(stream: std::os::unix::net::UnixStream, reads: &std::sync::atomic::AtomicUsize, bodies: (&str, &str)) {
         use std::io::{BufRead as _, BufReader, Write as _};
-        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::atomic::Ordering;
 
+        let mut out = stream.try_clone().expect("clones");
+        let mut reader = BufReader::new(stream);
+        let mut head = String::new();
+        reader.read_line(&mut head).expect("reads the request line");
+        let path = head.split(' ').nth(1).unwrap_or_default();
+        if path == "/events" {
+            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"sidebar\"}\n\n")
+                .expect("writes");
+            let mut rest = String::new();
+            while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
+        } else if path == "/view/config/gui-views" {
+            out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
+        } else {
+            let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 { bodies.0 } else { bodies.1 };
+            write!(out, "HTTP/1.0 200 OK\r\n\r\n{body}").expect("writes");
+        }
+    }
+
+    fn serve_list(sock: &Path, first: &'static str, later: &'static str) {
         let listener = std::os::unix::net::UnixListener::bind(sock).expect("binds");
         std::thread::spawn(move || {
-            let reads = std::sync::Arc::new(AtomicUsize::new(0));
+            let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
             for stream in listener.incoming().flatten() {
                 let reads = std::sync::Arc::clone(&reads);
-                std::thread::spawn(move || {
-                    let mut stream = stream;
-                    let mut head = String::new();
-                    let mut reader = BufReader::new(stream.try_clone().expect("clones"));
-                    reader.read_line(&mut head).expect("reads the request line");
-                    let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
-                    if path == "/events" {
-                        stream
-                            .write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"sidebar\"}\n\n")
-                            .expect("writes");
-                        let mut rest = String::new();
-                        while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
-                    } else {
-                        let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 { first } else { later };
-                        write!(stream, "HTTP/1.0 200 OK\r\n\r\n{body}").expect("writes");
-                    }
-                });
+                std::thread::spawn(move || answer_list(stream, &reads, (first, later)));
             }
         });
     }
@@ -426,10 +357,8 @@ mod tests {
         serve_list(&dir.join("s.sock"), r#"{"workspaces":["one"]}"#, r#"{"workspaces":["one","two"]}"#);
         let link = start(
             None,
-            Settings {
+            &Settings {
                 sock: Some(dir.join("s.sock")),
-                root: dir.clone(),
-                bin: "/nonexistent/overbridge".to_owned(),
             },
         )
         .expect("a socket was named");
@@ -450,16 +379,65 @@ mod tests {
         );
     }
 
+    /// Answers each connection with the next canned reply and returns the request lines it saw.
+    fn answer_each(replies: Vec<&'static str>, sock: &Path) -> std::thread::JoinHandle<Vec<String>> {
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        let listener = std::os::unix::net::UnixListener::bind(sock).expect("binds");
+        std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for reply in replies {
+                let (mut stream, _) = listener.accept().expect("accepts");
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().expect("clones"))
+                    .read_line(&mut line)
+                    .expect("reads");
+                seen.push(line.trim().to_owned());
+                stream.write_all(reply.as_bytes()).expect("writes");
+            }
+            seen
+        })
+    }
+
     #[test]
-    fn a_command_that_prints_is_read_and_one_that_overruns_is_killed() {
-        let mut quick = Process::new("echo");
-        quick.arg("hi");
-        assert_eq!(
-            run_bounded(quick, Duration::from_secs(5)),
-            Some("hi\n".to_owned())
+    fn a_press_is_one_post_to_the_server_and_its_answer_is_the_note() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-press-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let sock = dir.join("s.sock");
+        let server = answer_each(
+            vec![
+                "HTTP/1.0 200 OK\r\n\r\n{\"ok\":true,\"ran\":\"app/check\"}",
+                "HTTP/1.0 404 Not Found\r\n\r\n{\"error\":\"no such button in the config\"}",
+                "HTTP/1.0 200 OK\r\n\r\nnot json",
+            ],
+            &sock,
         );
-        let mut slow = Process::new("sleep");
-        slow.arg("30");
-        assert_eq!(run_bounded(slow, Duration::from_millis(100)), None);
+        let (events, _arrived) = async_channel::unbounded();
+        let worker = Worker {
+            ws: Some("w1".to_owned()),
+            section: GuiViewsSection::default(),
+            daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
+            presser: Daemon::new(sock, Duration::from_secs(2)),
+            events,
+        };
+
+        let notes = [worker.press("app/check"), worker.press("app/nope"), worker.press("app/odd")];
+
+        assert_eq!(
+            notes,
+            [
+                "ran app/check".to_owned(),
+                "app/nope: no such button in the config".to_owned(),
+                "ran app/odd".to_owned(),
+            ]
+        );
+        assert_eq!(
+            server.join().expect("server"),
+            [
+                "POST /button/press/w1/app/check HTTP/1.0",
+                "POST /button/press/w1/app/nope HTTP/1.0",
+                "POST /button/press/w1/app/odd HTTP/1.0",
+            ]
+        );
     }
 }

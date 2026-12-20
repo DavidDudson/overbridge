@@ -427,6 +427,8 @@ pub enum Route {
     Perf,
     /// `GET /view/<path>` for a view obd builds, once the reader is installed.
     View,
+    /// `POST /button/press/<ws>/<repo>/<id>`, a top-pane button resolved and run by obd; once the reader is installed.
+    Press,
     /// `GET /sweep`, whether obd runs the sweep; only once the timer is installed.
     Sweep,
     /// `POST /watch/expire`, once obd holds the PR list refresh.
@@ -500,6 +502,9 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
+        }
+        (&Method::POST, item) if core.view().is_some() && item.starts_with(crate::button_run::PREFIX) => {
+            Some(Route::Press)
         }
         (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
             Some(Route::Top)

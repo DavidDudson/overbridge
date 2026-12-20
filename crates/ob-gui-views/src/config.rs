@@ -20,7 +20,7 @@ pub struct GuiViewsSection {
     pub reconnect_delay: Duration,
     /// The longest wait between two attempts to open the change stream while the server is away.
     pub reconnect_max: Duration,
-    /// How long `overbridge config show` may run when the shell reads the settings and a button's command.
+    /// How long a button press may take: the server reads the repo's config before it answers.
     pub config_timeout: Duration,
 }
 
