@@ -6,6 +6,7 @@ mod errors;
 mod fmt;
 mod frame;
 mod hooks;
+mod machine;
 mod procs;
 mod text;
 mod timeouts;
@@ -27,6 +28,7 @@ pub use hooks::{
     HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HookExtras, HookOffender, HookRow, list_hooks,
     render_hooks,
 };
+pub use machine::{MachineFrame, MachineLast, MachineStats, MachineView, render_machine};
 pub use procs::{
     GroupKind, PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, ProcNode, ProcRow, ProcsState,
     SubagentNode, UsageGroup, UsageSnapshot, proc_rows, render_procs,
