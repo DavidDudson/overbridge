@@ -2,7 +2,9 @@
 
 #[cfg(test)]
 mod cases {
-    use ob_sidebar::{CardView, Entry, Section, entry_height, entry_lines, header_for, starts_lane};
+    use ob_sidebar::{
+        CardView, Entry, Section, entry_height, entry_lines, header_for, starts_lane,
+    };
     use pretty_assertions::assert_eq;
     use serde_json::Value;
 

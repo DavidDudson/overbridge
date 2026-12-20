@@ -7,11 +7,11 @@ use serde_json::Value;
 
 use ob_cli::Env;
 
-use super::run_as;
-use crate::{Exit, Io};
 use super::aggregate::{Input, Output, Plan, aggregate, similar_text};
 use super::aggregate_out::to_value;
 use super::locale;
+use super::run_as;
+use crate::{Exit, Io};
 
 fn golden() -> Vec<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-aggregate.json");
@@ -56,15 +56,26 @@ fn panels_match() {
         let made = made.expect("supported");
         let value = to_value(&made, plan.as_ref(), "/scratch/x", own);
 
-        assert_eq!(value.to_string(), case["out"].to_string(), "{}", case["name"]);
+        assert_eq!(
+            value.to_string(),
+            case["out"].to_string(),
+            "{}",
+            case["name"]
+        );
     }
 }
 
 #[test]
 fn similar_summaries() {
     assert!(similar_text("Missing  AUTH check", "missing auth check"));
-    assert!(similar_text("authorization check missing for admin route handler", "Missing authorization check on the admin route handler"));
-    assert!(!similar_text("rename variable", "unclear name for helper function"));
+    assert!(similar_text(
+        "authorization check missing for admin route handler",
+        "Missing authorization check on the admin route handler"
+    ));
+    assert!(!similar_text(
+        "rename variable",
+        "unclear name for helper function"
+    ));
     assert!(!similar_text("the and for", "this that with"));
 }
 
@@ -75,7 +86,11 @@ fn collation_matches_locale_compare() {
 
     for (at, left) in chars.iter().enumerate() {
         for right in chars.iter().skip(at.saturating_add(1)) {
-            assert_eq!(locale::compare(left, right), std::cmp::Ordering::Less, "{left:?} < {right:?}");
+            assert_eq!(
+                locale::compare(left, right),
+                std::cmp::Ordering::Less,
+                "{left:?} < {right:?}"
+            );
         }
     }
     assert_eq!(locale::compare("a1", "a01"), std::cmp::Ordering::Greater);
@@ -87,13 +102,17 @@ const NOW: u64 = 1_797_000_100_000;
 
 /// A fixture folder holding the `missing-planned` panel, bound to workspace `alpha`.
 fn folder(scope: bool) -> (tempfile::TempDir, Env, PathBuf) {
-    let case = golden().into_iter().find(|one| one["name"] == "missing-planned").expect("case");
+    let case = golden()
+        .into_iter()
+        .find(|one| one["name"] == "missing-planned")
+        .expect("case");
     let root = tempfile::tempdir().expect("root");
     let dir = root.path().join("rev");
     let mut plan = case["input"]["plan"].clone();
 
     if scope {
-        plan["scope"] = serde_json::json!({ "branch": "feat/x", "head": "abcdef0123", "tree": "tree-new" });
+        plan["scope"] =
+            serde_json::json!({ "branch": "feat/x", "head": "abcdef0123", "tree": "tree-new" });
     }
     std::fs::create_dir_all(&dir).expect("dir");
     std::fs::write(dir.join("plan.json"), plan.to_string()).expect("plan");
@@ -152,7 +171,10 @@ fn a_run_saves_the_report_and_records_the_panel_once() {
     let (exit, printed) = aggregate_run(&env, &dir);
 
     assert_eq!(exit, Exit::Code(0));
-    assert_eq!(std::fs::read_to_string(dir.join("aggregate.json")).expect("saved"), printed);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("aggregate.json")).expect("saved"),
+        printed
+    );
 
     let history = lines(root.path(), "history/alpha.jsonl");
 
@@ -160,7 +182,8 @@ fn a_run_saves_the_report_and_records_the_panel_once() {
     assert_eq!(history[0]["kind"], "review");
     assert_eq!(history[0]["run"], "mxj3ei2o-x");
     assert_eq!(
-        std::fs::read_to_string(root.path().join(".overbridge/progress/alpha.json")).expect("facts"),
+        std::fs::read_to_string(root.path().join(".overbridge/progress/alpha.json"))
+            .expect("facts"),
         format!("{{\"review\":{{\"at\":{NOW},\"findings\":2}},\"v\":2}}\n")
     );
     let stored = lines(root.path(), "findings/alpha.jsonl");
@@ -315,9 +338,14 @@ fn an_unwritable_findings_store_leaves_the_earlier_panel_undecided() {
     );
 
     assert_eq!(exit, Exit::Code(0));
-    assert!(String::from_utf8(err).expect("utf8").contains("could not infer the previous panel's outcomes (the findings store cannot be written)"));
+    assert!(String::from_utf8(err).expect("utf8").contains(
+        "could not infer the previous panel's outcomes (the findings store cannot be written)"
+    ));
     assert_eq!(
-        lines(root.path(), "history/alpha.jsonl").iter().map(|row| row["kind"].clone()).collect::<Vec<_>>(),
+        lines(root.path(), "history/alpha.jsonl")
+            .iter()
+            .map(|row| row["kind"].clone())
+            .collect::<Vec<_>>(),
         vec![serde_json::json!("review"), serde_json::json!("review")]
     );
 }

@@ -452,6 +452,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::WatchExpire
         | Route::WatchWake
         | Route::Action
+        | Route::DiffView
         | Route::Lsp(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
@@ -635,6 +636,24 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
+/// The routes of the action host: the action itself and the diff view.
+async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    if matches!(route, Route::Action) {
+        action(core, req).await
+    } else {
+        diff_view(core, req.uri().path()).await
+    }
+}
+
+/// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
+async fn diff_view(core: &Arc<Core>, path: &str) -> Response<Body> {
+    let answered = match (core.diffs(), crate::diff_run::diff_of(path)) {
+        (Some(handle), Some(ws)) => crate::diff_run::answer(handle, ws).await,
+        _ => Reply::json(404, &serde_json::json!({ "error": "not found" })),
+    };
+    reply(&answered)
+}
+
 /// The item routes: the item store reads and the PR context.
 async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     match route {
@@ -654,7 +673,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
             |sweeper| reply(&sweeper.reply()),
         ),
         Route::GhRead => gh_read(core, req).await,
-        Route::Action => action(core, req).await,
+        Route::Action | Route::DiffView => actions(core, route, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status

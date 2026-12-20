@@ -107,7 +107,13 @@ impl Host {
     }
 
     /// Start under the sessions lock, so retirement is read and written in the same order reaping takes (sessions, then retired).
-    fn start(&self, id: &str, spec: &Spawn, size: Size, by: Start) -> Result<Arc<Session>, Failure> {
+    fn start(
+        &self,
+        id: &str,
+        spec: &Spawn,
+        size: Size,
+        by: Start,
+    ) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
         {
             let mut retired = self
@@ -115,7 +121,9 @@ impl Host {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             match by {
-                Start::Supervised if retired.contains(id) => return Err(Failure::Unknown(id.to_owned())),
+                Start::Supervised if retired.contains(id) => {
+                    return Err(Failure::Unknown(id.to_owned()));
+                }
                 Start::Supervised => {}
                 Start::Explicit => {
                     retired.remove(id);

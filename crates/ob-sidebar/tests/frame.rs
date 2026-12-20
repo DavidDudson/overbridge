@@ -3,8 +3,9 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        CardView, Entry, Finished, Footer, Frame, HelpGroup, Hours, Limits, SidebarSort, border_label, finished_rows,
-        footer_rows, help_lines, panel_rows, render_help, render_sidebar, scroll_help, workspaces_title,
+        CardView, Entry, Finished, Footer, Frame, HelpGroup, Hours, Limits, SidebarSort,
+        border_label, finished_rows, footer_rows, help_lines, panel_rows, render_help,
+        render_sidebar, scroll_help, workspaces_title,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -54,9 +55,14 @@ mod cases {
                 view: &view,
                 sort: sort.as_ref(),
                 grouping: case["grouping"].as_str(),
-                hidden: case["hidden"].as_u64().map(|hidden| usize::try_from(hidden).expect("hidden")),
+                hidden: case["hidden"]
+                    .as_u64()
+                    .map(|hidden| usize::try_from(hidden).expect("hidden")),
                 help: &help,
-                hours: Hours { working, offset_min },
+                hours: Hours {
+                    working,
+                    offset_min,
+                },
                 finished: &finished,
             };
             let rows = render_sidebar(&list, case["current"].as_i64().expect("current"), &frame);
@@ -77,8 +83,16 @@ mod cases {
             let rows = panel_rows(case["open"].as_bool().expect("open"), height, lines.len());
 
             assert_eq!(count(&case["rows"]), rows, "rows of {case}");
-            assert_eq!(count(&case["scrolled"]), scroll_help(offset, 1, lines.len(), rows), "scroll of {case}");
-            assert_eq!(strings(&render_help(&lines, offset, rows, inner + 4)), case["rendered"], "panel of {case}");
+            assert_eq!(
+                count(&case["scrolled"]),
+                scroll_help(offset, 1, lines.len(), rows),
+                "scroll of {case}"
+            );
+            assert_eq!(
+                strings(&render_help(&lines, offset, rows, inner + 4)),
+                case["rendered"],
+                "panel of {case}"
+            );
         }
 
         let groups: Vec<HelpGroup> = serde_json::from_value(serde_json::json!([
@@ -91,7 +105,11 @@ mod cases {
         for case in golden["helps"].as_array().expect("helps") {
             let wanted: Vec<String> = parse(&case["lines"]);
 
-            assert_eq!(help_lines(&groups, count(&case["inner"])), wanted, "lines of {case}");
+            assert_eq!(
+                help_lines(&groups, count(&case["inner"])),
+                wanted,
+                "lines of {case}"
+            );
         }
     }
 
@@ -102,7 +120,9 @@ mod cases {
         for case in golden["titles"].as_array().expect("titles") {
             let list: Vec<Entry> = parse(&case["list"]);
             let sort = case["sort"].as_str().and_then(SidebarSort::parse);
-            let hidden = case["hidden"].as_u64().map(|hidden| usize::try_from(hidden).expect("hidden"));
+            let hidden = case["hidden"]
+                .as_u64()
+                .map(|hidden| usize::try_from(hidden).expect("hidden"));
             let title = workspaces_title(&list, sort.as_ref(), hidden, case["grouping"].as_str());
 
             assert_eq!(Value::String(title), case["out"], "title of {case}");
@@ -117,12 +137,21 @@ mod cases {
         for case in golden["footers"].as_array().expect("footers") {
             let footer: Footer = parse(&case["footer"]);
 
-            assert_eq!(strings(&footer_rows(&footer, count(&case["inner"]))), case["rows"], "footer of {case}");
+            assert_eq!(
+                strings(&footer_rows(&footer, count(&case["inner"]))),
+                case["rows"],
+                "footer of {case}"
+            );
         }
 
         for case in golden["finishedCases"].as_array().expect("finished") {
             let records: Vec<Finished> = parse(&case["records"]);
-            let rows = finished_rows(&records, count(&case["inner"]), 1_800_000_000_000.0, count(&case["spare"]));
+            let rows = finished_rows(
+                &records,
+                count(&case["inner"]),
+                1_800_000_000_000.0,
+                count(&case["spare"]),
+            );
 
             assert_eq!(strings(&rows), case["rows"], "finished of {case}");
         }

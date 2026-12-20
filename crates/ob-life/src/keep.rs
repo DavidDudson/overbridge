@@ -133,10 +133,7 @@ impl ReapPort for World<'_> {
     }
 
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError> {
-        Ok(
-            u64::try_from(obd::open_proposals(&self.env.meta(), ws))
-                .unwrap_or(u64::MAX),
-        )
+        Ok(u64::try_from(obd::open_proposals(&self.env.meta(), ws)).unwrap_or(u64::MAX))
     }
 }
 

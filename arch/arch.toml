@@ -108,7 +108,7 @@ ob-check = 11          # +ob-stacks and ob-ws: `--pre-commit` reads the stack ba
 ob-cli = 7           # +ob-spawn: `status` bounds its `gh stack` reads
 ob-guard = 4
 ob-mods = 4
-ob-life = 24         # +ob-guard: `top sweep` asks `rm_allow::verdict` whether a cleanup mark is live; +ob-sweep: `keep tick` runs the session-end reaper; +ob-check, ob-pty and obd: `claude` supervises the agent and `up` reaps husks; +ob-history-native: `rm --background-finish` snapshots the links; +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
+ob-life = 25         # +ob-action: `diff patch` applies a hunk with its diff host; +ob-guard: `top sweep` asks `rm_allow::verdict` whether a cleanup mark is live; +ob-sweep: `keep tick` runs the session-end reaper; +ob-check, ob-pty and obd: `claude` supervises the agent and `up` reaps husks; +ob-history-native: `rm --background-finish` snapshots the links; +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
 ob-request-cmd = 9   # +ob-argv: the wording of Node's `parseArgs` errors
 ob-explore = 8
 ob-work = 16         # +ob-view: the diff viewer's view file; +ob-argv: the wording of `app`'s option errors
@@ -157,7 +157,7 @@ ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +action_run, likewise
+obd = 30       # +diff_run, which the daemon and the binary share with handler; +lsp_run, which names `handler::Reply` as `session_run` does; +action_run, likewise
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -165,7 +165,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
-ob-action = 28          # +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate; +Ledger snapshot, restore, Entry, Snapshot and LEDGER_FILE: the kept ledger
+ob-action = 44          # +16 for the diff host: Failure, Git, SystemGit, DiffHost, DiffView, RepoDiff, PatchArgs, PatchKind and their methods; +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate; +Ledger snapshot, restore, Entry, Snapshot and LEDGER_FILE: the kept ledger
 ob-argv = 7
 ob-frame = 12
 ob-gui-api = 90
@@ -240,7 +240,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
-obd = 458             # +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
+obd = 468             # +10 for diff_run: DiffHandle, new, diff_of, diff_key, answer, watch, Core::set_diffs and diffs, Route::DiffView; +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -268,7 +268,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 35         # +lsp_life; +action_run, which obd-client's two-frontend test drives
+obd = 36         # +diff_run, which `obd` the binary installs; +lsp_life; +action_run, which obd-client's two-frontend test drives
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry

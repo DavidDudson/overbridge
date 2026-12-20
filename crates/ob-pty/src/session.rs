@@ -201,7 +201,11 @@ impl Session {
     /// Give control up, when `client` still holds the claim `token` named; the next claim or unowned write takes it.
     pub fn release(&self, client: &str, token: u64) {
         let mut inner = lock(&self.inner);
-        if inner.controller.as_ref().is_some_and(|(holder, held)| holder == client && *held == token) {
+        if inner
+            .controller
+            .as_ref()
+            .is_some_and(|(holder, held)| holder == client && *held == token)
+        {
             inner.controller = None;
         }
     }
@@ -209,7 +213,10 @@ impl Session {
     /// Who holds control, none while nobody does.
     #[must_use]
     pub fn controller(&self) -> Option<String> {
-        lock(&self.inner).controller.as_ref().map(|(client, _)| client.clone())
+        lock(&self.inner)
+            .controller
+            .as_ref()
+            .map(|(client, _)| client.clone())
     }
 
     /// Whether `client` may drive the child: always while nobody holds control, else only the holder.

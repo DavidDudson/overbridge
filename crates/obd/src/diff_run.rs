@@ -1,0 +1,111 @@
+//! `GET /view/diff/<ws>`: the diff of a workspace's repo folders, read in obd for every frontend.
+//!
+//! The pure parts (the diff host and the hunk patch) are in `ob-action`. A hunk is applied by the `diff-patch` action, a command the
+//! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every [`POLL`], and one `diff:<ws>` event
+//! tells the frontends when it moved, whoever moved it.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use ob_action::{DiffHost, Failure, SystemGit};
+use serde_json::{Value, json};
+
+use crate::handler::Reply;
+
+/// The prefix of the route.
+const PREFIX: &str = "/view/diff/";
+
+/// How long one `git` read may take.
+const GIT_LIMIT: Duration = Duration::from_secs(10);
+
+/// How often a watched workspace's diff is read again.
+const POLL: Duration = Duration::from_secs(2);
+
+/// How long after its last read a workspace's diff stays watched.
+const WATCH_TTL: Duration = Duration::from_secs(300);
+
+/// The workspace a `GET /view/diff/<ws>` path names.
+#[must_use]
+pub fn diff_of(path: &str) -> Option<&str> {
+    path.strip_prefix(PREFIX)
+        .filter(|name| !name.is_empty() && !name.contains('/'))
+}
+
+/// The event key of a workspace's diff.
+#[must_use]
+pub fn diff_key(ws: &str) -> String {
+    format!("diff:{ws}")
+}
+
+/// The diff host over the workspaces root.
+#[derive(Clone)]
+pub struct DiffHandle {
+    host: Arc<DiffHost<SystemGit>>,
+}
+
+impl std::fmt::Debug for DiffHandle {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("DiffHandle").finish_non_exhaustive()
+    }
+}
+
+impl DiffHandle {
+    /// A host over the workspaces in `root`.
+    #[must_use]
+    pub fn new(root: std::path::PathBuf) -> Self {
+        Self {
+            host: Arc::new(DiffHost::new(root, SystemGit::new(GIT_LIMIT), 0)),
+        }
+    }
+
+    fn view(&self, ws: &str) -> Result<Value, Failure> {
+        let view = self.host.view(ws, Instant::now())?;
+        serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    fn changed(&self) -> Vec<String> {
+        self.host.changed(Instant::now(), WATCH_TTL)
+    }
+}
+
+/// Answers one `GET /view/diff/<ws>`.
+pub async fn answer(handle: &DiffHandle, ws: &str) -> Reply {
+    let (worker, name) = (handle.clone(), ws.to_owned());
+    match tokio::task::spawn_blocking(move || worker.view(&name)).await {
+        Ok(Ok(view)) => Reply::json(200, &view),
+        Ok(Err(error)) => Reply::json(404, &json!({ "error": error.to_string() })),
+        Err(_) => Reply::json(500, &json!({ "error": "diff read aborted" })),
+    }
+}
+
+/// Looks at the watched diffs every [`POLL`] and hands the key of each workspace that moved to `publish`. Never returns.
+pub async fn watch(handle: DiffHandle, publish: impl Fn(&str) + Send + Sync + 'static) {
+    let mut tick = tokio::time::interval(POLL);
+    loop {
+        tick.tick().await;
+        let worker = handle.clone();
+        let Ok(moved) = tokio::task::spawn_blocking(move || worker.changed()).await else {
+            continue;
+        };
+        for ws in moved {
+            publish(&diff_key(&ws));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case("/view/diff/w1", Some("w1"))]
+    #[case("/view/diff/", None)]
+    #[case("/view/diff/a/b", None)]
+    #[case("/view/top/w1", None)]
+    fn the_route_names_one_workspace(#[case] path: &str, #[case] want: Option<&str>) {
+        assert_eq!(diff_of(path), want);
+    }
+}

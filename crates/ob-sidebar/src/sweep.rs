@@ -27,7 +27,11 @@ pub struct SweepTrigger {
 
 impl Default for SweepTrigger {
     fn default() -> Self {
-        Self { owned: None, checked_at: f64::NEG_INFINITY, checking: false }
+        Self {
+            owned: None,
+            checked_at: f64::NEG_INFINITY,
+            checking: false,
+        }
     }
 }
 
@@ -41,7 +45,10 @@ impl SweepTrigger {
             self.checked_at = now;
         }
 
-        SweepTurn { ask_server, claim: self.owned == Some(false) }
+        SweepTurn {
+            ask_server,
+            claim: self.owned == Some(false),
+        }
     }
 
     /// The server's answer to the last ask: `Some(owns)`, or none when it could not be asked (then the sidebar takes the sweep).
