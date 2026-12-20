@@ -32,7 +32,7 @@ impl MuxSection {
 impl Section for MuxSection {
     const NAME: &'static str = "mux";
     const RELOAD: Reload = Reload::Restart;
-    const SCOPE: Scope = Scope::Repo;
+    const SCOPE: Scope = Scope::Root;
     const ENV: bool = false;
 }
 
@@ -43,7 +43,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn defaults_serialize_to_the_old_value() {
+    fn the_default_interval_is_thirty_seconds() {
         assert_eq!(
             serde_json::to_value(MuxSection::default()).unwrap_or_default(),
             json!({ "hidden-poll": "30s" })

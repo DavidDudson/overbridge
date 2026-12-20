@@ -1,5 +1,5 @@
 //! Whether a tick does a poll: always on the focused tab, every `mux.hidden-poll` on a hidden one, so a sidebar nobody is
-//! looking at stops reading the world each second and catches up on the first tick after its tab is shown (`shouldPoll` in `src/sidebar.ts`).
+//! looking at stops reading the world each second and catches up on the first tick after its tab is shown.
 
 use std::path::PathBuf;
 

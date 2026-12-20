@@ -139,7 +139,7 @@ Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
 
 What a pane does while its tab is not the focused one.
 
-Reload: restart. Set from: the root config.yml and a repo's overbridge.yml.
+Reload: restart. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|

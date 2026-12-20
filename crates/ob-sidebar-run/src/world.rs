@@ -167,7 +167,6 @@ where
     fn poll(&mut self, last: &Model<Value>) -> Model<Value> {
         let parts = &mut self.parts;
 
-        // a sidebar on a hidden tab reads the world only every `mux.hidden-poll`
         if !parts.throttle.due() {
             return last.clone();
         }

@@ -1027,7 +1027,7 @@
         }
       },
       "x-reload": "restart",
-      "x-scope": "repo"
+      "x-scope": "root"
     }
   }
 }
