@@ -49,6 +49,12 @@ pub struct PrRow {
     pub cross_repo: Option<bool>,
     /// A reviewer is asked and has not answered yet.
     pub review_requested: Option<bool>,
+    /// In GitHub's merge queue.
+    pub queued: Option<bool>,
+    /// Auto-merge is on.
+    pub auto_merge: Option<bool>,
+    /// A gate of the repo's keeps the PR from merging.
+    pub gated: Option<bool>,
     /// Merged recently: shown in the list's last section.
     pub merged: Option<bool>,
     pub ci: Option<String>,
@@ -64,5 +70,9 @@ impl PrRow {
     #[must_use]
     pub fn conflicted(&self) -> bool {
         self.mergeable.as_deref() == Some("CONFLICTING") || self.merge_state.as_deref() == Some("DIRTY")
+    }
+
+    pub(crate) fn flag(field: Option<bool>) -> bool {
+        field.unwrap_or(false)
     }
 }

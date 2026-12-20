@@ -5356,6 +5356,7 @@ dependencies = [
 name = "ob-prs-cmd"
 version = "2.0.0"
 dependencies = [
+ "ob-termtext",
  "pretty_assertions",
  "serde",
  "serde_json",
