@@ -84,6 +84,7 @@ mod tab;
 mod thaw;
 mod top_sweep;
 mod up;
+mod watch_blockers;
 mod watch_cmd;
 mod watch_deliver;
 mod watch_local_review;

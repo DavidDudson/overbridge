@@ -1,6 +1,6 @@
 //! The watch: what brings a finished workspace back, what a nudge says, and when a blocked workspace thaws.
 //!
-//! Ports of `src/watch.ts`, `src/nudge.ts`, `src/ci-hold.ts`, `src/main-red.ts`, `src/block-pr.ts` and the tick claim of
+//! Ports of `src/watch.ts`, `src/nudge.ts`, `src/ci-hold.ts`, `src/main-red.ts`, the deleted `src/block-pr.ts` and the tick claim of
 //! `src/watch-trigger.ts`. Every function is a pure function of its arguments: the clock, GitHub and the multiplexer
 //! stay with the caller, so the rules are tested over literals and agree with the TypeScript ones on recorded fixtures.
 

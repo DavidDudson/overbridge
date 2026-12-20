@@ -47,7 +47,7 @@ export const iceboxReason = (i: Iceboxed): IceboxReason => i.reason ?? (i.blocke
 type WorkspaceBlocker = { ws: string; repo?: string; branch?: string; pr?: number };
 
 /** A PR that a workspace waits on, whoever opened it: `slug` is its `owner/name`. */
-export type PrBlocker = { slug: string; pr: number };
+type PrBlocker = { slug: string; pr: number };
 
 export type Blocker = WorkspaceBlocker | PrBlocker;
 
@@ -65,19 +65,19 @@ export type WorkspaceBlocked = BlockedBase & { on: WorkspaceBlocker };
 
 /**
  * Waits on a PR: the watch thaws it when the PR merges, or its CI fails or it conflicts on a head `seen` does not hold
- * (`src/block-pr.ts`). Stored as `onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone.
+ * (`crates/ob-watch/src/blocker.rs`). Stored as `onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone.
  */
 export type PrBlocked = BlockedBase & { onPr: PrBlocker };
 
 /** Why an iceboxed workspace is frozen. */
 export type Blocked = WorkspaceBlocked | PrBlocked;
 
-export const isPrBlocked = (b: Blocked): b is PrBlocked => "onPr" in b;
+const isPrBlocked = (b: Blocked): b is PrBlocked => "onPr" in b;
 
 /** What `b` waits on. */
 const waitsOn = (b: Blocked): Blocker => (isPrBlocked(b) ? b.onPr : b.on);
 
-export const describeBlocker = (b: Blocker): string =>
+const describeBlocker = (b: Blocker): string =>
   isPrBlocker(b) ? `${b.slug}#${b.pr}` : `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
 
 /** What a blocked workspace waits on, or that its blocker went without merging. */
@@ -447,9 +447,6 @@ export function holderNote(s: State, owner: string): string {
 }
 
 /** Whether `w` is paused by `overbridge icebox`. */
-/** The block `w` is frozen by, if any. */
-export const blockOf = (w: WorkspaceState | undefined): Blocked | undefined => w?.iceboxed?.blocked;
-
 export const isIceboxed = (w: WorkspaceState | undefined): boolean => w?.iceboxed !== undefined;
 
 /** The agent workspace `w` runs; Claude for a record with none. */

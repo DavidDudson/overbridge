@@ -79,8 +79,6 @@ async function preTick(): Promise<{ woken: string[] }> {
 async function postTick(): Promise<true> {
   const layers = loadRootLayers();
 
-  if (layers.watch.enabled) await (await import("./block-pr-run")).runPrBlockers();
-
   if (layers.reviewEnv.enabled) await runReviewTick();
 
   return true;

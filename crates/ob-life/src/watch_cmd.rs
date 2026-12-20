@@ -19,7 +19,14 @@ use ob_proto::state::WatchEntry;
 pub(crate) struct EffectError(String);
 
 /// The effects served here; any other kind is left to the next implementation.
-const KINDS: &[&str] = &["remove", "thaw", "nudge", "deliver", "local-review"];
+const KINDS: &[&str] = &[
+    "remove",
+    "thaw",
+    "nudge",
+    "deliver",
+    "local-review",
+    "blockers",
+];
 
 /// The words of a failure, as the caller's `error`.
 pub(crate) fn said(failure: Failure) -> EffectError {
@@ -82,6 +89,11 @@ fn effect(
     if kind == "local-review" {
         return crate::watch_local_review::tick(ctx)
             .map(|frozen| Value::from(frozen))
+            .map_err(said);
+    }
+    if kind == "blockers" {
+        return crate::watch_blockers::tick(ctx)
+            .map(|()| Value::Bool(true))
             .map_err(said);
     }
     let ws = field(input, "ws")?;
