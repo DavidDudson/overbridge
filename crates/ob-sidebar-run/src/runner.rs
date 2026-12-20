@@ -66,6 +66,7 @@ impl ChildRunner {
         let spawned = Command::new(first)
             .args(rest)
             .args(args)
+            .env("OVERBRIDGE_CALLER", "tui")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

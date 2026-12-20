@@ -167,7 +167,11 @@ fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
 fn spawn_detached(program: &[String], args: &[&str]) {
     if let Some((first, rest)) = program.split_first() {
         // the child outlives the pane; its failure shows in what it was started to change
-        let _started = Command::new(first).args(rest).args(args).spawn();
+        let _started = Command::new(first)
+            .args(rest)
+            .args(args)
+            .env("OVERBRIDGE_CALLER", "tui")
+            .spawn();
     }
 }
 

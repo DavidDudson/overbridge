@@ -239,6 +239,7 @@ impl<'a> MuxBindings<'a> {
                     .map(|(name, value)| (name.as_str(), value.as_str())),
             )
             .envs(binding_env(target, text))
+            .env("OVERBRIDGE_CALLER", "tui")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::from(sink))
