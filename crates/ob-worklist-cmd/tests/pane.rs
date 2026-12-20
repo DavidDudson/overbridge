@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use ob_pane::{Flow, Input, Pane as _, Size};
 use ob_proto::gui::WorkRow;
 use ob_worklist::Class;
-use ob_worklist_cmd::{Cache, Host, REFRESH_MS, Worklist};
+use ob_worklist_cmd::{Actions, Cache, Failure, REFRESH_MS, Refresher, Source, Worklist};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -27,37 +27,43 @@ struct Fake {
     cache: Cache,
     now: i64,
     refreshes: Vec<bool>,
-    finished: Option<Result<(), String>>,
+    finished: Option<Result<(), Failure>>,
     opened: Vec<String>,
     started: Vec<(String, String)>,
-    start_error: Option<String>,
+    start_error: Option<Failure>,
 }
 
-impl Host for Fake {
+impl Source for Fake {
     fn read(&mut self) -> Cache {
         self.cache.clone()
     }
     fn class_of(&self, _row: &WorkRow) -> Option<Class> {
         None
     }
+    fn now_ms(&mut self) -> i64 {
+        self.now
+    }
+}
+
+impl Refresher for Fake {
     fn begin_refresh(&mut self, force: bool) {
         self.refreshes.push(force);
     }
-    fn poll_refresh(&mut self) -> Option<Result<(), String>> {
+    fn poll_refresh(&mut self) -> Option<Result<(), Failure>> {
         self.finished.take()
     }
+}
+
+impl Actions for Fake {
     fn open(&mut self, url: &str) {
         self.opened.push(url.to_owned());
     }
-    fn start(&mut self, repo: &str, id: &str) -> Result<(), String> {
+    fn start(&mut self, repo: &str, id: &str) -> Result<(), Failure> {
         self.started.push((repo.to_owned(), id.to_owned()));
         self.start_error.clone().map_or(Ok(()), Err)
     }
     fn silence(&mut self, _url: &str, key: &str) -> String {
         format!("silenced {key}")
-    }
-    fn now_ms(&mut self) -> i64 {
-        self.now
     }
 }
 
@@ -90,7 +96,7 @@ fn a_stale_list_asks_for_one_refresh_and_a_failure_shows() {
     pane.tick();
     assert_eq!(pane.host().refreshes, vec![false]);
     assert!(screen(&pane).contains("refreshing…"));
-    pane.host_mut().finished = Some(Err("gh down".to_owned()));
+    pane.host_mut().finished = Some(Err(Failure("gh down".to_owned())));
     pane.tick();
     assert!(screen(&pane).contains("error: gh down"));
 }
@@ -120,7 +126,7 @@ fn n_starts_the_ticket_after_the_screen_says_why_it_waits() {
 fn a_failed_start_shows_the_error() {
     let mut host = fake(10, 5);
 
-    host.start_error = Some("no slot".to_owned());
+    host.start_error = Some(Failure("no slot".to_owned()));
 
     let mut pane = Worklist::new(host);
 

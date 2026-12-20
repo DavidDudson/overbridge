@@ -467,6 +467,36 @@ fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
     }
 }
 
+/// The links among `urls` that are silenced now: the toggles and the team reviews no mention has lifted.
+#[must_use]
+pub fn silenced_among(meta: &Path, urls: &[String]) -> std::collections::HashSet<String> {
+    let store = read_store(meta);
+    let mentions = read_mentions(meta).by_url;
+    let rows = listed_rows(meta);
+
+    rows.iter()
+        .filter(|row| urls.contains(&row.url) && is_silenced(row, &store, &mentions))
+        .map(|row| row.url.clone())
+        .collect()
+}
+
+/// Silence or unsilence one item, as `silence toggle` does: the new state's word.
+///
+/// # Errors
+///
+/// The reason the file could not be read or written.
+pub fn toggle_url(meta: &Path, url: &str, now_ms: u64) -> std::io::Result<&'static str> {
+    let row = listed_rows(meta)
+        .into_iter()
+        .find(|result| result.url == url)
+        .unwrap_or_else(|| Row {
+            url: url.to_owned(),
+            ..Row::default()
+        });
+
+    toggle_store(meta, &row, now_ms).map_err(std::io::Error::other)
+}
+
 fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, SilenceError> {
     let path = meta.join("silenced.json");
     let store = read_store_for_write(&path)?;
