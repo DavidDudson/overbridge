@@ -117,6 +117,7 @@ class TopSession {
   readonly mergeArmed = new Map<number, number>();
   /** Set when a press started a PR action, so `act` leaves the redraw to the answer. */
   holdsReload = false;
+  private panePressing = false;
   readonly mux = defaultMux();
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
@@ -193,12 +194,17 @@ class TopSession {
 
   /** Ask the daemon to press the pane button; the message row shows a refusal, and the multiplexer shows the pane. */
   private pressPane(pane: PaneKind): string | undefined {
+    // a second press while one is in flight would read the same panes and open or close twice
+    if (this.panePressing) return undefined;
+    this.panePressing = true;
     const ws = this.ws;
     const local = () => spawnAsync([...selfCommand(), "layout", "pane", ws, pane]);
 
     void runAction("layout-pane", { workspace: ws, pane }, local)
       .catch((cause: unknown): Finished => ({ code: -1, stderr: `could not press ${pane}: ${errorMessage(cause)}` }))
       .then((done) => {
+        this.panePressing = false;
+
         if (done.code !== 0 && !this.hasLeft) {
           this.note = childError(`layout pane ${pane}`, done);
           this.draw();

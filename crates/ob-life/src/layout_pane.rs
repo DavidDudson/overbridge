@@ -1,4 +1,4 @@
-//! `overbridge layout pane <ws> <claude|terminal|diff>`: the claude, terminal and diff buttons of a tab (`togglePane` of `src/panes.ts`).
+//! `overbridge layout pane <ws> <claude|terminal|diff>`: the claude, terminal and diff buttons of a tab.
 //!
 //! Claude is focused. Terminal and diff open on demand to the right of Claude and a second press closes them; the diff button
 //! opens the viewer overlay instead of a column. `plan` decides from the listed panes, `run` carries it out.
@@ -91,14 +91,19 @@ fn start_in(ctx: &Ctx<'_>, ws: &str, kind: &str) -> Result<(String, Vec<String>)
             .and_then(|config| config.get("shell").cloned())
             .is_some_and(|shell| !matches!(shell, Value::Null | Value::Bool(false)))
     });
-    let command = shelled.map_or_else(Vec::new, |repo| {
-        let shell = (ctx.var)("SHELL").filter(|found| !found.is_empty()).unwrap_or_else(|| "sh".to_owned());
-        let words = ["shell", repo, "--ws", ws, "--"].map(str::to_owned);
+    let user_shell = (ctx.var)("SHELL").filter(|found| !found.is_empty());
 
-        own.into_iter().chain(words).chain([shell]).collect()
-    });
+    Ok((dir_text, terminal_command(own, shelled.map(String::as_str), ws, user_shell)))
+}
 
-    Ok((dir_text, command))
+/// The terminal's command: the user's shell inside the repo's dev shell when the repo has one, else nothing (the multiplexer's default shell).
+fn terminal_command(own: Vec<String>, shelled_repo: Option<&str>, ws: &str, user_shell: Option<String>) -> Vec<String> {
+    let Some(repo) = shelled_repo else {
+        return Vec::new();
+    };
+    let words = ["shell", repo, "--ws", ws, "--"].map(str::to_owned);
+
+    own.into_iter().chain(words).chain([user_shell.unwrap_or_else(|| "sh".to_owned())]).collect()
 }
 
 /// `overbridge layout pane`.
@@ -174,6 +179,16 @@ mod tests {
     #[case::diff_closes_the_overlay(tab(&[("%4", "w1 · diff (viewer)")]), "diff", Ok(Step::Close { id: "%4".to_owned(), then: Some("%1".to_owned()) }))]
     fn a_press_is_one_step(#[case] panes: Vec<MuxPane>, #[case] kind: &str, #[case] want: Result<Step, &str>) {
         assert_eq!(plan(&panes, "w1", kind, None), want);
+    }
+
+    #[rstest]
+    #[case::no_dev_shell(None, Some("/bin/zsh"), &[])]
+    #[case::dev_shell(Some("r"), Some("/bin/zsh"), &["ob", "shell", "r", "--ws", "w1", "--", "/bin/zsh"])]
+    #[case::shell_unset(Some("r"), None, &["ob", "shell", "r", "--ws", "w1", "--", "sh"])]
+    fn a_terminal_runs_the_users_shell_inside_the_dev_shell(#[case] repo: Option<&str>, #[case] user: Option<&str>, #[case] want: &[&str]) {
+        let got = terminal_command(vec!["ob".to_owned()], repo, "w1", user.map(str::to_owned));
+
+        assert_eq!(got, want);
     }
 
     #[test]
