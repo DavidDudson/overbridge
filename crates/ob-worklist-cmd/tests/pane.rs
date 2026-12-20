@@ -9,7 +9,10 @@ use ob_worklist_cmd::{Cache, Host, REFRESH_MS, Worklist};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-const SIZE: Size = Size { height: 20, width: 100 };
+const SIZE: Size = Size {
+    height: 20,
+    width: 100,
+};
 
 fn row(id: &str) -> Option<WorkRow> {
     serde_json::from_value(json!({
