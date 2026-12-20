@@ -71,7 +71,13 @@ pub(crate) struct Link {
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
         || vec![ViewKey::Sidebar],
-        |ws| vec![ViewKey::Top(ws.to_owned()), ViewKey::Worklist],
+        |ws| {
+            vec![
+                ViewKey::Top(ws.to_owned()),
+                ViewKey::Worklist,
+                ViewKey::Turns(ws.to_owned()),
+            ]
+        },
     )
 }
 

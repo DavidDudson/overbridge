@@ -25,6 +25,7 @@ mod test_obd;
 mod theme_file;
 mod top_host;
 mod top_view;
+mod turns_host;
 mod worker;
 mod workspace_list;
 
