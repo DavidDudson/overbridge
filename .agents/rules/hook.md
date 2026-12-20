@@ -78,7 +78,7 @@ paths:
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
 
 - Keep `missing_path.rs` pure over an injected path reader.
-- Record only the cause in the failure record (`error: not found (relative)`), never the path.
+- Record only the cause in the failure record (`error: not found (relative)`), never the path. A `gone` path under the scratch folder or a build-output folder records `gone (scratch)` or `gone (generated)`.
 - Add a new cause to `missing_path.rs` with a test case.
 
 - Add a corpus row to `tools/bench-hooks-lib.ts` for every new hook event or tool.
