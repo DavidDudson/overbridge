@@ -1,5 +1,4 @@
-//! The pane's presence ping: it tells the server a sidebar is open, so the server stays up and starts when it is down (`presence` of
-//! `createReaders` in `src/sidebar.ts`).
+//! The pane's presence ping: it tells the server a sidebar is open, so the server stays up and starts when it is down.
 //!
 //! The ping is a blocking call, so it runs on a thread of its own and never holds a poll; one ping is in flight at a time.
 
@@ -56,6 +55,15 @@ impl<'a> Presence<'a> {
     }
 }
 
+/// Clears the in-flight flag when the ping thread ends, also by a panic.
+struct Landed(Arc<AtomicBool>);
+
+impl Drop for Landed {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 /// A ping that runs `ping(timeout)` on its own thread, and does nothing while the last one is still out.
 pub fn in_background(ping: Arc<Ping>, timeout: Duration) -> impl FnMut() {
     let flying = Arc::new(AtomicBool::new(false));
@@ -67,8 +75,9 @@ pub fn in_background(ping: Arc<Ping>, timeout: Duration) -> impl FnMut() {
 
         let (call, landed) = (Arc::clone(&ping), Arc::clone(&flying));
         let started = std::thread::Builder::new().spawn(move || {
+            let _landed = Landed(landed);
+
             call(timeout);
-            landed.store(false, Ordering::Release);
         });
 
         if started.is_err() {

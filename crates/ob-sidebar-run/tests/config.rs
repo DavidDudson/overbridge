@@ -121,7 +121,7 @@ working-hours:
     }
 
     #[test]
-    fn the_presence_section_defaults_to_the_old_ping_and_reads_the_file() {
+    fn the_presence_section_defaults_to_every_10s_with_a_5s_timeout_and_reads_the_file() {
         let dir = tempfile::tempdir().expect("tempdir");
         let file = dir.path().join("config.yml");
         let ms = |millis: u64| Duration::from(Millis::from(millis));
