@@ -35,6 +35,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
+getrandom.workspace = true
 ob-git = { path = "../ob-git" }
 ob-gh = { path = "../ob-gh" }
 ob-prlist = { path = "../ob-prlist" }

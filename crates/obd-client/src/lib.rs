@@ -9,7 +9,7 @@ mod action;
 mod http;
 mod server_cmd;
 
-pub use action::{Sent, forwarding_allowed, send_action};
+pub use action::{Sent, forwarding_allowed, human_token, send_action, send_human_action};
 
 pub use server_cmd::{ROUTES as SERVER_ROUTES, Refusal, serve, server};
 
