@@ -34,6 +34,10 @@ mod aggregate_out;
 #[cfg(test)]
 mod aggregate_tests;
 mod aggregate_run;
+mod infer;
+mod infer_run;
+#[cfg(test)]
+mod infer_tests;
 mod locale;
 mod stats;
 mod writers;

@@ -1,0 +1,1999 @@
+{
+  "now": 1000000000,
+  "ranges": [
+    {
+      "name": "insertion",
+      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -9,2 +9,3 @@\n--- a removed line that looks like a header\n@@ -40,0 +42 @@\ndiff --git a/new.ts b/new.ts\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1 @@",
+      "ranges": [
+        [
+          "a.ts",
+          [
+            {
+              "start": 9,
+              "end": 10
+            },
+            {
+              "start": 40,
+              "end": 40
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "quoted",
+      "diff": "diff --git \"a/caf\\303\\251.ts\" \"b/caf\\303\\251.ts\"\n--- \"a/caf\\303\\251.ts\"\n+++ \"b/caf\\303\\251.ts\"\n@@ -3 +3 @@",
+      "ranges": [
+        [
+          "café.ts",
+          [
+            {
+              "start": 3,
+              "end": 3
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "spaced",
+      "diff": "diff --git a/x.ts  b/x.ts \n--- a/x.ts \t\n+++ b/x.ts \t\n@@ -1 +1 @@",
+      "ranges": [
+        [
+          "x.ts ",
+          [
+            {
+              "start": 1,
+              "end": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "escapes",
+      "diff": "diff --git \"a/t\\tq\\\"x\\\\y\\q.ts\" \"b/z\"\n--- \"a/t\\tq\\\"x\\\\y\\q.ts\"\n@@ -5,3 +5,3 @@",
+      "ranges": [
+        [
+          "t\tq\"x\\y\\.ts",
+          [
+            {
+              "start": 5,
+              "end": 7
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "bigoctal",
+      "diff": "diff --git \"a/o\\777.ts\" \"b/o\"\n--- \"a/o\\777.ts\"\n@@ -2 +2 @@",
+      "ranges": [
+        [
+          "o�.ts",
+          [
+            {
+              "start": 2,
+              "end": 2
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "astral",
+      "diff": "diff --git \"a/😀.ts\" \"b/x\"\n--- \"a/😀.ts\"\n@@ -2 +2 @@",
+      "ranges": [
+        [
+          "��.ts",
+          [
+            {
+              "start": 2,
+              "end": 2
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "unterminated",
+      "diff": "diff --git \"a/u.ts\" \"b/u.ts\"\n--- \"a/u.ts\n@@ -7 +7 @@",
+      "ranges": [
+        [
+          "u.ts",
+          [
+            {
+              "start": 7,
+              "end": 7
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "crlf",
+      "diff": "diff --git a/c.ts b/c.ts\n--- a/c.ts\r\n+++ b/c.ts\r\n@@ -4,2 +4,2 @@",
+      "ranges": [
+        [
+          "c.ts",
+          [
+            {
+              "start": 4,
+              "end": 5
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "nohunks",
+      "diff": "diff --git a/bin b/bin\nBinary files a/bin and b/bin differ\ndiff --git a/d.ts b/d.ts\n--- a/d.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@",
+      "ranges": [
+        [
+          "d.ts",
+          [
+            {
+              "start": 1,
+              "end": 3
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "repeated",
+      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n@@ -1 +1 @@\ndiff --git a/b.ts b/b.ts\n--- b/b.ts\n@@ -2 +2 @@\ndiff --git a/a.ts b/a.ts\n--- a/a.ts\n@@ -50,2 +50,2 @@",
+      "ranges": [
+        [
+          "a.ts",
+          [
+            {
+              "start": 1,
+              "end": 1
+            },
+            {
+              "start": 50,
+              "end": 51
+            }
+          ]
+        ],
+        [
+          "b/b.ts",
+          [
+            {
+              "start": 2,
+              "end": 2
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "nofile",
+      "diff": "@@ -1 +1 @@\ndiff --git a/n.ts b/n.ts\n@@ -3 +3 @@",
+      "ranges": []
+    },
+    {
+      "name": "zerocount",
+      "diff": "diff --git a/z.ts b/z.ts\n--- a/z.ts\n@@ -10,0 +11,2 @@\n@@ -20,5 +20,0 @@",
+      "ranges": [
+        [
+          "z.ts",
+          [
+            {
+              "start": 10,
+              "end": 10
+            },
+            {
+              "start": 20,
+              "end": 24
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "plainpath",
+      "diff": "diff --git a/p.ts b/p.ts\n--- p.ts\n@@ -1 +1 @@",
+      "ranges": [
+        [
+          "p.ts",
+          [
+            {
+              "start": 1,
+              "end": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "empty",
+      "diff": "",
+      "ranges": []
+    }
+  ],
+  "previous": [
+    {
+      "name": "newest of two",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999995000,
+          "own": true,
+          "run": "r0",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": "r1"
+    },
+    {
+      "name": "later one wins on a tie",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "ra",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "rb",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": "rb"
+    },
+    {
+      "name": "someone else's",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": false,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "same run",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r2",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "same tree",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t2",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "other branch",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "other",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "mark reused",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "mark-reused",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "skipped",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "skipped",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "old",
+      "records": [
+        {
+          "kind": "review",
+          "at": 740799999,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "edge age",
+      "records": [
+        {
+          "kind": "review",
+          "at": 740800000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": "r1"
+    },
+    {
+      "name": "no run",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "no tree",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "no repo both",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": "r1"
+    },
+    {
+      "name": "repo differs",
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": null
+    },
+    {
+      "name": "not a review",
+      "records": [
+        {
+          "kind": "review-outcome",
+          "at": 999999990,
+          "run": "r9",
+          "outcomes": []
+        },
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current": {
+        "run": "r2",
+        "tree": "t2",
+        "repo": "repo",
+        "branch": "b"
+      },
+      "now": 1000000000,
+      "run": "r1"
+    }
+  ],
+  "pending": [
+    {
+      "name": "open without outcome",
+      "panel": {
+        "kind": "review",
+        "at": 999999000,
+        "own": true,
+        "run": "r1",
+        "tree": "t1",
+        "repo": "repo",
+        "branch": "b",
+        "status": "ok",
+        "skipped": [],
+        "reviewers": [
+          {
+            "name": "security",
+            "inScope": true,
+            "found": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "kept": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "status": "ok",
+            "findings": [
+              {
+                "id": "f1",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "a.ts",
+                "line": 10,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "f2",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "a.ts",
+                "line": 80,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "f3",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "b.ts",
+                "line": 5,
+                "summary": "s",
+                "outcome": "duplicate"
+              }
+            ]
+          }
+        ]
+      },
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "review-outcome",
+          "at": 1000000000,
+          "run": "r1",
+          "outcomes": [
+            {
+              "id": "f1",
+              "outcome": "skipped"
+            }
+          ]
+        },
+        {
+          "kind": "review-outcome",
+          "at": 1000000000,
+          "run": "other",
+          "outcomes": [
+            {
+              "id": "f2",
+              "outcome": "skipped"
+            }
+          ]
+        }
+      ],
+      "pending": [
+        {
+          "id": "f2",
+          "file": "a.ts",
+          "line": 80
+        }
+      ],
+      "open": [
+        "f1",
+        "f2"
+      ]
+    },
+    {
+      "name": "decided by run",
+      "panel": {
+        "kind": "review",
+        "at": 999999000,
+        "own": true,
+        "run": "r1",
+        "tree": "t1",
+        "repo": "repo",
+        "branch": "b",
+        "status": "ok",
+        "skipped": [],
+        "reviewers": [
+          {
+            "name": "security",
+            "inScope": true,
+            "found": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "kept": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "status": "ok",
+            "findings": [
+              {
+                "id": "f1",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "a.ts",
+                "line": 10,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "f2",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "a.ts",
+                "line": 80,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "f3",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "b.ts",
+                "line": 5,
+                "summary": "s",
+                "outcome": "duplicate"
+              }
+            ]
+          }
+        ]
+      },
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "f1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 80,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "f3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 5,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "review-outcome",
+          "at": 1000000000,
+          "run": "r1",
+          "outcomes": [
+            {
+              "id": "f1",
+              "outcome": "skipped"
+            },
+            {
+              "id": "f2",
+              "outcome": "skipped"
+            }
+          ]
+        }
+      ],
+      "pending": [],
+      "open": [
+        "f1",
+        "f2"
+      ]
+    },
+    {
+      "name": "severity and reviewers",
+      "panel": {
+        "kind": "review",
+        "at": 999999000,
+        "own": true,
+        "run": "r1",
+        "tree": "t1",
+        "repo": "repo",
+        "branch": "b",
+        "status": "ok",
+        "skipped": [],
+        "reviewers": [
+          {
+            "name": "security",
+            "inScope": true,
+            "found": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "kept": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "status": "ok",
+            "findings": [
+              {
+                "id": "n1",
+                "severity": "nit",
+                "category": "c",
+                "file": "a.ts",
+                "line": 10,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "u1",
+                "severity": "future",
+                "category": "c",
+                "file": "a.ts",
+                "line": 20,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "c1",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "a.ts",
+                "line": 30,
+                "summary": "s",
+                "outcome": "open"
+              }
+            ]
+          },
+          {
+            "name": "perf",
+            "inScope": true,
+            "found": {},
+            "kept": {}
+          },
+          {
+            "name": "security",
+            "inScope": true,
+            "found": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "kept": {
+              "changeRequested": 0,
+              "nit": 0,
+              "future": 0
+            },
+            "status": "ok",
+            "findings": [
+              {
+                "id": "c2",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "b.ts",
+                "line": 7,
+                "summary": "s",
+                "outcome": "open"
+              },
+              {
+                "id": "c3",
+                "severity": "change-requested",
+                "category": "c",
+                "file": "b.ts",
+                "line": 8,
+                "summary": "s",
+                "outcome": "duplicate"
+              }
+            ]
+          }
+        ]
+      },
+      "records": [
+        {
+          "kind": "review",
+          "at": 999999000,
+          "own": true,
+          "run": "r1",
+          "tree": "t1",
+          "repo": "repo",
+          "branch": "b",
+          "status": "ok",
+          "skipped": [],
+          "reviewers": [
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "n1",
+                  "severity": "nit",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 10,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "u1",
+                  "severity": "future",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 20,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "c1",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "a.ts",
+                  "line": 30,
+                  "summary": "s",
+                  "outcome": "open"
+                }
+              ]
+            },
+            {
+              "name": "perf",
+              "inScope": true,
+              "found": {},
+              "kept": {}
+            },
+            {
+              "name": "security",
+              "inScope": true,
+              "found": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "kept": {
+                "changeRequested": 0,
+                "nit": 0,
+                "future": 0
+              },
+              "status": "ok",
+              "findings": [
+                {
+                  "id": "c2",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 7,
+                  "summary": "s",
+                  "outcome": "open"
+                },
+                {
+                  "id": "c3",
+                  "severity": "change-requested",
+                  "category": "c",
+                  "file": "b.ts",
+                  "line": 8,
+                  "summary": "s",
+                  "outcome": "duplicate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pending": [
+        {
+          "id": "c1",
+          "file": "a.ts",
+          "line": 30
+        },
+        {
+          "id": "c2",
+          "file": "b.ts",
+          "line": 7
+        }
+      ],
+      "open": [
+        "n1",
+        "u1",
+        "c1",
+        "c2"
+      ]
+    },
+    {
+      "name": "nothing",
+      "panel": {
+        "kind": "review",
+        "at": 999999000,
+        "own": true,
+        "run": "r1",
+        "tree": "t1",
+        "repo": "repo",
+        "branch": "b",
+        "status": "ok",
+        "skipped": [],
+        "reviewers": []
+      },
+      "records": [],
+      "pending": [],
+      "open": []
+    }
+  ],
+  "infer": [
+    {
+      "name": "window",
+      "pending": [
+        {
+          "id": "near",
+          "file": "a.ts",
+          "line": 10
+        },
+        {
+          "id": "far",
+          "file": "a.ts",
+          "line": 80
+        },
+        {
+          "id": "other",
+          "file": "b.ts",
+          "line": 12
+        }
+      ],
+      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -12,2 +9,3 @@\n--- a removed line that looks like a header\n@@ -40,0 +42 @@\ndiff --git a/new.ts b/new.ts\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1 @@",
+      "fixed": [
+        "near"
+      ],
+      "skipped": [
+        "far",
+        "other"
+      ]
+    },
+    {
+      "name": "edges",
+      "pending": [
+        {
+          "id": "lo",
+          "file": "a.ts",
+          "line": 6
+        },
+        {
+          "id": "lo-out",
+          "file": "a.ts",
+          "line": 5
+        },
+        {
+          "id": "hi",
+          "file": "a.ts",
+          "line": 13
+        },
+        {
+          "id": "hi-out",
+          "file": "a.ts",
+          "line": 14
+        }
+      ],
+      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n@@ -9,2 +9,2 @@",
+      "fixed": [
+        "lo",
+        "hi"
+      ],
+      "skipped": [
+        "lo-out",
+        "hi-out"
+      ]
+    },
+    {
+      "name": "none",
+      "pending": [],
+      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -9,2 +9,3 @@\n--- a removed line that looks like a header\n@@ -40,0 +42 @@\ndiff --git a/new.ts b/new.ts\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1 @@",
+      "fixed": [],
+      "skipped": []
+    },
+    {
+      "name": "no diff",
+      "pending": [
+        {
+          "id": "x",
+          "file": "a.ts",
+          "line": 1
+        }
+      ],
+      "diff": "",
+      "fixed": [],
+      "skipped": [
+        "x"
+      ]
+    }
+  ]
+}

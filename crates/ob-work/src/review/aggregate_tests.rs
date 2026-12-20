@@ -180,20 +180,116 @@ fn a_repo_with_no_earlier_panel_is_recorded_here() {
     assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
 }
 
-#[test]
-fn a_panel_that_may_settle_an_earlier_one_is_left_to_typescript() {
+/// A repo in `root` with `src/auth.ts` committed twice, line 10 changed in between: the two trees.
+fn two_trees(root: &Path) -> (String, String) {
+    let git = |args: &[&str]| {
+        let found = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-C"])
+            .arg(root)
+            .args(args)
+            .output()
+            .expect("git");
+
+        assert!(found.status.success(), "{args:?}");
+
+        String::from_utf8(found.stdout)
+            .expect("utf8")
+            .trim()
+            .to_owned()
+    };
+    let numbered = |changed: bool| {
+        (1..=20)
+            .map(|row| {
+                if changed && row == 10 {
+                    "changed".to_owned()
+                } else {
+                    format!("line {row}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    std::fs::create_dir_all(root.join("src")).expect("src");
+
+    let mut trees = Vec::new();
+
+    for changed in [false, true] {
+        std::fs::write(root.join("src/auth.ts"), numbered(changed)).expect("file");
+        git(&["add", "src/auth.ts"]);
+        git(&["commit", "-q", "-m", "x"]);
+        trees.push(git(&["rev-parse", "HEAD^{tree}"]));
+    }
+    let mut found = trees.into_iter();
+
+    (found.next().expect("before"), found.next().expect("after"))
+}
+
+/// The folder of a panel that ran on `after`, in a repo whose history holds an earlier own panel on `before` with these findings.
+fn follow_up(findings: &Value) -> (tempfile::TempDir, Env, PathBuf) {
     let (root, env, dir) = folder(true);
+    let (before, after) = two_trees(root.path());
+    let mut plan: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("plan.json")).expect("plan"))
+            .expect("json");
+
+    plan["scope"]["tree"] = after.into();
+    std::fs::write(dir.join("plan.json"), plan.to_string()).expect("plan");
+
     let earlier = serde_json::json!({
-        "kind": "review", "at": NOW, "own": true, "run": "old-run", "tree": "tree-old",
-        "reviewers": [{ "findings": [{ "outcome": "open", "severity": "change-requested" }] }],
+        "kind": "review", "at": NOW - 1000, "own": true, "run": "old-run", "tree": before, "branch": "feat/x", "status": "ok",
+        "reviewers": [{ "name": "security", "findings": findings }],
     });
 
     std::fs::create_dir_all(root.path().join(".overbridge/history")).expect("dir");
-    std::fs::write(root.path().join(".overbridge/history/alpha.jsonl"), format!("{earlier}\n")).expect("history");
+    std::fs::write(
+        root.path().join(".overbridge/history/alpha.jsonl"),
+        format!("{earlier}\n"),
+    )
+    .expect("history");
 
-    let (exit, printed) = aggregate_run(&env, &dir);
+    (root, env, dir)
+}
 
-    assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""));
-    assert!(!dir.join("aggregate.json").exists());
-    assert_eq!(lines(root.path(), "history/alpha.jsonl").len(), 1);
+#[test]
+fn a_panel_settles_the_change_requests_of_the_one_before() {
+    let (root, env, dir) = follow_up(&serde_json::json!([
+        { "id": "near", "severity": "change-requested", "file": "src/auth.ts", "line": 11, "outcome": "open" },
+        { "id": "far", "severity": "change-requested", "file": "src/auth.ts", "line": 18, "outcome": "open" },
+        { "id": "nit", "severity": "nit", "file": "src/auth.ts", "line": 10, "outcome": "open" },
+    ]));
+
+    assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
+
+    let history = lines(root.path(), "history/alpha.jsonl");
+
+    assert_eq!(history.len(), 3);
+    assert_eq!(
+        history[1],
+        serde_json::json!({
+            "kind": "review-outcome", "at": NOW, "run": "old-run", "inferred": true,
+            "outcomes": [{ "id": "near", "outcome": "fixed" }, { "id": "far", "outcome": "skipped" }],
+        })
+    );
+    assert_eq!(history[2]["kind"], "review");
+    assert_eq!(
+        lines(root.path(), "findings/alpha.jsonl")
+            .iter()
+            .filter(|row| row["kind"] == "disposition")
+            .collect::<Vec<_>>(),
+        vec![&serde_json::json!({
+            "kind": "disposition", "at": NOW, "ws": "alpha", "id": "near", "outcome": "actioned",
+            "note": "inferred: its lines changed before the next panel on this branch", "by": "review-inferred",
+        })]
+    );
+}
+
+#[test]
+fn a_change_request_the_new_panel_still_reports_stays_undecided() {
+    let (root, env, dir) = follow_up(&serde_json::json!([
+        { "id": "c6b61749", "severity": "change-requested", "file": "src/auth.ts", "line": 10, "outcome": "open" },
+    ]));
+
+    assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
+    assert_eq!(lines(root.path(), "history/alpha.jsonl").len(), 2);
 }
