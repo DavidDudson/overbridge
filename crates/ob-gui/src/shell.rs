@@ -22,6 +22,7 @@ use crate::diffs::{Diffs, Loaded, Loader};
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
@@ -113,6 +114,7 @@ pub(crate) struct Launch {
 enum Overlay {
     None,
     Requests,
+    Proposals,
     Composer,
 }
 
@@ -139,6 +141,8 @@ pub(crate) struct Shell {
     diffs: Diffs,
     /// The requests pane, drawn over the tab while it is open.
     requests: RequestsHost,
+    /// The proposals pane, drawn over the tab while it is open.
+    proposals: ProposalsHost,
     overlay: Overlay,
     /// The chat section: the composer exists only when it is enabled.
     chat: ChatSection,
@@ -184,6 +188,7 @@ impl Shell {
             )
         });
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let chat = launch
             .settings
             .sock
@@ -197,6 +202,7 @@ impl Shell {
             _list: list,
             started: launch.started,
             requests,
+            proposals,
             overlay: Overlay::None,
             chat,
             composers: HashMap::new(),
@@ -552,6 +558,57 @@ impl Shell {
         }
     }
 
+    /// Alt-P: the proposals pane over the tab, or back to the tab. Opening reads the proposals.
+    fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.overlay = if self.overlay == Overlay::Proposals {
+            Overlay::None
+        } else {
+            Overlay::Proposals
+        };
+        if self.overlay == Overlay::Proposals {
+            window.focus(&self.focus, cx);
+            Self::run_proposals_job(self.proposals.reader(), cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Runs a decision or read of the proposals on a background thread, then shows what it came to.
+    fn run_proposals_job(job: proposals_host::Job, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.proposals.finish(done);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Gives `key` to the proposals pane while it is open; true when the pane used it.
+    fn proposals_key(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let (outcome, job) = self.proposals.key(key, text);
+        if let Some(job) = job {
+            Self::run_proposals_job(job, cx);
+        }
+        if outcome == KeyOutcome::Ignored && key.name == "q" {
+            self.toggle_proposals(window, cx);
+            return true;
+        }
+
+        outcome == KeyOutcome::Consumed
+    }
+
     /// Alt-I: the composer of the focused workspace over its tab, or back to the tab; nothing while the chat is off.
     fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -646,6 +703,12 @@ impl Shell {
 
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        if let Event::Read(ViewKey::Proposals, body) = event {
+            if self.proposals.apply(body) {
+                cx.notify();
+            }
+            return;
+        }
         if let Event::Read(ViewKey::Requests, body) = event {
             if self.requests.apply(body) {
                 cx.notify();
@@ -699,6 +762,10 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
+        if self.overlay == Overlay::Proposals {
+            let rows = self.proposals.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
         if self.overlay == Overlay::Requests {
             let rows = self.requests.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -747,6 +814,8 @@ impl Shell {
             self.toggle_top(window, cx);
         } else if is_toggle_composer(event) {
             self.toggle_composer(window, cx);
+        } else if is_toggle_proposals(event) {
+            self.toggle_proposals(window, cx);
         } else if is_toggle_requests(event) {
             self.toggle_requests(window, cx);
         } else if is_toggle_diff(event) {
@@ -808,6 +877,13 @@ impl Shell {
         if self.overlay == Overlay::Composer
             && self.controller.palette().is_none()
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
+        {
+            cx.notify();
+            return;
+        }
+        if self.overlay == Overlay::Proposals
+            && self.controller.palette().is_none()
+            && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
@@ -1010,6 +1086,11 @@ fn is_toggle_top(event: &KeyDownEvent) -> bool {
 /// Alt-I shows or hides the chat composer.
 fn is_toggle_composer(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "i"
+}
+
+/// Alt-P shows or hides the proposals that wait on the user.
+fn is_toggle_proposals(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "p"
 }
 
 /// Alt-R shows or hides the requests that wait on the user.
