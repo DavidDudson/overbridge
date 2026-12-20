@@ -10,7 +10,7 @@ import { childError, type Finished } from "./child";
 import { pressLayoutPane } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
-import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
+import { forwardApp, forwardButtonRun, forwardPr, type Outcome } from "./pane-actions";
 import { slugOfDir } from "./repo-slug";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
@@ -197,9 +197,6 @@ class TopSession {
   }
 
   private pressMerge(pr: Parameters<ActDeps["merge"]>[0]) {
-    // the daemon merges one PR; a stack merges in order from its bottom, which a press on one layer must not start
-    if (pr.stack.length > 1) return "a stacked PR: merge it from gh stack, the panel merges single PRs only";
-
     const press = pressCleanup(this.mergeArmed.get(pr.number), Date.now());
 
     if (press.armedAt === undefined) this.mergeArmed.delete(pr.number);
@@ -215,7 +212,7 @@ class TopSession {
     if (!slug) return `PR #${pr.number}: no repo to act on`;
 
     this.showNow(verb === "merge" ? { kind: "merge", pr } : { kind: "ready", pr, ready: verb === "ready" });
-    const done = verb === "ready" && pr.stack.length > 1 ? forwardReadyStack(slug, pr.stack, pr) : forwardPr(verb, `${slug}#${pr.number}`, pr.head);
+    const done = forwardPr(verb, `${slug}#${pr.number}`, pr.head);
     void done.then((outcome) => this.finish(outcome, true));
     this.holdsReload = true;
 
