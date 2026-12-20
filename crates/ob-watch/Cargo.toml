@@ -1,6 +1,6 @@
 [package]
 name = "ob-watch"
-description = "The watch: trigger, nudge and PR-blocker rules over injected facts, ports of watch.ts, nudge.ts, ci-hold.ts, main-red.ts and block-pr.ts"
+description = "The watch: trigger, nudge and PR-blocker rules over injected facts"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

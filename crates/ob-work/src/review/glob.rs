@@ -1,4 +1,4 @@
-//! The globs of a persona's guard, as `Bun.Glob` matches them (`src/persona-guard.ts`): `*`, `?`, `[set]`, `{a,b}` and `**`. A leading dot is no special case.
+//! The globs of a persona's guard, as `Bun.Glob` matches them: `*`, `?`, `[set]`, `{a,b}` and `**`. A leading dot is no special case.
 //! A pattern with other syntax (a leading `!`, a backslash, an extglob group) does not compile, so the caller leaves the command to TypeScript.
 
 use std::iter::Peekable;
