@@ -1,4 +1,4 @@
-//! The `sandbox:` config section (root `config.yml` only): the policy that is evaluated, never enforced yet.
+//! The `sandbox:` config section (root `config.yml` only): the policy evaluated in observe mode.
 
 use ob_section::{Reload, Scope, Section};
 use schemars::JsonSchema;
@@ -82,7 +82,7 @@ pub struct Rule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct SandboxSection {
-    /// `off` or `observe`. Enforcement is not built: no mode blocks or prompts yet.
+    /// `off` or `observe`.
     pub mode: Mode,
     /// Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`.
     pub web_ports: Vec<String>,

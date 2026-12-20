@@ -14,11 +14,11 @@ use serde_json::Value;
 use crate::env::Env;
 use crate::history::{MAX_FILE_BYTES, append_trim, store_file};
 
-/// The `sandbox:` section of the root config when it is on. The file is parsed only when it mentions the section.
+/// The `sandbox:` section of the root config when it is on. The file is parsed only when it has the top-level key.
 pub(crate) fn section(root: &Path) -> Option<SandboxSection> {
     let text = fs::read_to_string(root.join("config.yml")).ok()?;
 
-    if !text.contains("sandbox") {
+    if !text.lines().any(|line| line.starts_with("sandbox:")) {
         return None;
     }
 

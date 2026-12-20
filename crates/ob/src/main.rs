@@ -38,7 +38,6 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         stats,
         // skills lint is always native: the TypeScript command is gone
         skills,
-        // sandbox has no TypeScript command
         sandbox_cmd::run,
     ];
 

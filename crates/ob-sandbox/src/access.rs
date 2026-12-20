@@ -224,6 +224,7 @@ fn bare_host(word: &str, program: Option<&str>, lenient: bool) -> Option<Access>
     };
     let host = host.to_ascii_lowercase();
     let plausible = !host.is_empty()
+        && !host.chars().all(|ch| ch.is_ascii_digit())
         && !host.starts_with(['-', '.'])
         && host
             .chars()
@@ -258,7 +259,7 @@ fn local_word(word: &str, program: Option<&str>) -> Option<Access> {
 }
 
 /// `path` as an absolute path with `.` and `..` folded; `None` for a relative one.
-fn normal(path: &str, home: &str) -> Option<String> {
+fn normalise_path(path: &str, home: &str) -> Option<String> {
     let full = if path == "~" {
         home.to_owned()
     } else if let Some(rest) = path.strip_prefix("~/") {
@@ -283,7 +284,7 @@ fn normal(path: &str, home: &str) -> Option<String> {
     Some(format!("/{}", parts.join("/")))
 }
 
-fn path_word(word: &str, home: &str) -> Option<String> {
+fn path_word(word: &str, home: &str, cwd: &str) -> Option<String> {
     let word = word
         .split_once('=')
         .filter(|(flag, _)| flag.starts_with('-'))
@@ -295,7 +296,14 @@ fn path_word(word: &str, home: &str) -> Option<String> {
         return None;
     }
 
-    normal(word, home).filter(|path| path != "/")
+    let rooted = if word == "." || word.starts_with("./") || word.starts_with("../") || word == ".."
+    {
+        format!("{}/{word}", cwd.trim_end_matches('/'))
+    } else {
+        word.to_owned()
+    };
+
+    normalise_path(&rooted, home).filter(|path| path != "/")
 }
 
 fn push_unique(out: &mut Vec<Access>, access: Access) {
@@ -311,6 +319,7 @@ fn arg_accesses(
     program: &str,
     positional: &mut bool,
     ctx: &Ctx<'_>,
+    cwd: &str,
 ) {
     let name = Some(program);
 
@@ -333,16 +342,16 @@ fn arg_accesses(
         *positional = false;
     }
 
-    if let Some(path) = path_word(arg, ctx.home) {
+    if let Some(path) = path_word(arg, ctx.home, cwd) {
         push_unique(out, Access::new(Kind::Fs, path, name));
     }
 }
 
-fn bash(command: &str, ctx: &Ctx<'_>) -> Vec<Access> {
+fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
     let mut out = Vec::new();
 
     for call in ob_shellview::command_invocations(command) {
-        let program = call.program.rsplit('/').next().unwrap_or("").to_owned();
+        let program = call.program.clone();
 
         if program.is_empty() {
             continue;
@@ -368,7 +377,7 @@ fn bash(command: &str, ctx: &Ctx<'_>) -> Vec<Access> {
         let mut positional = HOST_ARG.contains(&program.as_str());
 
         for arg in &call.args {
-            arg_accesses(&mut out, arg, &program, &mut positional, ctx);
+            arg_accesses(&mut out, arg, &program, &mut positional, ctx, cwd);
         }
     }
 
@@ -391,7 +400,7 @@ fn fs_path(input: &Value, key: &str, ctx: &Ctx<'_>) -> Option<Access> {
         format!("{cwd}/{raw}")
     };
 
-    normal(&joined, ctx.home).map(|path| Access::new(Kind::Fs, path, None))
+    normalise_path(&joined, ctx.home).map(|path| Access::new(Kind::Fs, path, None))
 }
 
 /// Everything the tool call `input` (a hook payload) reaches, as targets. A call that only uses overbridge's own tools reaches nothing.
@@ -403,7 +412,12 @@ pub(crate) fn accesses(input: &Value, ctx: &Ctx<'_>) -> Vec<Access> {
     match tool {
         "Bash" => {
             if let Some(command) = text(input, "command") {
-                out = bash(command, ctx);
+                let cwd = input
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .map_or_else(|| ctx.ws_dir(), str::to_owned);
+
+                out = bash(command, ctx, &cwd);
             }
         }
         "Read" | "Edit" | "Write" | "MultiEdit" => out.extend(fs_path(input, "file_path", ctx)),
@@ -446,8 +460,18 @@ mod tests {
         json!({ "tool_name": "Bash", "tool_input": { "command": command } })
     }
 
+    fn with_cwd(input: &Value) -> Value {
+        let mut input = input.clone();
+
+        if input.get("cwd").is_none() {
+            input["cwd"] = json!("/w/ws1/repo");
+        }
+
+        input
+    }
+
     fn pairs(input: &Value) -> Vec<(&'static str, String)> {
-        accesses(input, &CTX)
+        accesses(&with_cwd(input), &CTX)
             .into_iter()
             .map(|access| (access.kind.name(), access.target))
             .collect()
@@ -463,6 +487,8 @@ mod tests {
     #[case("cat /w/ws1/../ws2/x", &[("exec", "cat"), ("fs", "/w/ws2/x")])]
     #[case("gh pr view 3", &[("exec", "gh"), ("net", "api.github.com")])]
     #[case("echo hi", &[("exec", "echo")])]
+    #[case("ssh -p 2222 evil.test", &[("exec", "ssh"), ("net", "evil.test")])]
+    #[case("cat ../../ws2/.env", &[("exec", "cat"), ("fs", "/w/ws2/.env")])]
     fn a_bash_call_reaches_its_targets(#[case] command: &str, #[case] want: &[(&str, &str)]) {
         let want: Vec<(&str, String)> = want
             .iter()
