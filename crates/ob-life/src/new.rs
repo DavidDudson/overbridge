@@ -12,7 +12,7 @@ use crate::add::{add_repo, get_repo, scaffold};
 use crate::args::parse_strict_short;
 use crate::failure::Failure;
 use crate::opening::{Opening, require_tab};
-use crate::state::{read_state_value, read_workspace, with_state};
+use crate::state::{read_state_value, read_workspace, with_state, workspaces_of};
 
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
@@ -86,6 +86,11 @@ pub(crate) fn trusted<Fault: std::fmt::Display>(
     done.map_err(|fault| Failure::say(fault.to_string()))
 }
 
+/// What creating a workspace that exists says.
+pub(crate) fn already_exists(name: &str) -> String {
+    format!("workspace '{name}' already exists")
+}
+
 /// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with
 /// zero-comments mode as `zero_comments` says (unset follows each repo's config).
 pub(crate) fn create_workspace(
@@ -114,7 +119,7 @@ pub(crate) fn create_workspace(
     let folder = ctx.env.root.join(name);
 
     if known || folder.exists() {
-        return Err(Failure::say(format!("workspace '{name}' already exists")));
+        return Err(Failure::say(already_exists(name)));
     }
 
     for repo in repos {
@@ -123,27 +128,30 @@ pub(crate) fn create_workspace(
     drop(std::fs::remove_file(
         ctx.env.meta().join("propose").join(format!("{name}.json")),
     ));
-    std::fs::create_dir_all(&folder).map_err(|fault| Failure::say(fault.to_string()))?;
     let root = ctx.env.root.clone();
     let config = claude_config(ctx.var);
 
-    trusted(ctx, |warn| {
-        ob_ws::claude_trust(&config, &root, &folder, warn)
-    })?;
-
-    if agent == "agy" {
-        let settings = agy_settings(ctx.var);
-
-        trusted(ctx, |warn| {
-            ob_ws::agy_trust(&settings, &root, &folder, warn)
-        })?;
-    }
     let created = i64::try_from(ctx.now_ms)
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
+    std::fs::create_dir_all(&root).map_err(|fault| Failure::say(fault.to_string()))?;
+    // the claim: the name is checked, the folder made (exclusively) and the record written in one state change, so of
+    // two creates of one name only the first goes on
     with_state(ctx, |_ctx, state| {
+        let taken = Failure::say(already_exists(name));
+
+        if workspaces_of(state)?.contains_key(name) {
+            return Err(taken);
+        }
+        std::fs::DirBuilder::new().create(&folder).map_err(|fault| {
+            if fault.kind() == std::io::ErrorKind::AlreadyExists {
+                taken
+            } else {
+                Failure::say(fault.to_string())
+            }
+        })?;
         let mut record = Map::new();
         record.insert("created".to_owned(), json!(created));
         record.insert("repos".to_owned(), json!({}));
@@ -163,6 +171,42 @@ pub(crate) fn create_workspace(
 
         Ok(())
     })?;
+    let finished = finish_claimed(ctx, name, repos, &agent, (&config, &root, &folder));
+
+    if finished.is_err() {
+        // a workspace that did not get built is not left claimed
+        drop(with_state(ctx, |_ctx, state| {
+            if let Some(held) = state.get_mut("workspaces").and_then(Value::as_object_mut) {
+                held.remove(name);
+            }
+
+            Ok(())
+        }));
+        drop(std::fs::remove_dir_all(&folder));
+    }
+
+    finished
+}
+
+/// Trust, scaffold and fill the workspace `create_workspace` has claimed.
+fn finish_claimed(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    repos: &[String],
+    agent: &str,
+    (config, root, folder): (&Path, &Path, &Path),
+) -> Result<(), Failure> {
+    trusted(ctx, |warn| {
+        ob_ws::claude_trust(config, root, folder, warn)
+    })?;
+
+    if agent == "agy" {
+        let settings = agy_settings(ctx.var);
+
+        trusted(ctx, |warn| {
+            ob_ws::agy_trust(&settings, root, folder, warn)
+        })?;
+    }
     scaffold(ctx, name)?;
 
     for repo in repos {
