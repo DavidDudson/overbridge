@@ -29,7 +29,7 @@ pub enum Verdict {
 /// What the daemon did with a decision the pane forwarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Forwarded {
-    /// No daemon to ask, or one without the action: the pane decides here.
+    /// No daemon to ask, or one without the action route: the pane decides here. A daemon that has the route but not this action refuses, and that is final.
     Unreachable,
     /// The daemon answered; a refusal or an answer that never came is final and never retried here.
     Answered(Result<(), String>),
@@ -455,13 +455,14 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
         (Verdict::Deny, Ok(())) if permission => "declined: the agent is told to carry on with other work".to_owned(),
         (Verdict::Deny, Ok(())) => "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
         (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
-        (Verdict::Once | Verdict::Workspace, Ok(())) => "running in the daemon: the output goes to the agent".to_owned(),
+        (Verdict::Workspace, Ok(())) => "running in the daemon, and again for this workspace: the output goes to the agent".to_owned(),
+        (Verdict::Once, Ok(())) => "running in the daemon: the output goes to the agent".to_owned(),
         (_, Err(text)) => {
             let first = text.lines().next().unwrap_or_default();
             let what = match (denied, allowed) {
                 (true, true) => "not denied",
                 (true, false) => "not declined",
-                (false, true) => "not run",
+                (false, true) => "failed",
                 (false, false) => "not allowed",
             };
 

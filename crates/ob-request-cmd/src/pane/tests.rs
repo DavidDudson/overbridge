@@ -178,7 +178,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             true,
             "allowed once: the agent's tool call goes ahead",
         ),
-        (Verdict::Once, false, false, "not run: changed since shown"),
+        (Verdict::Once, false, false, "failed: changed since shown"),
         (
             Verdict::Deny,
             false,

@@ -21,7 +21,6 @@ mod error;
 mod history;
 mod outcome;
 mod pane;
-pub use pane::{Forward, Forwarded, Verdict};
 mod redact;
 #[cfg(test)]
 mod replay;
@@ -30,6 +29,8 @@ mod run;
 mod store;
 mod submit;
 mod view;
+
+pub use pane::{Forward, Forwarded, Verdict};
 
 /// The commands this crate serves: leading words of `overbridge request`.
 pub const ROUTES: &[&[&str]] = &[&["request"], &["requests"]];
