@@ -336,6 +336,36 @@ async fn a_failing_check_gets_its_log_once_and_keeps_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn at_most_six_failing_checks_get_a_log_and_the_bundle_says_it_cut_the_rest() {
+    let names: Vec<String> = (0..9).map(|index| format!("check-{index}")).collect();
+    let checks: Vec<(&str, &str, &str)> = names
+        .iter()
+        .map(|name| (name.as_str(), "COMPLETED", "FAILURE"))
+        .collect();
+    let mut reply = pull_reply(HEAD, &checks);
+    let nodes = reply
+        .pointer_mut(
+            "/data/repository/pullRequest/commits/nodes/0/commit/statusCheckRollup/contexts/nodes",
+        )
+        .and_then(Value::as_array_mut)
+        .expect("check nodes");
+
+    for (index, node) in nodes.iter_mut().enumerate() {
+        node["detailsUrl"] = json!(format!(
+            "https://github.com/o/r/actions/runs/1/job/{}",
+            10 + index
+        ));
+    }
+    let (store, fake) = rig(reply);
+    let built = store.get("o/r", 5, false).await;
+    let bundle = ok(&built).expect("a bundle").0;
+
+    assert_eq!(bundle.failing.len(), 6);
+    assert_eq!(fake.log_reads.load(Ordering::SeqCst), 6);
+    assert_eq!(bundle.truncated, vec!["failing".to_owned()]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_unsaved_bundle_is_still_served_with_a_note() {
     let (store, fake) = rig(pull_reply(HEAD, &[]));
     *locked(&fake.save_fails) = true;

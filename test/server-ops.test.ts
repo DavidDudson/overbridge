@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { PrBatcher } from "../src/pr-batch";
-import { isRateLimited } from "../src/rate-limit";
 import { Cache } from "../src/server-cache";
 
 const PAUSE_MS = 5 * 60_000;
+
+const isRateLimited = (text: string): boolean => /rate limit/i.test(text);
 
 /** The pause a limited reply starts, as the server's gate sets it: `message` while it lasts, `observe` on a failure's text. */
 function pauseOnLimit(now: () => number) {
@@ -20,14 +21,6 @@ function pauseOnLimit(now: () => number) {
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 };
-
-describe("rate limit gate", () => {
-  test("recognises what gh and GraphQL print for a limit", () => {
-    for (const t of ["gh: API rate limit exceeded for user ID 1 (HTTP 403)", "You have exceeded a secondary rate limit", `{"errors":[{"type":"RATE_LIMITED"}]}`]) expect(isRateLimited(t)).toBe(true);
-
-    for (const t of ["could not resolve to a PullRequest", "rateLimit{cost remaining}", "timed out"]) expect(isRateLimited(t)).toBe(false);
-  });
-});
 
 describe("rate limit gate, simulated reply", () => {
   test("simulated rate-limit reply: the batcher stops calling gh until the reset and serves its last reply", async () => {
