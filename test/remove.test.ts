@@ -235,8 +235,14 @@ describe("beginRemoval through ob", () => {
   });
 
   test("a refusal is the words after the overbridge prefix", () => {
-    withOb('#!/bin/sh\necho "overbridge: s2 is already being removed" >&2\nexit 1\n', () => {
-      expect(beginRemoval("s2")).toBe("s2 is already being removed");
+    withOb('#!/bin/sh\necho "overbridge: s2 has uncommitted changes or unpushed commits; not removing" >&2\nexit 1\n', () => {
+      expect(beginRemoval("s2")).toBe("s2 has uncommitted changes or unpushed commits; not removing");
+    });
+  });
+
+  test("a removal another frontend already began is not a refusal", () => {
+    withOb('#!/bin/sh\necho "overbridge: s4 is already being removed" >&2\nexit 1\n', () => {
+      expect(beginRemoval("s4")).toBeUndefined();
     });
   });
 

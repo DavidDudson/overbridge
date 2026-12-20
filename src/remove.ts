@@ -10,7 +10,7 @@ import { snapshotTop } from "./top";
 import { errorMessage } from "./util";
 
 /** How long the daemon (or the local fallback) may take to refuse or start a removal; the slow part runs in the worker. */
-const BEGIN_TIMEOUT_MS = 60_000;
+const BEGIN_TIMEOUT_MS = 30_000;
 
 export interface RemovalDeps {
   mux: Mux;
@@ -29,11 +29,17 @@ function beginViaOb(ws: string, cause: CleanupCause): string | undefined {
 
     if (done.exitCode === 0) return undefined;
 
-    return refusalOf(done.stderr.toString() || done.stdout.toString()) || `could not start the removal of ${ws}`;
+    if (done.exitCode === null) return `${ws}: obd did not answer in time; the removal may still be under way`;
+    const said = refusalOf(done.stderr.toString() || done.stdout.toString());
+
+    // another frontend (or the sweep) began it first: the workspace is going either way
+    return said.endsWith(ALREADY_REMOVING) ? undefined : said || `could not start the removal of ${ws}`;
   } catch (e) {
     return `could not start the removal of ${ws}: ${errorMessage(e)}`;
   }
 }
+
+const ALREADY_REMOVING = "is already being removed";
 
 /** The words after `overbridge: ` that the CLI prints for a refusal. */
 const refusalOf = (text: string) => text.trim().replace(/^overbridge: /, "");
