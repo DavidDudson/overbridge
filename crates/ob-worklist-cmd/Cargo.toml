@@ -1,6 +1,6 @@
 [package]
 name = "ob-worklist-cmd"
-description = "overbridge worklist: the Tickets pane, its rows and its keys (a port of src/worklist-run.ts)"
+description = "overbridge worklist: the Tickets pane, its rows and its keys"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

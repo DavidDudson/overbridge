@@ -1,4 +1,4 @@
-//! The Tickets pane on a terminal: the list, detail and repo prompt of `src/worklist-run.ts` over [`Tickets`]. Everything it
+//! The Tickets pane on a terminal: the list, detail and repo prompt over [`Tickets`]. Everything it
 //! reads or runs goes through [`Host`], so the tests need no files, children or clock.
 
 use std::collections::HashSet;

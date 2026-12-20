@@ -1,6 +1,6 @@
 //! `overbridge worklist show`: the ranked work list a Claude reads, from the cache `worklist.json`.
 //!
-//! The twin of `rank` in `src/pm/worklist.ts` and `showWorklist` in `src/worklist-run.ts`. Anything TypeScript derives more
+//! The twin of `rank` in `src/pm/worklist.ts`. Anything TypeScript derives more
 //! from than this reads is left to it: a registered repo whose committed config this cannot judge.
 
 use std::cmp::Ordering;

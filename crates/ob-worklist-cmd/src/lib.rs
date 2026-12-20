@@ -1,4 +1,4 @@
-//! overbridge worklist: the Tickets pane over the model of `ob-worklist` (a port of `src/worklist-run.ts`).
+//! overbridge worklist: the Tickets pane over the model of `ob-worklist`.
 
 mod keys;
 mod pane;

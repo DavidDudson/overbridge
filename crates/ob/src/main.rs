@@ -425,15 +425,20 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(code)
 }
 
-/// Run the bare `worklist` pane in Rust: the exit code, or None for another `worklist` command or a root that is not found.
+/// Run the bare `worklist` pane in Rust: the exit code, or None for another `worklist` command.
 fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(WORKLIST, args) != Route::Rust || args.len() != 1 {
         return None;
     }
-    let env = Env::from_process()?;
+    let mut stderr = std::io::stderr();
+    // the TypeScript CLI hands `worklist` back to ob, so no root is an error here, never a fallback
+    let Some(env) = Env::from_process() else {
+        writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
+
+        return Some(1);
+    };
     let var = |key: &str| std::env::var(key).ok();
     let mux = ob_life::tmux(&var, None);
-    let mut stderr = std::io::stderr();
 
     Some(ob_worklist_run::run(env, self_command(), &mux, &mut stderr))
 }
