@@ -119,9 +119,6 @@ impl RequestsHost {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::os::unix::net::{UnixListener, UnixStream};
-    use std::time::Duration;
 
     use ob_action::HUMAN_TOKEN_FILE;
     use ob_gui_api::Modifiers;
@@ -129,62 +126,10 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::test_obd::fake_obd;
 
     const REQUESTS: &str = r#"{"rows":[{"id":"abcdef123456","ws":"ws1","argv":["rm","x"],"cwd":"/work","why":"clean","tainted":false,"taint":[],"createdAt":0,"expiresAt":99999999999999,"status":"pending","digest":"d1"}]}"#;
     const OK: &str = r#"{"id":"act-1","status":"ok"}"#;
-
-    /// Reads one request: its first line, and its body when the headers name one.
-    fn read_request(stream: &UnixStream) -> (String, Vec<u8>) {
-        let mut reader = BufReader::new(stream.try_clone().expect("clones"));
-        let mut head = String::new();
-        reader.read_line(&mut head).expect("reads");
-        let mut length = 0_usize;
-        loop {
-            let mut header = String::new();
-            reader.read_line(&mut header).expect("reads");
-            if header.trim().is_empty() {
-                break;
-            }
-            if let Some(text) = header.to_ascii_lowercase().strip_prefix("content-length: ") {
-                length = text.trim().parse().unwrap_or(0);
-            }
-        }
-        let mut body = vec![0_u8; length];
-        reader.read_exact(&mut body).expect("body");
-
-        (head, body)
-    }
-
-    fn answer(mut stream: UnixStream, noted: &Mutex<Vec<Value>>, reply: &str) {
-        let (head, body) = read_request(&stream);
-        let text = if head.starts_with("POST") {
-            if let Ok(value) = serde_json::from_slice(&body) {
-                noted.lock().expect("lock").push(value);
-            }
-            reply
-        } else {
-            REQUESTS
-        };
-        stream
-            .write_all(format!("HTTP/1.0 200 OK\r\n\r\n{text}").as_bytes())
-            .expect("writes");
-    }
-
-    /// An obd that answers the action with `reply` and serves `REQUESTS`, noting the action bodies it was sent.
-    fn fake_obd(dir: &std::path::Path, reply: &'static str) -> (Daemon, Arc<Mutex<Vec<Value>>>) {
-        std::fs::create_dir_all(dir).expect("dir");
-        let sock = dir.join("obd.sock");
-        let listener = UnixListener::bind(&sock).expect("binds");
-        let posted = Arc::new(Mutex::new(Vec::new()));
-        let noted = Arc::clone(&posted);
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                answer(stream, &noted, reply);
-            }
-        });
-
-        (Daemon::new(sock, Duration::from_secs(2)), posted)
-    }
 
     fn press(host: &mut RequestsHost, names: &[&str]) -> Option<Job> {
         names
@@ -202,7 +147,7 @@ mod tests {
     #[test]
     fn a_confirmed_approval_is_posted_with_the_token_and_the_list_is_read_again() {
         let dir = PathBuf::from("/tmp").join(format!("obg-req-host-{}", std::process::id()));
-        let (daemon, posted) = fake_obd(&dir, OK);
+        let (daemon, posted) = fake_obd(&dir, OK, REQUESTS);
         std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
         std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
         let mut host = RequestsHost::new(dir.clone(), Some(daemon), false);
@@ -241,6 +186,7 @@ mod tests {
         let (daemon, _posted) = fake_obd(
             &dir,
             r#"{"id":"act-1","status":"failed","error":"request is gone"}"#,
+            REQUESTS,
         );
         std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
         std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret").expect("token");

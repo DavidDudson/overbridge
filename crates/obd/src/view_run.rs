@@ -26,7 +26,7 @@ const BUILT: [&str; 10] = [
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its own reads.
-const CONFIG_SECTIONS: [&str; 1] = ["gui-views"];
+const CONFIG_SECTIONS: [&str; 2] = ["gui-views", "gui-chat"];
 
 /// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a section not on the list.
 fn config_section(root: &Path, name: &str) -> Reply {
@@ -194,6 +194,16 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_frontend_reads_the_view_and_chat_sections_and_no_other() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        let statuses =
+            ["gui-views", "gui-chat", "guard"].map(|name| config_section(dir.path(), name).status);
+
+        assert_eq!(statuses, [200, 200, 404]);
     }
 
     #[tokio::test]
