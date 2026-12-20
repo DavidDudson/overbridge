@@ -104,6 +104,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
+ob-prs-cmd = 4         # +ob-pane: the terminal loop the PR pane runs on; +ob-bindings: the bound keys; ob-decor, ob-termtext
 ob-mux = 5            # ob-fs, ob-shellview, ob-spawn, ob-section and ob-units (the `mux` config section)
 ob-sidebar-run = 21  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-feed (the change stream that wakes the pane), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); ob-section and ob-units (the `sidebar-run` section); the card readers add more
 ob = 30              # +ob-perf-cmd and +ob-mux: the `perf` pane and its tab view; +ob-stack: the `stack` section; +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
@@ -238,7 +239,7 @@ ob-bindings = 32
 ob-worklist = 26
 ob-worklist-cmd = 24  # +11: the pane, its host traits (Source, Refresher, Actions) and their cache and failure types
 ob-worklist-run = 4
-ob-prs-cmd = 87   # the PR row, its stack mark and the stack folding the views and keys share
+ob-prs-cmd = 104  # the PR row, its stack mark and the stack folding the views and keys share
 ob-perf-cmd = 6
 ob-sweep = 57  # +5: the `top sweep` blocker rule (`blocker_verdict`, `merged_prompt` and their fact and verdict types)
 ob-state = 78
