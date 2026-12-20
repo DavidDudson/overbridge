@@ -11,7 +11,7 @@ import { loadChunks, realDiffDeps } from "./local-review-diff";
 import { LOCAL_REVIEW_CHROME, renderLocalReview } from "./local-review-view";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { selfCommand } from "./paths";
-import { typeInto } from "./send";
+import { sendInto } from "./send";
 import { tryReadState, type WorkspaceState } from "./state";
 import { ENTER_SCREEN, frame, LEAVE_SCREEN, plural } from "./term";
 import { errorMessage } from "./util";
@@ -28,7 +28,7 @@ async function runChild(args: readonly string[], spawn: Spawner = spawnAsync): P
 export interface ReviewDeps {
   live: (ws: string, w: WorkspaceState) => boolean;
   load: (ws: string) => Chunk[];
-  type: (ws: string, text: string) => string;
+  type: (ws: string, text: string) => string | Promise<string>;
   clear: (ws: string) => string;
 }
 
@@ -44,9 +44,9 @@ const realReviewDeps = (): ReviewDeps => ({
     }
   },
   load: (ws) => loadChunks(ws, realDiffDeps()),
-  type: (ws, text) => {
+  type: async (ws, text) => {
     try {
-      typeInto(ws, text);
+      await sendInto(ws, text);
 
       return "";
     } catch (e) {
