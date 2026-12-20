@@ -5,6 +5,7 @@ mod app;
 mod bindings;
 mod history;
 mod runner;
+mod source;
 mod tabs;
 mod views;
 
@@ -14,4 +15,5 @@ pub use app::{App, Look, Looks, Poll, Settled, World};
 pub use history::{History, Travelled, move_with_history, read_history, travel, visit};
 pub use runner::{ChildRunner, Ends, child_error};
 pub use tabs::MuxTabs;
+pub use source::{Reach as SourceReach, StateSource};
 pub use views::{Offered, Reach, Views};

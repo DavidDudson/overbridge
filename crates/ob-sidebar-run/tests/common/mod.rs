@@ -7,6 +7,7 @@ use ob_mux::tmux::{Mux, MuxPane, MuxResult, NewPane};
 pub(crate) struct Fake {
     pub(crate) panes: Vec<MuxPane>,
     pub(crate) own: Option<String>,
+    pub(crate) order: Vec<String>,
     pub(crate) opens: bool,
     pub(crate) goes: bool,
     pub(crate) opened: RefCell<Vec<NewPane>>,
@@ -16,7 +17,7 @@ pub(crate) struct Fake {
 
 impl Fake {
     pub(crate) const fn new() -> Self {
-        Self { panes: Vec::new(), own: None, opens: true, goes: true, opened: RefCell::new(Vec::new()), went: RefCell::new(Vec::new()), focused: RefCell::new(Vec::new()) }
+        Self { panes: Vec::new(), own: None, order: Vec::new(), opens: true, goes: true, opened: RefCell::new(Vec::new()), went: RefCell::new(Vec::new()), focused: RefCell::new(Vec::new()) }
     }
 }
 
@@ -37,7 +38,7 @@ impl Mux for Fake {
         None
     }
     fn view(&self) -> (Vec<String>, Option<String>) {
-        (Vec::new(), None)
+        (self.order.clone(), None)
     }
     fn go_to_tab(&self, name: &str, pane: Option<&str>) -> MuxResult {
         self.went.borrow_mut().push((name.to_owned(), pane.map(str::to_owned)));
