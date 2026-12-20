@@ -63,5 +63,6 @@ stack.max-depth: 4  # default
 stack.on-depth: squash  # default
 stack.intensity: medium  # default
 stack.thresholds: {}  # default
+mux.hidden-poll: 30s  # default
 sidebar-run.presence.every: 10s  # default
 sidebar-run.presence.timeout: 5s  # default

@@ -11,6 +11,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_cli::Env;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
+use ob_mux::config::MuxSection;
+use ob_section::Section as _;
 use ob_sidebar::{Layout, OrchestrationTab, QueueView};
 use ob_view::read::pid_alive;
 use ob_ws::find_pane;
@@ -45,6 +47,7 @@ use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
+use crate::throttle::Throttle;
 use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
 use crate::world::{Parts, Sidebar};
@@ -563,6 +566,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         bindings,
         views,
         polling,
+        throttle: throttle(env, mux, &meta, own),
         drawing,
         diff: DiffSeeder::new(mux, own, &program, &cwd_text),
         digits: Digits::new(&meta),
@@ -615,6 +619,26 @@ fn group_lister(root: &Path) -> Box<Lister> {
             .find(|spec| spec.id == id)
             .map_or_default(|spec| spec.groups)
     })
+}
+
+fn throttle<'a>(env: &Env, mux: &'a dyn Mux, meta: &Path, own: &str) -> Throttle<'a> {
+    Throttle::new(
+        mux,
+        meta.to_path_buf(),
+        own,
+        hidden_poll_ms(&env.root),
+        Box::new(|| i64::try_from(whole_ms()).unwrap_or(i64::MAX)),
+    )
+}
+
+/// `mux.hidden-poll` of the root config, in milliseconds; the default when the config is missing or does not fit the section.
+fn hidden_poll_ms(root: &Path) -> i64 {
+    std::fs::read_to_string(root.join("config.yml"))
+        .ok()
+        .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok())
+        .and_then(|found| MuxSection::load(&found).ok())
+        .unwrap_or_default()
+        .hidden_poll_ms()
 }
 
 /// `[sidebar] layout` of `repos.toml`; `auto` when it is missing, unreadable or names no layout.
@@ -695,5 +719,33 @@ fn binding_facts<'a>(
             ),
             ("OVERBRIDGE_SELF".to_owned(), program.join(" ")),
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hidden_poll_ms;
+
+    fn read(config: Option<&str>) -> i64 {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        if let Some(text) = config {
+            std::fs::write(dir.path().join("config.yml"), text).expect("write");
+        }
+
+        hidden_poll_ms(dir.path())
+    }
+
+    #[test]
+    fn the_root_config_sets_the_hidden_interval_and_a_bad_one_keeps_the_default() {
+        assert_eq!(
+            [
+                read(None),
+                read(Some("mux:\n  hidden-poll: 2m\n")),
+                read(Some("mux:\n  hidden-poll: 0s\n")),
+                read(Some("mux:\n  hidden-poll: 5\n")),
+            ],
+            [30_000, 120_000, 0, 30_000]
+        );
     }
 }
