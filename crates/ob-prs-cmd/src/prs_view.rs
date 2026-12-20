@@ -637,7 +637,7 @@ pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
     for line in &visible {
         match line {
             Line::Header { stage, count } => {
-                out.push(section_row(*stage, *count, &layout, ui.now_ms))
+                out.push(section_row(*stage, *count, &layout, ui.now_ms));
             }
             Line::Row(at) => {
                 if let Some(row) = rows.get(*at) {
