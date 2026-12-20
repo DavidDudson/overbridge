@@ -507,7 +507,7 @@ class PrPanel {
 
   // a wake can recreate the workspace, so it runs in a child too
   private watchAct(args: string[], progress: string, row: PrRow): void {
-    this.runChild(progress, row, () => (args[0] === "watch" && args[1] === "toggle" ? forwardWatchToggle(args[2]!) : selfInChild(args)), () => {
+    this.runChild(progress, row, () => (args[0] === "watch" && args[1] === "toggle" && args[2] ? forwardWatchToggle(args[2]) : selfInChild(args)), () => {
       this.readWatchFacts();
       this.draw();
     });

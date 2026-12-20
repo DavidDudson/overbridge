@@ -1,8 +1,9 @@
 import { said, sendAction, type PaneAction, type SendOptions } from "./action-client";
 import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { reportError } from "./engine-error";
 import { selfCommand } from "./paths";
 import { timeoutMs } from "./timeouts";
-import { spawnCwd } from "./util";
+import { errorMessage, spawnCwd } from "./util";
 
 /** What an action said, for the message row. */
 export interface Outcome {
@@ -31,11 +32,21 @@ interface ForwardDeps {
  * a refusal, or an answer that may or may not have run, is final and never retried.
  */
 async function forward(action: PaneAction, args: Record<string, unknown>, localArgs: readonly string[], deps: ForwardDeps = {}): Promise<Outcome> {
+  try {
+    return await forwardOnce(action, args, localArgs, deps);
+  } catch (e) {
+    reportError("panes", e, { what: `forward ${action}` });
+
+    return { ok: false, message: errorMessage(e) };
+  }
+}
+
+async function forwardOnce(action: PaneAction, args: Record<string, unknown>, localArgs: readonly string[], deps: ForwardDeps): Promise<Outcome> {
   const sent = await (deps.send ?? sendAction)(action, args, deps.human ? { human: true } : {});
 
   switch (sent.kind) {
     case "done":
-      return { ok: sent.ok, message: sent.running ? "still running" : said(sent) };
+      return { ok: sent.ok || sent.running, message: sent.running ? "still running" : said(sent) };
     case "refused":
       return { ok: false, message: `refused: ${sent.error}` };
     case "indeterminate":
@@ -52,9 +63,21 @@ const HEX = /^[0-9a-f]{1,64}$/i;
 
 /** Turn a PR ready for review, or merge it (a person's press, so it carries the human token). */
 export function forwardPr(verb: "ready" | "merge", ref: string, head: string | undefined, deps: ForwardDeps = {}): Promise<Outcome> {
-  const args = { ref, ...(head && HEX.test(head) ? { head } : {}) };
+  if (head && !HEX.test(head)) return Promise.resolve({ ok: false, message: `${ref}: the head is not a commit hash, not acting` });
+  const args = { ref, ...(head ? { head } : {}) };
 
   return forward(verb === "ready" ? "pr-ready" : "pr-merge", args, prsAct(verb, ref, head), { ...deps, human: verb === "merge" });
+}
+
+/** Turn every layer of a stack ready, bottom first, stopping at the first that fails. `head` is the commit the person saw on `own`. */
+export async function forwardReadyStack(slug: string, numbers: readonly number[], own: { number: number; head?: string | undefined }, deps: ForwardDeps = {}): Promise<Outcome> {
+  for (const n of numbers) {
+    const done = await forwardPr("ready", `${slug}#${n}`, n === own.number ? own.head : undefined, deps);
+
+    if (!done.ok) return done;
+  }
+
+  return { ok: true, message: `${numbers.length} PRs ready for review` };
 }
 
 /** Pause or resume the watch of one PR. */
