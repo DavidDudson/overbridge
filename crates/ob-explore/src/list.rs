@@ -17,7 +17,7 @@ use crate::panes::{
     EXPLORE_TAB, Host, apps_to_stop, close_explore_panes, explore_dir, open_panel_repo, show_panel,
 };
 use crate::picker::{View, hit, render};
-use crate::repos::{branch_of, read_selected, repo_names, write_selected};
+use crate::repos::{branch_of, initial_selection, repo_names};
 
 /// How often the list redraws while its tab is focused, so its open marker follows the panel.
 const LIST_POLL_MS: i64 = 2_000;
@@ -132,7 +132,8 @@ impl List<'_> {
 
     /// Check `repo` out if it has no checkout yet, stop the last repo's apps, and show its panel; a message for the list.
     fn open_repo(&self, repo: &str) -> Option<String> {
-        let shown = open_panel_repo(&self.host.mux.list_panes()).as_deref() == Some(repo);
+        let before = open_panel_repo(&self.host.mux.list_panes());
+        let shown = before.as_deref() == Some(repo);
 
         if shown && self.has_checkout(repo) {
             // an open panel does not restart, so its startup sync does not run; a pick still brings the checkout up to date
@@ -143,10 +144,8 @@ impl List<'_> {
             Checkout::Missing(why) => return Some(why),
             Checkout::Ready(note) => note,
         };
-        let stopped = apps_to_stop(read_selected(&self.meta), repo)
-            .and_then(|stale| stop_explore_apps(self.host.root, &stale));
-
-        write_selected(&self.meta, repo);
+        let stopped =
+            apps_to_stop(before, repo).and_then(|stale| stop_explore_apps(self.host.root, &stale));
 
         show_panel(repo, &self.host).or(stopped).or(note)
     }
@@ -263,12 +262,8 @@ impl Pane for List<'_> {
 pub(crate) fn run(env: &Env, host: Host<'_>, err: &mut dyn std::io::Write) -> i32 {
     let meta = env.meta();
     let repos = repo_names(env.root.as_path());
-    let picked = read_selected(&meta);
-    let selected = picked
-        .as_ref()
-        .and_then(|wanted| repos.iter().position(|repo| repo == wanted))
-        .unwrap_or_default();
     let open = open_panel_repo(&host.mux.list_panes());
+    let selected = initial_selection(&repos, open.as_deref());
     let mut list = List {
         host,
         meta,
@@ -278,10 +273,6 @@ pub(crate) fn run(env: &Env, host: Host<'_>, err: &mut dyn std::io::Write) -> i3
         open,
         asked: None,
     };
-
-    if let Some(again) = picked.filter(|wanted| list.has_checkout(wanted)) {
-        list.message = list.open_repo(&again);
-    }
 
     if run_terminal(&mut list, LIST_POLL_MS).is_err() {
         // a closed stderr cannot be reported anywhere

@@ -4,7 +4,9 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+pub mod action_run;
 mod batch_run;
+mod button_run;
 mod ci_run;
 mod claims;
 pub mod context_run;
@@ -19,6 +21,7 @@ pub mod gh_run;
 pub mod gui_watch;
 pub mod handler;
 mod job_record;
+mod keep_run;
 pub mod lsp_life;
 pub mod lsp_route;
 pub mod lsp_run;

@@ -78,9 +78,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
+      - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: just lint-skills

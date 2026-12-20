@@ -26,6 +26,7 @@ ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
+ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-view = { path = "../ob-view" }

@@ -30,6 +30,7 @@ use crate::events::Events;
 use crate::files::meta_dir;
 use crate::gh_run::{BULK_WINDOW, GhHandle, Links, Settings};
 use crate::handler::{Core, Reply};
+use crate::keep_run::KeepHandle;
 use crate::perf_run::PerfHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
@@ -429,6 +430,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_perf(PerfHandle::new(&cfg.root));
     core.set_view(ViewHandle::new(&cfg.root));
     core.set_sweep(SweepHandle::live(&cfg.root));
+    core.set_keep(KeepHandle::live(&cfg.root));
     core.set_wake(WakeHandle::new(&cfg.root));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));

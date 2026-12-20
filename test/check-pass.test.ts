@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TEST_FAILURE_MAX_AGE_MS, TailBuffer, cacheableExit, checkKind, networkFailure, replayLine, ReplayScope, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
+import { FAILURE_MAX_AGE_MS, checkStoreLock, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TEST_FAILURE_MAX_AGE_MS, TailBuffer, cacheableExit, checkKind, networkFailure, replayLine, ReplayScope, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -83,6 +83,18 @@ describe("check passes", () => {
     expect(readPasses(meta)).toEqual({});
     writeFileSync(passesFile(meta), JSON.stringify({ k: { tree: 3 }, j: "x" }));
     expect(readPasses(meta)).toEqual({});
+  });
+
+  test("recording takes the store lock, over a stale one, and leaves none behind", () => {
+    const meta = mkdtempSync(join(tmpdir(), "pass-"));
+    const lock = checkStoreLock(meta);
+    writeFileSync(lock, "");
+    utimesSync(lock, 1, 1);
+    recordPass(meta, { repo: "app", command: "a" }, "t1", 5);
+    recordFailure(meta, "app", "b", { tree: "t2", atMs: 1, exit: 1, tail: "boom" });
+    expect(existsSync(lock)).toBe(false);
+    expect(passedOn(readPasses(meta), "app", "a", "t1")).toBe(true);
+    expect(Object.keys(readFailures(meta))).toHaveLength(1);
   });
 
   test("long commands that differ only at the end have separate keys", () => {

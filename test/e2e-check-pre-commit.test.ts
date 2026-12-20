@@ -70,7 +70,7 @@ describe("overbridge check --pre-commit", () => {
     expect(first.out).toContain("base=origin/main");
     const again = check(["--pre-commit"]);
     expect(again.code).toBe(0);
-    expect(again.err).toContain("already passed on this commit and base");
+    expect(again.err).toContain("already passed on this tree and base");
   });
 
   test("an agent commit skips the hook, and its push runs the replacement first", () => {

@@ -1,32 +1,7 @@
-//! The sidebar the window shows: ob-proto's `gui` models turned into the cards of `ob-gui-api`.
-
-use std::fmt;
-use std::path::Path;
+//! The sidebar the window shows: ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{Activity, Card, Ci, Claim, Command, Target};
 use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
-use serde::de::DeserializeOwned;
-
-#[derive(Debug)]
-pub(crate) enum LoadError {
-    Read(std::io::Error),
-    Json(serde_json::Error),
-}
-
-impl fmt::Display for LoadError {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => write!(out, "cannot read it: {error}"),
-            Self::Json(error) => write!(out, "it is not a sidebar: {error}"),
-        }
-    }
-}
-
-/// A `GET /gui/sidebar` or `GET /gui/top/<ws>` body saved to a file, until the window reads the server itself.
-pub(crate) fn load<T: DeserializeOwned>(path: &Path) -> Result<T, LoadError> {
-    let text = std::fs::read_to_string(path).map_err(LoadError::Read)?;
-    serde_json::from_str(&text).map_err(LoadError::Json)
-}
 
 /// The cards of `sidebar` in its order; a claim's PR takes its check result from `prs` when that lists it.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {

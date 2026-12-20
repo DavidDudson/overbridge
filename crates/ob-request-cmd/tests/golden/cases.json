@@ -2405,6 +2405,39 @@
    "enabled": false,
    "code": 77,
    "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+  },
+  {
+   "name": "deny-shown with the digest the user saw",
+   "args": [
+    "deny-shown",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
+    "fa14578b4491c511f731da1b1197750fa32b5043062260d822d1bb29b5ce3e64"
+   ],
+   "ws": "w1",
+   "code": 0,
+   "text": "denied d6ae5e86"
+  },
+  {
+   "name": "deny-shown after the request changed",
+   "args": [
+    "deny-shown",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "ws": "w1",
+   "code": 1,
+   "text": "overbridge request: no such request (or it changed since it was shown)"
+  },
+  {
+   "name": "approve-shown after the request changed",
+   "args": [
+    "approve-shown",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "ws": "w1",
+   "code": 1,
+   "text": "overbridge request: the request changed since it was shown: look again"
   }
  ]
 }

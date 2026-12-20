@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { filterBoardsByOrg, type BoardSource } from "../src/worklist-data";
 import { workAnimated, workHealth, workInput, statusGlyph } from "../src/worklist-look";
 import { badgeOf } from "../src/tab-badge";
 import { HEALTH_LOOK } from "../src/pr-look";
@@ -24,19 +23,6 @@ describe("work list look", () => {
   test("the badge counts items and lists the worst first", () => {
     const b = badgeOf([workInput({ status: "todo", ready: true }), workInput({ status: "blocked", ready: false }), workInput({ status: "in-progress", ready: false })]);
     expect(b).toEqual({ count: 3, icons: [HEALTH_LOOK.changes, HEALTH_LOOK.waiting, HEALTH_LOOK.ready] });
-  });
-});
-
-describe("org filter", () => {
-  const gh = (slug: string): BoardSource => ({ kind: "github", repo: slug.split("/")[1]!, slug });
-  const jira: BoardSource = { kind: "jira", project: "ENG", repos: ["x"] };
-
-  test("keeps boards owned by a listed org, any case, and every Jira source", () => {
-    const out = filterBoardsByOrg([gh("DavidDudson/a"), gh("other/b"), jira], ["daviddudson"]);
-    expect(out.map((s) => (s.kind === "github" ? s.slug : s.project))).toEqual(["DavidDudson/a", "ENG"]);
-  });
-  test("no orgs keeps everything", () => {
-    expect(filterBoardsByOrg([gh("other/b")], [])).toHaveLength(1);
   });
 });
 

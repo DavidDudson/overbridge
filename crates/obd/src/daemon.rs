@@ -234,6 +234,9 @@ impl Daemon {
         if !over && let Some(sweeper) = self.core.sweep() {
             sweeper.tick();
         }
+        if !over && let Some(keeper) = self.core.keep() {
+            keeper.tick();
+        }
 
         over
     }
@@ -441,13 +444,32 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::Sweep
         | Route::WatchExpire
         | Route::WatchWake
+        | Route::Action
         | Route::Lsp(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
         Route::Session(call) => session(core, call, req).await,
+        Route::Press => press(core, req.uri().path().to_owned()).await,
         Route::Proxy => proxy(core, req, now).await,
     }
+}
+
+/// `POST /button/press/<ws>/<repo>/<id>`. Its own task, so a client that goes away does not stop a press that already started.
+async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.view()?;
+        Some(crate::button_run::answer(handle, core.events(), &path).await)
+    })
+    .await
+    .ok()
+    .flatten();
+
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "press aborted" }))),
+    )
 }
 
 /// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.
@@ -576,6 +598,36 @@ async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
+/// `POST /v1/action`: run a forwarded mutation once per idempotency key and publish its end.
+async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), ob_action::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let held = Arc::clone(core);
+    let answered = tokio::task::spawn_blocking(move || {
+        let handle = held.actions()?;
+        let (done, key) = crate::action_run::answer(handle, &bytes);
+        if let Some(key) = key {
+            held.events().publish(&key);
+        }
+        Some(done)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "action aborted" }))),
+    )
+}
+
 /// The item routes: the item store reads and the PR context.
 async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     match route {
@@ -595,6 +647,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
             |sweeper| reply(&sweeper.reply()),
         ),
         Route::GhRead => gh_read(core, req).await,
+        Route::Action => action(core, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status
@@ -606,6 +659,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::Top
         | Route::Perf
         | Route::View
+        | Route::Press
         | Route::Session(_)
         | Route::Proxy => reply(&Reply::json(
             404,

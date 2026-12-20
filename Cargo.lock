@@ -4597,6 +4597,7 @@ version = "2.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
+ "ob-action",
  "ob-check",
  "ob-checkq",
  "ob-cli",
@@ -4627,6 +4628,16 @@ dependencies = [
  "rustix",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-action"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4694,6 +4705,8 @@ dependencies = [
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
+ "ob-stacks",
+ "ob-ws",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -5568,6 +5581,7 @@ dependencies = [
  "ob-history-native",
  "ob-mux",
  "ob-proc",
+ "ob-shellview",
  "ob-spawn",
  "ob-stacks",
  "ob-turn",
@@ -5600,6 +5614,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-worklist-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-proto",
+ "ob-termtext",
+ "ob-worklist",
+ "pretty_assertions",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-ws"
 version = "2.0.0"
 dependencies = [
@@ -5624,11 +5649,13 @@ dependencies = [
  "assert_cmd",
  "bytes",
  "clap",
+ "getrandom 0.4.4",
  "hmac 0.12.1",
  "http-body-util",
  "hyper",
  "hyper-util",
  "num-traits",
+ "ob-action",
  "ob-cache",
  "ob-cli",
  "ob-config",
@@ -5672,6 +5699,7 @@ dependencies = [
 name = "obd-client"
 version = "2.0.0"
 dependencies = [
+ "ob-action",
  "ob-fs",
  "obd",
  "percent-encoding",

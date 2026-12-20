@@ -2,14 +2,14 @@
 
 use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
-    Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, StopClock, SystemHost, Ticket,
+    Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
     ms_f64, queue, read_estimates, record, record_run_time, record_waits, recorded_for,
     redact_command, refused, skips_queue, supervise, system_clock_ms, wait_for_start,
 };
 
 /// The ticket of a check, queued now.
-fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
+fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
     Ticket {
         pid: i64::from(std::process::id()),
         ws: plan.target.ws.clone(),
@@ -22,7 +22,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
         heavy: plan.heavy.then_some(true),
         run_pid: None,
         running_since_ms: None,
-        hold: None,
+        hold: hold.map(|held| held.hold.clone()),
     }
 }
 
@@ -68,8 +68,10 @@ fn queued_with(
     log: &mut dyn FnMut(&str),
 ) -> Result<Outcome, Option<Exit>> {
     std::fs::create_dir_all(dir).map_err(|err| Some(refused(log, &err.to_string())))?;
-    let queued_at = system_clock_ms();
-    let me = ticket_for(ctx.plan, queued_at);
+    let queued_at = ctx
+        .hold
+        .map_or_else(system_clock_ms, |held| held.queued_at_ms);
+    let me = ticket_for(ctx.plan, queued_at, ctx.hold);
     let file = dir.join(file_name(&me));
     queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
     let session = Session {
@@ -85,6 +87,21 @@ fn queued_with(
 
     if let Some(gave_up) = session.wait_turn(queued_at, log)? {
         return Ok(gave_up);
+    }
+    if let Some(held) = ctx.hold
+        && (ctx.current)().as_deref() != Some(held.hold.stamp.as_str())
+    {
+        log(&format!(
+            "overbridge check: files changed since this check was queued, so it is dropped without running: {}",
+            ctx.plan.command
+        ));
+        queue::leave(dir, &session.me);
+
+        return Ok(Outcome {
+            code: GAVE_UP,
+            tail: String::new(),
+            output: String::new(),
+        });
     }
 
     session.run(log)
@@ -141,9 +158,9 @@ impl Session<'_, '_> {
         let wait_cfg = WaitConfig {
             dir: self.dir,
             settings: cfg,
-            wait_seconds: plan.wait_seconds,
+            wait_seconds: self.ctx.wait_seconds,
             deadline_ms: queued_at.saturating_add(
-                i64::try_from(plan.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
+                i64::try_from(self.ctx.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
             ),
             redact: redact_command,
         };

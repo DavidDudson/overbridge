@@ -51,7 +51,13 @@ mod tests {
 
     #[test]
     fn the_idle_hold_is_a_whole_number_of_seconds() {
-        let cases = [(None, None), (Some("60"), Some(60)), (Some(" 5 "), Some(5)), (Some("soon"), None), (Some("-1"), None)];
+        let cases = [
+            (None, None),
+            (Some("60"), Some(60)),
+            (Some(" 5 "), Some(5)),
+            (Some("soon"), None),
+            (Some("-1"), None),
+        ];
         for (raw, want) in cases {
             let options = Options::from_lookup(|name| {
                 (name == "OB_GUI_IDLE_SECONDS")

@@ -8,15 +8,15 @@ import { join } from "node:path";
 import { type BarCell, barText, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
-import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
-import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
+import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, UNKNOWN_GLYPH } from "./agent-state";
+import { DiffSeed, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
 import { prHealthInput, timeTint, titleTone } from "./card-look";
 import { type CardView, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
 import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout-choice";
 import { recentToolCalls } from "./history-tail";
-import { createReaper, type ReapResult } from "./auto-remove";
+import { type ReapResult, readReapMarks } from "./auto-remove";
 import { requireWs } from "./commands";
 import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
 import { type QueueView, readQueue } from "./check-queue";
@@ -30,28 +30,22 @@ import type { DecoratorSpec } from "./project-config";
 import { badgeColor, badgeLabel, badgeOf, badgeText, type TabBadge } from "./tab-badge";
 import { readBadge } from "./tab-badge-read";
 import { metaDir, selfCommand } from "./paths";
-import { obdOwnsWatch } from "./pass-owner";
-import { pidAlive } from "./proc";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
 import { configuredWorkingHours } from "./working-hours-config";
 import type { WorkingHours } from "./working-hours";
 import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
-import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
 import { type Held, keptFindings, readHeld } from "./review-held";
 import { isIceboxed, isRemoving, isWorkspaceState, RemovalBlock, readState, type Removing, type State, tryReadState, watchState, type WorkspaceState, workspaceFault } from "./state";
 import { subscribeEvents } from "./events-client";
 import { serverOwnsSweep } from "./server-client";
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
-import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
 import { stackBranches } from "./stack";
-import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
-import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
 import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
@@ -1335,28 +1329,21 @@ export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, 
   return e.stale ? lines.map(dim) : lines;
 }
 
-/** Whether this sidebar should bring its Claude pane back: the workspace is live, the user did not end the session, and its tab is the one in view (opening a pane focuses it). */
-export const shouldKeepAgent = (w: WorkspaceState | undefined, endedForGood: boolean, focused: boolean): boolean =>
-  w !== undefined && !w.removing && !isIceboxed(w) && !endedForGood && focused;
-
 /** What the sidebar reads on every poll. Injectable so a throwing reader can be tested without tmux, git or files. */
 export interface SidebarReaders {
   tabOrder: () => string[];
-  /** Reopen a closed orchestration tab (a no-op under a user layout). */
-  keepOrchestration: (order: string[]) => void;
-  /** Reopen this tab's Claude pane when it was closed; absent for an orchestration tab, which has its own keeper. */
-  keepAgent?: (state: State) => void;
-  /** Start the merged-PR sweep when this sidebar's turn comes. */
-  sweep: () => void;
-  /** Start the watch tick when this sidebar's turn comes (`watchTurn`). */
-  watch?: (state: State) => void;
+  /** Open the diff column of this tab once it is in view; absent for an orchestration tab, which has none. A layout seed, not a scheduler: obd keeps the agent pane and the tabs. */
+  seedDiff?: () => void;
+  /** Tell obd a sidebar is open, so it stays up (and starts if it is down). obd owns the sweep, the watch tick, the reaper and the keepers. */
+  presence?: () => void;
   /** Judge the workspaces whose agent stopped: finished, or stalled with work left (`createFinisher`). */
   finish?: (stopped: readonly string[]) => ReadonlyMap<string, Finish>;
   readState: (fallback: State) => { state: State; fault?: string };
   /** The check queue, read once per poll for the cards' checking and waiting lanes. */
   queue: () => QueueView;
   entries: (order: string[], state: State, queue: QueueView | undefined) => Entry[];
-  reap: (list: Entry[]) => ReapResult;
+  /** What obd's reaper found at its last keep tick (`readReapMarks`). */
+  reap: () => ReapResult;
   limits: () => Limits | undefined;
   workingHours?: () => WorkingHours | undefined;
   /** A hint that new internal errors appeared (`src/error-hint.ts`); shown in the footer when nothing is faulted. */
@@ -1444,19 +1431,14 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   const stateUnreadable = faults.length > 0;
   const state = stateUnreadable ? last.state : read.state;
   const order = attempt("tabs", readers.tabOrder, []);
-  attempt("orchestration tabs", () => readers.keepOrchestration(order), undefined);
+  attempt("server presence", () => readers.presence?.(), undefined);
 
   if (!stateUnreadable) {
-    attempt("agent pane", () => readers.keepAgent?.(state), undefined);
-  }
-
-  if (!stateUnreadable) {
-    attempt("merge sweep", readers.sweep, undefined);
-    attempt("watch", () => readers.watch?.(state), undefined);
+    attempt("diff column", () => readers.seedDiff?.(), undefined);
   }
 
   const listed = attempt("workspace list", () => readers.entries(order, state, attempt<QueueView | undefined>("check queue", readers.queue, undefined)), last.list);
-  const reaped = attempt("auto-remove", () => readers.reap(listed), NO_REAP);
+  const reaped = attempt("auto-remove", readers.reap, NO_REAP);
 
   const finished = attempt("finish", () => readers.finish?.(stoppedTabs(listed)) ?? new Map<string, Finish>(), new Map<string, Finish>());
 
@@ -1911,45 +1893,37 @@ export function travelTab(self: string, way: Travel, list: Entry[], mux?: Mux): 
   return moveWithHistory(before, moved.history, () => switchTab(target, mux));
 }
 
-/** Starts the CPU priority pass beside the sweep; a pass that fails to start is tried again on the next sweep, and a pane has nowhere to log it. */
-function startSweepPass(): void {
-  startSweep();
-  startPriorityPass().catch((e) => reportError("sidebar", e, { what: "priority pass failed to start" }));
-}
+/** How often a sidebar tells obd it is open: the ping is a request, so obd stays up (and starts when it is down) while a sidebar is. */
+const PRESENCE_MS = 10_000;
 
 /** What the pane polls for `self`. The two flags live here: only these readers use them. */
 function createReaders(self: string, feed: Pick<CardFeed, "current">): SidebarReaders {
   // an orchestration tab has no diff column
   let diffSeeded = orchestrationTab(self) !== undefined;
-  let watchStarted = false;
+  let pingedAt = -Infinity;
 
-  const keepAgent = (state: State) => {
-    const w = state.workspaces[self];
-    const focused = isFocused(self, readView());
-
-    if (shouldKeepAgent(w, sessionEndedForGood(self), focused)) ensureAgentPane(self);
-
-    if (!diffSeeded && focused) {
+  const seedDiff = () => {
+    if (!diffSeeded && isFocused(self, readView())) {
       diffSeeded = seedDiffPane(self) === DiffSeed.Done;
     }
   };
 
+  const presence = () => {
+    const now = Date.now();
+
+    if (now - pingedAt < PRESENCE_MS) return;
+    pingedAt = now;
+    serverOwnsSweep().catch((e) => reportError("sidebar", e, { what: "server presence ping" }));
+  };
+
   return {
     tabOrder: () => readView().order,
-    keepOrchestration: (order) => ensureOrchestrationTabs(order),
-    // only on the tab being looked at: opening a pane focuses it, and whoever closed Claude's pane is there
-    keepAgent: orchestrationTab(self) ? undefined : keepAgent,
-    // with the server down, the sidebar that takes the sweep also runs the CPU priority pass the server would
-    sweep: createSweepTrigger({ serverOwns: () => serverOwnsSweep(), claim: claimSweep, start: startSweepPass, now: Date.now }),
+    seedDiff: orchestrationTab(self) ? undefined : seedDiff,
+    presence,
     readState: tryReadState,
     queue: () => readQueue(),
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
-    reap: createReaper(),
-    watch: (state) => {
-      // obd runs the tick itself while its marker is fresh; the sidebars take it back the moment it is not
-      if (!obdOwnsWatch(metaDir(), pidAlive)) watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
-      watchStarted = true;
-    },
+    reap: () => readReapMarks(metaDir()),
     finish: createFinisher(),
     limits: readLimits,
     workingHours: () => configuredWorkingHours(),
