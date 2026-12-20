@@ -16,8 +16,6 @@ pub enum Parse {
     Run(Box<Parsed>),
     /// One of the `--changed`, `--assertions`, `--pre-commit` and `--graph-build` modes.
     Mode(Box<ModeRun>),
-    /// A flag or shape TypeScript owns: run the TypeScript CLI.
-    Fallback,
     /// TypeScript fails with this text (exit 1).
     Refuse(String),
 }
@@ -71,7 +69,7 @@ mod flags;
 #[path = "args_mode.rs"]
 mod mode;
 
-use flags::{Flags, read_flags};
+use flags::{Command, Flags, read_flags};
 
 /// Compile a `--grep` source with JavaScript regular expression semantics.
 ///
@@ -159,10 +157,10 @@ fn is_decimal_literal(item: &str) -> bool {
 }
 
 /// A whole number above zero, as `--tail` and `--timeout-seconds` take.
-fn positive(text: &str) -> Result<Option<u64>, ()> {
+fn positive(text: &str) -> Result<u64, ()> {
     match js_number(text) {
-        Num::Int(total) if total >= 1 => Ok(u64::try_from(total).ok()),
-        Num::Huge => Ok(None),
+        Num::Int(total) if total >= 1 => Ok(u64::try_from(total).unwrap_or(u64::MAX)),
+        Num::Huge => Ok(u64::MAX),
         Num::Int(_) | Num::NotInt => Err(()),
     }
 }
@@ -171,8 +169,9 @@ fn positive(text: &str) -> Result<Option<u64>, ()> {
 pub fn parse(args: &[String]) -> Parse {
     let cut = args.iter().position(|left| left == "--");
     let before = cut.map_or(args, |ch| args.get(..ch).unwrap_or(args));
-    let Some(flags) = read_flags(before) else {
-        return Parse::Fallback;
+    let flags = match read_flags(before, Command::Check) {
+        Ok(read) => read,
+        Err(text) => return Parse::Refuse(text),
     };
 
     if let Some(mode) = mode::of(&flags) {
@@ -180,8 +179,7 @@ pub fn parse(args: &[String]) -> Parse {
     }
     let tail = match flags.tail.as_deref().map(positive) {
         None => None,
-        Some(Ok(Some(total))) => Some(total),
-        Some(Ok(None)) => return Parse::Fallback,
+        Some(Ok(total)) => Some(total),
         Some(Err(())) => {
             let got = flags.tail.as_deref().unwrap_or_default();
 
@@ -205,8 +203,7 @@ pub fn parse(args: &[String]) -> Parse {
     }
     let timeout_seconds = match flags.timeout.as_deref().map(positive) {
         None => None,
-        Some(Ok(Some(total))) => Some(total),
-        Some(Ok(None)) => return Parse::Fallback,
+        Some(Ok(total)) => Some(total),
         Some(Err(())) => {
             let got = flags.timeout.as_deref().unwrap_or_default();
 
@@ -243,20 +240,10 @@ pub const SHELL_USAGE: &str = "usage: overbridge shell <repo> [--ws name] [--dir
 pub fn parse_shell(args: &[String]) -> Parse {
     let cut = args.iter().position(|left| left == "--");
     let before = cut.map_or(args, |at| args.get(..at).unwrap_or(args));
-    let Some(flags) = read_flags(before) else {
-        return Parse::Fallback;
+    let flags = match read_flags(before, Command::Shell) {
+        Ok(read) => read,
+        Err(text) => return Parse::Refuse(text),
     };
-
-    if flags.on("force")
-        || flags.has_mode_flag()
-        || flags.on("fresh")
-        || flags.on("quiet")
-        || flags.timeout.is_some()
-        || flags.tail.is_some()
-        || flags.grep.is_some()
-    {
-        return Parse::Fallback;
-    }
     let command = cut
         .and_then(|at| args.get(at.saturating_add(1)..))
         .unwrap_or_default();
