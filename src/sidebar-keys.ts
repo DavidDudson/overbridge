@@ -1,6 +1,6 @@
 import { Action, keyOf } from "./keys";
 
-/** The sidebar's own keys, in one place so the help panel (`help-keys.ts`) lists the keys the pane really binds. */
+/** The sidebar's own keys, in one place so the help panel lists the keys the pane really binds. */
 
 /** The key that jumps to the performance tab, and the tab it reaches. */
 export const PERF_KEY = "p";

@@ -4614,6 +4614,7 @@ dependencies = [
  "ob-mcp",
  "ob-mods",
  "ob-mux",
+ "ob-perf-cmd",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5274,6 +5275,19 @@ dependencies = [
  "pretty_assertions",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-perf-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-pane",
+ "ob-perf",
+ "ob-table",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

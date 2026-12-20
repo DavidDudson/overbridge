@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
+    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
     SERVER, SIDEBAR, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
@@ -15,13 +15,14 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 16] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 17] = [
         shell_command,
         check,
         work,
         life,
         request,
         explore,
+        perf,
         sidebar,
         guard,
         propose,
@@ -448,6 +449,78 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
     )
+}
+
+/// The pane's daemon and tab, for `overbridge perf`.
+struct PerfHost {
+    client: obd_client::Client,
+    meta: std::path::PathBuf,
+    mux: Box<dyn ob_mux::Mux>,
+}
+
+impl ob_perf_cmd::Host for PerfHost {
+    fn now_ms(&self) -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0))
+    }
+
+    fn refresh(&mut self, force: bool) -> Result<(), String> {
+        // a tick only queues the rebuild, so a key is never held up behind it; the user's `r` waits for it
+        let (path, wait) = if force {
+            ("/refresh/perf?force=1", 20)
+        } else {
+            ("/refresh/perf?async=1", 2)
+        };
+        let opts = obd_client::CallOptions {
+            timeout: Some(std::time::Duration::from_secs(wait)),
+            body: None,
+        };
+
+        match self.client.call("POST", path, &opts) {
+            Some(reply) if matches!(reply.status, 200 | 202) => Ok(()),
+            Some(_) => Err("perf.json could not be rebuilt: showing the last views".to_owned()),
+            None => Err("server unavailable: showing the last views".to_owned()),
+        }
+    }
+
+    fn focused(&self) -> bool {
+        let view = ob_mux::view::read(&self.meta, self.mux.as_ref(), self.now_ms());
+
+        ob_mux::view::is_focused("@perf", &view)
+    }
+}
+
+/// Run `perf` in Rust when `OVERBRIDGE_RUST_PERF` is set: the exit code, or None to run the TypeScript pane (it has the views this one lacks).
+fn perf(args: &[std::ffi::OsString]) -> Handled {
+    let on = std::env::var_os("OVERBRIDGE_RUST_PERF").is_some_and(|value| !value.is_empty());
+
+    if !on || args.len() != 1 || route(PERF, args) != Route::Rust {
+        return None;
+    }
+    let env = Env::from_process()?;
+    let var = |key: &str| std::env::var(key).ok();
+    let meta = env.root.join(".overbridge");
+    let mut host = PerfHost {
+        client: obd_client::Client::from_env(
+            var,
+            rustix::process::getuid().as_raw(),
+            &std::env::temp_dir(),
+            Vec::new(),
+            std::time::SystemTime::now(),
+        ),
+        meta: meta.clone(),
+        mux: Box::new(ob_life::tmux(&var, None)),
+    };
+
+    Some(match ob_perf_cmd::run(&meta, &mut host) {
+        Ok(()) => 0,
+        Err(err) => {
+            writeln!(std::io::stderr(), "overbridge: perf: {err}").unwrap_or_default();
+
+            1
+        }
+    })
 }
 
 /// Run `sidebar` in Rust: the exit code, or None to run the TypeScript CLI.

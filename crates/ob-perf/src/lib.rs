@@ -43,7 +43,7 @@ pub use findings::{
     FINDING_COLUMNS, FINDING_DEFAULT, FINDING_PRESETS, FindingRow, FindingsMatrix, FindingsMode,
     FindingsTotals, list_findings, render_findings,
 };
-pub use frame::{ListCursor, ViewFrame};
+pub use frame::{ListCursor, VIEW_CHROME, ViewFrame};
 pub use hooks::{
     HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HookExtras, HookOffender, HookRow, list_hooks,
     render_hooks,
@@ -63,8 +63,8 @@ pub use review::{
     SkippedWhy, list_reviewers, list_runs, render_review,
 };
 pub use sessions::{
-    REPO_COLUMNS, REPO_DEFAULT, RepoGroup, RepoSummary, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT,
-    WorkspaceSummary, list_repos, list_sessions, render_repos, render_sessions,
+    REPO_COLUMNS, REPO_DEFAULT, RepoGroup, RepoSummary, SESSIONS_CHROME, WORKSPACE_COLUMNS,
+    WORKSPACE_DEFAULT, WorkspaceSummary, list_repos, list_sessions, render_repos, render_sessions,
 };
 pub use timeouts::{
     TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, TimeoutRow, list_timeouts, render_timeouts,

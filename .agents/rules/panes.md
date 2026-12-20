@@ -25,7 +25,6 @@ paths:
   - "crates/ob-work/src/explore_sync.rs"
   - "src/apps.ts"
   - "src/sidebar-keys.ts"
-  - "src/help-keys.ts"
   - "src/help-panel.ts"
   - "src/bindings*.ts"
   - "src/binding-*.ts"
@@ -35,7 +34,6 @@ paths:
   - "crates/ob-life/tests/fixtures/key-owners.json"
   - "test/key-owners.test.ts"
   - "test/bindings*.test.ts"
-  - "test/help-keys.test.ts"
 ---
 
 - Set pane heights in one place: record the rows a pane needs with `Mux.setPaneRows` and let `fitHeights`/`planHeights` resize. Never step a pane's own height.
@@ -59,7 +57,7 @@ paths:
 - Move the `@explore` checkout only while it is clean and on the default branch's history.
 - Count `EXPLORE_TAB` as a port holder in `src/apps.ts`.
 
-- Add a pane key as a constant or in a `Keyset`, then in `PANES`/`SUBVIEWS` if it has neither. `test/help-keys.test.ts` checks the sidebar's.
+- Add a pane key as a constant or in a `Keyset`, then in `PANES`/`SUBVIEWS` if it has neither. `crates/ob-sidebar/tests/help_keys.rs` checks the sidebar's.
 - Add a sidebar key constant to `SIDEBAR_KEYS` in `src/bindings.ts` so no binding can shadow it. `test/bindings.test.ts` fails on a key with no owner.
 - When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together. `test/key-owners.test.ts` pins both copies.
 - Keep `src/binding-types.ts` free of imports, so the config parser takes it without pane code.

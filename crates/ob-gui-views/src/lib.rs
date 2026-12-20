@@ -10,6 +10,7 @@ mod config;
 mod fetch;
 mod key;
 mod lines;
+mod lists;
 mod proposals_pane;
 mod prs;
 mod requests;
@@ -31,6 +32,7 @@ pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use lines::{Span, ViewLine};
+pub use lists::{PrsPane, WorklistPane};
 pub use proposals_pane::ProposalsPane;
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{

@@ -628,7 +628,7 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 
 `review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
-A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+A nudge backs the rule up (`crates/ob-comments`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
 `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
 and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`

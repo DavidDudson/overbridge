@@ -1,4 +1,4 @@
-//! `GET /view/<path>` answered in obd (port of `viewRoute` in `src/server.ts`, `viewOf` in `src/gui-views.ts` and `src/gui-views-run.ts`).
+//! `GET /view/<path>` answered in obd.
 //!
 //! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
 //! directory; `stats` and `review` are built by `view_extra`.

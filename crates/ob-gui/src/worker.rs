@@ -14,7 +14,9 @@ use std::time::Duration;
 use ob_feed::link::{Backoff, Settings as Stream, follow};
 use ob_feed::{Feed, Update};
 use ob_gui_chat::ChatSection;
-use ob_gui_views::{Fetch as _, FetchError, GuiViewsSection, Request, ViewKey, std_duration};
+use ob_gui_views::{
+    Fetch as _, FetchError, GuiViewsSection, PrKind, Request, ViewKey, std_duration,
+};
 use ob_section::Section as _;
 
 use crate::daemon::Daemon;
@@ -71,7 +73,13 @@ pub(crate) struct Link {
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
         || vec![ViewKey::Sidebar],
-        |ws| vec![ViewKey::Top(ws.to_owned()), ViewKey::Worklist],
+        |ws| {
+            vec![
+                ViewKey::Top(ws.to_owned()),
+                ViewKey::Worklist,
+                ViewKey::Turns(ws.to_owned()),
+            ]
+        },
     )
 }
 
@@ -82,6 +90,12 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
+        keys.extend([
+            ViewKey::Stats,
+            ViewKey::Worklist,
+            ViewKey::Prs(PrKind::Prs),
+            ViewKey::Prs(PrKind::Reviews),
+        ]);
     }
 
     keys

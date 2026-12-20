@@ -1,5 +1,5 @@
-//! The comments and docs an edit adds, for zero-comments mode: `src/comment-detect.ts`. It reads the `+` lines of a unified diff; a hit
-//! inside a string is accepted as a false positive, as in TypeScript.
+//! The comments and docs an edit adds, for zero-comments mode. It reads the `+` lines of a unified diff; a hit
+//! inside a string is accepted as a false positive.
 
 use std::sync::LazyLock;
 

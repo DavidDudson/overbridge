@@ -518,6 +518,20 @@ pub fn fetch_gated(
     target: &LogTarget,
     pause: &dyn Fn() -> Option<String>,
 ) -> Result<Fetched, LogError> {
+    fetch_through(store, slug, target, pause, &|args| gh_run(None, args))
+}
+
+/// [`fetch_gated`] over an injected `gh`: `gh` runs one command line and says what it printed.
+///
+/// # Errors
+/// The pause, or why the log could not be read.
+pub(crate) fn fetch_through(
+    store: &LogStore,
+    slug: &str,
+    target: &LogTarget,
+    pause: &dyn Fn() -> Option<String>,
+    gh: &dyn Fn(&[&str]) -> GhOut,
+) -> Result<Fetched, LogError> {
     let (key, complete, conclusion) = match target {
         LogTarget::Job(job) => {
             let key = format!("job-{job}");
@@ -536,18 +550,15 @@ pub fn fetch_gated(
         LogTarget::Run(run) => {
             // the attempt number is part of the key, and only GitHub knows it
             pause_error(pause)?;
-            let meta = gh_run(
-                None,
-                &[
-                    "run",
-                    "view",
-                    run,
-                    "-R",
-                    slug,
-                    "--json",
-                    "status,conclusion,attempt",
-                ],
-            );
+            let meta = gh(&[
+                "run",
+                "view",
+                run,
+                "-R",
+                slug,
+                "--json",
+                "status,conclusion,attempt",
+            ]);
 
             if !meta.ok {
                 return Err(LogError::of(&meta));
@@ -580,11 +591,8 @@ pub fn fetch_gated(
     };
     pause_error(pause)?;
     let read = match target {
-        LogTarget::Job(job) => gh_run(
-            None,
-            &["run", "view", "--job", job, "-R", slug, "--log-failed"],
-        ),
-        LogTarget::Run(run) => gh_run(None, &["run", "view", run, "-R", slug, "--log-failed"]),
+        LogTarget::Job(job) => gh(&["run", "view", "--job", job, "-R", slug, "--log-failed"]),
+        LogTarget::Run(run) => gh(&["run", "view", run, "-R", slug, "--log-failed"]),
     };
 
     if !read.ok {
@@ -725,5 +733,199 @@ mod tests {
         )
         .unwrap_or_default();
         assert_eq!(store.read("o/r/job-2"), None);
+    }
+
+    fn said(stdout: &str) -> GhOut {
+        GhOut {
+            ok: true,
+            code: Some(0),
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        }
+    }
+
+    fn refused(stderr: &str) -> GhOut {
+        GhOut {
+            ok: false,
+            code: Some(1),
+            stdout: String::new(),
+            stderr: stderr.to_owned(),
+        }
+    }
+
+    type Calls = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
+    /// Every command line `gh` was given, and `reply` as its answer.
+    fn recorded(reply: impl Fn(&[&str]) -> GhOut) -> (impl Fn(&[&str]) -> GhOut, Calls) {
+        let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = std::rc::Rc::clone(&calls);
+
+        (
+            move |args: &[&str]| {
+                seen.borrow_mut().push(args.join(" "));
+                reply(args)
+            },
+            calls,
+        )
+    }
+
+    fn fetch(
+        store: &LogStore,
+        target: &LogTarget,
+        gh: &dyn Fn(&[&str]) -> GhOut,
+    ) -> Result<Fetched, LogError> {
+        fetch_through(store, "o/r", target, &|| None, gh)
+    }
+
+    fn job(id: &str) -> LogTarget {
+        LogTarget::Job(id.to_owned())
+    }
+
+    fn run_of(id: &str) -> LogTarget {
+        LogTarget::Run(id.to_owned())
+    }
+
+    fn files_in(dir: &Path) -> usize {
+        fs::read_dir(dir.join("ci-logs")).map_or(0, Iterator::count)
+    }
+
+    #[test]
+    fn a_failed_job_is_read_once_then_served_from_the_cache() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let (gh, calls) = recorded(|_| said(&golden("ci-logs-raw.txt")));
+        let first = fetch(&store, &job("5"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+        let second = fetch(&store, &job("5"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!((first.cached, second.cached), (false, true));
+        assert_eq!(first.sections, second.sections);
+        assert_eq!(
+            *calls.borrow(),
+            vec!["run view --job 5 -R o/r --log-failed".to_owned()]
+        );
+        assert_eq!(files_in(dir.path()), 1);
+    }
+
+    #[test]
+    fn a_complete_run_is_cached_by_attempt_so_a_rerun_is_read_again() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let attempt = std::cell::Cell::new(1);
+        let (gh, calls) = recorded(|args| {
+            if args.contains(&"--json") {
+                said(&format!(
+                    r#"{{"status":"completed","conclusion":"failure","attempt":{}}}"#,
+                    attempt.get()
+                ))
+            } else {
+                said(&golden("ci-logs-raw.txt"))
+            }
+        });
+        let logs_read = || {
+            calls
+                .borrow()
+                .iter()
+                .filter(|call| call.ends_with("--log-failed"))
+                .count()
+        };
+
+        fetch(&store, &run_of("9"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+        let again = fetch(&store, &run_of("9"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!(
+            (again.cached, again.conclusion.as_deref(), logs_read()),
+            (true, Some("failure"), 1)
+        );
+        attempt.set(2);
+        let rerun = fetch(&store, &run_of("9"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!((rerun.cached, logs_read()), (false, 2));
+    }
+
+    #[test]
+    fn a_run_still_going_is_live_and_never_stored() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let (gh, _) = recorded(|args| {
+            if args.contains(&"--json") {
+                said(r#"{"status":"in_progress","conclusion":"","attempt":1}"#)
+            } else {
+                said(&golden("ci-logs-raw.txt"))
+            }
+        });
+        let found = fetch(&store, &run_of("9"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!((found.live, found.conclusion), (true, None));
+        assert_eq!(files_in(dir.path()), 0);
+    }
+
+    #[test]
+    fn an_empty_log_is_not_cached_so_it_is_read_again() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let (gh, calls) = recorded(|_| said(""));
+
+        fetch(&store, &job("5"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+        fetch(&store, &job("5"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!(calls.borrow().len(), 2);
+        assert_eq!(files_in(dir.path()), 0);
+    }
+
+    #[test]
+    fn a_run_reply_that_is_not_json_is_a_failure() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let (gh, _) = recorded(|_| said("nope"));
+
+        assert_eq!(
+            fetch(&store, &run_of("9"), &gh),
+            Err(LogError {
+                reason: "gh run view printed something that is not JSON".to_owned(),
+                paused: false,
+            })
+        );
+    }
+
+    #[test]
+    fn a_pause_makes_no_gh_call_but_the_cache_still_answers() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let (gh, calls) = recorded(|_| said(&golden("ci-logs-raw.txt")));
+        let paused = || Some("paused until 12:00".to_owned());
+        let pause = |target: &LogTarget| fetch_through(&store, "o/r", target, &paused, &gh);
+
+        fetch(&store, &job("5"), &gh).unwrap_or_else(|error| panic!("{error:?}"));
+
+        assert_eq!(pause(&job("5")).map(|found| found.cached), Ok(true));
+        let blocked = Err(LogError {
+            reason: "paused until 12:00".to_owned(),
+            paused: true,
+        });
+
+        assert_eq!(pause(&job("6")), blocked);
+        assert_eq!(pause(&run_of("6")), blocked);
+        assert_eq!(calls.borrow().len(), 1);
+    }
+
+    #[rstest]
+    #[case("API rate limit exceeded for user", true)]
+    #[case("log not found", false)]
+    fn a_failure_is_a_pause_only_when_github_is_limiting(
+        #[case] said_by_gh: &str,
+        #[case] paused: bool,
+    ) {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        let store = LogStore::new(dir.path());
+        let (gh, _) = recorded(|_| refused(said_by_gh));
+
+        assert_eq!(
+            fetch(&store, &job("5"), &gh),
+            Err(LogError {
+                reason: said_by_gh.to_owned(),
+                paused,
+            })
+        );
+        assert_eq!(files_in(dir.path()), 0);
     }
 }

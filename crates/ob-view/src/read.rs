@@ -1,6 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders.
 //!
-//! Those are `state.json`, the agent files, the turn receipts and ring, and the request store (`src/gui-views-run.ts`).
+//! Those are `state.json`, the agent files, the turn receipts and ring, and the request store.
 //! The clock and the pid probe are injected.
 
 use std::collections::BTreeMap;

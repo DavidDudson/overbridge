@@ -1,4 +1,4 @@
-//! `GET /view/stats` and `GET /view/review` answered in obd (port of `viewOf` in `src/gui-views.ts` over the readers of `src/gui-views-run.ts`).
+//! `GET /view/stats` and `GET /view/review` answered in obd.
 //!
 //! `stats` is the idle claims of `<meta>/perf.json` (rebuilt by `ob_history_native::refresh_perf` when it is missing or older than
 //! `PERF_MAX_AGE_MS`, as `loadPerf` does) with the findings statistics of `ob_findings`. `review` lists the workspaces whose
