@@ -74,6 +74,7 @@ async fn spec(root: &Path, program: &OsString, ws: &str) -> Result<Value, String
 
     cmd.args(["agent-spawn-spec", ws])
         .env("OVERBRIDGE_ROOT", root)
+        .env("OVERBRIDGE_CALLER", "daemon")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

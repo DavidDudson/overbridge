@@ -14,7 +14,7 @@ use crate::validate::validate;
 ///
 /// The [`Registry`] validates these top-level keys.
 /// `ob`'s `sections::all()` must list the same names (a test there checks it).
-pub const SECTION_NAMES: &[&str] = &["checkq", "life", "lsp", "state", "gui-views", "gui-chat", "stack", "mux"];
+pub const SECTION_NAMES: &[&str] = &["checkq", "life", "lsp", "state", "gui-views", "gui-chat", "stack", "mux", "sidebar-run"];
 
 /// Where a value came from.
 #[derive(Debug, Clone, PartialEq, Eq)]

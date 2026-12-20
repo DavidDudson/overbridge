@@ -15,7 +15,7 @@ use serde_json::Value;
 
 pub use claude::{ClaudeEvent, ClaudeRecord, CommandClass, ScriptProfile};
 pub use ops::{
-    AuditAction, AuditRecord, CheckRecord, DenialRecord, DenialSource, EngineErrorOp,
+    AuditAction, AuditRecord, CallCaller, CallOutcome, CallRecord, CallRoute, CallSurface, CheckRecord, DenialRecord, DenialSource, EngineErrorOp,
     EngineErrorRecord, HookImpl, HookName, HookOutcome, HookRecord, JobOutcome, JobRecord, NxStats,
     ReclaimRecord, RequestHistoryRecord, StageRecord,
 };
@@ -130,6 +130,7 @@ records! {
     Request(RequestHistoryRecord) => "request",
     Hook(HookRecord) => "hook",
     Job(JobRecord) => "job",
+    Call(CallRecord) => "call",
     EngineError(EngineErrorRecord) => "engine-error",
     UsageSample(UsageSampleRecord) => "usage-sample",
     MachineSample(MachineSampleRecord) => "machine-sample",

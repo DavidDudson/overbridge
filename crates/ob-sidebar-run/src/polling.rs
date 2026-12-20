@@ -4,6 +4,7 @@
 use ob_sidebar::{Entry, Extras, Judge, Model, Readers, Source, gather};
 use serde_json::Value;
 
+use crate::presence::Presence;
 use crate::views::{Offered, Views};
 
 /// The ids of the decorators that name the workspace cards, in config order.
@@ -16,6 +17,7 @@ pub struct Polling<'a, So, Ju, Ex> {
     extras: Ex,
     configured: Box<Configured<'a>>,
     full: Vec<Entry>,
+    presence: Option<Presence<'a>>,
 }
 
 impl<So, Ju, Ex> std::fmt::Debug for Polling<'_, So, Ju, Ex> {
@@ -60,11 +62,25 @@ where
             extras,
             configured,
             full: Vec::new(),
+            presence: None,
+        }
+    }
+
+    /// The same readers, telling the server a sidebar is open on each poll (`Presence` throttles it).
+    #[must_use]
+    pub fn with_presence(self, presence: Presence<'a>) -> Self {
+        Self {
+            presence: Some(presence),
+            ..self
         }
     }
 
     /// One poll. A poll that fails keeps the full list on screen; the views then note what was offered and arrange the list for `own`.
     pub fn poll(&mut self, views: &mut Views, own: &str, last: &Model<Value>) -> Model<Value> {
+        if let Some(presence) = self.presence.as_mut() {
+            presence.beat();
+        }
+
         let kept = Model {
             list: self.full.clone(),
             ..last.clone()

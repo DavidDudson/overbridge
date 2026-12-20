@@ -279,6 +279,7 @@ impl<'a> Decorators<'a> {
             ])
             .args(rest)
             .args(["decorators", "run", &spec.id, "--token", token])
+            .env("OVERBRIDGE_CALLER", "tui")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

@@ -2,6 +2,8 @@
 //! `JobRecord` tagged `impl: "rust"` to `<meta>/job-history/server.jsonl`, so `history --by jobs` lists TypeScript and Rust beside
 //! each other. The counters it reads live in `ob-meter`.
 
+pub mod calls;
+
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
