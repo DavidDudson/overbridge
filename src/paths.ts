@@ -39,7 +39,7 @@ export const metaDir = (): string => join(root(), ".overbridge");
 export const wsTmpPath = (ws: string): string => join(root(), ".overbridge", "tmp", ws);
 
 /** `wsTmpPath`, made private (0700) when it is missing. */
-export function ensureWsTmp(ws: string): string {
+function ensureWsTmp(ws: string): string {
   const dir = wsTmpPath(ws);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
 

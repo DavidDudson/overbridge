@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensureGitHooks } from "../src/git-hook";
 import { hooksPathEnv } from "../src/pre-commit";
-import { CLI, env, root, sh, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, env, root, sh, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
@@ -28,10 +28,10 @@ const check = (args: string[]) => ws(["check", "--ws", "pc", ...args], app());
 function agentEnv() {
   const saved = { root: process.env.OVERBRIDGE_ROOT, self: process.env.OVERBRIDGE_SELF };
   process.env.OVERBRIDGE_ROOT = root;
-  process.env.OVERBRIDGE_SELF = `${process.execPath} ${CLI}`;
+  process.env.OVERBRIDGE_SELF = cliCmd().join(" ");
 
   try {
-    return { ...env(), ...hooksPathEnv({}, ensureGitHooks("pc")), OVERBRIDGE_NAME: "pc", OVERBRIDGE_SELF: `${process.execPath} ${CLI}` };
+    return { ...env(), ...hooksPathEnv({}, ensureGitHooks("pc")), OVERBRIDGE_NAME: "pc", OVERBRIDGE_SELF: cliCmd().join(" ") };
   } finally {
     // assigning undefined would leave the string "undefined" for every later file in this process
     for (const [key, value] of [["OVERBRIDGE_ROOT", saved.root], ["OVERBRIDGE_SELF", saved.self]] as const) {
