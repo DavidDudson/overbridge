@@ -48,6 +48,16 @@ fn fake_worker(world: &World) -> Res<String> {
     Ok(script.display().to_string())
 }
 
+/// A worker that stays up, so the mark's pid keeps counting as a removal under way.
+fn fake_pid_worker(world: &World) -> Res<String> {
+    let script = world.root.join("fake-ob-alive.sh");
+
+    std::fs::write(&script, "#!/bin/sh\nexec sleep 20\n")?;
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+
+    Ok(script.display().to_string())
+}
+
 fn begin(server: &Server, world: &World, own: &str, words: &[&str]) -> Res<(i32, String)> {
     let got = drive(world, None, &args(words), &server.client("ob"), &[("OVERBRIDGE_SELF", own)])?;
 
@@ -65,7 +75,7 @@ fn a_kill_begin_marks_and_starts_the_worker_and_leaves_every_tab_open() -> Res<(
     let marked = mark(&world)?;
 
     assert_eq!((code, err.as_str(), marked["cause"].clone()), (0, "", Value::from("kill")));
-    assert_eq!(marked["pid"].as_u64().is_some(), true, "the worker's pid is recorded");
+    assert!(marked["pid"].as_u64().is_some(), "the worker's pid is recorded");
     assert_eq!(windows(&server), ["@root", "w1", "w2"], "the frontend moves the user, not the command");
 
     Ok(())
@@ -87,6 +97,57 @@ fn a_begin_without_kill_refuses_unsaved_work_and_a_bad_cause_is_a_usage_error() 
         begin(&server, &world, &own, &["rm", "w1", "--begin", "--cause", "merged"])?,
         (1, "overbridge: usage: overbridge rm <name> --begin [--cause cleanup|kill|watching]".to_owned())
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_second_begin_is_refused_and_keeps_the_first_workers_pid() -> Res<()> {
+    let server = Server::start("rmb-twice");
+    session(&server, &["w1"])?;
+    let world = world("rmdirty")?;
+    let own = fake_pid_worker(&world)?;
+    let words = ["rm", "w1", "--begin", "--cause", "kill"];
+
+    assert_eq!(begin(&server, &world, &own, &words)?.0, 0);
+    let first = mark(&world)?;
+
+    assert_eq!(
+        begin(&server, &world, &own, &words)?,
+        (1, "overbridge: w1 is already being removed".to_owned())
+    );
+    assert_eq!(mark(&world)?, first);
+
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_cannot_start_leaves_the_workspace_unmarked() -> Res<()> {
+    let server = Server::start("rmb-nospawn");
+    session(&server, &["w1"])?;
+    let world = world("rmdirty")?;
+
+    let (code, said) = begin(&server, &world, "/no/such/ob", &["rm", "w1", "--begin", "--cause", "kill"])?;
+
+    assert_eq!(code, 1);
+    assert!(said.contains("could not start the removal worker"), "{said}");
+    assert_eq!(mark(&world)?, Value::Null);
+
+    Ok(())
+}
+
+#[test]
+fn an_orchestration_tab_and_a_flag_mix_are_refused() -> Res<()> {
+    let server = Server::start("rmb-orch");
+    session(&server, &["w1"])?;
+    let world = world("rmdirty")?;
+    let own = fake_worker(&world)?;
+
+    let (root_code, root_said) = begin(&server, &world, &own, &["rm", "@root", "--begin"])?;
+    let (force_code, _said) = begin(&server, &world, &own, &["rm", "w1", "--begin", "--force"])?;
+
+    assert_eq!((root_code, root_said.contains("orchestration tab")), (1, true));
+    assert_eq!((force_code, mark(&world)?), (1, Value::Null));
 
     Ok(())
 }
