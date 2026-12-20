@@ -71,9 +71,9 @@ impl TabBadge {
     /// The colour of the whole status line: the worst icon's, grey when nothing is listed (`badgeColor`).
     #[must_use]
     pub fn color(&self) -> Color {
-        self.icons
-            .first()
-            .map_or(Color::Grey, |icon| Color::from_name(&icon.color).unwrap_or(Color::Grey))
+        self.icons.first().map_or(Color::Grey, |icon| {
+            Color::from_name(&icon.color).unwrap_or(Color::Grey)
+        })
     }
 }
 
@@ -139,7 +139,11 @@ fn fit_text(text: &str, width: usize) -> String {
 
 /// `a` and `b` taking turns every half second (`alternate`).
 fn alternate<'a>(first: &'a str, second: &'a str, now: f64) -> &'a str {
-    if (now / 500.0).floor() % 2.0 == 0.0 { first } else { second }
+    if (now / 500.0).floor() % 2.0 == 0.0 {
+        first
+    } else {
+        second
+    }
 }
 
 /// The icons as a status line fitted to `width` columns; what does not fit becomes `+N`. A pulsing icon alternates between two glyphs when `animated` (`badgeText`).
@@ -162,10 +166,16 @@ pub fn badge_text(badge: &TabBadge, width: usize, now: f64, animated: bool) -> S
             Some(_) | None => icon.icon.as_str(),
         };
         let more = total.saturating_sub(index).saturating_sub(1);
-        let reserve = if more > 0 { text_width(&format!(" +{more}")) } else { 0 };
+        let reserve = if more > 0 {
+            text_width(&format!(" +{more}"))
+        } else {
+            0
+        };
 
         if text_width(&format!("{out}{glyph}")).saturating_add(reserve) > width {
-            return format!("{out} +{}", total.saturating_sub(index)).trim_start().to_owned();
+            return format!("{out} +{}", total.saturating_sub(index))
+                .trim_start()
+                .to_owned();
         }
         out.push_str(glyph);
     }
@@ -185,7 +195,8 @@ pub struct Gauge {
 /// `▕███░░▏62%`, with a trailing ` ↻` after a compaction (`gaugeText`).
 #[must_use]
 pub fn gauge_text(gauge: Gauge) -> String {
-    let filled = usize::try_from((gauge.pct.saturating_mul(5).saturating_add(50)) / 100).unwrap_or(0);
+    let filled =
+        usize::try_from((gauge.pct.saturating_mul(5).saturating_add(50)) / 100).unwrap_or(0);
 
     format!(
         "▕{}{}▏{}%{}",
@@ -215,7 +226,11 @@ fn report_duration(ms: f64) -> String {
     if ms < 10_000.0 {
         // toFixed rounds an exact tie up, where the formatter rounds it to even
         let tie = (ms % 500.0 - 250.0).abs() < f64::EPSILON;
-        let tenths = if tie { whole((ms + 50.0) / 100.0) } else { whole((ms / 100.0).round()) };
+        let tenths = if tie {
+            whole((ms + 50.0) / 100.0)
+        } else {
+            whole((ms / 100.0).round())
+        };
 
         return format!("{}.{}s", tenths / 10, tenths % 10);
     }
@@ -238,7 +253,8 @@ fn report_duration(ms: f64) -> String {
 /// `last turn 2m14s · 3 edits · 1 error`; a count of zero is left out (`receiptText`).
 #[must_use]
 pub fn receipt_text(receipt: &Receipt) -> String {
-    let count = |amount: u64, noun: &str| format!("{amount} {noun}{}", if amount == 1 { "" } else { "s" });
+    let count =
+        |amount: u64, noun: &str| format!("{amount} {noun}{}", if amount == 1 { "" } else { "s" });
     let mut parts = vec![format!("last turn {}", report_duration(receipt.ms))];
 
     if receipt.edits > 0 {

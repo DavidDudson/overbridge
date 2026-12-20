@@ -34,14 +34,29 @@ pub fn parse_start(prompt: &Prompt, holds: &[String]) -> StartPlan {
     let example = holds.first().map_or(FALLBACK_REPO, String::as_str);
 
     match (prompt.id.as_deref(), words.as_slice()) {
-        (Some(id), [repo]) => StartPlan::Run { repo: (*repo).to_owned(), id: id.to_owned() },
-        (Some(id), _) => StartPlan::Invalid { message: format!("type one repo name for {id}, such as {example}") },
-        (None, [repo, id]) => StartPlan::Run { repo: (*repo).to_owned(), id: (*id).to_owned() },
-        (None, [id]) => match holds {
-            [repo] => StartPlan::Run { repo: repo.clone(), id: (*id).to_owned() },
-            _ => StartPlan::AskRepo { id: (*id).to_owned() },
+        (Some(id), [repo]) => StartPlan::Run {
+            repo: (*repo).to_owned(),
+            id: id.to_owned(),
         },
-        (None, _) => StartPlan::Invalid { message: format!("type <repo> <id> or <id>, such as {example} 123") },
+        (Some(id), _) => StartPlan::Invalid {
+            message: format!("type one repo name for {id}, such as {example}"),
+        },
+        (None, [repo, id]) => StartPlan::Run {
+            repo: (*repo).to_owned(),
+            id: (*id).to_owned(),
+        },
+        (None, [id]) => match holds {
+            [repo] => StartPlan::Run {
+                repo: repo.clone(),
+                id: (*id).to_owned(),
+            },
+            _ => StartPlan::AskRepo {
+                id: (*id).to_owned(),
+            },
+        },
+        (None, _) => StartPlan::Invalid {
+            message: format!("type <repo> <id> or <id>, such as {example} 123"),
+        },
     }
 }
 
@@ -51,7 +66,9 @@ pub fn parse_start(prompt: &Prompt, holds: &[String]) -> StartPlan {
 #[must_use]
 pub fn kill_step(ws: &str, orchestration: bool, armed_at_ms: Option<f64>, now_ms: f64) -> KillStep {
     if orchestration {
-        return KillStep::Refuse { message: format!("{ws} is an orchestration tab; only a workspace can be killed") };
+        return KillStep::Refuse {
+            message: format!("{ws} is an orchestration tab; only a workspace can be killed"),
+        };
     }
 
     if armed_at_ms.is_some_and(|armed| now_ms - armed <= KILL_ARM_MS) {
@@ -60,6 +77,9 @@ pub fn kill_step(ws: &str, orchestration: bool, armed_at_ms: Option<f64>, now_ms
 
     KillStep::Arm {
         armed_at_ms: now_ms,
-        message: format!("press {KILL_KEY} again within {}s to kill {ws}; unsaved work is lost", KILL_ARM_MS / 1000.0),
+        message: format!(
+            "press {KILL_KEY} again within {}s to kill {ws}; unsaved work is lost",
+            KILL_ARM_MS / 1000.0
+        ),
     }
 }

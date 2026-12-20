@@ -23,9 +23,10 @@ const RUN_STATUSES: [&str; 4] = ["ok", "failed", "timed-out", "skipped"];
 const STYLE_PERSONAS: [&str; 3] = ["readability", "structure", "tests"];
 const BEHAVIOUR_PERSONAS: [&str; 2] = ["failure-paths", "ui-input"];
 const STOP_WORDS: [&str; 39] = [
-    "the", "and", "for", "this", "that", "with", "from", "into", "when", "not", "are", "but", "can", "has", "have", "its", "than", "then",
-    "there", "which", "will", "would", "should", "could", "may", "might", "only", "also", "here", "one", "any", "all", "use", "uses",
-    "used", "using", "via", "per", "out",
+    "the", "and", "for", "this", "that", "with", "from", "into", "when", "not", "are", "but",
+    "can", "has", "have", "its", "than", "then", "there", "which", "will", "would", "should",
+    "could", "may", "might", "only", "also", "here", "one", "any", "all", "use", "uses", "used",
+    "using", "via", "per", "out",
 ];
 
 /// Two findings on one file this many lines apart count as the same spot.
@@ -36,7 +37,8 @@ const SIMILAR_LINE_WINDOW: u32 = 8;
 #[derive(Debug)]
 pub(super) struct Unsupported;
 
-static FENCE: LazyLock<Regex> = LazyLock::new(|| js::re(r"^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$", ""));
+static FENCE: LazyLock<Regex> =
+    LazyLock::new(|| js::re(r"^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$", ""));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
 
 /// A finding's severity, most severe first.
@@ -99,7 +101,9 @@ pub(super) struct Plan {
 
 /// A whole number of milliseconds as a float, exactly.
 fn exact(number: u64) -> Option<f64> {
-    (number < (1 << 53)).then(|| format!("{number}").parse().ok()).flatten()
+    (number < (1 << 53))
+        .then(|| format!("{number}").parse().ok())
+        .flatten()
 }
 
 impl Plan {
@@ -107,7 +111,8 @@ impl Plan {
     pub(super) fn from_value(raw: &Value) -> Result<Self, Unsupported> {
         let object = raw.as_object().ok_or(Unsupported)?;
         let list = |key: &str| object.get(key).and_then(Value::as_array).ok_or(Unsupported);
-        let named = |one: &Value, key: &str| one.get(key).and_then(Value::as_str).map(str::to_owned);
+        let named =
+            |one: &Value, key: &str| one.get(key).and_then(Value::as_str).map(str::to_owned);
         let flag = |key: &str| match object.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Bool(found)) => Ok(Some(*found)),
@@ -125,12 +130,19 @@ impl Plan {
                 .collect::<Result<_, _>>()?,
             skipped: list("skipped")?
                 .iter()
-                .map(|one| named(one, "name").zip(named(one, "reason")).ok_or(Unsupported))
+                .map(|one| {
+                    named(one, "name")
+                        .zip(named(one, "reason"))
+                        .ok_or(Unsupported)
+                })
                 .collect::<Result<_, _>>()?,
             code_review: flag("codeReview")?,
             coderabbit: flag("coderabbit")?.unwrap_or(false),
             started_at,
-            effort: object.get("codeReviewEffort").and_then(Value::as_str).map(str::to_owned),
+            effort: object
+                .get("codeReviewEffort")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             own: flag("own")?,
         })
     }
@@ -350,7 +362,9 @@ fn near_comment(comment: f64, line: i32) -> bool {
 
 fn words(text: &str) -> BTreeSet<String> {
     text.to_lowercase()
-        .split(|found: char| !(found.is_ascii_lowercase() || found.is_ascii_digit() || matches!(found, '_' | '$')))
+        .split(|found: char| {
+            !(found.is_ascii_lowercase() || found.is_ascii_digit() || matches!(found, '_' | '$'))
+        })
         .filter(|word| word.len() >= 3 && !STOP_WORDS.contains(word))
         .map(str::to_owned)
         .collect()
@@ -424,7 +438,8 @@ impl Filter<'_> {
             return Some(Why::Copilot);
         }
 
-        (!self.own && finding.severity == Severity::Nit && STYLE_PERSONAS.contains(&persona)).then_some(Why::Style)
+        (!self.own && finding.severity == Severity::Nit && STYLE_PERSONAS.contains(&persona))
+            .then_some(Why::Style)
     }
 }
 
@@ -437,7 +452,8 @@ fn bump(counts: &mut Vec<(String, u64)>, key: &str) {
 }
 
 fn tests_versus_behaviour(left: &str, right: &str) -> bool {
-    (left == "tests" && BEHAVIOUR_PERSONAS.contains(&right)) || (right == "tests" && BEHAVIOUR_PERSONAS.contains(&left))
+    (left == "tests" && BEHAVIOUR_PERSONAS.contains(&right))
+        || (right == "tests" && BEHAVIOUR_PERSONAS.contains(&left))
 }
 
 fn text_order(left: &str, right: &str) -> Ordering {
@@ -446,7 +462,12 @@ fn text_order(left: &str, right: &str) -> Ordering {
 
 /// The order a list of findings is ranked in: severity, then the reviewer's place in the panel, then reviewer, file, line.
 fn ranked(order: &[String], left: (&str, &Finding), right: (&str, &Finding)) -> Ordering {
-    let rank = |persona: &str| order.iter().position(|name| name == persona).unwrap_or(order.len());
+    let rank = |persona: &str| {
+        order
+            .iter()
+            .position(|name| name == persona)
+            .unwrap_or(order.len())
+    };
 
     left.1
         .severity
@@ -468,10 +489,16 @@ fn group(judged: &[Candidate], order: &[String]) -> Vec<Group> {
         .filter(|index| judged.get(*index).is_some_and(|one| one.why.is_none()))
         .collect();
 
-    sorted.sort_by(|left, right| match (judged.get(*left), judged.get(*right)) {
-        (Some(one), Some(two)) => ranked(order, (&one.persona, &one.finding), (&two.persona, &two.finding)),
-        _ => Ordering::Equal,
-    });
+    sorted.sort_by(
+        |left, right| match (judged.get(*left), judged.get(*right)) {
+            (Some(one), Some(two)) => ranked(
+                order,
+                (&one.persona, &one.finding),
+                (&two.persona, &two.finding),
+            ),
+            _ => Ordering::Equal,
+        },
+    );
     let mut groups: Vec<Group> = Vec::new();
 
     for index in sorted {
@@ -483,11 +510,11 @@ fn group(judged: &[Candidate], order: &[String]) -> Vec<Group> {
                 return false;
             };
 
-            !found
-                .members
-                .iter()
-                .any(|member| judged.get(*member).is_some_and(|one| one.persona == this.persona))
-                && !tests_versus_behaviour(&lead.persona, &this.persona)
+            !found.members.iter().any(|member| {
+                judged
+                    .get(*member)
+                    .is_some_and(|one| one.persona == this.persona)
+            }) && !tests_versus_behaviour(&lead.persona, &this.persona)
                 && same_problem(&lead.finding, &this.finding)
         });
 
@@ -627,9 +654,12 @@ fn collect(outputs: &[Output]) -> Result<Collected, Unsupported> {
             found.ended_at.push((result.name.clone(), at));
         }
         found.results.push(result);
-        found
-            .unparsed
-            .extend(parsed.problems.into_iter().map(|problem| (output.file.clone(), problem)));
+        found.unparsed.extend(
+            parsed
+                .problems
+                .into_iter()
+                .map(|problem| (output.file.clone(), problem)),
+        );
     }
 
     Ok(found)
@@ -639,19 +669,23 @@ fn collect(outputs: &[Output]) -> Result<Collected, Unsupported> {
 fn is_index(name: &str) -> bool {
     let canonical = name == "0" || (!name.starts_with('0') && !name.is_empty());
 
-    canonical && name.bytes().all(|byte| byte.is_ascii_digit()) && name.parse::<u32>().is_ok_and(|index| index < u32::MAX)
+    canonical
+        && name.bytes().all(|byte| byte.is_ascii_digit())
+        && name.parse::<u32>().is_ok_and(|index| index < u32::MAX)
 }
 
 /// Merge, filter and rank.
 pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
     let found = collect(input.outputs)?;
     let (inline, copilot_bodies) = parse_copilot(input.copilot)?;
-    let names_ok = found
-        .results
-        .iter()
-        .all(|one| {
-            !is_index(&one.name) && locale::known(&one.name) && one.findings.iter().all(|finding| locale::known(&finding.file))
-        });
+    let names_ok = found.results.iter().all(|one| {
+        !is_index(&one.name)
+            && locale::known(&one.name)
+            && one
+                .findings
+                .iter()
+                .all(|finding| locale::known(&finding.file))
+    });
 
     if !names_ok {
         return Err(Unsupported);
@@ -721,7 +755,13 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
     state.external(&found.results);
     let mut kept = state.kept;
 
-    kept.sort_by(|left, right| ranked(&order, (&left.persona, &left.finding), (&right.persona, &right.finding)));
+    kept.sort_by(|left, right| {
+        ranked(
+            &order,
+            (&left.persona, &left.finding),
+            (&right.persona, &right.finding),
+        )
+    });
 
     Ok(Aggregate {
         kept,

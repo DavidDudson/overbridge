@@ -29,15 +29,18 @@ mod cases {
 
     impl ReapHost for Scripted<'_> {
         fn ended_for_good(&self, ws: &str) -> Result<bool, HostError> {
-            self.read("ended", "ended", ws).map(|value| value.as_bool().expect("flag"))
+            self.read("ended", "ended", ws)
+                .map(|value| value.as_bool().expect("flag"))
         }
 
         fn git_clean(&self, ws: &str) -> Result<bool, HostError> {
-            self.read("clean", "clean", ws).map(|value| value.as_bool().expect("flag"))
+            self.read("clean", "clean", ws)
+                .map(|value| value.as_bool().expect("flag"))
         }
 
         fn open_proposals(&self, ws: &str) -> Result<u32, HostError> {
-            self.read("proposals", "proposals", ws).map(|value| u32::try_from(value.as_u64().expect("count")).expect("count"))
+            self.read("proposals", "proposals", ws)
+                .map(|value| u32::try_from(value.as_u64().expect("count")).expect("count"))
         }
 
         fn remove(&self, ws: &str) -> Result<(), HostError> {
@@ -64,14 +67,29 @@ mod cases {
 
     #[test]
     fn the_reaper_removes_flags_and_remembers() {
-        let golden: Value = serde_json::from_str(include_str!("golden/reap.json")).expect("golden json");
+        let golden: Value =
+            serde_json::from_str(include_str!("golden/reap.json")).expect("golden json");
 
         for case in golden["scenarios"].as_array().expect("scenarios") {
             let mut reaper = Reaper::default();
 
-            for (step, wanted) in case["steps"].as_array().expect("steps").iter().zip(case["outs"].as_array().expect("outs")) {
-                let host = Scripted { step, calls: RefCell::default(), removed: RefCell::default() };
-                let candidates: Vec<ReapCandidate> = step["candidates"].as_array().expect("candidates").iter().map(candidate).collect();
+            for (step, wanted) in case["steps"]
+                .as_array()
+                .expect("steps")
+                .iter()
+                .zip(case["outs"].as_array().expect("outs"))
+            {
+                let host = Scripted {
+                    step,
+                    calls: RefCell::default(),
+                    removed: RefCell::default(),
+                };
+                let candidates: Vec<ReapCandidate> = step["candidates"]
+                    .as_array()
+                    .expect("candidates")
+                    .iter()
+                    .map(candidate)
+                    .collect();
                 let outcome = reaper.reap(&host, &candidates, step["nowMs"].as_f64().expect("now"));
                 let got = json!({
                     "unsaved": outcome.unsaved,

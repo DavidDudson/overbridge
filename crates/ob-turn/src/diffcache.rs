@@ -111,7 +111,10 @@ mod tests {
 
         write_cached_diff(meta.path(), "a", "b", 3, "diff text\n");
 
-        assert_eq!(read_cached_diff(meta.path(), "a", "b", 3).as_deref(), Some("diff text\n"));
+        assert_eq!(
+            read_cached_diff(meta.path(), "a", "b", 3).as_deref(),
+            Some("diff text\n")
+        );
         assert_eq!(read_cached_diff(meta.path(), "a", "b", 5), None);
         assert_eq!(read_cached_diff(meta.path(), "b", "a", 3), None);
     }
@@ -122,10 +125,21 @@ mod tests {
         let max_age = Duration::from_secs(60);
 
         write_cached_diff(meta.path(), "a", "b", 3, "x");
-        prune_diff_cache(meta.path(), SystemTime::now() + Duration::from_secs(1), max_age);
-        assert_eq!(read_cached_diff(meta.path(), "a", "b", 3).as_deref(), Some("x"));
+        prune_diff_cache(
+            meta.path(),
+            SystemTime::now() + Duration::from_secs(1),
+            max_age,
+        );
+        assert_eq!(
+            read_cached_diff(meta.path(), "a", "b", 3).as_deref(),
+            Some("x")
+        );
 
-        prune_diff_cache(meta.path(), SystemTime::now() + Duration::from_secs(120), max_age);
+        prune_diff_cache(
+            meta.path(),
+            SystemTime::now() + Duration::from_secs(120),
+            max_age,
+        );
         assert_eq!(read_cached_diff(meta.path(), "a", "b", 3), None);
     }
 

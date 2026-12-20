@@ -23,7 +23,10 @@ fn number(map: &Map<String, Value>, key: &str) -> Option<f64> {
 fn limit(raw: Option<&Value>) -> Option<Limit> {
     let map = raw?.as_object()?;
 
-    Some(Limit { pct: number(map, "pct")?, resets_at: number(map, "resetsAt")? })
+    Some(Limit {
+        pct: number(map, "pct")?,
+        resets_at: number(map, "resetsAt")?,
+    })
 }
 
 /// The limits in the text of `limits.json`; none when it is not a JSON object.
@@ -41,7 +44,10 @@ pub fn parse_limits(text: &str) -> Option<Limits> {
 
 /// The last removals still gone, newest first and one per workspace.
 #[must_use]
-pub fn recently_finished<S: BuildHasher>(log: &[Finished], live: &HashSet<String, S>) -> Vec<Finished> {
+pub fn recently_finished<S: BuildHasher>(
+    log: &[Finished],
+    live: &HashSet<String, S>,
+) -> Vec<Finished> {
     let mut seen: HashSet<&str> = HashSet::new();
 
     log.iter()
@@ -93,7 +99,10 @@ impl Finisher {
         let mut verdicts = BTreeMap::new();
 
         for ws in stopped {
-            let fresh = self.memos.get(ws).filter(|(at, _)| now - at < FINISH_RECHECK_MS);
+            let fresh = self
+                .memos
+                .get(ws)
+                .filter(|(at, _)| now - at < FINISH_RECHECK_MS);
             let finish = if let Some((_, finish)) = fresh {
                 *finish
             } else {

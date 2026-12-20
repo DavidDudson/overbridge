@@ -16,5 +16,7 @@ pub use columns::{
 pub use filter::{detail_lines, filter_ranked, matches_filter};
 pub use frozen::{FROZEN_CHROME, FrozenRow, FrozenView, age, frozen_rows, render_frozen};
 pub use look::{Glyph, status_glyph, work_animated};
+pub use ob_table::{
+    Cell, Column, Kind, SortState, keep_selected, mark_cell, sort_rows, sort_title,
+};
 pub use rank::{Class, Ranked, key_of, rank, row_repos};
-pub use ob_table::{Cell, Column, Kind, SortState, keep_selected, mark_cell, sort_rows, sort_title};

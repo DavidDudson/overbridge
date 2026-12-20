@@ -209,7 +209,10 @@ pub(super) fn record_review(meta: &Path, ws: &str, findings: u64, at_ms: u64) ->
     let known = facts.is_some();
 
     if let Some(mut facts) = facts {
-        facts.insert("review".to_owned(), json!({ "at": at_ms, "findings": findings }));
+        facts.insert(
+            "review".to_owned(),
+            json!({ "at": at_ms, "findings": findings }),
+        );
         facts.insert("v".to_owned(), json!(VERSION));
 
         drop(ob_fs::write_atomic_mode(

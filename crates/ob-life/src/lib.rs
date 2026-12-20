@@ -31,6 +31,7 @@ mod cleanup_rounds;
 mod cleanup_scan;
 mod cleanup_tracker;
 pub mod config;
+mod diff_patch;
 mod failure;
 mod go;
 mod gui;
@@ -112,6 +113,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["cleanup"],
     &["send"],
     &["layout"],
+    &["diff", "patch"],
     &["go"],
     &["tab"],
     &["thaw"],
@@ -243,6 +245,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
+        ["diff", "patch", rest @ ..] => diff_patch::run(&mut ctx, rest),
         ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),

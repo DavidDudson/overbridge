@@ -49,8 +49,8 @@ use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
-use ob_shellview::redact_command;
 use nested::run_nested;
+use ob_shellview::redact_command;
 use session::queued;
 use settle::{Content, Stored, joined, record_outcome, replay, report, stored_failure};
 

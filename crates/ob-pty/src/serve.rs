@@ -140,12 +140,22 @@ fn answer(host: &Host, request: Request) -> Value {
             "exit": item.exit.as_ref().map(exit_json),
         })).collect::<Vec<_>>() }),
         Request::Attach { .. } => json!({ "error": "attach streams" }),
-        Request::Input { id, client, text, bytes } => done(host.get(&id).and_then(|session| {
+        Request::Input {
+            id,
+            client,
+            text,
+            bytes,
+        } => done(host.get(&id).and_then(|session| {
             let mut data = text.into_bytes();
             data.extend(bytes);
             session.write_as(&client, &data)
         })),
-        Request::Resize { id, client, rows, cols } => done(
+        Request::Resize {
+            id,
+            client,
+            rows,
+            cols,
+        } => done(
             host.get(&id)
                 .and_then(|session| session.resize_as(&client, Size { rows, cols })),
         ),
@@ -223,9 +233,21 @@ pub fn connection(host: &Host, mut stream: UnixStream) -> io::Result<()> {
     let mut line = String::new();
     BufReader::new(stream.try_clone()?.take(REQUEST_MAX)).read_line(&mut line)?;
     match serde_json::from_str::<Request>(&line) {
-        Ok(Request::Attach { id, client, mode, take }) => {
-            stream_attach(host, &Viewer { id, client, mode, take }, &mut stream)
-        }
+        Ok(Request::Attach {
+            id,
+            client,
+            mode,
+            take,
+        }) => stream_attach(
+            host,
+            &Viewer {
+                id,
+                client,
+                mode,
+                take,
+            },
+            &mut stream,
+        ),
         Ok(request) => reply(&mut stream, &answer(host, request)),
         Err(err) => reply(
             &mut stream,
