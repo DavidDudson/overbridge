@@ -100,7 +100,7 @@ fn epoch_ms() -> u64 {
         })
 }
 
-/// `shell`: the exit code of its command. The TypeScript CLI no longer has it, so a failure is reported, never handed over.
+/// `shell`: the exit code of its command; a failure is reported here, never handed to TypeScript.
 fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     if args.first()? != "shell" {
         return None;
@@ -114,11 +114,14 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     let Some(env) = Env::from_process() else {
         return refuse("cannot resolve the workspaces root or this workspace's name");
     };
-    let words: Vec<String> = args
+    let Some(words) = args
         .iter()
         .skip(1)
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return refuse("an argument is not valid UTF-8");
+    };
     let mut stderr = std::io::stderr();
     let mut log = |line: &str| {
         // a closed stderr cannot be reported anywhere

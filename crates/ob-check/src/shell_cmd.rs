@@ -1,4 +1,4 @@
-//! `ob shell`: run a command in a repo's dev shell (`shell` in `src/commands.ts`).
+//! `ob shell`: run a command in a repo's dev shell.
 //!
 //! The location, the repo's config and the dev-shell invocation are the ones `check` uses; the command then runs at once, with the
 //! caller's stdin, stdout and stderr, and its exit code is ours. A command that cannot start, or a state or config this build cannot
@@ -131,7 +131,7 @@ fn shell_exit(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit {
         .status();
 
     match status {
-        // TypeScript's `exitCode ?? 1`: a command killed by a signal has no code
+        // a command killed by a signal has no code
         Ok(done) => Exit::Code(done.code().unwrap_or(1)),
         Err(error) => refused(log, &format!("cannot run {program}: {error}")),
     }
