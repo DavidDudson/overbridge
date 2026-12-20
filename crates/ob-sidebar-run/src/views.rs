@@ -86,6 +86,20 @@ impl Views {
         self.grouping.as_deref()
     }
 
+    /// Whether a decorator offered groups, so the group key does something.
+    #[must_use]
+    pub const fn gives_groups(&self) -> bool {
+        !self.offered.groups.is_empty()
+    }
+
+    /// Whether the last draw's width gave compact cards.
+    #[must_use]
+    pub fn compact(&self) -> bool {
+        let width = self.width.get();
+
+        self.layout(width).is_compact(width)
+    }
+
     /// How many workspaces the focused view left out of the last arranged list.
     #[must_use]
     pub const fn hidden(&self) -> Option<usize> {
