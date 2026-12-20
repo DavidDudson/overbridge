@@ -453,7 +453,7 @@ impl Pane {
 
         match step {
             KillStep::Refuse { message } | KillStep::Arm { message, .. } => {
-                self.footer = error(message)
+                self.footer = error(message);
             }
             KillStep::Kill => {
                 let refusal = host.kill();
