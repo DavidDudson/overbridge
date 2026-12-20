@@ -54,11 +54,21 @@ fn start(root: &Path, name: &str) -> Res<Server> {
     let root_var = format!("OVERBRIDGE_ROOT={}", root.display());
     let name_var = format!("OVERBRIDGE_NAME={name}");
 
-    let shell = format!(
-        "env {root_var} {name_var} {ob} sidebar 2>&1; echo rc=$?; sleep 5"
-    );
+    let shell = format!("env {root_var} {name_var} {ob} sidebar 2>&1; echo rc=$?; sleep 5");
 
-    server.tmux(&["new-session", "-d", "-x", "60", "-y", "20", "-s", "s", "sh", "-c", shell.as_str()])?;
+    server.tmux(&[
+        "new-session",
+        "-d",
+        "-x",
+        "60",
+        "-y",
+        "20",
+        "-s",
+        "s",
+        "sh",
+        "-c",
+        shell.as_str(),
+    ])?;
 
     Ok(server)
 }

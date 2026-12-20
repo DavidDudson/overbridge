@@ -17,6 +17,9 @@ use ob_worklist_cmd::{
     Actions, Bound, Cache, Decorate, Decorated, Failure, Refresher, Source, Worklist,
 };
 
+/// The commands this crate answers: the bare `worklist` pane. A word after it is another command's, which the caller leaves to them.
+pub const ROUTES: &[&[&str]] = &[&["worklist"]];
+
 /// How often the pane reads the world.
 const TICK_MS: i64 = 1000;
 

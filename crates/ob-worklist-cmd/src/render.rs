@@ -1,4 +1,4 @@
-//! The Tickets list and the ticket detail as screen rows (`renderWorklist` and `renderDetail` of `src/worklist-run.ts`).
+//! The Tickets list and the ticket detail as screen rows.
 
 use std::collections::HashSet;
 

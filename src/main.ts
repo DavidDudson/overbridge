@@ -5,7 +5,6 @@ import { hasView, parseGrep } from "./check-output";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
-import { worklistPane } from "./worklist-run";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -321,14 +320,8 @@ async function runExplore({ rest }: Ctx): Promise<number> {
 }
 
 async function runWorklist({ rest }: Ctx): Promise<number> {
-  const sub = rest[0];
-
-  // refresh and show are served by ob alone
-  if (sub !== undefined) return await viaOb("worklist", rest);
-
-  await worklistPane();
-
-  return 0;
+  // the pane, refresh and show are served by ob alone
+  return await viaOb("worklist", rest);
 }
 
 async function runPrs({ rest, sub }: Ctx): Promise<number> {

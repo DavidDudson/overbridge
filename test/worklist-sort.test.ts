@@ -3,10 +3,8 @@ import { keyOwner } from "../src/bindings";
 import { Action, Keyset, legendOf, resolve } from "../src/keys";
 import { rank, type Ranked, type WorkRow } from "../src/pm/worklist";
 import { sortRows } from "../src/table-sort";
-import { renderWorklist } from "../src/worklist-run";
 import { epicCell, nextWorkSort, READY_LABELS, readyLabel, readyOrder, resortTickets, rowKey, SORT_COLUMNS, WORK_COLUMNS } from "../src/worklist-sort";
 
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 const row = (id: string, o: Partial<WorkRow> = {}): WorkRow => ({
   repo: "ob",
@@ -70,15 +68,6 @@ describe("the sort keys", () => {
     expect(legendOf(Keyset.worklist)).toContain("s sort");
   });
 
-  test("the pane's own legend names s sort and still fits 120 columns with every key it showed before", () => {
-    const legend = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 120 }).map(strip).at(-2) ?? "";
-
-    expect(legend).toContain("s sort");
-    expect(legend).toContain("x silence");
-    expect(legend).toContain("q quit");
-    expect(legend).not.toContain("…");
-  });
-
   test("the detail and frozen views keep s for themselves", () => {
     expect(resolve(Keyset.worklistDetail, "s")).toBeUndefined();
     expect(resolve(Keyset.frozen, "s")).toBeUndefined();
@@ -119,45 +108,6 @@ describe("sorting Tickets", () => {
   test("item keys sort with their numbers as numbers", () => {
     const keys = rank([row("999"), row("1000"), row("12")]);
     expect(sortRows(keys, WORK_COLUMNS, { column: "item", desc: false }).map((r) => r.key)).toEqual(["ob#12", "ob#999", "ob#1000"]);
-  });
-});
-
-describe("renderWorklist with a sort", () => {
-  test("unsorted, the header and title are exactly today's", () => {
-    const rows = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 100 }).map(strip);
-    expect(rows[0]).toMatch(/^╭─ Tickets ─+╮$/);
-    expect(rows[1]).toBe(`│ ${"   #   ready stream item           epic                     title".padEnd(96)} │`);
-  });
-
-  test.each(WORK_COLUMNS.map((c) => [c.id, c.label] as const))("sorted by %s, the header has one ▲ and the title says by %s ▲", (id, label) => {
-    const sort = { column: id, desc: false };
-    const rows = renderWorklist(sortRows(list, WORK_COLUMNS, sort), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort }).map(strip);
-
-    expect(rows[1]?.split("▲").length).toBe(2);
-    expect(rows[0]).toContain(`Tickets · by ${label} ▲`);
-  });
-
-  test("marks the sorted column without moving the others, and names the sort in the title", () => {
-    const rows = renderWorklist(sortRows(list, WORK_COLUMNS, { column: "epic", desc: false }), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "epic", desc: false } }).map(strip);
-    expect(rows[0]).toContain("Tickets · by epic ▲");
-    expect(rows[1]).toBe(`│ ${"   #   ready stream item           epic▲                    title".padEnd(96)} │`);
-    expect(rows[2]).toMatch(/3\s+yes\s+s\d+\s+ob#3\s+Auth\s+title 3/);
-  });
-
-  test("sorted by priority, no header cell is marked, and the title names the sort both ways", () => {
-    const up = renderWorklist(sortRows(list, SORT_COLUMNS, { column: "priority", desc: false }), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "priority", desc: false } }).map(strip);
-    const down = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "priority", desc: true } }).map(strip);
-
-    expect(up[1]).toBe(`│ ${"   #   ready stream item           epic                     title".padEnd(96)} │`);
-    expect(up[0]).toContain("Tickets · by priority ▲");
-    expect(down[1]).not.toMatch(/[▲▼]/);
-    expect(down[0]).toContain("Tickets · by priority ▼");
-  });
-
-  test("a narrow pane without the epic column still says how it is sorted", () => {
-    const rows = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 60, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "epic", desc: true } }).map(strip);
-    expect(rows[0]).toContain("by epic ▼");
-    expect(rows[1]).not.toContain("epic");
   });
 });
 

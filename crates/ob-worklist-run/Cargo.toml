@@ -1,6 +1,6 @@
 [package]
 name = "ob-worklist-run"
-description = "overbridge worklist: the Tickets pane on this machine's files and children (a port of the I/O of src/worklist-run.ts)"
+description = "overbridge worklist: the Tickets pane on this machine's files and children"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
