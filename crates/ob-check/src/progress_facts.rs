@@ -1,4 +1,4 @@
-//! A finished check's outcome in the workspace's progress facts (`recordCheckOutcome` of the old `src/progress-facts.ts`).
+//! A finished check's outcome (`okAt` or `failAt`) in the workspace's progress facts.
 
 use std::convert::Infallible;
 use std::path::Path;
