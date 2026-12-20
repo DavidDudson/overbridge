@@ -18,6 +18,7 @@ mod help_keys;
 mod input;
 mod focus;
 mod lane;
+mod meters;
 mod limits;
 mod links;
 mod look;
@@ -40,6 +41,7 @@ mod topcache;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
 pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse_agent_detail};
+pub use meters::{gauge_of, receipt_of, tooling_running};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
 pub use statefile::{StateDoc, try_read_state};
 pub use staterec::workspace_fault;
