@@ -44,6 +44,7 @@ mod keep_fault;
 mod keep_tabs;
 mod keys;
 mod layout;
+mod layout_choice;
 mod lsp_optin;
 mod model;
 mod new;
@@ -235,6 +236,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
+        ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),

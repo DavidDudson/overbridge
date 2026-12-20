@@ -38,10 +38,12 @@ pub enum Action {
     ProposalDecide,
     /// Rerun one failed check of a PR, within the flake budget.
     CiRerun,
+    /// Choose the layout every sidebar draws, or clear the choice.
+    LayoutChoose,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 17] = [
+const ALL: [Action; 18] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -59,6 +61,7 @@ const ALL: [Action; 17] = [
     Action::PrMerge,
     Action::ProposalDecide,
     Action::CiRerun,
+    Action::LayoutChoose,
 ];
 
 impl Action {
@@ -89,6 +92,7 @@ impl Action {
             Self::PrMerge => "pr-merge",
             Self::ProposalDecide => "proposal-decide",
             Self::CiRerun => "ci-rerun",
+            Self::LayoutChoose => "layout-choose",
         }
     }
 
@@ -364,9 +368,25 @@ fn top_args(
         | Action::RequestDeny
         | Action::ProposalApply
         | Action::ProposalReject
-        | Action::CiRerun => {}
+        | Action::CiRerun
+        | Action::LayoutChoose => {}
     }
     Ok(())
+}
+
+/// The word `layout choose` takes: a sidebar layout or `clear`.
+fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["layout"])?;
+    match args.get("layout").and_then(Value::as_str) {
+        Some(chosen @ ("auto" | "compact" | "wide" | "clear")) => {
+            line.push(chosen.to_owned());
+            Ok(())
+        }
+        _ => Err(refused(
+            400,
+            "args.layout must be auto, compact, wide or clear",
+        )),
+    }
 }
 
 /// The command line an action stands for, from the words of the command on.
@@ -380,6 +400,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
+        Action::LayoutChoose => vec!["layout".to_owned(), "choose".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
@@ -404,6 +425,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "id")?.to_owned());
             line.push(word(args, "digest")?.to_owned());
         }
+        Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::CiRerun => {
             only(args, &["repo", "pr", "check"])?;
             line.push(word(args, "repo")?.to_owned());
@@ -614,6 +636,7 @@ mod tests {
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
+    #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
@@ -654,6 +677,8 @@ mod tests {
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]
+    #[case("layout-choose", json!({"layout": "huge"}), 400)]
+    #[case("layout-choose", json!({}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]
