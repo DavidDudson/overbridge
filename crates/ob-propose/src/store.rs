@@ -98,15 +98,7 @@ fn lock(dir: &Path) -> Result<(), ()> {
     let mut waited = Duration::ZERO;
 
     while fs::DirBuilder::new().create(dir).is_err() {
-        let old = fs::metadata(dir)
-            .and_then(|meta_data| meta_data.modified())
-            .ok()
-            .and_then(|at| SystemTime::now().duration_since(at).ok())
-            .is_some_and(|age| age > LOCK_STALE);
-
-        if old {
-            drop(fs::remove_dir_all(dir));
-        }
+        break_stale(dir);
 
         if waited > LOCK_WAIT {
             return Err(());
@@ -117,6 +109,37 @@ fn lock(dir: &Path) -> Result<(), ()> {
     }
 
     Ok(())
+}
+
+fn age_of(path: &Path) -> Option<Duration> {
+    fs::metadata(path)
+        .and_then(|meta_data| meta_data.modified())
+        .ok()
+        .and_then(|at| SystemTime::now().duration_since(at).ok())
+}
+
+/// Remove a lock a dead process left. It is renamed away first, so of two waiters only one gets it, and put back when the one
+/// that was renamed turns out to be a fresh lock another waiter just took.
+fn break_stale(dir: &Path) {
+    let aside = dir.with_extension(format!(
+        "stale.{}.{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis())
+    ));
+
+    if age_of(dir).is_none_or(|held| held <= LOCK_STALE) || fs::rename(dir, &aside).is_err() {
+        return;
+    }
+
+    if age_of(&aside).is_none_or(|held| held <= LOCK_STALE) {
+        drop(fs::rename(&aside, dir));
+
+        return;
+    }
+
+    drop(fs::remove_dir_all(&aside));
 }
 
 fn write_atomic(file: &Path, batch: &Batch) -> io::Result<()> {

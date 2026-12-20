@@ -38,6 +38,27 @@ fn a_refused_change_writes_nothing_and_frees_the_lock() {
 }
 
 #[test]
+fn a_stale_lock_is_broken_and_leaves_nothing_behind() {
+    let meta = tempfile::tempdir().expect("tempdir");
+    let lock = meta.path().join("propose/ws.json.lock");
+
+    std::fs::create_dir_all(&lock).expect("lock");
+    std::fs::File::open(&lock)
+        .expect("open")
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
+        .expect("age");
+
+    update_batch::<String>(meta.path(), "ws", |batch| Ok(add(&batch, vec![item()]).0)).expect("update");
+
+    let names: Vec<String> = std::fs::read_dir(meta.path().join("propose"))
+        .expect("read")
+        .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+
+    assert_eq!(names, vec!["ws.json".to_owned()]);
+}
+
+#[test]
 fn a_damaged_file_or_a_bad_proposal_reads_as_less() {
     let meta = tempfile::tempdir().expect("tempdir");
     let dir = meta.path().join("propose");
