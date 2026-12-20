@@ -6,7 +6,6 @@ import type { Bindings } from "../src/binding-types";
 import { bindingConflicts, bindingEntries, bindingEnv, bindingFault, bindingFor, bindingLegend, branchNamesItem, keyOwner, paneBindings, prTarget, runOutcome, sendTargetOf, sendTextOf, sidebarTarget, ticketTarget, workspaceForItem } from "../src/bindings";
 import { type BindingRunDeps, bindingSource, hasBindingsBlock, runBinding, spawnBounded } from "../src/bindings-run";
 import { TIMED_OUT_CODE } from "../src/bounded";
-import { helpGroups } from "../src/help-keys";
 import { promptLine } from "../src/prompt";
 import * as sidebarKeys from "../src/sidebar-keys";
 
@@ -292,26 +291,6 @@ describe("spawnBounded", () => {
 });
 
 describe("help and prompts", () => {
-  test("the help panel lists a pane's bindings after its keys, the sidebar's in a group of their own, never a clash", () => {
-    const groups = helpGroups("@work", BINDINGS);
-    const tickets = groups.find((g) => g.title === "Tickets");
-    expect(tickets?.entries.at(-1)).toEqual({ key: "T", word: "ticket sync" });
-    expect(groups.find((g) => g.title === "Bindings")?.entries).toEqual([{ key: "N", word: "note" }]);
-    expect(groups.find((g) => g.title === "Pull Requests")?.entries.some((e) => e.word === "mine")).toBe(false);
-    expect(helpGroups("@work").some((g) => g.title === "Bindings")).toBe(false);
-  });
-
-  test("the Pull Requests pane's help lists its free bindings after its keys", () => {
-    const prs = helpGroups("@prs", BINDINGS).find((g) => g.title === "Pull Requests");
-    expect(prs?.entries.at(-1)).toEqual({ key: "C", word: "copy link" });
-  });
-
-  test("a bindings block that would not load says so at the head of the bindings group", () => {
-    const bound = helpGroups("@work", BINDINGS, { fault: "bindings not loaded: config.yml:; bad" }).find((g) => g.title === "Bindings");
-    expect(bound?.entries).toEqual([{ key: "!", word: "bindings not loaded: config.yml:; bad" }, { key: "N", word: "note" }]);
-    expect(helpGroups("@work", undefined, { fault: "bindings not loaded: x" }).find((g) => g.title === "Bindings")?.entries).toEqual([{ key: "!", word: "bindings not loaded: x" }]);
-  });
-
   test("a prompt draws as its question, the text and a cursor", () => {
     expect(promptLine("Note: ", { text: "after NNI", binding: "N", label: "Note" })).toBe("Note: after NNI█");
   });

@@ -1,4 +1,4 @@
-//! The help groups against what the TypeScript listed for each pane (`tests/golden/help_keys.json`, made by `tests/golden/record-help-keys.ts`).
+//! The help groups against the frozen per-pane listing in `tests/golden/help_keys.json`.
 
 #[cfg(test)]
 mod cases {
@@ -11,7 +11,7 @@ mod cases {
     }
 
     #[test]
-    fn each_pane_lists_its_keys_as_the_ts_did() {
+    fn each_pane_lists_its_keys_as_recorded() {
         let golden: Value =
             serde_json::from_str(include_str!("golden/help_keys.json")).expect("golden json");
 
