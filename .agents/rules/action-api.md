@@ -11,6 +11,7 @@ paths:
 - Refuse in `ob_action::refuse` and `argv`, before anything runs: unknown action or argument, a word that starts with `-`, a missing key or client id. Add a case for each new refusal.
 - Add a new action as an `Action` variant, an `argv` arm, a `from_words` arm and a round-trip case. A word is `is_word`; free text goes through `text`.
 - Keep the ledger in `<meta>/action-ledger.json` (0600, written under the ledger lock on every claim and answer): a restarted daemon answers a finished key from it, and a key that was running answers failed, never run again.
+- Carry the caller's folder and identity with the request (`cwd`, and `env` limited to `ob_action::CARRIED_ENV`); the daemon refuses anything else with a 400 and starts the command there, so it acts as the workspace the caller is bound to. Never widen `CARRIED_ENV` to a variable that grants rights.
 - Give every request an idempotency key: the first run is the only run, and the daemon answers a repeat with the first answer. A key that is still running answers `running`.
 - Run an action by starting `overbridge` with `OVERBRIDGE_ACTION_LOCAL=1`, so the child runs locally and never forwards back. `obd` hosts the route only when started with `--action-arg`.
 - Forward from a frontend with `obd_client::send_action`. `Sent::Unreachable` (no daemon, or no route) runs the command in-process; `Sent::Refused` and `Sent::Indeterminate` (a timeout, a 5xx or a garbled answer, when the daemon may have run it) are final and never retried locally.

@@ -32,12 +32,32 @@ pub struct Ran {
 }
 
 /// Runs one command line (the words from the command name on); blocking.
-pub type Runner = Arc<dyn Fn(&[String]) -> Ran + Send + Sync>;
+pub type Runner = Arc<dyn Fn(&[String], &Scene) -> Ran + Send + Sync>;
+
+/// Where the caller stands: the folder and identity variables the command starts with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Scene {
+    pub cwd: Option<PathBuf>,
+    pub env: Vec<(String, String)>,
+}
+
+impl Scene {
+    fn of(request: &Request) -> Self {
+        Self {
+            cwd: request.cwd.as_ref().map(PathBuf::from),
+            env: request
+                .env
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect(),
+        }
+    }
+}
 
 /// The runner that starts `base` plus the action's words as a child with [`ob_action::LOCAL_VAR`] set.
 #[must_use]
 pub fn command_runner(base: Vec<String>) -> Runner {
-    Arc::new(move |words| {
+    Arc::new(move |words, scene| {
         let Some((program, lead)) = base.split_first() else {
             return Ran {
                 ok: false,
@@ -45,13 +65,16 @@ pub fn command_runner(base: Vec<String>) -> Runner {
                 error: "no command to run actions with".to_owned(),
             };
         };
-        match ob_spawn::capture(
-            Command::new(program)
-                .args(lead)
-                .args(words)
-                .env(ob_action::LOCAL_VAR, "1"),
-            RUN_LIMIT,
-        ) {
+        let mut command = Command::new(program);
+        command
+            .args(lead)
+            .args(words)
+            .envs(scene.env.iter().map(|(name, value)| (name, value)))
+            .env(ob_action::LOCAL_VAR, "1");
+        if let Some(cwd) = &scene.cwd {
+            command.current_dir(cwd);
+        }
+        match ob_spawn::capture(&mut command, RUN_LIMIT) {
             Ok(done) => Ran {
                 ok: done.success,
                 output: done.stdout,
@@ -316,13 +339,15 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
             );
         }
     };
+    let scene = Scene::of(&request);
     // a runner that panics still answers, or its key would stay running for every retry
-    let ran =
-        catch_unwind(AssertUnwindSafe(|| (handle.runner)(&words))).unwrap_or_else(|_panic| Ran {
+    let ran = catch_unwind(AssertUnwindSafe(|| (handle.runner)(&words, &scene))).unwrap_or_else(
+        |_panic| Ran {
             ok: false,
             output: String::new(),
             error: "the action stopped unexpectedly".to_owned(),
-        });
+        },
+    );
     let response = Response {
         id: id.clone(),
         status: if ran.ok { Status::Ok } else { Status::Failed },
@@ -354,7 +379,7 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let (count, log) = (Arc::clone(&runs), Arc::clone(&seen));
-        let runner: Runner = Arc::new(move |words| {
+        let runner: Runner = Arc::new(move |words, _scene| {
             count.fetch_add(1, Ordering::SeqCst);
             log.lock().unwrap().push(words.to_vec());
             Ran {
@@ -462,6 +487,35 @@ mod tests {
     }
 
     #[test]
+    fn the_command_runs_where_and_as_the_caller_stands() {
+        let stood: Arc<Mutex<Option<Scene>>> = Arc::new(Mutex::new(None));
+        let keep = Arc::clone(&stood);
+        let runner: Runner = Arc::new(move |_words, scene| {
+            *keep.lock().unwrap() = Some(scene.clone());
+            Ran {
+                ok: true,
+                output: String::new(),
+                error: String::new(),
+            }
+        });
+        let handle = ActionHandle::new(runner);
+        let mut sent: Value = serde_json::from_slice(&body("gui", "k1", 1)).unwrap();
+        sent["cwd"] = json!("/ws/app");
+        sent["env"] = json!({ "OVERBRIDGE_NAME": "w1" });
+
+        let (reply, _key) = answer(&handle, sent.to_string().as_bytes());
+
+        assert_eq!(reply.status, 200);
+        assert_eq!(
+            stood.lock().unwrap().clone(),
+            Some(Scene {
+                cwd: Some(PathBuf::from("/ws/app")),
+                env: vec![("OVERBRIDGE_NAME".to_owned(), "w1".to_owned())],
+            })
+        );
+    }
+
+    #[test]
     fn a_new_key_runs_again() {
         let (handle, runs, _seen) = counting();
         drop(answer(&handle, &body("gui", "k1", 1)));
@@ -483,7 +537,7 @@ mod tests {
 
     #[test]
     fn a_failed_run_is_reported_and_remembered() {
-        let runner: Runner = Arc::new(|_words| Ran {
+        let runner: Runner = Arc::new(|_words, _scene| Ran {
             ok: false,
             output: String::new(),
             error: "no such workspace".to_owned(),
@@ -498,7 +552,7 @@ mod tests {
 
     #[test]
     fn a_runner_that_panics_is_answered_failed_and_remembered() {
-        let runner: Runner = Arc::new(|_words| panic!("boom"));
+        let runner: Runner = Arc::new(|_words, _scene| panic!("boom"));
         let handle = ActionHandle::new(runner);
         let (first, _key) = answer(&handle, &body("gui", "k1", 1));
         let (second, _again) = answer(&handle, &body("tui", "k1", 1));

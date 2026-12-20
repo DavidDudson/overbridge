@@ -1,5 +1,7 @@
 //! The wire types, the refusal rules and the command line each action stands for.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -124,6 +126,36 @@ pub struct Request {
     /// The secret a person's frontend reads from the daemon's folder; the daemon checks it for [`Action::needs_human`] actions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_token: Option<String>,
+    /// The folder the caller stands in: the command runs there, so it sees the workspace the caller is bound to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// The caller's identity variables (only [`CARRIED_ENV`] names): the command runs as the same workspace.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+}
+
+/// The environment variables a request may carry to the command it starts.
+pub const CARRIED_ENV: [&str; 2] = ["OVERBRIDGE_NAME", "OVERBRIDGE_TAB"];
+
+/// A path or value fit to hand to a child: bounded and free of control characters.
+fn plain_text(text: &str, limit: usize) -> bool {
+    !text.is_empty() && text.len() <= limit && !text.chars().any(char::is_control)
+}
+
+/// The caller's folder and variables, refused unless they are plain and named.
+fn refuse_scene(request: &Request) -> Result<(), Refusal> {
+    if let Some(cwd) = &request.cwd
+        && !(plain_text(cwd, 4096) && cwd.starts_with('/'))
+    {
+        return Err(refused(400, "cwd must be an absolute path"));
+    }
+    for (name, value) in &request.env {
+        if !CARRIED_ENV.contains(&name.as_str()) || !plain_text(value, 256) {
+            return Err(refused(400, format!("env {name} cannot be carried")));
+        }
+    }
+
+    Ok(())
 }
 
 /// Where an action stands.
@@ -291,6 +323,7 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     let action = Action::parse(&request.action)
         .ok_or_else(|| refused(400, format!("unknown action {}", request.action)))?;
     argv(action, &request.args)?;
+    refuse_scene(request)?;
     if action.needs_human() && request.human_token.as_deref().is_none_or(str::is_empty) {
         return Err(refused(
             403,
@@ -622,6 +655,8 @@ mod tests {
             idempotency_key: "key-1".to_owned(),
             client_id: "gui-1".to_owned(),
             human_token: None,
+            cwd: None,
+            env: BTreeMap::new(),
         }
     }
 
@@ -756,6 +791,30 @@ mod tests {
     fn a_human_action_is_never_forwarded_from_words() {
         let words = ["request-deny", "ab12", "d1"].map(str::to_owned);
         assert_eq!(from_words(&words), None);
+    }
+
+    #[rstest]
+    #[case(Some("/ws/app"), &[("OVERBRIDGE_NAME", "w1")], 0)]
+    #[case(None, &[], 0)]
+    #[case(Some("app"), &[], 400)]
+    #[case(Some("/ws/a\nb"), &[], 400)]
+    #[case(None, &[("PATH", "/tmp/evil")], 400)]
+    #[case(None, &[("OVERBRIDGE_NAME", "")], 400)]
+    fn the_callers_folder_and_identity_are_plain_and_named(
+        #[case] cwd: Option<&str>,
+        #[case] env: &[(&str, &str)],
+        #[case] status: u16,
+    ) {
+        let mut item = request("thaw", json!({"workspace": "w1"}));
+        item.cwd = cwd.map(str::to_owned);
+        item.env = env
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        assert_eq!(
+            refuse(&item).map_or_else(|refusal| refusal.status, |_| 0),
+            status
+        );
     }
 
     #[test]
