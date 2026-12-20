@@ -984,7 +984,20 @@ impl Shell {
             self.toggle_overlay(overlay, window, cx);
         } else if is_toggle_turns(event) {
             self.toggle_turns(window, cx);
-        } else if is_toggle_diff(event) {
+        } else {
+            return self.on_view_chord(event, window, cx);
+        }
+        true
+    }
+
+    /// The Alt chords of the tab's own panes (diff, shell, editor, resume); true when one matched.
+    fn on_view_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
             self.toggle_shell();
