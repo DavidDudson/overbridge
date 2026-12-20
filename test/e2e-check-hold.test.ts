@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLI, env, root, tmp, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, env, root, tmp, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
@@ -20,7 +20,7 @@ const script = (name: string, body: string) => {
 const waitIn = (condition: string) => `i=0; until ${condition}; do i=$((i+1)); [ $i -gt 400 ] && exit 1; sleep 0.05; done`;
 
 const spawnCheck = (args: string[], extraEnv: Record<string, string> = {}) =>
-  Bun.spawn({ cmd: [process.execPath, CLI, "check", ...args], cwd: cq(), env: { ...env(), ...extraEnv }, stdout: "pipe", stderr: "pipe" });
+  Bun.spawn({ cmd: [...cliCmd(), "check", ...args], cwd: cq(), env: { ...env(), ...extraEnv }, stdout: "pipe", stderr: "pipe" });
 
 const agentCheck = async (args: string[]) => {
   const p = spawnCheck(args, { CLAUDECODE: "1" });
