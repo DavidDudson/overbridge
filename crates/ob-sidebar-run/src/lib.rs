@@ -3,6 +3,7 @@
 mod actions;
 mod app;
 mod bindings;
+mod extras;
 mod history;
 mod judge;
 mod runner;
@@ -13,6 +14,7 @@ mod views;
 pub use actions::{MuxActions, Site};
 pub use bindings::{Facts, MuxBindings};
 pub use app::{App, Look, Looks, Poll, Settled, World};
+pub use extras::{Around, RootExtras};
 pub use history::{History, Travelled, move_with_history, read_history, travel, visit};
 pub use judge::{Reads as JudgeReads, RootJudge};
 pub use runner::{ChildRunner, Ends, child_error};
