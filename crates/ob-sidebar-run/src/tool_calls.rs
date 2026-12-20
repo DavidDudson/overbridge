@@ -1,4 +1,4 @@
-//! The last tool calls of a workspace's agent, read from the end of its history file (`recentToolCalls` in `src/history-tail.ts`).
+//! The last tool calls of a workspace's agent, read from the end of its history file.
 
 use std::fs::File;
 use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};

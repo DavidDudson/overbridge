@@ -456,7 +456,6 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
 
 fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let meta = env.meta();
-    let state_file = meta.join("state.json");
     let program = io.self_command.to_vec();
     let mux = io.mux;
     let polling = polling(env, mux, &program, &meta);
@@ -496,11 +495,11 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         own,
         &meta,
         &program,
-        binding_facts(env, mux, &meta, &state_file, Rc::clone(&source)),
+        binding_facts(env, mux, &meta, &program, Rc::clone(&source)),
     );
     let layout_file: PathBuf = meta.join("layout-choice");
     let views = Views::new(
-        Layout::Auto,
+        sidebar_layout(&env.root),
         layout_file,
         ViewReach {
             listed: Box::new(|_id| Vec::new()),
@@ -559,6 +558,21 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     }
 }
 
+/// `[sidebar] layout` of `repos.toml`; `auto` when it is missing, unreadable or names no layout.
+fn sidebar_layout(root: &Path) -> Layout {
+    std::fs::read_to_string(root.join("repos.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|table| {
+            table
+                .get("sidebar")?
+                .get("layout")?
+                .as_str()
+                .and_then(Layout::parse)
+        })
+        .unwrap_or(Layout::Auto)
+}
+
 /// The root config's bindings, read from `file` when it changed.
 fn binding_source(file: PathBuf) -> Rc<RefCell<BindingSource<'static>>> {
     Rc::new(RefCell::new(BindingSource::new(
@@ -587,10 +601,10 @@ fn binding_facts<'a>(
     env: &Env,
     mux: &'a dyn Mux,
     meta: &Path,
-    state_file: &Path,
+    program: &[String],
     source: Rc<RefCell<BindingSource<'static>>>,
 ) -> Facts<'a> {
-    let (agent_dir, state) = (meta.join("agent"), state_file.to_owned());
+    let (agent_dir, state) = (meta.join("agent"), meta.join("state.json"));
 
     Facts {
         reload: Box::new(move || source.borrow_mut().sidebar_after_reload()),
@@ -620,7 +634,7 @@ fn binding_facts<'a>(
                 "OVERBRIDGE_ROOT".to_owned(),
                 env.root.to_string_lossy().into_owned(),
             ),
-            ("OVERBRIDGE_SELF".to_owned(), String::new()),
+            ("OVERBRIDGE_SELF".to_owned(), program.join(" ")),
         ],
     }
 }
