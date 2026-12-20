@@ -1,10 +1,10 @@
 //! The diff panes of the window: one per workspace, read from obd's `GET /view/diff/<ws>` on first use. A hunk action is the
-//! `diff.patch` action posted to obd, which owns every git mutation; the pane keeps only its cursor and mode.
+//! `diff-patch` action posted to obd, which owns every git mutation; the pane keeps only its cursor and mode.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{PatchArgs, PatchKind, Reply, Request, Status, VERSION, id};
+use ob_action::{Action, DiffView, ROUTE, Request, Response, SCHEMA_VERSION, Status};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_diff::PatchAction;
@@ -35,8 +35,7 @@ impl Loader {
         let body = daemon
             .get(&format!("/view/diff/{}", self.ws))
             .map_err(|error| hinted(&error))?;
-        let view: ob_action::DiffView =
-            serde_json::from_str(&body).map_err(|error| error.to_string())?;
+        let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);
@@ -47,16 +46,16 @@ impl Loader {
     }
 }
 
-/// An obd error with where to look when the action API is off, which is how a daemon without it answers.
+/// An obd error with where to look when obd does not host the action API, which is how a daemon without it answers.
 fn hinted(error: &impl std::fmt::Display) -> String {
-    format!("{error} (the diff comes from obd: is `actions.enabled` on in the root config?)")
+    format!("{error} (the diff comes from obd, started with --action-arg)")
 }
 
-const fn kind_of(action: PatchAction) -> PatchKind {
+const fn kind_of(action: PatchAction) -> &'static str {
     match action {
-        PatchAction::Stage => PatchKind::Stage,
-        PatchAction::Unstage => PatchKind::Unstage,
-        PatchAction::Revert => PatchKind::Revert,
+        PatchAction::Stage => "stage",
+        PatchAction::Unstage => "unstage",
+        PatchAction::Revert => "revert",
     }
 }
 
@@ -155,31 +154,47 @@ impl Diffs {
             .and_then(|dir| dir.file_name())
             .map(|name| name.to_string_lossy().into_owned())
             .ok_or("no file under the cursor")?;
-        let args = PatchArgs {
-            ws: workspace.to_owned(),
-            repo,
-            action: kind_of(action),
-            patch: patch.to_owned(),
-        };
+        let args: serde_json::Map<String, serde_json::Value> = [
+            ("workspace", workspace),
+            ("repo", repo.as_str()),
+            ("kind", kind_of(action)),
+            ("patch", patch),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), serde_json::Value::String(value.to_owned())))
+        .collect();
         self.sent = self.sent.saturating_add(1);
         let request = Request {
-            version: VERSION,
-            action: id::DIFF_PATCH.to_owned(),
-            args: serde_json::to_value(args).map_err(|error| error.to_string())?,
+            version: SCHEMA_VERSION,
+            action: Action::DiffPatch.name().to_owned(),
+            args,
             idempotency_key: format!("gui-{}-{}", self.session, self.sent),
             client_id: format!("gui-{}", self.session),
+            human_token: None,
+            cwd: None,
+            env: std::collections::BTreeMap::new(),
         };
         let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let reply = daemon
-            .call_with("POST", "/v1/action", &body)
+            .call_with("POST", ROUTE, &body)
             .map_err(|error| hinted(&error))?;
-        let reply: Reply = serde_json::from_str(&reply.body)
-            .map_err(|_unparsed| format!("obd answered {}: {}", reply.status, reply.body.trim()))?;
-        if reply.status != Status::Done {
-            return Err(reply
-                .error
-                .unwrap_or_else(|| "the action did not go through".to_owned()));
+        if reply.status != 200 {
+            return Err(serde_json::from_str::<serde_json::Value>(&reply.body)
+                .ok()
+                .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
+                .unwrap_or_else(|| {
+                    format!("obd answered {}: {}", reply.status, reply.body.trim())
+                }));
+        }
+        let reply: Response = serde_json::from_str(&reply.body)
+            .map_err(|_unparsed| format!("obd answered {}", reply.body.trim()))?;
+        if reply.status != Status::Ok {
+            return Err(if reply.error.trim().is_empty() {
+                "the action did not go through".to_owned()
+            } else {
+                reply.error.trim().to_owned()
+            });
         }
         let files = self.files_of(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
@@ -278,7 +293,7 @@ mod tests {
     #[test]
     fn a_hunk_action_is_posted_to_obd_with_the_repo_of_the_file_and_the_diff_is_read_again() {
         let dir = PathBuf::from("/tmp").join(format!("obg-diffs-{}", std::process::id()));
-        let (mut diffs, posted) = diffs_on(&dir, "{\"id\":\"k\",\"status\":\"done\"}");
+        let (mut diffs, posted) = diffs_on(&dir, "{\"id\":\"act-1\",\"status\":\"ok\"}");
         let patch = open_on_hunk(&mut diffs);
         let applied = diffs.apply("work", PatchAction::Stage, &patch);
         let sent: Vec<serde_json::Value> = posted
@@ -293,11 +308,11 @@ mod tests {
             sent.first().map(|body| (
                 &body["action"],
                 &body["args"]["repo"],
-                &body["args"]["action"],
-                &body["v"]
+                &body["args"]["kind"],
+                &body["version"]
             )),
             Some((
-                &serde_json::json!("diff.patch"),
+                &serde_json::json!("diff-patch"),
                 &serde_json::json!("repo"),
                 &serde_json::json!("stage"),
                 &serde_json::json!(1)
@@ -310,7 +325,7 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obg-refused-{}", std::process::id()));
         let (mut diffs, _posted) = diffs_on(
             &dir,
-            "{\"id\":\"k\",\"status\":\"failed\",\"error\":\"git apply failed\"}",
+            "{\"id\":\"act-1\",\"status\":\"failed\",\"error\":\"git apply failed\\n\"}",
         );
         let patch = open_on_hunk(&mut diffs);
         let refused = diffs.apply("work", PatchAction::Revert, &patch);
