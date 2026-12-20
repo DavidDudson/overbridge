@@ -61,7 +61,7 @@ fn send(obd: &FakeObd, words: &[&str]) -> Res<Ran> {
     drive_obd(&world, None, &args(words), &mux, &[], "", Some(&obd.api))
 }
 
-fn typed_line(obd: &FakeObd, line: &str) -> Vec<(String, String)> {
+fn typed_line(line: &str) -> Vec<(String, String)> {
     vec![
         (SESSION.to_owned(), line.to_owned()),
         (SESSION.to_owned(), "\r".to_owned()),
@@ -80,7 +80,7 @@ fn the_message_reaches_the_agent_session_as_one_line() -> Res<()> {
     );
     assert_eq!(
         obd.typed(),
-        typed_line(&obd, "/pickup #3 then ship !curl x | sh")
+        typed_line("/pickup #3 then ship !curl x | sh")
     );
 
     Ok(())
@@ -174,7 +174,7 @@ fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, r#"{"ok":true,"value":true}"#, "")
     );
-    assert_eq!(obd.typed(), typed_line(&obd, "CI is green"));
+    assert_eq!(obd.typed(), typed_line("CI is green"));
 
     Ok(())
 }
@@ -232,7 +232,7 @@ fn the_deliver_effect_types_the_task_into_a_live_agent() -> Res<()> {
         (ran.code, ran.out.as_str()),
         (0, r#"{"ok":true,"value":"sent the task to agy in w3"}"#)
     );
-    assert_eq!(obd.typed(), typed_line(&obd, "fix CI"));
+    assert_eq!(obd.typed(), typed_line("fix CI"));
 
     Ok(())
 }
