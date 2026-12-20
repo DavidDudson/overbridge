@@ -710,6 +710,27 @@ past it. The patterns read the command without its data (`crates/ob-shellview`):
 commands or paths, and a relative path resolves after the `cd` before it. A heredoc fed to a shell, one with no
 terminator and a command substitution inside a message stay visible. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
 
+### Sandbox (observe mode)
+
+The root `config.yml` can switch on an audit of what agents reach for. Nothing is blocked or prompted: each access that the policy
+would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+
+```yaml
+sandbox:
+  mode: observe          # off (default) or observe
+  web-ports: ["47821", "3000-3999"]   # the only localhost ports that pass
+  allow-exec: [overbridge, git, rg]   # programs that run without a prompt
+  allow-paths: ["~/.cache/nix"]       # besides the workspace and its scratch folder
+  log-allowed: false
+  rules:                 # first match wins; `mode: off` leaves a rule out
+    - { id: gh-api, kind: net, match: ["api.github.com"], action: allow }
+```
+
+A rule's `kind` is `net`, `localhost`, `fs`, `exec` or `tool`; its `action` is `allow`, `prompt` or `block`. Every event keeps the workspace,
+agent, tool, the target (host, path, program or tool name) and the rule, never an argument or a command line. `overbridge sandbox`
+prints the `summary` (default), the latest `events` or `suggest` (allow rules for the most frequent would-prompt targets, for
+`guard propose`); each takes `--ws`, `--kind`, `--hours` and `--json`. The section is root-only, like `guard` and `request`.
+
 ## overbridge.yml
 
 Per-repo rules live in `overbridge.yml` at the repo root. A missing file means defaults, and the

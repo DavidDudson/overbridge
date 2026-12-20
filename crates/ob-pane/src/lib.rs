@@ -13,4 +13,4 @@ mod tty;
 
 pub use input::{Input, decode};
 pub use screen::{ENTER_SCREEN, LEAVE_SCREEN, box_bottom, box_divider, box_row, box_top, frame};
-pub use tty::{Flow, Pane, Size, run};
+pub use tty::{Flow, Pane, Size, Waker, Wakes, run, run_woken, wakes};

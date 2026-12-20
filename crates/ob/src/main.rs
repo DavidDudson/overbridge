@@ -11,12 +11,15 @@ use ob::{
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
+
+mod sandbox_cmd;
+
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 18] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
         shell_command,
         check,
         work,
@@ -37,6 +40,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         stats,
         // skills lint is always native: the TypeScript command is gone
         skills,
+        sandbox_cmd::run,
     ];
 
     handlers.iter().find_map(|handler| handler(args))
@@ -613,10 +617,24 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             mux: &mux,
             self_command: &own,
             version: env!("CARGO_PKG_VERSION"),
+            events: server_socket(),
             ping: presence_ping(&own),
             err: &mut stderr,
         },
     )
+}
+
+/// The server's socket, for a pane that follows its change stream; none when the server is switched off.
+fn server_socket() -> Option<std::path::PathBuf> {
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+
+    (!client.disabled).then(|| client.sock())
 }
 
 /// The sidebar's presence ping: a `GET /sweep` to the server, which is started (`<own> serve`) when none answers.

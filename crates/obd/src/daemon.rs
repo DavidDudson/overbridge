@@ -451,6 +451,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::Sweep
         | Route::WatchExpire
         | Route::WatchWake
+        | Route::AgentEnsure
         | Route::Action
         | Route::DiffView
         | Route::Lsp(_)) => item_route(core, &item, req).await,
@@ -540,6 +541,26 @@ async fn lsp(
     reply(
         &answered.unwrap_or_else(|_| {
             Reply::json(500, &serde_json::json!({ "error": "lsp call aborted" }))
+        }),
+    )
+}
+
+/// `POST /agent/ensure/<ws>`: start the session of a workspace's agent or an orchestration tab, or find it running. Its own task, so a client that
+/// goes away does not stop the start.
+async fn agent_ensure(core: &Arc<Core>, path: &str) -> Response<Body> {
+    let (core, name) = (Arc::clone(core), path.to_owned());
+    let answered = tokio::spawn(async move {
+        let encoded = crate::agent_run::named(&name)?;
+
+        Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded).await)
+    })
+    .await
+    .ok()
+    .flatten();
+
+    reply(
+        &answered.unwrap_or_else(|| {
+            Reply::json(500, &serde_json::json!({ "error": "ensure aborted" }))
         }),
     )
 }
@@ -640,6 +661,8 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
 async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     if matches!(route, Route::Action) {
         action(core, req).await
+    } else if matches!(route, Route::AgentEnsure) {
+        agent_ensure(core, req.uri().path()).await
     } else {
         diff_view(core, req.uri().path(), req.uri().query()).await
     }
@@ -675,7 +698,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
             |sweeper| reply(&sweeper.reply()),
         ),
         Route::GhRead => gh_read(core, req).await,
-        Route::Action | Route::DiffView => actions(core, route, req).await,
+        Route::Action | Route::DiffView | Route::AgentEnsure => actions(core, route, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status

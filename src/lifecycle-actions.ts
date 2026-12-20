@@ -3,7 +3,8 @@
  * share one owner for it. A daemon that is down or hosts no route is `unreachable` and the caller runs the command itself;
  * a refusal or an answer that never came is final and is never run again here (`.agents/rules/action-api.md`).
  */
-import type { Finished } from "./child";
+import { type Finished, spawnAsync } from "./child";
+import { selfCommand } from "./paths";
 import { type Reply, call } from "./server-net";
 
 /** The wire version the daemon accepts; it refuses another with a 409. */
@@ -130,4 +131,24 @@ export async function forwarded(action: ActionName, args: ActionArgs, deps: Acti
 /** Run `action` through the daemon, or `local` when no daemon took it; a refusal or an unanswered request is final and `local` never runs. */
 export async function runAction(action: ActionName, args: ActionArgs, local: () => Promise<Finished>, deps?: ActionDeps): Promise<Finished> {
   return (await forwarded(action, args, deps)) ?? local();
+}
+
+/** The pane button of a tab as the daemon's `layout-pane` action; `open` never closes a pane that is open, `anchor` is the pane an overlay opens over. Without a daemon it runs `layout pane` here. */
+export function pressLayoutPane(ws: string, pane: string, extra: { open?: boolean; anchor?: string } = {}, deps?: ActionDeps, run: (cmd: string[]) => Promise<Finished> = spawnAsync): Promise<Finished> {
+  const flags: [string, string | boolean][] = [];
+  const words: string[] = [];
+
+  if (extra.open) {
+    flags.push(["open", true]);
+    words.push("--open");
+  }
+
+  if (extra.anchor) {
+    flags.push(["anchor", extra.anchor]);
+    words.push("--anchor", extra.anchor);
+  }
+
+  const args: ActionArgs = Object.fromEntries([["workspace", ws], ["pane", pane], ...flags]);
+
+  return runAction("layout-pane", args, () => run([...selfCommand(), "layout", "pane", ws, pane, ...words]), deps);
 }

@@ -299,6 +299,24 @@ fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refu
         .ok_or_else(|| refused(400, format!("args.{key} must be a commit hash")))
 }
 
+/// The text of `send`, after `--` when it starts with a dash.
+fn push_typed(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    let typed = free_text(args, "text")?;
+    if typed.starts_with('-') {
+        line.push("--".to_owned());
+    }
+    line.push(typed.to_owned());
+    Ok(())
+}
+
+/// Text typed by a person: a leading dash is fine where the receiving command takes it as a value or after `--`.
+fn free_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    match args.get(key).and_then(Value::as_str) {
+        Some(value) if !value.trim().is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
+        _ => Err(refused(400, format!("args.{key} must be non-empty text"))),
+    }
+}
+
 fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
         Some(value)
@@ -419,7 +437,7 @@ fn top_args(
                 ));
             }
             if args.contains_key("note") {
-                line.extend(["--note".to_owned(), text(args, "note")?.to_owned()]);
+                line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
             }
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
         }
@@ -484,15 +502,25 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     }
 }
 
-/// `layout pane <workspace> <claude|terminal|diff>`.
+/// `layout pane <workspace> <claude|terminal|diff> [--open] [--anchor <pane id>]`.
 fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["workspace", "pane"])?;
+    only(args, &["workspace", "pane", "open", "anchor"])?;
     line.push(word(args, "workspace")?.to_owned());
     let pane = word(args, "pane")?;
     if !matches!(pane, "claude" | "terminal" | "diff") {
         return Err(refused(400, "args.pane must be claude, terminal or diff"));
     }
     line.push(pane.to_owned());
+    if flag(args, "open")? {
+        line.push("--open".to_owned());
+    }
+    if args.contains_key("anchor") {
+        let anchor = word(args, "anchor")?;
+        if !anchor.starts_with('%') || !anchor[1..].bytes().all(|byte| byte.is_ascii_digit()) || anchor.len() < 2 {
+            return Err(refused(400, "args.anchor must be a tmux pane id"));
+        }
+        line.extend(["--anchor".to_owned(), anchor.to_owned()]);
+    }
     Ok(())
 }
 
@@ -608,7 +636,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Send => {
             only(args, &["workspace", "text"])?;
             line.push(word(args, "workspace")?.to_owned());
-            line.push(text(args, "text")?.to_owned());
+            push_typed(args, &mut line)?;
         }
         Action::AppStart
         | Action::AppStop
@@ -691,6 +719,7 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
 fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let line: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut args = Map::new();
+    let mut open_only = false;
     let mut put = |key: &str, value: &str| {
         args.insert(key.to_owned(), Value::String(value.to_owned()));
     };
@@ -716,9 +745,17 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
                 Action::AppStop
             }
         }
-        ["layout", "pane", workspace, pane] => {
+        ["layout", "pane", workspace, pane, tail @ ..]
+            if matches!(tail, [] | ["--open"] | ["--anchor", _] | ["--open", "--anchor", _]) =>
+        {
             put("workspace", workspace);
             put("pane", pane);
+            if let ["--open", ..] = tail {
+                open_only = true;
+            }
+            if let [.., "--anchor", anchor] = tail {
+                put("anchor", anchor);
+            }
             Action::LayoutPane
         }
         ["top", "press", key, "--ws", workspace] => {
@@ -751,6 +788,9 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         }
         _ => return None,
     };
+    if open_only {
+        args.insert("open".to_owned(), Value::Bool(true));
+    }
     argv(action, &args).ok()?;
     Some((action, args))
 }
@@ -802,6 +842,8 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
+    #[case("send", json!({"workspace": "w1", "text": "--force"}), &["send", "w1", "--", "--force"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "-shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "-shorter", "--ws", "w1"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
@@ -809,6 +851,8 @@ mod tests {
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
     #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "terminal"}), &["layout", "pane", "w1", "terminal"])]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
@@ -845,7 +889,7 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "merged"}), 400)]
     #[case("rm", json!({"workspace": "w1", "cause": "kill"}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
-    #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "  "}), 400)]
     #[case("approve", json!({}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "merge"}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve", "note": "x"}), 400)]
@@ -863,6 +907,8 @@ mod tests {
     #[case("app-start", json!({"workspace": "w1"}), 400)]
     #[case("layout-choose", json!({"layout": "huge"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "top"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "main"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "%"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
@@ -906,6 +952,8 @@ mod tests {
     #[case(&["app", "web", "start"], false)]
     #[case(&["status"], false)]
     #[case(&["layout", "pane", "w1", "diff"], true)]
+    #[case(&["layout", "pane", "w1", "diff", "--open"], true)]
+    #[case(&["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"], true)]
     #[case(&["layout", "pane", "w1", "top"], false)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(

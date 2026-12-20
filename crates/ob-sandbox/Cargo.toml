@@ -1,0 +1,25 @@
+[package]
+name = "ob-sandbox"
+description = "Sandbox policy in observe mode: classify a tool call's accesses, judge them against the root sandbox rules and keep the would-prompt events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-section = { path = "../ob-section" }
+ob-shellview = { path = "../ob-shellview" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
