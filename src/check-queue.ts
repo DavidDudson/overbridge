@@ -1,19 +1,16 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism, constants, cpus, loadavg } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { availableParallelism, cpus, loadavg } from "node:os";
 import { dirname, join } from "node:path";
 import { defaultKey, type QueueOverrides, readOverrides } from "./check-priority";
 import { type CheckRecord, classifyCommand, commandGroup, commandLabel, redactCommand, type HistoryStore, historyStore } from "./history";
-import { type Estimate, estimateFor, etaSlots, etaSummary, queueEtas, readEstimates, recordRunTime } from "./check-estimate";
+import { type Estimate, etaSlots, etaSummary, queueEtas, readEstimates } from "./check-estimate";
 import { metaDir } from "./paths";
-import { readState } from "./state";
 import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
-import { createNxScan, daemonOf, isNxCommand, type NxCache, type NxScan } from "./nx-output";
-import type { TailBuffer } from "./check-pass";
-import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
+import { type NxCache, type NxScan } from "./nx-output";
+import { groupAlive, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
-import type { ShellInvocation } from "./shell";
 import { addWaits, totalWaitMs, WaitCause, type WaitsMs } from "./wait-cause";
-import { exec, isNumber, isRecord, type Json, log } from "./util";
+import { isNumber, isRecord, type Json, log } from "./util";
 
 /**
  * `overbridge check`: heavy commands from every workspace, started in queue order while the load leaves room.
@@ -63,29 +60,11 @@ export interface TicketHold {
   passDir: string;
 }
 
-export interface RunOptions {
-  queuedAtMs?: number;
-  hold?: TicketHold;
-  stillCurrent?: () => boolean;
-}
-
 /** What the watchdog of a running command has seen: why it stopped it, and the last CPU sample. */
 export interface RunWatch {
   stopped?: StopReason;
   sample?: CpuSample;
   sampledMs: number;
-}
-
-/** The group leader of the command this process is running, so a signal can reach it. */
-interface HeldRun {
-  runPid?: number;
-  startedMs?: number;
-  /** A stop signal arrived and `stopRun` is killing the run; it records the run and exits the process. */
-  stopping?: NodeJS.Signals;
-  /** What held the run back while it queued, so far. */
-  waitsMs?: WaitsMs;
-  /** The gate interval running since the last poll. */
-  open?: { cause: WaitCause; atMs: number };
 }
 
 const TURN_POLL_MS = 1_000;
@@ -262,16 +241,6 @@ export const timeoutRefusal = (requestedSeconds: number | undefined, limitSecond
     ? `--timeout-seconds ${requestedSeconds} is over the ${limitSeconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead`
     : undefined;
 
-/** Why a run was stopped at its time limit, and what the agent does next: the limit is fixed, so the work has to shrink. */
-/** Whether `ws` is a review environment. A state file that cannot be read counts as one for a workspace named like one, so a check never gets more room than a review may have. */
-function tryReview(ws: string): boolean {
-  try {
-    return readState().workspaces[ws]?.review !== undefined;
-  } catch {
-    return ws.startsWith("review-");
-  }
-}
-
 const timedOutMessage = (limitSeconds: number): string =>
   `stopped after ${limitSeconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml`;
 
@@ -377,12 +346,6 @@ export function readQueue(dir = queueDir(), overrides: QueueOverrides = readOver
   return queueView(live.toSorted(comparatorFor(live, overrides)));
 }
 
-function writeTicket(file: string, ticket: Ticket) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(ticket) + "\n");
-  renameSync(tmp, file);
-}
-
 const signalGroup = (pgid: number, signal: NodeJS.Signals) => {
   try {
     process.kill(-pgid, signal);
@@ -390,18 +353,6 @@ const signalGroup = (pgid: number, signal: NodeJS.Signals) => {
     // the group is already gone
   }
 };
-
-/** TERM the group so it can clean up, then KILL whatever is left after the grace period. */
-async function killGroup(pgid: number) {
-  signalGroup(pgid, "SIGTERM");
-  const deadline = Date.now() + killGraceMs();
-
-  while (groupAlive(pgid) && Date.now() < deadline) {
-    await Bun.sleep(200);
-  }
-
-  signalGroup(pgid, "SIGKILL");
-}
 
 /** A dead owner's ticket: kill the command it left running, so the queue moves on, then drop the ticket. */
 function reap(ticket: Ticket, dir: string) {
@@ -561,7 +512,7 @@ function etaLine(me: Ticket, live: Ticket[], settings: CheckQueue, now: number, 
 }
 
 /** Claude Code's longest Bash tool call: a check still queued past it loses its caller. */
-export const BASH_TOOL_TIMEOUT_SECONDS = 600;
+const BASH_TOOL_TIMEOUT_SECONDS = 600;
 
 /** Room the caller needs after a give-up to read the refusal before its tool call ends. */
 const GIVE_UP_MARGIN_SECONDS = 30;
@@ -733,13 +684,6 @@ export function watchStep(watch: RunWatch, startedMs: number, now: number, setti
   return isStalled(watch.sample, now, settings.stallSeconds) ? { reason: StopReason.Stalled, message: `killed: it used no CPU for ${settings.stallSeconds}s (stall-seconds)` } : undefined;
 }
 
-const signalExitOf = (signal: NodeJS.Signals | number) => (isNumber(signal) ? 128 + signal : signalExit(signal));
-
-const signalExit = (signal: NodeJS.Signals) => 128 + (constants.signals[signal] ?? 0);
-
-/** The signals that stop an `overbridge check` from outside: the check queue view's kill, Ctrl-C, a closed terminal. */
-const STOP_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
-
 /** How a check run ended, from its exit code. */
 export const Outcome = { Passed: "passed", Failed: "failed", TimedOut: "timed-out", Stalled: "stalled", GaveUp: "gave-up", Killed: "killed" } as const;
 
@@ -829,204 +773,3 @@ export async function teeStdout(stream: ReadableStream<Uint8Array>, scan: Pick<N
   }
 }
 
-/** Wait for the tee to drain after the run ended, but not for a grandchild that kept the pipe open. */
-const settleTee = async (tee: Promise<void> | undefined): Promise<void> => {
-  if (tee) await Promise.race([tee, Bun.sleep(2_000)]);
-};
-
-/** What one `runCheck` is running: the command, its ticket and file in the queue `dir`, and where its output tail goes. */
-interface Launch {
-  inv: ShellInvocation;
-  me: Ticket;
-  file: string;
-  dir: string;
-  settings: CheckQueue;
-  tail?: TailBuffer | undefined;
-}
-
-/** Run the command in its own process group and watch it until it exits, times out or stalls. */
-async function runHeld(launch: Launch, caps: CheckEnv, scan: NxScan | undefined, onStart: (pid: number) => void): Promise<number> {
-  const { inv, me, file, settings, tail } = launch;
-  const env = { ...process.env, ...caps, ...inv.env, [HELD_ENV]: "1" };
-
-  const child = Bun.spawn({
-    cmd: inv.cmd,
-    cwd: inv.cwd,
-    env,
-    stdin: "inherit",
-    stdout: inv.stdout ? Bun.file(inv.stdout) : scan || tail ? "pipe" : "inherit",
-    stderr: tail ? "pipe" : "inherit",
-    detached: true,
-  });
-
-  onStart(child.pid);
-  const startedMs = Date.now();
-  writeTicket(file, { ...me, runPid: child.pid, runningSinceMs: startedMs });
-
-  const watch: RunWatch = { sampledMs: startedMs };
-
-  const stop = (reason: StopReason, message: string) => {
-    if (watch.stopped) {
-      return;
-    }
-
-    watch.stopped = reason;
-    log(`overbridge check: ${message}: ${me.command}`);
-    void killGroup(child.pid);
-  };
-
-  const sampleMs = sampleIntervalMs(settings.stallSeconds);
-
-  const timer = setInterval(() => {
-    const verdict = watchStep(watch, startedMs, Date.now(), settings, () => groupCpuSeconds(child.pid));
-
-    if (verdict) {
-      stop(verdict.reason, verdict.message);
-    }
-  }, Math.min(1_000, sampleMs));
-
-  // both streams pass through unchanged; the tail keeps what the run said last, for a failure to replay
-  const feed = (s: string) => tail?.push(s);
-  const out = child.stdout instanceof ReadableStream ? teeStdout(child.stdout, { feed: (s) => (scan?.feed(s), feed(s)), drop: () => scan?.drop() }, tail?.silent ? () => {} : undefined) : undefined;
-  const err = tail && child.stderr instanceof ReadableStream ? teeStdout(child.stderr, { feed, drop: () => {} }, (chunk) => void (tail.silent || process.stderr.write(chunk))) : undefined;
-  const code = await child.exited;
-  clearInterval(timer);
-  await settleTee(out);
-  await settleTee(err);
-
-  if (watch.stopped) {
-    return exitFor(watch.stopped);
-  }
-
-  return child.signalCode ? signalExitOf(child.signalCode) : code;
-}
-
-/** Wait for the queue and the load, unless a quick check skips them. The exit code to stop with, or undefined to run. */
-async function admit(l: Launch, held: HeldRun, o: RunOptions): Promise<number | undefined> {
-  const { me, dir, settings } = l;
-  const deadlineMs = me.queuedAtMs + settings.waitSeconds * 1_000;
-
-  // a heavy run never skips the queue while heavy-max-parallel is set: a fast history says nothing about this tree
-  const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
-
-  if (!quick) {
-    const waited = await waitForStart(me, dir, settings, deadlineMs, {
-      onWait: (w, open) => {
-        held.waitsMs = w;
-        held.open = open;
-      },
-    });
-
-    if (!waited.started) {
-      recordCheck(me, Date.now(), undefined, CheckExit.GaveUp, { waitsMs: held.waitsMs });
-
-      return CheckExit.GaveUp;
-    }
-  }
-
-  if (o.stillCurrent && !o.stillCurrent()) {
-    log(`overbridge check: files changed since this check was queued, so it is dropped without running: ${me.command}`);
-
-    return CheckExit.GaveUp;
-  }
-
-  return undefined;
-}
-
-/** An Nx run's output is read for its cache results, but only when it is not a terminal: a tee would take its colours and live display. */
-function nxScanFor(l: Launch, caps: CheckEnv, startedMs: number): NxScan | undefined {
-  const { inv, me } = l;
-  const reads = isNxCommand(me.command) && !inv.stdout && !process.stdout.isTTY && !process.env.OVERBRIDGE_NO_NX_SCAN;
-
-  return reads ? createNxScan(startedMs, daemonOf(inv.env?.NX_DAEMON ?? caps.NX_DAEMON ?? process.env.NX_DAEMON)) : undefined;
-}
-
-/** Run the command and record its outcome. Never returns when a stop signal killed the run: that handler records it and exits. */
-async function runAndRecord(l: Launch, held: HeldRun): Promise<number> {
-  const { me, dir, settings } = l;
-  const startedMs = Date.now();
-  const caps = checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy });
-  const scan = nxScanFor(l, caps, startedMs);
-
-  const code = await runHeld(l, caps, scan, (pid) => {
-    held.runPid = pid;
-    held.startedMs = startedMs;
-  });
-
-  // the run ended because a stop signal killed it; that handler records it and exits
-  if (held.stopping) {
-    return await new Promise<never>(() => {});
-  }
-
-  const endedMs = Date.now();
-  recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs, limitSeconds: settings.timeoutSeconds });
-
-  // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
-  if (code === 0) {
-    recordRunTime(dirname(dir), me.repo, me.command, endedMs - startedMs);
-  }
-
-  return code;
-}
-
-/**
- * Run `inv` when the queue and the load allow, and return its exit code: the command's own, or
- * `CheckExit.GaveUp`, `TimedOut` or `Stalled`. Inside a held run (`HELD_ENV` set) it runs at once.
- */
-export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue, tail?: TailBuffer, o: RunOptions = {}): Promise<number> {
-  if (process.env[HELD_ENV]) {
-    return exec(inv.cmd, { cwd: inv.cwd, env: inv.env });
-  }
-
-  const dir = queueDir();
-  mkdirSync(dir, { recursive: true });
-  const me: Ticket = { pid: process.pid, ...who, queuedAtMs: o.queuedAtMs ?? Date.now() };
-
-  if (o.hold) {
-    me.hold = o.hold;
-  }
-
-  const file = join(dir, ticketName(me));
-  writeTicket(file, me);
-
-  const held: HeldRun = {};
-  const leave = () => rmSync(file, { force: true });
-
-  /** Keeps the ticket, so the run still counts against `max-parallel`, until the group is gone (`killGroup` ends in KILL). */
-  const stopRun = async (signal: NodeJS.Signals): Promise<never> => {
-    if (held.runPid !== undefined) {
-      await killGroup(held.runPid);
-    }
-
-    const now = Date.now();
-    // stopped while queued: the poll in progress belongs to its gate cause, not to the remainder
-    const waitsMs = held.startedMs === undefined && held.open ? addWaits(held.waitsMs ?? {}, { [held.open.cause]: now - held.open.atMs }) : held.waitsMs;
-    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs });
-    leave();
-    process.exit(signalExit(signal));
-  };
-
-  const onSignal = (signal: NodeJS.Signals) => {
-    if (held.stopping) {
-      return;
-    }
-
-    // set before stopRun: Bun's spawnSync (in groupAlive) runs the event loop, so the run can end inside it
-    held.stopping = signal;
-    void stopRun(signal);
-  };
-
-  STOP_SIGNALS.forEach((s) => process.on(s, onSignal));
-  process.on("exit", leave);
-
-  try {
-    const launch: Launch = { inv, me, file, dir, settings, tail };
-    const refused = await admit(launch, held, o);
-
-    return refused ?? (await runAndRecord(launch, held));
-  } finally {
-    STOP_SIGNALS.forEach((s) => process.off(s, onSignal));
-    process.off("exit", leave);
-    leave();
-  }
-}

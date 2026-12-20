@@ -1,4 +1,4 @@
-//! The time limit of one run (`src/check-timeout.ts`).
+//! The time limit of one run.
 
 use serde::Deserialize;
 

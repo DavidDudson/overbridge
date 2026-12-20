@@ -2,7 +2,6 @@
 paths:
   - "crates/ob-shellview/**"
   - "proto/fixtures/shellview/**"
-  - "src/check-scope.ts"
   - "src/shell.ts"
 ---
 

@@ -2,8 +2,7 @@
 //!
 //! On `UserPromptSubmit` each repo worktree of the workspace is written as a tree object (tracked and
 //! untracked files, ignored ones left out) through a throwaway index, so the repo's own index is never touched; on `Stop`
-//! the same is done again and the turn is closed in the ring. Port of `src/turn-snapshot.ts`.
-
+//! the same is done again and the turn is closed in the ring.
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

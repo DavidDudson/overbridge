@@ -13,6 +13,7 @@ mod flow_heavy;
 mod flow_view;
 mod graph;
 mod shell_cmd;
+mod worklist_facts;
 
 pub use flow::{Exit, run};
 pub use shell_cmd::{run_explore_shell, run_shell};

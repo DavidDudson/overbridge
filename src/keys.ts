@@ -154,7 +154,7 @@ const LEGEND_PAIRS: readonly LegendPair[] = [
 const PAIRED: ReadonlySet<Action> = new Set(LEGEND_PAIRS.flatMap((p) => [p.first, p.second]));
 
 /** The items `legendOf` joins, so the sidebar's help panel lists the same keys with the same words. */
-export function legendEntries(keyset: readonly Action[], words: Partial<Record<Action, string>> = {}): LegendEntry[] {
+function legendEntries(keyset: readonly Action[], words: Partial<Record<Action, string>> = {}): LegendEntry[] {
   const out: LegendEntry[] = [];
 
   for (const { first, second, word, skipEmpty } of LEGEND_PAIRS) {

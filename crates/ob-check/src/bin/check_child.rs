@@ -23,8 +23,7 @@ fn main() -> ExitCode {
         &mut out,
     );
 
-    match exit {
-        Exit::Fallback => ExitCode::from(99),
-        Exit::Code(ch) => ExitCode::from(u8::try_from(ch & 0xff).unwrap_or(1)),
-    }
+    let Exit::Code(ch) = exit;
+
+    ExitCode::from(u8::try_from(ch & 0xff).unwrap_or(1))
 }

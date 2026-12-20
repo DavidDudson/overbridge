@@ -1,12 +1,10 @@
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addWake, awaitsResult, EMPTY_WAKE, sameCheck, settleWake, WakeOutcome, type WakeBatch, type WakeCheck, type WakeEntry, type WakeFile, type WakeResult, wakeReport } from "./check-wake";
+import { EMPTY_WAKE, WakeOutcome, type WakeBatch, type WakeEntry, type WakeFile, type WakeResult, wakeReport } from "./check-wake";
 import { metaDir, wsTmpPath } from "./paths";
 import { withLock, writeJsonAtomic } from "./progress-facts";
-import { withState } from "./state";
 import { isNumber, isRecord, isString, type Json } from "./util";
-import { WATCH_TICK_MS } from "./watch-trigger";
 
 const wakeDir = (meta: string = metaDir()): string => join(meta, "check-wake");
 
@@ -78,27 +76,6 @@ export function updateWake(ws: string, fn: (file: WakeFile) => WakeFile, meta?: 
 }
 
 export const dropWake = (ws: string, meta?: string): void => rmSync(wakePath(ws, meta), { force: true });
-
-export const registerWake = (ws: string, batch: string, check: WakeCheck, nowMs: number = Date.now()): boolean => updateWake(ws, (f) => addWake(f, batch, check, nowMs));
-
-const SETTLE_ATTEMPTS = 8;
-
-export function recordWakeResult(ws: string, check: WakeCheck, result: WakeResult): void {
-  const awaited = readWake(ws).batches.some((b) => b.entries.some((e) => awaitsResult(e) && sameCheck(e, check)));
-
-  if (!awaited) {
-    return;
-  }
-
-  // a writer that died holding the lock blocks us for up to its stale age: keep trying until the result is kept, or it would turn into a lost check
-  for (let attempt = 0; attempt < SETTLE_ATTEMPTS && !updateWake(ws, (f) => settleWake(f, check, result)); attempt++);
-
-  withState((s) => {
-    s.watchAt = Math.min(s.watchAt ?? 0, result.endedAtMs - WATCH_TICK_MS);
-  });
-}
-
-export const newBatchId = (nowMs: number = Date.now(), pid: number = process.pid): string => `${nowMs}-${pid}`;
 
 export function writeWakeReport(ws: string, batches: readonly WakeBatch[]): string {
   const dir = join(wsTmpPath(ws), "check-wake");
