@@ -40,6 +40,7 @@ import { type Held, keptFindings, readHeld } from "./review-held";
 import { isIceboxed, isRemoving, isWorkspaceState, RemovalBlock, readState, type Removing, type State, tryReadState, watchState, type WorkspaceState, workspaceFault } from "./state";
 import { subscribeEvents } from "./events-client";
 import { serverOwnsSweep } from "./server-client";
+import { type ActionDeps, runAction } from "./lifecycle-actions";
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
@@ -1663,8 +1664,8 @@ function startError(repo: string, id: string, result: Finished): string {
  * output does not draw over it. The child inherits the session's environment, so it opens the new tab or focuses an existing one.
  * Resolves to the footer to show next: idle on success, the error otherwise.
  */
-export async function runStart(repo: string, id: string, spawn: Spawner = spawnAsync): Promise<Footer> {
-  const result = await spawn([...selfCommand(), "start", repo, id]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge start: ${errorMessage(cause)}` }));
+export async function runStart(repo: string, id: string, spawn: Spawner = spawnAsync, deps?: ActionDeps): Promise<Footer> {
+  const result = await runAction("start", { repo, id }, () => spawn([...selfCommand(), "start", repo, id]), deps).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge start: ${errorMessage(cause)}` }));
 
   return result.code === 0 ? IDLE_FOOTER : { kind: FooterKind.Error, message: startError(repo, id, result) };
 }
@@ -1700,9 +1701,9 @@ function goNext(): void {
     .catch((e) => reportError("sidebar", e, { what: "next failed" }));
 }
 
-/** Runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
-export async function runFreeze(ws: string, spawn: Spawner = spawnAsync): Promise<Footer> {
-  const result = await spawn([...selfCommand(), "icebox", ws]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge icebox: ${errorMessage(cause)}` }));
+/** Asks obd to icebox `ws`, else runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
+export async function runFreeze(ws: string, spawn: Spawner = spawnAsync, deps?: ActionDeps): Promise<Footer> {
+  const result = await runAction("icebox", { workspace: ws }, () => spawn([...selfCommand(), "icebox", ws]), deps).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge icebox: ${errorMessage(cause)}` }));
 
   return result.code === 0 ? IDLE_FOOTER : { kind: FooterKind.Error, message: childError(`overbridge icebox ${ws}`, result) };
 }

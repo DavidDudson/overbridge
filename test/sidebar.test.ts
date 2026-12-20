@@ -684,6 +684,25 @@ describe("killStep", () => {
   });
 });
 
+const daemonSays = (status: number, body: string) => ({ call: async () => ({ status, body }), nowMs: () => 0, key: () => "k", cwd: () => "/ws", env: () => undefined });
+
+describe("a lifecycle key goes through the daemon first", () => {
+  test("an answering daemon runs it and no child is spawned", async () => {
+    const calls: string[][] = [];
+    const spawn = async (cmd: string[]) => (calls.push(cmd), { code: 0, stderr: "" });
+    expect(await runFreeze("w1", spawn, daemonSays(200, '{"id":"a","status":"ok"}'))).toEqual(IDLE_FOOTER);
+    expect(await runStart("app", "7", spawn, daemonSays(200, '{"id":"b","status":"ok"}'))).toEqual(IDLE_FOOTER);
+    expect(calls).toEqual([]);
+  });
+
+  test("a refusal is shown and never rerun as a child", async () => {
+    const calls: string[][] = [];
+    const spawn = async (cmd: string[]) => (calls.push(cmd), { code: 0, stderr: "" });
+    expect(await runFreeze("w1", spawn, daemonSays(400, '{"error":"w1 has unsaved work"}'))).toEqual({ kind: FooterKind.Error, message: "w1 has unsaved work" });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("runFreeze", () => {
   test("runs overbridge icebox on the workspace and returns to idle on success", async () => {
     const calls: string[][] = [];
