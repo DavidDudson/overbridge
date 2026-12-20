@@ -89,6 +89,10 @@ export const forwardButtonRun = (ws: string, repo: string, id: string, deps: For
 /** Pause or resume the watch of one PR. */
 export const forwardWatchToggle = (ref: string, deps: ForwardDeps = {}): Promise<Outcome> => forward("watch-toggle", { ref }, ["watch", "toggle", ref], deps);
 
+/** Record the rows pane `pane` needs and fit the panel heights to them, so the renderer runs no tmux command. */
+export const forwardFitHeights = (pane: string, rows: number, deps: ForwardDeps = {}): Promise<Outcome> =>
+  forward("fit-heights", { pane, rows }, ["layout", "fit", pane, String(rows)], deps);
+
 /** Start or stop one app of a workspace. */
 export const forwardApp = (verb: "start" | "stop", ws: string, repo: string, id: string, deps: ForwardDeps = {}): Promise<Outcome> =>
   forward(verb === "start" ? "app-start" : "app-stop", { workspace: ws, id, repo }, ["app", id, verb, "--ws", ws, "--repo", repo], deps);

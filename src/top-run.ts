@@ -10,7 +10,7 @@ import { childError, type Finished } from "./child";
 import { pressLayoutPane } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
-import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
+import { forwardApp, forwardButtonRun, forwardFitHeights, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
 import { slugOfDir } from "./repo-slug";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
@@ -237,6 +237,8 @@ class TopSession {
     this.draw();
   }
 
+  private fitting = false;
+
   /** Tell the multiplexer how many rows the panel needs; `fitHeights` sets the height, and the agent pane below keeps the rest. */
   private fitHeight(shown: TopSnapshot) {
     if (!this.ownPaneId) return;
@@ -244,8 +246,14 @@ class TopSession {
 
     if (needed === this.wantedRows) return;
 
+    if (this.fitting) return;
+    this.fitting = true;
+
     // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
-    if (this.mux.setPaneRows(this.ownPaneId, needed) && this.mux.fitHeights()) this.wantedRows = needed;
+    void forwardFitHeights(this.ownPaneId, needed).then((done) => {
+      this.fitting = false;
+      if (done.ok) this.wantedRows = needed;
+    });
   }
 
   readonly draw = () => {
