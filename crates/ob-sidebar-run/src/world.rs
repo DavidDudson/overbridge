@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::actions::MuxActions;
 use crate::app::{Look, Looks, Poll, Settled};
 use crate::bindings::MuxBindings;
+use crate::diff_seed::DiffSeeder;
 use crate::drawing::Drawing;
 use crate::polling::Polling;
 use crate::tabs::MuxTabs;
@@ -26,6 +27,7 @@ pub struct Parts<'a, So, Ju, Ex> {
     pub views: Views,
     pub polling: Polling<'a, So, Ju, Ex>,
     pub drawing: Drawing<'a>,
+    pub diff: DiffSeeder<'a>,
 }
 
 impl<So, Ju, Ex> std::fmt::Debug for Parts<'_, So, Ju, Ex> {
@@ -165,7 +167,14 @@ where
     fn poll(&mut self, last: &Model<Value>) -> Model<Value> {
         let parts = &mut self.parts;
 
-        parts.polling.poll(&mut parts.views, &parts.own, last)
+        let model = parts.polling.poll(&mut parts.views, &parts.own, last);
+
+        // a poll that could not read the state does not know the tab, so it seeds nothing
+        if model.faults.is_empty() {
+            parts.diff.seed(parts.mux.view().1.as_deref());
+        }
+
+        model
     }
 
     fn holds(&self, state: &Value) -> Vec<String> {

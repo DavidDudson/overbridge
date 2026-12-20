@@ -15,7 +15,7 @@ mod cases {
     };
     use ob_sidebar_run::{
         DrawReads, Drawing, Facts, MuxActions, MuxBindings, MuxTabs, Parts, Poll as _, Polling,
-        Reach, Settled as _, Sidebar, Site, Views,
+        Reach, Settled as _, DiffSeeder, Sidebar, Site, Views,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -179,6 +179,7 @@ mod cases {
                     bound: Box::new(|| (ob_sidebar::BoundKeys::default(), None)),
                 },
             ),
+            diff: DiffSeeder::new(mux, "a", program, "/"),
         })
     }
 
