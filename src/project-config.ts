@@ -20,9 +20,6 @@ const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 
 type NativeMode = (typeof NATIVE_MODES)[number];
 
-/** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
-export const CONFIG_FILE = "overbridge.yml";
-
 const CONFIG_VERSION = 1;
 
 export const PM_NAMES = ["github", "jira"] as const;
@@ -165,9 +162,9 @@ interface CheckChangedConfig {
 }
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
-export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
+const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
 
-export type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
+type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
 
 interface CheckScope {
   /** `enforce` refuses the command, `warn` prints why and runs it, `off` skips the check. */
@@ -526,9 +523,6 @@ interface ReviewEnvConfig {
   /** Also open one for a request made of one of your teams, not only of you. */
   includeTeams: boolean;
 }
-
-/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
-export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart

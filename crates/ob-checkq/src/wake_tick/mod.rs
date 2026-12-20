@@ -74,17 +74,22 @@ pub fn without_delivered(file: &Pending, delivered: &[Batch]) -> Pending {
         .batches
         .iter()
         .filter_map(|batch| {
-            let entries: Vec<Entry> = delivered.iter().find(|sent| sent.id == batch.id).map_or_else(
-                || batch.entries.clone(),
-                |sent| {
-                    batch
-                        .entries
-                        .iter()
-                        .filter(|entry| sent.entries.iter().all(|done| done.check != entry.check))
-                        .cloned()
-                        .collect()
-                },
-            );
+            let entries: Vec<Entry> = delivered
+                .iter()
+                .find(|sent| sent.id == batch.id)
+                .map_or_else(
+                    || batch.entries.clone(),
+                    |sent| {
+                        batch
+                            .entries
+                            .iter()
+                            .filter(|entry| {
+                                sent.entries.iter().all(|done| done.check != entry.check)
+                            })
+                            .cloned()
+                            .collect()
+                    },
+                );
 
             (!entries.is_empty()).then(|| Batch {
                 entries,
@@ -196,7 +201,9 @@ pub fn prompt(batches: &[Batch], report_path: &str, marker: &str) -> String {
         )
     };
 
-    format!("{head}{next} When a check says it is queued, end your turn again: the result is typed in here.")
+    format!(
+        "{head}{next} When a check says it is queued, end your turn again: the result is typed in here."
+    )
 }
 
 /// The one line of the inbox event (`wakeEvent`).
@@ -223,7 +230,9 @@ fn hash_of(text: &str) -> String {
     let mut hash: i32 = 5381;
 
     for ch in text.chars() {
-        hash = hash.wrapping_mul(33).wrapping_add(i32::try_from(u32::from(ch)).unwrap_or(0));
+        hash = hash
+            .wrapping_mul(33)
+            .wrapping_add(i32::try_from(u32::from(ch)).unwrap_or(0));
     }
 
     to_base36(u32::from_ne_bytes(hash.to_ne_bytes()))
@@ -265,7 +274,10 @@ pub fn event_id(batches: &[Batch]) -> String {
                 entry.check.repo,
                 entry.check.command,
                 entry.check.stamp,
-                entry.result.as_ref().map_or("", |result| result.outcome.as_str())
+                entry
+                    .result
+                    .as_ref()
+                    .map_or("", |result| result.outcome.as_str())
             )
         })
         .collect::<Vec<_>>()
@@ -296,19 +308,38 @@ impl Step {
     }
 }
 
+/// What the queue holds for a workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Queued {
+    /// A finished check's result waits to be typed.
+    pub ready: bool,
+    /// A queued check has not finished.
+    pub pending: bool,
+}
+
+/// Where the workspace stands among the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seat {
+    /// An ordinary workspace: not an admin, review or orchestration one.
+    pub ordinary: bool,
+    /// Its tab is the focused one.
+    pub focused: bool,
+}
+
+/// Whether, and why, the workspace is iceboxed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ice {
+    No,
+    ForChecks,
+    Otherwise,
+}
+
 /// `WakeFacts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the facts are the TypeScript's independent flags"
-)]
 pub struct Facts {
-    pub ready: bool,
-    pub pending: bool,
-    pub iceboxed_for_checks: bool,
-    pub iceboxed_otherwise: bool,
-    pub ordinary: bool,
-    pub focused: bool,
+    pub queued: Queued,
+    pub seat: Seat,
+    pub ice: Ice,
     pub agent_busy: bool,
     pub resting_ms: Option<i64>,
     pub icebox_after_minutes: i64,
@@ -317,27 +348,23 @@ pub struct Facts {
 /// `wakeStep`.
 #[must_use]
 pub fn step(facts: &Facts) -> Step {
-    if facts.ready {
-        if facts.iceboxed_for_checks {
-            return Step::Thaw;
-        }
-
-        return if facts.iceboxed_otherwise || facts.agent_busy {
-            Step::Wait
-        } else {
-            Step::Deliver
+    if facts.queued.ready {
+        return match facts.ice {
+            Ice::ForChecks => Step::Thaw,
+            Ice::Otherwise => Step::Wait,
+            Ice::No if facts.agent_busy => Step::Wait,
+            Ice::No => Step::Deliver,
         };
     }
     let idle = facts.resting_ms.is_some_and(|rest| {
         facts.icebox_after_minutes > 0 && rest >= facts.icebox_after_minutes.saturating_mul(60_000)
     });
 
-    if facts.pending
+    if facts.queued.pending
         && idle
-        && facts.ordinary
-        && !facts.focused
-        && !facts.iceboxed_for_checks
-        && !facts.iceboxed_otherwise
+        && facts.seat.ordinary
+        && !facts.seat.focused
+        && facts.ice == Ice::No
     {
         Step::Icebox
     } else {
@@ -348,7 +375,9 @@ pub fn step(facts: &Facts) -> Step {
 /// The gap after the `attempts`-th refused delivery.
 #[must_use]
 pub fn retry_gap_ms(attempts: u64) -> u64 {
-    let shift = u32::try_from(attempts.saturating_sub(1)).unwrap_or(u32::MAX).min(32);
+    let shift = u32::try_from(attempts.saturating_sub(1))
+        .unwrap_or(u32::MAX)
+        .min(32);
 
     REFUSED_RETRY_MAX_MS.min(REFUSED_RETRY_MS.saturating_mul(1_u64 << shift))
 }

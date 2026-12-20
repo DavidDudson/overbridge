@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type EstimateStore, estimateFor, estimateKey, estimatesFile, etaSlots, etaSummary, formatDuration, lastDoneMs, seedRuns, KEPT_RUNS, queueEtas, readEstimates, recordRunTime, seedEstimates, withRun } from "../src/check-estimate";
-import type { Ticket } from "../src/check-queue";
+import type { Ticket } from "../src/queue-read";
 import type { CheckRecord } from "../src/history";
 
 const NOW_MS = 1_000_000;

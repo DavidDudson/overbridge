@@ -4,7 +4,7 @@
  * filter means (the CLI combines them), and `filterCalls`/`filterChecks`/`filterCommands` apply it.
  */
 import { formatDuration } from "./check-estimate";
-import { Outcome, outcomeOf } from "./check-queue";
+import { Outcome, outcomeOf } from "./queue-read";
 import type { CommandRow } from "./history-report";
 import type { RecentCheck } from "./checks";
 import type { RecentCall } from "./recent-calls";

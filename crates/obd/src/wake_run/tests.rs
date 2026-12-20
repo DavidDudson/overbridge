@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
 use ob_checkq::wake::{Entry, Outcome, Settled};
 use pretty_assertions::assert_eq;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 use super::*;
 
@@ -37,34 +37,60 @@ struct Acts {
 }
 
 impl WakeActs for Acts {
-    fn report(&mut self, ws: &str, _batches: &[Batch]) -> Result<String, String> {
+    fn report(&mut self, ws: &str, _batches: &[Batch]) -> Result<String, Refusal> {
         self.calls.push(format!("report {ws}"));
         Ok("/r.txt".to_owned())
     }
-    fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, String> {
+    fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal> {
         self.calls.push(format!("deliver {ws}: {prompt}"));
-        if self.refuse { Err("tmux refused".to_owned()) } else { Ok(format!("sent to {ws}")) }
+        if self.refuse {
+            Err("tmux refused".to_owned().into())
+        } else {
+            Ok(format!("sent to {ws}"))
+        }
     }
-    fn thaw(&mut self, ws: &str, _prompt: &str) -> Result<(), String> {
+    fn thaw(&mut self, ws: &str, _prompt: &str) -> Result<(), Refusal> {
         self.calls.push(format!("thaw {ws}"));
         Ok(())
     }
-    fn icebox(&mut self, ws: &str, next: &str) -> Result<(), String> {
+    fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal> {
         self.calls.push(format!("icebox {ws}: {next}"));
         Ok(())
     }
 }
 
-const IDLE: AgentView = AgentView { known: true, resting: true, at_ms: Some(0) };
+const IDLE: AgentView = AgentView {
+    known: true,
+    resting: true,
+    at_ms: Some(0),
+};
 
 fn check() -> Check {
-    Check { repo: "r".into(), command: "vitest".into(), stamp: "s".into(), pass_dir: String::new() }
+    Check {
+        repo: "r".into(),
+        command: "vitest".into(),
+        stamp: "s".into(),
+        pass_dir: String::new(),
+    }
 }
 
 fn batch(done: bool) -> Batch {
-    let result = done.then(|| Settled { exit: 0, outcome: Outcome::Passed, tail: String::new(), ended_at_ms: 1 });
+    let result = done.then(|| Settled {
+        exit: 0,
+        outcome: Outcome::Passed,
+        tail: String::new(),
+        ended_at_ms: 1,
+    });
 
-    Batch { id: "100-1".into(), created_at_ms: 100, entries: vec![Entry { check: check(), result, missing_since_ms: None }] }
+    Batch {
+        id: "100-1".into(),
+        created_at_ms: 100,
+        entries: vec![Entry {
+            check: check(),
+            result,
+            missing_since_ms: None,
+        }],
+    }
 }
 
 fn state(ws: &serde_json::Value) -> State {
@@ -76,7 +102,10 @@ fn run(meta: &Path, st: &State, now_ms: i64, world: &World, acts: &mut Acts) -> 
     let tick = Tick {
         meta,
         state: st,
-        config: WakeConfig { enabled: true, icebox_after_minutes: 10 },
+        config: WakeConfig {
+            enabled: true,
+            icebox_after_minutes: 10,
+        },
         now_ms,
         marker: "overbridge watch:",
         removing: &never,
@@ -86,11 +115,18 @@ fn run(meta: &Path, st: &State, now_ms: i64, world: &World, acts: &mut Acts) -> 
 }
 
 fn open() -> World {
-    World { live: true, agent: IDLE, pane: true, in_session: true }
+    World {
+        live: true,
+        agent: IDLE,
+        pane: true,
+        in_session: true,
+    }
 }
 
 fn seed(meta: &Path, done: bool) {
-    assert!(wake::update(meta, "w", |_| Pending { batches: vec![batch(done)] }));
+    assert!(wake::update(meta, "w", |_| Pending {
+        batches: vec![batch(done)]
+    }));
 }
 
 fn left(meta: &Path) -> usize {
@@ -102,7 +138,13 @@ fn finished_results_are_stored_typed_and_marked_read() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let mut acts = Acts::default();
-    let got = run(dir.path(), &state(&json!({ "repos": {} })), 5_000, &open(), &mut acts);
+    let got = run(
+        dir.path(),
+        &state(&json!({ "repos": {} })),
+        5_000,
+        &open(),
+        &mut acts,
+    );
     let events = inbox::read(dir.path(), "w");
 
     assert_eq!(got.delivered, vec!["w".to_owned()]);
@@ -118,15 +160,25 @@ fn a_refusal_is_raised_once_then_backs_off_on_disk() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let st = state(&json!({ "repos": {} }));
-    let mut acts = Acts { refuse: true, ..Acts::default() };
+    let mut acts = Acts {
+        refuse: true,
+        ..Acts::default()
+    };
 
     let first = run(dir.path(), &st, 1_000, &open(), &mut acts);
     let same = run(dir.path(), &st, 2_000, &open(), &mut acts);
     let later = run(dir.path(), &st, 31_000, &open(), &mut acts);
-    let tries = acts.calls.iter().filter(|call| call.starts_with("deliver")).count();
+    let tries = acts
+        .calls
+        .iter()
+        .filter(|call| call.starts_with("deliver"))
+        .count();
     let event = &inbox::read(dir.path(), "w")[0];
 
-    assert_eq!(first.logs, vec!["check wake for w: tmux refused".to_owned()]);
+    assert_eq!(
+        first.logs,
+        vec!["check wake for w: tmux refused".to_owned()]
+    );
     assert_eq!((same.logs.len(), later.logs.len()), (0, 0));
     assert_eq!(tries, 2);
     assert_eq!((event.attempts, event.retry_at_ms), (Some(2), Some(91_000)));
@@ -138,16 +190,24 @@ fn eight_refusals_give_up_and_the_event_stays_unread() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let st = state(&json!({ "repos": {} }));
-    let mut acts = Acts { refuse: true, ..Acts::default() };
+    let mut acts = Acts {
+        refuse: true,
+        ..Acts::default()
+    };
     let mut now = 1_000;
 
-    for gap in [30_000, 60_000, 120_000, 240_000, 480_000, 900_000, 900_000, 0] {
+    for gap in [
+        30_000, 60_000, 120_000, 240_000, 480_000, 900_000, 900_000, 0,
+    ] {
         drop(run(dir.path(), &st, now, &open(), &mut acts));
         now += gap;
     }
     let event = &inbox::read(dir.path(), "w")[0];
 
-    assert_eq!((event.attempts, event.read_at_ms.is_none()), (Some(8), true));
+    assert_eq!(
+        (event.attempts, event.read_at_ms.is_none()),
+        (Some(8), true)
+    );
     assert!(event.gave_up_at_ms.is_some());
     assert_eq!(left(dir.path()), 0);
 }
@@ -157,8 +217,17 @@ fn a_busy_agent_waits_and_clears_a_refusal_streak() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let st = state(&json!({ "repos": {} }));
-    let mut acts = Acts { refuse: true, ..Acts::default() };
-    let busy = World { agent: AgentView { resting: false, ..IDLE }, ..open() };
+    let mut acts = Acts {
+        refuse: true,
+        ..Acts::default()
+    };
+    let busy = World {
+        agent: AgentView {
+            resting: false,
+            ..IDLE
+        },
+        ..open()
+    };
 
     drop(run(dir.path(), &st, 1_000, &open(), &mut acts));
     let got = run(dir.path(), &st, 2_000, &busy, &mut acts);
@@ -185,7 +254,13 @@ fn an_idle_workspace_with_queued_checks_is_iceboxed() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), false);
     let mut acts = Acts::default();
-    let got = run(dir.path(), &state(&json!({ "repos": {} })), 700_000, &open(), &mut acts);
+    let got = run(
+        dir.path(),
+        &state(&json!({ "repos": {} })),
+        700_000,
+        &open(),
+        &mut acts,
+    );
 
     assert_eq!(got.iceboxed, vec!["w".to_owned()]);
     assert_eq!(
@@ -199,21 +274,30 @@ fn a_run_nobody_holds_is_lost_after_two_minutes_and_then_delivered() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), false);
     let st = state(&json!({ "repos": {} }));
-    let gone = World { live: false, ..open() };
+    let gone = World {
+        live: false,
+        ..open()
+    };
     let mut acts = Acts::default();
 
     drop(run(dir.path(), &st, 1_000, &gone, &mut acts));
     let got = run(dir.path(), &st, 121_000, &gone, &mut acts);
 
     assert_eq!(got.delivered, vec!["w".to_owned()]);
-    assert_eq!(inbox::read(dir.path(), "w")[0].summary, "queued checks finished: 0/1 passed. Not passed: lost `vitest`");
+    assert_eq!(
+        inbox::read(dir.path(), "w")[0].summary,
+        "queued checks finished: 0/1 passed. Not passed: lost `vitest`"
+    );
 }
 
 #[test]
 fn a_workspace_that_is_gone_drops_its_wake_file() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
-    let st = State { workspaces: BTreeMap::new(), ..state(&json!({ "repos": {} })) };
+    let st = State {
+        workspaces: BTreeMap::new(),
+        ..state(&json!({ "repos": {} }))
+    };
     let got = run(dir.path(), &st, 1_000, &open(), &mut Acts::default());
 
     assert_eq!(got.logs, vec!["check wake for w: dropped 0 queued checks and their results: it is no longer a workspace".to_owned()]);
@@ -225,7 +309,10 @@ fn an_hour_of_refusals_gives_up_before_the_eighth() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let st = state(&json!({ "repos": {} }));
-    let mut acts = Acts { refuse: true, ..Acts::default() };
+    let mut acts = Acts {
+        refuse: true,
+        ..Acts::default()
+    };
 
     for now in [1_000, 901_000, 1_801_000, 2_701_000, 3_601_000] {
         drop(run(dir.path(), &st, now, &open(), &mut acts));

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { queueDir, stopChecksFor, ticketName, type Ticket } from "../src/check-queue";
+import { queueDir, stopChecksFor, ticketName, type Ticket } from "../src/queue-read";
 import { groupAlive } from "../src/proc";
 import { handoffStamp, HandoffReason, renderHandoff } from "../src/handoff";
 import { tmuxMux } from "../src/mux";

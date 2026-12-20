@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { estimateKey, estimatesFile } from "../src/check-estimate";
-import { KILL_GRACE_ENV, readTickets, stopTicket } from "../src/check-queue";
+import { KILL_GRACE_ENV, readTickets, stopTicket } from "../src/queue-read";
 import { shellQuote } from "../src/util";
 import { cliCmd, cliShell, env, root, tmp, ws, useE2e } from "./helpers/e2e";
 

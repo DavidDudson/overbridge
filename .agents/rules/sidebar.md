@@ -17,9 +17,6 @@ paths:
   - "src/decor-lists.ts"
   - "crates/ob-work/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
-  - "src/inbox.ts"
-  - "src/inbox-store.ts"
-  - "src/check-wake-run.ts"
   - "crates/ob-work/src/inbox.rs"
 ---
 

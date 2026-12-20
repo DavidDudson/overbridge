@@ -174,7 +174,13 @@ mod tests {
     #[test]
     fn an_event_round_trips_in_the_typescript_key_order() {
         let dir = tempfile::tempdir().expect("tmp");
-        let mut event = Event::check_result("check-result:b:x".into(), 5, "sum".into(), "body".into(), Some("/r.txt".into()));
+        let mut event = Event::check_result(
+            "check-result:b:x".into(),
+            5,
+            "sum".into(),
+            "body".into(),
+            Some("/r.txt".into()),
+        );
         event.attempts = Some(1);
         let stored = update(dir.path(), "w", &mut |all| {
             let mut next = all;
@@ -195,7 +201,13 @@ mod tests {
     fn an_emptied_inbox_removes_its_file() {
         let dir = tempfile::tempdir().expect("tmp");
 
-        assert!(update(dir.path(), "w", &mut |_| vec![Event::check_result("i".into(), 1, "s".into(), String::new(), None)]));
+        assert!(update(dir.path(), "w", &mut |_| vec![Event::check_result(
+            "i".into(),
+            1,
+            "s".into(),
+            String::new(),
+            None
+        )]));
         assert!(update(dir.path(), "w", &mut |_| Vec::new()));
         assert!(!file_of(dir.path(), "w").exists());
     }

@@ -31,6 +31,7 @@ use crate::files::pid_alive;
 use crate::mux_run::session_mux;
 use crate::reclaim_run::iso;
 use crate::wake_live;
+use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
 use crate::watch_host::{
     claims_from_state, deliver_to_live_pane, git_clean, live_mux_facts, system_git, type_into,
@@ -663,14 +664,11 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         let removing = |record: &Workspace| port.is_removing(record);
         let mut reach = |kind: &str, input: &Value| {
             port.effect(kind, input, DELIVER_MS)
-                .map_err(|err| err.to_string())
+                .map_err(|err| Refusal::from(err.to_string()))
         };
 
         wake_live::run(&run.meta, &state, &removing, &mut reach)
     };
-    for line in &woken.logs {
-        tracing::warn!("watch: {line}");
-    }
     port.woken = woken.woken().into_iter().collect();
     match read_facts(&run.meta)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))

@@ -15,7 +15,7 @@ const HEAVY_SCRIPTS: [&str; 10] = [
     "ci",
     "tsc",
 ];
-/// `HEAVY_PROGRAMS` of `src/heavy.ts`.
+/// Programs that compile or bundle code or run a test suite.
 const HEAVY_PROGRAMS: &[&str] = &[
     "ng",
     "ngc",

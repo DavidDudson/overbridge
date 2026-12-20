@@ -1,7 +1,6 @@
 import { isOlder } from "./stamp";
-import { isJsonObject, isJsonString, type JsonObject, type JsonValue, objectField, parseJson, stringField } from "./json";
-import { CheckBucket, newestPerName, rowOf } from "./pr-checks";
-import { runIds } from "./ci-checks";
+import { isJsonObject, isJsonString, parseJson } from "./json";
+import type { CheckBucket } from "./pr-checks";
 
 /**
  * The PR context bundle: everything an agent rebuilds by hand when it picks a PR up (unresolved review threads with their text and
@@ -46,7 +45,7 @@ export interface ContextReview {
   submittedAt: string;
 }
 
-export interface FailingCheck {
+interface FailingCheck {
   name: string;
   state: string;
   link: string;
@@ -117,54 +116,12 @@ export interface PrContext {
   truncated: string[];
 }
 
-const nodesOf = (v: JsonValue | undefined): JsonObject[] => {
-  const list = isJsonObject(v) && Array.isArray(v.nodes) ? v.nodes : [];
-
-  return list.filter(isJsonObject);
-};
-
-const hasMore = (v: JsonValue | undefined, flag: "hasNextPage" | "hasPreviousPage"): boolean => (isJsonObject(v) ? objectField(v, "pageInfo")?.[flag] === true : false);
-
-/** The check contexts of the last commit, as the rows `pr checks` shows (newest run per name). */
-function checkRows(pull: JsonObject, truncated: string[]) {
-  const commit = objectField(nodesOf(pull.commits)[0] ?? {}, "commit");
-  const rollup = commit ? objectField(commit, "statusCheckRollup") : undefined;
-
-  if (hasMore(rollup?.contexts, "hasNextPage")) truncated.push("checks");
-
-  const contexts = nodesOf(rollup?.contexts).map((n) => ({
-    name: stringField(n, "name"),
-    context: stringField(n, "context"),
-    status: stringField(n, "status"),
-    conclusion: stringField(n, "conclusion"),
-    state: stringField(n, "state"),
-    detailsUrl: stringField(n, "detailsUrl"),
-    targetUrl: stringField(n, "targetUrl"),
-    startedAt: stringField(n, "startedAt"),
-  }));
-
-  return newestPerName(contexts).map(rowOf);
-}
-
-/** What the query reads, before the log tails and the conflict facts (which need more than GitHub's reply) are added. */
-export type RawContext = Omit<PrContext, "failing" | "conflict" | "builtAt" | "key" | "rows"> & { rows: ReturnType<typeof checkRows> };
-
 /** The newest time among the threads', comments' and reviews' own stamps: moves on any reply, edit or review. */
 const newest = (stamps: readonly string[]): string => stamps.reduce((a, b) => (a > b ? a : b), "");
 
 /** The cache key: head sha, then the newest thread, comment and review time. */
 export const contextKeyOf = (headSha: string, threads: readonly ContextThread[], reviews: readonly ContextReview[]): string =>
   headSha + ":" + newest([...threads.flatMap((t) => t.comments.map((c) => c.updatedAt)), ...reviews.map((r) => r.submittedAt)]);
-
-/** The failing rows (a cancelled run counts) that have a log to read. */
-export const failingRows = (rows: RawContext["rows"]) => rows.filter((r) => r.bucket === CheckBucket.Fail || r.bucket === CheckBucket.Cancel);
-
-/** The run or job id of a check, when its link is an Actions page. */
-export const logTargetOf = (link: string): { job: string } | { run: string } | undefined => {
-  const ids = runIds(link);
-
-  return ids === undefined ? undefined : ids.job === undefined ? { run: ids.run } : { job: ids.job };
-};
 
 export interface GitResult {
   ok: boolean;

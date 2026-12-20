@@ -8,19 +8,21 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use num_traits::ToPrimitive as _;
 use ob_checkq::hold::{Who, holder_for};
 use ob_checkq::ticket::{Hold, Ticket, read_tickets, split_queue};
 use ob_checkq::wake::{Batch, Check};
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, Workspace};
 use ob_watch::is_resting;
-use num_traits::ToPrimitive as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::files::pid_alive;
 use crate::mux_run::session_mux;
-use crate::wake_run::{AgentView, Tick, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick};
+use crate::wake_run::{
+    AgentView, Refusal, Tick, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick,
+};
 use crate::watch_facts::agent_facts;
 use crate::watch_host::{MuxFacts, deliver_to_live_pane, live_mux_facts};
 
@@ -29,11 +31,14 @@ const MARKER: &str = "overbridge watch:";
 
 /// `<meta>/../.overbridge/tmp/<ws>/check-wake`: the agent's scratch folder, where it may read.
 fn report_dir(root: &Path, ws: &str) -> PathBuf {
-    root.join(".overbridge").join("tmp").join(ws).join("check-wake")
+    root.join(".overbridge")
+        .join("tmp")
+        .join(ws)
+        .join("check-wake")
 }
 
 /// `writeWakeReport`: the results of `batches` in a 0600 file under a 0700 folder; its path.
-pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<String, String> {
+pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<String, Refusal> {
     let dir = report_dir(root, ws);
 
     fs::DirBuilder::new()
@@ -47,9 +52,14 @@ pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<S
         return Err(format!(
             "{} is not a plain folder, so the check results are not written there; remove it and the next tick writes them",
             dir.display()
-        ));
+        )
+        .into());
     }
-    let ids = batches.iter().map(|batch| batch.id.as_str()).collect::<Vec<_>>().join("_");
+    let ids = batches
+        .iter()
+        .map(|batch| batch.id.as_str())
+        .collect::<Vec<_>>()
+        .join("_");
     let digest = Sha256::digest(ids.as_bytes());
     let name: String = digest
         .iter()
@@ -124,7 +134,7 @@ impl WakeWorld for Live {
     }
 }
 
-type Effect<'a> = &'a mut dyn FnMut(&str, &Value) -> Result<Value, String>;
+type Effect<'a> = &'a mut dyn FnMut(&str, &Value) -> Result<Value, Refusal>;
 
 struct Reach<'a> {
     root: PathBuf,
@@ -134,27 +144,27 @@ struct Reach<'a> {
 }
 
 impl WakeActs for Reach<'_> {
-    fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, String> {
+    fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, Refusal> {
         write_report(&self.root, ws, batches)
     }
 
-    fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, String> {
+    fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal> {
         // a live agent pane just takes the text; opening a tab or pane is the TypeScript effect's work
         if let Some(mux) = session_mux(&self.meta)
             && let Some(sent) = deliver_to_live_pane(&mux, &self.state, ws, prompt)
         {
-            return sent.map_err(|err| err.to_string());
+            return sent.map_err(|err| err.to_string().into());
         }
 
         (self.effect)("wake-deliver", &json!({ "ws": ws, "prompt": prompt }))
             .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
 
-    fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
+    fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), Refusal> {
         (self.effect)("wake-thaw", &json!({ "ws": ws, "prompt": prompt })).map(|_| ())
     }
 
-    fn icebox(&mut self, ws: &str, next: &str) -> Result<(), String> {
+    fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal> {
         (self.effect)("wake-icebox", &json!({ "ws": ws, "next": next })).map(|_| ())
     }
 }
@@ -175,9 +185,14 @@ fn config_of(root: &Path) -> WakeConfig {
 
 /// The epoch time in ms, whole and as the float the agent files are read against.
 fn epoch() -> (i64, f64) {
-    let span = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let span = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
 
-    (i64::try_from(span.as_millis()).unwrap_or(i64::MAX), span.as_secs_f64() * 1000.0)
+    (
+        i64::try_from(span.as_millis()).unwrap_or(i64::MAX),
+        span.as_secs_f64() * 1000.0,
+    )
 }
 
 /// One wake tick over the real machine; `effect` runs the TypeScript effects.
@@ -206,7 +221,7 @@ pub(crate) fn run(
         effect,
     };
 
-    wake_tick(
+    let report = wake_tick(
         &Tick {
             meta,
             state,
@@ -217,5 +232,12 @@ pub(crate) fn run(
         },
         &world,
         &mut acts,
-    )
+    );
+
+    report
+        .logs
+        .iter()
+        .for_each(|line| tracing::warn!("watch: {line}"));
+
+    report
 }

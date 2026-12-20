@@ -2,7 +2,7 @@ import { afterAll, beforeAll, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HELD_ENV } from "../../src/check-queue";
+import { HELD_ENV } from "../../src/queue-read";
 import { initRoot, registerRepo } from "./register-repo";
 import { tsCli } from "./new-workspace";
 

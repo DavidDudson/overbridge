@@ -1,4 +1,3 @@
-import { readFileSync, rmSync } from "node:fs";
 import { isRecord, isString, type Json } from "./util";
 
 /**
@@ -225,14 +224,3 @@ export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Pr
 
   return runOrder(o.target, order.projects, deps);
 }
-
-export const readGraphFile = (file: string): Json | undefined => {
-  try {
-    // SAFETY: JSON.parse yields JSON values only; parseNxGraph validates the shape before use.
-    return JSON.parse(readFileSync(file, "utf8")) as Json;
-  } catch {
-    return undefined;
-  }
-};
-
-export const removeGraphFile = (file: string) => rmSync(file, { force: true });

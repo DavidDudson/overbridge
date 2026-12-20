@@ -28,7 +28,7 @@ const gitRaw = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.en
 const git = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) => gitRaw(dir, args, env).trim();
 
 /** The tree object of `dir`'s worktree as it is now (HEAD plus every change, untracked files included); undefined when git fails. */
-export function worktreeTree(dir: string): string | undefined {
+function worktreeTree(dir: string): string | undefined {
   const tmp = mkdtempSync(join(tmpdir(), "overbridge-turn-"));
   const env = { ...process.env, GIT_INDEX_FILE: join(tmp, "index") };
 

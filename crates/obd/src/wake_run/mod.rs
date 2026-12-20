@@ -6,7 +6,8 @@ use std::path::Path;
 
 use ob_checkq::wake::{self, Batch, Check, Pending};
 use ob_checkq::wake_tick::{
-    self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, REFUSED_RETRY_MAX_MS, Step,
+    self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Ice, Queued, REFUSED_RETRY_MAX_MS,
+    Seat, Step,
 };
 use ob_proto::state::{IceboxReason, State, Workspace};
 
@@ -27,6 +28,28 @@ pub(crate) struct AgentView {
     pub at_ms: Option<i64>,
 }
 
+/// Why an act on the machine was refused: the words that reach the log and the retry note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Refusal(String);
+
+impl From<String> for Refusal {
+    fn from(words: String) -> Self {
+        Self(words)
+    }
+}
+
+impl Refusal {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// What is read from the machine.
 pub(crate) trait WakeWorld {
     /// A detached run of `check` for `ws` is alive.
@@ -41,11 +64,11 @@ pub(crate) trait WakeWorld {
 /// What is done to the machine.
 pub(crate) trait WakeActs {
     /// Write the results out; the path of the file.
-    fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, String>;
+    fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, Refusal>;
     /// Type `prompt` into the agent, opening its tab when it has none; a line saying what was sent.
-    fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, String>;
-    fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), String>;
-    fn icebox(&mut self, ws: &str, next: &str) -> Result<(), String>;
+    fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal>;
+    fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), Refusal>;
+    fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal>;
 }
 
 /// What a tick did.
@@ -82,7 +105,13 @@ fn pending_commands(file: &Pending) -> String {
         .join("; ")
 }
 
-fn step_for(tick: &Tick<'_>, world: &dyn WakeWorld, ws: &str, record: &Workspace, file: &Pending) -> Step {
+fn step_for(
+    tick: &Tick<'_>,
+    world: &dyn WakeWorld,
+    ws: &str,
+    record: &Workspace,
+    file: &Pending,
+) -> Step {
     let for_checks = record
         .iceboxed
         .as_ref()
@@ -92,14 +121,21 @@ fn step_for(tick: &Tick<'_>, world: &dyn WakeWorld, ws: &str, record: &Workspace
     let now = tick.now_ms;
 
     rules::step(&Facts {
-        ready: !rules::ready_batches(file).is_empty(),
-        pending: !rules::pending_entries(file).is_empty(),
-        iceboxed_for_checks: for_checks,
-        iceboxed_otherwise: record.iceboxed.is_some() && !for_checks,
-        ordinary: record.review.is_none()
-            && record.admin.is_none()
-            && !ob_proc::tree::is_orchestration_tab(ws),
-        focused: world.focused().as_deref() == Some(ws),
+        queued: Queued {
+            ready: !rules::ready_batches(file).is_empty(),
+            pending: !rules::pending_entries(file).is_empty(),
+        },
+        seat: Seat {
+            ordinary: record.review.is_none()
+                && record.admin.is_none()
+                && !ob_proc::tree::is_orchestration_tab(ws),
+            focused: world.focused().as_deref() == Some(ws),
+        },
+        ice: match (record.iceboxed.is_some(), for_checks) {
+            (false, _) => Ice::No,
+            (true, true) => Ice::ForChecks,
+            (true, false) => Ice::Otherwise,
+        },
         agent_busy: pane_open && agent.known && !agent.resting,
         resting_ms: agent
             .at_ms
@@ -141,7 +177,9 @@ fn event_of(ready: &[Batch], path: Option<&str>, now_ms: i64) -> Event {
 }
 
 fn without(meta: &Path, ws: &str, ready: &[Batch]) {
-    quiet(wake::update(meta, ws, |file| rules::without_delivered(file, ready)));
+    quiet(wake::update(meta, ws, |file| {
+        rules::without_delivered(file, ready)
+    }));
 }
 
 /// What one delivery is about.
@@ -152,8 +190,17 @@ struct Job<'a> {
     id: String,
 }
 
-fn type_results(job: &Job<'_>, acts: &mut dyn WakeActs, logs: &mut Vec<String>) -> Result<(), String> {
-    let Job { tick, ws, ready, id } = job;
+fn type_results(
+    job: &Job<'_>,
+    acts: &mut dyn WakeActs,
+    logs: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    let Job {
+        tick,
+        ws,
+        ready,
+        id,
+    } = job;
     let path = acts.report(ws, ready);
     let stored = inbox::update(tick.meta, ws, &mut |events| {
         let mut next = events;
@@ -164,7 +211,7 @@ fn type_results(job: &Job<'_>, acts: &mut dyn WakeActs, logs: &mut Vec<String>) 
     });
 
     if !stored {
-        return Err("the inbox is locked".to_owned());
+        return Err(Refusal::from("the inbox is locked".to_owned()));
     }
     let path = path?;
     let prompt = rules::prompt(ready, &path, tick.marker);
@@ -176,9 +223,17 @@ fn type_results(job: &Job<'_>, acts: &mut dyn WakeActs, logs: &mut Vec<String>) 
 
 /// A refused delivery: back off on disk, or stop typing for good. The refusal count.
 fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Vec<String>) -> u64 {
-    let Job { tick, ws, ready, id } = job;
+    let Job {
+        tick,
+        ws,
+        ready,
+        id,
+    } = job;
     let now = u64::try_from(tick.now_ms).unwrap_or_default();
-    let attempts = known.and_then(|event| event.attempts).unwrap_or(0).saturating_add(1);
+    let attempts = known
+        .and_then(|event| event.attempts)
+        .unwrap_or(0)
+        .saturating_add(1);
     let since = known.map_or(now, |event| event.at_ms);
     let gave_up = attempts >= GIVE_UP_ATTEMPTS || now.saturating_sub(since) >= GIVE_UP_AFTER_MS;
     let retry = now.saturating_add(REFUSED_RETRY_MAX_MS.min(rules::retry_gap_ms(attempts)));
@@ -201,9 +256,20 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
     attempts
 }
 
-fn deliver_ready(job: &Job<'_>, acts: &mut dyn WakeActs, report: &mut WakeReport) -> Result<(), String> {
-    let Job { tick, ws, ready, id } = job;
-    let known = inbox::read(tick.meta, ws).into_iter().find(|event| event.id == *id);
+fn deliver_ready(
+    job: &Job<'_>,
+    acts: &mut dyn WakeActs,
+    report: &mut WakeReport,
+) -> Result<(), Refusal> {
+    let Job {
+        tick,
+        ws,
+        ready,
+        id,
+    } = job;
+    let known = inbox::read(tick.meta, ws)
+        .into_iter()
+        .find(|event| event.id == *id);
     let now = u64::try_from(tick.now_ms).unwrap_or_default();
 
     if known
@@ -214,11 +280,15 @@ fn deliver_ready(job: &Job<'_>, acts: &mut dyn WakeActs, report: &mut WakeReport
 
         return Ok(());
     }
-    if known.as_ref().and_then(|event| event.retry_at_ms).is_some_and(|at| now < at) {
+    if known
+        .as_ref()
+        .and_then(|event| event.retry_at_ms)
+        .is_some_and(|at| now < at)
+    {
         return Ok(());
     }
     if let Err(cause) = type_results(job, acts, &mut report.logs) {
-        let attempts = note_refusal(job, known.as_ref(), &cause, &mut report.logs);
+        let attempts = note_refusal(job, known.as_ref(), cause.as_str(), &mut report.logs);
 
         return if attempts == 1 { Err(cause) } else { Ok(()) };
     }
@@ -237,8 +307,13 @@ fn wake_one(
     acts: &mut dyn WakeActs,
     ws: &str,
     report: &mut WakeReport,
-) -> Result<(), String> {
-    let Some(record) = tick.state.workspaces.get(ws).filter(|record| !(tick.removing)(record)) else {
+) -> Result<(), Refusal> {
+    let Some(record) = tick
+        .state
+        .workspaces
+        .get(ws)
+        .filter(|record| !(tick.removing)(record))
+    else {
         let dropped = rules::pending_entries(&wake::read(tick.meta, ws)).len();
 
         report.logs.push(format!(
@@ -256,12 +331,19 @@ fn wake_one(
     let step = step_for(tick, world, ws, record, &file);
 
     if step != Step::Deliver && !ready.is_empty() {
-        quiet(patch(tick.meta, ws, &rules::event_id(&ready), |event| event.retry_at_ms = None));
+        quiet(patch(tick.meta, ws, &rules::event_id(&ready), |event| {
+            event.retry_at_ms = None;
+        }));
     }
 
     match step {
         Step::Deliver => {
-            let job = Job { tick, ws, ready: &ready, id: rules::event_id(&ready) };
+            let job = Job {
+                tick,
+                ws,
+                ready: &ready,
+                id: rules::event_id(&ready),
+            };
 
             deliver_ready(&job, acts, report)
         }
@@ -292,7 +374,11 @@ fn wake_one(
 }
 
 /// `wakeTick`: each workspace with a wake file, one failure never stopping the next.
-pub(crate) fn wake_tick(tick: &Tick<'_>, world: &dyn WakeWorld, acts: &mut dyn WakeActs) -> WakeReport {
+pub(crate) fn wake_tick(
+    tick: &Tick<'_>,
+    world: &dyn WakeWorld,
+    acts: &mut dyn WakeActs,
+) -> WakeReport {
     let mut report = WakeReport::default();
 
     if !tick.config.enabled {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createChecksController } from "../src/checks-run";
 import { Move, type QueueOverrides } from "../src/check-priority";
-import { Outcome, outcomeOf, queueComparator, queueDir, queueView, type Ticket, ticketName } from "../src/check-queue";
+import { Outcome, outcomeOf, queueComparator, queueDir, queueView, type Ticket, ticketName } from "../src/queue-read";
 import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, ChecksMode, checksBadge, type CheckRow, checkRows, formatDuration, movedOverrides, queueEstimates, recentChecks, recentTotals, renderChecks, renderRecent } from "../src/checks";
 import { withRun } from "../src/check-estimate";
 import { badgeColor } from "../src/tab-badge";

@@ -12,9 +12,6 @@ export const progressFactsPath = (ws: string, meta = metaDir()) => join(meta, "p
 /** The file's format. Older files keyed checks by command group, which this build cannot read, so their checks are dropped. */
 const FACTS_VERSION = 2;
 
-/** A check's key: its repo and its redacted command, so a pass clears only a failure of the same command in the same repo. */
-export const checkKey = (repo: string, command: string) => `${repo}\t${command}`;
-
 const LOCK_WAIT_MS = 2_000;
 const LOCK_STALE_MS = 10_000;
 const LOCK_POLL_MS = 10;
@@ -124,7 +121,7 @@ function acquire(dir: string, waitMs: number): boolean {
 }
 
 /** Run `fn` holding the mkdir lock `dir`; false, without running it, when the lock cannot be taken within `waitMs`. */
-export function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): boolean {
+function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): boolean {
   mkdirSync(dirname(dir), { recursive: true });
 
   if (!acquire(dir, waitMs)) {

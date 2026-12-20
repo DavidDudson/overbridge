@@ -1,8 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { failuresFile, readFailures } from "../src/check-pass";
 import { join } from "node:path";
+import { isJsonObject, parseJson, stringField } from "../src/json";
 import { root, tmp, ws, useE2e } from "./helpers/e2e";
+
+const failuresFile = (meta: string) => join(meta, "check-failures.json");
+
+/** The stored failures by key, as the Rust `check` writes them. */
+const readFailures = (meta: string): Record<string, { tail: string }> => {
+  try {
+    const parsed = parseJson(readFileSync(failuresFile(meta), "utf8"));
+
+    return isJsonObject(parsed) ? Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, { tail: isJsonObject(v) ? (stringField(v, "tail") ?? "") : "" }])) : {};
+  } catch {
+    return {};
+  }
+};
 
 useE2e({ init: true });
 

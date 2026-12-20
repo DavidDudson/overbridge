@@ -47,6 +47,7 @@ export async function watchEffect(kind: string, input: WatchEffectInput): Promis
 
       return true;
     }
+
     case "wake-icebox":
       await icebox(String(input.ws), { reason: IceboxReason.CheckWait, next: String(input.next) });
 

@@ -1,4 +1,4 @@
-import { Outcome, outcomeOf } from "./check-queue";
+import { Outcome, outcomeOf } from "./queue-read";
 import { suggestedRule } from "./check-timeout";
 import { type CheckRecord, type HistoryRecord, type HistoryStore, historyStore } from "./history";
 import { Action, Keyset, legendOf } from "./keys";

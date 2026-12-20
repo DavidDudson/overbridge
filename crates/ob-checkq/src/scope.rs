@@ -1,4 +1,4 @@
-//! `src/check-scope.ts`: refuse an unscoped nx, vitest or package-script run before it queues.
+//! Refuse an unscoped nx, vitest or package-script run before it queues.
 //! Reads `argv` through [`ob_shellview::invocations`] and names the first call that runs every project or every test.
 
 use std::collections::HashMap;

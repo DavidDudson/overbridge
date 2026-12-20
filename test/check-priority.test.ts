@@ -18,8 +18,7 @@ import {
   spreadKeys,
   writeOverrides,
 } from "../src/check-priority";
-import { byQueueOrder, comparatorFor, Gate, gateFor, gateWith, queueComparator, readTickets, type Ticket, ticketName } from "../src/check-queue";
-import { defaultCheckQueue } from "../src/project-config";
+import { byQueueOrder, comparatorFor, queueComparator, readTickets, type Ticket, ticketName } from "../src/queue-read";
 
 const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): Ticket => ({ pid, ws: `w${pid}`, repo: "app", command: "just test", queuedAtMs, ...extra });
 
@@ -80,46 +79,6 @@ describe("queue order by class", () => {
     const tickets = [ranked(1, 1, 2), ticket(2, 2)];
     expect(comparatorFor(tickets, {})).toBe(byQueueOrder);
     expect(comparatorFor([ranked(1, 1, 2), ranked(2, 2, 0)], {})(ranked(2, 2, 0), ranked(1, 1, 2))).toBeLessThan(0);
-  });
-
-  test("a higher class queued later starts ahead of a waiting lower one, unless an override moves it", () => {
-    const settings = defaultCheckQueue();
-    const machine = { load1: 0, cores: 8, cpuPercent: 0 };
-    const debt = ranked(1, 1, 2);
-    const feature = ranked(2, 2, 0);
-    expect(gateFor(feature, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
-    expect(gateFor(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Queue);
-    expect(gateWith({ [ticketName(debt)]: 0 })(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
-  });
-
-  test("while a ticket from an older build is live, the gate uses time order and ignores overrides", () => {
-    const settings = defaultCheckQueue();
-    const machine = { load1: 0, cores: 8, cpuPercent: 0 };
-    const legacy = ticket(1, 1);
-    const debt = ranked(2, 2, 2);
-    const feature = ranked(3, 3, 0);
-    expect(gateFor(feature, [legacy, feature], settings, machine, 10)).toBe(Gate.Queue);
-    expect(gateFor(feature, [feature], settings, machine, 10)).toBe(Gate.Start);
-    expect(gateWith({ [ticketName(debt)]: 0 })(debt, [legacy, debt, feature], settings, machine, 10)).toBe(Gate.Queue);
-    expect(gateWith({ [ticketName(debt)]: 0 })(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
-  });
-
-  test("the load cap counts a just-started run that sorts behind the waiting ticket", () => {
-    const NOW_MS = 10_000_000;
-    const fresh = ticket(1, 1, { rank: 2, runPid: 10, runningSinceMs: NOW_MS });
-    const settled = { ...fresh, runningSinceMs: 0 };
-    const feature = ranked(5, 5, 0);
-    const nearLimit = { load1: 5, cores: 8, cpuPercent: 0 };
-    const settings = { ...defaultCheckQueue(), maxLoadPercent: 70 };
-    expect(gateFor(feature, [fresh, feature], settings, nearLimit, NOW_MS)).toBe(Gate.Load);
-    expect(gateFor(feature, [settled, feature], settings, nearLimit, NOW_MS)).toBe(Gate.Start);
-  });
-
-  test("max-parallel counts runs that sort behind the waiting ticket", () => {
-    const settings = { ...defaultCheckQueue(), maxParallel: 2 };
-    const running = (pid: number) => ticket(pid, pid, { rank: 2, runPid: pid * 10, runningSinceMs: 0 });
-    const feature = ranked(9, 9, 0);
-    expect(gateFor(feature, [running(1), running(2), feature], settings, { load1: 0, cores: 8, cpuPercent: 0 }, 10_000_000)).toBe(Gate.Parallel);
   });
 });
 

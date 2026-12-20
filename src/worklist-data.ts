@@ -9,9 +9,6 @@ import { isNumber, isRecord, isString, type Json } from "./util";
  * it must not reach the terminal modules (the Rust pane holds those).
  */
 
-/** The panel is a prototype (spike #108): one list, refreshed by a child process, never fetched while drawing. */
-export const WORKLIST_REFRESH_MS = 60_000;
-
 export interface WorklistCache {
   at: number;
   rows: WorkRow[];

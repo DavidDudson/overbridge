@@ -4,7 +4,6 @@ paths:
   - "proto/fixtures/watch/**"
   - "src/watch.ts"
   - "src/watch-run.ts"
-  - "src/watch-trigger.ts"
   - "src/watch-digest.ts"
   - "src/ci-hold.ts"
   - "src/nudge.ts"
