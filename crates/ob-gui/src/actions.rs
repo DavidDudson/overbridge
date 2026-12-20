@@ -42,13 +42,13 @@ fn word(value: &Value) -> String {
     }
 }
 
-/// The arguments of `call` named `names`, joined with dashes.
+/// The arguments of `call` named `names`, joined with colons.
 fn joined(call: &ActionCall, names: &[&str]) -> String {
     names
         .iter()
         .map(|name| call.args.get(*name).map_or_else(String::new, word))
         .collect::<Vec<_>>()
-        .join("-")
+        .join(":")
 }
 
 /// A short fixed digest of `text` (FNV-1a), so a note can be part of a key made only of word characters.
@@ -60,23 +60,34 @@ fn digest(text: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// The key of a decision: the action and what the person was shown, so a repeat from any frontend is the first one's answer.
+/// The key of a decision, in the form the terminal frontend uses, so a repeat from any frontend is the first one's answer: a request is
+/// `<id>:<digest>:<once|workspace|deny>` and a proposal `<workspace>:<id>:<rev>:<verdict>`, with a change note's digest after it.
 fn decision_key(call: &ActionCall) -> String {
-    match call.action {
-        "proposal-decide" => {
-            let note = call
-                .args
-                .get("note")
-                .and_then(Value::as_str)
-                .map_or_else(String::new, |text| format!("-{}", digest(text)));
-            format!(
-                "{}-{}{note}",
-                call.action,
-                joined(call, &["workspace", "id", "rev", "verdict"])
-            )
-        }
-        _ => format!("{}-{}", call.action, joined(call, &["id", "digest"])),
+    if call.action == "proposal-decide" {
+        return proposal_key(call);
     }
+    let scope = if call.action == "request-deny" {
+        "deny"
+    } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {
+        "workspace"
+    } else {
+        "once"
+    };
+
+    format!("{}:{scope}", joined(call, &["id", "digest"]))
+}
+
+fn proposal_key(call: &ActionCall) -> String {
+    let note = call
+        .args
+        .get("note")
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |text| format!(":{}", digest(text)));
+
+    format!(
+        "{}{note}",
+        joined(call, &["workspace", "id", "rev", "verdict"])
+    )
 }
 
 impl Actions {
@@ -149,6 +160,9 @@ impl Actions {
             .map_err(|_unparsed| format!("obd answered {}", reply.body.trim()))?;
         if reply.status == Status::Ok {
             return Ok(());
+        }
+        if reply.status == Status::Running {
+            return Err("the same decision is still running from another window".to_owned());
         }
 
         Err(if reply.error.trim().is_empty() {
@@ -263,14 +277,8 @@ mod tests {
                 .map(|body| (body["idempotencyKey"].clone(), body["humanToken"].clone()))
                 .collect::<Vec<_>>(),
             vec![
-                (
-                    Value::from("proposal-decide-ws1-3-2-approve"),
-                    Value::from("s3cret")
-                ),
-                (
-                    Value::from("proposal-decide-ws1-3-2-approve"),
-                    Value::from("s3cret")
-                ),
+                (Value::from("ws1:3:2:approve"), Value::from("s3cret")),
+                (Value::from("ws1:3:2:approve"), Value::from("s3cret")),
             ]
         );
         assert_ne!(sent[0]["clientId"], sent[1]["clientId"]);
@@ -290,10 +298,53 @@ mod tests {
         assert_eq!(
             [key("shorter"), key("shorter"), key("add tests")],
             [
-                "proposal-decide-ws1-3-2-change-25c9bd2b571bf806".to_owned(),
-                "proposal-decide-ws1-3-2-change-25c9bd2b571bf806".to_owned(),
-                "proposal-decide-ws1-3-2-change-c8bc4d74124fdd71".to_owned(),
+                "ws1:3:2:change:25c9bd2b571bf806".to_owned(),
+                "ws1:3:2:change:25c9bd2b571bf806".to_owned(),
+                "ws1:3:2:change:c8bc4d74124fdd71".to_owned(),
             ]
+        );
+    }
+
+    #[test]
+    fn a_request_decision_is_keyed_as_the_terminal_frontend_keys_it() {
+        let call = |action: &'static str, workspace: bool| {
+            let mut args = serde_json::Map::new();
+            args.insert("id".to_owned(), Value::from("ab12"));
+            args.insert("digest".to_owned(), Value::from("d1"));
+            if workspace {
+                args.insert("workspace".to_owned(), Value::Bool(true));
+            }
+            decision_key(&ActionCall { action, args })
+        };
+
+        assert_eq!(
+            [
+                call("request-approve", false),
+                call("request-approve", true),
+                call("request-deny", false),
+            ],
+            [
+                "ab12:d1:once".to_owned(),
+                "ab12:d1:workspace".to_owned(),
+                "ab12:d1:deny".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_action_still_running_for_the_same_key_is_not_a_failure() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-run-{}", std::process::id()));
+        let (daemon, _posted) = fake_obd(&dir, "{\"id\":\"act-1\",\"status\":\"running\"}");
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret").expect("token");
+        let mut actions = window(&dir, &daemon);
+
+        let posted = actions.post(&proposal_decide_call("ws1", 3, 2, &Verdict::Approve));
+
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            posted,
+            Err("the same decision is still running from another window".to_owned())
         );
     }
 
