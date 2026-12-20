@@ -21,6 +21,7 @@ const KINDS: &[&str] = &[
     "local-review",
     "blockers",
     "reviews",
+    "prs",
 ];
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
@@ -60,6 +61,9 @@ fn effect(
         return crate::watch_blockers::tick(ctx)
             .map(|()| Value::Bool(true))
             .map_err(said);
+    }
+    if kind == "prs" {
+        return crate::watch_prs::tick(ctx).map_err(said);
     }
     if kind == "reviews" {
         return crate::watch_review::tick(ctx, session).map_err(said);

@@ -89,6 +89,7 @@ mod watch_cmd;
 mod watch_deliver;
 mod watch_fault;
 mod watch_local_review;
+mod watch_prs;
 mod watch_review;
 mod watch_wake;
 

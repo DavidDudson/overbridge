@@ -654,6 +654,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         woken: BTreeSet::new(),
     };
     port.soft("local-review", "the local review tick");
+    port.soft("prs", "the @prs refresh");
     match port.effect("pre", &json!({}), EXTRA_MS) {
         Ok(value) => {
             port.woken = value
@@ -864,7 +865,11 @@ mod tests {
 
         assert_eq!(
             calls(dir.path()),
-            vec!["local-review".to_owned(), "pre".to_owned()]
+            vec![
+                "local-review".to_owned(),
+                "prs".to_owned(),
+                "pre".to_owned()
+            ]
         );
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
@@ -880,7 +885,7 @@ mod tests {
         let first = calls(dir.path()).len();
         drop(beat(&run, handle.handle(), false));
 
-        assert_eq!((first, calls(dir.path()).len()), (2, 2));
+        assert_eq!((first, calls(dir.path()).len()), (3, 3));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 
