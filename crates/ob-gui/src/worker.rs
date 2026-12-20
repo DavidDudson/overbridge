@@ -7,9 +7,9 @@
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
+use std::time::Duration;
 
 use ob_feed::link::{Backoff, Settings as Stream, follow};
 use ob_feed::{Feed, Update};
@@ -164,7 +164,7 @@ impl Worker {
         );
         let mut feed = Feed::new();
         loop {
-            let Some(connected) = self.attempt(&mut feed, &mut backoff) else {
+            let Some(connected) = self.attempt(&mut feed) else {
                 return;
             };
             if connected {
@@ -180,7 +180,7 @@ impl Worker {
     }
 
     /// One try at the change stream: whether it connected, or none once the window is gone. A failure is told to the pane.
-    fn attempt(&self, feed: &mut Feed, backoff: &mut Backoff) -> Option<bool> {
+    fn attempt(&self, feed: &mut Feed) -> Option<bool> {
         let gone = Cell::new(false);
         let opened = Cell::new(false);
         let link = Stream {
@@ -191,10 +191,7 @@ impl Worker {
             self.daemon.sock(),
             feed,
             &link,
-            &mut || {
-                opened.set(true);
-                backoff.reset();
-            },
+            &mut || opened.set(true),
             &mut |update| {
                 if !gone.get() && !self.react(update) {
                     gone.set(true);
