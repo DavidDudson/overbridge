@@ -629,7 +629,7 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         (Action::Rm, ["--begin"]) => {
             args.insert("begin".to_owned(), Value::Bool(true));
         }
-        (Action::Rm, ["--begin", "--cause", cause]) => {
+        (Action::Rm, ["--begin", "--cause", cause] | ["--cause", cause, "--begin"]) => {
             args.insert("begin".to_owned(), Value::Bool(true));
             args.insert("cause".to_owned(), Value::String((*cause).to_owned()));
         }
@@ -746,6 +746,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
+    #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
@@ -819,7 +820,9 @@ mod tests {
     #[case(&["icebox", "w1", "--prune", "--drop-worktree"], true)]
     #[case(&["thaw", "w1", "--prompt", "go on"], true)]
     #[case(&["rm", "w1", "--force"], true)]
+    #[case(&["rm", "w1", "--begin"], true)]
     #[case(&["rm", "w1", "--begin", "--cause", "kill"], true)]
+    #[case(&["rm", "w1", "--cause", "kill", "--begin"], true)]
     #[case(&["rm", "w1", "--begin", "--cause", "merged"], false)]
     #[case(&["rm", "w1", "--cause", "kill"], false)]
     #[case(&["send", "w1", "hello there"], true)]
