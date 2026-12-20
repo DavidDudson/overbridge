@@ -115,6 +115,17 @@ impl SessionHandle {
     }
 
     /// The host on real pseudo-terminals, with the default scrollback.
+    /// Whether session `id` exists and still runs.
+    #[must_use]
+    pub fn running(&self, id: &str) -> bool {
+        self.host.get(id).is_ok_and(|session| session.running())
+    }
+
+    /// Ends session `id` that has exited, so its id can start again.
+    pub fn clear(&self, id: &str) {
+        drop(self.host.reap(id));
+    }
+
     #[must_use]
     pub fn native() -> Self {
         Self::native_with(ob_pty::settings::DEFAULT_SCROLLBACK)

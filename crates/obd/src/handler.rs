@@ -450,6 +450,8 @@ pub enum Route {
     WatchExpire,
     /// `POST /watch/wake`, once obd can move the watch tick.
     WatchWake,
+    /// `POST /agent/ensure/<ws>`, the session of a workspace's agent or an orchestration tab started in the session host; once obd runs both it and the views.
+    AgentEnsure,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// `/lsp/*`, the language server host; only once obd runs it.
@@ -506,6 +508,15 @@ fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
+/// `POST /agent/ensure/<ws>`, once obd runs the views and the session host.
+fn agent_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    (method == Method::POST
+        && core.view().is_some()
+        && core.sessions().is_some()
+        && crate::agent_run::named(path).is_some())
+    .then_some(Route::AgentEnsure)
+}
+
 /// The reads and refreshes obd answers once it holds what each needs.
 fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
@@ -552,6 +563,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
     }
 
     if let Some(found) = gh_route(core, method, path)
+        .or_else(|| agent_route(core, method, path))
         .or_else(|| read_route(core, method, path))
         .or_else(|| watch_hint_route(core, method, path))
     {

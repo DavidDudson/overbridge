@@ -28,7 +28,7 @@ pub(crate) fn named(path: &str) -> Option<&str> {
 }
 
 /// Percent-decoding as `decodeURIComponent`; none for a bad escape or text that is not UTF-8.
-fn decode(text: &str) -> Option<String> {
+pub(crate) fn decode(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.bytes();
 
