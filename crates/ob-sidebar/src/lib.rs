@@ -34,6 +34,7 @@ mod read;
 mod reap;
 mod screen;
 mod scroll;
+mod sidecars;
 mod statefile;
 mod staterec;
 mod sweep;
@@ -46,6 +47,7 @@ pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse
 pub use meters::{gauge_of, receipt_of, tooling_running};
 pub use hints::{HeldCounts, IdleFacts, ReviewRecord, icebox_hint, idle_days_for, parse_held, review_line};
 pub use cleanmark::{HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review, ref_sha};
+pub use sidecars::{asleep_workspaces, pending_proposals, stuck_workspaces};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
 pub use statefile::{StateDoc, try_read_state};
 pub use staterec::workspace_fault;
