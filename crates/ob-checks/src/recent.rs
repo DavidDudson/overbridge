@@ -1,0 +1,285 @@
+//! The check runs view (`RECENT_COLUMNS`, `renderRecent` and `recentTotals` of `src/checks.ts`).
+
+use ob_checkq::estimate::{format_duration, format_elapsed};
+use ob_checkq::watch::{Outcome, outcome_of};
+use ob_proto::history::CheckRecord;
+use ob_table::{Cell, Column, Kind, mark_cell, sort_title};
+use ob_termtext::{
+    Color, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse, strip_control,
+};
+use serde::Deserialize;
+
+use crate::CHECKS_CHROME;
+use crate::queue::{ChecksView, footer};
+use crate::text::{column, token_text};
+
+/// How long the recent view looks back.
+pub const RECENT_WINDOW_MS: i64 = 24 * 60 * 60_000;
+
+const RECENT_EMPTY: &str = "no checks finished in this window";
+const RECENT_LEGEND: &str = "j/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window";
+
+const AGO_COLUMNS: usize = 10;
+const WS_COLUMNS: usize = 24;
+const REPO_COLUMNS: usize = 14;
+const RESULT_COLUMNS: usize = 11;
+const TIME_COLUMNS: usize = 7;
+const CTX_COLUMNS: usize = 7;
+
+/// What a Bash call added to the context.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub struct ContextCall {
+    #[serde(default)]
+    pub added: Option<i64>,
+}
+
+/// One finished check run, with the workspace whose history holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RecentCheck {
+    pub ws: String,
+    pub record: CheckRecord,
+    /// Where the Bash call that ran it sat in the context, when its turn's transcript was read.
+    #[serde(default)]
+    pub ctx: Option<ContextCall>,
+}
+
+/// Identifies a finished run across re-reads, so the cursor can stay on it.
+#[must_use]
+pub fn recent_key(row: &RecentCheck) -> String {
+    format!("{}@{}", row.ws, row.record.at)
+}
+
+fn outcome(record: &CheckRecord) -> Outcome {
+    outcome_of(
+        i32::try_from(record.exit).unwrap_or(i32::MAX),
+        record.killed == Some(true),
+    )
+}
+
+fn outcome_text(record: &CheckRecord) -> String {
+    match outcome(record) {
+        Outcome::Passed => "✓ ok".to_owned(),
+        Outcome::Failed => format!("✗ exit {}", record.exit),
+        Outcome::TimedOut => "⏱ timeout".to_owned(),
+        Outcome::Stalled => "⏸ stalled".to_owned(),
+        Outcome::GaveUp => "⧗ gave up".to_owned(),
+        Outcome::Killed => "■ killed".to_owned(),
+    }
+}
+
+fn outcome_color(record: &CheckRecord) -> Color {
+    match outcome(record) {
+        Outcome::Passed => Color::Green,
+        Outcome::Failed | Outcome::TimedOut | Outcome::Stalled => Color::Red,
+        Outcome::GaveUp => Color::Yellow,
+        Outcome::Killed => Color::Grey,
+    }
+}
+
+fn millis(number: &serde_json::Number) -> f64 {
+    number.as_f64().unwrap_or(0.0)
+}
+
+fn added_text(row: &RecentCheck) -> String {
+    row.ctx
+        .as_ref()
+        .and_then(|ctx| ctx.added)
+        .map_or_else(|| "-".to_owned(), |added| format!("+{}", token_text(added)))
+}
+
+fn command_of(record: &CheckRecord) -> &str {
+    record.full.as_deref().unwrap_or(&record.command)
+}
+
+/// The check runs view's columns. `ended` sorts by time, so its first press lists the newest first.
+#[must_use]
+pub fn recent_columns() -> [Column<RecentCheck>; 8] {
+    [
+        Column {
+            id: "ended",
+            label: "ended",
+            kind: Kind::Number,
+            starts_asc: true,
+            value: |row| {
+                i64::try_from(row.record.at)
+                    .ok()
+                    .map(|at| Cell::Number(at.saturating_neg()))
+            },
+        },
+        Column {
+            id: "workspace",
+            label: "workspace",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(row.ws.clone())),
+        },
+        Column {
+            id: "repo",
+            label: "repo",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(row.record.repo.clone())),
+        },
+        Column {
+            id: "result",
+            label: "result",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(outcome_text(&row.record))),
+        },
+        Column {
+            id: "wait",
+            label: "wait",
+            kind: Kind::Number,
+            starts_asc: false,
+            value: |row| Some(Cell::Float(millis(&row.record.queued_ms))),
+        },
+        Column {
+            id: "run",
+            label: "run",
+            kind: Kind::Number,
+            starts_asc: false,
+            value: |row| Some(Cell::Float(millis(&row.record.run_ms))),
+        },
+        Column {
+            id: "context",
+            label: "context",
+            kind: Kind::Number,
+            starts_asc: false,
+            value: |row| row.ctx.as_ref().and_then(|ctx| ctx.added).map(Cell::Number),
+        },
+        Column {
+            id: "command",
+            label: "command",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(command_of(&row.record).to_owned())),
+        },
+    ]
+}
+
+fn since(now: i64, at: u64) -> String {
+    format_elapsed(now.saturating_sub(i64::try_from(at).unwrap_or(i64::MAX)))
+}
+
+fn row_text(row: &RecentCheck, now: i64) -> String {
+    let record = &row.record;
+    let run = millis(&record.run_ms);
+
+    [
+        cell(&format!("{} ago", since(now, record.at)), AGO_COLUMNS),
+        column(&row.ws, WS_COLUMNS),
+        column(&record.repo, REPO_COLUMNS),
+        cell(&outcome_text(record), RESULT_COLUMNS),
+        cell(&format_duration(millis(&record.queued_ms)), TIME_COLUMNS),
+        cell(
+            &if run == 0.0 {
+                "-".to_owned()
+            } else {
+                format_duration(run)
+            },
+            TIME_COLUMNS,
+        ),
+        cell(&added_text(row), CTX_COLUMNS),
+        strip_control(command_of(record)),
+    ]
+    .join(" ")
+}
+
+/// Totals for the recent view's bottom border: runs, failures, and the time spent running and waiting.
+#[must_use]
+pub fn recent_totals(rows: &[RecentCheck]) -> String {
+    let failed = rows
+        .iter()
+        .filter(|row| outcome(&row.record) != Outcome::Passed)
+        .count();
+    let run: f64 = rows.iter().map(|row| millis(&row.record.run_ms)).sum();
+    let queued: f64 = rows.iter().map(|row| millis(&row.record.queued_ms)).sum();
+
+    format!(
+        "{} runs · {failed} not ok · ran {} · waited {}",
+        rows.len(),
+        format_duration(run),
+        format_duration(queued)
+    )
+}
+
+/// The check runs view as screen rows: finished runs, in the order given.
+#[must_use]
+pub fn render_recent(rows: &[RecentCheck], view: &ChecksView<'_>) -> Vec<String> {
+    let inner = view.width.saturating_sub(4);
+    let body = view.height.saturating_sub(CHECKS_CHROME).max(1);
+    let sort = view.sort;
+    let mark = |label: &str, width: usize, id: &str| {
+        mark_cell(&cell(label, width), label, sort, id, false)
+    };
+    let head = [
+        mark("ended", AGO_COLUMNS, "ended"),
+        mark("workspace", WS_COLUMNS, "workspace"),
+        mark("repo", REPO_COLUMNS, "repo"),
+        mark("result", RESULT_COLUMNS, "result"),
+        mark("wait", TIME_COLUMNS, "wait"),
+        mark("run", TIME_COLUMNS, "run"),
+        mark("context", CTX_COLUMNS, "context"),
+        mark_cell("command", "command", sort, "command", true),
+    ]
+    .join(" ");
+
+    let visible: Vec<&RecentCheck> = rows.iter().skip(view.offset).take(body).collect();
+    let mut lines: Vec<String> = visible
+        .iter()
+        .enumerate()
+        .map(|(at, row)| {
+            let text = fit(&row_text(row, view.now), inner);
+
+            box_row(&if view.offset.saturating_add(at) == view.selected {
+                inverse(&text)
+            } else {
+                colorize(&text, outcome_color(&row.record))
+            })
+        })
+        .collect();
+
+    let empty = if view.filter_note.is_empty() {
+        RECENT_EMPTY.to_owned()
+    } else {
+        format!("no check runs match {}", view.filter_note)
+    };
+
+    for at in 0..body.saturating_sub(visible.len()) {
+        lines.push(box_row(&if rows.is_empty() && at == 0 {
+            dim(&fit(&empty, inner))
+        } else {
+            fit("", inner)
+        }));
+    }
+
+    let filtered = if view.filter_note.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " · {} · {} of {}",
+            view.filter_note,
+            rows.len(),
+            view.total.unwrap_or(rows.len())
+        )
+    };
+    let columns = recent_columns();
+    let marked = sort.map_or_else(String::new, |_| {
+        format!(" · {}", sort_title(sort, &columns))
+    });
+    let title = format!(
+        "Recent checks ({}){filtered}{marked}",
+        view.window_label.unwrap_or("24h")
+    );
+    let mut out = vec![
+        box_top(&title, view.width),
+        box_row(&dim(&fit(&head, inner))),
+    ];
+
+    out.extend(lines);
+    out.push(box_row(&footer(view.message, RECENT_LEGEND, inner)));
+    out.push(box_bottom(view.width, &recent_totals(rows), Color::Blue));
+
+    out
+}

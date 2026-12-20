@@ -1,0 +1,486 @@
+{
+ "now": 1700000100000,
+ "rows": [
+  {
+   "ws": "ws-alpha",
+   "record": {
+    "kind": "check",
+    "at": 1700000095000,
+    "repo": "app",
+    "command": "nx test web",
+    "cls": "check",
+    "queuedMs": 2000,
+    "runMs": 61000,
+    "exit": 0,
+    "full": "nx test web --coverage"
+   },
+   "ctx": {
+    "id": "c1700000095000",
+    "before": 1,
+    "added": 3400
+   }
+  },
+  {
+   "ws": "ws-beta",
+   "record": {
+    "kind": "check",
+    "at": 1700000035000,
+    "repo": "overbridge",
+    "command": "just check",
+    "cls": "check",
+    "queuedMs": 0,
+    "runMs": 200000,
+    "exit": 1
+   },
+   "ctx": {
+    "id": "c1700000035000",
+    "before": 1,
+    "added": 850
+   }
+  },
+  {
+   "ws": "ws-gamma",
+   "record": {
+    "kind": "check",
+    "at": 1699999975000,
+    "repo": "app",
+    "command": "nx lint",
+    "cls": "check",
+    "queuedMs": 70000,
+    "runMs": 900000,
+    "exit": 124
+   },
+   "ctx": {
+    "id": "c1699999975000",
+    "before": 1,
+    "added": 12500
+   }
+  },
+  {
+   "ws": "ws-delta",
+   "record": {
+    "kind": "check",
+    "at": 1699996400000,
+    "repo": "app",
+    "command": "nx build",
+    "cls": "check",
+    "queuedMs": 1000,
+    "runMs": 0,
+    "exit": 137
+   }
+  },
+  {
+   "ws": "ws-eps",
+   "record": {
+    "kind": "check",
+    "at": 1699992800000,
+    "repo": "tools",
+    "command": "bun test",
+    "cls": "check",
+    "queuedMs": 30000,
+    "runMs": 0,
+    "exit": 75
+   },
+   "ctx": {
+    "id": "c1699992800000",
+    "before": 1,
+    "added": 1200000
+   }
+  },
+  {
+   "ws": "ws-zeta",
+   "record": {
+    "kind": "check",
+    "at": 1699992100000,
+    "repo": "tools",
+    "command": "bun x\u001b[2Jy",
+    "cls": "check",
+    "queuedMs": 5,
+    "runMs": 1500,
+    "exit": 0,
+    "killed": true
+   },
+   "ctx": {
+    "id": "c1699992100000",
+    "before": 1,
+    "added": 15000
+   }
+  },
+  {
+   "ws": "ws-eta",
+   "record": {
+    "kind": "check",
+    "at": 1699910100000,
+    "repo": "other",
+    "command": "pnpm build",
+    "cls": "check",
+    "queuedMs": 0,
+    "runMs": 5000000,
+    "exit": 0
+   },
+   "ctx": {
+    "id": "c1699910100000",
+    "before": 1,
+    "added": 0
+   }
+  }
+ ],
+ "totals": "7 runs · 5 not ok · ran 1h42m · waited 1m43s",
+ "sorted": [
+  [
+   1700000095000,
+   1700000035000,
+   1699999975000,
+   1699996400000,
+   1699992800000,
+   1699992100000,
+   1699910100000
+  ],
+  [
+   1699910100000,
+   1699999975000,
+   1700000035000,
+   1700000095000,
+   1699992100000,
+   1699996400000,
+   1699992800000
+  ],
+  [
+   1700000095000,
+   1700000035000,
+   1699999975000,
+   1699996400000,
+   1699992800000,
+   1699992100000,
+   1699910100000
+  ],
+  [
+   1699999975000,
+   1699996400000,
+   1699992100000,
+   1700000095000,
+   1699910100000,
+   1700000035000,
+   1699992800000
+  ],
+  [
+   1699992800000,
+   1699992100000,
+   1699999975000,
+   1700000095000,
+   1700000035000,
+   1699910100000,
+   1699996400000
+  ],
+  [
+   1700000035000,
+   1699910100000,
+   1699992100000,
+   1699996400000,
+   1700000095000,
+   1699992800000,
+   1699999975000
+  ],
+  [
+   1699910100000,
+   1700000095000,
+   1699999975000,
+   1699996400000,
+   1700000035000,
+   1699992100000,
+   1699992800000
+  ]
+ ],
+ "rendered": [
+  {
+   "sort": null,
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run     context command                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": null,
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 \u001b[0m\u001b[38;5;245m────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m0…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "run",
+    "desc": true
+   },
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · by run ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run▼    context command                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "run",
+    "desc": true
+   },
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 · by run ▼ \u001b[0m\u001b[38;5;245m─────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run▼…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m0…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "ended",
+    "desc": false
+   },
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · by ended ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended▲     workspace                repo           result      wait    run     context command                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "ended",
+    "desc": false
+   },
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 · by ended ▲ \u001b[0m\u001b[38;5;245m───────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended▲     workspace                repo           result      wait    run …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m0…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "result",
+    "desc": false
+   },
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · by result ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result▲     wait    run     context command                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "result",
+    "desc": false
+   },
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 · by result ▲ \u001b[0m\u001b[38;5;245m──────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result▲     wait    run …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m0…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s  …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "context",
+    "desc": true
+   },
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · by context ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run     contex▼ command                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "context",
+    "desc": true
+   },
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 · by context ▼ \u001b[0m\u001b[38;5;245m─────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s  …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m0…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "wait",
+    "desc": false
+   },
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · by wait ▲ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait▲   run     context command                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "wait",
+    "desc": false
+   },
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 · by wait ▲ \u001b[0m\u001b[38;5;245m────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait▲   run …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s  …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "command",
+    "desc": true
+   },
+   "variant": 0,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · by command ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run     context command▼                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m25h00m ago ws-eta                   other          ✓ ok        0s      1h23m   +0      pnpm build                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01s   +3.4k   nx test web --coverage       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m00s  +13k    nx lint                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -       -       nx build                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1m05s ago  ws-beta                  overbridge     ✗ exit 1    0s      3m20s   +850    just check                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m2h13m ago  ws-zeta                  tools          ■ killed    0s      2s      +15k    bun x[2Jy                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m2h01m ago  ws-eps                   tools          ⧗ gave up   30s     -       +1.2M   bun test                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "sort": {
+    "column": "command",
+    "desc": true
+   },
+   "variant": 1,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (7d) · slow > 1m · 7 of 7 · by command ▼ \u001b[0m\u001b[38;5;245m─────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m25h00m ago ws-eta                   other          ✓ ok        0s      1h23…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m5s ago     ws-alpha                 app            ✓ ok        2s      1m01…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m2m05s ago  ws-gamma                 app            ⏱ timeout   1m10s   15m0…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m1h01m ago  ws-delta                 app            ⏸ stalled   1s      -   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhello                                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 7 runs · 5 not ok · ran 1h42m · waited 1m43s \u001b[0m\u001b[38;5;245m───────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ],
+ "empty": [
+  "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) · slow > 1m · 0 of 3 \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────╮\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run     contex…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mno check runs match slow > 1m                                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q q…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 runs · 0 not ok · ran 0s · waited 0s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+ ],
+ "emptyAll": [
+  "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Recent checks (24h) \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────╮\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mended      workspace                repo           result      wait    run     contex…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks finished in this window                                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q q…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 runs · 0 not ok · ran 0s · waited 0s \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+ ]
+}
