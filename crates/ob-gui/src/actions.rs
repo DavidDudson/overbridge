@@ -51,14 +51,30 @@ fn joined(call: &ActionCall, names: &[&str]) -> String {
         .join("-")
 }
 
+/// A short fixed digest of `text` (FNV-1a), so a note can be part of a key made only of word characters.
+fn digest(text: &str) -> String {
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+
+    format!("{hash:016x}")
+}
+
 /// The key of a decision: the action and what the person was shown, so a repeat from any frontend is the first one's answer.
 fn decision_key(call: &ActionCall) -> String {
     match call.action {
-        "proposal-decide" => format!(
-            "{}-{}",
-            call.action,
-            joined(call, &["workspace", "id", "rev", "verdict"])
-        ),
+        "proposal-decide" => {
+            let note = call
+                .args
+                .get("note")
+                .and_then(Value::as_str)
+                .map_or_else(String::new, |text| format!("-{}", digest(text)));
+            format!(
+                "{}-{}{note}",
+                call.action,
+                joined(call, &["workspace", "id", "rev", "verdict"])
+            )
+        }
         _ => format!("{}-{}", call.action, joined(call, &["id", "digest"])),
     }
 }
@@ -258,6 +274,27 @@ mod tests {
             ]
         );
         assert_ne!(sent[0]["clientId"], sent[1]["clientId"]);
+    }
+
+    #[test]
+    fn two_change_notes_on_one_proposal_are_two_decisions() {
+        let key = |note: &str| {
+            decision_key(&proposal_decide_call(
+                "ws1",
+                3,
+                2,
+                &Verdict::Change(note.to_owned()),
+            ))
+        };
+
+        assert_eq!(
+            [key("shorter"), key("shorter"), key("add tests")],
+            [
+                "proposal-decide-ws1-3-2-change-25c9bd2b571bf806".to_owned(),
+                "proposal-decide-ws1-3-2-change-25c9bd2b571bf806".to_owned(),
+                "proposal-decide-ws1-3-2-change-c8bc4d74124fdd71".to_owned(),
+            ]
+        );
     }
 
     #[test]
