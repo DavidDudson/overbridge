@@ -1,6 +1,7 @@
 //! overbridge prs: the Pull Requests tab's rows and the stacks folded in them. Pure: no clock, no terminal, no files.
 
 mod anim;
+mod checklist;
 mod keys;
 mod prs_view;
 mod reviews;
@@ -11,6 +12,10 @@ mod stage;
 mod time;
 mod ui;
 
+pub use checklist::{
+    Checklist, ChecklistStage, Effect, Held, HeldFinding, ReviewEvent, Severity, Step,
+    open_checklist, render_checklist, step_checklist,
+};
 pub use keys::{
     Cursor, KeyStep, Nav, Pair, Pending, Table, WatchStep, action_for_key, key_step, move_across,
     split_height, watch_key_step,
@@ -25,7 +30,7 @@ pub use reviews::{
     render as reviews_render, scroll as reviews_scroll, split as reviews_split,
 };
 pub use row::{Bot, PrRow, ReviewEnv, StackMark};
-pub use sort::SortMode;
+pub use sort::{SortMode, natural_cmp, sort_pr_rows};
 pub use stacks::{
     fold_stacks, own_row, own_rows, prs_in, stack_key_of, stack_prefix, summary_of, toggle_stack,
     with_layers, without_layers,
