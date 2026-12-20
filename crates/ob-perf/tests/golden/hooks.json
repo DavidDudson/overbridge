@@ -1,0 +1,747 @@
+{
+ "cases": [
+  {
+   "name": "default",
+   "sort": {
+    "column": "p95",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 130,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "hook": "guard",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 1200,
+     "p50": 3,
+     "p95": 12.4,
+     "max": 85,
+     "bootP95": 1.5,
+     "blocked": 14,
+     "errors": 0,
+     "worstStage": "config"
+    },
+    {
+     "hook": "record",
+     "event": "PostToolUse",
+     "impl": "rust",
+     "runs": 1190,
+     "p50": 2,
+     "p95": 9,
+     "max": 40,
+     "bootP95": 1,
+     "blocked": 0,
+     "errors": 2,
+     "worstStage": "write"
+    },
+    {
+     "hook": "guard",
+     "event": "",
+     "impl": "ts",
+     "runs": 30,
+     "p50": 40,
+     "p95": 1300,
+     "max": 2100,
+     "bootP95": 300,
+     "blocked": 0,
+     "errors": 1,
+     "worstStage": "boot"
+    },
+    {
+     "hook": "agent-gate",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 400,
+     "p50": 5,
+     "p95": 12.4,
+     "max": 60,
+     "bootP95": 2,
+     "blocked": 0,
+     "errors": 0,
+     "worstStage": "spawn"
+    },
+    {
+     "hook": "nudge",
+     "event": "Stop",
+     "impl": "ts",
+     "runs": 12,
+     "p50": 20,
+     "p95": 700,
+     "max": 950,
+     "bootP95": 100,
+     "blocked": 3,
+     "errors": 0,
+     "worstStage": "read"
+    }
+   ],
+   "offenders": [
+    {
+     "ws": "alpha",
+     "at": 1,
+     "hook": "guard",
+     "impl": "ts",
+     "event": "",
+     "tool": "Bash",
+     "ms": 2100,
+     "stage": "boot",
+     "stageMs": 1800
+    },
+    {
+     "ws": "beta",
+     "at": 2,
+     "hook": "record",
+     "impl": "rust",
+     "event": "PostToolUse",
+     "ms": 90,
+     "stage": "write",
+     "stageMs": 70
+    }
+   ],
+   "missing": {
+    "calls": 50,
+    "missing": 3
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 7d · by p95 ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook       event              impl   runs     p50    ▼p95     max  boot p95  block  error                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mguard      ?                  ts       30    40ms    1.3s    2.1s     300ms      0      1                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m nudge      Stop               ts       12    20ms   700ms   950ms     100ms      3      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      PreToolUse         rust   1200     3ms    12ms    85ms       2ms     14      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m agent-gate PreToolUse         rust    400     5ms    12ms    60ms       2ms      0      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m record     PostToolUse        rust   1190     2ms     9ms    40ms       1ms      0      2                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stage   the slowest guard ? run spent most of its time in boot                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m slowest 2.1s guard ts ? Bash in alpha: boot 1.8s                                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m no PreToolUse recorded for 3 of 50 tool calls (a hook killed at its timeout, or one that never started)                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 hook events, 2832 runs \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "hook-asc",
+   "sort": {
+    "column": "hook",
+    "desc": false
+   },
+   "selected": 2,
+   "offset": 0,
+   "height": 14,
+   "width": 130,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "hook": "guard",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 1200,
+     "p50": 3,
+     "p95": 12.4,
+     "max": 85,
+     "bootP95": 1.5,
+     "blocked": 14,
+     "errors": 0,
+     "worstStage": "config"
+    },
+    {
+     "hook": "record",
+     "event": "PostToolUse",
+     "impl": "rust",
+     "runs": 1190,
+     "p50": 2,
+     "p95": 9,
+     "max": 40,
+     "bootP95": 1,
+     "blocked": 0,
+     "errors": 2,
+     "worstStage": "write"
+    },
+    {
+     "hook": "guard",
+     "event": "",
+     "impl": "ts",
+     "runs": 30,
+     "p50": 40,
+     "p95": 1300,
+     "max": 2100,
+     "bootP95": 300,
+     "blocked": 0,
+     "errors": 1,
+     "worstStage": "boot"
+    },
+    {
+     "hook": "agent-gate",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 400,
+     "p50": 5,
+     "p95": 12.4,
+     "max": 60,
+     "bootP95": 2,
+     "blocked": 0,
+     "errors": 0,
+     "worstStage": "spawn"
+    },
+    {
+     "hook": "nudge",
+     "event": "Stop",
+     "impl": "ts",
+     "runs": 12,
+     "p50": 20,
+     "p95": 700,
+     "max": 950,
+     "bootP95": 100,
+     "blocked": 3,
+     "errors": 0,
+     "worstStage": "read"
+    }
+   ],
+   "offenders": [
+    {
+     "ws": "alpha",
+     "at": 1,
+     "hook": "guard",
+     "impl": "ts",
+     "event": "",
+     "tool": "Bash",
+     "ms": 2100,
+     "stage": "boot",
+     "stageMs": 1800
+    },
+    {
+     "ws": "beta",
+     "at": 2,
+     "hook": "record",
+     "impl": "rust",
+     "event": "PostToolUse",
+     "ms": 90,
+     "stage": "write",
+     "stageMs": 70
+    }
+   ],
+   "missing": {
+    "calls": 50,
+    "missing": 3
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 7d · by hook ▲ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook▲      event              impl   runs     p50     p95     max  boot p95  block  error                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m agent-gate PreToolUse         rust    400     5ms    12ms    60ms       2ms      0      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      PreToolUse         rust   1200     3ms    12ms    85ms       2ms     14      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mguard      ?                  ts       30    40ms    1.3s    2.1s     300ms      0      1                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m nudge      Stop               ts       12    20ms   700ms   950ms     100ms      3      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m record     PostToolUse        rust   1190     2ms     9ms    40ms       1ms      0      2                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stage   the slowest guard ? run spent most of its time in boot                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m slowest 2.1s guard ts ? Bash in alpha: boot 1.8s                                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m no PreToolUse recorded for 3 of 50 tool calls (a hook killed at its timeout, or one that never started)                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 hook events, 2832 runs \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "boot-desc-message",
+   "sort": {
+    "column": "boot",
+    "desc": true
+   },
+   "selected": 1,
+   "offset": 0,
+   "height": 14,
+   "width": 130,
+   "windowLabel": "7d",
+   "message": "reloaded",
+   "rows": [
+    {
+     "hook": "guard",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 1200,
+     "p50": 3,
+     "p95": 12.4,
+     "max": 85,
+     "bootP95": 1.5,
+     "blocked": 14,
+     "errors": 0,
+     "worstStage": "config"
+    },
+    {
+     "hook": "record",
+     "event": "PostToolUse",
+     "impl": "rust",
+     "runs": 1190,
+     "p50": 2,
+     "p95": 9,
+     "max": 40,
+     "bootP95": 1,
+     "blocked": 0,
+     "errors": 2,
+     "worstStage": "write"
+    },
+    {
+     "hook": "guard",
+     "event": "",
+     "impl": "ts",
+     "runs": 30,
+     "p50": 40,
+     "p95": 1300,
+     "max": 2100,
+     "bootP95": 300,
+     "blocked": 0,
+     "errors": 1,
+     "worstStage": "boot"
+    },
+    {
+     "hook": "agent-gate",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 400,
+     "p50": 5,
+     "p95": 12.4,
+     "max": 60,
+     "bootP95": 2,
+     "blocked": 0,
+     "errors": 0,
+     "worstStage": "spawn"
+    },
+    {
+     "hook": "nudge",
+     "event": "Stop",
+     "impl": "ts",
+     "runs": 12,
+     "p50": 20,
+     "p95": 700,
+     "max": 950,
+     "bootP95": 100,
+     "blocked": 3,
+     "errors": 0,
+     "worstStage": "read"
+    }
+   ],
+   "offenders": [
+    {
+     "ws": "alpha",
+     "at": 1,
+     "hook": "guard",
+     "impl": "ts",
+     "event": "",
+     "tool": "Bash",
+     "ms": 2100,
+     "stage": "boot",
+     "stageMs": 1800
+    },
+    {
+     "ws": "beta",
+     "at": 2,
+     "hook": "record",
+     "impl": "rust",
+     "event": "PostToolUse",
+     "ms": 90,
+     "stage": "write",
+     "stageMs": 70
+    }
+   ],
+   "missing": {
+    "calls": 50,
+    "missing": 3
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 7d · by boot p95 ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook       event              impl   runs     p50     p95     max ▼boot p95  block  error                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      ?                  ts       30    40ms    1.3s    2.1s     300ms      0      1                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mnudge      Stop               ts       12    20ms   700ms   950ms     100ms      3      0                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m agent-gate PreToolUse         rust    400     5ms    12ms    60ms       2ms      0      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      PreToolUse         rust   1200     3ms    12ms    85ms       2ms     14      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m record     PostToolUse        rust   1190     2ms     9ms    40ms       1ms      0      2                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stage   the slowest nudge Stop run spent most of its time in read                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m slowest 2.1s guard ts ? Bash in alpha: boot 1.8s                                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m no PreToolUse recorded for 3 of 50 tool calls (a hook killed at its timeout, or one that never started)                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 hook events, 2832 runs \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-asc-narrow",
+   "sort": {
+    "column": "runs",
+    "desc": false
+   },
+   "selected": 3,
+   "offset": 0,
+   "height": 14,
+   "width": 80,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "hook": "guard",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 1200,
+     "p50": 3,
+     "p95": 12.4,
+     "max": 85,
+     "bootP95": 1.5,
+     "blocked": 14,
+     "errors": 0,
+     "worstStage": "config"
+    },
+    {
+     "hook": "record",
+     "event": "PostToolUse",
+     "impl": "rust",
+     "runs": 1190,
+     "p50": 2,
+     "p95": 9,
+     "max": 40,
+     "bootP95": 1,
+     "blocked": 0,
+     "errors": 2,
+     "worstStage": "write"
+    },
+    {
+     "hook": "guard",
+     "event": "",
+     "impl": "ts",
+     "runs": 30,
+     "p50": 40,
+     "p95": 1300,
+     "max": 2100,
+     "bootP95": 300,
+     "blocked": 0,
+     "errors": 1,
+     "worstStage": "boot"
+    },
+    {
+     "hook": "agent-gate",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 400,
+     "p50": 5,
+     "p95": 12.4,
+     "max": 60,
+     "bootP95": 2,
+     "blocked": 0,
+     "errors": 0,
+     "worstStage": "spawn"
+    },
+    {
+     "hook": "nudge",
+     "event": "Stop",
+     "impl": "ts",
+     "runs": 12,
+     "p50": 20,
+     "p95": 700,
+     "max": 950,
+     "bootP95": 100,
+     "blocked": 3,
+     "errors": 0,
+     "worstStage": "read"
+    }
+   ],
+   "offenders": [
+    {
+     "ws": "alpha",
+     "at": 1,
+     "hook": "guard",
+     "impl": "ts",
+     "event": "",
+     "tool": "Bash",
+     "ms": 2100,
+     "stage": "boot",
+     "stageMs": 1800
+    },
+    {
+     "ws": "beta",
+     "at": 2,
+     "hook": "record",
+     "impl": "rust",
+     "event": "PostToolUse",
+     "ms": 90,
+     "stage": "write",
+     "stageMs": 70
+    }
+   ],
+   "missing": {
+    "calls": 50,
+    "missing": 3
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 7d · by runs ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook       event              impl  ▲runs     p50     p95     max  boot p95…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m nudge      Stop               ts       12    20ms   700ms   950ms     100ms… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      ?                  ts       30    40ms    1.3s    2.1s     300ms… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m agent-gate PreToolUse         rust    400     5ms    12ms    60ms       2ms… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mrecord     PostToolUse        rust   1190     2ms     9ms    40ms       1ms…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      PreToolUse         rust   1200     3ms    12ms    85ms       2ms… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stage   the slowest record PostToolUse run spent most of its time in write   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m slowest 2.1s guard ts ? Bash in alpha: boot 1.8s                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m no PreToolUse recorded for 3 of 50 tool calls (a hook killed at its timeout… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 hook events, 2832 runs \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "scrolled",
+   "sort": null,
+   "selected": 4,
+   "offset": 2,
+   "height": 9,
+   "width": 130,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "hook": "guard",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 1200,
+     "p50": 3,
+     "p95": 12.4,
+     "max": 85,
+     "bootP95": 1.5,
+     "blocked": 14,
+     "errors": 0,
+     "worstStage": "config"
+    },
+    {
+     "hook": "record",
+     "event": "PostToolUse",
+     "impl": "rust",
+     "runs": 1190,
+     "p50": 2,
+     "p95": 9,
+     "max": 40,
+     "bootP95": 1,
+     "blocked": 0,
+     "errors": 2,
+     "worstStage": "write"
+    },
+    {
+     "hook": "guard",
+     "event": "",
+     "impl": "ts",
+     "runs": 30,
+     "p50": 40,
+     "p95": 1300,
+     "max": 2100,
+     "bootP95": 300,
+     "blocked": 0,
+     "errors": 1,
+     "worstStage": "boot"
+    },
+    {
+     "hook": "agent-gate",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 400,
+     "p50": 5,
+     "p95": 12.4,
+     "max": 60,
+     "bootP95": 2,
+     "blocked": 0,
+     "errors": 0,
+     "worstStage": "spawn"
+    },
+    {
+     "hook": "nudge",
+     "event": "Stop",
+     "impl": "ts",
+     "runs": 12,
+     "p50": 20,
+     "p95": 700,
+     "max": 950,
+     "bootP95": 100,
+     "blocked": 3,
+     "errors": 0,
+     "worstStage": "read"
+    }
+   ],
+   "offenders": [
+    {
+     "ws": "alpha",
+     "at": 1,
+     "hook": "guard",
+     "impl": "ts",
+     "event": "",
+     "tool": "Bash",
+     "ms": 2100,
+     "stage": "boot",
+     "stageMs": 1800
+    },
+    {
+     "ws": "beta",
+     "at": 2,
+     "hook": "record",
+     "impl": "rust",
+     "event": "PostToolUse",
+     "ms": 90,
+     "stage": "write",
+     "stageMs": 70
+    }
+   ],
+   "missing": {
+    "calls": 50,
+    "missing": 3
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 7d · default order \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook       event              impl   runs     p50     p95     max  boot p95  block  error                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      PreToolUse         rust   1200     3ms    12ms    85ms       2ms     14      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m agent-gate PreToolUse         rust    400     5ms    12ms    60ms       2ms      0      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stage   the slowest record PostToolUse run spent most of its time in write                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m slowest 2.1s guard ts ? Bash in alpha: boot 1.8s                                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m no PreToolUse recorded for 3 of 50 tool calls (a hook killed at its timeout, or one that never started)                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 hook events, 2832 runs \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "no-offenders",
+   "sort": {
+    "column": "p95",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 130,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "hook": "guard",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 1200,
+     "p50": 3,
+     "p95": 12.4,
+     "max": 85,
+     "bootP95": 1.5,
+     "blocked": 14,
+     "errors": 0,
+     "worstStage": "config"
+    },
+    {
+     "hook": "record",
+     "event": "PostToolUse",
+     "impl": "rust",
+     "runs": 1190,
+     "p50": 2,
+     "p95": 9,
+     "max": 40,
+     "bootP95": 1,
+     "blocked": 0,
+     "errors": 2,
+     "worstStage": "write"
+    },
+    {
+     "hook": "guard",
+     "event": "",
+     "impl": "ts",
+     "runs": 30,
+     "p50": 40,
+     "p95": 1300,
+     "max": 2100,
+     "bootP95": 300,
+     "blocked": 0,
+     "errors": 1,
+     "worstStage": "boot"
+    },
+    {
+     "hook": "agent-gate",
+     "event": "PreToolUse",
+     "impl": "rust",
+     "runs": 400,
+     "p50": 5,
+     "p95": 12.4,
+     "max": 60,
+     "bootP95": 2,
+     "blocked": 0,
+     "errors": 0,
+     "worstStage": "spawn"
+    },
+    {
+     "hook": "nudge",
+     "event": "Stop",
+     "impl": "ts",
+     "runs": 12,
+     "p50": 20,
+     "p95": 700,
+     "max": 950,
+     "bootP95": 100,
+     "blocked": 3,
+     "errors": 0,
+     "worstStage": "read"
+    }
+   ],
+   "offenders": [],
+   "missing": {
+    "calls": 0,
+    "missing": 0
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 7d · by p95 ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook       event              impl   runs     p50    ▼p95     max  boot p95  block  error                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mguard      ?                  ts       30    40ms    1.3s    2.1s     300ms      0      1                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m nudge      Stop               ts       12    20ms   700ms   950ms     100ms      3      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      PreToolUse         rust   1200     3ms    12ms    85ms       2ms     14      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m agent-gate PreToolUse         rust    400     5ms    12ms    60ms       2ms      0      0                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m record     PostToolUse        rust   1190     2ms     9ms    40ms       1ms      0      2                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stage   the slowest guard ? run spent most of its time in boot                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 hook events, 2832 runs \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty",
+   "sort": {
+    "column": "p95",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 130,
+   "windowLabel": "1h",
+   "message": null,
+   "rows": [],
+   "offenders": [],
+   "missing": {
+    "calls": 0,
+    "missing": 0
+   },
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Hook latency · 1h · by p95 ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mhook       event              impl   runs     p50    ▼p95     max  boot p95  block  error                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno hook runs yet: every guard, hook and agent-gate run is timed as the agent makes tool calls                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 hook events, 0 runs \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}
