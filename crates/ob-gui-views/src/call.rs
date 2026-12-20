@@ -20,6 +20,8 @@ const ICEBOX: &str = "icebox";
 const THAW: &str = "thaw";
 /// The action that removes a workspace.
 const RM: &str = "rm";
+/// The action that opens the workspace of a work item.
+const START: &str = "start";
 
 /// The action that presses a top panel button by its key.
 const BUTTON_PRESS: &str = "button-press";
@@ -114,6 +116,12 @@ pub fn button_press_call(workspace: &str, key: &str) -> ActionCall {
     )
 }
 
+/// Starts item `id` of `repo`, as the tmux sidebar's new-workspace prompt does.
+#[must_use]
+pub fn start_call(repo: &str, id: &str) -> ActionCall {
+    ActionCall::new(START, [("repo", repo.into()), ("id", id.into())])
+}
+
 /// Freezes `workspace`, as the tmux sidebar's `z` does.
 #[must_use]
 pub fn icebox_call(workspace: &str) -> ActionCall {
@@ -176,6 +184,7 @@ mod tests {
             thaw_call("w1"),
             kill_call("w1"),
             button_press_call("w1", "r"),
+            start_call("app", "ENG-1"),
         ];
 
         assert_eq!(
@@ -188,6 +197,7 @@ mod tests {
                     json!({"workspace": "w1", "begin": true, "cause": "kill"})
                 ),
                 ("button-press", json!({"workspace": "w1", "key": "r"})),
+                ("start", json!({"repo": "app", "id": "ENG-1"})),
             ]
         );
     }
@@ -285,6 +295,7 @@ mod tests {
             thaw_call("w1"),
             kill_call("w1"),
             button_press_call("w1", "r"),
+            start_call("app", "ENG-1"),
         ];
 
         let words: Vec<(Vec<String>, bool)> = calls
@@ -353,6 +364,7 @@ mod tests {
                         .to_vec(),
                     false
                 ),
+                (["start", "app", "ENG-1"].map(str::to_owned).to_vec(), false),
             ]
         );
     }

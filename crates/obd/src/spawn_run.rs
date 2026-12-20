@@ -1,7 +1,7 @@
 //! `GET /ws/<ws>/spawn/agent` answered in obd (port of `spawnRoute` in `src/server.ts`).
 //!
 //! The spec is what `overbridge agent-spawn-spec <ws>` prints, run as a bounded child (30 s): building it prepares the launch exactly as
-//! the tmux pane does, and that code lives in `ob` (`agent-spawn-spec`, served by `ob-life`). 400 `bad workspace name` for a name that does
+//! the tmux pane does (the `@root` and `@explore` tabs too, which need no workspace), and that code lives in `ob` (`agent-spawn-spec`, served by `ob-life`). 400 `bad workspace name` for a name that does
 //! not decode, 404 `no workspace <ws>` for one the state does not hold, 502 `{error}` when the child fails.
 
 use std::ffi::OsString;
@@ -28,7 +28,7 @@ pub(crate) fn named(path: &str) -> Option<&str> {
 }
 
 /// Percent-decoding as `decodeURIComponent`; none for a bad escape or text that is not UTF-8.
-fn decode(text: &str) -> Option<String> {
+pub(crate) fn decode(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.bytes();
 
@@ -55,6 +55,12 @@ fn is_name(text: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphanumeric())
         && chars.all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '_' | '-'))
+}
+
+/// The orchestration tabs whose session the GUI can host: the orchestrator's Claude and the explore pane. Their names start with `@`,
+/// which `NAME_RE` rejects, and no workspace holds them.
+fn is_orchestration_tab(name: &str) -> bool {
+    matches!(name, "@root" | "@explore")
 }
 
 fn exists(root: &Path, ws: &str) -> bool {
@@ -114,7 +120,7 @@ pub(crate) async fn answer(root: &Path, program: &OsString, encoded: &str) -> Re
         return Reply::json(400, &json!({ "error": "bad workspace name" }));
     };
 
-    if !is_name(&ws) || !exists(root, &ws) {
+    if !is_orchestration_tab(&ws) && (!is_name(&ws) || !exists(root, &ws)) {
         return Reply::json(404, &json!({ "error": format!("no workspace {ws}") }));
     }
 
@@ -179,6 +185,30 @@ mod tests {
         std::fs::set_permissions(&script, mode).expect("chmod");
 
         (dir, script.into_os_string())
+    }
+
+    #[tokio::test]
+    async fn orchestration_tabs_get_a_spec_with_no_workspace() {
+        let (dir, program) = root_with(
+            "ob",
+            "#!/bin/sh\nprintf '{\"argv\":[\"%s\"],\"env\":{},\"cwd\":\"/r\"}' \"$2\"\n",
+        );
+        let root = answer(dir.path(), &program, "%40root").await;
+        let explore = answer(dir.path(), &program, "%40explore").await;
+        let other = answer(dir.path(), &program, "%40work").await;
+
+        assert_eq!(
+            [
+                (root.status, root.body),
+                (explore.status, explore.body),
+                (other.status, other.body),
+            ],
+            [
+                (200, r#"{"argv":["@root"],"env":{},"cwd":"/r"}"#.to_owned()),
+                (200, r#"{"argv":["@explore"],"env":{},"cwd":"/r"}"#.to_owned()),
+                (404, r#"{"error":"no workspace @work"}"#.to_owned()),
+            ]
+        );
     }
 
     #[tokio::test]

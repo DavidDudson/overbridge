@@ -25,7 +25,7 @@ mod turns_pane;
 mod worklist;
 
 pub use call::{
-    ActionCall, Verdict, button_press_call, icebox_call, kill_call, proposal_decide_call,
+    ActionCall, Verdict, button_press_call, icebox_call, kill_call, proposal_decide_call, start_call,
     review_approve_call, send_call, thaw_call, thaw_prompt_call,
 };
 pub use config::{GuiViewsSection, std_duration};

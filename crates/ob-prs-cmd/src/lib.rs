@@ -2,7 +2,10 @@
 
 mod anim;
 mod checklist;
+mod host;
 mod keys;
+mod pane;
+mod parts;
 mod prs_view;
 mod reviews;
 mod row;
@@ -16,10 +19,15 @@ pub use checklist::{
     Checklist, ChecklistStage, Effect, Held, HeldFinding, ReviewEvent, Severity, Step,
     open_checklist, render_checklist, step_checklist,
 };
+pub use host::{
+    Actions, Bound, Cache, Decorate, Decorated, Facts, Failure, Feedback, Host, Job, Refresher,
+    Reviews, Source,
+};
 pub use keys::{
     Cursor, KeyStep, Nav, Pair, Pending, Table, WatchStep, action_for_key, key_step, move_across,
     split_height, watch_key_step,
 };
+pub use pane::{PrPane, REFRESH_MS};
 pub use prs_view::{
     Line, PRS_CHROME, animated, detail_line, legend_for, line_count, lines_of, order, render,
     scroll, scroll_lines,

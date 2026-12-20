@@ -9,7 +9,7 @@ import { dropWake, readWake, updateWake, wakeWorkspaces, writeWakeReport } from 
 import { icebox, thaw } from "./icebox";
 import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
-import { hasAgentPane } from "./panes";
+import { findPane } from "./panes";
 import { type CheckWakeConfig } from "./project-config";
 import { loadRootLayers } from "./config-read";
 import { IceboxReason, iceboxReason, isRemoving, readState, type State, type WorkspaceState } from "./state";
@@ -230,6 +230,11 @@ export async function wakeTick(deps: WakeDeps): Promise<WakeReport> {
   }
 
   return report;
+}
+
+/** Whether `ws` has a tab with its agent pane open; true outside a session, where panes cannot be read. */
+export function hasAgentPane(ws: string, mux: Mux): boolean {
+  return !mux.inSession() || (mux.tabs().includes(ws) && findPane(mux.listPanes(), ws, "claude") !== undefined);
 }
 
 const defaultWakeDeps = (mux: Mux = defaultMux()): WakeDeps => ({
