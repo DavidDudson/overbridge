@@ -185,6 +185,12 @@ impl Inbox {
         self.step = Step::Idle;
     }
 
+    /// Whether a request is being read or a choice is waiting for the user.
+    #[must_use]
+    pub const fn reviewing(&self) -> bool {
+        !matches!(self.step, Step::Idle)
+    }
+
     /// The choice waiting for the user's confirmation, to word the prompt.
     #[must_use]
     pub const fn pending(&self) -> Option<Choice> {
