@@ -174,7 +174,7 @@ fn spawn_hosted(
     env.extend(invocation.env);
     let size = term.size();
     let body = json!({
-        "id": hosted.ws,
+        "id": ob_pty::agent_id(hosted.ws),
         "cwd": invocation.cwd.to_string_lossy(),
         "env": env,
         "rows": size.rows,
@@ -260,13 +260,22 @@ pub fn run_hosted(
     }
     term.attached();
 
-    Ok(Some(attach_loop(api, hosted.ws, term, wait)))
+    Ok(Some(attach_loop(
+        api,
+        &ob_pty::agent_id(hosted.ws),
+        term,
+        wait,
+    )))
 }
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
-    api.call("POST", &format!("/session/{ws}/input"), Some(bytes))
-        .is_some()
+    api.call(
+        "POST",
+        &format!("/session/{}/input", ob_pty::agent_id(ws)),
+        Some(bytes),
+    )
+    .is_some()
 }
 
 /// Tell the session its terminal changed size.
@@ -276,7 +285,7 @@ pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
 
     api.call(
         "POST",
-        &format!("/session/{ws}/resize"),
+        &format!("/session/{}/resize", ob_pty::agent_id(ws)),
         Some(body.as_bytes()),
     )
     .is_some()
@@ -286,7 +295,7 @@ pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
 pub fn terminate(api: &dyn SessionApi, ws: &str) -> bool {
     api.call(
         "POST",
-        &format!("/session/{ws}/signal"),
+        &format!("/session/{}/signal", ob_pty::agent_id(ws)),
         Some(br#"{"signal":"term"}"#),
     )
     .is_some()
@@ -479,10 +488,11 @@ mod tests {
     }
 
     const LISTED_DOWN: &str =
-        r#"{"sessions":[{"id":"w","pid":null,"running":false,"supervised":false}]}"#;
-    const LISTED_UP: &str = r#"{"sessions":[{"id":"w","pid":7,"running":true,"supervised":true}]}"#;
+        r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":false}]}"#;
+    const LISTED_UP: &str =
+        r#"{"sessions":[{"id":"agent-w","pid":7,"running":true,"supervised":true}]}"#;
     const LISTED_WAITING: &str =
-        r#"{"sessions":[{"id":"w","pid":null,"running":false,"supervised":true}]}"#;
+        r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":true}]}"#;
 
     #[test]
     fn the_spawn_request_carries_the_supervised_argv_around_the_marker() {
@@ -494,7 +504,7 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(&body).unwrap(),
             json!({
-                "id": "w",
+                "id": "agent-w",
                 "cwd": "/work",
                 "env": { "A": "new", "HOME": "/h" },
                 "rows": 30,
@@ -526,7 +536,7 @@ mod tests {
             [
                 "POST /session/spawn",
                 "GET /session",
-                "POST /session/w/reap"
+                "POST /session/agent-w/reap"
             ]
         );
     }
@@ -551,7 +561,7 @@ mod tests {
                 "GET /session",
                 "GET /session",
                 "GET /session",
-                "POST /session/w/reap",
+                "POST /session/agent-w/reap",
             ]
         );
     }
@@ -624,17 +634,17 @@ mod tests {
             [
                 (
                     "POST".to_owned(),
-                    "/session/w/input".to_owned(),
+                    "/session/agent-w/input".to_owned(),
                     "ls\r".to_owned()
                 ),
                 (
                     "POST".to_owned(),
-                    "/session/w/resize".to_owned(),
+                    "/session/agent-w/resize".to_owned(),
                     r#"{"rows":2,"cols":3}"#.to_owned()
                 ),
                 (
                     "POST".to_owned(),
-                    "/session/w/signal".to_owned(),
+                    "/session/agent-w/signal".to_owned(),
                     r#"{"signal":"term"}"#.to_owned()
                 ),
             ]

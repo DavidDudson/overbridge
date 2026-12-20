@@ -36,6 +36,8 @@ const POLL: Duration = Duration::from_millis(100);
 const SPAWN_RETRY: Duration = Duration::from_secs(2);
 /// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL (`RELAUNCH_KILL_MS` in `src/commands.ts`).
 const RELAUNCH_KILL: Duration = Duration::from_secs(10);
+/// How often the socket wire looks at its idle state; with no exit time it only keeps the watch thread parked.
+const WIRE_IDLE_CHECK: Duration = Duration::from_secs(3600);
 /// Frames an attach stream may hold before the client counts as gone.
 const BACKLOG: usize = 256;
 
@@ -71,6 +73,26 @@ impl SessionHandle {
     #[must_use]
     pub fn native_with(scrollback: usize) -> Self {
         Self::new(Host::new(Box::new(NativePty), scrollback))
+    }
+
+    /// Serve the host's socket wire (what the GUI terminal speaks) on `sock`, over the same sessions the `/session` routes serve, so
+    /// every frontend of a workspace attaches to one agent session. The listener thread lives as long as the daemon.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the socket cannot be bound or its thread started.
+    pub fn serve_wire(&self, sock: &Path) -> std::io::Result<()> {
+        let listener = ob_pty::daemon::bind(sock)?;
+        let (host, sock) = (Arc::clone(&self.host), sock.to_path_buf());
+        let idle = ob_pty::daemon::Idle {
+            check: WIRE_IDLE_CHECK,
+            exit_after: Duration::MAX,
+        };
+        std::thread::Builder::new()
+            .name("obd-session-wire".into())
+            .spawn(move || drop(ob_pty::daemon::run(&listener, &sock, &host, idle)))?;
+
+        Ok(())
     }
 
     /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.
@@ -227,7 +249,8 @@ async fn respawn(
                     started,
                 });
             }
-            Err(error::Failure::Exists(_)) => return None,
+            // running already, or retired with its workspace: nothing to start
+            Err(error::Failure::Exists(_) | error::Failure::Unknown(_)) => return None,
             Err(err) => {
                 let failed = restart_after(started.elapsed(), restart.streak);
                 restart.streak = failed.streak;
@@ -582,6 +605,40 @@ mod tests {
         text
     }
 
+    fn output_text(frames: &[ob_pty::frame::Frame]) -> String {
+        frames
+            .iter()
+            .filter_map(|frame| match frame {
+                ob_pty::frame::Frame::Output(bytes) => {
+                    Some(String::from_utf8_lossy(bytes).into_owned())
+                }
+                ob_pty::frame::Frame::Exit(_) => None,
+            })
+            .collect()
+    }
+
+    /// What a GUI terminal reads from the socket wire of session `id` until "hello" shows.
+    fn socket_output(sock: &Path, id: &str) -> String {
+        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+        let mut stream = std::os::unix::net::UnixStream::connect(sock).unwrap();
+        stream
+            .write_all(format!("{{\"op\":\"attach\",\"id\":\"{id}\"}}\n").as_bytes())
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let mut decoder = ob_pty::frame::FrameDecoder::default();
+        let mut seen = String::new();
+        let mut chunk = [0_u8; 4096];
+        while !seen.contains("hello") {
+            let count = reader.read(&mut chunk).unwrap();
+            seen.push_str(&output_text(&decoder.push(&chunk[..count]).unwrap()));
+        }
+
+        seen
+    }
+
     fn listed(handle: &SessionHandle) -> Vec<String> {
         let reply = answer(handle, &Call::List, b"");
         let body: Value = serde_json::from_str(&reply.body).unwrap();
@@ -595,11 +652,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_route_and_the_socket_attach_to_one_agent_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        let sock = dir.path().join(ob_pty::SOCKET_NAME);
+        handle.serve_wire(&sock).unwrap();
+        let id = ob_pty::agent_id("w1");
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body(&id, "echo hello; cat", dir.path(), None).as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+
+        let mut tmux = attach(&handle, &id).unwrap();
+        first_output(&mut tmux, "hello").await;
+        let gui = tokio::task::spawn_blocking(move || socket_output(&sock, &id));
+
+        assert!(
+            gui.await.unwrap().contains("hello"),
+            "the socket client sees what the route client saw"
+        );
+        assert_eq!(listed(&handle), [ob_pty::agent_id("w1")]);
+        let killed = answer(
+            &handle,
+            &Call::Signal(ob_pty::agent_id("w1")),
+            br#"{"signal":"kill"}"#,
+        );
+        assert_eq!(killed.status, 200);
+        wait_idle(&handle).await;
+    }
+
+    #[tokio::test]
     async fn ending_a_workspace_leaves_no_session_of_it_and_keeps_the_others() {
         let dir = tempfile::tempdir().unwrap();
         let handle = SessionHandle::native();
-        for id in ["w1", "gui-w1-claude", "gui-w1-shell", "gui-w10-claude", "gui-w2-shell"] {
-            let spawned = answer(&handle, &Call::Spawn, spawn_body(id, "cat", dir.path(), None).as_bytes());
+        for id in [
+            "agent-w1",
+            "gui-w1-claude",
+            "gui-w1-shell",
+            "gui-w10-claude",
+            "gui-w2-shell",
+        ] {
+            let spawned = answer(
+                &handle,
+                &Call::Spawn,
+                spawn_body(id, "cat", dir.path(), None).as_bytes(),
+            );
             assert_eq!(spawned.status, 200, "{id}");
         }
 
@@ -619,14 +718,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let handle = SessionHandle::native();
-        let spawned = answer(&handle, &Call::Spawn, spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes());
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body(&ob_pty::agent_id("w"), "cat", dir.path(), Some(&meta)).as_bytes(),
+        );
         assert_eq!(spawned.status, 200);
         assert!(handle.busy());
 
         let reply = answer(&handle, &Call::ReapWorkspace("w".into()), b"");
 
         assert_eq!(reply.status, 200);
-        assert!(!handle.busy(), "nothing runs and nothing is supervised any more");
+        assert!(
+            !handle.busy(),
+            "nothing runs and nothing is supervised any more"
+        );
     }
 
     #[tokio::test]

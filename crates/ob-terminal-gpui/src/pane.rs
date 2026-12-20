@@ -48,10 +48,15 @@ impl PaneKind {
     }
 }
 
-/// The `ptyd` session id of a workspace's pane, so a restarted GUI attaches to the program it left running.
+/// The host's session id of a workspace's pane, so a restarted GUI attaches to the program it left running.
+///
+/// The agent is the workspace's own `agent-<ws>` session (`ob_pty::agent_id`), the one the tmux pane attaches to as well.
 #[must_use]
 pub fn session_id(workspace: &str, kind: PaneKind) -> String {
-    format!("gui-{workspace}-{}", kind.label())
+    match kind {
+        PaneKind::Claude => format!("agent-{workspace}"),
+        PaneKind::Shell | PaneKind::Editor => format!("gui-{workspace}-{}", kind.label()),
+    }
 }
 
 /// The `ptyd` session id of an editor on `file`: one session per file, so opening another file starts another editor
@@ -519,7 +524,7 @@ mod tests {
 
     #[test]
     fn a_pane_has_a_stable_session_id_per_workspace_and_kind() {
-        assert_eq!(session_id("gui-x", PaneKind::Claude), "gui-gui-x-claude");
+        assert_eq!(session_id("gui-x", PaneKind::Claude), "agent-gui-x");
         assert_eq!(session_id("w1", PaneKind::Shell), "gui-w1-shell");
         assert_eq!(
             editor_session_id("w1", Path::new("src/main.rs")),

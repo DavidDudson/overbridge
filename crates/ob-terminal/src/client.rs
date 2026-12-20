@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -108,6 +109,17 @@ impl ExitInfo {
 pub struct PtydClient {
     socket: PathBuf,
     config: ClientConfig,
+    starter: Option<Starter>,
+}
+
+/// What starts the host when nothing listens on its socket.
+#[derive(Clone)]
+struct Starter(Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for Starter {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Starter")
+    }
 }
 
 impl PtydClient {
@@ -117,7 +129,17 @@ impl PtydClient {
         Self {
             socket: socket.into(),
             config,
+            starter: None,
         }
+    }
+
+    /// Start the host with `start` when nothing listens on the socket, then connect once more. `start` owns the waiting: it returns
+    /// when the host answers or it gave up.
+    #[must_use]
+    pub fn with_starter(mut self, start: impl Fn() + Send + Sync + 'static) -> Self {
+        self.starter = Some(Starter(Arc::new(start)));
+
+        self
     }
 
     /// The socket this client talks to.
@@ -201,8 +223,24 @@ impl PtydClient {
         })
     }
 
+    fn reach(&self) -> io::Result<UnixStream> {
+        let first = UnixStream::connect(&self.socket);
+        let (Err(err), Some(starter)) = (&first, &self.starter) else {
+            return first;
+        };
+        if !matches!(
+            err.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+        ) {
+            return first;
+        }
+        (starter.0)();
+
+        UnixStream::connect(&self.socket)
+    }
+
     fn connect(&self) -> Result<UnixStream, SessionError> {
-        let stream = UnixStream::connect(&self.socket)?;
+        let stream = self.reach()?;
         stream.set_read_timeout(Some(self.config.timeout))?;
         stream.set_write_timeout(Some(self.config.timeout))?;
         Ok(stream)

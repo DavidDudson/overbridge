@@ -228,17 +228,22 @@ fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
 fn ending_a_workspace_kills_its_sessions_and_a_supervisor_cannot_bring_them_back() {
     let pty = FakePty::default();
     let host = Host::new(Box::new(pty.clone()), CAP);
-    host.spawn("w1", &spec(), Size::default()).expect("starts");
+    host.spawn("agent-w1", &spec(), Size::default())
+        .expect("starts");
     host.spawn("gui-w1-shell", &spec(), Size::default())
         .expect("starts");
-    host.spawn("w10", &spec(), Size::default()).expect("starts");
+    host.spawn("agent-w10", &spec(), Size::default())
+        .expect("starts");
     let (agent, shell, other) = (pty.take(), pty.take(), pty.take());
 
     let (dropped, kept) = host.reap_workspace("w1");
 
     assert_eq!(
         (dropped, kept),
-        (vec!["gui-w1-shell".to_owned(), "w1".to_owned()], vec![])
+        (
+            vec!["agent-w1".to_owned(), "gui-w1-shell".to_owned()],
+            vec![]
+        )
     );
     assert_eq!(
         (
@@ -249,9 +254,9 @@ fn ending_a_workspace_kills_its_sessions_and_a_supervisor_cannot_bring_them_back
         (vec![Signal::Kill], vec![Signal::Kill], vec![])
     );
     assert!(matches!(
-        host.restart("w1", &spec(), Size::default()),
+        host.restart("agent-w1", &spec(), Size::default()),
         Err(error::Failure::Unknown(_))
     ));
-    host.spawn("w1", &spec(), Size::default())
+    host.spawn("agent-w1", &spec(), Size::default())
         .expect("an explicit spawn lifts the retirement");
 }

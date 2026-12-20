@@ -34,7 +34,7 @@ pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
 
 /// The daemon's socket under `root`.
 fn socket(root: &Path) -> PathBuf {
-    root.join(".overbridge").join("ptyd.sock")
+    root.join(".overbridge").join("session.sock")
 }
 
 /// The line that opens agent session `session` in the real `claude` TUI; none for an id with anything but letters, digits,
@@ -114,7 +114,7 @@ impl Terminals {
         self.agents = daemon;
     }
 
-    /// Attach to the `workspace` pane of `kind`, starting it when it is not running; the failure stays as the
+    /// Attach to the `workspace` pane of `kind`, starting a shell or editor when it is not running (the agent is only attached); the failure stays as the
     /// pane's message, so the window says why instead of staying blank.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
@@ -124,8 +124,31 @@ impl Terminals {
             self.attach_agent(&daemon, (workspace, id), cx);
             return;
         }
+        if kind == PaneKind::Claude {
+            self.attach_hosted(&id, cx);
+            return;
+        }
         let cwd = self.root.join(workspace);
         self.start(id, kind, &request(kind, cwd), cx);
+    }
+
+    /// Attaches to the agent session `id` the hosted launch owns and never starts one: a session made here would carry none of the
+    /// workspace's launch arguments, environment or supervisor. While there is none the pane says so, and the next call tries again.
+    fn attach_hosted(&mut self, id: &str, cx: &mut App) {
+        if matches!(self.slots.get(id), Some(Slot::Live(_))) {
+            return;
+        }
+        let slot = match TerminalPane::attach(
+            self.client.clone(),
+            (id, PaneKind::Claude),
+            (COLUMNS, ROWS),
+            PaneConfig::default(),
+            cx,
+        ) {
+            Ok(pane) => Slot::Live(Box::new(pane)),
+            Err(error) => Slot::Failed(error.to_string()),
+        };
+        self.slots.insert(id.to_owned(), slot);
     }
 
     /// Shows the server's agent session of `workspace` in the slot `slot`: asks the server to ensure it, then attaches. Nothing is spawned here.
@@ -321,7 +344,7 @@ mod tests {
     fn the_socket_sits_under_the_dot_overbridge_folder() {
         assert_eq!(
             socket(Path::new("/r")),
-            PathBuf::from("/r/.overbridge/ptyd.sock")
+            PathBuf::from("/r/.overbridge/session.sock")
         );
     }
 

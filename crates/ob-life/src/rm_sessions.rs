@@ -22,16 +22,18 @@ pub(crate) fn reap_workspace(
 ) -> Vec<String> {
     let mut warnings = Vec::new();
 
-    if let Some(reply) = obd.and_then(|api| {
-        api.call("POST", &format!("/session/workspace/{ws}/reap"), None)
-    }) && reply.status != 200
+    if let Some(reply) =
+        obd.and_then(|api| api.call("POST", &format!("/session/workspace/{ws}/reap"), None))
+        && reply.status != 200
     {
         warnings.push(format!(
             "obd could not end the sessions of {ws}: {} {}",
             reply.status, reply.body
         ));
     }
-    if let Some(Value::String(text)) = ptyd_reap(ptyd_sock, ws).and_then(|reply| reply.get("error").cloned()) {
+    if let Some(Value::String(text)) =
+        ptyd_reap(ptyd_sock, ws).and_then(|reply| reply.get("error").cloned())
+    {
         warnings.push(format!("ptyd could not end the sessions of {ws}: {text}"));
     }
 
@@ -59,7 +61,7 @@ pub(crate) fn reap_sessions(
     ws: &str,
     err: &mut dyn std::io::Write,
 ) {
-    for warning in reap_workspace(obd, &env.meta().join("ptyd.sock"), ws) {
+    for warning in reap_workspace(obd, &env.meta().join(ob_pty::SOCKET_NAME), ws) {
         drop(writeln!(err, "warning: {warning}"));
     }
 }
@@ -103,24 +105,35 @@ mod tests {
         let ptyd = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap()).read_line(&mut line).unwrap();
+            BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut line)
+                .unwrap();
             stream.write_all(b"{\"ok\":true,\"reaped\":[]}\n").unwrap();
 
             line
         });
-        let obd = Obd { status: 200, seen: RefCell::default() };
+        let obd = Obd {
+            status: 200,
+            seen: RefCell::default(),
+        };
 
         let warnings = reap_workspace(Some(&obd), &sock, "w1");
 
         assert_eq!(warnings, Vec::<String>::new());
         assert_eq!(*obd.seen.borrow(), ["POST /session/workspace/w1/reap"]);
-        assert_eq!(ptyd.join().unwrap(), "{\"op\":\"reapworkspace\",\"ws\":\"w1\"}\n");
+        assert_eq!(
+            ptyd.join().unwrap(),
+            "{\"op\":\"reapworkspace\",\"ws\":\"w1\"}\n"
+        );
     }
 
     #[test]
     fn a_refusal_is_a_warning_and_a_host_that_is_down_is_not() {
         let dir = tempfile::tempdir().unwrap();
-        let obd = Obd { status: 500, seen: RefCell::default() };
+        let obd = Obd {
+            status: 500,
+            seen: RefCell::default(),
+        };
 
         assert_eq!(
             reap_workspace(Some(&obd), &dir.path().join("none.sock"), "w1"),
