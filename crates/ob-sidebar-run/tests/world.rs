@@ -14,8 +14,8 @@ mod cases {
         Progress, Reaped, Section, Source, StateRead, ViewHost as _,
     };
     use ob_sidebar_run::{
-        DrawReads, Drawing, Facts, MuxActions, MuxBindings, MuxTabs, Parts, Poll as _, Polling,
-        Reach, Settled as _, Sidebar, Site, Views,
+        Digits, DrawReads, Drawing, Facts, MuxActions, MuxBindings, MuxTabs, Parts, Poll as _,
+        Polling, Reach, Settled as _, Sidebar, Site, Views,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -179,6 +179,7 @@ mod cases {
                     bound: Box::new(|| (ob_sidebar::BoundKeys::default(), None)),
                 },
             ),
+            digits: Digits::new(meta),
         })
     }
 
@@ -204,6 +205,55 @@ mod cases {
         world.rearrange(&mut shown);
 
         assert_eq!(tabs(&shown.list), ["b", "a"]);
+    }
+
+    fn poll_once(mux: &super::common::Fake, meta: &std::path::Path) {
+        let mut world = sidebar(mux, meta, Rc::default());
+
+        world.poll(&world.initial());
+    }
+
+    #[test]
+    fn only_the_focused_sidebar_publishes_its_numbers() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("sidebar-digits.json");
+        let mut mux = super::common::Fake::new();
+
+        mux.front = Some("b".to_owned());
+
+        poll_once(&mux, dir.path());
+        assert!(!file.exists());
+
+        mux.front = Some("a".to_owned());
+
+        poll_once(&mux, dir.path());
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap_or_default(),
+            r#"{"a":1,"b":2}"#
+        );
+    }
+
+    #[test]
+    fn a_sort_key_republishes_the_numbers_the_cards_now_show() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("sidebar-digits.json");
+        let mut mux = super::common::Fake::new();
+
+        mux.front = Some("a".to_owned());
+
+        let mut world = sidebar(&mux, dir.path(), Rc::default());
+        let mut shown = world.poll(&world.initial());
+
+        for _ in 0..3 {
+            world.cycle_sort();
+        }
+
+        world.rearrange(&mut shown);
+
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap_or_default(),
+            r#"{"b":1,"a":2}"#
+        );
     }
 
     #[test]

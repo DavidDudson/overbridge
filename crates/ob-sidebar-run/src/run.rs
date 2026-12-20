@@ -24,6 +24,7 @@ use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
 use crate::config::RootConfig;
 use crate::decorators::{Decorators, Wiring as DecoratorWiring};
+use crate::digits::Digits;
 use crate::drawing::{Drawing, Reads as DrawReads};
 use crate::errors::ErrorHint;
 use crate::extras::{Around, RootExtras};
@@ -554,6 +555,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         views,
         polling,
         drawing,
+        digits: Digits::new(&meta),
     });
     let mut app = App::new(world, own);
 
