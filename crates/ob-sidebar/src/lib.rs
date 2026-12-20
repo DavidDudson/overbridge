@@ -3,6 +3,7 @@
 //! `entry` is what the rules read of a card, `lane` puts a card in its group, `sort` and `focus` order and trim the
 //! list, and `scroll` fits it to the pane.
 
+mod cache;
 mod card;
 mod decor;
 mod entry;
@@ -33,6 +34,7 @@ mod sort;
 mod text;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
+pub use cache::{Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry};
 pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
 pub use entry::{Badge, Checks, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
 pub use limits::{Hours, Limit, Limits, limit_rows};
