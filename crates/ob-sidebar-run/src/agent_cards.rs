@@ -14,15 +14,12 @@ const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 type Clock<'a> = dyn Fn() -> f64 + 'a;
 /// Whether a recorded background pid still runs.
 type Alive<'a> = dyn Fn(f64) -> bool + 'a;
-/// The badge of an orchestration tab.
-type Badges<'a> = dyn Fn(&str) -> Option<TabBadge> + 'a;
 
 /// Reads the hook's files of every workspace under one meta folder.
 pub struct AgentCards<'a> {
     meta: PathBuf,
     now_ms: Box<Clock<'a>>,
     alive: Box<Alive<'a>>,
-    badge: Box<Badges<'a>>,
 }
 
 impl std::fmt::Debug for AgentCards<'_> {
@@ -50,12 +47,24 @@ fn ages(dir: &Path, now: f64) -> Vec<f64> {
 
 impl<'a> AgentCards<'a> {
     #[must_use]
-    pub fn new(meta: PathBuf, now_ms: Box<Clock<'a>>, alive: Box<Alive<'a>>, badge: Box<Badges<'a>>) -> Self {
-        Self { meta, now_ms, alive, badge }
+    pub fn new(meta: PathBuf, now_ms: Box<Clock<'a>>, alive: Box<Alive<'a>>) -> Self {
+        Self { meta, now_ms, alive }
     }
 
     fn agent(&self, name: &str) -> PathBuf {
         self.meta.join("agent").join(name)
+    }
+
+    /// The card of `tab`, with the badge its tab carries.
+    #[must_use]
+    pub fn card(&self, tab: &str, section: Section, label: &str, badge: Option<&TabBadge>) -> Entry {
+        let now = (self.now_ms)();
+        let running = ages(&self.agent(&format!("{tab}.sub")), now).iter().filter(|age| **age < SUBAGENT_MAX_MS).count();
+        let world = AgentWorld { now, subagents: u64::try_from(running).unwrap_or(u64::MAX), alive: &self.alive };
+        let detail = json_at(&self.agent(&format!("{tab}.json"))).and_then(|raw| parse_agent_detail(&raw, &world));
+        let proposals = json_at(&self.meta.join("propose").join(format!("{tab}.json"))).map_or(0, |batch| pending_proposals(&batch));
+
+        entry_for(tab, section, label, &CardInputs { detail: detail.as_ref(), proposals: u64::try_from(proposals).unwrap_or(u64::MAX), badge })
     }
 
     /// The last finished turn of `ws`; none while no turn has finished since the last prompt.
@@ -67,14 +76,7 @@ impl<'a> AgentCards<'a> {
 
 impl CardSource for AgentCards<'_> {
     fn entry_for(&self, tab: &str, section: Section, label: &str) -> Result<Entry, HostError> {
-        let now = (self.now_ms)();
-        let running = ages(&self.agent(&format!("{tab}.sub")), now).iter().filter(|age| **age < SUBAGENT_MAX_MS).count();
-        let world = AgentWorld { now, subagents: u64::try_from(running).unwrap_or(u64::MAX), alive: &self.alive };
-        let detail = json_at(&self.agent(&format!("{tab}.json"))).and_then(|raw| parse_agent_detail(&raw, &world));
-        let proposals = json_at(&self.meta.join("propose").join(format!("{tab}.json"))).map_or(0, |batch| pending_proposals(&batch));
-        let badge = (self.badge)(tab);
-
-        Ok(entry_for(tab, section, label, &CardInputs { detail: detail.as_ref(), proposals: u64::try_from(proposals).unwrap_or(u64::MAX), badge: badge.as_ref() }))
+        Ok(self.card(tab, section, label, None))
     }
 
     fn gauge(&self, ws: &str) -> Result<Option<Gauge>, HostError> {

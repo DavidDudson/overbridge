@@ -18,7 +18,7 @@ mod cases {
     }
 
     fn cards(dir: &tempfile::TempDir, now: f64) -> AgentCards<'static> {
-        AgentCards::new(dir.path().to_path_buf(), Box::new(move || now), Box::new(|pid| (pid - 7.0).abs() < 0.5), Box::new(|_| None))
+        AgentCards::new(dir.path().to_path_buf(), Box::new(move || now), Box::new(|pid| (pid - 7.0).abs() < 0.5))
     }
 
     #[test]

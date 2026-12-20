@@ -80,6 +80,8 @@ impl<E: EntrySource> Source for StateSource<'_, E> {
     fn entries(&mut self, order: &[String], state: &Value, queue: Option<&QueueView>) -> Result<Vec<Entry>, HostError> {
         let ordered = workspace_order(order, &(self.reach.records)(state), &(self.reach.watched)(state));
 
+        self.cards.begin(state, queue);
+
         Ok(entries(&self.tabs, &ordered, queue, &self.cards))
     }
 

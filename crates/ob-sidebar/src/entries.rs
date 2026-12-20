@@ -1,6 +1,7 @@
 //! The sidebar's card list (`entries`, `orchestrationEntry` and `withReceipt` of `src/sidebar.ts`).
 
 use ob_proto::agent::AgentState;
+use serde_json::Value;
 
 use crate::assemble::guarded_entry;
 use crate::entry::{Entry, Section};
@@ -19,6 +20,8 @@ pub struct OrchestrationTab {
 
 /// Where the list's cards come from. Each call may fail for one card without costing the others.
 pub trait EntrySource {
+    /// Told the state and the check queue a list is about to be built from, before any card is asked for.
+    fn begin(&self, _state: &Value, _queue: Option<&QueueView>) {}
     /// The card of an orchestration tab.
     ///
     /// # Errors
