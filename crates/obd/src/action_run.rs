@@ -1,0 +1,267 @@
+//! `POST /v1/action` answered in obd: every mutation a frontend forwards.
+//!
+//! The body is an [`ob_action::Request`]. A refused request never runs; an accepted one runs once per idempotency key
+//! through the installed [`Runner`] (the command line of the action, which the daemon starts with
+//! [`ob_action::LOCAL_VAR`] set so it does not forward back), and its answer is published on the event stream as
+//! `action:<id>`. The route exists only once [`ActionHandle`] is installed, otherwise the TS server answers.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ob_action::{Begin, Ledger, Outcome, Request, Response, Status};
+use serde_json::json;
+
+use crate::handler::Reply;
+
+/// The longest one action may run before it is stopped and answered as failed.
+const RUN_LIMIT: Duration = Duration::from_secs(600);
+
+/// How many idempotency keys the daemon remembers.
+pub const LEDGER_CAPACITY: usize = 1024;
+
+/// What a run printed and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ran {
+    pub ok: bool,
+    pub output: String,
+    pub error: String,
+}
+
+/// Runs one command line (the words from the command name on); blocking.
+pub type Runner = Arc<dyn Fn(&[String]) -> Ran + Send + Sync>;
+
+/// The runner that starts `base` plus the action's words as a child with [`ob_action::LOCAL_VAR`] set.
+#[must_use]
+pub fn command_runner(base: Vec<String>) -> Runner {
+    Arc::new(move |words| {
+        let Some((program, lead)) = base.split_first() else {
+            return Ran {
+                ok: false,
+                output: String::new(),
+                error: "no command to run actions with".to_owned(),
+            };
+        };
+        match ob_spawn::capture(
+            Command::new(program)
+                .args(lead)
+                .args(words)
+                .env(ob_action::LOCAL_VAR, "1"),
+            RUN_LIMIT,
+        ) {
+            Ok(done) => Ran {
+                ok: done.success,
+                output: done.stdout,
+                error: done.stderr,
+            },
+            Err(error) => Ran {
+                ok: false,
+                output: String::new(),
+                error: error.to_string(),
+            },
+        }
+    })
+}
+
+/// The action host: the ledger and the runner.
+#[derive(Clone)]
+pub struct ActionHandle {
+    ledger: Arc<Mutex<Ledger>>,
+    runner: Runner,
+}
+
+impl std::fmt::Debug for ActionHandle {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("ActionHandle").finish_non_exhaustive()
+    }
+}
+
+impl ActionHandle {
+    #[must_use]
+    pub fn new(runner: Runner) -> Self {
+        Self {
+            ledger: Arc::new(Mutex::new(Ledger::new(LEDGER_CAPACITY))),
+            runner,
+        }
+    }
+}
+
+fn response_reply(response: &Response) -> Reply {
+    Reply::json(200, &json!(response))
+}
+
+const fn running(id: String) -> Response {
+    Response {
+        id,
+        status: Status::Running,
+        output: String::new(),
+        error: String::new(),
+    }
+}
+
+/// Claim `key` in the ledger; the lock is held no longer than the claim.
+fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
+    handle
+        .ledger
+        .lock()
+        .map(|mut ledger| ledger.begin(key))
+        .map_err(|_poisoned| ())
+}
+
+#[must_use]
+/// Answer one request, blocking until its command ends; the second value is the event key to publish when it ran.
+pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
+    let Ok(request) = serde_json::from_slice::<Request>(bytes) else {
+        return (
+            Reply::json(400, &json!({ "error": "expected an action request" })),
+            None,
+        );
+    };
+    let words = match ob_action::refuse(&request)
+        .and_then(|action| ob_action::argv(action, &request.args))
+    {
+        Ok(words) => words,
+        Err(refusal) => {
+            return (
+                Reply::json(refusal.status, &json!({ "error": refusal.error })),
+                None,
+            );
+        }
+    };
+    let id = match claim(handle, &request.idempotency_key) {
+        Ok(Begin::Fresh(id)) => id,
+        Ok(Begin::Seen(Outcome::Done(first))) => return (response_reply(&first), None),
+        Ok(Begin::Seen(Outcome::Running(id))) => return (response_reply(&running(id)), None),
+        Err(()) => {
+            return (
+                Reply::json(500, &json!({ "error": "action ledger poisoned" })),
+                None,
+            );
+        }
+    };
+    // a runner that panics still answers, or its key would stay running for every retry
+    let ran =
+        catch_unwind(AssertUnwindSafe(|| (handle.runner)(&words))).unwrap_or_else(|_panic| Ran {
+            ok: false,
+            output: String::new(),
+            error: "the action stopped unexpectedly".to_owned(),
+        });
+    let response = Response {
+        id: id.clone(),
+        status: if ran.ok { Status::Ok } else { Status::Failed },
+        output: ran.output,
+        error: ran.error,
+    };
+    if let Ok(mut ledger) = handle.ledger.lock() {
+        ledger.finish(&request.idempotency_key, response.clone());
+    }
+    (response_reply(&response), Some(format!("action:{id}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    type Seen = Arc<Mutex<Vec<Vec<String>>>>;
+
+    /// A runner that counts its runs and records the words it was given: the process boundary is the only fake.
+    fn counting() -> (ActionHandle, Arc<AtomicUsize>, Seen) {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (count, log) = (Arc::clone(&runs), Arc::clone(&seen));
+        let runner: Runner = Arc::new(move |words| {
+            count.fetch_add(1, Ordering::SeqCst);
+            log.lock().unwrap().push(words.to_vec());
+            Ran {
+                ok: true,
+                output: "done\n".to_owned(),
+                error: String::new(),
+            }
+        });
+        (ActionHandle::new(runner), runs, seen)
+    }
+
+    fn body(client: &str, key: &str, version: u32) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "version": version,
+            "action": "icebox",
+            "args": { "workspace": "w1" },
+            "idempotencyKey": key,
+            "clientId": client,
+        }))
+        .unwrap()
+    }
+
+    fn parsed(reply: &Reply) -> Value {
+        serde_json::from_str(&reply.body).unwrap()
+    }
+
+    #[test]
+    fn two_clients_with_one_key_cause_one_effect() {
+        let (handle, runs, seen) = counting();
+        let (first, key) = answer(&handle, &body("gui", "k1", 1));
+        let (second, again) = answer(&handle, &body("tui", "k1", 1));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(seen.lock().unwrap().clone(), vec![vec!["icebox", "w1"]]);
+        assert_eq!(parsed(&first), parsed(&second));
+        assert_eq!(parsed(&first)["status"], "ok");
+        assert_eq!(key, Some("action:act-1".to_owned()));
+        assert_eq!(again, None);
+    }
+
+    #[test]
+    fn a_new_key_runs_again() {
+        let (handle, runs, _seen) = counting();
+        drop(answer(&handle, &body("gui", "k1", 1)));
+        drop(answer(&handle, &body("gui", "k2", 1)));
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_schema_mismatch_is_refused_and_runs_nothing() {
+        let (handle, runs, _seen) = counting();
+        let (reply, key) = answer(&handle, &body("gui", "k1", 9));
+        assert_eq!(reply.status, 409);
+        assert_eq!(
+            parsed(&reply)["error"],
+            "action schema version mismatch: server 1, client 9"
+        );
+        assert_eq!((runs.load(Ordering::SeqCst), key), (0, None));
+    }
+
+    #[test]
+    fn a_failed_run_is_reported_and_remembered() {
+        let runner: Runner = Arc::new(|_words| Ran {
+            ok: false,
+            output: String::new(),
+            error: "no such workspace".to_owned(),
+        });
+        let handle = ActionHandle::new(runner);
+        let (first, _key) = answer(&handle, &body("gui", "k1", 1));
+        let (second, _again) = answer(&handle, &body("tui", "k1", 1));
+        assert_eq!(parsed(&first)["status"], "failed");
+        assert_eq!(parsed(&first), parsed(&second));
+        assert_eq!(parsed(&first)["error"], "no such workspace");
+    }
+
+    #[test]
+    fn a_runner_that_panics_is_answered_failed_and_remembered() {
+        let runner: Runner = Arc::new(|_words| panic!("boom"));
+        let handle = ActionHandle::new(runner);
+        let (first, _key) = answer(&handle, &body("gui", "k1", 1));
+        let (second, _again) = answer(&handle, &body("tui", "k1", 1));
+        assert_eq!(parsed(&first)["status"], "failed");
+        assert_eq!(parsed(&first), parsed(&second));
+    }
+
+    #[test]
+    fn garbage_is_a_400() {
+        let (handle, _runs, _seen) = counting();
+        assert_eq!(answer(&handle, b"nope").0.status, 400);
+    }
+}

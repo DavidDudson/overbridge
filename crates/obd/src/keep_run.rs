@@ -116,7 +116,10 @@ impl Inner {
             .lines()
             .rev()
             .find(|line| !line.trim().is_empty())
-            .map_or_else(|| format!("keep tick failed: {}", out.status), str::to_owned))
+            .map_or_else(
+                || format!("keep tick failed: {}", out.status),
+                str::to_owned,
+            ))
     }
 
     /// One beat: true when a tick ran.

@@ -1,0 +1,275 @@
+//! The wire types, the refusal rules and the command line each action stands for.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::{BODY_MAX, SCHEMA_VERSION};
+
+/// What a frontend can ask the daemon to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    Start,
+    Rm,
+    Icebox,
+    Thaw,
+    Send,
+}
+
+impl Action {
+    /// The action named `name`.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        [Self::Start, Self::Rm, Self::Icebox, Self::Thaw, Self::Send]
+            .into_iter()
+            .find(|action| action.name() == name)
+    }
+
+    /// The name on the wire, which is also the command it runs.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Rm => "rm",
+            Self::Icebox => "icebox",
+            Self::Thaw => "thaw",
+            Self::Send => "send",
+        }
+    }
+}
+
+/// One action request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub version: u32,
+    pub action: String,
+    #[serde(default)]
+    pub args: Map<String, Value>,
+    pub idempotency_key: String,
+    pub client_id: String,
+}
+
+/// Where an action stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Ok,
+    Failed,
+    /// Another request of the same key is still running.
+    Running,
+}
+
+/// The answer to an action: the id of the run, how it ended and what the command said.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Response {
+    pub id: String,
+    pub status: Status,
+    #[serde(default)]
+    pub output: String,
+    #[serde(default)]
+    pub error: String,
+}
+
+/// Why a request is refused, with the HTTP status the daemon answers it with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    pub status: u16,
+    pub error: String,
+}
+
+fn refused(status: u16, error: impl Into<String>) -> Refusal {
+    Refusal {
+        status,
+        error: error.into(),
+    }
+}
+
+/// A word that is safe as one command-line argument: not empty, no leading dash, no whitespace or control characters.
+fn is_word(text: &str) -> bool {
+    !text.is_empty()
+        && !text.starts_with('-')
+        && text.len() <= 256
+        && !text
+            .chars()
+            .any(|item| item.is_whitespace() || item.is_control())
+}
+
+fn word<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    match args.get(key).and_then(Value::as_str) {
+        Some(text) if is_word(text) => Ok(text),
+        _ => Err(refused(400, format!("args.{key} must be a plain word"))),
+    }
+}
+
+fn flag(args: &Map<String, Value>, key: &str) -> Result<bool, Refusal> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(_) => Err(refused(400, format!("args.{key} must be a boolean"))),
+    }
+}
+
+fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    match args.get(key).and_then(Value::as_str) {
+        Some(value)
+            if !value.is_empty() && !value.starts_with('-') && value.len() <= BODY_MAX / 2 =>
+        {
+            Ok(value)
+        }
+        _ => Err(refused(
+            400,
+            format!("args.{key} must be non-empty text that does not start with a dash"),
+        )),
+    }
+}
+
+/// The known keys of `args`; any other key is refused so a typo never runs a different command.
+fn only(args: &Map<String, Value>, known: &[&str]) -> Result<(), Refusal> {
+    args.keys()
+        .find(|key| !known.contains(&key.as_str()))
+        .map_or(Ok(()), |key| {
+            Err(refused(400, format!("unknown argument {key}")))
+        })
+}
+
+/// The checks every request passes before it runs: the schema version, the action name, and who is asking.
+///
+/// # Errors
+/// A 409 for another schema version, a 400 for an empty key or client, an unknown action or bad arguments.
+pub fn refuse(request: &Request) -> Result<Action, Refusal> {
+    if request.version != SCHEMA_VERSION {
+        return Err(refused(
+            409,
+            format!(
+                "action schema version mismatch: server {SCHEMA_VERSION}, client {}",
+                request.version
+            ),
+        ));
+    }
+    if !is_word(&request.idempotency_key) || !is_word(&request.client_id) {
+        return Err(refused(
+            400,
+            "idempotencyKey and clientId must be plain words",
+        ));
+    }
+    let action = Action::parse(&request.action)
+        .ok_or_else(|| refused(404, format!("unknown action {}", request.action)))?;
+    argv(action, &request.args)?;
+    Ok(action)
+}
+
+/// The command line an action stands for, from the words of the command on.
+///
+/// # Errors
+/// A 400 naming the argument that is missing, mistyped or unknown.
+pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Refusal> {
+    let mut line = vec![action.name().to_owned()];
+    match action {
+        Action::Icebox => {
+            only(args, &["workspace", "prune", "dropWorktree"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            if flag(args, "prune")? {
+                line.push("--prune".to_owned());
+            }
+            if flag(args, "dropWorktree")? {
+                line.push("--drop-worktree".to_owned());
+            }
+        }
+        Action::Thaw => {
+            only(args, &["workspace", "prompt"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            if args.contains_key("prompt") {
+                line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
+            }
+        }
+        Action::Rm => {
+            only(args, &["workspace", "force"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            if flag(args, "force")? {
+                line.push("--force".to_owned());
+            }
+        }
+        Action::Send => {
+            only(args, &["workspace", "text"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            line.push(text(args, "text")?.to_owned());
+        }
+        Action::Start => {
+            only(args, &["repo", "id", "prompt"])?;
+            line.push(word(args, "repo")?.to_owned());
+            line.push(word(args, "id")?.to_owned());
+            if args.contains_key("prompt") {
+                line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
+            }
+        }
+    }
+    Ok(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    fn request(action: &str, args: Value) -> Request {
+        Request {
+            version: SCHEMA_VERSION,
+            action: action.to_owned(),
+            args: args.as_object().cloned().unwrap_or_default(),
+            idempotency_key: "key-1".to_owned(),
+            client_id: "gui-1".to_owned(),
+        }
+    }
+
+    #[rstest]
+    #[case("icebox", json!({"workspace": "w1"}), &["icebox", "w1"])]
+    #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
+    #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
+    #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
+    #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
+    #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
+    fn an_action_is_one_command_line(
+        #[case] name: &str,
+        #[case] args: Value,
+        #[case] want: &[&str],
+    ) {
+        let action = refuse(&request(name, args.clone())).unwrap();
+        assert_eq!(argv(action, args.as_object().unwrap()).unwrap(), want);
+    }
+
+    #[rstest]
+    #[case("icebox", json!({"workspace": "--force"}), 400)]
+    #[case("icebox", json!({"workspace": "a b"}), 400)]
+    #[case("icebox", json!({}), 400)]
+    #[case("icebox", json!({"workspace": "w1", "prune": "yes"}), 400)]
+    #[case("icebox", json!({"workspace": "w1", "frce": true}), 400)]
+    #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
+    #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
+    #[case("approve", json!({}), 404)]
+    fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
+        assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
+    }
+
+    #[test]
+    fn another_schema_version_is_a_409_naming_both() {
+        let mut item = request("thaw", json!({"workspace": "w1"}));
+        item.version = 2;
+        assert_eq!(
+            refuse(&item).unwrap_err(),
+            Refusal {
+                status: 409,
+                error: "action schema version mismatch: server 1, client 2".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn a_request_needs_a_key_and_a_client() {
+        let mut item = request("thaw", json!({"workspace": "w1"}));
+        item.client_id = String::new();
+        assert_eq!(refuse(&item).unwrap_err().status, 400);
+    }
+}

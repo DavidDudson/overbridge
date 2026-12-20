@@ -4630,6 +4630,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-action"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-apps"
 version = "2.0.0"
 dependencies = [
@@ -5629,6 +5639,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "num-traits",
+ "ob-action",
  "ob-cache",
  "ob-cli",
  "ob-config",
