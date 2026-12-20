@@ -24,7 +24,6 @@ import { openDiffOverlay } from "./panes";
 import { type Checklist, type Effect, openChecklist, renderChecklist, stepChecklist } from "./review-checklist";
 import { readHeld, writeHeld } from "./review-held";
 import { postHeld, realGh } from "./review-post";
-import { reviewDismiss } from "./review-run";
 import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
 import { type State, tryReadState } from "./state";
 import { findWatchKey, type WatchMark, watchMarks } from "./watch";
@@ -53,6 +52,14 @@ export { readPrs, refreshPrList } from "./prlist-refresh";
 const PRLIST_REFRESH_MS = 60_000;
 
 /** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
+/** `overbridge review dismiss` for the review environment `ws`: what it says, or why it could not run. */
+function dismissReview(ws: string): string {
+  const done = Bun.spawnSync({ cmd: [...selfCommand(), "review", "dismiss", "--ws", ws], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: timeoutMs("pass") });
+  const said = (done.exitCode === 0 ? done.stdout : done.stderr).toString().trim();
+
+  return said || `dismiss exited ${done.exitCode}`;
+}
+
 function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
   return selfInChild(["prs", "act", action, `${row.repo}#${row.number}`, ...(row.head ? ["--head", row.head] : [])]);
 }
@@ -796,7 +803,7 @@ class PrPanel {
     }
 
     if (this.confirmDismiss) {
-      this.lists.reviews.message = input.key === "y" ? reviewDismiss(this.confirmDismiss) : "";
+      this.lists.reviews.message = input.key === "y" ? dismissReview(this.confirmDismiss) : "";
       this.confirmDismiss = undefined;
       forgetDecorations();
 
