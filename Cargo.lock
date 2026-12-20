@@ -4646,8 +4646,10 @@ name = "ob-apps"
 version = "2.0.0"
 dependencies = [
  "ob-fs",
+ "pretty_assertions",
  "rustix",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
