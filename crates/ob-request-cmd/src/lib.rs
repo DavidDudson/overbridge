@@ -30,6 +30,8 @@ mod store;
 mod submit;
 mod view;
 
+pub use pane::{Forward, Forwarded, Verdict};
+
 /// The commands this crate serves: leading words of `overbridge request`.
 pub const ROUTES: &[&[&str]] = &[&["request"], &["requests"]];
 
@@ -254,8 +256,8 @@ fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, Comman
 }
 
 /// Run `overbridge requests`: the inbox pane, over the same facts as the commands. The exit code.
-pub fn requests_pane(env: &Env, io: &mut Io<'_>) -> i32 {
-    match with_facts(env, |facts| Ok(pane::run(facts, io))) {
+pub fn requests_pane(env: &Env, forward: Forward<'_>, io: &mut Io<'_>) -> i32 {
+    match with_facts(env, |facts| Ok(pane::run(facts, forward, io))) {
         Ok(code) => code,
         Err(message) => {
             // a closed stderr cannot be reported anywhere
