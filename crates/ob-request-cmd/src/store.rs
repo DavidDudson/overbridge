@@ -917,4 +917,225 @@ mod tests {
 
         assert_eq!((count, left), (2, vec!["w2".to_owned()]));
     }
+    const MIN_MS: i64 = 60_000;
+
+    fn limits(max_pending: i64, max_per_hour: i64) -> Limits {
+        Limits {
+            max_pending,
+            expiry_ms: 10 * MIN_MS,
+            max_per_hour,
+        }
+    }
+
+    /// Store a request for `ws` running `argv` at `now`; the id is `n` as 32 hex digits, so each call needs its own `n`.
+    fn ask(
+        meta: &Path,
+        ws: &str,
+        argv: &[&str],
+        limits: &Limits,
+        (now, seq): (i64, u128),
+    ) -> Result<Record, String> {
+        let argv: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+        let new = NewRequest {
+            argv: &argv,
+            cwd: "/r",
+            ws,
+            session: None,
+            turn: None,
+            why: "x",
+            taint: &[],
+            timeout_ms: 120_000,
+            manual: false,
+        };
+
+        match create_request(meta, &new, limits, &|| format!("{seq:032x}"), now) {
+            Ok(outcome) => outcome.map_err(|refusal| refusal.0),
+            Err(failure) => Err(failure.to_string()),
+        }
+    }
+
+    fn status_patch(status: Status, at: i64) -> [(&'static str, Value); 2] {
+        [("status", json!(status.name())), ("decidedAt", json!(at))]
+    }
+
+    #[test]
+    fn a_workspace_holds_at_most_the_pending_limit() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(3, 99);
+
+        for seq in 1..=3 {
+            ask(meta.path(), "w1", &["echo", "a"], &caps, (1_000, seq)).expect("stored");
+        }
+
+        assert_eq!(
+            ask(meta.path(), "w1", &["echo", "a"], &caps, (1_000, 4)).map(|record| record.id),
+            Err(
+                "this workspace already has 3 pending requests: wait for the user to decide them"
+                    .to_owned()
+            )
+        );
+        ask(meta.path(), "w2", &["echo", "a"], &caps, (1_000, 5)).expect("stored");
+    }
+
+    #[test]
+    fn a_workspace_holds_at_most_the_hourly_limit() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(99, 2);
+
+        ask(meta.path(), "w1", &["echo", "a"], &caps, (1_000, 1)).expect("stored");
+        ask(meta.path(), "w1", &["echo", "b"], &caps, (2_000, 2)).expect("stored");
+
+        assert_eq!(
+            ask(meta.path(), "w1", &["echo", "c"], &caps, (3_000, 3)).map(|record| record.id),
+            Err("this workspace has made 2 requests in the last hour".to_owned())
+        );
+        ask(
+            meta.path(),
+            "w1",
+            &["echo", "c"],
+            &caps,
+            (HOUR_MS + 1_001, 4),
+        )
+        .expect("stored");
+    }
+
+    #[test]
+    fn a_denied_argv_is_blocked_for_an_hour_for_every_workspace() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(9, 99);
+        let first = ask(meta.path(), "w1", &["rm", "x"], &caps, (0, 1)).expect("stored");
+
+        transition(
+            meta.path(),
+            &first.id,
+            &[Status::Pending],
+            &status_patch(Status::Denied, MIN_MS),
+            MIN_MS,
+        )
+        .expect("lock")
+        .expect("denied");
+
+        assert_eq!(
+            ask(meta.path(), "w2", &["rm", "x"], &caps, (2 * MIN_MS, 2)).map(|record| record.id),
+            Err(
+                "the user denied this exact command 1 minute(s) ago; it is blocked for an hour"
+                    .to_owned()
+            )
+        );
+        ask(meta.path(), "w2", &["rm", "y"], &caps, (2 * MIN_MS, 3)).expect("stored");
+        ask(
+            meta.path(),
+            "w2",
+            &["rm", "x"],
+            &caps,
+            (MIN_MS + HOUR_MS, 4),
+        )
+        .expect("stored");
+    }
+
+    #[test]
+    fn finished_requests_go_after_a_day() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(9, 99);
+        let old = ask(meta.path(), "w1", &["echo", "a"], &caps, (0, 1)).expect("stored");
+
+        transition(
+            meta.path(),
+            &old.id,
+            &[Status::Pending],
+            &status_patch(Status::Done, 5),
+            5,
+        )
+        .expect("lock")
+        .expect("done");
+        ask(meta.path(), "w1", &["echo", "b"], &caps, (23 * HOUR_MS, 2)).expect("stored");
+        assert!(read_request(meta.path(), &old.id).is_some());
+        ask(meta.path(), "w1", &["echo", "c"], &caps, (25 * HOUR_MS, 3)).expect("stored");
+        assert!(read_request(meta.path(), &old.id).is_none());
+    }
+
+    #[test]
+    fn an_undecided_request_expires_and_cannot_be_decided() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(9, 99);
+        let made = ask(meta.path(), "w1", &["echo", "a"], &caps, (0, 1)).expect("stored");
+        let just_after = made.expires_at + 1;
+
+        assert_eq!(
+            transition(
+                meta.path(),
+                &made.id,
+                &[Status::Pending],
+                &status_patch(Status::Running, just_after),
+                just_after,
+            )
+            .expect("lock")
+            .map(|record| record.id),
+            None
+        );
+        assert_eq!(
+            read_request(meta.path(), &made.id).map(|record| record.status),
+            Some(Status::Expired)
+        );
+    }
+
+    #[test]
+    fn only_one_decider_wins() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(9, 99);
+        let made = ask(meta.path(), "w1", &["echo", "a"], &caps, (0, 1)).expect("stored");
+        let decide = |status: Status| {
+            transition(
+                meta.path(),
+                &made.id,
+                &[Status::Pending],
+                &status_patch(status, 5),
+                5,
+            )
+            .expect("lock")
+            .map(|record| record.status)
+        };
+
+        assert_eq!(
+            (decide(Status::Running), decide(Status::Denied)),
+            (Some(Status::Running), None)
+        );
+    }
+
+    #[test]
+    fn a_running_request_past_its_timeout_reads_as_failed() {
+        let meta = tempfile::tempdir().expect("temp dir");
+        let caps = limits(9, 99);
+        let made = ask(meta.path(), "w1", &["echo", "a"], &caps, (0, 1)).expect("stored");
+        let running = transition(
+            meta.path(),
+            &made.id,
+            &[Status::Pending],
+            &[
+                ("status", json!("running")),
+                ("startedAt", json!(1_000)),
+                ("decidedAt", json!(1_000)),
+            ],
+            1_000,
+        )
+        .expect("lock")
+        .expect("running");
+
+        assert_eq!(running.status_at(1_000 + 1_000), Status::Running);
+        assert_eq!(running.status_at(1_000 + 120_000 + 61_000), Status::Failed);
+    }
+
+    #[test]
+    fn an_id_that_is_not_32_hex_digits_names_no_file() {
+        let meta = tempfile::tempdir().expect("temp dir");
+
+        for id in [
+            "../requests/x",
+            "ABCDEF00000000000000000000000001",
+            "0123456789abcdef0123456789abcde",
+            "0123456789abcdef0123456789abcdefg",
+        ] {
+            assert_eq!(read_request(meta.path(), id), None, "{id}");
+        }
+    }
 }

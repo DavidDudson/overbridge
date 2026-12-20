@@ -3,7 +3,10 @@
 use pretty_assertions::assert_eq;
 
 use super::testkit::{ID, NOW, clock, finished, lines, rig, store, strings, with_runner};
-use super::{Decision, ExecInput, RequestEnv, approve, execute};
+use super::{
+    Decision, ExecInput, Plan, RequestEnv, RunCtx, approve, execute, preflight, safe_path,
+    scrubbed_env,
+};
 use crate::store::{Finished, Status, argv_key_of, list_grants, read_request};
 
 #[test]
@@ -268,4 +271,121 @@ fn a_real_spawn_of_a_missing_program_says_it_could_not_start() {
         (result.exit, result.output.starts_with("could not start: ")),
         (None, true)
     );
+}
+
+#[test]
+fn the_path_keeps_only_absolute_folders_outside_the_workspaces() {
+    assert_eq!(
+        safe_path(Some("/usr/bin:rel/bin:/ws/w1/bin:/opt/x:/ws:"), "/ws"),
+        strings(&["/usr/bin", "/opt/x"])
+    );
+    assert_eq!(safe_path(None, "/ws"), Vec::<String>::new());
+}
+
+#[test]
+fn only_identity_variables_and_the_configured_ones_pass() {
+    let rig = rig();
+    let pass = strings(&["SECRET_TOKEN"]);
+
+    let env = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        scrubbed_env(
+            &RunCtx {
+                pass_env: &pass,
+                ..*ctx
+            },
+            "w1",
+        )
+    });
+    let plain = with_runner(&rig, &finished(Some(0), ""), |ctx| scrubbed_env(ctx, "w1"));
+
+    assert_eq!(
+        (
+            env.get("SECRET_TOKEN").map(String::as_str),
+            plain.get("SECRET_TOKEN"),
+            plain.get("HOME").map(String::as_str),
+            plain.get("GIT_CONFIG_KEY_0").map(String::as_str),
+        ),
+        (Some("leak"), None, Some("/home/me"), Some("core.fsmonitor"))
+    );
+}
+
+#[test]
+fn a_git_whose_repository_config_runs_a_program_is_stopped() {
+    let rig = rig();
+    let git = rig.bin.join("git");
+
+    std::fs::write(&git, "#!/bin/sh\n").expect("git");
+    std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("executable");
+    let record = store(&rig, |found| found.argv = strings(&["git", "status"]));
+    let plan = |key: &str| {
+        with_runner(&rig, &finished(Some(0), ""), |ctx| {
+            let keys = |_: &str, _: &str, _: &RequestEnv| vec![key.to_owned()];
+
+            preflight(
+                &record,
+                &RunCtx {
+                    config_keys: &keys,
+                    ..*ctx
+                },
+            )
+        })
+    };
+
+    for key in [
+        "filter.lfs.clean",
+        "diff.x.textconv",
+        "Credential.https://h.Helper",
+        "core.alternateRefsCommand",
+        "include.path",
+    ] {
+        match plan(key) {
+            Plan::Stop { reason, .. } => assert_eq!(
+                reason,
+                format!(
+                    "this repository's own git config sets {key}, which runs a program: the user must look at it first"
+                )
+            ),
+            Plan::Run { .. } => panic!("{key} ran"),
+        }
+    }
+
+    for key in ["user.name", "core.bare"] {
+        assert!(matches!(plan(key), Plan::Run { .. }), "{key} stopped");
+    }
+}
+
+#[test]
+fn only_git_asks_the_repository_for_its_keys() {
+    let rig = rig();
+    let record = store(&rig, |_| {});
+
+    let plan = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        let keys = |_: &str, _: &str, _: &RequestEnv| vec!["filter.x.clean".to_owned()];
+
+        preflight(
+            &record,
+            &RunCtx {
+                config_keys: &keys,
+                ..*ctx
+            },
+        )
+    });
+
+    assert!(matches!(plan, Plan::Run { .. }));
+}
+
+#[test]
+fn a_folder_swapped_for_a_symlink_or_removed_after_submit_does_not_run() {
+    let rig = rig();
+    let record = store(&rig, |_| {});
+    let folder = rig.root.join("w1/repo");
+    let run = || with_runner(&rig, &finished(Some(0), ""), |ctx| preflight(&record, ctx));
+
+    assert!(matches!(run(), Plan::Run { .. }));
+    std::fs::remove_dir(&folder).expect("remove");
+    std::os::unix::fs::symlink(&rig.bin, &folder).expect("symlink");
+    assert!(matches!(run(), Plan::Stop { .. }));
+    std::fs::remove_file(&folder).expect("unlink");
+    assert!(matches!(run(), Plan::Stop { .. }));
 }
