@@ -1,5 +1,6 @@
 //! What the list views share: where a view is drawn, the cursor, and the rows around a table (`src/perf-views.ts`).
 
+use ob_history::num::to_f64;
 use ob_table::SortState;
 use ob_termtext::{bold, box_row, dim, fit, inverse};
 
@@ -72,11 +73,7 @@ pub(crate) fn percent(part: i64, whole: i64) -> String {
         return "0".to_owned();
     }
 
-    let tenths = (f64::from(i32::try_from(part).unwrap_or(i32::MAX))
-        / f64::from(i32::try_from(whole).unwrap_or(i32::MAX))
-        * 1000.0)
-        .round()
-        / 10.0;
+    let tenths = (to_f64(part) / to_f64(whole) * 1000.0).round() / 10.0;
 
     format!("{tenths}")
 }
