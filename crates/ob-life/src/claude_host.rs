@@ -15,7 +15,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use crate::agent_invocation::{InvocationError, Vars, invoke};
 use crate::failure::Failure;
 use crate::hosted::{
-    Hosted, POLL, TermSize, Terminal, host_pane, input_to, resize_session, run_hosted,
+    Hosted, POLL, TermSize, Terminal, host_pane, input_session, resize_session, run_hosted,
     session_running, terminate_session,
 };
 use crate::{Ctx, SocketApi};
@@ -27,7 +27,6 @@ const INPUT_CHUNK: usize = 4096;
 /// The pane's terminal while a session is shown in it.
 struct Screen {
     api: SocketApi,
-    /// The id of the session shown here.
     id: String,
     saved: Option<Termios>,
     /// The exit code a closing pane ends with; 0 while it is open.
@@ -99,7 +98,7 @@ fn type_into(api: &SocketApi, id: &str) {
             break;
         };
 
-        input_to(api, id, typed);
+        input_session(api, id, typed);
     }
 }
 
@@ -237,8 +236,8 @@ pub fn host_propose(
     })
 }
 
-/// Whether obd runs the review pane of `ws` right now; false when it cannot be asked.
+/// Whether obd runs the review pane of `ws` right now; none when it cannot be asked.
 #[must_use]
-pub fn propose_open(api: &SocketApi, ws: &str) -> bool {
-    session_running(api, &ob_pty::propose_id(ws)).unwrap_or(false)
+pub fn propose_open(api: &SocketApi, ws: &str) -> Option<bool> {
+    session_running(api, &ob_pty::propose_id(ws))
 }

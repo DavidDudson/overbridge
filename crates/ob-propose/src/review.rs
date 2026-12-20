@@ -20,8 +20,8 @@ const UI_GRACE_MS: u64 = 15_000;
 pub struct Clock<'clock> {
     pub pid: u32,
     pub now_ms: &'clock dyn Fn() -> u64,
-    /// Whether the daemon runs the review pane's session right now.
-    pub pane_open: &'clock dyn Fn() -> bool,
+    /// Whether the daemon runs the review pane's session right now; none when the daemon cannot be asked.
+    pub pane_open: &'clock dyn Fn() -> Option<bool>,
     pub pause: &'clock dyn Fn(Duration),
     pub open: &'clock dyn Fn() -> Option<String>,
 }
@@ -118,7 +118,7 @@ fn wait(
     timeout_seconds: u64,
     clock: &Clock<'_>,
 ) -> Result<Reviewed, ReviewError> {
-    if !(clock.pane_open)()
+    if (clock.pane_open)() != Some(true)
         && let Some(error) = (clock.open)()
     {
         return Err(ReviewError(error));
@@ -127,6 +127,7 @@ fn wait(
     let started = (clock.now_ms)();
     let deadline = started.saturating_add(timeout_seconds.saturating_mul(1000));
     let mut seen_ui = false;
+    let mut was_live = false;
 
     loop {
         let batch = read_batch(meta, ws);
@@ -135,7 +136,10 @@ fn wait(
             return Ok(finish(meta, ws, Ending::Decided));
         }
 
-        let live = (clock.pane_open)();
+        // a daemon that cannot answer says nothing: the pane stays as it was last seen
+        let live = (clock.pane_open)().unwrap_or(was_live);
+
+        was_live = live;
 
         seen_ui = seen_ui || live;
 

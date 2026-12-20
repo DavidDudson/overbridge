@@ -22,10 +22,9 @@ fn seeded(meta: &Path) {
 }
 
 /// A clock that moves a minute per pause, so waits end without sleeping.
-fn run(meta: &Path, timeout: u64, open: bool) -> (bool, bool) {
+fn run(meta: &Path, timeout: u64, pane_open: &dyn Fn() -> Option<bool>) -> (bool, bool) {
     let now = Cell::new(0_u64);
     let now_ms = || now.get();
-    let pane_open = || open;
     let pause = |wait: std::time::Duration| {
         now.set(
             now.get()
@@ -37,7 +36,7 @@ fn run(meta: &Path, timeout: u64, open: bool) -> (bool, bool) {
     let clock = Clock {
         pid: 7,
         now_ms: &now_ms,
-        pane_open: &pane_open,
+        pane_open,
         pause: &pause,
         open: &open,
     };
@@ -55,7 +54,7 @@ fn a_live_pane_that_never_answers_times_out() {
 
     seeded(meta.path());
 
-    assert_eq!(run(meta.path(), 120, true), (false, true));
+    assert_eq!(run(meta.path(), 120, &|| Some(true)), (false, true));
 }
 
 #[test]
@@ -66,7 +65,25 @@ fn a_pane_the_daemon_never_lists_reads_as_closed_after_the_grace() {
 
     seeded(meta.path());
 
-    assert_eq!(run(meta.path(), 1800, false), (true, false));
+    assert_eq!(run(meta.path(), 1800, &|| Some(false)), (true, false));
+}
+
+#[test]
+fn a_daemon_that_stops_answering_leaves_the_pane_as_last_seen() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seeded(meta.path());
+
+    let asked = Cell::new(0_u32);
+    let pane_open = || {
+        asked.set(asked.get().saturating_add(1));
+
+        (asked.get() == 1).then_some(true)
+    };
+
+    assert_eq!(run(meta.path(), 120, &pane_open), (false, true));
 }
 
 #[test]
@@ -75,7 +92,7 @@ fn nothing_to_review_is_an_error() {
         return;
     };
     let now_ms = || 0;
-    let pane_open = || true;
+    let pane_open = || Some(true);
     let pause = |_: std::time::Duration| {};
     let open = || None;
     let clock = Clock {

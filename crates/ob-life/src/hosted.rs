@@ -266,11 +266,11 @@ pub fn run_hosted(
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
-    input_to(api, &ob_pty::agent_id(ws), bytes)
+    input_session(api, &ob_pty::agent_id(ws), bytes)
 }
 
 /// Type `bytes` into session `id`.
-pub(crate) fn input_to(api: &dyn SessionApi, id: &str, bytes: &[u8]) -> bool {
+pub(crate) fn input_session(api: &dyn SessionApi, id: &str, bytes: &[u8]) -> bool {
     api.call("POST", &format!("/session/{id}/input"), Some(bytes))
         .is_some()
 }

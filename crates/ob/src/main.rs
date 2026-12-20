@@ -9,8 +9,8 @@ use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
     SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
 };
-use ob_job::calls::CallRoute;
 use ob_cli::{Env, GitCli, Outcome};
+use ob_job::calls::CallRoute;
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
 
@@ -77,7 +77,12 @@ fn main() -> Result<()> {
             let written = std::io::stdout()
                 .write_all(text.as_bytes())
                 .context("cannot write to stdout");
-            note_call(&args, started, Some(CallRoute::Rust), Some(i32::from(written.is_err())));
+            note_call(
+                &args,
+                started,
+                Some(CallRoute::Rust),
+                Some(i32::from(written.is_err())),
+            );
 
             return written;
         }
@@ -744,13 +749,12 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
             |own| own.split(' ').map(str::to_owned).collect(),
         );
     let api = obd_api();
-    let pane_open = || {
-        api.as_ref()
-            .is_some_and(|api| ob_life::propose_open(api, ws))
-    };
+    let pane_open = || api.as_ref().and_then(|api| ob_life::propose_open(api, ws));
     let open = || {
         if api.is_none() {
-            return Some("the review pane needs the daemon: start it with `overbridge serve`".to_owned());
+            return Some(
+                "the review pane needs the daemon: start it with `overbridge serve`".to_owned(),
+            );
         }
 
         ob_propose::show_review(
@@ -758,7 +762,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
             &mux,
             &own,
             if ws_dir.exists() { &ws_dir } else { &env.cwd },
-            pane_open(),
+            pane_open().unwrap_or(false),
         )
     };
     let now_ms = || epoch_ms();
@@ -871,14 +875,14 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let deciding = words.first().is_some_and(|word| word == "decide");
     let mut named: Option<String> = None;
     let mut pane = false;
-    let mut inner = false;
+    let mut hosted_here = false;
     let mut decision: Vec<String> = Vec::new();
     let mut rest = words.iter().skip(usize::from(deciding));
 
     while let Some(word) = rest.next() {
         match word.as_str() {
             "--pane" if !deciding => pane = true,
-            "--inner" if !deciding => inner = true,
+            "--hosted" if !deciding => hosted_here = true,
             "--ws" => named = Some(rest.next()?.clone()),
             other if deciding && !other.starts_with("--ws=") => decision.push(other.to_owned()),
             other => named = Some(other.strip_prefix("--ws=")?.to_owned()),
@@ -933,7 +937,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         return Some(code);
     }
 
-    if inner {
+    if hosted_here {
         ob_propose_ui::review_pane(&ob_propose_ui::Pane {
             meta: &meta,
             ws: &ws,
@@ -947,12 +951,20 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let hosted = obd_api().and_then(|api| {
         let mut argv = own_command();
 
-        argv.extend(["propose-ui", "--ws", &ws, "--inner"].map(str::to_owned));
+        argv.extend(["propose-ui", "--ws", &ws, "--hosted"].map(str::to_owned));
 
         let vars = std::env::vars().collect();
 
         ob_life::host_propose(&api, &ws, &argv, &env.cwd, &vars)
     });
+
+    if let Some(code) = hosted.filter(|code| *code != 0) {
+        writeln!(
+            std::io::stderr(),
+            "overbridge: the review pane ended with exit code {code}"
+        )
+        .unwrap_or_default();
+    }
 
     if hosted.is_none() {
         writeln!(
