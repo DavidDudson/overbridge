@@ -62,3 +62,5 @@ pub mod watch_tick;
 pub mod webhook;
 pub mod webhook_run;
 mod worklist_run;
+
+pub use watch_facts::open_proposals;

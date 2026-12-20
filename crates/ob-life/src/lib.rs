@@ -39,6 +39,9 @@ mod host;
 mod hosted;
 mod hosted_net;
 mod icebox;
+mod keep;
+mod keep_fault;
+mod keep_tabs;
 mod keys;
 mod layout;
 mod lsp_optin;
@@ -124,6 +127,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["review", "dismiss"],
     &["top", "press"],
     &["agent-spawn-spec"],
+    &["keep", "tick"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -184,12 +188,18 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
 /// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let session = io.mux;
 
     if let ["review", "dismiss", rest @ ..] = words.as_slice() {
         return Some(review_dismiss::run(env, rest, io));
     }
     let mut ctx = ctx_of(env, io);
 
+    if let ["keep", rest @ ..] = words.as_slice() {
+        let done = keep::run(&ctx, session, rest);
+
+        return finish(&mut ctx, done);
+    }
     if let ["claude", rest @ ..] = words.as_slice() {
         // no TypeScript `claude` is left to fall back to: an unreadable state is said, and ends the pane with a message
         let done = claude::run(&mut ctx, rest).map_err(|fault| match fault {

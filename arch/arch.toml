@@ -107,7 +107,7 @@ ob-check = 11          # +ob-stacks and ob-ws: `--pre-commit` reads the stack ba
 ob-cli = 7           # +ob-spawn: `status` bounds its `gh stack` reads
 ob-guard = 4
 ob-mods = 4
-ob-life = 22         # +ob-check, ob-pty and obd: `claude` supervises the agent and `up` reaps husks; +ob-history-native: `rm --background-finish` snapshots the links; +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
+ob-life = 23         # +ob-sweep: `keep tick` runs the session-end reaper; +ob-check, ob-pty and obd: `claude` supervises the agent and `up` reaps husks; +ob-history-native: `rm --background-finish` snapshots the links; +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
 ob-request-cmd = 9   # +ob-argv: the wording of Node's `parseArgs` errors
 ob-explore = 8
 ob-work = 16         # +ob-view: the diff viewer's view file; +ob-argv: the wording of `app`'s option errors
@@ -238,7 +238,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
-obd = 452             # +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
+obd = 453             # +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.

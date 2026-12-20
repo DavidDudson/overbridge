@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane, shouldKeepAgent } from "../src/agent-keep";
+import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
 import { wsDir } from "../src/paths";
 import type { MuxPane, NewPane } from "../src/mux";
 import { deltaCommand, difftCommand, DIFFT_SIDE_BY_SIDE_MIN_COLUMNS, pickDiffTool } from "../src/panes";
@@ -111,21 +111,6 @@ describe("diff tool", () => {
     expect(deltaCommand(200, true)).toContain("--side-by-side");
     expect(deltaCommand(80, true)).toContain("--features=-side-by-side");
   });
-});
-
-describe("shouldKeepAgent", () => {
-  const live = { created: "now", repos: {} };
-
-  const table: [string, Parameters<typeof shouldKeepAgent>, boolean][] = [
-    ["a live, focused workspace", [live, false, true], true],
-    ["no such workspace", [undefined, false, true], false],
-    ["being removed", [{ ...live, removing: { since: new Date().toISOString() } }, false, true], false],
-    ["iceboxed", [{ ...live, iceboxed: { since: new Date().toISOString() } }, false, true], false],
-    ["the user ended the session", [live, true, true], false],
-    ["its tab is not in view", [live, false, false], false],
-  ];
-
-  for (const [name, args, want] of table) test(name, () => expect(shouldKeepAgent(...args)).toBe(want));
 });
 
 describe("seedDiffPane", () => {

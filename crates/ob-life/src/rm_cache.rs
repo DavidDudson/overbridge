@@ -51,6 +51,29 @@ fn is_top_cache(cache: &Record) -> bool {
         && cache.get("at").is_some_and(Value::is_number)
 }
 
+/// `topCacheFault`: why a parsed cache file is not a top cache, or none when every field the panes read has the right type.
+pub(crate) fn top_cache_fault(raw: &Value) -> Option<String> {
+    let Some(cache) = raw.as_object() else {
+        return Some(format!(
+            "expected a mapping, got {}",
+            crate::keep_fault::describe(Some(raw))
+        ));
+    };
+    let wrong = |field: &str| {
+        format!(
+            "{field} is {}",
+            crate::keep_fault::describe(cache.get(field))
+        )
+    };
+
+    OPTIONAL_FIELDS
+        .iter()
+        .find(|(field, kind)| cache.get(*field).is_some_and(|value| !fits(*kind, value)))
+        .map(|(field, _kind)| wrong(field))
+        .or_else(|| (!cache.get("links").is_some_and(Value::is_array)).then(|| wrong("links")))
+        .or_else(|| (!cache.get("at").is_some_and(Value::is_number)).then(|| wrong("at")))
+}
+
 /// The cache file of `ws`: the empty cache when it is missing, unreadable or misshapen.
 pub(crate) fn read_top_cache(meta: &Path, ws: &str) -> Record {
     std::fs::read_to_string(meta.join("top").join(format!("{ws}.json")))
