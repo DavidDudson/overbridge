@@ -1,13 +1,13 @@
 //! `run_shell` against a temp root with a state file and a git worktree, running real commands.
 
 use crate::support::Fixture;
-use ob_check::{Exit, run_shell};
+use ob_check::run_shell;
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 /// The exit and the lines `run_shell` logged, run from the repo's worktree.
-fn shell(file: &Fixture, args: &[&str]) -> (Exit, Vec<String>) {
+fn shell(file: &Fixture, args: &[&str]) -> (i32, Vec<String>) {
     let vars = file.vars.clone();
     let env = Env::from_vars(
         |kind| vars.get(kind).cloned(),
@@ -28,7 +28,7 @@ fn the_command_runs_in_the_worktree_and_its_exit_code_is_ours() {
     let script = format!("pwd > {}; exit 7", out.display());
     let (exit, log) = shell(&file, &["app", "--", "sh", "-c", &script]);
 
-    assert_eq!(exit, Exit::Code(7));
+    assert_eq!(exit, 7);
     assert_eq!(log, Vec::<String>::new());
     assert_eq!(
         std::fs::read_to_string(out).unwrap().trim(),
@@ -43,7 +43,7 @@ fn a_repo_with_an_enter_prefix_runs_the_command_through_it() {
     let script = format!("echo $SHELLVAR > {}", out.display());
     let (exit, _log) = shell(&file, &["app", "--", "sh", "-c", &script]);
 
-    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(exit, 0);
     assert_eq!(std::fs::read_to_string(out).unwrap(), "on\n");
 }
 
@@ -55,7 +55,7 @@ fn dir_moves_the_command_into_a_folder_of_the_worktree() {
     let script = format!("pwd > {}", out.display());
     let (exit, _log) = shell(&file, &["app", "--dir", "libs", "--", "sh", "-c", &script]);
 
-    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(exit, 0);
     assert!(
         std::fs::read_to_string(out)
             .unwrap()
@@ -82,7 +82,7 @@ fn refusals_exit_1_with_the_text_typescript_fails_with(#[case] args: &[&str], #[
     let want = said.replace("{root}", &file.root().to_string_lossy());
     let (exit, log) = shell(&file, args);
 
-    assert_eq!((exit, log), (Exit::Code(1), vec![want]));
+    assert_eq!((exit, log), (1, vec![want]));
 }
 
 /// The lines `bun src/cli.ts shell <args>` failed with, recorded before the TypeScript arm was deleted.
@@ -94,15 +94,26 @@ fn refusals_exit_1_with_the_text_typescript_fails_with(#[case] args: &[&str], #[
 fn what_typescript_words_is_worded_here(#[case] args: &[&str], #[case] said: &str) {
     let file = Fixture::new("");
 
-    assert_eq!(shell(&file, args), (Exit::Code(1), vec![said.to_owned()]));
+    assert_eq!(shell(&file, args), (1, vec![said.to_owned()]));
 }
 
 #[test]
-fn a_command_that_cannot_start_falls_back() {
+fn a_command_that_cannot_start_fails_with_exit_1() {
     let file = Fixture::new("");
 
     assert_eq!(
-        shell(&file, &["app", "--", "no-such-program-here"]).0,
-        Exit::Fallback
+        shell(&file, &["app", "--", "no-such-program-here"]),
+        (1, vec!["overbridge: cannot run no-such-program-here: No such file or directory (os error 2)".to_owned()])
+    );
+}
+
+#[test]
+fn an_unreadable_state_fails_instead_of_falling_back() {
+    let file = Fixture::new("");
+    std::fs::write(file.meta().join("state.json"), "not json").unwrap();
+
+    assert_eq!(
+        shell(&file, &["app", "--", "true"]),
+        (1, vec!["overbridge: the workspace state or the repo's config could not be read".to_owned()])
     );
 }

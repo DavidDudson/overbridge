@@ -40,7 +40,7 @@ import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type
 import { agentOf, type Claim, claimOwner, holderNote, getWorkspace, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyTrust, agyUntrust } from "./agy";
-import { errorMessage, exec, fail, isRecord, isString, log, must, run, shellQuote } from "./util";
+import { errorMessage, fail, isRecord, isString, log, must, run, shellQuote } from "./util";
 import { ancestry, stopLauncherProcs } from "./agent-supervisor";
 import { listEnvProcs, pidAlive, readProc } from "./proc";
 import { stopWorkspaceProcs } from "./reap";
@@ -392,7 +392,6 @@ export function checkout(args: string[], wsOpt?: string) {
   runHooks("post-checkout", hookCtx);
 }
 
-/** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */
 /** `cmd` in `repo`'s dev shell, run from the cwd when it is inside the worktree, else from the worktree. */
 /** `argvFor` can rewrite the command from the repo's config, the directory it runs in, and the worktree. */
 function inRepoShell(ws: string, repo: string, cmd: string[], argvFor = (_config: ProjectConfig, _cwd: string, _dir: string) => cmd) {
@@ -403,14 +402,6 @@ function inRepoShell(ws: string, repo: string, cmd: string[], argvFor = (_config
   const cwd = isInside(here, dir) ? here : dir;
 
   return { config, inv: shellInvocation(repo, dir, config.shell, argvFor(config, cwd, dir), { cwd }) };
-}
-
-export function shell(repo: string, cmd: string[], wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-
-  if (!cmd.length) fail("usage: overbridge shell <repo> [--ws name] -- <cmd>...");
-  const { inv } = inRepoShell(ws, repo, cmd);
-  process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
 }
 
 export function enterDir(wsOpt: string | undefined, repoArg: string | undefined, dir: string): void {
