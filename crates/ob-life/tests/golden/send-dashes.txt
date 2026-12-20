@@ -1,5 +1,5 @@
 exit 1
-overbridge: w3 has no running agent pane in this tmux session; open its tab with `overbridge tab w3`
+overbridge: w3 has no running agent session: obd is not running
 --- state
 {
   "version": 1,
