@@ -95,6 +95,11 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
             .get("shipAsk")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        browser_mcp: extra
+            .and_then(|err| err.get("browserMcp"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            .into(),
         agent: if ctx_json.get("agent").and_then(Value::as_str) == Some("agy") {
             Agent::Agy
         } else {

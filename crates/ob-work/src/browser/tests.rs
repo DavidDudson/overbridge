@@ -44,6 +44,14 @@ impl Machine for Fake {
     fn now_ms(&self) -> u64 {
         7
     }
+
+    fn exe(&self) -> String {
+        "/bin/ob".to_owned()
+    }
+
+    fn socket_dir(&self) -> PathBuf {
+        PathBuf::from("/socks")
+    }
 }
 
 struct World {
@@ -119,14 +127,21 @@ fn open_starts_the_browser_with_the_spec_and_records_its_pid() {
     assert_eq!(
         machine.spawned.borrow().as_slice(),
         [(
-            "chromium".to_owned(),
+            "/bin/ob".to_owned(),
             vec![
+                "browser".to_owned(),
+                "hold".to_owned(),
+                "--socket".to_owned(),
+                "/socks/app@ws1.sock".to_owned(),
+                "--".to_owned(),
+                "chromium".to_owned(),
                 "--app=http://localhost:3000/".to_owned(),
                 "--class=overbridge-browser-ws1".to_owned(),
                 format!("--user-data-dir={}", profile.display()),
                 "--no-first-run".to_owned(),
                 "--no-default-browser-check".to_owned(),
                 "--headless=new".to_owned(),
+                "--remote-debugging-pipe".to_owned(),
             ]
         )]
     );
@@ -346,6 +361,7 @@ fn status_reports_the_browser(#[case] opened: bool, #[case] want: &str) {
 #[case(&[], Some(Action::Status))]
 #[case(&["status"], Some(Action::Status))]
 #[case(&["close"], Some(Action::Close))]
+#[case(&["mcp"], Some(Action::Mcp))]
 #[case(&["open"], Some(Action::Open("about:blank")))]
 #[case(&["open", "http://x/"], Some(Action::Open("http://x/")))]
 #[case(&["open", "a", "b"], None)]
@@ -353,4 +369,110 @@ fn status_reports_the_browser(#[case] opened: bool, #[case] want: &str) {
 #[case(&["--nope"], None)]
 fn parse_reads_the_words(#[case] words: &[&str], #[case] want: Option<Action<'_>>) {
     assert_eq!(parse(words).map(|args| args.action), want);
+}
+
+fn target<'a>(world: &'a World, program: &'a str) -> Target<'a> {
+    Target {
+        env: &world.env,
+        ws: "ws1",
+        repo: "app",
+        config: BrowserConfig::default(),
+        program,
+    }
+}
+
+#[test]
+fn mcp_without_an_open_panel_says_so_and_starts_nothing() {
+    let world = world();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = hold_cmd::mcp(
+        &Fake::default(),
+        &target(&world, "chromium"),
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(code(exit), Some(1));
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "overbridge: the browser panel is not open for ws1 (/socks/app@ws1.sock is missing): the user opens it first\n"
+    );
+}
+
+#[test]
+fn the_wrapper_points_the_browsers_pipe_fds_at_the_relay() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("app@ws1.sock");
+    let path = hold_cmd::wrapper(&Fake::default(), &socket).unwrap();
+
+    assert_eq!(path, dir.path().join("app@ws1.attach"));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        format!(
+            "#!/bin/sh\nexec '/bin/ob' browser attach --socket '{}' <&3 >&4\n",
+            socket.display()
+        )
+    );
+}
+
+#[test]
+fn the_wrapper_refuses_a_path_with_a_quote() {
+    let socket = PathBuf::from("/tmp/it's/app@ws1.sock");
+
+    assert_eq!(
+        hold_cmd::wrapper(&Fake::default(), &socket).map_err(|Fail(text)| text),
+        Err("a path with a quote or a newline cannot be used".to_owned())
+    );
+}
+
+#[test]
+fn hold_serves_the_browsers_pipe_on_the_socket_until_it_exits() {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixStream;
+
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("app@ws1.sock");
+    let path = socket.display().to_string();
+    // the stand-in browser answers the first request byte it reads on fd 3, then exits
+    let script = "head -c1 <&3 >/dev/null; printf '{\"id\":1}\\0' >&4";
+    let holder = std::thread::spawn(move || {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        hold_cmd::hold(
+            &[
+                "--socket",
+                &path,
+                "--",
+                "sh",
+                "-c",
+                script,
+                "stub",
+                "--remote-debugging-pipe",
+            ],
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        )
+    });
+
+    // the socket appears once the holder is bound
+    let mut client = loop {
+        if let Ok(stream) = UnixStream::connect(&socket) {
+            break stream;
+        }
+        std::thread::yield_now();
+    };
+    let mut answer = [0_u8; 9];
+
+    client.write_all(b"{").unwrap();
+    client.read_exact(&mut answer).unwrap();
+
+    assert_eq!(&answer, b"{\"id\":1}\0");
+    assert_eq!(code(holder.join().unwrap()), Some(0));
+    assert_eq!(socket.exists(), false);
 }

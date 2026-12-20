@@ -4,12 +4,12 @@
 //! and records its pid beside the apps' records; `close` ends the group; `status` says which. Everything that touches the
 //! machine goes through [`Machine`], so the command's rules are tested with a fake.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ob_apps::{Procs as _, Record, apps_dir, read_record, record_path, write_record};
 use ob_browser::{
     BrowserConfig, BrowserMode, Cdp, ChildProcess, Launch, Process as _, ProcessError, args,
-    profile_dir, window_class,
+    profile_dir, socket_path, user_socket_dir, window_class,
 };
 use ob_cli::Env;
 use ob_config::{ConfigError, load_config_file, load_root_layers};
@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use crate::{Exit, Io};
 
+mod hold_cmd;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +36,12 @@ pub(crate) trait Machine {
     /// Ends the group of `pid`.
     fn terminate(&self, pid: u32);
     fn now_ms(&self) -> u64;
+    /// This program, which runs the pipe holder of an open browser.
+    fn exe(&self) -> String;
+    /// Where the sockets of the browsers' debugging pipes live.
+    fn socket_dir(&self) -> PathBuf {
+        user_socket_dir()
+    }
 }
 
 pub(crate) struct System;
@@ -57,6 +64,10 @@ impl Machine for System {
         ChildProcess::new(String::new(), Vec::new(), Vec::new()).terminate(pid);
     }
 
+    fn exe(&self) -> String {
+        std::env::current_exe().map_or_else(|_| "ob".to_owned(), |path| path.display().to_string())
+    }
+
     fn now_ms(&self) -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -67,6 +78,7 @@ impl Machine for System {
 }
 
 /// How a command stopped before it was done: the line printed after `overbridge: `.
+#[derive(Debug)]
 struct Fail(String);
 
 /// What `browser` was asked to do.
@@ -75,6 +87,7 @@ pub(crate) enum Action<'a> {
     Open(&'a str),
     Close,
     Status,
+    Mcp,
 }
 
 struct Args<'a> {
@@ -107,6 +120,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     first.action = match words.as_slice() {
         [] | ["status"] => Action::Status,
         ["close"] => Action::Close,
+        ["mcp"] => Action::Mcp,
         ["open"] => Action::Open(BLANK_PAGE),
         ["open", url] => Action::Open(url),
         _ => return None,
@@ -173,10 +187,13 @@ fn open(
         profile_dir: &profile,
         class: &class,
         headless,
-        cdp: Cdp::Off,
+        cdp: Cdp::Pipe,
     });
+    let socket = socket_path(&machine.socket_dir(), target.repo, target.ws)
+        .map_err(|error| Fail(error.to_string()))?;
+    let held = held_command(target.program, &socket, &list);
     let pid = machine
-        .spawn(target.program, &list)
+        .spawn(&machine.exe(), &held)
         .map_err(|error| Fail(error.to_string()))?;
 
     std::fs::create_dir_all(apps_dir(&target.env.root, target.ws, target.repo))
@@ -206,6 +223,10 @@ fn open(
 
 fn close(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) {
     let path = record_path(&target.env.root, target.ws, target.repo, RECORD_ID);
+
+    if let Ok(socket) = socket_path(&machine.socket_dir(), target.repo, target.ws) {
+        std::fs::remove_file(socket).unwrap_or_default();
+    }
 
     match live(machine, target) {
         Some(record) => {
@@ -257,6 +278,9 @@ pub(crate) fn exec(
 
             Ok(())
         }
+        Action::Mcp => Err(Fail(
+            "browser mcp starts the DevTools server and never reaches here".to_owned(),
+        )),
         Action::Status => {
             status(machine, target, io);
 
@@ -319,8 +343,30 @@ fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
     Some(repos.keys().cloned().collect())
 }
 
+/// The holder's command line: it starts `program` with `list` and serves its debugging pipe on `socket`.
+fn held_command(program: &str, socket: &Path, list: &[String]) -> Vec<String> {
+    let mut held = vec![
+        "browser".to_owned(),
+        "hold".to_owned(),
+        "--socket".to_owned(),
+        socket.display().to_string(),
+        "--".to_owned(),
+        program.to_owned(),
+    ];
+
+    held.extend(list.iter().cloned());
+
+    held
+}
+
 /// Run `browser` with `args` (the words after the command name).
 pub(crate) fn run(env: &Env, machine: &dyn Machine, args: &[&str], io: &mut Io<'_>) -> Exit {
+    match args.split_first() {
+        Some((&"hold", rest)) => return hold_cmd::hold(rest, io),
+        Some((&"attach", rest)) => return hold_cmd::attach(rest, io),
+        _ => {}
+    }
+
     let Some(first) = parse(args) else {
         return Exit::Fallback;
     };
@@ -350,18 +396,17 @@ pub(crate) fn run(env: &Env, machine: &dyn Machine, args: &[&str], io: &mut Io<'
         }
     };
     let program = std::env::var(PROGRAM_VAR).unwrap_or_else(|_| DEFAULT_PROGRAM.to_owned());
+    let target = Target {
+        env,
+        ws: &ws,
+        repo,
+        config,
+        program: &program,
+    };
 
-    exec(
-        machine,
-        &Target {
-            env,
-            ws: &ws,
-            repo,
-            config,
-            program: &program,
-        },
-        &first.action,
-        first.headless,
-        io,
-    )
+    if first.action == Action::Mcp {
+        return hold_cmd::mcp(machine, &target, io);
+    }
+
+    exec(machine, &target, &first.action, first.headless, io)
 }

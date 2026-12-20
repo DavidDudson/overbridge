@@ -48,6 +48,7 @@ const GUARD_KEYS: &[&str] = &[
     "deny",
     "require-check",
     "require-check-scripts",
+    "browser-mcp",
 ];
 
 pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
@@ -269,6 +270,13 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
         &mut out,
         "readRootConfig",
         not_false(guard, "read-root-config").into(),
+    );
+
+    check_bool(pred, guard, "browser-mcp", "guard");
+    put(
+        &mut out,
+        "browserMcp",
+        (def(guard, "browser-mcp") == Some(&Value::Bool(true))).into(),
     );
 
     if let Some(list) = pred.string_list(guard, "require-check", "guard") {

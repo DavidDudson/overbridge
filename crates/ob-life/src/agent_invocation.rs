@@ -10,6 +10,7 @@ use std::time::Duration;
 use ob_check::args::shell::{Deps, Invocation as ShellRun, Spec, System, invocation};
 use ob_check::args::{CaptureError, Stop};
 use ob_cli::Env;
+use ob_config::load_root_layers;
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
@@ -104,6 +105,22 @@ fn launch_of_workspace(
 
 /// The `--mcp-config` JSON: the tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
 pub(crate) fn mcp_json(ctx: &mut Ctx<'_>) -> String {
+    mcp_json_with(ctx, false)
+}
+
+/// [`mcp_json`] for a workspace: with the browser panel's DevTools server when the root config's `guard.browser-mcp` is on.
+fn workspace_mcp_json(ctx: &mut Ctx<'_>) -> String {
+    let layers = load_root_layers(&ctx.env.root.join("config.yml")).ok();
+    let browser = layers
+        .as_ref()
+        .and_then(|found| found.to_json().pointer("/guard/browserMcp"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    mcp_json_with(ctx, browser)
+}
+
+fn mcp_json_with(ctx: &mut Ctx<'_>, browser: bool) -> String {
     let bin = (ctx.var)("OVERBRIDGE_OB")
         .filter(|text| !text.is_empty())
         .or_else(|| on_path("ob", ctx.var).map(|path| path.display().to_string()));
@@ -115,7 +132,7 @@ pub(crate) fn mcp_json(ctx: &mut Ctx<'_>) -> String {
         ));
     }
 
-    mcp_config(bin.as_deref())
+    mcp_config(bin.as_deref(), browser)
 }
 
 /// Record the workspace folder, and the folder the agent starts in when it is another, as trusted.
@@ -311,7 +328,7 @@ pub(crate) fn invoke(
     } else {
         let settings = settings_file(ctx, ws, &start, &warned)?;
 
-        workspace_claude_args(ws, &settings, &mcp_json(ctx), &flags)
+        workspace_claude_args(ws, &settings, &workspace_mcp_json(ctx), &flags)
     };
     let plain = ShellRun {
         cmd: argv,

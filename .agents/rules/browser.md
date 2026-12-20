@@ -15,5 +15,8 @@ paths:
 - `normalize_url` refuses `javascript:`, `data:`, `file:`, every other scheme, whitespace and bare words.
 - A CDP decoder skips a bad or oversized (`MAX_MESSAGE_BYTES`) message and keeps decoding the next.
 - Screencast streams only while the pane is visible and focused. Acks are paced to the rate cap.
+- `browser open` runs the browser through `ob browser hold`, which owns the debugging pipe and serves it on `<BROWSER_TMPDIR>/overbridge-cdp-<uid>/<repo>@<ws>.sock`: folder 0700, socket 0600, one client at a time. The path comes from `socket_path`, which takes only plain names.
+- Reach the pipe only through that socket. `ob browser attach` drops `Browser.close`, `Browser.crash` and `Browser.crashGpuProcess` (answered with an empty result); keep `guard_requests` in front of the browser's input.
+- `ob browser mcp` (the `chrome-devtools` MCP server) exists only while the root config's `guard.browser-mcp` is on, and the guard blocks `mcp__chrome-devtools__*` when it is off. Never point it at a port, `--browserUrl` or another workspace's socket.
 - Do not add `browser open|close|status` to `proto/native-tools.json`: an agent must not take the user's diff slot.
 - Keep `just browser-bench` within the epic budgets (`--check`).

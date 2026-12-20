@@ -10,6 +10,8 @@ use crate::plugins::PluginSettings;
 
 /// The tool server's name, so Claude's tool names are `mcp__overbridge__<tool>`.
 const MCP_SERVER: &str = "overbridge";
+/// The `DevTools` server's name: the guard's `guard.browser-mcp` rule names its tools `mcp__chrome-devtools__*`.
+const BROWSER_MCP_SERVER: &str = "chrome-devtools";
 
 /// Where a workspace agent's plan-mode plans go, relative to its start folder.
 pub const PLANS_DIR: &str = ".overbridge-plans";
@@ -249,12 +251,25 @@ pub fn plugins_settings_file(plugins: &PluginSettings) -> String {
     pretty(&plugins.to_json())
 }
 
-/// The `--mcp-config` JSON that starts the tool server (`ob mcp`); no server when `ob` is not installed.
+/// The `--mcp-config` JSON that starts the tool server (`ob mcp`); no server when `ob` is not installed. With `browser`,
+/// the `DevTools` server (`ob browser mcp`) for the workspace's own browser panel comes too.
 #[must_use]
-pub fn mcp_config(bin: Option<&str>) -> String {
+pub fn mcp_config(bin: Option<&str>, browser: bool) -> String {
     let servers = bin.map_or_else(
         || json!({}),
-        |bin| json!({ MCP_SERVER: { "type": "stdio", "command": bin, "args": ["mcp"] } }),
+        |bin| {
+            let mut servers =
+                json!({ MCP_SERVER: { "type": "stdio", "command": bin, "args": ["mcp"] } });
+
+            if let (true, Some(map)) = (browser, servers.as_object_mut()) {
+                map.insert(
+                    BROWSER_MCP_SERVER.to_owned(),
+                    json!({ "type": "stdio", "command": bin, "args": ["browser", "mcp"] }),
+                );
+            }
+
+            servers
+        },
     );
 
     json!({ "mcpServers": servers }).to_string()
@@ -450,9 +465,17 @@ mod tests {
     #[test]
     fn the_tool_server_config_is_compact_and_empty_without_ob() {
         assert_eq!(
-            mcp_config(Some("/bin/ob")),
+            mcp_config(Some("/bin/ob"), false),
             r#"{"mcpServers":{"overbridge":{"type":"stdio","command":"/bin/ob","args":["mcp"]}}}"#
         );
-        assert_eq!(mcp_config(None), r#"{"mcpServers":{}}"#);
+        assert_eq!(mcp_config(None, true), r#"{"mcpServers":{}}"#);
+    }
+
+    #[test]
+    fn the_browser_server_is_added_only_when_asked_for() {
+        assert_eq!(
+            mcp_config(Some("/bin/ob"), true),
+            r#"{"mcpServers":{"overbridge":{"type":"stdio","command":"/bin/ob","args":["mcp"]},"chrome-devtools":{"type":"stdio","command":"/bin/ob","args":["browser","mcp"]}}}"#
+        );
     }
 }
