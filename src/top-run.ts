@@ -4,14 +4,15 @@ import { readFileSync } from "node:fs";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
 import { reportError } from "./engine-error";
-import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from "./apps";
+import { AppStatus, logPath, openBrowser, readRecord, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
-import { mergePr, setReady } from "./pr-actions";
-import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
+import { forwardApp, forwardPr, type Outcome } from "./pane-actions";
+import { slugOfDir } from "./repo-slug";
+import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
 import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
@@ -113,8 +114,6 @@ class TopSession {
   stopPress = () => {};
   armedAt: number | undefined;
   readonly mergeArmed = new Map<number, number>();
-  /** Set when a press ran a PR action, so `act` refetches at once instead of waiting for the timer. */
-  ranPrAction = false;
   readonly mux = defaultMux();
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
@@ -155,15 +154,18 @@ class TopSession {
         }
       },
       start: (app: TopApp) => {
-        const record = startApp(ws, app.repo, app.spec, app.repoDir);
+        void forwardApp("start", ws, app.repo, app.spec.id).then((done) => {
+          this.finish(done, false);
+          const record = done.ok ? readRecord(ws, app.repo, app.spec.id) : undefined;
 
-        if (app.spec.ready) {
-          void waitReady(app.spec, record, READY_TIMEOUT_MS).then((ok) => {
-            if (ok && app.spec.open) openBrowser(snapUrl(app));
-          });
-        }
+          if (record && app.spec.ready) {
+            void waitReady(app.spec, record, READY_TIMEOUT_MS).then((ok) => {
+              if (ok && app.spec.open) openBrowser(snapUrl(app));
+            });
+          }
+        });
       },
-      stop: (app: TopApp) => void stopApp(ws, app.repo, app.spec, app.repoDir),
+      stop: (app: TopApp) => void forwardApp("stop", ws, app.repo, app.spec.id).then((done) => this.finish(done, false)),
       pane: (pane) => (this.panel ? this.panel.pane(pane) : togglePane(ws, pane)),
       back: () => {
         this.leave(PanelExit.Back);
@@ -171,9 +173,11 @@ class TopSession {
         return undefined;
       },
       ready: (pr, ready) => {
+        // the daemon has no action that turns a PR back to draft
+        if (!ready) return "back to draft is not available from the panel yet";
         this.showNow({ kind: "ready", pr, ready });
 
-        return setReady(pr, ready);
+        return this.forwardPr("ready", pr);
       },
       merge: (pr) => this.pressMerge(pr),
       cleanup: () => {
@@ -193,12 +197,30 @@ class TopSession {
 
     if (press.confirmed) this.showNow({ kind: "merge", pr });
 
-    return press.confirmed ? mergePr(pr) : `press Merge again within ${CLEANUP_ARM_MS / 1000}s to merge ${pr.stack.length > 1 ? "the stack" : `PR #${pr.number}`}`;
+    return press.confirmed ? this.forwardPr("merge", pr) : `press Merge again within ${CLEANUP_ARM_MS / 1000}s to merge ${pr.stack.length > 1 ? "the stack" : `PR #${pr.number}`}`;
   }
 
-  /** Paint the expected result before the blocking `gh` call; the refetch that follows corrects it if the call failed. */
+  /** Ask the daemon to act on the PR; the message row shows the answer, and the refetch that follows corrects the optimistic paint. */
+  private forwardPr(verb: "ready" | "merge", pr: PrInfo): string {
+    const slug = slugOfDir(pr.dir);
+
+    if (!slug) return `PR #${pr.number}: no repo to act on`;
+    void forwardPr(verb, `${slug}#${pr.number}`, pr.head).then((done) => this.finish(done, true));
+
+    return verb === "ready" ? `marking PR #${pr.number} ready…` : `merging PR #${pr.number}…`;
+  }
+
+  /** An action ended: show what it said, and read the state it changed (a PR action is never answered from the cache). */
+  private finish(done: Outcome, prChanged: boolean) {
+    if (this.hasLeft) return;
+    this.note = done.message;
+
+    if (prChanged) this.forceRefresh(done.message);
+    else void this.reload();
+  }
+
+  /** Paint the expected result before the daemon answers; the refetch that follows corrects it if the action failed. */
   private showNow(change: PrChange) {
-    this.ranPrAction = true;
     this.snap = applyOptimistic(this.snap, change);
     this.draw();
   }
@@ -271,10 +293,7 @@ class TopSession {
 
   private async act(button: Button | undefined) {
     if (!button) return;
-    this.ranPrAction = false;
     this.note = activate(button, this.deps) ?? this.note;
-
-    if (this.ranPrAction) return this.forceRefresh(this.note);
     await Bun.sleep(150);
     await this.reload();
   }

@@ -1,5 +1,6 @@
 import { isDue } from "./stamp";
 import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { forwardPr, forwardWatchToggle, selfInChild } from "./pane-actions";
 import { timeoutMs } from "./timeouts";
 import { reportError } from "./engine-error";
 import { metaDir, selfCommand } from "./paths";
@@ -59,18 +60,13 @@ function dismissReview(ws: string): string {
   return said || `dismiss exited ${done.exitCode}`;
 }
 
-/** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
+/** Ready and merge go to the daemon; the rest run `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
 function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
-  return selfInChild(["prs", "act", action, `${row.repo}#${row.number}`, ...(row.head ? ["--head", row.head] : [])]);
-}
+  const ref = `${row.repo}#${row.number}`;
 
-/** Runs `overbridge <args>` in a child, so the pane keeps drawing. Its message is the first line out, or of its errors. */
-async function selfInChild(args: readonly string[]): Promise<{ ok: boolean; message: string }> {
-  const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
-  const [code, out, err] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stdout).text(), new Response(child.stderr).text()]);
-  const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();
+  if (action === PrAction.Ready || action === PrAction.Merge) return forwardPr(action === PrAction.Ready ? "ready" : "merge", ref, row.head);
 
-  return { ok: code === 0, message: code === TIMED_OUT_CODE ? `timed out after ${timeoutMs("refresh") / 1000}s: check the PR before retrying` : (first ?? `${args.join(" ")} exited with code ${code}`) };
+  return selfInChild(["prs", "act", action, ref, ...(row.head ? ["--head", row.head] : [])]);
 }
 
 /** What a watch key does to `row`: the `overbridge watch` arguments to run and the progress to show meanwhile, or a message. */
@@ -511,7 +507,7 @@ class PrPanel {
 
   // a wake can recreate the workspace, so it runs in a child too
   private watchAct(args: string[], progress: string, row: PrRow): void {
-    this.runChild(progress, row, () => selfInChild(args), () => {
+    this.runChild(progress, row, () => (args[0] === "watch" && args[1] === "toggle" ? forwardWatchToggle(args[2]!) : selfInChild(args)), () => {
       this.readWatchFacts();
       this.draw();
     });
