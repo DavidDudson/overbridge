@@ -1,29 +1,13 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
 import { denialRows } from "../src/denial";
-import { type DenialRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
-import { denialTableLines, summaries, summaryLines } from "../src/history-report";
+import { type DenialRecord, type HistoryRecord, summarize } from "../src/history";
+import { denialTableLines } from "../src/history-report";
 import { dashboardLines, DENIAL_DEFAULT, renderDenials } from "../src/perf-views";
 
 const S = 1000;
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 const stop: HistoryRecord = { kind: "claude", at: 1, event: "Stop" };
 const denial = (at: number, over: Partial<DenialRecord> = {}): DenialRecord => ({ kind: "denial", at: at * S, source: "guard", tool: "Bash", rule: "guard:branch-changes-go-through-overbridge-checkout", reason: "branch changes go through `overbridge checkout`", ...over });
-
-let dir: string;
-
-const fill = (store: ReturnType<typeof fileStore>, records: readonly HistoryRecord[]) => {
-  for (const r of records) store.append("w1", r);
-};
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "overbridge-denial-"));
-});
-
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
 
 describe("denialRows", () => {
   const ws = [
@@ -59,17 +43,6 @@ describe("denialRows", () => {
 
 describe("views", () => {
   const records: HistoryRecord[] = [denial(100), denial(200), denial(300, { source: "user", rule: "user:bash", tool: "Bash", reason: "the user rejected the tool call" })];
-
-  test("history summaries carry the denial table lines", () => {
-    const store = fileStore(dir);
-    fill(store, records);
-    const [row] = summaries(store, undefined, undefined, 500 * S);
-    expect(row!.denials!.map((d) => d.count)).toEqual([2, 1]);
-    const lines = summaryLines(row!).filter((l) => l.startsWith("  denied"));
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain("guard");
-    expect(lines[0]).toContain("2×");
-  });
 
   test("denialTableLines: source, rule, count, workspaces, last seen", () => {
     const [line] = denialTableLines(denialRows([{ ws: "w1", records }]), 400 * S);

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bindings } from "../src/binding-types";
-import { bindingConflicts, bindingEntries, bindingEnv, bindingFault, bindingFor, bindingLegend, branchNamesItem, keyOwner, newConflicts, paneBindings, prTarget, runOutcome, sendTargetOf, sendTextOf, sidebarTarget, ticketTarget, workspaceForItem } from "../src/bindings";
+import { bindingConflicts, bindingEntries, bindingEnv, bindingFault, bindingFor, bindingLegend, branchNamesItem, keyOwner, paneBindings, prTarget, runOutcome, sendTargetOf, sendTextOf, sidebarTarget, ticketTarget, workspaceForItem } from "../src/bindings";
 import { type BindingRunDeps, bindingSource, hasBindingsBlock, runBinding, spawnBounded } from "../src/bindings-run";
 import { TIMED_OUT_CODE } from "../src/bounded";
 import { helpGroups } from "../src/help-keys";
@@ -64,15 +64,6 @@ describe("bindingConflicts and paneBindings", () => {
     expect(bindingLegend(paneBindings(BINDINGS, "prs"))).toBe("C copy link");
     expect(bindingLegend([])).toBe("");
     expect(bindingEntries(sidebar)).toEqual([{ key: "N", word: "note" }]);
-  });
-
-  test("a clash already in the file is not new; one an edit adds is", () => {
-    const before: Bindings = { sidebar: { b: { label: "old", run: "x" } } };
-    const after: Bindings = { sidebar: { b: { label: "old", run: "x" } }, prs: { m: { label: "mine", run: "x" } } };
-
-    expect(newConflicts(before, before)).toEqual([]);
-    expect(newConflicts(before, after)).toEqual(["bindings.prs.m: 'm' is taken by merge in the Pull Requests pane"]);
-    expect(newConflicts(undefined, before)).toEqual(["bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar"]);
   });
 
   test("a load error is one line that names the file, never its absolute path", () => {

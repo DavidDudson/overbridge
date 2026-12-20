@@ -23,6 +23,3 @@ const anyOf = (wanted: readonly string[], have: readonly string[]) => {
 /** Whether every criterion `rule` sets matches `facts`. */
 export const ruleMatches = (rule: AgentRule, facts: ItemFacts): boolean =>
   anyOf(rule.priority, facts.priority ? [facts.priority] : []) && anyOf(rule.labels, facts.labels) && anyOf(rule.parent, facts.ancestors);
-
-/** The index of the first rule that matches `facts`, or -1. */
-export const matchingRule = (rules: readonly AgentRule[], facts: ItemFacts): number => rules.findIndex((r) => ruleMatches(r, facts));

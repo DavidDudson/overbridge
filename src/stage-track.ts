@@ -38,12 +38,6 @@ function readMark(file: string): StageMark | undefined {
 
 const readRecorded = (file: string): Stage | undefined => readMark(file)?.stage;
 
-export function recordedStage(ws: string, sinceMs: number, meta = metaDir()): Stage | undefined {
-  const mark = readMark(stageFile(ws, meta));
-
-  return mark !== undefined && mark.at >= sinceMs ? mark.stage : undefined;
-}
-
 export interface StageTracker {
   /** Record `p`'s stage for `ws` when it differs from the last one recorded. Never throws. */
   note: (ws: string, p: Pick<Progress, "current" | "mergeable"> & { cells: Readonly<Partial<Record<Stage, Cell>>> }, now?: number) => void;

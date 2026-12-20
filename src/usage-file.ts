@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cachedRead } from "./gauge";
 import { metaDir } from "./paths";
@@ -68,10 +68,3 @@ export const readUsageCached = (file = usagePath()): UsageSnapshot | undefined =
 /** The snapshot when it is recent enough to show. */
 export const freshUsage = (snapshot: UsageSnapshot | undefined, now = Date.now()): UsageSnapshot | undefined =>
   snapshot && now - snapshot.at < USAGE_MAX_AGE_MS ? snapshot : undefined;
-
-/** Written 0600: it holds every workspace process's command line. */
-export function writeUsage(snapshot: UsageSnapshot, file = usagePath()) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(snapshot) + "\n", { mode: 0o600 });
-  renameSync(tmp, file);
-}

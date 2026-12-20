@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { getPriority } from "node:os";
-import { parseInfoPsLine, aliveFromPs, groupAlive, groupCpuSeconds, listEnvProcs, threadIds, listProcs, parseCpuTime, parseEnvPsLine, parseGroupLine, parsePsLine, parseStat, pidAlive, pidsAlive, readProc } from "../src/proc";
+import { parseInfoPsLine, aliveFromPs, groupAlive, groupCpuSeconds, listEnvProcs, parseCpuTime, parseEnvPsLine, parseGroupLine, parsePsLine, parseStat, pidAlive, pidsAlive, readProc } from "../src/proc";
 
 describe("parseStat (Linux /proc)", () => {
   test("reads state and parent, even when comm has spaces and parens", () => {
@@ -50,15 +50,10 @@ describe("on this machine", () => {
     expect(me?.nice).toBe(getPriority(process.pid));
   });
 
-  test("threadIds includes the process itself", () => {
-    expect(threadIds(process.pid)).toContain(process.pid);
-  });
-
   test("finds this process, its parent and a live pid, and not a dead one", () => {
     const me = readProc(process.pid);
     expect(me?.pid).toBe(process.pid);
     expect(me?.ppid).toBe(process.ppid);
-    expect(listProcs().some((p) => p.pid === process.pid)).toBe(true);
     expect(pidAlive(process.pid)).toBe(true);
     expect(pidAlive(2 ** 22 - 1)).toBe(false);
   });

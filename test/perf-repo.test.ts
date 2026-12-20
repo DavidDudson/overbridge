@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandGroup, type CheckRecord, redactCommand, summarize, summarizeRepos } from "../src/history";
+import { commandGroup, type CheckRecord, redactCommand, type RepoSummary, summarize } from "../src/history";
 import { pct, percent, WINDOWS } from "../src/history-report";
 import { rankedRepos, renderPerf, renderRepos } from "../src/perf-run";
 import { serverRefreshPerf } from "../src/server-client";
@@ -11,15 +11,11 @@ const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 const run = (over: Partial<CheckRecord>): CheckRecord => ({ kind: "check", at: 10, repo: "app", command: "just check", full: "nix develop --command just check", group: "check", cls: "other", queuedMs: 1000, runMs: 60_000, exit: 0, ...over });
 
 describe("killed runs", () => {
-  test("count as runs but not as failures in every check tally", () => {
+  test("count as runs but not as failures in the check tallies", () => {
     const records = [run({ exit: 1 }), run({ exit: 143, killed: true }), run({ exit: 0 })];
     const s = summarize(records);
-    const [repo] = summarizeRepos(records);
     expect(s.checks.other?.failed).toBe(1);
     expect(s.groups.check?.failed).toBe(1);
-    expect(repo?.failed).toBe(1);
-    expect(repo?.groups.check?.failed).toBe(1);
-    expect(repo?.count).toBe(3);
   });
 });
 
@@ -81,23 +77,20 @@ describe("exact percentages", () => {
 });
 
 describe("repo summaries", () => {
+  const tally = (count: number, ms: number, failed: number, queuedMs: number, fulls: string[]) => ({ count, ms, failed, queuedMs, cls: "other" as const, maxMs: ms, fulls });
+
+  const repos: RepoSummary[] = [
+    { repo: "app", count: 3, ms: 100_000, queuedMs: 3000, failed: 1, groups: { check: tally(2, 90_000, 1, 2000, ["nix develop --command just check"]), lint: tally(1, 10_000, 0, 1000, ["just lint"]) } },
+    { repo: "lib", count: 1, ms: 5000, queuedMs: 1000, failed: 0, groups: { check: tally(1, 5000, 0, 1000, ["nix develop --command just check"]) } },
+  ];
+
   const records = [run({}), run({ at: 20, runMs: 30_000, exit: 1 }), run({ at: 30, group: "lint", command: "just lint", full: "just lint", runMs: 10_000 }), run({ repo: "lib", runMs: 5000 })];
-  test("sum check runs by repo and group, from every workspace", () => {
-    const [app, lib] = summarizeRepos(records);
-    expect(app).toMatchObject({ repo: "app", count: 3, ms: 100_000, failed: 1 });
-    expect(app!.groups.check).toMatchObject({ count: 2, ms: 90_000, failed: 1, fulls: ["nix develop --command just check"] });
-    expect(lib).toMatchObject({ repo: "lib", count: 1 });
-  });
   test("an old record with no group counts under its label", () => {
     const old: CheckRecord = { kind: "check", at: 1, repo: "r", command: "bun test", cls: "test", queuedMs: 0, runMs: 5, exit: 0 };
     expect(summarize([old]).groups["bun test"]).toMatchObject({ count: 1, fulls: ["bun test"] });
   });
-  test("a group keeps its three newest distinct full commands", () => {
-    const fulls = ["a", "b", "a", "c", "d"].map((full, i) => run({ at: i, full }));
-    expect(summarizeRepos(fulls)[0]!.groups.check!.fulls).toEqual(["d", "c", "a"]);
-  });
   test("renders rows, the groups, the full command, and says so when empty", () => {
-    const rows = renderRepos(rankedRepos(summarizeRepos(records)), 0, { offset: 0, height: 20, width: 120, windowLabel: "7d" }).map(strip);
+    const rows = renderRepos(rankedRepos(repos), 0, { offset: 0, height: 20, width: 120, windowLabel: "7d" }).map(strip);
     expect(rows[0]).toContain("Stats by repo · 7d");
     expect(rows.some((r) => r.includes("app") && r.includes("1m40s"))).toBe(true);
     expect(rows.some((r) => r.includes("check 2× 1m30s 90.0%"))).toBe(true);

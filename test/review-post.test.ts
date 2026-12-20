@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { holdFindings, readHeld, toggled, writeHeld } from "../src/review-held";
+import { type Held, readHeld, toggled, writeHeld } from "../src/review-held";
 import { Severity, type RankedFinding } from "../src/review-types";
 import { buildPayload, foldedPayload, type Gh, postHeld, ReviewEvent } from "../src/review-post";
 import { readState, ReviewStatus, withState } from "../src/state";
 
 const f = (severity: Severity, file: string, line: number): RankedFinding => ({ severity, persona: "p", category: "c", file, line, summary: `${file} s`, detail: "d", suggestion: "" });
-const held = () => holdFindings([f(Severity.ChangeRequested, "a.ts", 3), f(Severity.Nit, "b.ts", 9), f(Severity.Future, "c.ts", 1)], { slug: "acme/app", pr: 7, head: "abc", at: "t", summary: "Looks fine overall." });
+/** The held review for `findings` as `review hold` writes it: ids by position, everything but ideas for later kept. */
+
+const hold = (findings: readonly RankedFinding[], ctx: { slug: string; pr: number; head: string; at: string; summary: string }): Held => ({
+  ...ctx,
+  findings: findings.map((x, id) => ({ id, severity: x.severity, persona: x.persona, file: x.file, line: x.line, summary: x.summary, detail: x.detail, suggestion: x.suggestion, keep: x.severity !== Severity.Future })),
+});
+
+const held = () => hold([f(Severity.ChangeRequested, "a.ts", 3), f(Severity.Nit, "b.ts", 9), f(Severity.Future, "c.ts", 1)], { slug: "acme/app", pr: 7, head: "abc", at: "t", summary: "Looks fine overall." });
 
 describe("payloads", () => {
   test("a post sends each kept finding as a line comment on the prepared commit", () => {

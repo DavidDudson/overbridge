@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { cachedRead } from "./gauge";
-import { isGithubItem } from "./mention-scan";
 import { metaDir } from "./paths";
 import { ICON } from "./icons";
 
@@ -99,8 +98,6 @@ const readJson = (path: string): JsonValue => {
   }
 };
 
-export const readStore = (): SilenceStore => parseStore(readJson(silencePath()));
-
 /** The store for a toggle to write back: a missing file is empty, but an unreadable one throws, so a write never replaces silences it could not read. */
 export function readStoreForWrite(): SilenceStore {
   let text: string;
@@ -180,17 +177,6 @@ export function toggled(store: SilenceStore, item: Silenceable, mentions: Readon
   next.set(item.url, { state: isSilenced(item, store, mentions) ? "unsilenced" : "silenced", at: now });
 
   return next;
-}
-
-/** The URLs whose mentions are worth reading: every silenced entry and every team review, GitHub only. */
-export function watchedUrls(rows: readonly Silenceable[], store: SilenceStore): string[] {
-  const urls = new Set<string>();
-
-  for (const [url, e] of store) if (e.state === "silenced") urls.add(url);
-
-  for (const r of rows) if (r.group === "team" && store.get(r.url)?.state !== "unsilenced") urls.add(r.url);
-
-  return [...urls].filter(isGithubItem).sort();
 }
 
 /** Whether a row is silenced now, by the store and mentions on disk (each re-read only when its file changed). */

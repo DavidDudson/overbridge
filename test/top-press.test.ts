@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { metaDir } from "../src/paths";
 import { parseLeader, tmuxKey, tmuxLeaderLines } from "../src/leader";
-import { allBindings, PRESS_KEYS, RESERVED_KEYS } from "../src/keys";
+import { allBindings, PRESS_KEYS } from "../src/keys";
 import { drainPresses, isPressKey, parsePresses, PRESS_MAX_AGE_MS } from "../src/top-press";
 
 /** A press as `overbridge top press` (the Rust CLI) queues it: one `<ms> <key>` line in the tab's file. */
@@ -32,7 +32,7 @@ describe("press keys", () => {
       expect(table.has(k)).toBe(false);
     }
 
-    expect(RESERVED_KEYS.has("q")).toBe(true);
+    expect(table.has("q")).toBe(true);
     expect(isPressKey("q")).toBe(false);
   });
 });

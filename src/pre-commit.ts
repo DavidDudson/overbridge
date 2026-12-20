@@ -15,8 +15,6 @@ export const LINT_STAGED_RUN = `lint-staged --diff=${BASE_TOKEN}...HEAD`;
 /** What runs a pre-commit framework hook's tools over every file the branch changed, through `python` when the hook names one. */
 export const preCommitRunWith = (python: string | undefined): string => `${python === undefined ? "pre-commit" : `${python} -mpre_commit`} run --from-ref ${BASE_TOKEN} --to-ref HEAD`;
 
-export const PRE_COMMIT_RUN = preCommitRunWith(undefined);
-
 /** The first lint-staged with `--diff` (from its changelog; unverified against the release itself). */
 const MIN_LINT_STAGED: readonly number[] = [12, 5, 0];
 

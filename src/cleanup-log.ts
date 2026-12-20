@@ -22,12 +22,6 @@ export type CleanupRecord = {
   pr?: PrFate;
 };
 
-/** Records kept in state; older ones drop off. */
-export const CLEANUP_LOG_LIMIT = 20;
-
-/** `log` with `record` added, newest last, capped at `CLEANUP_LOG_LIMIT`. */
-export const appendCleanup = (log: readonly CleanupRecord[], record: CleanupRecord): CleanupRecord[] => [...log, record].slice(-CLEANUP_LOG_LIMIT);
-
 export const PrFate = { Open: "open", Merged: "merged" } as const;
 
 export type PrFate = (typeof PrFate)[keyof typeof PrFate];
@@ -38,14 +32,6 @@ export const prFateOf = (cache: { merged?: Record<string, string>; prsOpen?: boo
   }
 
   return cache.prsOpen === true ? PrFate.Open : undefined;
-};
-
-export type FinishFacts = Pick<CleanupRecord, "stage" | "pr">;
-
-export const withFacts = (record: CleanupRecord, facts: FinishFacts): CleanupRecord => {
-  const staged = facts.stage === undefined ? record : { ...record, stage: facts.stage };
-
-  return facts.pr === undefined ? staged : { ...staged, pr: facts.pr };
 };
 
 export const lastStage = (record: Pick<CleanupRecord, "stage">): Stage | undefined => STAGES.find((s) => s === record.stage);

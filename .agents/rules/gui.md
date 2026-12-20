@@ -41,7 +41,6 @@ paths:
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - `confirm` of a request decision refuses under an agent, when nothing was picked, and when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in step with `stageOf` in `src/pr-stage.ts`.
-- Keep `Card` edits in step with `patchText` in `src/edit-patches.ts`.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).

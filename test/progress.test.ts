@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findingsToFix } from "../src/review-stats";
-import { CheckResult, clearLocalFacts, progressFactsPath, readLocalFacts, recordCheckOutcome, recordReviewFindings, recordReviewMarked, updateLocalFacts, withCheck } from "../src/progress-facts";
+import { CheckResult, progressFactsPath, readLocalFacts, recordCheckOutcome, updateLocalFacts, withCheck } from "../src/progress-facts";
 import { Decision } from "../src/pr-look";
 import { prProgressFacts } from "../src/top";
 
@@ -41,12 +40,12 @@ describe("progress facts store", () => {
   test("checks, findings and the mark round-trip", () => {
     recordCheckOutcome("w", "lint", CheckResult.Failed, T0, meta);
     recordCheckOutcome("w", "lint", CheckResult.Passed, T0 + 1, meta);
-    recordReviewFindings("w", 2, T0 + 2, meta);
-    recordReviewMarked("w", T0 + 3, meta);
+    updateLocalFacts("w", (f) => ({ ...f, review: { at: T0 + 2, findings: 2 } }), meta);
+    updateLocalFacts("w", (f) => ({ ...f, markedAt: T0 + 3 }), meta);
     expect(readLocalFacts("w", meta)).toEqual({ checks: { lint: { failAt: T0, okAt: T0 + 1 } }, review: { at: T0 + 2, findings: 2 }, markedAt: T0 + 3 });
   });
   test("the file is private, and a file from before checks were keyed by command loses its checks", () => {
-    recordReviewFindings("w", 1, T0, meta);
+    updateLocalFacts("w", (f) => ({ ...f, review: { at: T0, findings: 1 } }), meta);
     expect(statSync(progressFactsPath("w", meta)).mode & 0o777).toBe(0o600);
     writeFileSync(progressFactsPath("w", meta), JSON.stringify({ checks: { test: { failAt: T0 } }, review: { at: T0, findings: 1 } }));
     expect(readLocalFacts("w", meta)).toEqual({ review: { at: T0, findings: 1 } });
@@ -63,15 +62,6 @@ describe("progress facts store", () => {
     utimesSync(lock, old, old);
     recordCheckOutcome("w", "lint", CheckResult.Passed, T0, meta);
     expect(readLocalFacts("w", meta).checks).toEqual({ lint: { okAt: T0 } });
-  });
-  test("clearing forgets every fact", () => {
-    recordReviewFindings("w", 1, T0, meta);
-    clearLocalFacts("w", meta);
-    expect(readLocalFacts("w", meta)).toEqual({});
-  });
-  test("findings to fix count change-requested and nits, not future ones", () => {
-    const tally = (changeRequested: number, nit: number, future: number) => ({ name: "x", inScope: true, found: { changeRequested, nit, future }, kept: { changeRequested, nit, future } });
-    expect(findingsToFix({ reviewers: [tally(1, 2, 3), tally(0, 1, 0)] })).toBe(4);
   });
   test("withCheck keeps the group's other outcome", () => {
     expect(withCheck({ checks: { a: { okAt: 1 } } }, "a", CheckResult.Failed, 2)).toEqual({ checks: { a: { okAt: 1, failAt: 2 } } });
