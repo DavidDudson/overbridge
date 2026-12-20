@@ -124,7 +124,7 @@ function noteRefusal(a: Attempt, known: InboxEvent | undefined, cause: unknown):
   return attempts;
 }
 
-/** Records the ready batches in the inbox, then types them into the agent's pane. A refusal is retried with growing gaps kept on disk; past `GIVE_UP_*` typing stops, the wake entry ends and the event stays unread in the inbox. */
+/** Records the ready batches in the inbox, then types them into the agent's session. A refusal is retried with growing gaps kept on disk; past `GIVE_UP_*` typing stops, the wake entry ends and the event stays unread in the inbox. */
 async function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: number, report: WakeReport): Promise<void> {
   const id = wakeEventId(ready);
   const known = deps.inbox.read(ws).events.find((ev) => ev.id === id);

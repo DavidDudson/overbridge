@@ -104,7 +104,7 @@ fn a_workspace_with_no_agent_session_is_refused() -> Res<()> {
 }
 
 #[test]
-fn no_obd_is_refused_and_no_tmux_is_touched() -> Res<()> {
+fn no_obd_is_refused() -> Res<()> {
     let world = world("send")?;
     let mux = Client::new(System::default(), Options::default());
 
