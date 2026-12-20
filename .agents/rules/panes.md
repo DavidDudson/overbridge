@@ -33,7 +33,7 @@ paths:
   - "test/bindings*.test.ts"
 ---
 
-- Set pane heights in one place: record the rows a pane needs with `Mux.setPaneRows` and let `fitHeights`/`planHeights` resize. Never step a pane's own height.
+- Set pane heights in one place: record the rows a pane needs and let `fitHeights`/`planHeights` resize. The top pane sends them as the `fit-heights` action (`forwardFitHeights`); the TUI never calls `Mux.setPaneRows` or `fitHeights`. Never step a pane's own height.
 - Read the tab order and focused tab through `src/mux-view.ts`. Poll fully only on the focused tab. Write a frame only when it changed.
 - Add a new PR stage once, in `src/pr-stage.ts`; the `@prs` sections, `next` column, footer keys and sidebar badge all read it.
 - Keep `@prs` keys `m y u R A` in the pane (`actionForKey`), not in `src/keys.ts`, whose keys top-panel buttons must avoid.

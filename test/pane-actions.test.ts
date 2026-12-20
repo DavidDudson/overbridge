@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Sent } from "../src/action-client";
-import { forwardApp, forwardButtonRun, forwardPr, forwardWatchToggle, type Outcome } from "../src/pane-actions";
+import { forwardApp, forwardButtonRun, forwardFitHeights, forwardPr, forwardWatchToggle, type Outcome } from "../src/pane-actions";
 
 const harness = (sent: Sent) => {
   const calls: { action: string; args: unknown; human: boolean | undefined }[] = [];
@@ -64,6 +64,14 @@ describe("pane actions", () => {
       { action: "app-stop", args: { workspace: "w1", id: "web", repo: "app" }, human: undefined },
       { action: "watch-toggle", args: { ref: "acme/app#3" }, human: undefined },
     ]);
+  });
+
+  test("a height fit names the pane and rows, and runs `layout fit` when no daemon answers", async () => {
+    const h = harness({ kind: "unreachable" } as Sent);
+
+    expect(await forwardFitHeights("%7", 12, h.deps)).toEqual({ ok: true, message: "ran here" });
+    expect(h.calls).toEqual([{ action: "fit-heights", args: { pane: "%7", rows: 12 }, human: undefined }]);
+    expect(h.locals).toEqual([["layout", "fit", "%7", "12"]]);
   });
 
   test("a run still going counts as started; a bad head is never sent", async () => {

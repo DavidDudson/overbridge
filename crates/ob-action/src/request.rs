@@ -52,12 +52,16 @@ pub enum Action {
     DiffPatch,
     /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
     ReviewApprove,
+    /// Record the rows a pane needs and fit every panel height to them.
+    FitHeights,
+    /// Bring every tab's widths back to the layout.
+    FitWidths,
     /// Go to the next tab that needs the user (the sidebar's next-tab key).
     Next,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 24] = [
+const ALL: [Action; 26] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -81,6 +85,8 @@ const ALL: [Action; 24] = [
     Action::LayoutPane,
     Action::DiffPatch,
     Action::ReviewApprove,
+    Action::FitHeights,
+    Action::FitWidths,
     Action::Next,
 ];
 
@@ -118,6 +124,8 @@ impl Action {
             Self::LayoutPane => "layout-pane",
             Self::DiffPatch => "diff-patch",
             Self::ReviewApprove => "review-approve",
+            Self::FitHeights => "fit-heights",
+            Self::FitWidths => "fit-widths",
             Self::Next => "next",
         }
     }
@@ -458,6 +466,8 @@ fn top_args(
         | Action::LayoutChoose
         | Action::LayoutPane
         | Action::ReviewApprove
+        | Action::FitHeights
+        | Action::FitWidths
         | Action::Next
         | Action::DiffPatch => {}
     }
@@ -521,11 +531,45 @@ fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result
     }
     if args.contains_key("anchor") {
         let anchor = word(args, "anchor")?;
-        if !anchor.starts_with('%') || !anchor[1..].bytes().all(|byte| byte.is_ascii_digit()) || anchor.len() < 2 {
+        if !is_pane_id(anchor) {
             return Err(refused(400, "args.anchor must be a tmux pane id"));
         }
         line.extend(["--anchor".to_owned(), anchor.to_owned()]);
     }
+    Ok(())
+}
+
+/// `ci rerun <repo> [--pr <n>] --check <name>`.
+fn ci_rerun_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["repo", "pr", "check"])?;
+    line.push(word(args, "repo")?.to_owned());
+    match args.get("pr") {
+        None | Some(Value::Null) => {}
+        Some(found) => match found.as_u64().filter(|number| *number > 0) {
+            Some(number) => line.extend(["--pr".to_owned(), number.to_string()]),
+            None => return Err(refused(400, "args.pr must be a positive number")),
+        },
+    }
+    line.extend(["--check".to_owned(), text(args, "check")?.to_owned()]);
+    Ok(())
+}
+
+/// `%<digits>`, as tmux names a pane.
+#[must_use]
+pub fn is_pane_id(text: &str) -> bool {
+    text.strip_prefix('%')
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// `layout fit <pane id> <rows>`.
+fn fit_heights_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["pane", "rows"])?;
+    let pane = word(args, "pane")?;
+    if !is_pane_id(pane) {
+        return Err(refused(400, "args.pane must be a tmux pane id"));
+    }
+    line.push(pane.to_owned());
+    line.push(count(args, "rows")?);
     Ok(())
 }
 
@@ -574,6 +618,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::LayoutPane => vec!["layout".to_owned(), "pane".to_owned()],
         Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
+        Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
+        Action::FitWidths => vec!["widths".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send | Action::Next => {
             vec![action.name().to_owned()]
         }
@@ -600,27 +646,17 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "id")?.to_owned());
             line.push(word(args, "digest")?.to_owned());
         }
-        Action::Next => only(args, &[])?,
+        Action::Next | Action::FitWidths => only(args, &[])?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
+        Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
             line.push(word(args, "workspace")?.to_owned());
             line.push(word(args, "since")?.to_owned());
         }
-        Action::CiRerun => {
-            only(args, &["repo", "pr", "check"])?;
-            line.push(word(args, "repo")?.to_owned());
-            match args.get("pr") {
-                None | Some(Value::Null) => {}
-                Some(found) => match found.as_u64().filter(|number| *number > 0) {
-                    Some(number) => line.extend(["--pr".to_owned(), number.to_string()]),
-                    None => return Err(refused(400, "args.pr must be a positive number")),
-                },
-            }
-            line.extend(["--check".to_owned(), text(args, "check")?.to_owned()]);
-        }
+        Action::CiRerun => ci_rerun_args(args, &mut line)?,
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -671,7 +707,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
 /// reports its own usage error.
 #[must_use]
 pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
-    if let Some(found) = top_from_words(words) {
+    if let Some(found) = top_from_words(words).or_else(|| fit_from_words(words)) {
         return Some(found);
     }
     let (name, rest) = words.split_first()?;
@@ -804,6 +840,23 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     Some((action, args))
 }
 
+/// `widths` and `layout fit <pane id> <rows>`, the fit commands the tmux hooks and the top pane run.
+fn fit_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
+    let line: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mut args = Map::new();
+    let action = match line.as_slice() {
+        ["widths"] => Action::FitWidths,
+        ["layout", "fit", pane, rows] => {
+            args.insert("pane".to_owned(), Value::String((*pane).to_owned()));
+            args.insert("rows".to_owned(), Value::from(rows.parse::<u64>().ok()?));
+            Action::FitHeights
+        }
+        _ => return None,
+    };
+    argv(action, &args).ok()?;
+    Some((action, args))
+}
+
 /// `[]` or `["--prompt", text]` into `args.prompt`; any other flags are `None`.
 fn prompt_flag(args: &mut Map<String, Value>, flags: &[&str]) -> Option<()> {
     match flags {
@@ -865,6 +918,8 @@ mod tests {
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("next", json!({}), &["next"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
+    #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
+    #[case("fit-widths", json!({}), &["widths"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
@@ -920,6 +975,9 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "main"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "%"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1"}), 400)]
+    #[case("fit-heights", json!({"pane": "top", "rows": 3}), 400)]
+    #[case("fit-heights", json!({"pane": "%7", "rows": "3"}), 400)]
+    #[case("fit-widths", json!({"rows": 3}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
@@ -968,6 +1026,10 @@ mod tests {
     #[case(&["next"], true)]
     #[case(&["next", "w1"], false)]
     #[case(&["layout", "pane", "w1", "top"], false)]
+    #[case(&["widths"], true)]
+    #[case(&["widths", "x"], false)]
+    #[case(&["layout", "fit", "%7", "12"], true)]
+    #[case(&["layout", "fit", "%7", "tall"], false)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
