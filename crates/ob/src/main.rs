@@ -183,6 +183,9 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+    if let Some(code) = forward(&words) {
+        return Some(code);
+    }
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -209,6 +212,61 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     std::io::stdout().flush().unwrap_or_default();
 
     code
+}
+
+/// Send a lifecycle command to the daemon's action API when it hosts one: its exit code, or none to run it here.
+///
+/// A daemon that is down or does not host actions leaves the command to this process, and so does the process the daemon
+/// started to run an action, which would otherwise ask itself.
+fn forward(words: &[String]) -> Option<i32> {
+    let var = |key: &str| std::env::var(key).ok();
+    if !obd_client::forwarding_allowed(var) {
+        return None;
+    }
+    let (action, args) = ob_action::from_words(words)?;
+    let client = obd_client::Client::from_env(
+        var,
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let pid = std::process::id();
+    let key = format!("cli-{pid}-{}", epoch_ms());
+    match obd_client::send_action(&client, &format!("cli-{pid}"), action, args, &key) {
+        obd_client::Sent::Done(done) => {
+            // a closed stdout or stderr cannot be reported anywhere
+            write!(std::io::stdout(), "{}", done.output).unwrap_or_default();
+            write!(std::io::stderr(), "{}", done.error).unwrap_or_default();
+            std::io::stdout().flush().unwrap_or_default();
+
+            if done.status == ob_action::Status::Running {
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: action {} is still running",
+                    done.id
+                )
+                .unwrap_or_default();
+            }
+
+            Some(i32::from(done.status != ob_action::Status::Ok))
+        }
+        obd_client::Sent::Refused(refusal) => {
+            writeln!(std::io::stderr(), "overbridge: {}", refusal.error).unwrap_or_default();
+
+            Some(1)
+        }
+        obd_client::Sent::Indeterminate(why) => {
+            writeln!(
+                std::io::stderr(),
+                "overbridge: {why}; the command may have run, check before repeating it"
+            )
+            .unwrap_or_default();
+
+            Some(1)
+        }
+        obd_client::Sent::Unreachable => None,
+    }
 }
 
 /// obd's agent session host, when it is asked for (`OVERBRIDGE_SESSION_HOST`, and the server not disabled): where `claude` runs the agent.

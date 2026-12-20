@@ -153,6 +153,8 @@ fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, 
         "revoke" => revoke_command(args, facts, now),
         "deny" => Ok(crate::decide::deny(args, facts, now)),
         "approve" => Ok(crate::decide::approve(args, facts, now)),
+        "approve-shown" => Ok(crate::decide::approve_shown(args, facts)),
+        "deny-shown" => Ok(crate::decide::deny_shown_command(args, facts, now)),
         _ => Ok(reply(1, &[USER_USAGE])),
     }
 }
@@ -195,9 +197,10 @@ pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, Command
         Some(sub @ ("status" | "wait")) => {
             parse_follow_up(rest).map(|(id, seconds)| follow_up(sub == "wait", &id, seconds, facts))
         }
-        Some(sub @ ("ls" | "show" | "approve" | "grants" | "revoke" | "deny")) => {
-            user_command(sub, rest, facts).map_err(CommandError::from)
-        }
+        Some(
+            sub @ ("ls" | "show" | "approve" | "grants" | "revoke" | "deny" | "approve-shown"
+            | "deny-shown"),
+        ) => user_command(sub, rest, facts).map_err(CommandError::from),
         None => Ok(reply(1, &[USAGE, USER_USAGE])),
         Some("help" | "--help") => Ok(reply(0, &[USAGE, USER_USAGE])),
         Some(_) => crate::submit::submit(args, facts),

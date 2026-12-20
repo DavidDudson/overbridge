@@ -801,7 +801,7 @@
           "default": "30s"
         },
         "config-timeout": {
-          "description": "How long `overbridge config show` may run when the shell reads the settings and a button's command.",
+          "description": "How long a button press may take: the server reads the repo's config before it answers.",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [

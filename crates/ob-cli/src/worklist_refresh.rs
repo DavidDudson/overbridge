@@ -1,8 +1,7 @@
 //! `overbridge worklist refresh`: read every registered repo's board into `<meta>/worklist.json`.
 //!
-//! The twin of `refreshWorklist` in `src/worklist-data.ts`. The cache and the notes are what TypeScript writes, byte for
-//! byte; anything TypeScript derives more from than this reads (an odd config, a reply of an unexpected shape, a
-//! `gh` token in the environment) is left to it before the cache is written.
+//! The cache and the notes keep the layout the TypeScript pane reads. Input this does not judge (an odd config, a reply
+//! of an unexpected shape, a `gh` token in the environment) is refused before the cache is written.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -100,7 +99,7 @@ type JiraGroup<'a> = (
     Vec<(&'a RepoBoard, &'a Pm)>,
 );
 
-/// `boardSources`: the reads a refresh makes, and a note for each repo whose board could not be planned.
+/// the reads a refresh makes, and a note for each repo whose board could not be planned.
 fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail> {
     let with_pm: Vec<(&RepoBoard, &Pm)> = repos
         .iter()
@@ -182,7 +181,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
     Ok((sources, cannot))
 }
 
-/// `filterBoardsByOrg`: GitHub boards owned by one of `orgs` (any case); no orgs keeps all.
+/// GitHub boards owned by one of `orgs` (any case); no orgs keeps all.
 fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
     if orgs.is_empty() {
         return sources;
@@ -434,7 +433,7 @@ fn row_key(row: &Value) -> String {
     key_of(text("repo"), text("id"))
 }
 
-/// `keepLastGood`: the fresh rows, plus the last good rows of every repo whose read failed.
+/// the fresh rows, plus the last good rows of every repo whose read failed.
 fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) -> Vec<Value> {
     let have: HashSet<String> = fresh.iter().map(row_key).collect();
     let mut rows = fresh;

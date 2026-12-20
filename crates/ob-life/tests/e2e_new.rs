@@ -207,3 +207,37 @@ fn outside_tmux_it_still_creates_the_workspace_and_says_how_to_open_its_tab() ->
 
     Ok(())
 }
+
+#[test]
+fn creates_of_one_name_at_once_make_one_workspace() -> Res<()> {
+    let world = world("add")?;
+    let gate = std::sync::Barrier::new(6);
+
+    let codes: Vec<(i32, String)> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..6)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mux = Client::new(NoTmux, Options::default());
+                    gate.wait();
+                    new(&world, &mux, &["race"])
+                        .map(|ran| (ran.code, ran.err))
+                        .map_err(|fault| fault.to_string())
+                })
+            })
+            .collect();
+
+        runs.into_iter()
+            .map(|run| run.join().expect("thread"))
+            .collect::<Result<_, _>>()
+    })?;
+    let made = codes.iter().filter(|(code, _)| *code == 0).count();
+    let refused = codes
+        .iter()
+        .filter(|(code, err)| *code == 1 && err == "overbridge: workspace 'race' already exists")
+        .count();
+
+    assert_eq!((made, refused), (1, 5), "{codes:?}");
+    assert!(state(&world)?["workspaces"]["race"].is_object());
+
+    Ok(())
+}

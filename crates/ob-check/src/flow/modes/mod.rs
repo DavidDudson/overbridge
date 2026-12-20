@@ -8,7 +8,9 @@ use ob_cli::Env;
 use ob_git::{GitFailure, RepoSpec};
 use serde_json::Value;
 
-use super::{Exit, HOLD_ENV, refused, run_plain, stopped};
+use ob_checkq::run::system_clock_ms;
+
+use super::{Exit, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::changed::{ChangedPlan, DEFAULT_TARGETS, check_changed};
@@ -16,6 +18,7 @@ use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{Fallback, GraphBuild, OrderOptions, Steps, graph_build};
 
 mod changed_run;
+mod pre_commit;
 
 use changed_run::Runner;
 
@@ -240,13 +243,6 @@ fn changed(
     vars: &dyn Fn(&str) -> Option<String>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    // the agent hold and wake path is TypeScript's until it is ported
-    if ["CLAUDECODE", HOLD_ENV]
-        .iter()
-        .any(|key| vars(key).is_some_and(|value| !value.is_empty()))
-    {
-        return Exit::Fallback;
-    }
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
     let target = match target {
         Ok(found) => found,
@@ -312,6 +308,8 @@ fn changed(
         vars,
         log: RefCell::new(log),
         count: Cell::new(0),
+        batch: format!("{}-{}", system_clock_ms(), std::process::id()),
+        detached: Cell::new(false),
     };
 
     match check_changed(&plan, &runner) {
@@ -332,6 +330,6 @@ pub(super) fn run(
         Mode::Assertions => assertions(env, args, log),
         Mode::GraphBuild(target) => graph(env, args, target, vars, log),
         Mode::Changed => changed(env, args, vars, log),
-        Mode::PreCommit => Exit::Fallback,
+        Mode::PreCommit => pre_commit::run(env, args, vars, log),
     }
 }

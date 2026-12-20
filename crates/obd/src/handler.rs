@@ -10,11 +10,13 @@ use hyper::header::HeaderMap;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::action_run::ActionHandle;
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
+use crate::keep_run::KeepHandle;
 use crate::lsp_route;
 use crate::lsp_run::LspHandle;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
@@ -22,7 +24,6 @@ use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
-use crate::keep_run::KeepHandle;
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
@@ -50,6 +51,8 @@ pub struct Core {
     prlist: OnceLock<PrListHandle>,
     /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
     silence: OnceLock<SilenceHandle>,
+    /// `POST /v1/action`, once obd can run actions.
+    actions: OnceLock<ActionHandle>,
     /// The item store routes (`/gh/read`, `/gh/invalidate`), once obd holds the client they read through.
     gh: OnceLock<GhHandle>,
     /// `GET /pr-context`, once obd holds the bundle store.
@@ -112,6 +115,7 @@ impl Core {
             upstream,
             prlist: OnceLock::new(),
             silence: OnceLock::new(),
+            actions: OnceLock::new(),
             gh: OnceLock::new(),
             context: OnceLock::new(),
             batch: OnceLock::new(),
@@ -141,6 +145,17 @@ impl Core {
     /// Let obd answer `POST /refresh/silence` from now on. The first handle set stays.
     pub fn set_silence(&self, handle: SilenceHandle) {
         let _first = self.silence.set(handle).is_ok();
+    }
+
+    /// Let obd answer `POST /v1/action` from now on. The first handle set stays.
+    pub fn set_actions(&self, handle: ActionHandle) {
+        let _first = self.actions.set(handle).is_ok();
+    }
+
+    /// The action host, once installed.
+    #[must_use]
+    pub fn actions(&self) -> Option<&ActionHandle> {
+        self.actions.get()
     }
 
     /// Let obd answer `/gh/read` and `/gh/invalidate` from now on. The first handle set stays.
@@ -392,6 +407,8 @@ pub enum Route {
     PrList,
     /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
     Silence,
+    /// `POST /v1/action`, a mutation a frontend forwards; only once the action host is installed.
+    Action,
     /// `POST /gh/read`, read through obd's item store; only once it is installed.
     GhRead,
     /// `POST /gh/invalidate`; only once the item store is installed.
@@ -410,6 +427,8 @@ pub enum Route {
     Perf,
     /// `GET /view/<path>` for a view obd builds, once the reader is installed.
     View,
+    /// `POST /button/press/<ws>/<repo>/<id>`, a top-pane button resolved and run by obd; once the reader is installed.
+    Press,
     /// `GET /sweep`, whether obd runs the sweep; only once the timer is installed.
     Sweep,
     /// `POST /watch/expire`, once obd holds the PR list refresh.
@@ -484,6 +503,11 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
+        (&Method::POST, item)
+            if core.view().is_some() && item.starts_with(crate::button_run::PREFIX) =>
+        {
+            Some(Route::Press)
+        }
         (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
             Some(Route::Top)
         }
@@ -525,6 +549,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
+        (&Method::POST, ob_action::ROUTE) if core.actions().is_some() => Route::Action,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

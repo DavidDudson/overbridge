@@ -21,9 +21,30 @@ use crate::view_extra;
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 /// The views this port builds.
-const BUILT: [&str; 9] = [
-    "sidebar", "agent", "turns", "requests", "top", "worklist", "prs", "stats", "review",
+const BUILT: [&str; 10] = [
+    "sidebar", "agent", "turns", "requests", "top", "worklist", "prs", "stats", "review", "config",
 ];
+
+/// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its own reads.
+const CONFIG_SECTIONS: [&str; 1] = ["gui-views"];
+
+/// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a section not on the list.
+fn config_section(root: &Path, name: &str) -> Reply {
+    if !CONFIG_SECTIONS.contains(&name) {
+        return Reply::json(
+            404,
+            &json!({ "error": format!("no config section {name}") }),
+        );
+    }
+
+    Reply::json(
+        200,
+        &root_config(root)
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| json!({})),
+    )
+}
 
 fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewError> {
     built.map_err(|err| ViewError::State(err.0))
@@ -33,8 +54,8 @@ fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewErro
 #[derive(Clone, Debug)]
 pub(crate) struct ViewHandle {
     meta: Arc<Path>,
-    root: PathBuf,
-    program: OsString,
+    pub(crate) root: PathBuf,
+    pub(crate) program: OsString,
 }
 
 impl ViewHandle {
@@ -77,10 +98,38 @@ fn root_config(root: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// The view `rest` as JSON, read on a blocking thread; none when it cannot be built.
+pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
+    let meta = Arc::clone(&handle.meta);
+    let root = handle.root.clone();
+    let rest = rest.to_owned();
+
+    tokio::task::spawn_blocking(move || {
+        let probe = Probe {
+            now_ms: now_ms(),
+            alive: &pid_alive,
+        };
+
+        view_with(
+            &meta,
+            &rest,
+            probe,
+            &ob_view::read::look(&root_config(&root)),
+        )
+        .ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Answer one `GET /view/<path>` for `rest` (what `view_of` gave).
 pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
+    if let Some(name) = rest.strip_prefix("config/") {
+        return Some(config_section(&handle.root, name));
+    }
     if let Some(encoded) = spawn_run::named(&spawn_path) {
         return Some(spawn_run::answer(&handle.root, &handle.program, encoded).await);
     }

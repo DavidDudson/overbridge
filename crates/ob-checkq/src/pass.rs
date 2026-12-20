@@ -7,6 +7,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ob_shellview::js;
 use serde::Serialize;
@@ -237,8 +238,27 @@ pub fn with_success(store: Passes, entry: Entry<'_>, pass: Pass, cache: &Cache) 
     store.replaced(&entry.key(), Some(pass), cache.kept())
 }
 
-/// Record a pass. Two checks ending together can drop one entry, which only costs a rerun. Best effort, never panics.
+/// The one lock both stores change under, so two checks ending together lose no entry.
+#[must_use]
+pub(crate) fn store_lock(meta: &Path) -> PathBuf {
+    meta.join("check-store.lock")
+}
+
+/// Take the store lock; none when it stays held, since a lost entry only costs a rerun.
+fn lock_store(meta: &Path) -> Option<ob_fs::StateLock> {
+    const WAIT: Duration = Duration::from_secs(5);
+    const STALE_AFTER: Duration = Duration::from_secs(60);
+    const POLL: Duration = Duration::from_millis(20);
+    let policy = ob_fs::LockPolicy::new(WAIT, STALE_AFTER, POLL);
+
+    ob_fs::StateLock::acquire(&store_lock(meta), policy, &ob_fs::SystemPace).ok()
+}
+
+/// Record a pass under the store lock, so two checks ending together lose no entry. Best effort, never panics.
 pub fn record_success(meta: &Path, entry: Entry<'_>, pass: Pass, cache: &Cache) {
+    let Some(_held) = lock_store(meta) else {
+        return;
+    };
     let store = with_success(read_passes(meta), entry, pass, cache);
     // best effort: a failed write only costs a rerun
     write_atomic(&passes_file(meta), &format!("{}\n", json(&store)), false).unwrap_or(());
@@ -323,6 +343,9 @@ pub fn with_failure(
 
 /// Record a failure (`failure`) or clear the command's entry (a pass), in a `0600` file. Best effort, never panics.
 pub fn record_failure(meta: &Path, entry: Entry<'_>, failure: Option<Failure>, cache: &Cache) {
+    let Some(_held) = lock_store(meta) else {
+        return;
+    };
     let store = read_failures(meta);
 
     if failure.is_none() && !store.contains_key(&entry.key()) {

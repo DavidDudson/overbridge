@@ -1,0 +1,21 @@
+[package]
+name = "ob-action"
+description = "The versioned action API every frontend forwards mutations through: wire types, refusal rules, argv mapping and the idempotency ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

@@ -97,8 +97,36 @@ pub(crate) fn approve(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
         Decision::Once
     };
 
-    match run::approve(&found.id, scope, &found.digest, facts.runner, facts.now) {
+    approved(&found.id, scope, &found.digest, facts)
+}
+
+fn approved(id: &str, scope: Decision, digest: &str, facts: &Facts<'_>) -> Reply {
+    match run::approve(id, scope, digest, facts.runner, facts.now) {
         Ok(ran) => outcome_reply(&ran, (facts.now)()),
+        Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
+    }
+}
+
+/// `approve-shown <id> <digest> [--workspace]`: the daemon's half of an approval a person confirmed in a frontend. The digest binds it to what they
+/// read, so a request that changed since runs nothing. Refused under an agent like `approve`; the confirmation is the frontend's.
+pub(crate) fn approve_shown(args: &[String], facts: &Facts<'_>) -> Reply {
+    match args {
+        [id, digest] => approved(id, Decision::Once, digest, facts),
+        [id, digest, flag] if flag == "--workspace" => {
+            approved(id, Decision::Workspace, digest, facts)
+        }
+        _ => reply(1, &[USER_USAGE]),
+    }
+}
+
+/// `deny-shown <id> <digest>`: `deny` for a person who confirmed in a frontend.
+pub(crate) fn deny_shown_command(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
+    let [id, digest] = args else {
+        return reply(1, &[USER_USAGE]);
+    };
+
+    match deny_shown(id, digest, facts, now) {
+        Ok(()) => reply_owned(0, &[format!("denied {}", short_id(id))]),
         Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
     }
 }
