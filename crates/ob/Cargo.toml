@@ -34,6 +34,7 @@ ob-lsp = { path = "../ob-lsp" }
 ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }
 ob-explore = { path = "../ob-explore" }
+ob-sidebar-run = { path = "../ob-sidebar-run" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }

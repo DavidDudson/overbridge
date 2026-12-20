@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-bindings = { path = "../ob-bindings" }
+ob-cli = { path = "../ob-cli" }
 ob-checkq = { path = "../ob-checkq" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
@@ -23,6 +24,7 @@ ob-pane = { path = "../ob-pane" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
 ob-watch = { path = "../ob-watch" }
+ob-view = { path = "../ob-view" }
 ob-ws = { path = "../ob-ws" }
 serde.workspace = true
 serde_json.workspace = true

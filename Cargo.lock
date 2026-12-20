@@ -4617,6 +4617,7 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-request-cmd",
+ "ob-sidebar-run",
  "ob-state",
  "ob-testkit",
  "ob-work",
@@ -5406,6 +5407,7 @@ version = "2.0.0"
 dependencies = [
  "ob-bindings",
  "ob-checkq",
+ "ob-cli",
  "ob-config",
  "ob-decor",
  "ob-fs",
@@ -5416,6 +5418,7 @@ dependencies = [
  "ob-pane",
  "ob-proto",
  "ob-sidebar",
+ "ob-view",
  "ob-watch",
  "ob-ws",
  "pretty_assertions",

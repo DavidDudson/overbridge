@@ -1,0 +1,446 @@
+//! `overbridge sidebar`: the pane of one tab, its readers wired to the files and the multiplexer (`createReaders` and `sidebar` of `src/sidebar.ts`).
+
+use std::cell::RefCell;
+use std::io::{IsTerminal as _, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ob_cli::Env;
+use ob_git::CliGit;
+use ob_mux::Mux;
+use ob_sidebar::{BoundKeys, Layout, OrchestrationTab, QueueView};
+use ob_view::read::pid_alive;
+use ob_ws::find_pane;
+use serde_json::Value;
+
+use crate::actions::{MuxActions, Site};
+use crate::agent_cards::AgentCards;
+use crate::app::App;
+use crate::bindings::{Facts, MuxBindings};
+use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
+use crate::cards::{CardFeed, view_reader};
+use crate::config::RootConfig;
+use crate::decorators::{Decorators, Wiring as DecoratorWiring};
+use crate::drawing::{Drawing, Reads as DrawReads};
+use crate::errors::ErrorHint;
+use crate::extras::{Around, RootExtras};
+use crate::facts::{Claim, GitFacts};
+use crate::judge::{Reads as JudgeReads, RootJudge};
+use crate::listing::{Inputs as ListingInputs, Listing};
+use crate::polling::Polling;
+use crate::queue::QueueRead;
+use crate::reap_marks::read_reap_marks;
+use crate::root_cards::RootCards;
+use crate::source::{Reach as SourceReach, StateSource};
+use crate::tabs::MuxTabs;
+use crate::views::{Reach as ViewReach, Views};
+use crate::world::{Parts, Sidebar};
+
+/// The commands this module answers.
+pub const ROUTES: &[&[&str]] = &[&["sidebar"]];
+
+/// How often the pane reads the world, in milliseconds.
+const TICK_MS: i64 = 1_000;
+
+/// How long one read of the server's cards may take, in seconds.
+const CARDS_LIMIT_SECS: u64 = 5;
+
+/// What the pane needs of the process around it.
+pub struct Io<'a> {
+    pub mux: &'a dyn Mux,
+    /// The command that runs `overbridge`, for the commands the keys start.
+    pub self_command: &'a [String],
+    pub version: &'a str,
+    pub err: &'a mut dyn Write,
+}
+
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Io").finish_non_exhaustive()
+    }
+}
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0)
+}
+
+fn whole_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// The local zone's offset from UTC in minutes, from `date +%z`.
+fn zone_offset_min() -> f64 {
+    let text = Command::new("timeout")
+        .args(["2", "date", "+%z"])
+        .output()
+        .ok()
+        .and_then(|done| String::from_utf8(done.stdout).ok())
+        .unwrap_or_default();
+    let text = text.trim();
+    let sign = if text.starts_with('-') { -1.0 } else { 1.0 };
+    let digits = text.trim_start_matches(['+', '-']);
+    let part = |range: std::ops::Range<usize>| {
+        digits
+            .get(range)
+            .and_then(|each| each.parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
+
+    sign * part(0..2).mul_add(60.0, part(2..4))
+}
+
+fn orchestration_tabs() -> Vec<OrchestrationTab> {
+    let tab = |tab: &str, label: &str, pane: bool| OrchestrationTab {
+        tab: tab.to_owned(),
+        label: label.to_owned(),
+        pane,
+    };
+
+    vec![
+        tab("@root", "Orchestrator", false),
+        tab("@work", "Tickets", true),
+        tab("@prs", "Pull Requests", true),
+        tab("@requests", "Requests", true),
+        tab("@local-review", "Local review", true),
+        tab("@perf", "Stats", true),
+        tab("@explore", "Explore", true),
+    ]
+}
+
+fn read_state_file(file: &Path) -> Value {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
+    let repos = state
+        .get("workspaces")?
+        .get(ws)?
+        .get("repos")?
+        .as_object()?;
+
+    Some(
+        repos
+            .iter()
+            .map(|(repo, claim)| Claim {
+                repo: repo.clone(),
+                branch: claim
+                    .get("branch")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            })
+            .collect(),
+    )
+}
+
+fn spawn_detached(program: &[String], args: &[&str]) {
+    if let Some((first, rest)) = program.split_first() {
+        // the child outlives the pane; its failure shows in what it was started to change
+        let _started = Command::new(first).args(rest).args(args).spawn();
+    }
+}
+
+/// Run `overbridge sidebar [--ws name|@tab]`: the exit code, or none for another `sidebar` command.
+pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let own = match words.as_slice() {
+        ["sidebar"] => env.name.clone(),
+        ["sidebar", "--ws", name] => Some((*name).to_owned()),
+        _ => return None,
+    };
+    let Some(own) = own else {
+        writeln!(
+            io.err,
+            "overbridge: no workspace: run it from one, or pass --ws"
+        )
+        .unwrap_or_default();
+
+        return Some(1);
+    };
+
+    if !std::io::stdin().is_terminal() {
+        writeln!(io.err, "overbridge sidebar needs a terminal").unwrap_or_default();
+
+        return Some(1);
+    }
+
+    register_pane(env, io.mux, &own);
+
+    let code = pane(env, io, &own);
+
+    Some(code)
+}
+
+fn register_pane(env: &Env, mux: &dyn Mux, own: &str) {
+    let Some(id) = mux.own_pane_id() else {
+        return;
+    };
+    let folder = env.meta().join("sidebars");
+
+    if std::fs::create_dir_all(&folder).is_ok() {
+        // a pane that cannot be recorded is only focused less precisely
+        let _written = std::fs::write(folder.join(own), id);
+    }
+}
+
+type Source<'a> = StateSource<'a, RootCards<'a>>;
+
+/// The readers of one poll, wired to the files under `meta`.
+fn polling<'a>(
+    env: &Env,
+    mux: &'a dyn Mux,
+    program: &[String],
+    meta: &Path,
+) -> Polling<'a, Source<'a>, RootJudge<'a>, RootExtras<'a>> {
+    let state_file = meta.join("state.json");
+    let meta = meta.to_path_buf();
+    let config = Rc::new(RefCell::new(RootConfig::new(
+        env.root.join("config.yml"),
+        Box::new(now_ms),
+    )));
+    let decorators = Rc::new(RefCell::new(Decorators::new(
+        &meta,
+        program,
+        DecoratorWiring {
+            specs: Box::new({
+                let config = Rc::clone(&config);
+
+                move || config.borrow_mut().decorators()
+            }),
+            alive: Box::new(pid_alive),
+            token: Box::new(|| format!("{}-{}", std::process::id(), whole_ms())),
+            now_ms: Box::new(now_ms),
+        },
+    )));
+    let listing = Rc::new(Listing::new(
+        env.root.clone(),
+        ListingInputs {
+            now_ms: Box::new(whole_ms),
+            alive: Box::new(|pid| u32::try_from(pid).is_ok_and(pid_alive)),
+            head_of: Box::new(head_sha),
+            layers: Box::new(|_repo, _branch| Vec::new()),
+        },
+    ));
+    let queue = QueueRead::new(
+        meta.join("check-queue"),
+        Box::new(|pid| u32::try_from(pid).is_ok_and(pid_alive)),
+    );
+    let reach = SourceReach {
+        queue: Box::new(move || Ok(Some(queue.read()))),
+        records: Box::new({
+            let listing = Rc::clone(&listing);
+
+            move |state| listing.records(state)
+        }),
+        watched: Box::new({
+            let listing = Rc::clone(&listing);
+
+            move |state| listing.watched(state)
+        }),
+    };
+    let agent = AgentCards::new(
+        meta.clone(),
+        Box::new(now_ms),
+        Box::new(|pid| format!("{pid:.0}").parse::<u32>().is_ok_and(pid_alive)),
+    );
+    let card_facts = CardFactsReader::new(
+        meta.clone(),
+        env.root.clone(),
+        CardFactsInputs {
+            now_ms: Box::new(now_ms),
+            head_time: Box::new(|_tree| None),
+            idle_days: Box::new(|_ws| None),
+        },
+    );
+    let cards = RootCards::new(
+        agent,
+        card_facts,
+        Box::new(|_tab, _queue: Option<&QueueView>| None),
+    );
+    let source = StateSource::new(state_file.clone(), mux, orchestration_tabs(), cards, reach);
+    let feed = CardFeed::new(view_reader(program, CARDS_LIMIT_SECS));
+    let git_facts = GitFacts::new(
+        CliGit::default(),
+        meta.clone(),
+        env.root.clone(),
+        Box::new(move |ws| claims_of(&read_state_file(&state_file), ws)),
+        Box::new(|_repo| None),
+    );
+    let judge = RootJudge::new(JudgeReads {
+        reaped: Box::new({
+            let meta = meta.clone();
+
+            move || read_reap_marks(&meta, now_ms())
+        }),
+        cards: Box::new(move || {
+            feed.refresh(Box::new(|_change| {}));
+
+            Ok(feed.current())
+        }),
+        facts: Box::new(move |ws| git_facts.facts(ws)),
+        now_ms: Box::new(now_ms),
+        noted: Box::new(|_tab, _progress| {}),
+        orchestrator: Box::new(|tab| tab == "@root"),
+    });
+    let hint = RefCell::new(ErrorHint::new(&meta, Box::new(now_ms)));
+    let extras = RootExtras::new(
+        meta.join("limits.json"),
+        Around {
+            decorators: Box::new({
+                let decorators = Rc::clone(&decorators);
+
+                move || decorators.borrow().ids()
+            }),
+            tick: Box::new({
+                let decorators = Rc::clone(&decorators);
+
+                move |ids, rows| decorators.borrow_mut().tick(ids, rows)
+            }),
+            working_hours: Box::new({
+                let config = Rc::clone(&config);
+
+                move || Ok(config.borrow_mut().working_hours())
+            }),
+            errors: Box::new(move || Ok(hint.borrow_mut().read())),
+        },
+    );
+    let ids = Rc::clone(&decorators);
+    Polling::new(source, judge, extras, Box::new(move || ids.borrow().ids()))
+}
+
+fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
+    let meta = env.meta();
+    let state_file = meta.join("state.json");
+    let program = io.self_command.to_vec();
+    let mux = io.mux;
+    let polling = polling(env, mux, &program, &meta);
+    let own_tab = own.to_owned();
+    let next = {
+        let program = program.clone();
+
+        move || spawn_detached(&program, &["next"])
+    };
+    let remove = {
+        let program = program.clone();
+
+        move |ws: &str| {
+            if ws.starts_with('@') {
+                return Some(format!(
+                    "{ws} is an orchestration tab, which always stays open; it can't be removed or cleaned up"
+                ));
+            }
+
+            spawn_detached(&program, &["rm", ws]);
+
+            None
+        }
+    };
+    let cwd = env.root.join(own);
+    let cwd_text = cwd.to_string_lossy().into_owned();
+    let site = Site {
+        mux,
+        meta: &meta,
+        own,
+        cwd: &cwd_text,
+        program: &program,
+        remove: &remove,
+    };
+    let bindings = MuxBindings::new(
+        own,
+        &meta,
+        &program,
+        binding_facts(env, mux, &meta, &state_file),
+    );
+    let layout_file: PathBuf = meta.join("layout-choice");
+    let views = Views::new(
+        Layout::Auto,
+        layout_file,
+        ViewReach {
+            listed: Box::new(|_id| Vec::new()),
+            reload: Box::new(|| {}),
+        },
+    );
+    let offset = zone_offset_min();
+    let drawing = Drawing::new(
+        own,
+        None,
+        io.version.to_owned(),
+        DrawReads {
+            now_ms: Box::new(now_ms),
+            offset_min: Box::new(move || offset),
+            tool_calls: Box::new(|_tab| None),
+            bound: Box::new(|| (BoundKeys::default(), None)),
+        },
+    );
+    let world = Sidebar::new(Parts {
+        mux,
+        own: own_tab,
+        tabs: MuxTabs {
+            mux,
+            meta: &meta,
+            own,
+            next: &next,
+        },
+        actions: MuxActions::new(site),
+        bindings,
+        views,
+        polling,
+        drawing,
+    });
+    let mut app = App::new(world, own);
+
+    match ob_pane::run(&mut app, TICK_MS) {
+        Ok(()) => 0,
+        Err(why) => {
+            writeln!(io.err, "overbridge sidebar: {why}").unwrap_or_default();
+
+            1
+        }
+    }
+}
+
+fn binding_facts<'a>(env: &Env, mux: &'a dyn Mux, meta: &Path, state_file: &Path) -> Facts<'a> {
+    let (agent_dir, state) = (meta.join("agent"), state_file.to_owned());
+
+    Facts {
+        reload: Box::new(|| (Vec::new(), None)),
+        item: Box::new(|| None),
+        iceboxed: Box::new(move |ws| {
+            read_state_file(&state)
+                .get("workspaces")
+                .and_then(|all| all.get(ws))
+                .and_then(|record| record.get("iceboxed"))
+                .is_some_and(|mark| !mark.is_null())
+        }),
+        waiting: Box::new(move |ws| {
+            read_state_file(&agent_dir.join(format!("{ws}.json")))
+                .get("state")
+                .and_then(Value::as_str)
+                == Some("waiting")
+        }),
+        type_text: Box::new(
+            move |ws, text| match find_pane(&mux.list_panes(), ws, "claude") {
+                Some(found) if mux.send_text(&found.id, text) => Ok(()),
+                Some(_) => Err("could not type into the agent pane".to_owned()),
+                None => Err(format!("{ws} has no agent pane")),
+            },
+        ),
+        env: vec![
+            (
+                "OVERBRIDGE_ROOT".to_owned(),
+                env.root.to_string_lossy().into_owned(),
+            ),
+            ("OVERBRIDGE_SELF".to_owned(), String::new()),
+        ],
+    }
+}

@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result};
 use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
-    SERVER, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
+    SERVER, SIDEBAR, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -16,12 +16,13 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 14] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 15] = [
         check,
         work,
         life,
         request,
         explore,
+        sidebar,
         guard,
         propose,
         propose_ui,
@@ -342,6 +343,38 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
         &mut ob_explore::Io {
             mux: &mux,
             self_command: &own,
+            err: &mut stderr,
+        },
+    )
+}
+
+/// Run `sidebar` in Rust while `OVERBRIDGE_RUST_SIDEBAR` is set: the exit code, or None to run the TypeScript CLI.
+fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
+    if std::env::var_os("OVERBRIDGE_RUST_SIDEBAR").is_none_or(|value| value.is_empty()) {
+        return None;
+    }
+
+    let env = Env::from_process()?;
+
+    if route(SIDEBAR, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let var = |key: &str| std::env::var(key).ok();
+    let mux = ob_life::tmux(&var, None);
+    let own = self_command();
+    let mut stderr = std::io::stderr();
+
+    ob_sidebar_run::run(
+        &env,
+        &words,
+        &mut ob_sidebar_run::RunIo {
+            mux: &mux,
+            self_command: &own,
+            version: env!("CARGO_PKG_VERSION"),
             err: &mut stderr,
         },
     )

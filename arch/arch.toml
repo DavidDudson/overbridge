@@ -95,8 +95,8 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob-sidebar-run = 14  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); the card readers add more
-ob = 23              # +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
+ob-sidebar-run = 16  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); the card readers add more
+ob = 24              # +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
 ob-gui-diff = 4
 ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
@@ -163,7 +163,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
-ob-sidebar-run = 110 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
+ob-sidebar-run = 113 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
 ob-action = 22          # +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate
 ob-argv = 7
 ob-gui-api = 90
@@ -232,7 +232,7 @@ ob-section = 13
 ob-view = 35
 ob-watch = 98
 ob-work = 23          # +11: the item names, branch stamp and facts `start` reads
-ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
+ob = 22               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
 obd = 453             # +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host

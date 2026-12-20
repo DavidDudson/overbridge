@@ -76,7 +76,7 @@ fn strings_of(map: &Value, key: &str) -> Vec<String> {
 }
 
 /// HEAD of the worktree at `tree` from its git files, with no process; none when anything is unreadable.
-fn head_sha(tree: &Path) -> Option<String> {
+pub(crate) fn head_sha(tree: &Path) -> Option<String> {
     let pointer = std::fs::read_to_string(tree.join(".git")).ok()?;
     let gitdir = tree.join(pointer.trim().strip_prefix("gitdir:")?.trim());
     let head = std::fs::read_to_string(gitdir.join("HEAD")).ok()?;
