@@ -87,6 +87,17 @@ fn post(
         idempotency_key: key.to_owned(),
         client_id: client_id.to_owned(),
         human_token,
+        cwd: std::env::current_dir()
+            .ok()
+            .and_then(|dir| dir.to_str().map(str::to_owned)),
+        env: ob_action::CARRIED_ENV
+            .iter()
+            .filter_map(|name| {
+                std::env::var(name)
+                    .ok()
+                    .map(|value| ((*name).to_owned(), value))
+            })
+            .collect(),
     };
     let Ok(body) = serde_json::to_string(&request) else {
         return Sent::Unreachable;
@@ -159,7 +170,7 @@ mod tests {
         std::fs::create_dir_all(sock.parent().unwrap()).unwrap();
         let listener = UnixListener::bind(sock).unwrap();
         let count = Arc::clone(runs);
-        let runner: Runner = Arc::new(move |_words| {
+        let runner: Runner = Arc::new(move |_words, _scene| {
             count.fetch_add(1, Ordering::SeqCst);
             Ran {
                 ok: true,
