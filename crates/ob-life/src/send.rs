@@ -44,7 +44,7 @@ pub(crate) fn flat_line(text: &str) -> String {
 }
 
 /// Type `text` into `workspace`'s agent pane and submit it.
-fn type_into(ctx: &Ctx<'_>, workspace: &str, text: &str) -> Result<(), Failure> {
+pub(crate) fn type_into(ctx: &Ctx<'_>, workspace: &str, text: &str) -> Result<(), Failure> {
     let title = format!("{workspace} · claude");
     let pane = ctx
         .mux

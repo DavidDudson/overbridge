@@ -222,6 +222,12 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
             var: &|key| std::env::var(key).ok(),
             host,
             obd: obd.as_ref(),
+            stdin: &|| {
+                let mut text = String::new();
+                std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_default();
+
+                text
+            },
         },
     );
     std::io::stdout().flush().unwrap_or_default();

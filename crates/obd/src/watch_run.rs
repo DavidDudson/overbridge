@@ -647,6 +647,9 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         woken: BTreeSet::new(),
     };
     let extra = |port: &Port<'_>, kind: &str| port.effect(kind, &json!({}), EXTRA_MS);
+    if let Err(err) = extra(&port, "local-review") {
+        tracing::warn!(error = %err, "watch: the local review tick failed");
+    }
     match extra(&port, "pre") {
         Ok(value) => {
             port.woken = value
@@ -856,7 +859,7 @@ mod tests {
 
         drop(beat(&run, rt().handle(), true));
 
-        assert_eq!(calls(dir.path()), vec!["pre".to_owned()]);
+        assert_eq!(calls(dir.path()), vec!["local-review".to_owned(), "pre".to_owned()]);
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
         assert_eq!(after["futureField"], json!({ "a": [1, 2] }));
@@ -871,7 +874,7 @@ mod tests {
         let first = calls(dir.path()).len();
         drop(beat(&run, handle.handle(), false));
 
-        assert_eq!((first, calls(dir.path()).len()), (1, 1));
+        assert_eq!((first, calls(dir.path()).len()), (2, 2));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 

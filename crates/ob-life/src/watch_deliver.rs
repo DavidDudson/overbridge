@@ -1,0 +1,171 @@
+//! `watch effect deliver`: hand a watch task to the workspace of a watched PR: type it into a running agent, reopen a closed
+//! agent pane or tab on the last conversation, or recreate a removed workspace on the PR's branch.
+
+use ob_mux::TabFocus;
+use ob_proto::state::WatchEntry;
+use ob_ws::{Conversation, Reopen, ensure_agent_pane};
+use serde_json::Value;
+
+use crate::Ctx;
+use crate::add::scaffold;
+use crate::checkout::{Options, checkout};
+use crate::failure::Failure;
+use crate::layout::{agent_dir, own_command};
+use crate::new::create_workspace;
+use crate::opening::{Opening, open_tab};
+use crate::rm::remove_workspace;
+use crate::send::type_into;
+use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
+use crate::{RemoveError, RemoveIo};
+
+type Record = serde_json::Map<String, Value>;
+
+/// The record of `ws`, none when it is not a workspace.
+fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Record>, Failure> {
+    let Some(root) = read_state_value(ctx)? else {
+        return Ok(None);
+    };
+
+    Ok(workspaces_of(&root)?
+        .get(ws)
+        .and_then(Value::as_object)
+        .cloned())
+}
+
+/// Open `ws`'s tab in the background on its last conversation with `prompt`; a refusal fails, so the trigger stays unfired.
+fn open_or_fail(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<(), Failure> {
+    let record = record_of(ctx, ws)?.ok_or_else(|| Failure::say(format!("no workspace '{ws}'")))?;
+    let opened = open_tab(
+        ctx,
+        &Opening {
+            ws,
+            record: &record,
+            prompt: Some(prompt),
+            resume: true,
+            focus: TabFocus::Background,
+        },
+    )?;
+
+    if opened.ok {
+        return Ok(());
+    }
+
+    Err(Failure::say(format!(
+        "could not open {ws}'s tab: {}",
+        opened.error.as_deref().unwrap_or("no reason given")
+    )))
+}
+
+/// Recreate a removed watched workspace: same name, agent and launch, holding the PR's branch.
+fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
+    let ws = entry.ws.as_str();
+
+    create_workspace(
+        ctx,
+        ws,
+        &[],
+        entry.agent.as_ref().map(|agent| agent.as_str()),
+        None,
+    )?;
+
+    let reference = format!("#{}", entry.pr);
+
+    if let Err(fault) = checkout(ctx, (ws, &entry.repo), &reference, &Options::plain()) {
+        let mut io = RemoveIo {
+            err: &mut *ctx.err,
+            mux: ctx.mux,
+            var: ctx.var,
+            obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+        };
+
+        // the checkout's own failure is the one to report
+        match remove_workspace(ctx.env, ws, true, &mut io) {
+            Ok(()) | Err(RemoveError::Failed(_)) => {}
+        }
+
+        return Err(fault);
+    }
+
+    if let Some(launch) = &entry.launch {
+        let value = serde_json::to_value(launch)
+            .map_err(|fault| Failure::say(format!("launch: {fault}")))?;
+
+        with_state(ctx, |_ctx, state| {
+            workspace(state, ws)?.insert("launch".to_owned(), value);
+
+            Ok(())
+        })?;
+    }
+
+    scaffold(ctx, ws)
+}
+
+/// Type `prompt` into the live agent of `ws`, or bring its tab or agent pane back; what was done.
+fn deliver_to(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<String, Failure> {
+    if !ctx.mux.in_session() {
+        return Err(Failure::say(format!("no tmux session to open {ws} in")));
+    }
+    let record =
+        record_of(ctx, ws)?.ok_or_else(|| Failure::say(format!("{ws} is not a workspace")))?;
+
+    if !ctx.mux.tabs().iter().any(|tab| tab == ws) {
+        open_or_fail(ctx, ws, prompt)?;
+
+        return Ok(format!("reopened {ws}'s tab"));
+    }
+    let title = format!("{ws} · claude");
+
+    if ctx
+        .mux
+        .list_panes()
+        .iter()
+        .any(|pane| !pane.exited && pane.tab == ws && pane.title == title)
+    {
+        type_into(ctx, ws, prompt)?;
+
+        return Ok(format!("sent the task to {} in {ws}", agent_of(&record)?));
+    }
+    let agent = agent_of(&record)?;
+    let cwd = agent_dir(ctx, ws, &repo_names(&record)?, &agent);
+    let own = own_command(ctx);
+    let reopen = Reopen {
+        ws,
+        cwd: &cwd,
+        own: &own,
+        now_ms: ctx.now_ms,
+        prompt: Some(prompt),
+        conversation: Conversation::Continue,
+    };
+
+    if ensure_agent_pane(ctx.mux, &reopen, &mut None) {
+        Ok(format!("reopened {ws}'s agent"))
+    } else {
+        Err(Failure::say(format!(
+            "{ws} has a tab but its agent pane did not open"
+        )))
+    }
+}
+
+/// Hand `prompt` to `entry`'s workspace; what was done.
+pub(crate) fn deliver(
+    ctx: &mut Ctx<'_>,
+    entry: &WatchEntry,
+    prompt: &str,
+) -> Result<String, Failure> {
+    // outside a session a tab opens nothing and still says ok, so the task would be lost
+    if !ctx.mux.in_session() {
+        return Err(Failure::say(format!(
+            "no tmux session to open {} in",
+            entry.ws
+        )));
+    }
+
+    if record_of(ctx, &entry.ws)?.is_none() {
+        respawn(ctx, entry)?;
+        open_or_fail(ctx, &entry.ws, prompt)?;
+
+        return Ok(format!("recreated {} on {}", entry.ws, entry.branch));
+    }
+
+    deliver_to(ctx, &entry.ws, prompt)
+}

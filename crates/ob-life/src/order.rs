@@ -101,7 +101,7 @@ pub(crate) fn is_removing(record: &Record, now_ms: u64) -> bool {
 }
 
 /// Whether the local-review mark still describes the workspace: each repo it names is at the recorded commit and has no PR.
-fn awaits_local_review(ctx: &Ctx<'_>, name: &str, record: &Record) -> bool {
+pub(crate) fn awaits_local_review(ctx: &Ctx<'_>, name: &str, record: &Record) -> bool {
     let Some(heads) = record
         .get("localReview")
         .and_then(|mark| mark.get("heads"))

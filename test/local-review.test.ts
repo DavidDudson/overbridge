@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { clearLocalReview, expiryDue, localReviewRows } from "../src/local-review";
 import { type Chunk, ChunkKind, SHIP_PROMPT } from "../src/local-review-chunks";
 import { createLocalReviewController, type ReviewDeps } from "../src/local-review-pane";
-import { localReviewTick, type LocalReviewDeps } from "../src/local-review-tick";
 import { renderLocalReview } from "../src/local-review-view";
 import { localReviewBadgeOf } from "../src/my-badges";
 import { IceboxReason, readState, ReviewStatus, type State, withState, type WorkspaceState, workspaceFault } from "../src/state";
@@ -80,53 +79,6 @@ describe("localReviewRows", () => {
     });
 
     expect(localReviewRows(state, () => {}, () => true)).toEqual([{ ws: "live", summary: mark.summary, since: mark.at, claims: ["app:feat/1-x"], iceboxed: false, risks }]);
-  });
-});
-
-function tickDeps(state: State, over: Partial<LocalReviewDeps> = {}) {
-  const frozen: string[] = [];
-  const logged: string[] = [];
-  const reported: string[] = [];
-
-  const deps: LocalReviewDeps = {
-    state: () => state,
-    live: () => true,
-    agent: () => resting,
-    focused: () => undefined,
-    idleMinutes: () => IDLE,
-    freeze: async (ws) => void frozen.push(ws),
-    now: () => NOW,
-    log: (line) => void logged.push(line),
-    report: (ws) => void reported.push(ws),
-    ...over,
-  };
-
-  return { deps, frozen, logged, reported };
-}
-
-describe("localReviewTick", () => {
-  test("ices each expired workspace and leaves the rest", async () => {
-    const state = stateOf({ due: workspace(), unmarked: workspace({ localReview: undefined }), shown: workspace() });
-    const { deps, frozen } = tickDeps(state, { focused: () => "shown" });
-
-    expect(await localReviewTick(deps)).toEqual(["due"]);
-    expect(frozen).toEqual(["due"]);
-  });
-
-  test("a workspace that cannot be iceboxed is logged and the tick goes on", async () => {
-    const state = stateOf({ dirty: workspace(), clean: workspace() });
-
-    const { deps, logged, reported } = tickDeps(state, {
-      freeze: async (ws) => {
-        if (ws === "dirty") {
-          throw new Error("dirty has uncommitted changes in app; commit first");
-        }
-      },
-    });
-
-    expect(await localReviewTick(deps)).toEqual(["clean"]);
-    expect(logged.join("\n")).toContain("dirty could not be iceboxed for local review: dirty has uncommitted changes");
-    expect(reported).toEqual(["dirty"]);
   });
 });
 

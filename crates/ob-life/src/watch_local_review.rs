@@ -1,0 +1,120 @@
+//! `watch effect local-review`: freeze each workspace that has waited on the user's local review past the idle limit.
+
+use serde_json::{Map, Value};
+
+use crate::Ctx;
+use crate::failure::Failure;
+use crate::icebox::{Freezing, Reclaim, freeze};
+use crate::layout::ORCHESTRATION;
+use crate::order::{awaits_local_review, is_removing, pid_alive};
+use crate::state::{read_state_value, read_workspace, workspaces_of};
+use crate::watch_cmd::said;
+
+/// The handoff's Next line for a workspace frozen for local review.
+const NEXT: &str =
+    "the user is reviewing this work locally: wait for their word before you push or open a PR";
+
+type Record = Map<String, Value>;
+
+/// The `at` of the agent's state file, in epoch ms.
+fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
+    let text = std::fs::read_to_string(ob_ws::agent_state_path(&ctx.env.meta(), ws)).ok()?;
+    let raw: Value = serde_json::from_str(&text).ok()?;
+
+    raw.get("at")?
+        .as_f64()
+        .filter(|at| *at >= 0.0)
+        .map(|at| at.floor() as u64)
+}
+
+/// Whether `record` has idled past `idle_minutes` while it waits on the review and nobody looks at it.
+fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, focused: Option<&str>, idle_minutes: u64) -> bool {
+    let present = |key: &str| record.get(key).is_some_and(|value| !value.is_null());
+
+    if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws)
+        || !present("localReview")
+        || focused == Some(ws)
+        || present("review")
+        || present("admin")
+        || present("iceboxed")
+        || is_removing(record, ctx.now_ms)
+        || !awaits_local_review(ctx, ws, record)
+    {
+        return false;
+    }
+    let now = serde_json::Number::from(ctx.now_ms)
+        .as_f64()
+        .unwrap_or_default();
+    let state = ob_ws::agent_state(&ctx.env.meta(), ws, now, &|pid| pid_alive(u64::from(pid)));
+    let resting = ob_ws::at_rest(state.as_deref()) && state.is_some();
+
+    resting
+        && agent_at(ctx, ws).is_some_and(|at| {
+            ctx.now_ms
+                .checked_sub(at)
+                .is_some_and(|age| age >= idle_minutes.saturating_mul(60_000))
+        })
+}
+
+/// The workspaces frozen this pass.
+pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+        .map_err(|error| Failure::say(error.to_string()))?;
+    let settings = layers.to_json();
+    let watch = settings.get("watch").unwrap_or(&Value::Null);
+
+    if !watch
+        .get("localReview")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Ok(Vec::new());
+    }
+    let idle = watch
+        .get("localReviewIdleMinutes")
+        .and_then(Value::as_u64)
+        .unwrap_or(30);
+    let focused = if ctx.mux.in_session() {
+        ctx.mux.current_tab()
+    } else {
+        None
+    };
+    let Some(root) = read_state_value(ctx)? else {
+        return Ok(Vec::new());
+    };
+    let names: Vec<String> = workspaces_of(&root)?
+        .iter()
+        .filter(|(ws, record)| {
+            record
+                .as_object()
+                .is_some_and(|map| due(ctx, ws, map, focused.as_deref(), idle))
+        })
+        .map(|(ws, _record)| ws.clone())
+        .collect();
+    let mut frozen = Vec::new();
+
+    for ws in names {
+        let record = read_workspace(ctx, &ws)?;
+        let how = Freezing {
+            reason: "local review",
+            blocked: None,
+            next: NEXT,
+            reclaim: Reclaim::default(),
+            keeps_commits: true,
+        };
+
+        match freeze(ctx, &ws, &record, &how) {
+            Ok(_handoff) => frozen.push(ws),
+            Err(fault) => {
+                let why = said(fault);
+
+                drop(writeln!(
+                    ctx.err,
+                    "{ws} could not be iceboxed for local review: {why}"
+                ));
+            }
+        }
+    }
+
+    Ok(frozen)
+}
