@@ -5,6 +5,7 @@ mod denials;
 mod errors;
 mod fmt;
 mod frame;
+mod hooks;
 mod text;
 mod timeouts;
 mod usage;
@@ -21,6 +22,10 @@ pub use errors::{
     render_errors,
 };
 pub use frame::{ListCursor, ViewFrame};
+pub use hooks::{
+    HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HookExtras, HookOffender, HookRow, list_hooks,
+    render_hooks,
+};
 pub use timeouts::{
     TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, TimeoutRow, list_timeouts, render_timeouts,
 };
