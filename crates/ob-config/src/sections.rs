@@ -23,6 +23,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "gui-chat",
     "stack",
     "sandbox",
+    "mux",
     "sidebar-run",
 ];
 

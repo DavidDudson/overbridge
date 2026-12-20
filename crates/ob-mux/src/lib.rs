@@ -5,6 +5,7 @@
 //! tmux commands (`src/tmux-layout.ts`), `widths` the pure width and height plan (`src/pane-widths.ts`).
 
 pub mod conf;
+pub mod config;
 pub mod exec;
 pub mod layout;
 pub mod script;

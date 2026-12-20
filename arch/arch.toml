@@ -104,6 +104,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
+ob-mux = 5            # ob-fs, ob-shellview, ob-spawn, ob-section and ob-units (the `mux` config section)
 ob-sidebar-run = 20  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); ob-section and ob-units (the `sidebar-run` section); the card readers add more
 ob = 30              # +ob-perf-cmd and +ob-mux: the `perf` pane and its tab view; +ob-stack: the `stack` section; +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
 ob-gui-diff = 4
@@ -219,7 +220,7 @@ ob-request = 25
 ob-ids = 5
 ob-mcp = 83           # +ArgError, LoadError (TableError) and ServeError: the typed errors of #1292
 ob-recommend = 6
-ob-mux = 45   # +conf::write_conf, the server config `up` writes
+ob-mux = 46   # +conf::write_conf, the server config `up` writes; +config::MuxSection, the `mux` section
 ob-proc = 87
 ob-propose = 48
 ob-propose-ui = 7   # +decide: `propose-ui decide`
@@ -273,7 +274,7 @@ ob-hook = 6
 ob-lsp = 4       # `config`: the section type `ob` registers; `watch`: the changed-file scan obd drives
 ob-life = 1      # `config`: the section type `ob` registers
 ob-mcp = 9
-ob-mux = 7   # +conf
+ob-mux = 8   # +conf, +config
 ob-job = 1
 ob-proc = 8
 ob-proto = 10

@@ -16,6 +16,7 @@ use crate::digits::Digits;
 use crate::drawing::Drawing;
 use crate::polling::Polling;
 use crate::tabs::MuxTabs;
+use crate::throttle::Throttle;
 use crate::views::Views;
 
 /// The parts of a sidebar's world, each built from its own readers.
@@ -27,6 +28,7 @@ pub struct Parts<'a, So, Ju, Ex> {
     pub bindings: MuxBindings<'a>,
     pub views: Views,
     pub polling: Polling<'a, So, Ju, Ex>,
+    pub throttle: Throttle<'a>,
     pub drawing: Drawing<'a>,
     pub diff: DiffSeeder<'a>,
     pub digits: Digits,
@@ -177,6 +179,11 @@ where
 
     fn poll(&mut self, last: &Model<Value>) -> Model<Value> {
         let parts = &mut self.parts;
+
+        if !parts.throttle.due() {
+            return last.clone();
+        }
+
         let model = parts.polling.poll(&mut parts.views, &parts.own, last);
 
         // a poll that could not read the state does not know the tab, so it seeds nothing

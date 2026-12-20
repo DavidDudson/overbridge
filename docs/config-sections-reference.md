@@ -150,6 +150,16 @@ Reload: hot. Set from: the root config.yml only.
 | `sandbox.log-allowed` | boolean | `false` | Keep allowed accesses too, so the Stats counts show the share that passes. |
 | `sandbox.rules` | array | `[]` | Rules tried before the built-in ones. |
 
+## mux
+
+What a pane does while its tab is not the focused one.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `mux.hidden-poll` | string (such as 30s) | `"30s"` | How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls. |
+
 ## sidebar-run
 
 The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.

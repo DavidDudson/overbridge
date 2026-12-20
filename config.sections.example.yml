@@ -197,6 +197,11 @@ sandbox:
   # Rules tried before the built-in ones.
   rules: []
 
+# What a pane does while its tab is not the focused one.
+mux:
+  # How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.
+  hidden-poll: "30s"
+
 # The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
 sidebar-run:
   # The ping a pane sends the server so it stays up (and starts, when it is down) while a sidebar is open.

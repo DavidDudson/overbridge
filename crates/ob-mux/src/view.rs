@@ -13,9 +13,6 @@ use crate::tmux::Mux;
 /// How old the shared view may be before a reader refreshes it.
 pub const VIEW_MAX_AGE_MS: i64 = 1_000;
 
-/// How often a pane on a hidden tab still gathers and draws, so it is close to current when shown.
-pub const HIDDEN_POLL_MS: i64 = 30_000;
-
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
@@ -109,11 +106,20 @@ pub fn is_focused(tab: &str, view: &View) -> bool {
     view.focused.as_deref().is_none_or(|focused| focused == tab)
 }
 
-/// Whether a poll tick should do its full work: always on the focused tab, every [`HIDDEN_POLL_MS`] on a hidden one. A
-/// hidden pane that holds a live event stream (`live`) does not poll at all.
+/// Whether a poll tick should do its full work.
+///
+/// Always on the focused tab; on a hidden one only every `hidden_poll_ms` (`mux.hidden-poll`).
 #[must_use]
-pub fn should_poll(tab: &str, view: &View, last_poll_at_ms: i64, now_ms: i64, live: bool) -> bool {
-    is_focused(tab, view) || (!live && now_ms.saturating_sub(last_poll_at_ms) >= HIDDEN_POLL_MS)
+pub fn should_poll(
+    tab: &str,
+    view: &View,
+    last_poll_at_ms: i64,
+    now_ms: i64,
+    hidden_poll_ms: i64,
+) -> bool {
+    is_focused(tab, view)
+        || hidden_poll_ms <= 0
+        || now_ms.saturating_sub(last_poll_at_ms) >= hidden_poll_ms
 }
 
 #[cfg(test)]
@@ -221,19 +227,26 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_zero_interval_polls_a_hidden_tab_every_tick_whatever_the_clock_does() {
+        assert!(should_poll("a", &view(Some("b")), 1_000, 999, 0));
+    }
+
     #[rstest]
-    #[case::focused(Some("a"), (0, 0), false, true)]
-    #[case::unknown_focus_never_goes_quiet(None, (0, 0), false, true)]
-    #[case::hidden_waits(Some("b"), (0, 29_999), false, false)]
-    #[case::hidden_polls_every_thirty_seconds(Some("b"), (0, 30_000), false, true)]
-    #[case::hidden_live_stream_never_polls(Some("b"), (0, 99_000), true, false)]
+    #[case::focused(Some("a"), (0, 0), true)]
+    #[case::unknown_focus_never_goes_quiet(None, (0, 0), true)]
+    #[case::hidden_waits(Some("b"), (0, 29_999), false)]
+    #[case::hidden_polls_at_the_interval(Some("b"), (0, 30_000), true)]
+    #[case::hidden_after_a_backward_clock_waits(Some("b"), (1_000, 999), false)]
     fn polling(
         #[case] focused: Option<&str>,
         #[case] last_and_now: (i64, i64),
-        #[case] live: bool,
         #[case] expected: bool,
     ) {
         let (last, now) = last_and_now;
-        assert_eq!(should_poll("a", &view(focused), last, now, live), expected);
+        assert_eq!(
+            should_poll("a", &view(focused), last, now, 30_000),
+            expected
+        );
     }
 }

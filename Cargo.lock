@@ -5249,10 +5249,13 @@ name = "ob-mux"
 version = "2.0.0"
 dependencies = [
  "ob-fs",
+ "ob-section",
  "ob-shellview",
  "ob-spawn",
+ "ob-units",
  "pretty_assertions",
  "rstest",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",
