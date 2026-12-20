@@ -89,6 +89,9 @@ pub const MODS: &[Ported] = ob_mods::ROUTES;
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
+/// The commands `ob-sandbox` answers from the sandbox event files: `sandbox summary|events|suggest`.
+pub const SANDBOX: &[Ported] = &[&["sandbox"]];
+
 /// The commands `obd-client` runs with the process's stdout, stderr and exit code: `server` and `serve`.
 pub const SERVER: &[Ported] = obd_client::SERVER_ROUTES;
 
@@ -152,6 +155,7 @@ mod tests {
     #[case(WORK, &["prs", "triage", "--cached"], Route::Rust)]
     #[case(CLIENTS, &["prs"], Route::TypeScript)]
     #[case(CLIENTS, &["reviews"], Route::TypeScript)]
+    #[case(SANDBOX, &["sandbox", "events"], Route::Rust)]
     #[case(PERF, &["perf"], Route::Rust)]
     #[case(PERF, &["sidebar"], Route::TypeScript)]
     fn check_is_a_client_not_a_text_command(

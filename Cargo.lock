@@ -4619,6 +4619,7 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-request-cmd",
+ "ob-sandbox",
  "ob-sidebar-run",
  "ob-stack",
  "ob-state",
@@ -5089,6 +5090,8 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-request",
+ "ob-sandbox",
+ "ob-section",
  "ob-shellview",
  "ob-turn",
  "obd-client",
@@ -5421,6 +5424,20 @@ version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-sandbox"
+version = "2.0.0"
+dependencies = [
+ "ob-section",
+ "ob-shellview",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

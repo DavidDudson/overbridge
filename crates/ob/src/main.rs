@@ -10,12 +10,15 @@ use ob::{
     SERVER, SIDEBAR, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
+
+mod sandbox_cmd;
+
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 17] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 18] = [
         shell_command,
         check,
         work,
@@ -35,6 +38,8 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         stats,
         // skills lint is always native: the TypeScript command is gone
         skills,
+        // sandbox has no TypeScript command
+        sandbox_cmd::run,
     ];
 
     handlers.iter().find_map(|handler| handler(args))

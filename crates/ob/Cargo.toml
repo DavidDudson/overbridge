@@ -40,6 +40,7 @@ ob-mux = { path = "../ob-mux" }
 ob-perf-cmd = { path = "../ob-perf-cmd" }
 ob-sidebar-run = { path = "../ob-sidebar-run" }
 ob-request-cmd = { path = "../ob-request-cmd" }
+ob-sandbox = { path = "../ob-sandbox" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }
 obd-cmd = { path = "../obd-cmd" }

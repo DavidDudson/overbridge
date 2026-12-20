@@ -181,3 +181,18 @@ stack:
     max-files: null
     # Independent changes become sibling PRs on the default branch instead of layers of one stack.
     siblings: null
+
+# The sandbox policy.
+sandbox:
+  # `off` or `observe`. Enforcement is not built: no mode blocks or prompts yet.
+  mode: "off"
+  # Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`.
+  web-ports: ["47821"]
+  # Programs that run without a prompt.
+  allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]
+  # Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.
+  allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]
+  # Keep allowed accesses too, so the Stats counts show the share that passes.
+  log-allowed: false
+  # Rules tried before the built-in ones.
+  rules: []
