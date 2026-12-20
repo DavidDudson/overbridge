@@ -15,7 +15,8 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 14] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 15] = [
+        shell_command,
         check,
         work,
         life,
@@ -99,6 +100,34 @@ fn epoch_ms() -> u64 {
         })
 }
 
+/// `shell`: the exit code of its command. The TypeScript CLI no longer has it, so a failure is reported, never handed over.
+fn shell_command(args: &[std::ffi::OsString]) -> Handled {
+    if args.first()? != "shell" {
+        return None;
+    }
+    let refuse = |why: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
+
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return refuse("cannot resolve the workspaces root or this workspace's name");
+    };
+    let words: Vec<String> = args
+        .iter()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let mut stderr = std::io::stderr();
+    let mut log = |line: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(stderr, "{line}").unwrap_or_default();
+    };
+
+    Some(ob_check::run_shell(&env, &words, &mut log))
+}
+
 /// Run `ob check` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -118,19 +147,6 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         && let Some(repo) = repo.to_str()
     {
         return match ob_check::run_explore_shell(&env, repo, &mut log) {
-            ob_check::Exit::Code(code) => Some(code),
-            ob_check::Exit::Fallback => None,
-        };
-    }
-
-    if args.first().is_some_and(|arg| arg == "shell") {
-        let words: Vec<String> = args
-            .iter()
-            .skip(1)
-            .map(|arg| arg.to_str().map(str::to_owned))
-            .collect::<Option<_>>()?;
-
-        return match ob_check::run_shell(&env, &words, &mut log) {
             ob_check::Exit::Code(code) => Some(code),
             ob_check::Exit::Fallback => None,
         };

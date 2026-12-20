@@ -392,24 +392,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runShell({ rest, ws }: Ctx): Promise<number> {
-  // everything after `--` belongs to the child: never parse its flags
-  const cut = rest.indexOf("--");
-  const mine = cut < 0 ? rest : rest.slice(0, cut);
-  const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
-
-  if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
-    throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
-
-  if (values.dir !== undefined) {
-    cmd.enterDir(values.ws, positionals[0], values.dir);
-  }
-
-  cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
-
-  return 0;
-}
-
 const CHECK_USAGE = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
 function parseCheckArgs(rest: string[], cut: number, ws: Ctx["ws"]) {
@@ -552,7 +534,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
   ["watch", runWatch],
-  ["shell", runShell],
   ["check", runCheck],
 ]);
 
