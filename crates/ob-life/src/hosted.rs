@@ -10,6 +10,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
+use ob_pty::frame::{Frame, FrameDecoder};
 use serde_json::{Value, json};
 
 use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
@@ -24,9 +25,6 @@ pub const POLL: Duration = Duration::from_millis(250);
 const MARKER: &str = "__overbridge_extra_marker__";
 /// What the host's 409 on a spawn says when the session is already up (`session_route.rs`).
 const ALREADY_RUNNING: &str = "already running";
-const TAG_OUTPUT: u8 = 0;
-const TAG_EXIT: u8 = 1;
-const FRAME_HEAD: usize = 5;
 const READ_CHUNK: usize = 8192;
 
 /// One answer of the host.
@@ -97,36 +95,6 @@ fn split_at(probe: &[String]) -> Option<(Vec<String>, Vec<String>)> {
     ))
 }
 
-/// One attach frame: tag, then the payload.
-#[derive(Debug, PartialEq, Eq)]
-struct Frame<'buf> {
-    tag: u8,
-    payload: &'buf [u8],
-}
-
-/// The whole frames at the front of `buf` (tag u8, length u32 BE, payload) and how many bytes they took.
-fn parse_frames(buf: &[u8]) -> (Vec<Frame<'_>>, usize) {
-    let mut frames = Vec::new();
-    let mut rest = buf;
-    while let Some((head, after)) = rest.split_first_chunk::<FRAME_HEAD>() {
-        let [tag, len_high, len_mid_high, len_mid_low, len_low] = *head;
-        let len = usize::try_from(u32::from_be_bytes([
-            len_high,
-            len_mid_high,
-            len_mid_low,
-            len_low,
-        ]))
-        .unwrap_or(usize::MAX);
-        let Some((payload, next)) = after.split_at_checked(len) else {
-            break;
-        };
-        frames.push(Frame { tag, payload });
-        rest = next;
-    }
-
-    (frames, buf.len().saturating_sub(rest.len()))
-}
-
 /// The exit code of an exit frame's `{code, signal}`; 1 for a signal or text that is not that.
 fn exit_code_of(payload: &[u8]) -> i32 {
     serde_json::from_slice::<Value>(payload)
@@ -138,7 +106,7 @@ fn exit_code_of(payload: &[u8]) -> i32 {
 
 /// Write what the session printed to `term` until the stream ends; the exit code when it said how the agent ended.
 fn pump(mut stream: Box<dyn Read>, term: &mut dyn Terminal) -> Option<i32> {
-    let mut pending: Vec<u8> = Vec::new();
+    let mut decoder = FrameDecoder::default();
     let mut code = None;
     let mut chunk = [0_u8; READ_CHUNK];
     loop {
@@ -146,16 +114,15 @@ fn pump(mut stream: Box<dyn Read>, term: &mut dyn Terminal) -> Option<i32> {
             Ok(0) | Err(_) => return code,
             Ok(count) => count,
         };
-        pending.extend_from_slice(chunk.get(..read).unwrap_or_default());
-        let (frames, used) = parse_frames(&pending);
+        let Ok(frames) = decoder.push(chunk.get(..read).unwrap_or_default()) else {
+            return code;
+        };
         for frame in frames {
-            match frame.tag {
-                TAG_OUTPUT => term.write(frame.payload),
-                TAG_EXIT => code = Some(exit_code_of(frame.payload)),
-                _ => {}
+            match frame {
+                Frame::Output(bytes) => term.write(&bytes),
+                Frame::Exit(payload) => code = Some(exit_code_of(&payload)),
             }
         }
-        pending.drain(..used);
     }
 }
 
@@ -366,7 +333,7 @@ mod tests {
         let golden: Value = serde_json::from_str(GOLDEN).unwrap();
         for case in golden["frames"].as_array().unwrap() {
             let input = unhex(case["input"].as_str().unwrap());
-            let (frames, used) = parse_frames(&input);
+            let (frames, used) = ob_pty::frame::parse(&input);
             let got: Vec<Value> = frames
                 .iter()
                 .map(|item| json!({ "tag": item.tag, "payload": hex(item.payload) }))

@@ -12,6 +12,7 @@ use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
+use ob_frame::encode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,10 +22,7 @@ use crate::host::Host;
 use crate::session::Event;
 use crate::spec::{Size, Spawn};
 
-/// Frame tag: terminal output (the replay first, then live output).
-pub const TAG_OUTPUT: u8 = 0;
-/// Frame tag: the session ended; the payload is `{"code", "signal"}`.
-pub const TAG_EXIT: u8 = 1;
+pub use ob_frame::{TAG_EXIT, TAG_OUTPUT};
 /// The longest request line: a spawn spec or one paste of keystrokes.
 const REQUEST_MAX: u64 = 1 << 20;
 
@@ -73,17 +71,6 @@ enum Request {
     ReapWorkspace {
         ws: String,
     },
-}
-
-/// One frame of the attach stream.
-fn frame(tag: u8, payload: &[u8]) -> Vec<u8> {
-    let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(payload.len().saturating_add(5));
-    out.push(tag);
-    out.extend_from_slice(&len.to_be_bytes());
-    out.extend_from_slice(payload);
-
-    out
 }
 
 fn reply(stream: &mut UnixStream, body: &Value) -> io::Result<()> {
@@ -168,13 +155,13 @@ fn stream_attach(host: &Host, id: &str, stream: &mut UnixStream) -> io::Result<(
     let attached = session.attach();
     reply(stream, &json!({ "ok": true }))?;
     if !attached.replay.is_empty() {
-        stream.write_all(&frame(TAG_OUTPUT, &attached.replay))?;
+        stream.write_all(&encode(TAG_OUTPUT, &attached.replay))?;
     }
     while let Ok(event) = attached.events.recv() {
         match event {
-            Event::Output(bytes) => stream.write_all(&frame(TAG_OUTPUT, &bytes))?,
+            Event::Output(bytes) => stream.write_all(&encode(TAG_OUTPUT, &bytes))?,
             Event::Exit(info) => {
-                return stream.write_all(&frame(TAG_EXIT, exit_json(&info).to_string().as_bytes()));
+                return stream.write_all(&encode(TAG_EXIT, exit_json(&info).to_string().as_bytes()));
             }
         }
     }

@@ -19,6 +19,7 @@ pub mod settings;
 pub mod spec;
 pub mod supervise;
 
+pub use ob_frame as frame;
 pub use backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 pub use error::Failure;
 pub use host::{Host, SessionInfo};
