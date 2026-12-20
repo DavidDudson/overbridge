@@ -31,6 +31,7 @@ paths:
 - Add a new progress stage to `Stage`, `GROUP_OF`, `STAGE_LABEL` and `SECTION_STEP` in `src/progress.ts` and to `ob_state::Stage` (its `ALL` table and `progress_of`). Keep both cell counts equal, or `cardsFrom` drops the bar.
 - Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
 - Write progress facts only under the mkdir lock, and let stage tracking (`ob-sidebar-run`'s `StageNotes`) try the lock once per poll and never wait.
+- Seed a workspace tab's diff column from its sidebar (`DiffSeeder`) only while that tab is focused and the poll read the state. Open it right of Claude once, then refocus Claude. An orchestration tab has none.
 - Run the pane from `ob-sidebar-run`; `ob` routes `sidebar` there with no gate. Keep I/O in that crate and the rules pure in `ob-sidebar`.
 - Ping the server from the pane through `Presence` and `in_background`: the first poll, then at most every `sidebar-run.presence.every`, on a thread, never holding a poll. `ob` supplies the call (`obd_client::Client::owns_sweep`), which starts the server when none answers, since `ob-sidebar-run` sits below `obd-client`.
 - Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.

@@ -32,7 +32,7 @@ const RUN_MARGIN_MS: f64 = 15_000.0;
 /// After the command exits, how long its output is still read: a process it left in the background may hold the pipes open.
 const DRAIN: Duration = Duration::from_millis(200);
 /// Time between the TERM and the KILL sent to a command that outlived its limit.
-const KILL_GRACE: Duration = Duration::from_secs(5);
+pub(crate) const KILL_GRACE: Duration = Duration::from_secs(5);
 /// Most of a decorator's stdout and of its stderr that is read.
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
@@ -53,6 +53,7 @@ pub(crate) struct Spec {
     pub(crate) lists: Vec<String>,
     pub(crate) run: String,
     pub(crate) timeout_secs: u64,
+    pub(crate) refresh_secs: u64,
 }
 
 /// `<id>` for the sidebar's list, `<id>@<list>` for another.
@@ -149,7 +150,7 @@ pub(crate) fn run_options(rest: &[&str]) -> Option<Options> {
     })
 }
 
-fn decorators_dir(env: &Env) -> PathBuf {
+pub(crate) fn decorators_dir(env: &Env) -> PathBuf {
     env.meta().join("decorators")
 }
 
@@ -158,12 +159,12 @@ fn mkdir(path: &Path) -> std::io::Result<()> {
     fs::DirBuilder::new().create(path)
 }
 
-fn lock_dir(env: &Env, name: &str) -> PathBuf {
+pub(crate) fn lock_dir(env: &Env, name: &str) -> PathBuf {
     decorators_dir(env).join(format!("{name}.lock"))
 }
 
 /// `value` as JSON and a newline, by rename, readable by its owner only (`writeJsonAtomic`).
-fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
+pub(crate) fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -173,13 +174,13 @@ fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
 }
 
 /// Who holds a run lock: the claim's token and time, and the run's pid once it has started.
-struct Owner {
-    token: String,
-    at: f64,
-    pid: Option<u32>,
+pub(crate) struct Owner {
+    pub(crate) token: String,
+    pub(crate) at: f64,
+    pub(crate) pid: Option<u32>,
 }
 
-fn read_owner(lock: &Path) -> Option<Owner> {
+pub(crate) fn read_owner(lock: &Path) -> Option<Owner> {
     let text = fs::read_to_string(lock.join(OWNER_FILE)).ok()?;
     let raw: Value = serde_json::from_str(&text).ok()?;
     let raw = raw.as_object()?;
@@ -240,7 +241,7 @@ fn mtime_ms(path: &Path) -> Option<f64> {
 
 /// Claim `name`'s run: take its lock (or a stale one over), record the claim's token as the owner and stamp the start on `key`.
 /// None when another run holds it.
-fn claim(
+pub(crate) fn claim(
     env: &Env,
     host: &Host,
     spec: &Spec,
@@ -288,7 +289,7 @@ fn claim(
 }
 
 /// Release `name`'s lock if `token` still owns it; a lock another claim took over is left to its owner.
-fn release(env: &Env, name: &str, token: &str) {
+pub(crate) fn release(env: &Env, name: &str, token: &str) {
     let lock = lock_dir(env, name);
 
     if read_owner(&lock).is_some_and(|owner| owner.token != token) {
@@ -375,7 +376,7 @@ fn read_input(env: &Env, name: &str, list: &str) -> Option<(String, Value)> {
 }
 
 /// The rows of the last record, kept when a run fails.
-fn last_rows(env: &Env, name: &str) -> Map<String, Value> {
+pub(crate) fn last_rows(env: &Env, name: &str) -> Map<String, Value> {
     let read = || {
         let text = fs::read_to_string(decorators_dir(env).join(format!("{name}.json"))).ok()?;
         let raw: Value = serde_json::from_str(&text).ok()?;
@@ -453,7 +454,7 @@ fn exit_code(status: ExitStatus) -> i32 {
 }
 
 /// The exit code of `child`: TERM to its process group once `limit` passes, KILL `grace` later, and `TIMED_OUT_CODE` for a command killed that way.
-fn wait_bounded(mut child: Child, limit: Duration, grace: Duration) -> i32 {
+pub(crate) fn wait_bounded(mut child: Child, limit: Duration, grace: Duration) -> i32 {
     let group = child.id();
     let (sender, exited) = mpsc::channel();
 
@@ -729,6 +730,7 @@ mod tests {
             lists: vec!["workspaces".to_owned()],
             run: run.to_owned(),
             timeout_secs,
+            refresh_secs: 60,
         }
     }
 

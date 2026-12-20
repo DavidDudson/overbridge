@@ -1,4 +1,4 @@
-//! What each key does in the Tickets list, the detail and the repo prompt (the key functions of `src/worklist-run.ts`).
+//! What each key does in the Tickets list, the detail and the repo prompt.
 
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Ranked, SortState, rank};

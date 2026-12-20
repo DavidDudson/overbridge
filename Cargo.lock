@@ -4624,6 +4624,7 @@ dependencies = [
  "ob-state",
  "ob-testkit",
  "ob-work",
+ "ob-worklist-run",
  "ob-ws",
  "obd-client",
  "obd-cmd",
@@ -5685,6 +5686,7 @@ dependencies = [
  "ob-browser",
  "ob-cli",
  "ob-config",
+ "ob-decor",
  "ob-diff",
  "ob-findings",
  "ob-fs",
@@ -5731,11 +5733,36 @@ dependencies = [
 name = "ob-worklist-cmd"
 version = "2.0.0"
 dependencies = [
+ "ob-bindings",
+ "ob-decor",
+ "ob-pane",
  "ob-proto",
  "ob-termtext",
  "ob-worklist",
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-worklist-run"
+version = "2.0.0"
+dependencies = [
+ "ob-bindings",
+ "ob-cli",
+ "ob-config",
+ "ob-decor",
+ "ob-mux",
+ "ob-pane",
+ "ob-proto",
+ "ob-spawn",
+ "ob-work",
+ "ob-worklist",
+ "ob-worklist-cmd",
+ "ob-ws",
+ "pretty_assertions",
+ "serde_json",
+ "sha1",
+ "tempfile",
 ]
 
 [[package]]

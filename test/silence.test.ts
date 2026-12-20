@@ -6,8 +6,7 @@ import { carrySeenAt, isSilenced, parseMentions, parseStore, readMentions, readS
 import { listedUrls, MENTION_REFRESH_MS, mentionScanError, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
 import { prBadgeFromCache, prListBadge, workBadgeFromCache } from "../src/my-badges";
 import { readPrList, refreshPrList } from "../src/prlist-run";
-import { renderWorklist } from "../src/worklist-run";
-import { rank, type WorkRow } from "../src/pm/worklist";
+import type { WorkRow } from "../src/pm/worklist";
 import { prsView } from "../src/prs-view";
 import { reviewsView } from "../src/reviews-view";
 import type { PrRow } from "../src/pr-rows";
@@ -140,12 +139,6 @@ describe("views draw a silenced row dim with a bell", () => {
     expect(strip(prsView.render([pr()], view))).not.toContain("󰂛");
     expect(strip(reviewsView.render([pr({ group: "team" })], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
     expect(strip(reviewsView.render([], { ...view, selected: 0 }))).toContain("x silence");
-  });
-
-  test("work", () => {
-    const out = strip(renderWorklist(rank([work()]), { selected: 9, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: Date.parse(T2), silenced: new Set([URL_B]) }));
-    expect(out).toContain("󰂛 Issue");
-    expect(out).toContain("x silence");
   });
 });
 

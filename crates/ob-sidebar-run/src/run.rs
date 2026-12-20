@@ -25,6 +25,7 @@ use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
 use crate::config::RootConfig;
 use crate::decorators::{Decorators, Wiring as DecoratorWiring};
+use crate::diff_seed::DiffSeeder;
 use crate::digits::Digits;
 use crate::drawing::{Drawing, Reads as DrawReads};
 use crate::errors::ErrorHint;
@@ -559,11 +560,17 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         views,
         polling,
         drawing,
+        diff: DiffSeeder::new(mux, own, &program, &cwd_text),
         digits: Digits::new(&meta),
     });
     let mut app = App::new(world, own);
 
-    match ob_pane::run(&mut app, TICK_MS) {
+    exit_code(io, ob_pane::run(&mut app, TICK_MS))
+}
+
+/// The pane's exit code: 0 after a clean loop, else 1 with the reason on stderr.
+fn exit_code<E: std::fmt::Display>(io: &mut Io<'_>, ended: Result<(), E>) -> i32 {
+    match ended {
         Ok(()) => 0,
         Err(why) => {
             writeln!(io.err, "overbridge sidebar: {why}").unwrap_or_default();

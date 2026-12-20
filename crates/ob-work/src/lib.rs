@@ -20,6 +20,7 @@ mod browser;
 mod ci;
 mod decor_text;
 mod decorators;
+mod decorators_list;
 mod decorators_run;
 mod diff;
 mod diff_facts;
@@ -66,7 +67,9 @@ mod whip_plan;
 mod whoami;
 mod widths;
 
+pub use decorators_list::decorate_list;
 pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
+pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
