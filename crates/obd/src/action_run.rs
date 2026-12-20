@@ -555,13 +555,7 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         assert_eq!(
             seen.lock().unwrap().clone(),
-            vec![vec![
-                "request",
-                "approve-shown",
-                "ab12",
-                "d1",
-                "--workspace"
-            ]]
+            vec![vec!["request", "approve-shown", "ab12", "d1", "--workspace"]]
         );
         assert_eq!(parsed(&gui), parsed(&tui));
         assert_eq!(parsed(&tui)["status"], "ok");

@@ -37,7 +37,7 @@ use ob_gui_api::{Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, ac
 
 use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptions, px, size};
 
-use controller::Controller;
+use controller::{Controller, Leader};
 use options::Options;
 use shell::{Launch, Shell};
 use worker::Settings;
@@ -56,7 +56,9 @@ fn controller() -> Controller {
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
     );
-    Controller::new(Workspaces::new(Vec::new()), commands, window_available)
+    let leader =
+        Leader::parse(&std::env::var("OB_GUI_LEADER").unwrap_or_else(|_| "ctrl-space".to_owned()));
+    Controller::new(Workspaces::new(Vec::new()), commands, window_available).with_leader(leader)
 }
 
 /// Print how long opening the palette and typing a two-letter query takes, then close it again.

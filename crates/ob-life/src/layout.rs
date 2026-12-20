@@ -396,7 +396,7 @@ pub(crate) struct Planned {
 }
 
 /// The configured leader: `ctrl-space` unless `off`, or unless the setting is bad, which warns and uses the default.
-fn leader_of(table: &toml::Table) -> Option<Leader> {
+pub(crate) fn leader_of(table: &toml::Table) -> Option<Leader> {
     let default = || Leader {
         ctrl: true,
         key: "space".to_owned(),

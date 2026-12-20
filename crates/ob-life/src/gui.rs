@@ -65,6 +65,18 @@ pub(crate) fn gui_theme(table: &Table) -> Result<Option<String>, Failure> {
     }
 }
 
+/// `[keys] leader` as the window reads it from `OB_GUI_LEADER`: `ctrl-space` by default, `alt-x`, or `off`.
+pub(crate) fn leader_text(table: &Table) -> String {
+    crate::layout::leader_of(table).map_or_else(
+        || "off".to_owned(),
+        |leader| {
+            let modifier = if leader.ctrl { "ctrl" } else { "alt" };
+
+            format!("{modifier}-{}", leader.key)
+        },
+    )
+}
+
 /// The first executable called `name` on `path`.
 pub(crate) fn which(path: &str, name: &str) -> Option<String> {
     path.split(':')
@@ -127,6 +139,8 @@ pub(crate) fn open_window(
         .env("OB_GUI_SOCKET", socket)
         .env("OB_GUI_ROOT", &ctx.env.root);
 
+    window.env("OB_GUI_LEADER", leader_text(table));
+
     if let Some(theme) = gui_theme(table)? {
         window.env("OB_GUI_THEME", theme);
     }
@@ -172,6 +186,21 @@ mod tests {
         );
         assert_eq!(beside_self(Some("ob"), "ob-gui"), None);
         assert_eq!(beside_self(None, "ob-gui"), None);
+    }
+
+    #[test]
+    fn the_window_is_told_the_leader_chord() {
+        let cases = [
+            ("", "ctrl-space"),
+            ("[keys]\nleader = \"alt-x\"", "alt-x"),
+            ("[keys]\nleader = \"off\"", "off"),
+            ("[keys]\nleader = \"ctrl-c\"", "ctrl-space"),
+        ];
+        for (text, want) in cases {
+            let table: Table = text.parse().expect("toml");
+
+            assert_eq!(leader_text(&table), want, "{text}");
+        }
     }
 
     #[test]

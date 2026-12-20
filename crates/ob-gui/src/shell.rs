@@ -126,7 +126,7 @@ pub(crate) struct Shell {
     section: GuiViewsSection,
     /// Where actions the list keys ask for are posted.
     actions: Actions,
-    /// A line under the workspace list: a kill waiting for its second press, or why an action failed.
+    /// A line under the workspace list: a prompt for the next key, or why an action failed.
     notice: Option<String>,
     focus: FocusHandle,
     reported: bool,
@@ -869,23 +869,47 @@ impl Shell {
         true
     }
 
+    /// Does what a key press asked of the window.
+    fn carry_out(&mut self, outcome: Outcome, cx: &Context<'_, Self>) {
+        match outcome {
+            Outcome::Idle => {}
+            Outcome::Quit => cx.quit(),
+            Outcome::Slot(action) => {
+                let shown = match action {
+                    SlotAction::ShowDiff => "diff",
+                    SlotAction::ShowBrowser(Backing::Window) => "browser window",
+                    SlotAction::ShowBrowser(Backing::Screencast) => "browser screencast",
+                };
+                writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
+            }
+            Outcome::Press(button) => self.press_button(&button),
+            Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
+            Outcome::Notice(message) => self.notice = Some(message),
+        }
+    }
+
+    /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
+    /// when the key was part of the chord.
+    fn on_leader(&mut self, event: &KeyDownEvent, cx: &Context<'_, Self>) -> bool {
+        if self.overlay != Overlay::None || self.controller.palette().is_some() {
+            return false;
+        }
+        let key = key_of(&event.keystroke);
+        let Some(outcome) = self.controller.leader_press(&key) else {
+            return false;
+        };
+        self.notice = None;
+        self.carry_out(outcome, cx);
+
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.focus.is_focused(window) {
             return;
         }
         let keystroke = &event.keystroke;
-        let modifiers = [
-            (keystroke.modifiers.control, Modifiers::CTRL),
-            (keystroke.modifiers.shift, Modifiers::SHIFT),
-            (keystroke.modifiers.alt, Modifiers::ALT),
-        ]
-        .into_iter()
-        .filter(|(held, _)| *held)
-        .fold(Modifiers::NONE, |all, (_, modifier)| all.with(modifier));
-        let key = Key {
-            name: keystroke.key.clone(),
-            modifiers,
-        };
+        let key = key_of(keystroke);
         if self.overlay == Overlay::Composer
             && self.controller.palette().is_none()
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
@@ -919,21 +943,8 @@ impl Shell {
             return;
         }
         self.notice = None;
-        match self.controller.press(&key, keystroke.key_char.as_deref()) {
-            Outcome::Idle => {}
-            Outcome::Quit => cx.quit(),
-            Outcome::Slot(action) => {
-                let shown = match action {
-                    SlotAction::ShowDiff => "diff",
-                    SlotAction::ShowBrowser(Backing::Window) => "browser window",
-                    SlotAction::ShowBrowser(Backing::Screencast) => "browser screencast",
-                };
-                writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
-            }
-            Outcome::Press(button) => self.press_button(&button),
-            Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
-            Outcome::Notice(message) => self.notice = Some(message),
-        }
+        let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
+        self.carry_out(outcome, cx);
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
@@ -1046,7 +1057,10 @@ impl Shell {
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_pane_chord(event, window, cx) || this.on_tab_chord(event, window, cx) {
+                if this.on_leader(event, cx)
+                    || this.on_pane_chord(event, window, cx)
+                    || this.on_tab_chord(event, window, cx)
+                {
                     cx.stop_propagation();
                     cx.notify();
                 }
@@ -1060,11 +1074,19 @@ impl Shell {
                 div()
                     .w(px(f32::from(self.section.list_width)))
                     .h_full()
+                    .flex()
+                    .flex_col()
                     .flex_none()
-                    .child(workspace_list::list(
-                        self.controller.workspaces(),
-                        &self.theme,
-                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_hidden()
+                            .child(workspace_list::list(
+                                self.controller.workspaces(),
+                                &self.theme,
+                            )),
+                    )
                     .children(self.notice.as_ref().map(|message| {
                         div()
                             .px(px(PALETTE_PAD))
@@ -1091,6 +1113,23 @@ impl Shell {
             )
             .children(palette)
             .into_any_element()
+    }
+}
+
+/// The key a keystroke names, with the modifiers held.
+fn key_of(keystroke: &gpui::Keystroke) -> Key {
+    let modifiers = [
+        (keystroke.modifiers.control, Modifiers::CTRL),
+        (keystroke.modifiers.shift, Modifiers::SHIFT),
+        (keystroke.modifiers.alt, Modifiers::ALT),
+    ]
+    .into_iter()
+    .filter(|(held, _)| *held)
+    .fold(Modifiers::NONE, |all, (_, modifier)| all.with(modifier));
+
+    Key {
+        name: keystroke.key.clone(),
+        modifiers,
     }
 }
 
