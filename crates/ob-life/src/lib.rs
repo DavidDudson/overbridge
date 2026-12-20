@@ -101,8 +101,8 @@ pub use claude::{OrchestrationLaunch, orchestration_launch};
 pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
 pub use hosted::{
-    Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input, resize,
-    run_hosted, terminate,
+    Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input,
+    resize, run_hosted, terminate,
 };
 pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};

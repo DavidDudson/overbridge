@@ -22,7 +22,7 @@ pub(crate) enum Outcome {
     Slot(SlotAction),
     /// An action for obd to carry out; the shell posts it.
     Act(ActionCall),
-    /// A line to show the user: a kill waiting for its second press.
+    /// A line to show the user, such as a prompt for the next key.
     Notice(String),
 }
 
@@ -52,7 +52,7 @@ impl Leader {
     }
 
     fn matches(&self, key: &Key) -> bool {
-        key.name == self.key && key.modifiers.contains(self.modifier)
+        key.name == self.key && key.modifiers == self.modifier
     }
 }
 
@@ -98,6 +98,7 @@ impl Controller {
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
     /// None when `key` is not part of a chord and goes on to the pane that has focus.
     pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
+        self.armed_kill = None;
         if self.awaiting_button {
             self.awaiting_button = false;
             let name = key_name(key);
@@ -172,6 +173,7 @@ impl Controller {
     pub(crate) fn press(&mut self, key: &Key, text: Option<&str>) -> Outcome {
         let name = key_name(key);
         if self.palette.is_some() {
+            self.armed_kill = None;
             return self.press_in_palette(&name, text);
         }
         if name == OPEN_PALETTE {
@@ -547,6 +549,24 @@ mod tests {
         assert_eq!(
             press(&mut controller, "enter", Modifiers::NONE, None),
             Outcome::Idle
+        );
+    }
+
+    #[test]
+    fn a_palette_key_disarms_the_kill_and_extra_modifiers_miss_the_leader() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        press(&mut controller, "d", Modifiers::NONE, None);
+        press(&mut controller, "k", Modifiers::CTRL, None);
+        press(&mut controller, "escape", Modifiers::NONE, None);
+        let again = press(&mut controller, "d", Modifiers::NONE, None);
+        let wider = controller.leader_press(&key("space", Modifiers::CTRL.with(Modifiers::SHIFT)));
+
+        assert_eq!(
+            (again, wider),
+            (
+                Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned()),
+                None
+            )
         );
     }
 }

@@ -56,9 +56,8 @@ fn controller() -> Controller {
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
     );
-    let leader = std::env::var("OB_GUI_LEADER")
-        .ok()
-        .and_then(|text| Leader::parse(&text));
+    let leader =
+        Leader::parse(&std::env::var("OB_GUI_LEADER").unwrap_or_else(|_| "ctrl-space".to_owned()));
     Controller::new(Workspaces::new(Vec::new()), commands, window_available).with_leader(leader)
 }
 

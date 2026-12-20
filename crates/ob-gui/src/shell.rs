@@ -126,7 +126,7 @@ pub(crate) struct Shell {
     section: GuiViewsSection,
     /// Where actions the list keys ask for are posted.
     actions: Actions,
-    /// A line under the workspace list: a kill waiting for its second press, or why an action failed.
+    /// A line under the workspace list: a prompt for the next key, or why an action failed.
     notice: Option<String>,
     focus: FocusHandle,
     reported: bool,
@@ -891,6 +891,9 @@ impl Shell {
     /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
     /// when the key was part of the chord.
     fn on_leader(&mut self, event: &KeyDownEvent, cx: &Context<'_, Self>) -> bool {
+        if self.overlay != Overlay::None || self.controller.palette().is_some() {
+            return false;
+        }
         let key = key_of(&event.keystroke);
         let Some(outcome) = self.controller.leader_press(&key) else {
             return false;
@@ -1071,11 +1074,19 @@ impl Shell {
                 div()
                     .w(px(f32::from(self.section.list_width)))
                     .h_full()
+                    .flex()
+                    .flex_col()
                     .flex_none()
-                    .child(workspace_list::list(
-                        self.controller.workspaces(),
-                        &self.theme,
-                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_hidden()
+                            .child(workspace_list::list(
+                                self.controller.workspaces(),
+                                &self.theme,
+                            )),
+                    )
                     .children(self.notice.as_ref().map(|message| {
                         div()
                             .px(px(PALETTE_PAD))
