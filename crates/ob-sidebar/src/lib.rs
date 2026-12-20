@@ -3,6 +3,7 @@
 //! `entry` is what the rules read of a card, `lane` puts a card in its group, `sort` and `focus` order and trim the
 //! list, and `scroll` fits it to the pane.
 
+mod agent;
 mod assemble;
 mod cache;
 mod card;
@@ -38,6 +39,7 @@ mod text;
 mod topcache;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
+pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse_agent_detail};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
 pub use statefile::{StateDoc, try_read_state};
 pub use staterec::workspace_fault;
