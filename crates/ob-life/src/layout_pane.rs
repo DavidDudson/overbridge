@@ -13,7 +13,7 @@ use crate::failure::Failure;
 use crate::layout::own_command;
 use crate::state::{read_workspace, repo_names, require_ws};
 
-const USAGE: &str = "usage: overbridge layout pane <workspace> <claude|terminal|diff>";
+const USAGE: &str = "usage: overbridge layout pane <workspace> <claude|terminal|diff> [--open]";
 const NO_CLAUDE: &str = "no claude pane in this tab";
 
 /// What a press does.
@@ -31,7 +31,7 @@ fn overlay_title(ws: &str) -> String {
 }
 
 /// What pressing `kind` does in `ws`'s tab, or why nothing can be done.
-fn plan(panes: &[MuxPane], ws: &str, kind: &str, own: Option<&str>) -> Result<Step, &'static str> {
+fn plan(panes: &[MuxPane], ws: &str, kind: &str, own: Option<&str>, open_only: bool) -> Result<Step, &'static str> {
     let claude = find_pane(panes, ws, "claude");
     let then = claude.map(|pane| pane.id.clone());
 
@@ -50,11 +50,20 @@ fn plan(panes: &[MuxPane], ws: &str, kind: &str, own: Option<&str>) -> Result<St
                     title,
                     floating: true,
                 },
-                |pane| Step::Close { id: pane.id.clone(), then: then.clone() },
+                |pane| {
+                    if open_only {
+                        Step::Focus(pane.id.clone())
+                    } else {
+                        Step::Close { id: pane.id.clone(), then: then.clone() }
+                    }
+                },
             ))
         }
         _ => {
             if let Some(open) = find_pane(panes, ws, kind) {
+                if open_only {
+                    return Ok(Step::Focus(open.id.clone()));
+                }
                 return Ok(Step::Close { id: open.id.clone(), then });
             }
             let other = find_pane(panes, ws, "diff");
@@ -108,7 +117,7 @@ fn terminal_command(own: Vec<String>, shelled_repo: Option<&str>, ws: &str, user
 
 /// `overbridge layout pane`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &[], &[])?;
+    let parsed = parse(words, &[], &["open"])?;
     let [ws, kind] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
@@ -117,7 +126,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let ws = require_ws(ctx, Some(ws))?;
     let panes = ctx.mux.list_panes();
-    let step = plan(&panes, &ws, kind, ctx.mux.own_pane_id()).map_err(Failure::say)?;
+    let step = plan(&panes, &ws, kind, ctx.mux.own_pane_id(), parsed.flag("open")).map_err(Failure::say)?;
 
     match step {
         // a pane that already has focus can refuse, and so can one that just closed
@@ -178,7 +187,7 @@ mod tests {
     #[case::diff_opens_the_overlay(tab(&[("%2", "w1 · diff")]), "diff", Ok(open("%1", Direction::Right, "w1 · diff (viewer)", true)))]
     #[case::diff_closes_the_overlay(tab(&[("%4", "w1 · diff (viewer)")]), "diff", Ok(Step::Close { id: "%4".to_owned(), then: Some("%1".to_owned()) }))]
     fn a_press_is_one_step(#[case] panes: Vec<MuxPane>, #[case] kind: &str, #[case] want: Result<Step, &str>) {
-        assert_eq!(plan(&panes, "w1", kind, None), want);
+        assert_eq!(plan(&panes, "w1", kind, None, false), want);
     }
 
     #[rstest]
@@ -191,10 +200,18 @@ mod tests {
         assert_eq!(got, want);
     }
 
+    #[rstest]
+    #[case::open_overlay_stays(tab(&[("%4", "w1 · diff (viewer)")]), "diff", Step::Focus("%4".to_owned()))]
+    #[case::open_terminal_stays(tab(&[("%3", "w1 · terminal")]), "terminal", Step::Focus("%3".to_owned()))]
+    #[case::closed_overlay_opens(tab(&[]), "diff", open("%1", Direction::Right, "w1 · diff (viewer)", true))]
+    fn open_only_never_closes(#[case] panes: Vec<MuxPane>, #[case] kind: &str, #[case] want: Step) {
+        assert_eq!(plan(&panes, "w1", kind, None, true), Ok(want));
+    }
+
     #[test]
     fn the_overlay_opens_over_the_callers_own_pane() {
         assert_eq!(
-            plan(&tab(&[]), "w1", "diff", Some("%9")),
+            plan(&tab(&[]), "w1", "diff", Some("%9"), false),
             Ok(open("%9", Direction::Right, "w1 · diff (viewer)", true))
         );
     }

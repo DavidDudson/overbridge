@@ -21,7 +21,8 @@ import { foldStacks, ownRow, ownRows, stackKeyOf, toggleStack } from "./pr-stack
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
-import { openDiffOverlay } from "./panes";
+import { childError, type Finished, spawnAsync } from "./child";
+import { runAction } from "./lifecycle-actions";
 import { type Checklist, type Effect, openChecklist, renderChecklist, stepChecklist } from "./review-checklist";
 import { readHeld, writeHeld } from "./review-held";
 import { postHeld, realGh } from "./review-post";
@@ -598,6 +599,20 @@ class PrPanel {
     else if (effect.kind === "send") this.sendHeld(effect, overlay);
   }
 
+  /** Ask the daemon to open the diff viewer overlay of `ws`; a refusal lands on the message row. */
+  private openDiff(ws: string): void {
+    const local = () => spawnAsync([...selfCommand(), "layout", "pane", ws, "diff", "--open"]);
+
+    void runAction("layout-pane", { workspace: ws, pane: "diff", open: true }, local)
+      .catch((cause: unknown): Finished => ({ code: -1, stderr: `could not open the diff viewer: ${errorMessage(cause)}` }))
+      .then((done) => {
+        if (done.code === 0) return;
+
+        this.lists.reviews.message = childError("layout pane diff", done);
+        this.draw();
+      });
+  }
+
   /** A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here. */
   private onReviewKey(row: PrRow, action: Action): void {
     const list = this.lists.reviews;
@@ -618,7 +633,8 @@ class PrPanel {
     }
 
     if (action === Action.View) {
-      list.message = openDiffOverlay(ws) ?? "";
+      list.message = "";
+      this.openDiff(ws);
 
       return;
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { focusClaude, hasAgentPane } from "../src/panes";
+import { hasAgentPane } from "../src/check-wake-run";
 import { holderNote, type State } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import type { RunResult } from "../src/util";
@@ -67,20 +67,5 @@ describe("hasAgentPane", () => {
     expect(hasAgentPane("a", fakeTmux(["a"], "a", [{ id: "%5", tab: "a", title: "a · terminal" }]).mux)).toBe(false);
     expect(hasAgentPane("a", fakeTmux(["b"], "b", [claudePane("a", 4)]).mux)).toBe(false);
     expect(hasAgentPane("a", tmuxMux(() => ok(), { session: "s", env: {} }))).toBe(true);
-  });
-});
-
-describe("focusClaude", () => {
-  test("focuses the tab's claude pane", () => {
-    const z = fakeTmux([], undefined, [claudePane("a", 4), claudePane("b", 7)]);
-    expect(focusClaude("b", z.mux)).toBe(true);
-    expect(z.actions()).toEqual(["list-panes", "select-window %7", "select-pane %7"]);
-  });
-  test("false, and no focus call, when the tab has none or the list is unreadable", () => {
-    const z = fakeTmux([], undefined, [claudePane("a", 4)]);
-    expect(focusClaude("b", z.mux)).toBe(false);
-    expect(z.actions()).toEqual(["list-panes"]);
-    const broken = (cmd: string[]) => (cmd[1] === "list-panes" ? ok("{nope") : z.exec(cmd));
-    expect(focusClaude("a", tmuxMux(broken, { session: "s", env: { TMUX: "0" } }))).toBe(false);
   });
 });
