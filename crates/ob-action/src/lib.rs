@@ -7,7 +7,7 @@ mod ledger;
 mod request;
 
 pub use ledger::{Begin, Ledger, Outcome};
-pub use request::{Action, Refusal, Request, Response, Status, argv, refuse};
+pub use request::{Action, Refusal, Request, Response, Status, argv, from_words, refuse};
 
 /// The schema version of the action API; a request of another version is refused.
 pub const SCHEMA_VERSION: u32 = 1;
