@@ -1,0 +1,2026 @@
+{
+ "reviewers": [
+  {
+   "name": "security",
+   "runs": 3,
+   "failed": 0,
+   "skipped": 0,
+   "skippedRate": 0,
+   "totalMs": 155000,
+   "found": {
+    "changeRequested": 3,
+    "nit": 1,
+    "future": 0
+   },
+   "foundTotal": 4,
+   "perRun": 1.3333333333333333,
+   "hitRate": 0.6666666666666666,
+   "kept": 2,
+   "useful": 2,
+   "medianMs": 45000,
+   "p95Ms": 90000,
+   "fixedRate": 0.25,
+   "duplicateRate": 0.25,
+   "usefulPerMin": 0.7741935483870968,
+   "costUsd": 0.5,
+   "usefulPerUsd": 4
+  },
+  {
+   "name": "code-review",
+   "runs": 3,
+   "failed": 0,
+   "skipped": 0,
+   "skippedRate": 0,
+   "totalMs": 185000,
+   "found": {
+    "changeRequested": 1,
+    "nit": 2,
+    "future": 1
+   },
+   "foundTotal": 4,
+   "perRun": 1.3333333333333333,
+   "hitRate": 0.6666666666666666,
+   "kept": 3,
+   "useful": 1,
+   "medianMs": 60000,
+   "p95Ms": 120000,
+   "fixedRate": 1,
+   "duplicateRate": 0,
+   "usefulPerMin": 0.3243243243243243,
+   "costUsd": 1.25,
+   "usefulPerUsd": 0.8
+  },
+  {
+   "name": "never",
+   "runs": 6,
+   "failed": 0,
+   "skipped": 0,
+   "skippedRate": 0,
+   "totalMs": 1000,
+   "found": {
+    "changeRequested": 0,
+    "nit": 0,
+    "future": 0
+   },
+   "foundTotal": 0,
+   "perRun": 0,
+   "hitRate": 0,
+   "kept": 0,
+   "useful": 0,
+   "medianMs": 1000,
+   "p95Ms": 1000,
+   "usefulPerMin": 0,
+   "verdict": "never-finds"
+  },
+  {
+   "name": "dupes",
+   "runs": 5,
+   "failed": 0,
+   "skipped": 0,
+   "skippedRate": 0,
+   "totalMs": 10000,
+   "found": {
+    "changeRequested": 5,
+    "nit": 0,
+    "future": 0
+   },
+   "foundTotal": 5,
+   "perRun": 1,
+   "hitRate": 1,
+   "kept": 0,
+   "useful": 0,
+   "medianMs": 2000,
+   "p95Ms": 2000,
+   "fixedRate": 0,
+   "duplicateRate": 1,
+   "usefulPerMin": 0,
+   "verdict": "only-duplicates"
+  },
+  {
+   "name": "perf",
+   "runs": 0,
+   "failed": 1,
+   "skipped": 0,
+   "skippedRate": 0,
+   "totalMs": 0,
+   "found": {
+    "changeRequested": 0,
+    "nit": 0,
+    "future": 0
+   },
+   "foundTotal": 0,
+   "perRun": 0,
+   "hitRate": 0,
+   "kept": 0,
+   "useful": 0
+  },
+  {
+   "name": "readability",
+   "runs": 0,
+   "failed": 1,
+   "skipped": 0,
+   "skippedRate": 0,
+   "totalMs": 0,
+   "found": {
+    "changeRequested": 0,
+    "nit": 0,
+    "future": 0
+   },
+   "foundTotal": 0,
+   "perRun": 0,
+   "hitRate": 0,
+   "kept": 0,
+   "useful": 0
+  },
+  {
+   "name": "shell",
+   "runs": 0,
+   "failed": 0,
+   "skipped": 1,
+   "skippedRate": 1,
+   "totalMs": 0,
+   "found": {
+    "changeRequested": 0,
+    "nit": 0,
+    "future": 0
+   },
+   "foundTotal": 0,
+   "perRun": 0,
+   "hitRate": 0,
+   "kept": 0,
+   "useful": 0
+  }
+ ],
+ "runs": [
+  {
+   "kind": "review",
+   "at": 1699971200000,
+   "own": true,
+   "skipped": [],
+   "tree": "t8",
+   "reviewers": [
+    {
+     "name": "never",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     }
+    },
+    {
+     "name": "dupes",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 2000,
+     "findings": [
+      {
+       "id": "d4",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "duplicate"
+      }
+     ]
+    }
+   ],
+   "repo": "r4",
+   "branch": "b4",
+   "wallMs": 5000
+  },
+  {
+   "kind": "review",
+   "at": 1699974800000,
+   "own": true,
+   "skipped": [],
+   "tree": "t7",
+   "reviewers": [
+    {
+     "name": "never",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     }
+    },
+    {
+     "name": "dupes",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 2000,
+     "findings": [
+      {
+       "id": "d3",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "duplicate"
+      }
+     ]
+    }
+   ],
+   "repo": "r3",
+   "branch": "b3",
+   "wallMs": 4000
+  },
+  {
+   "kind": "review",
+   "at": 1699978400000,
+   "own": true,
+   "skipped": [],
+   "tree": "t6",
+   "reviewers": [
+    {
+     "name": "never",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     }
+    },
+    {
+     "name": "dupes",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 2000,
+     "findings": [
+      {
+       "id": "d2",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "duplicate"
+      }
+     ]
+    }
+   ],
+   "repo": "r2",
+   "branch": "b2",
+   "wallMs": 3000
+  },
+  {
+   "kind": "review",
+   "at": 1699982000000,
+   "own": true,
+   "skipped": [],
+   "tree": "t5",
+   "reviewers": [
+    {
+     "name": "never",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     }
+    },
+    {
+     "name": "dupes",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 2000,
+     "findings": [
+      {
+       "id": "d1",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "duplicate"
+      }
+     ]
+    }
+   ],
+   "repo": "r1",
+   "branch": "b1",
+   "wallMs": 2000
+  },
+  {
+   "kind": "review",
+   "at": 1699985600000,
+   "own": true,
+   "skipped": [],
+   "tree": "t4",
+   "reviewers": [
+    {
+     "name": "never",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     }
+    },
+    {
+     "name": "dupes",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 2000,
+     "findings": [
+      {
+       "id": "d0",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "duplicate"
+      }
+     ]
+    }
+   ],
+   "repo": "r0",
+   "branch": "b0",
+   "wallMs": 1000
+  },
+  {
+   "kind": "review",
+   "at": 1699989200000,
+   "own": true,
+   "skipped": [],
+   "tree": "t3",
+   "reviewers": [
+    {
+     "name": "security",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 45000,
+     "findings": [
+      {
+       "id": "5",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "confirmed"
+      }
+     ]
+    },
+    {
+     "name": "never",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 1000
+    },
+    {
+     "name": "code-review",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 5000
+    }
+   ],
+   "repo": "overbridge",
+   "branch": "b2"
+  },
+  {
+   "kind": "review",
+   "at": 1699992800000,
+   "own": true,
+   "skipped": [],
+   "tree": "t2",
+   "reviewers": [
+    {
+     "name": "security",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 20000
+    },
+    {
+     "name": "code-review",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 2,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 1,
+      "future": 0
+     },
+     "ms": 60000
+    },
+    {
+     "name": "perf",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "status": "timed-out"
+    }
+   ],
+   "repo": "web",
+   "branch": "fix/x",
+   "trigger": "review-pr",
+   "status": "partial",
+   "wallMs": 30000,
+   "codeReview": false
+  },
+  {
+   "kind": "review",
+   "at": 1699996400000,
+   "own": true,
+   "skipped": [
+    "shell"
+   ],
+   "tree": "t1",
+   "reviewers": [
+    {
+     "name": "security",
+     "inScope": true,
+     "found": {
+      "changeRequested": 2,
+      "nit": 1,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 0
+     },
+     "ms": 90000,
+     "costUsd": 0.5,
+     "findings": [
+      {
+       "id": "1",
+       "severity": "change-requested",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "fixed"
+      },
+      {
+       "id": "2",
+       "severity": "nit",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "duplicate"
+      },
+      {
+       "id": "3",
+       "severity": "nit",
+       "category": "x",
+       "file": "src/b.ts",
+       "line": 9,
+       "summary": "unicode ✓ summary",
+       "outcome": "skipped"
+      }
+     ]
+    },
+    {
+     "name": "code-review",
+     "inScope": true,
+     "found": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 1
+     },
+     "kept": {
+      "changeRequested": 1,
+      "nit": 0,
+      "future": 1
+     },
+     "ms": 120000,
+     "status": "ok",
+     "costUsd": 1.25,
+     "findings": [
+      {
+       "id": "4",
+       "severity": "future",
+       "category": "x",
+       "file": "src/a.ts",
+       "line": 3,
+       "summary": "a problem",
+       "outcome": "fixed"
+      }
+     ]
+    },
+    {
+     "name": "readability",
+     "inScope": true,
+     "found": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "kept": {
+      "changeRequested": 0,
+      "nit": 0,
+      "future": 0
+     },
+     "status": "failed"
+    }
+   ],
+   "repo": "overbridge",
+   "branch": "feat/long-branch-name-for-the-truncate-test-123",
+   "trigger": "ship-pr",
+   "status": "ok",
+   "wallMs": 125000,
+   "panel": "guards",
+   "codeReview": true,
+   "skippedWhy": [
+    {
+     "name": "shell",
+     "reason": "no changed file matches its guard"
+    },
+    {
+     "name": "api",
+     "reason": "x"
+    }
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "name": "reviewers-undefined0",
+   "kind": "reviewers",
+   "sort": null,
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · default order \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcode-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    1 change-requested, 2 nit, 1 future; 3 kept, 1 useful; hit rate 67%                                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     3m05s total, median 1m00s, p95 2m00s                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-undefined2",
+   "kind": "reviewers",
+   "sort": null,
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": "overbridge",
+   "ws": null,
+   "selected": 2,
+   "offset": 1,
+   "height": 16,
+   "width": 140,
+   "message": "reloaded",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · repo overbridge · default order \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mdupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    5 change-requested, 0 nit, 0 future; 0 kept, 0 useful; hit rate 100%                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     10s total, median 2.0s, p95 2.0s                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31monly duplicates in 5 runs: a candidate for review.exclude\u001b[0m                                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-undefined99",
+   "kind": "reviewers",
+   "sort": null,
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": "w1",
+   "selected": 99,
+   "offset": 0,
+   "height": 9,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · ws w1 · default order \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"found\",\"desc\":true}0",
+   "kind": "reviewers",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "listed": [
+    "dupes",
+    "code-review",
+    "security",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · by found ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip foun▼  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mdupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    5 change-requested, 0 nit, 0 future; 0 kept, 0 useful; hit rate 100%                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     10s total, median 2.0s, p95 2.0s                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31monly duplicates in 5 runs: a candidate for review.exclude\u001b[0m                                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"found\",\"desc\":true}2",
+   "kind": "reviewers",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "listed": [
+    "dupes",
+    "code-review",
+    "security",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": "overbridge",
+   "ws": null,
+   "selected": 2,
+   "offset": 1,
+   "height": 16,
+   "width": 140,
+   "message": "reloaded",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · repo overbridge · by found ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip foun▼  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7msecurity                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    3 change-requested, 1 nit, 0 future; 2 kept, 2 useful; hit rate 67%                                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     2m35s total, median 45s, p95 1m30s                                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"found\",\"desc\":true}99",
+   "kind": "reviewers",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "listed": [
+    "dupes",
+    "code-review",
+    "security",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": "w1",
+   "selected": 99,
+   "offset": 0,
+   "height": 9,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · ws w1 · by found ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip foun▼  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"reviewer\",\"desc\":false}0",
+   "kind": "reviewers",
+   "sort": {
+    "column": "reviewer",
+    "desc": false
+   },
+   "listed": [
+    "code-review",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "security",
+    "shell"
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · by reviewer ▲ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer▲              runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcode-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    1 change-requested, 2 nit, 1 future; 3 kept, 1 useful; hit rate 67%                                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     3m05s total, median 1m00s, p95 2m00s                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"reviewer\",\"desc\":false}2",
+   "kind": "reviewers",
+   "sort": {
+    "column": "reviewer",
+    "desc": false
+   },
+   "listed": [
+    "code-review",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "security",
+    "shell"
+   ],
+   "repo": "overbridge",
+   "ws": null,
+   "selected": 2,
+   "offset": 1,
+   "height": 16,
+   "width": 140,
+   "message": "reloaded",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · repo overbridge · by reviewer ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer▲              runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mnever                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    0 change-requested, 0 nit, 0 future; 0 kept, 0 useful; hit rate 0%                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     1.0s total, median 1.0s, p95 1.0s                                                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31mfound nothing in 6 runs: a candidate for review.exclude\u001b[0m                                                                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"reviewer\",\"desc\":false}99",
+   "kind": "reviewers",
+   "sort": {
+    "column": "reviewer",
+    "desc": false
+   },
+   "listed": [
+    "code-review",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "security",
+    "shell"
+   ],
+   "repo": null,
+   "ws": "w1",
+   "selected": 99,
+   "offset": 0,
+   "height": 9,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · ws w1 · by reviewer ▲ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer▲              runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"cost\",\"desc\":true}0",
+   "kind": "reviewers",
+   "sort": {
+    "column": "cost",
+    "desc": true
+   },
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · by cost ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$  ▼cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcode-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    1 change-requested, 2 nit, 1 future; 3 kept, 1 useful; hit rate 67%                                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     3m05s total, median 1m00s, p95 2m00s                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"cost\",\"desc\":true}2",
+   "kind": "reviewers",
+   "sort": {
+    "column": "cost",
+    "desc": true
+   },
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": "overbridge",
+   "ws": null,
+   "selected": 2,
+   "offset": 1,
+   "height": 16,
+   "width": 140,
+   "message": "reloaded",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · repo overbridge · by cost ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$  ▼cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mdupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    5 change-requested, 0 nit, 0 future; 0 kept, 0 useful; hit rate 100%                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     10s total, median 2.0s, p95 2.0s                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31monly duplicates in 5 runs: a candidate for review.exclude\u001b[0m                                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"cost\",\"desc\":true}99",
+   "kind": "reviewers",
+   "sort": {
+    "column": "cost",
+    "desc": true
+   },
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": "w1",
+   "selected": 99,
+   "offset": 0,
+   "height": 9,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · ws w1 · by cost ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min   use/$  ▼cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"dup\",\"desc\":false}0",
+   "kind": "reviewers",
+   "sort": {
+    "column": "dup",
+    "desc": false
+   },
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · by dup ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed  ▲dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcode-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m dupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    1 change-requested, 2 nit, 1 future; 3 kept, 1 useful; hit rate 67%                                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     3m05s total, median 1m00s, p95 2m00s                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"dup\",\"desc\":false}2",
+   "kind": "reviewers",
+   "sort": {
+    "column": "dup",
+    "desc": false
+   },
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": "overbridge",
+   "ws": null,
+   "selected": 2,
+   "offset": 1,
+   "height": 16,
+   "width": 140,
+   "message": "reloaded",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · repo overbridge · by dup ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed  ▲dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mdupes                     5    0    0%     5   1.0    0%  100%    2.0s    2.0s     10s     0.0       —      —                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m never                     6    0    0%     0   0.0     —     —    1.0s    1.0s    1.0s     0.0       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m perf                      0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m readability               0    1    0%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m shell                     0    0  100%     0   0.0     —     —     0ms     0ms     0ms       —       —      —                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m found    5 change-requested, 0 nit, 0 future; 0 kept, 0 useful; hit rate 100%                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m time     10s total, median 2.0s, p95 2.0s                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31monly duplicates in 5 runs: a candidate for review.exclude\u001b[0m                                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewers-{\"column\":\"dup\",\"desc\":false}99",
+   "kind": "reviewers",
+   "sort": {
+    "column": "dup",
+    "desc": false
+   },
+   "listed": [
+    "code-review",
+    "security",
+    "dupes",
+    "never",
+    "perf",
+    "readability",
+    "shell"
+   ],
+   "repo": null,
+   "ws": "w1",
+   "selected": 99,
+   "offset": 0,
+   "height": 9,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · reviewers · ws w1 · by dup ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed  ▲dup  median     p95   total use/min   use/$   cost                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m code-review               3    0    0%     4   1.3  100%    0%   1m00s   2m00s   3m05s     0.3     0.8  $1.25                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security                  3    0    0%     4   1.3   25%   25%     45s   1m30s   2m35s     0.8     4.0  $0.50                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 reviewers, 2 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-undefined0",
+   "kind": "runs",
+   "sort": null,
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · default order \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    guards + code-review; skipped: shell (no changed file matches its guard), api (x)                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [fixed]                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: nit src/b.ts:9 unicode ✓ summary [skipped]                                                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-undefined1",
+   "kind": "runs",
+   "sort": null,
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": "w3",
+   "selected": 1,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": "hi",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · ws w3 · default order \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ?; skipped: none                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-undefined5",
+   "kind": "runs",
+   "sort": null,
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 5,
+   "offset": 2,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · default order \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"wall\",\"desc\":true}0",
+   "kind": "runs",
+   "sort": {
+    "column": "wall",
+    "desc": true
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699971200000,
+    1699974800000,
+    1699978400000,
+    1699982000000,
+    1699985600000,
+    1699989200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by wall ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept      fixed       wall▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    guards + code-review; skipped: shell (no changed file matches its guard), api (x)                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [fixed]                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: nit src/b.ts:9 unicode ✓ summary [skipped]                                                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"wall\",\"desc\":true}1",
+   "kind": "runs",
+   "sort": {
+    "column": "wall",
+    "desc": true
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699971200000,
+    1699974800000,
+    1699978400000,
+    1699982000000,
+    1699985600000,
+    1699989200000
+   ],
+   "repo": null,
+   "ws": "w3",
+   "selected": 1,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": "hi",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · ws w3 · by wall ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept      fixed       wall▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ?; skipped: none                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"wall\",\"desc\":true}5",
+   "kind": "runs",
+   "sort": {
+    "column": "wall",
+    "desc": true
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699971200000,
+    1699974800000,
+    1699978400000,
+    1699982000000,
+    1699985600000,
+    1699989200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 5,
+   "offset": 2,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by wall ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"ago\",\"desc\":false}0",
+   "kind": "runs",
+   "sort": {
+    "column": "ago",
+    "desc": false
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by ago ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m▲ago status  trigger   repo             branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    guards + code-review; skipped: shell (no changed file matches its guard), api (x)                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [fixed]                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: nit src/b.ts:9 unicode ✓ summary [skipped]                                                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"ago\",\"desc\":false}1",
+   "kind": "runs",
+   "sort": {
+    "column": "ago",
+    "desc": false
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": "w3",
+   "selected": 1,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": "hi",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · ws w3 · by ago ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m▲ago status  trigger   repo             branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ?; skipped: none                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"ago\",\"desc\":false}5",
+   "kind": "runs",
+   "sort": {
+    "column": "ago",
+    "desc": false
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 5,
+   "offset": 2,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by ago ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m▲ago status  trigger   repo             branch                     rev     found      kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"repo\",\"desc\":false}0",
+   "kind": "runs",
+   "sort": {
+    "column": "repo",
+    "desc": false
+   },
+   "listedAt": [
+    1699996400000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000,
+    1699992800000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by repo ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo▲            branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    guards + code-review; skipped: shell (no changed file matches its guard), api (x)                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [fixed]                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: nit src/b.ts:9 unicode ✓ summary [skipped]                                                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"repo\",\"desc\":false}1",
+   "kind": "runs",
+   "sort": {
+    "column": "repo",
+    "desc": false
+   },
+   "listedAt": [
+    1699996400000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000,
+    1699992800000
+   ],
+   "repo": null,
+   "ws": "w3",
+   "selected": 1,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": "hi",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · ws w3 · by repo ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo▲            branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [confirmed]                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"repo\",\"desc\":false}5",
+   "kind": "runs",
+   "sort": {
+    "column": "repo",
+    "desc": false
+   },
+   "listedAt": [
+    1699996400000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000,
+    1699992800000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 5,
+   "offset": 2,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by repo ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo▲            branch                     rev     found      kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"found\",\"desc\":true}0",
+   "kind": "runs",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by found ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found▼     kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    guards + code-review; skipped: shell (no changed file matches its guard), api (x)                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [fixed]                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: nit src/b.ts:9 unicode ✓ summary [skipped]                                                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"found\",\"desc\":true}1",
+   "kind": "runs",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": "w3",
+   "selected": 1,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": "hi",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · ws w3 · by found ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found▼     kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ?; skipped: none                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"found\",\"desc\":true}5",
+   "kind": "runs",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "listedAt": [
+    1699996400000,
+    1699992800000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 5,
+   "offset": 2,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by found ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found▼     kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"status\",\"desc\":true}0",
+   "kind": "runs",
+   "sort": {
+    "column": "status",
+    "desc": true
+   },
+   "listedAt": [
+    1699992800000,
+    1699996400000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by status ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status▼ trigger   repo             branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ?; skipped: none                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"status\",\"desc\":true}1",
+   "kind": "runs",
+   "sort": {
+    "column": "status",
+    "desc": true
+   },
+   "listedAt": [
+    1699992800000,
+    1699996400000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": "w3",
+   "selected": 1,
+   "offset": 0,
+   "height": 16,
+   "width": 140,
+   "message": "hi",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · ws w3 · by status ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status▼ trigger   repo             branch                     rev     found      kept      fixed       wall                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   2h partial review-pr web              fix/x                        3 rev    2 found    1 kept    0 fixed 1 failed  30s                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  1h ok      ship-pr   overbridge       feat/long-branch-name-for-   3 rev    5 found    3 kept    2 fixed 1 failed  2m05s              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept    0 fixed                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept    0 fixed  1.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept    0 fixed  2.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   6h ok      ?         r2               b2                           2 rev    1 found    0 kept    0 fixed  3.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   7h ok      ?         r3               b3                           2 rev    1 found    0 kept    0 fixed  4.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   8h ok      ?         r4               b4                           2 rev    1 found    0 kept    0 fixed  5.0s                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    guards + code-review; skipped: shell (no changed file matches its guard), api (x)                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: change-requested src/a.ts:3 a problem [fixed]                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m security: nit src/b.ts:9 unicode ✓ summary [skipped]                                                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "runs-{\"column\":\"status\",\"desc\":true}5",
+   "kind": "runs",
+   "sort": {
+    "column": "status",
+    "desc": true
+   },
+   "listedAt": [
+    1699992800000,
+    1699996400000,
+    1699989200000,
+    1699985600000,
+    1699982000000,
+    1699978400000,
+    1699974800000,
+    1699971200000
+   ],
+   "repo": null,
+   "ws": null,
+   "selected": 5,
+   "offset": 2,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 7d · review runs · by status ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status▼ trigger   repo             branch                     rev     found      kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   3h ok      ?         overbridge       b2                           3 rev    1 found    1 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   4h ok      ?         r0               b0                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   5h ok      ?         r1               b1                           2 rev    1 found    0 kept… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m panel    ? + code-review; skipped: none                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty-reviewers",
+   "kind": "reviewers",
+   "sort": null,
+   "listed": [],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 1h · reviewers · default order \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mreviewer               runs fail  skip found  /run fixed   dup  median     p95   total use/min …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno mob-review panels yet: ship-pr and review-pr record each run                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload  …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 reviewers, 0 to drop \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty-runs",
+   "kind": "runs",
+   "sort": null,
+   "listedAt": [],
+   "repo": null,
+   "ws": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 10,
+   "width": 100,
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Mob review · 1h · review runs · default order \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m ago status  trigger   repo             branch                     rev     found      kept     …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno mob-review panels yet: ship-pr and review-pr record each run                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r rel…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 panels \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}

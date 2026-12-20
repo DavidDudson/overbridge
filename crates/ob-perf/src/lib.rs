@@ -8,6 +8,7 @@ mod frame;
 mod hooks;
 mod machine;
 mod procs;
+mod review;
 mod text;
 mod timeouts;
 mod usage;
@@ -32,6 +33,11 @@ pub use machine::{MachineFrame, MachineLast, MachineStats, MachineView, render_m
 pub use procs::{
     GroupKind, PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, ProcNode, ProcRow, ProcsState,
     SubagentNode, UsageGroup, UsageSnapshot, proc_rows, render_procs,
+};
+pub use review::{
+    FindingNote, PanelReviewer, REVIEWER_COLUMNS, REVIEWER_DEFAULT, REVIEWER_PRESETS, RUN_COLUMNS,
+    RUN_DEFAULT, RUN_PRESETS, ReviewList, ReviewScope, ReviewerRow, RunRow, SeverityCounts,
+    SkippedWhy, list_reviewers, list_runs, render_review,
 };
 pub use timeouts::{
     TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, TimeoutRow, list_timeouts, render_timeouts,
