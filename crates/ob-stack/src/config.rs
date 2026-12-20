@@ -107,7 +107,15 @@ impl StackSection {
     /// # Errors
     /// The value does not fit: an unknown key, a wrong type, or a `min-lines` above `max-lines`.
     pub fn from_config(root: &serde_json::Value) -> Result<Self, SectionError> {
-        let section = <Self as Section>::load(root)?;
+        <Self as Section>::load(root)?.checked()
+    }
+
+    /// This section when its thresholds agree with each other.
+    ///
+    /// # Errors
+    /// `min-lines` is above `max-lines`, whether set or taken from the intensity.
+    pub fn checked(self) -> Result<Self, SectionError> {
+        let section = self;
         let policy = crate::Policy::of(&section);
 
         if policy.min_lines > 0 && policy.max_lines > 0 && policy.min_lines > policy.max_lines {

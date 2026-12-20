@@ -61,7 +61,9 @@ fn join(into: &mut Pr, from: Pr) {
 
 /// Everything in one PR when it is small enough: the layers become commits.
 fn collapse(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) {
-    let total = prs.iter().fold(0_u32, |sum, pr| sum.saturating_add(pr.lines));
+    let total = prs
+        .iter()
+        .fold(0_u32, |sum, pr| sum.saturating_add(pr.lines));
     let widest = prs.iter().map(|pr| pr.files).max().unwrap_or(0);
     let fits = policy.single_pr_lines > 0
         && total <= policy.single_pr_lines
@@ -160,9 +162,7 @@ fn cap_depth(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) -> Opt
 
 /// Point each PR at its parent and say which are siblings.
 fn link(policy: &Policy, prs: &mut [Pr], notes: &mut Vec<String>) {
-    let links: Vec<bool> = (0..prs.len())
-        .map(|at| chained(policy, prs, at))
-        .collect();
+    let links: Vec<bool> = (0..prs.len()).map(|at| chained(policy, prs, at)).collect();
     let mut last: Option<usize> = None;
 
     for (at, (pr, linked)) in prs.iter_mut().zip(links).enumerate() {
