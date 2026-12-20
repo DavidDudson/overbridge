@@ -176,7 +176,7 @@ ob-ws = 138           # +5: admin_name, admin_prompt, orchestrator_system_prompt
 ob-meter = 9
 ob-cache = 27
 ob-check = 91
-ob-checkq = 161
+ob-checkq = 194         # +wake store and holder helpers of the agent hold/wake path (#805)
 ob-cli = 126
 ob-comments = 4
 ob-config = 48          # +ConfigError::refusal: the message `ob config` words an error with
@@ -239,7 +239,7 @@ default = 0
 
 [pub-mod.crates]
 ob-check = 5
-ob-checkq = 11
+ob-checkq = 13          # +wake and hold
 ob-cli = 22
 ob-guard = 11
 ob-history = 14
