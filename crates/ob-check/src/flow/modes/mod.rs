@@ -15,7 +15,7 @@ use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::changed::{ChangedPlan, DEFAULT_TARGETS, check_changed};
 use crate::flow_git::{git_in, run_bounded};
-use crate::graph::{Fallback, GraphBuild, OrderOptions, Steps, graph_build};
+use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
 
 mod changed_run;
 mod pre_commit;
@@ -156,7 +156,7 @@ struct Plain<'run> {
 }
 
 impl Steps for Plain<'_> {
-    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> Result<i32, Fallback> {
+    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> i32 {
         // a step that prints to a file is always run: a pass on this tree would leave the file empty
         let parsed = Parsed {
             dir: None,
@@ -169,10 +169,10 @@ impl Steps for Plain<'_> {
             ..self.at.clone()
         };
 
-        match run_plain(self.env, &parsed, stdout, self.vars, *self.log.borrow_mut()) {
-            Exit::Code(code) => Ok(code),
-            Exit::Fallback => Err(Fallback),
-        }
+        let Exit::Code(code) =
+            run_plain(self.env, &parsed, stdout, self.vars, *self.log.borrow_mut());
+
+        code
     }
 
     fn read(&self, file: &Path) -> Option<Value> {
@@ -210,8 +210,8 @@ fn graph(
     };
     let dir = env.root.join(".overbridge").join("tmp").join(&ws);
 
-    if std::fs::create_dir_all(&dir).is_err() {
-        return Exit::Fallback;
+    if let Err(why) = std::fs::create_dir_all(&dir) {
+        return refused(log, &format!("{}: {why}", dir.display()));
     }
     let graph_file = dir.join(format!("nx-graph-{}.json", std::process::id()));
     let affected_file = dir.join(format!("nx-graph-{}.json.affected", std::process::id()));
@@ -233,7 +233,7 @@ fn graph(
         log: RefCell::new(log),
     };
 
-    graph_build(&build, &steps).map_or(Exit::Fallback, Exit::Code)
+    Exit::Code(graph_build(&build, &steps))
 }
 
 /// `checkChangedCmd`: the assertion gate first, then every changed project's checks and one summary.
@@ -250,13 +250,10 @@ fn changed(
     };
     let dir = env.root.join(".overbridge").join("tmp").join(&target.ws);
 
-    if std::fs::create_dir_all(&dir).is_err() {
-        return Exit::Fallback;
+    if let Err(why) = std::fs::create_dir_all(&dir) {
+        return refused(log, &format!("{}: {why}", dir.display()));
     }
-    let gate = match assertions(env, args, log) {
-        Exit::Code(code) => code,
-        Exit::Fallback => return Exit::Fallback,
-    };
+    let Exit::Code(gate) = assertions(env, args, log);
     let base = match &args.base {
         Some(base) => base.clone(),
         None => match default_branch(env, &target.repo) {
@@ -313,9 +310,8 @@ fn changed(
     };
 
     match check_changed(&plan, &runner) {
-        Ok(0) => Exit::Code(gate),
-        Ok(code) => Exit::Code(code),
-        Err(_) => Exit::Fallback,
+        0 => Exit::Code(gate),
+        code => Exit::Code(code),
     }
 }
 

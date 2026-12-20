@@ -2,9 +2,6 @@
 //!
 //! It is `checkOnce` of `src/commands.ts` and `runCheck` of `src/check-queue.ts`,
 //! composed from the pieces of this crate and `ob-checkq`. Output text is the TypeScript text.
-//!
-//! What native code does not judge is [`Exit::Fallback`], decided before anything is printed or run: the caller then runs the
-//! TypeScript CLI with the same arguments. Those are every flag `args::parse` leaves to TypeScript, and a repo whose priority rules need a work item's facts.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -62,8 +59,6 @@ use crate::flow_view::outcome_lines;
 /// How a native check ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
-    /// Nothing was printed or run: the caller runs the TypeScript CLI with the same arguments.
-    Fallback,
     /// The process exit code.
     Code(i32),
 }
@@ -792,7 +787,6 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
 
     match finish(env, parsed, &plan, io, log) {
         Ok(code) | Err(Exit::Code(code)) => Exit::Code(code),
-        Err(Exit::Fallback) => Exit::Fallback,
     }
 }
 

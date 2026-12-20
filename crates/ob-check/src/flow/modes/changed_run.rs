@@ -10,7 +10,6 @@ use serde_json::Value;
 use crate::args::Parsed;
 use crate::changed::{Deps, StepKind, StepResult};
 use crate::flow::{Exit, Io, WakeRun, run_with};
-use crate::graph::Fallback;
 use crate::record;
 
 /// What a refusal of `overbridge check` starts with.
@@ -60,7 +59,7 @@ fn queued_ms(meta: &Path, ws: &str, since: i64) -> Option<i64> {
 }
 
 impl Deps for Runner<'_> {
-    fn step(&self, cmd: &[String], kind: StepKind) -> Result<StepResult, Fallback> {
+    fn step(&self, cmd: &[String], kind: StepKind) -> StepResult {
         let number = self.count.get();
 
         self.count.set(number.saturating_add(1));
@@ -95,9 +94,7 @@ impl Deps for Runner<'_> {
 
             run_with(self.env, &parsed, io, &mut sink)
         };
-        let Exit::Code(code) = exit else {
-            return Err(Fallback);
-        };
+        let Exit::Code(code) = exit;
         // a refusal (scope, chain, time limit) is this step's failure, not the end of the run
         let refusal = held
             .last()
@@ -124,13 +121,13 @@ impl Deps for Runner<'_> {
             self.detached.set(true);
         }
 
-        Ok(StepResult {
+        StepResult {
             code,
             output,
             wall_ms: system_clock_ms().saturating_sub(started),
             queued_ms: queued_ms(&self.env.meta(), self.ws, started),
             queued,
-        })
+        }
     }
 
     fn log(&self, line: &str) {
