@@ -59,13 +59,26 @@ fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
         .count()
 }
 
-/// `readAgentDetail(ws)?.state`: the recorded agent state.
+/// `readAgentDetail(ws)`: the recorded state and how many agents work behind it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentDetail {
+    pub state: String,
+    /// Running subagents plus live background shells.
+    pub agents: usize,
+}
+
+/// `readAgentDetail(ws)`: the recorded agent state and its agent count.
 ///
 /// None when there is none, it is stale (`busy` stays alive while a subagent runs) or the file is unreadable. `done` reads as
 /// `bg` while a subagent or a live background shell exists. `alive` answers for each `bg` pid; a pid that is not a whole
 /// number in `1..=u32::MAX` counts as dead.
 #[must_use]
-pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> Option<String> {
+pub fn agent_detail(
+    meta: &Path,
+    ws: &str,
+    now: f64,
+    alive: &dyn Fn(u32) -> bool,
+) -> Option<AgentDetail> {
     let raw: Value =
         serde_json::from_str(&fs::read_to_string(agent_state_path(meta, ws)).ok()?).ok()?;
     let obj = raw.as_object()?;
@@ -93,11 +106,23 @@ pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool)
     {
         return None;
     }
-    if *known == "done" && (subagents > 0 || live_bg > 0) {
-        return Some("bg".to_owned());
-    }
+    let agents = subagents.saturating_add(live_bg);
+    let state = if *known == "done" && agents > 0 {
+        "bg"
+    } else {
+        known
+    };
 
-    Some((*known).to_owned())
+    Some(AgentDetail {
+        state: state.to_owned(),
+        agents,
+    })
+}
+
+/// `readAgentDetail(ws)?.state`: the recorded agent state (see [`agent_detail`]).
+#[must_use]
+pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> Option<String> {
+    agent_detail(meta, ws, now, alive).map(|detail| detail.state)
 }
 
 #[cfg(test)]
@@ -105,7 +130,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{agent_state, at_rest, stale_ms};
+    use super::{agent_detail, agent_state, at_rest, stale_ms};
 
     fn state_of(text: &str, now: f64, alive: bool) -> Option<String> {
         let dir = tempfile::tempdir().expect("tmp");
@@ -137,6 +162,27 @@ mod tests {
             state_of(r#"{"state":"done","bg":[42]}"#, 1.0, false).as_deref(),
             Some("done")
         );
+    }
+
+    #[rstest]
+    #[case::live_shell(true, 1, "bg")]
+    #[case::dead_shell(false, 0, "done")]
+    fn agents_count_live_background_shells(
+        #[case] alive: bool,
+        #[case] agents: usize,
+        #[case] state: &str,
+    ) {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent")).expect("mkdir");
+        std::fs::write(
+            dir.path().join("agent/w.json"),
+            r#"{"state":"done","bg":[42]}"#,
+        )
+        .expect("write");
+
+        let found = agent_detail(dir.path(), "w", 1.0, &|_| alive).expect("a state");
+
+        assert_eq!((found.agents, found.state.as_str()), (agents, state));
     }
 
     #[rstest]

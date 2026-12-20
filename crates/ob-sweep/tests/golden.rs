@@ -3,12 +3,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
-use ob_proto::state::{State, Workspace};
+use ob_proto::state::{CleanupRecord, State, Workspace, WorkspaceBlocker};
 use ob_sweep::{
-    AgentFacts, PortError, REMOVING_GRACE_MS, ReapCandidate, ReapPort, Reaper, ReviewEnvConfig,
-    ReviewOpen, ReviewPort, ReviewRow, ReviewRows, ReviewTick, VerdictInput, every_claim_has_pr,
-    is_orchestration_tab, refresh_prompt, review_plan, review_prompt, review_tick, single_claim,
-    verdict_for,
+    AgentFacts, BlockerFacts, BlockerVerdict, PortError, REMOVING_GRACE_MS, ReapCandidate,
+    ReapPort, Reaper, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewRow, ReviewRows, ReviewTick,
+    VerdictInput, blocker_verdict, every_claim_has_pr, is_orchestration_tab, merged_prompt,
+    refresh_prompt, review_plan, review_prompt, review_tick, single_claim, verdict_for,
 };
 use pretty_assertions::assert_eq;
 use serde::de::DeserializeOwned;
@@ -18,7 +18,16 @@ type Res<T> = Result<T, Box<dyn Error>>;
 
 const NOW: u64 = 1_800_000_000_000;
 
-const KEYS: [&str; 6] = ["verdict", "claims", "reap", "plan", "tick", "prompt"];
+const KEYS: [&str; 8] = [
+    "verdict",
+    "claims",
+    "reap",
+    "plan",
+    "tick",
+    "prompt",
+    "block",
+    "blockPrompt",
+];
 
 #[test]
 fn orchestration_tabs_and_the_removing_grace() -> Res<()> {
@@ -352,6 +361,46 @@ fn review_ticks() -> Res<()> {
         assert_eq!(json!(got.failed), want["failed"], "{name}");
         assert_eq!(json!(got.log), case["log"], "{name}");
         assert_eq!(json!(env.calls.borrow().clone()), case["calls"], "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn blockers() -> Res<()> {
+    for case in list(&cases()?["block"])? {
+        let facts = &case["facts"];
+        let cleanups: Vec<CleanupRecord> = de(&facts["cleanups"])?;
+        let got = blocker_verdict(
+            str_of(&case["workspace"], "workspace")?,
+            &BlockerFacts {
+                present: facts["present"].as_bool().unwrap_or_default(),
+                merged: facts["merged"].as_bool().unwrap_or_default(),
+                cleanups: &cleanups,
+                since: str_of(&facts["since"], "since")?,
+            },
+        );
+        let verdict = match got.verdict {
+            BlockerVerdict::Wait => "wait",
+            BlockerVerdict::Merged => "merged",
+            BlockerVerdict::Gone => "gone",
+        };
+        let name = &case["name"];
+        assert_eq!(json!(verdict), case["want"]["verdict"], "{name}");
+        assert_eq!(json!(got.why), case["want"]["why"], "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn block_prompts() -> Res<()> {
+    for case in list(&cases()?["blockPrompt"])? {
+        let blocker: WorkspaceBlocker = de(&case["blocker"])?;
+        assert_eq!(
+            json!(merged_prompt(&blocker)),
+            case["want"],
+            "{}",
+            case["blocker"]
+        );
     }
     Ok(())
 }

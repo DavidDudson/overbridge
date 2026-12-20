@@ -2170,5 +2170,272 @@
       "@reviews"
     ],
     "removingGraceMs": 30000
-  }
+  },
+  "block": [
+    {
+      "name": "present and merged",
+      "workspace": "b",
+      "facts": {
+        "present": true,
+        "merged": true,
+        "cleanups": [],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "merged",
+        "why": "b merged"
+      }
+    },
+    {
+      "name": "present and open",
+      "workspace": "b",
+      "facts": {
+        "present": true,
+        "merged": false,
+        "cleanups": [],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "wait",
+        "why": "b is still open"
+      }
+    },
+    {
+      "name": "gone after the merge sweep removed it",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225600001,
+            "outcome": "removed",
+            "cause": "merged"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "merged",
+        "why": "b merged and was cleaned up"
+      }
+    },
+    {
+      "name": "gone removed by the user",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225600001,
+            "outcome": "removed",
+            "cause": "kill"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "gone",
+        "why": "b was removed (kill) without merging"
+      }
+    },
+    {
+      "name": "gone with no record",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "gone",
+        "why": "b is gone and no merge was recorded"
+      }
+    },
+    {
+      "name": "a removal before the block is an older workspace",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225599999,
+            "outcome": "removed",
+            "cause": "merged"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "gone",
+        "why": "b is gone and no merge was recorded"
+      }
+    },
+    {
+      "name": "a removal at the block time counts",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225600000,
+            "outcome": "removed",
+            "cause": "merged"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "merged",
+        "why": "b merged and was cleaned up"
+      }
+    },
+    {
+      "name": "a failed removal is not a removal",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225600001,
+            "outcome": "failed",
+            "cause": "merged"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "gone",
+        "why": "b is gone and no merge was recorded"
+      }
+    },
+    {
+      "name": "another workspace's record is ignored",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "c",
+            "label": "c",
+            "atMs": 1767225600001,
+            "outcome": "removed",
+            "cause": "merged"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "gone",
+        "why": "b is gone and no merge was recorded"
+      }
+    },
+    {
+      "name": "the newest removal wins",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225600001,
+            "outcome": "removed",
+            "cause": "merged"
+          },
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 1767225600002,
+            "outcome": "removed",
+            "cause": "cleanup"
+          }
+        ],
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "want": {
+        "verdict": "gone",
+        "why": "b was removed (cleanup) without merging"
+      }
+    },
+    {
+      "name": "an unreadable since keeps every record",
+      "workspace": "b",
+      "facts": {
+        "present": false,
+        "merged": false,
+        "cleanups": [
+          {
+            "ws": "b",
+            "label": "b",
+            "atMs": 5,
+            "outcome": "removed",
+            "cause": "merged"
+          }
+        ],
+        "since": ""
+      },
+      "want": {
+        "verdict": "merged",
+        "why": "b merged and was cleaned up"
+      }
+    }
+  ],
+  "blockPrompt": [
+    {
+      "blocker": {
+        "ws": "b"
+      },
+      "want": "The workspace you were blocked on, b, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
+    },
+    {
+      "blocker": {
+        "ws": "b",
+        "branch": "feat/x"
+      },
+      "want": "The workspace you were blocked on, b (feat/x), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
+    },
+    {
+      "blocker": {
+        "ws": "b",
+        "repo": "overbridge",
+        "branch": "feat/x"
+      },
+      "want": "The workspace you were blocked on, b (overbridge:feat/x), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
+    },
+    {
+      "blocker": {
+        "ws": "b",
+        "repo": "overbridge",
+        "branch": "feat/x",
+        "pr": 12
+      },
+      "want": "The workspace you were blocked on, b (overbridge:feat/x #12), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
+    },
+    {
+      "blocker": {
+        "ws": "b",
+        "branch": "feat/x",
+        "pr": 12
+      },
+      "want": "The workspace you were blocked on, b (feat/x #12), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
+    }
+  ]
 }

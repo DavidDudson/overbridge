@@ -3,7 +3,7 @@ paths:
   - "crates/ob-request*/**"
   - "src/request-*.ts"
   - "src/requests-*.ts"
-  - "src/rm-allow*.ts"
+  - "crates/ob-guard/src/rm_allow.rs"
   - "crates/ob-guardprop/**"
   - "crates/ob-propose/**"
   - "crates/ob-propose-ui/**"
@@ -21,7 +21,7 @@ paths:
 - Record request history by program name only, never arguments or reason.
 - `request` commands that approve, deny, ls, show, grants or revoke refuse under an agent and need a TTY and a confirm.
 - `request.prompts` (root-only, default off) adds the `permission-gate` hook. Approving a `kind: "permission"` request allows once and runs nothing.
-- The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm-allow.ts`).
+- The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm_allow.rs`).
 
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
 - `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.

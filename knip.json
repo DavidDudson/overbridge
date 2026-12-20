@@ -5,7 +5,8 @@
     "src/*-cmd.ts",
     "test/**/*.test.ts",
     "tools/*.ts",
-    "mods/**/*.ts"
+    "mods/**/*.ts",
+    "crates/*/tests/*.ts"
   ],
   "project": [
     "src/**/*.ts",
