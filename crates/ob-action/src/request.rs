@@ -36,10 +36,12 @@ pub enum Action {
     PrMerge,
     /// Approve, deny or ask for a change to a proposal at the revision the person was shown (a human decision).
     ProposalDecide,
+    /// Rerun one failed check of a PR, within the flake budget.
+    CiRerun,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 16] = [
+const ALL: [Action; 17] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -56,6 +58,7 @@ const ALL: [Action; 16] = [
     Action::PrReady,
     Action::PrMerge,
     Action::ProposalDecide,
+    Action::CiRerun,
 ];
 
 impl Action {
@@ -85,6 +88,7 @@ impl Action {
             Self::PrReady => "pr-ready",
             Self::PrMerge => "pr-merge",
             Self::ProposalDecide => "proposal-decide",
+            Self::CiRerun => "ci-rerun",
         }
     }
 
@@ -359,7 +363,8 @@ fn top_args(
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
-        | Action::ProposalReject => {}
+        | Action::ProposalReject
+        | Action::CiRerun => {}
     }
     Ok(())
 }
@@ -374,6 +379,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
         Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
+        Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
@@ -397,6 +403,18 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             only(args, &["id", "digest"])?;
             line.push(word(args, "id")?.to_owned());
             line.push(word(args, "digest")?.to_owned());
+        }
+        Action::CiRerun => {
+            only(args, &["repo", "pr", "check"])?;
+            line.push(word(args, "repo")?.to_owned());
+            match args.get("pr") {
+                None | Some(Value::Null) => {}
+                Some(found) => match found.as_u64().filter(|number| *number > 0) {
+                    Some(number) => line.extend(["--pr".to_owned(), number.to_string()]),
+                    None => return Err(refused(400, "args.pr must be a positive number")),
+                },
+            }
+            line.extend(["--check".to_owned(), text(args, "check")?.to_owned()]);
         }
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
@@ -594,6 +612,8 @@ mod tests {
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
+    #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
+    #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
@@ -634,6 +654,10 @@ mod tests {
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": 0}), 400)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
         assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
     }
