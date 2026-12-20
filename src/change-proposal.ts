@@ -38,8 +38,6 @@ export interface Batch {
   proposals: ChangeProposal[];
   /** The pid of a `propose review` call waiting on the user. */
   waiter?: number;
-  /** The pid of the review pane. */
-  ui?: number;
 }
 
 export const emptyBatch = (): Batch => ({ v: 1, nextId: 1, proposals: [] });

@@ -637,8 +637,7 @@
    "name": "pids",
    "op": {
     "pids": [
-     11,
-     22
+     11
     ]
    },
    "batch": {
@@ -679,8 +678,7 @@
       "rev": 0
      }
     ],
-    "waiter": 11,
-    "ui": 22
+    "waiter": 11
    },
    "result": {
     "ok": true,
@@ -739,7 +737,6 @@
       "rev": 0
      }
     ],
-    "ui": 22,
     "waiter": 11
    },
    "result": {

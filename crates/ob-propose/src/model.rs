@@ -78,8 +78,6 @@ pub struct Batch {
     pub proposals: Vec<ChangeProposal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiter: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ui: Option<u32>,
 }
 
 impl Batch {
@@ -90,7 +88,6 @@ impl Batch {
             next_id: 1,
             proposals: Vec::new(),
             waiter: None,
-            ui: None,
         }
     }
 
@@ -162,13 +159,12 @@ pub struct NewProposal {
     pub applied: bool,
 }
 
-/// A batch whose proposals are all decided starts over when the next one is added, so the numbers restart; the open review pane and waiting call stay known.
+/// A batch whose proposals are all decided starts over when the next one is added, so the numbers restart; the waiting call stays known.
 #[must_use]
 pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
     let mut base = if !batch.proposals.is_empty() && batch.is_done() {
         Batch {
             waiter: batch.waiter,
-            ui: batch.ui,
             ..Batch::empty()
         }
     } else {

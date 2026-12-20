@@ -103,8 +103,9 @@ pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
 pub use hosted::{
     Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input,
-    resize, run_hosted, terminate,
+    resize, run_hosted, session_running, terminate,
 };
+pub use claude_host::{host_propose, propose_open};
 pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
 pub use rm_apps::stop_apps;

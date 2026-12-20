@@ -15,7 +15,8 @@ use tokio::signal::unix::{SignalKind, signal};
 use crate::agent_invocation::{InvocationError, Vars, invoke};
 use crate::failure::Failure;
 use crate::hosted::{
-    Hosted, POLL, TermSize, Terminal, forward_input, resize, run_hosted, terminate,
+    Hosted, POLL, TermSize, Terminal, host_pane, input_to, resize_session, run_hosted,
+    session_running, terminate_session,
 };
 use crate::{Ctx, SocketApi};
 
@@ -26,7 +27,8 @@ const INPUT_CHUNK: usize = 4096;
 /// The pane's terminal while a session is shown in it.
 struct Screen {
     api: SocketApi,
-    ws: String,
+    /// The id of the session shown here.
+    id: String,
     saved: Option<Termios>,
     /// The exit code a closing pane ends with; 0 while it is open.
     closed: Arc<AtomicI32>,
@@ -72,23 +74,23 @@ impl Screen {
     /// Type what the user types into the session, until the keyboard closes.
     fn forward_keys(&self) {
         let api = self.api.clone();
-        let ws = self.ws.clone();
+        let id = self.id.clone();
 
-        std::thread::spawn(move || type_into(&api, &ws));
+        std::thread::spawn(move || type_into(&api, &id));
     }
 
     /// Tell the session when the pane resizes, and stop its agent when the pane closes.
     fn watch_pane(&self) {
         let api = self.api.clone();
-        let ws = self.ws.clone();
+        let id = self.id.clone();
         let closed = Arc::clone(&self.closed);
 
-        std::thread::spawn(move || watch_on_own_runtime(&api, &ws, &closed));
+        std::thread::spawn(move || watch_on_own_runtime(&api, &id, &closed));
     }
 }
 
 /// Forward the keyboard to the session until it closes.
-fn type_into(api: &SocketApi, ws: &str) {
+fn type_into(api: &SocketApi, id: &str) {
     let mut buf = [0_u8; INPUT_CHUNK];
     let mut input = std::io::stdin().lock();
 
@@ -97,19 +99,19 @@ fn type_into(api: &SocketApi, ws: &str) {
             break;
         };
 
-        forward_input(api, ws, typed);
+        input_to(api, id, typed);
     }
 }
 
-fn watch_on_own_runtime(api: &SocketApi, ws: &str, closed: &AtomicI32) -> bool {
+fn watch_on_own_runtime(api: &SocketApi, id: &str, closed: &AtomicI32) -> bool {
     Builder::new_current_thread()
         .enable_all()
         .build()
-        .and_then(|runtime| runtime.block_on(watch(api, ws, closed)))
+        .and_then(|runtime| runtime.block_on(watch(api, id, closed)))
         .is_ok()
 }
 
-async fn watch(api: &SocketApi, ws: &str, closed: &AtomicI32) -> std::io::Result<()> {
+async fn watch(api: &SocketApi, id: &str, closed: &AtomicI32) -> std::io::Result<()> {
     let mut changed = signal(SignalKind::window_change())?;
     let mut term = signal(SignalKind::terminate())?;
     let mut hang_up = signal(SignalKind::hangup())?;
@@ -117,17 +119,17 @@ async fn watch(api: &SocketApi, ws: &str, closed: &AtomicI32) -> std::io::Result
     loop {
         tokio::select! {
             _ = changed.recv() => {
-                resize(api, ws, size_of_stdout());
+                resize_session(api, id, size_of_stdout());
             }
-            _ = term.recv() => stop(api, ws, closed, 15),
-            _ = hang_up.recv() => stop(api, ws, closed, 1),
+            _ = term.recv() => stop(api, id, closed, 15),
+            _ = hang_up.recv() => stop(api, id, closed, 1),
         }
     }
 }
 
-fn stop(api: &SocketApi, ws: &str, closed: &AtomicI32, number: i32) {
+fn stop(api: &SocketApi, id: &str, closed: &AtomicI32, number: i32) {
     closed.store(128_i32.saturating_add(number), Ordering::SeqCst);
-    terminate(api, ws);
+    terminate_session(api, id);
 }
 
 impl Terminal for Screen {
@@ -187,7 +189,7 @@ pub(crate) fn attempt(
     let closed = Arc::new(AtomicI32::new(0));
     let mut screen = Screen {
         api: api.clone(),
-        ws: ws.to_owned(),
+        id: ob_pty::agent_id(ws),
         saved: None,
         closed: Arc::clone(&closed),
     };
@@ -199,4 +201,44 @@ pub(crate) fn attempt(
         0 => code,
         closing => closing,
     }))
+}
+
+/// Run `argv` as the review pane of `ws` in obd's session host and show it here until it ends: its exit code, or none when the host does
+/// not take it (no obd, an older one), and the caller shows the pane itself. Closing this pane stops the review pane's session.
+pub fn host_propose(
+    api: &SocketApi,
+    ws: &str,
+    argv: &[String],
+    cwd: &std::path::Path,
+    env: &Vars,
+) -> Option<i32> {
+    let id = ob_pty::propose_id(ws);
+    let size = size_of_stdout();
+    let body = serde_json::json!({
+        "id": id,
+        "argv": argv,
+        "cwd": cwd.to_string_lossy(),
+        "env": env,
+        "rows": size.rows,
+        "cols": size.cols,
+    });
+    let closed = Arc::new(AtomicI32::new(0));
+    let mut screen = Screen {
+        api: api.clone(),
+        id: id.clone(),
+        saved: None,
+        closed: Arc::clone(&closed),
+    };
+    let wait = || std::thread::park_timeout(POLL);
+
+    host_pane(api, &id, &body, &mut screen, &wait).map(|code| match closed.load(Ordering::SeqCst) {
+        0 => code,
+        closing => closing,
+    })
+}
+
+/// Whether obd runs the review pane of `ws` right now; false when it cannot be asked.
+#[must_use]
+pub fn propose_open(api: &SocketApi, ws: &str) -> bool {
+    session_running(api, &ob_pty::propose_id(ws)).unwrap_or(false)
 }

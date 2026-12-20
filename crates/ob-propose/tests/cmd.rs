@@ -22,7 +22,7 @@ fn call(
     let clock = Clock {
         pid: 1,
         now_ms: &|| 0,
-        alive: &|_| true,
+        pane_open: &|| true,
         pause: &|_| {},
         open: &|| None,
     };
