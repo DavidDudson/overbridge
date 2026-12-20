@@ -813,7 +813,10 @@ fn the_workspace_comes_from_the_flag_then_the_binding() {
         locate(&ws.env, &empty).unwrap_err(),
         stop("not inside a workspace; cd into one or pass --ws <name>")
     );
-    assert_eq!(locate(&ws.env, &proto).unwrap_err(), Stop::Fallback);
+    assert_eq!(
+        locate(&ws.env, &proto).unwrap_err(),
+        stop("no workspace 'constructor'")
+    );
 }
 
 #[test]

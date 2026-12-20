@@ -101,8 +101,6 @@ fn epoch_ms() -> u64 {
 
 /// Run `ob check` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
     if route(CLIENTS, args) != Route::Rust {
         return None;
     }
@@ -111,16 +109,20 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         // a closed stderr cannot be reported anywhere
         writeln!(stderr, "{line}").unwrap_or_default();
     };
+    let Some(env) = Env::from_process() else {
+        log("overbridge: cannot find the workspaces root: set OVERBRIDGE_ROOT or HOME");
+
+        return Some(1);
+    };
 
     if let [explore, shell, repo] = args
         && explore == "explore"
         && shell == "shell"
         && let Some(repo) = repo.to_str()
     {
-        return match ob_check::run_explore_shell(&env, repo, &mut log) {
-            ob_check::Exit::Code(code) => Some(code),
-            ob_check::Exit::Fallback => None,
-        };
+        let ob_check::Exit::Code(code) = ob_check::run_explore_shell(&env, repo, &mut log);
+
+        return Some(code);
     }
 
     if args.first().is_some_and(|arg| arg == "shell") {
@@ -130,10 +132,9 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             .map(|arg| arg.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
-        return match ob_check::run_shell(&env, &words, &mut log) {
-            ob_check::Exit::Code(code) => Some(code),
-            ob_check::Exit::Fallback => None,
-        };
+        let ob_check::Exit::Code(code) = ob_check::run_shell(&env, &words, &mut log);
+
+        return Some(code);
     }
 
     if args.first().is_some_and(|arg| arg != "check") {
@@ -167,20 +168,24 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         );
     }
 
-    let words: Vec<String> = args
+    let Some(words) = args
         .iter()
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        log("overbridge: check arguments must be valid UTF-8");
+
+        return Some(1);
+    };
     let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
     let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
     stdout.flush().unwrap_or_default();
 
-    match exit {
-        ob_check::Exit::Code(code) => Some(code),
-        ob_check::Exit::Fallback => None,
-    }
+    let ob_check::Exit::Code(code) = exit;
+
+    Some(code)
 }
 
 /// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).

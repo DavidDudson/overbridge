@@ -185,9 +185,6 @@ function interpretedScript(program: string, rest: readonly string[]): { program:
 /** Every command a shell command line runs, quote-aware and unwrapped as `invocations` does. */
 export const commandInvocations = (cmd: string): Invocation[] => segmentsOf(cmd).flatMap((words) => invocations(words));
 
-/** The package runner (`npx`, `pnpm dlx`, `bun x`, `npm exec` ...) a shell command line runs in command position, unwrapped like `invocations`; undefined when it runs none. Quoted text never matches. */
-export const runnerIn = (cmd: string): string | undefined => segmentsOf(cmd).map((words) => runnerOf(words)).find((r) => r !== undefined);
-
 /** The package runner a package manager's own words start (`dlx`, `bun x`, `npm exec`), or undefined. */
 function managerRunner(program: string, rest: readonly string[]): string | undefined {
   const sub = rest[firstPositional(rest, 1, PM_VALUE_FLAGS)];

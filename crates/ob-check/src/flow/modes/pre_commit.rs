@@ -144,8 +144,8 @@ pub(super) fn run(
         || git_text(&target.dir, &["status", "--porcelain"]).is_some_and(|text| text.is_empty());
     let dir = env.root.join(".overbridge").join("tmp").join(&target.ws);
 
-    if std::fs::create_dir_all(&dir).is_err() {
-        return Exit::Fallback;
+    if let Err(why) = std::fs::create_dir_all(&dir) {
+        return refused(log, &format!("{}: {why}", dir.display()));
     }
     let file = dir.join(PASS_FILE);
 
@@ -166,10 +166,7 @@ pub(super) fn run(
         command: words,
         ..args.at.clone()
     };
-    let code = match run_plain(env, &parsed, None, vars, log) {
-        Exit::Code(code) => code,
-        Exit::Fallback => return Exit::Fallback,
-    };
+    let Exit::Code(code) = run_plain(env, &parsed, None, vars, log);
     let settled = clean();
 
     if code == 0 && !settled {

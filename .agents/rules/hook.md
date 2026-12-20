@@ -73,7 +73,7 @@ paths:
 - Treat an unreadable CPU sample as not measured and start the call.
 - Keep `agent-gate` settings root-only.
 - Block `guard.require-check` programs and `guard.require-check-scripts` package scripts outside `overbridge check` (`crates/ob-guard/src/suggest.rs`).
-- Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
+- Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`check_env` in `crates/ob-check/src/flow/mod.rs`).
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
 

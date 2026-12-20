@@ -9,7 +9,6 @@ import { tmuxMux } from "../src/mux";
 import { icebox, type IceboxDeps, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries } from "../src/sidebar";
-import { isJsonObject, parseJson } from "../src/json";
 import { IceboxReason, isIceboxed, readState, withState } from "../src/state";
 import { clearLocalReview, localReviewRows } from "../src/local-review";
 import { rootConfigPath } from "../src/config-read";

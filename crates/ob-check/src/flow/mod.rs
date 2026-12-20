@@ -2,9 +2,6 @@
 //!
 //! It is `checkOnce` of `src/commands.ts` and `runCheck` of `src/check-queue.ts`,
 //! composed from the pieces of this crate and `ob-checkq`. Output text is the TypeScript text.
-//!
-//! What native code does not judge is [`Exit::Fallback`], decided before anything is printed or run: the caller then runs the
-//! TypeScript CLI with the same arguments. Those are every flag `args::parse` leaves to TypeScript, and a repo whose priority rules need a work item's facts.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -49,6 +46,7 @@ use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
+use crate::worklist_facts::cached_facts;
 use nested::run_nested;
 use ob_shellview::redact_command;
 use session::queued;
@@ -61,8 +59,6 @@ use crate::flow_view::outcome_lines;
 /// How a native check ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
-    /// Nothing was printed or run: the caller runs the TypeScript CLI with the same arguments.
-    Fallback,
     /// The process exit code.
     Code(i32),
 }
@@ -87,10 +83,9 @@ fn refused(log: &mut dyn FnMut(&str), message: &str) -> Exit {
 }
 
 fn stopped(log: &mut dyn FnMut(&str), stop: Stop) -> Exit {
-    match stop {
-        Stop::Fallback => Exit::Fallback,
-        Stop::Refuse(message) => refused(log, &message),
-    }
+    let Stop::Refuse(message) = stop;
+
+    refused(log, &message)
 }
 
 /// `runnerRefusal` of `src/runner-ban.ts`.
@@ -310,20 +305,6 @@ impl shell::Deps for Deps<'_> {
     }
 }
 
-/// A repo's rules that need a work item's facts (its id, type or labels) are TypeScript's to judge.
-fn needs_item_facts(config: &Value) -> bool {
-    config
-        .pointer("/checkQueue/priorityRules")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .any(|res| {
-            ["item", "type", "label"]
-                .iter()
-                .any(|kind| res.get(kind).is_some_and(|val| !val.is_null()))
-        })
-}
-
 /// `workspaceClass(claimContexts(...))`: the highest class of the workspace's claims. A claimed repo whose config does not load is
 /// left out, with a line in `notes`.
 fn class_of(
@@ -332,11 +313,12 @@ fn class_of(
     target: &Target,
     notes: &mut Vec<String>,
 ) -> Result<Option<Class>, Stop> {
-    let state = read_state(&env.meta()).ok_or(Stop::Fallback)?;
+    let refusal = || Stop::Refuse(format!("no workspace '{}'", target.ws));
+    let state = read_state(&env.meta()).ok_or_else(refusal)?;
     let claims = state
         .pointer(&format!("/workspaces/{}/repos", pointer_key(&target.ws)))
         .and_then(Value::as_object)
-        .ok_or(Stop::Fallback)?;
+        .ok_or_else(refusal)?;
     let mut loaded: Vec<(String, Option<String>, Value)> = Vec::new();
 
     for (name, claim) in claims {
@@ -355,7 +337,6 @@ fn class_of(
             };
             match args::load(env, &other) {
                 Ok(tick) => tick.config,
-                Err(Stop::Fallback) => return Err(Stop::Fallback),
                 Err(Stop::Refuse(why)) => {
                     notes.push(format!(
                         "overbridge check: {name}'s config did not load, so its class is left out of {}'s: {why}",
@@ -365,9 +346,6 @@ fn class_of(
                 }
             }
         };
-        if needs_item_facts(&config) {
-            return Err(Stop::Fallback);
-        }
         loaded.push((name.clone(), branch, config));
     }
     let contexts: Vec<ClaimContext<'_>> = loaded
@@ -375,12 +353,19 @@ fn class_of(
         .map(|(name, branch, config)| ClaimContext {
             config,
             branch: branch.clone(),
-            item: None,
+            item: Some(ob_ws::item_id_of(
+                config.get("projectManagement"),
+                branch.as_deref(),
+            ))
+            .filter(|item| !item.is_empty()),
             repo: Some(name.clone()),
         })
         .collect();
+    let meta = env.meta();
 
-    Ok(workspace_class(&contexts, &|_, _| None))
+    Ok(workspace_class(&contexts, &|repo, item| {
+        cached_facts(&meta, repo, item)
+    }))
 }
 
 /// Everything from the repo's config to the class: the refusals and the settings of the run.
@@ -802,7 +787,6 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
 
     match finish(env, parsed, &plan, io, log) {
         Ok(code) | Err(Exit::Code(code)) => Exit::Code(code),
-        Err(Exit::Fallback) => Exit::Fallback,
     }
 }
 

@@ -36,13 +36,6 @@ pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Ex
 
             None
         }
-        Err(Stop::Fallback) => {
-            log(&format!(
-                "overbridge explore: {repo}'s config was not read; starting a shell without its dev shell"
-            ));
-
-            None
-        }
     };
     let program = std::env::var("SHELL")
         .ok()
@@ -58,14 +51,13 @@ pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Ex
         repo,
         &dir,
         spec.as_ref(),
-        plain.clone(),
+        plain,
         &shell::System {
             warn: warn_on_stderr,
         },
     ) {
         Ok(found) => found,
         Err(Stop::Refuse(message)) => return refused(log, &message),
-        Err(Stop::Fallback) => plain,
     };
     let Some((first, rest)) = invocation.cmd.split_first() else {
         return Exit::Code(1);
@@ -89,7 +81,6 @@ pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit 
     let target = args::locate(env, &parsed).and_then(|located| args::load(env, &located));
     let target = match target {
         Ok(found) => found,
-        Err(Stop::Fallback) => return Exit::Fallback,
         Err(Stop::Refuse(message)) => return refused(log, &message),
     };
     let invoked = shell::invocation(
@@ -108,11 +99,10 @@ pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit 
     );
     let invocation = match invoked {
         Ok(found) => found,
-        Err(Stop::Fallback) => return Exit::Fallback,
         Err(Stop::Refuse(message)) => return refused(log, &message),
     };
     let Some((program, rest)) = invocation.cmd.split_first() else {
-        return Exit::Fallback;
+        return refused(log, args::SHELL_USAGE);
     };
     let status = Command::new(program)
         .args(rest)
@@ -121,5 +111,8 @@ pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit 
         .status();
 
     // TypeScript's `exitCode ?? 1`: a command killed by a signal has no code
-    status.map_or(Exit::Fallback, |done| Exit::Code(done.code().unwrap_or(1)))
+    match status {
+        Ok(done) => Exit::Code(done.code().unwrap_or(1)),
+        Err(why) => refused(log, &format!("{program}: {why}")),
+    }
 }
