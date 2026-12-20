@@ -1,4 +1,4 @@
-//! The sweep turn against what the TypeScript trigger did over scripted server answers (`tests/golden/sweep.json`, made by `tests/record-sweep.ts`).
+//! The sweep turn against a frozen golden of scripted server answers (`tests/golden/sweep.json`); edit it by hand, as there is no recorder.
 
 #[cfg(test)]
 mod cases {
