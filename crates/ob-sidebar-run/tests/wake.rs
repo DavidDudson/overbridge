@@ -13,7 +13,7 @@ mod cases {
         let mut seen = Vec::new();
 
         pump(&mut &*stream, &mut Feed::new(), &mut |update| {
-            seen.push(update)
+            seen.push(update);
         })
         .unwrap();
 

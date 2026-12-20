@@ -16,6 +16,9 @@ const GAP: Duration = Duration::from_millis(100);
 /// How often the state file is looked at.
 const WATCH: Duration = Duration::from_millis(100);
 
+/// How long the state file is left alone after a wake, so the pane's own writes do not wake it again.
+const QUIET: Duration = Duration::from_secs(1);
+
 /// How long the change stream may be silent before it counts as broken: three of the daemon's 15 s heartbeats.
 const STREAM_IDLE: Duration = Duration::from_secs(45);
 
@@ -75,6 +78,9 @@ pub(crate) fn start(waker: &Waker, state: PathBuf, events: Option<PathBuf>) {
         loop {
             if watch.changed(stamp_of(&state)) {
                 from_file.wake();
+                // the poll this wake starts writes the state too: whatever lands in the quiet is the timer's to read, so the pane never wakes itself
+                std::thread::park_timeout(QUIET);
+                let _quiet = watch.changed(stamp_of(&state));
             }
 
             std::thread::park_timeout(WATCH);
