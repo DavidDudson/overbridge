@@ -15,6 +15,7 @@ use ob_gui_diff_gpui::Effect;
 use ob_gui_views::{GuiViewsSection, TopView, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
+use crate::actions::Actions;
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
@@ -123,6 +124,10 @@ pub(crate) struct Shell {
     settings: Settings,
     /// The `gui-views` section as the server served it at start.
     section: GuiViewsSection,
+    /// Where actions the list keys ask for are posted.
+    actions: Actions,
+    /// A line under the workspace list: a kill waiting for its second press, or why an action failed.
+    notice: Option<String>,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -190,6 +195,7 @@ impl Shell {
                 std_duration(GuiViewsSection::default().request_timeout),
             )
         });
+        let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let chat = launch
@@ -223,6 +229,8 @@ impl Shell {
             controller,
             settings: launch.settings,
             section,
+            actions: Actions::new(root_for_actions, actions_daemon),
+            notice: None,
             focus,
             reported: false,
             stats: FrameStats::default(),
@@ -910,6 +918,7 @@ impl Shell {
             cx.notify();
             return;
         }
+        self.notice = None;
         match self.controller.press(&key, keystroke.key_char.as_deref()) {
             Outcome::Idle => {}
             Outcome::Quit => cx.quit(),
@@ -922,6 +931,8 @@ impl Shell {
                 writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
             }
             Outcome::Press(button) => self.press_button(&button),
+            Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
+            Outcome::Notice(message) => self.notice = Some(message),
         }
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
@@ -1053,7 +1064,13 @@ impl Shell {
                     .child(workspace_list::list(
                         self.controller.workspaces(),
                         &self.theme,
-                    )),
+                    ))
+                    .children(self.notice.as_ref().map(|message| {
+                        div()
+                            .px(px(PALETTE_PAD))
+                            .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                            .child(message.clone())
+                    })),
             )
             .child(
                 div()

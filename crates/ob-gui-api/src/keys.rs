@@ -68,12 +68,14 @@ const KEYS: [(Action, &[&str]); 27] = [
 ];
 
 /// What the workspace list supports, in legend order.
-pub const WORKSPACE_LIST: [Action; 6] = [
+pub const WORKSPACE_LIST: [Action; 8] = [
     Action::Down,
     Action::Up,
     Action::Top,
     Action::Bottom,
     Action::Enter,
+    Action::Delete,
+    Action::Freeze,
     Action::Quit,
 ];
 
@@ -212,6 +214,8 @@ mod tests {
             ("G", Some(Action::Bottom)),
             ("enter", Some(Action::Enter)),
             ("ctrl-c", Some(Action::Quit)),
+            ("d", Some(Action::Delete)),
+            ("z", Some(Action::Freeze)),
             ("v", None),
             ("zz", None),
         ];

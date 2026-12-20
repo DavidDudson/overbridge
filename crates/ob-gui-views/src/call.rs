@@ -12,6 +12,13 @@ const SEND: &str = "send";
 /// The action that decides a proposal at the revision the user was shown.
 const PROPOSAL_DECIDE: &str = "proposal-decide";
 
+/// The action that freezes a workspace.
+const ICEBOX: &str = "icebox";
+/// The action that resumes a frozen workspace.
+const THAW: &str = "thaw";
+/// The action that removes a workspace.
+const RM: &str = "rm";
+
 /// One action request: its name and arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -76,6 +83,31 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
     call
 }
 
+/// Freezes `workspace`, as the tmux sidebar's `z` does.
+#[must_use]
+pub fn icebox_call(workspace: &str) -> ActionCall {
+    ActionCall::new(ICEBOX, [("workspace", workspace.into())])
+}
+
+/// Thaws the frozen `workspace`.
+#[must_use]
+pub fn thaw_call(workspace: &str) -> ActionCall {
+    ActionCall::new(THAW, [("workspace", workspace.into())])
+}
+
+/// Begins the removal of `workspace` with the `kill` cause, as the tmux sidebar's confirmed `d` does.
+#[must_use]
+pub fn kill_call(workspace: &str) -> ActionCall {
+    ActionCall::new(
+        RM,
+        [
+            ("workspace", workspace.into()),
+            ("begin", Value::Bool(true)),
+            ("cause", "kill".into()),
+        ],
+    )
+}
+
 /// Approves request `id` as it was shown (`digest`); `workspace` also lets the workspace run what it asks later.
 #[must_use]
 pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
@@ -104,6 +136,23 @@ mod tests {
 
     fn args(call: &ActionCall) -> Value {
         Value::Object(call.args.clone())
+    }
+
+    #[test]
+    fn a_workspace_life_call_names_the_workspace() {
+        let calls = [icebox_call("w1"), thaw_call("w1"), kill_call("w1")];
+
+        assert_eq!(
+            calls.map(|call| (call.action, args(&call))),
+            [
+                ("icebox", json!({"workspace": "w1"})),
+                ("thaw", json!({"workspace": "w1"})),
+                (
+                    "rm",
+                    json!({"workspace": "w1", "begin": true, "cause": "kill"})
+                ),
+            ]
+        );
     }
 
     #[test]

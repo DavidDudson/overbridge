@@ -4,6 +4,7 @@ use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
     Action, Command, Key, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
+use ob_gui_views::{ActionCall, icebox_call, kill_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
 
 use crate::sidebar;
@@ -18,6 +19,10 @@ pub(crate) enum Outcome {
     Press(String),
     /// The browser took the diff pane's slot or gave it back; the shell carries it out.
     Slot(SlotAction),
+    /// An action for obd to carry out; the shell posts it.
+    Act(ActionCall),
+    /// A line to show the user: a kill waiting for its second press.
+    Notice(String),
 }
 
 const OPEN_PALETTE: &str = "ctrl-k";
@@ -29,6 +34,8 @@ pub(crate) struct Controller {
     buttons: Vec<Command>,
     palette: Option<Palette>,
     slot: DiffSlot,
+    /// The workspace whose kill the last key armed; any other key disarms it.
+    armed_kill: Option<String>,
 }
 
 impl Controller {
@@ -44,6 +51,7 @@ impl Controller {
             buttons: Vec::new(),
             palette: None,
             slot: DiffSlot::new(window_available),
+            armed_kill: None,
         }
     }
 
@@ -104,7 +112,11 @@ impl Controller {
             ));
             return Outcome::Idle;
         }
-        resolve(&WORKSPACE_LIST, &name).map_or(Outcome::Idle, |action| self.run(action))
+        let action = resolve(&WORKSPACE_LIST, &name);
+        if action != Some(Action::Delete) {
+            self.armed_kill = None;
+        }
+        action.map_or(Outcome::Idle, |action| self.run(action))
     }
 
     fn press_in_palette(&mut self, name: &str, text: Option<&str>) -> Outcome {
@@ -152,8 +164,40 @@ impl Controller {
             self.workspaces.open_selected();
         } else if action == Action::Quit {
             return Outcome::Quit;
+        } else if action == Action::Freeze {
+            return self.freeze();
+        } else if action == Action::Delete {
+            return self.kill();
         }
         Outcome::Idle
+    }
+
+    /// Freezes the selected workspace, or thaws it when it is frozen.
+    fn freeze(&self) -> Outcome {
+        let Some(card) = self.workspaces.selected() else {
+            return Outcome::Idle;
+        };
+        let call = if card.iceboxed {
+            thaw_call(&card.ws)
+        } else {
+            icebox_call(&card.ws)
+        };
+
+        Outcome::Act(call)
+    }
+
+    /// The first press arms the kill of the selected workspace and the second, with nothing between, begins it.
+    fn kill(&mut self) -> Outcome {
+        let Some(ws) = self.workspaces.selected().map(|card| card.ws.clone()) else {
+            return Outcome::Idle;
+        };
+        if self.armed_kill.take().as_deref() == Some(ws.as_str()) {
+            return Outcome::Act(kill_call(&ws));
+        }
+        let notice = format!("press d again to kill {ws}; unsaved work is lost");
+        self.armed_kill = Some(ws);
+
+        Outcome::Notice(notice)
     }
 }
 
@@ -164,6 +208,7 @@ mod tests {
         Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
     };
+    use ob_gui_views::{icebox_call, kill_call, thaw_call};
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Outcome};
@@ -238,6 +283,47 @@ mod tests {
         assert_eq!(
             press(&mut controller, "c", Modifiers::CTRL, None),
             Outcome::Quit
+        );
+    }
+
+    #[test]
+    fn z_freezes_or_thaws_and_d_kills_on_a_second_press() {
+        let mut controller = controller();
+        let first = press(&mut controller, "d", Modifiers::NONE, None);
+        let moved = press(&mut controller, "j", Modifiers::NONE, None);
+        let rearmed = press(&mut controller, "d", Modifiers::NONE, None);
+        let killed = press(&mut controller, "d", Modifiers::NONE, None);
+        let frozen = press(&mut controller, "z", Modifiers::NONE, None);
+
+        assert_eq!(
+            (first, moved, rearmed, killed, frozen),
+            (
+                Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned()),
+                Outcome::Idle,
+                Outcome::Notice("press d again to kill b; unsaved work is lost".to_owned()),
+                Outcome::Act(kill_call("b")),
+                Outcome::Act(icebox_call("b")),
+            )
+        );
+    }
+
+    #[test]
+    fn z_on_a_frozen_workspace_thaws_it() {
+        let mut controller = Controller::new(
+            Workspaces::new(vec![Card {
+                ws: "a".to_owned(),
+                activity: Activity::Idle,
+                claims: Vec::new(),
+                iceboxed: true,
+                blocked: false,
+            }]),
+            Vec::new(),
+            true,
+        );
+
+        assert_eq!(
+            press(&mut controller, "z", Modifiers::NONE, None),
+            Outcome::Act(thaw_call("a"))
         );
     }
 

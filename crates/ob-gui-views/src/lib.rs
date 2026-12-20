@@ -23,7 +23,9 @@ mod turns;
 mod turns_pane;
 mod worklist;
 
-pub use call::{ActionCall, Verdict, proposal_decide_call, send_call};
+pub use call::{
+    ActionCall, Verdict, icebox_call, kill_call, proposal_decide_call, send_call, thaw_call,
+};
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
