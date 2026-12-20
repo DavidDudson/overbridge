@@ -10,7 +10,6 @@ use ob::{
     SERVER, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
-
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
 
@@ -44,6 +43,18 @@ fn main() -> Result<()> {
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::from);
+    }
+
+    // git runs this on every hook of an agent's commit: before any other lookup
+    if let Some((_, rest)) = args.split_first().filter(|(first, _)| *first == "git-hook") {
+        let words: Vec<String> = rest
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+
+        let root = Env::from_process().map_or_default(|env| env.root);
+
+        std::process::exit(ob_ws::git_hook_main(&words, root, self_command()));
     }
 
     if let Some(code) = rust_command(&args) {
