@@ -130,7 +130,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{agent_state, at_rest, stale_ms};
+    use super::{agent_detail, agent_state, at_rest, stale_ms};
 
     fn state_of(text: &str, now: f64, alive: bool) -> Option<String> {
         let dir = tempfile::tempdir().expect("tmp");
@@ -162,6 +162,27 @@ mod tests {
             state_of(r#"{"state":"done","bg":[42]}"#, 1.0, false).as_deref(),
             Some("done")
         );
+    }
+
+    #[rstest]
+    #[case::live_shell(true, 1, "bg")]
+    #[case::dead_shell(false, 0, "done")]
+    fn agents_count_live_background_shells(
+        #[case] alive: bool,
+        #[case] agents: usize,
+        #[case] state: &str,
+    ) {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent")).expect("mkdir");
+        std::fs::write(
+            dir.path().join("agent/w.json"),
+            r#"{"state":"done","bg":[42]}"#,
+        )
+        .expect("write");
+
+        let found = agent_detail(dir.path(), "w", 1.0, &|_| alive).expect("a state");
+
+        assert_eq!((found.agents, found.state.as_str()), (agents, state));
     }
 
     #[rstest]

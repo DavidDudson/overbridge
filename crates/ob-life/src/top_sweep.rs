@@ -249,8 +249,13 @@ fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
 /// Thaw each blocked workspace whose blocker merged, and surface (once) each whose blocker went without merging. One workspace's
 /// failure never stops the rest; a failed thaw is retried next pass. A PR blocker is the watch's: the sweep reads no GitHub.
 fn resolve_blocked(ctx: &mut Ctx<'_>) {
-    let Ok(Some(root)) = read_state_value(ctx) else {
-        return;
+    let root = match read_state_value(ctx) {
+        Ok(Some(root)) => root,
+        Ok(None) => return,
+        Err(fault) => {
+            log(ctx, &format!("blocked workspaces not checked: {}", fault));
+            return;
+        }
     };
     let Ok(workspaces) = workspaces_of(&root) else {
         return;
@@ -394,4 +399,22 @@ pub(crate) fn run(
     remove_all(ctx, session, &outcome.removals);
 
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::is_segment;
+
+    #[rstest]
+    #[case("w1", true)]
+    #[case("a-b_c.d", true)]
+    #[case("", false)]
+    #[case("a/b", false)]
+    #[case("a b", false)]
+    #[case("..%2f", false)]
+    fn only_a_plain_name_goes_into_a_request_path(#[case] name: &str, #[case] want: bool) {
+        assert_eq!(is_segment(name), want);
+    }
 }

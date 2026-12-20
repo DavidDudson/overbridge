@@ -370,10 +370,9 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
-/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
-/** `ob top sweep` runs as long as obd lets its child (10 minutes). */
 const SWEEP_MS = 10 * 60_000;
 
+/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
 async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 

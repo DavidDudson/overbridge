@@ -138,6 +138,43 @@ fn a_merged_clean_workspace_starts_removing_and_a_marked_one_follows() -> Res<()
     Ok(())
 }
 
+/// Write w1's agent state and turn summary, as the hooks do.
+fn agent_at(world: &World, state: &str, edits: u32) -> Res<()> {
+    let agent = world.root.join(".overbridge/agent");
+    std::fs::create_dir_all(&agent)?;
+    std::fs::write(
+        agent.join("w1.json"),
+        json!({ "state": state, "at": now_ms()? }).to_string(),
+    )?;
+    std::fs::write(
+        agent.join("w1.turn.json"),
+        json!({ "edits": edits }).to_string(),
+    )?;
+
+    Ok(())
+}
+
+#[test]
+fn a_merged_workspace_mid_turn_with_edits_is_kept() -> Res<()> {
+    for (state, edits, removed) in [("busy", 2, false), ("busy", 0, true), ("done", 2, true)] {
+        let world = world("")?;
+        merged_w1(&world)?;
+        agent_at(&world, state, edits)?;
+
+        let ran = sweep(&world)?;
+        let after = self::state(&world)?;
+
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        assert_eq!(
+            after["workspaces"]["w1"].get("removing").is_some(),
+            removed,
+            "{state} with {edits} edits"
+        );
+    }
+
+    Ok(())
+}
+
 #[test]
 fn unsaved_work_is_marked_and_kept_until_it_is_gone() -> Res<()> {
     let world = world("")?;
