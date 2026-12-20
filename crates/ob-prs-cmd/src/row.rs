@@ -22,6 +22,15 @@ pub struct StackMark {
     pub layers: Option<Vec<PrRow>>,
 }
 
+/// One of the automated reviewers' state on a PR (Copilot, `CodeRabbit`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Bot {
+    pub name: String,
+    pub state: String,
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
 /// One PR of a list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -62,6 +71,8 @@ pub struct PrRow {
     pub failing: Option<Vec<String>>,
     /// GitHub's `reviewDecision`.
     pub decision: Option<String>,
+    /// Copilot and `CodeRabbit`, as `reviewerStatuses` read them.
+    pub bots: Option<Vec<Bot>>,
     pub stack: Option<StackMark>,
 }
 
@@ -69,7 +80,8 @@ impl PrRow {
     /// A merge conflict, by GitHub's `mergeable` or its merge state.
     #[must_use]
     pub fn conflicted(&self) -> bool {
-        self.mergeable.as_deref() == Some("CONFLICTING") || self.merge_state.as_deref() == Some("DIRTY")
+        self.mergeable.as_deref() == Some("CONFLICTING")
+            || self.merge_state.as_deref() == Some("DIRTY")
     }
 
     pub(crate) fn flag(field: Option<bool>) -> bool {

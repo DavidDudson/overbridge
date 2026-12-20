@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use ob_prs_cmd::{PrRow, fold_stacks, own_row, own_rows, prs_in, stack_prefix, with_layers, without_layers};
+use ob_prs_cmd::{
+    PrRow, fold_stacks, own_row, own_rows, prs_in, stack_prefix, with_layers, without_layers,
+};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -42,17 +44,27 @@ fn drawn(row: &PrRow) -> Value {
 
 #[test]
 fn folds_as_the_typescript_does() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("golden/stacks.json")).expect("golden parses");
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("golden/stacks.json")).expect("golden parses");
 
     for case in cases {
         let rows: Vec<PrRow> = serde_json::from_value(case["rows"].clone()).expect("rows parse");
-        let expanded: BTreeSet<String> = serde_json::from_value(case["expanded"].clone()).expect("expanded parses");
+        let expanded: BTreeSet<String> =
+            serde_json::from_value(case["expanded"].clone()).expect("expanded parses");
         let folded = fold_stacks(&rows, &expanded);
         let name = format!("{} expanded={}", case["name"], expanded.len());
 
-        assert_eq!(Value::Array(folded.iter().map(drawn).collect()), case["folded"], "{name}: rows");
+        assert_eq!(
+            Value::Array(folded.iter().map(drawn).collect()),
+            case["folded"],
+            "{name}: rows"
+        );
         assert_eq!(json!(prs_in(&folded)), case["prsIn"], "{name}: count");
-        assert_eq!(json!(urls(&without_layers(&folded))), case["without"], "{name}: without layers");
+        assert_eq!(
+            json!(urls(&without_layers(&folded))),
+            case["without"],
+            "{name}: without layers"
+        );
         assert_eq!(
             json!(urls(&with_layers(&without_layers(&folded), &folded))),
             case["withLayers"],

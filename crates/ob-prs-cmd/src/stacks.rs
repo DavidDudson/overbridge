@@ -29,9 +29,15 @@ impl<'rows> Heads<'rows> {
     fn of(unmerged: &[&'rows PrRow]) -> Self {
         let mut by_head: HashMap<(&str, &str), Vec<&PrRow>> = HashMap::new();
 
-        for row in unmerged.iter().filter(|row| !row.cross_repo.unwrap_or(false)) {
+        for row in unmerged
+            .iter()
+            .filter(|row| !row.cross_repo.unwrap_or(false))
+        {
             if let Some(branch) = row.branch.as_deref() {
-                by_head.entry((row.repo.as_str(), branch)).or_default().push(row);
+                by_head
+                    .entry((row.repo.as_str(), branch))
+                    .or_default()
+                    .push(row);
             }
         }
 
@@ -60,16 +66,24 @@ fn walk(
     seen: &HashSet<&str>,
 ) -> Vec<Layer> {
     let (depth, last) = place;
-    let mut children: Vec<&PrRow> = children_of
-        .get(row.url.as_str())
-        .map_or_default(|found| found.iter().copied().filter(|child| !seen.contains(child.url.as_str())).collect());
+    let mut children: Vec<&PrRow> = children_of.get(row.url.as_str()).map_or_default(|found| {
+        found
+            .iter()
+            .copied()
+            .filter(|child| !seen.contains(child.url.as_str()))
+            .collect()
+    });
 
     children.sort_by_key(|child| child.number);
     let mut next = seen.clone();
 
     next.insert(row.url.as_str());
     let count = children.len();
-    let mut layers = vec![Layer { row: row.clone(), depth, last }];
+    let mut layers = vec![Layer {
+        row: row.clone(),
+        depth,
+        last,
+    }];
 
     for (at, child) in children.into_iter().enumerate() {
         layers.extend(walk(
@@ -95,7 +109,10 @@ fn stacks_in(rows: &[PrRow]) -> Vec<Stack> {
 
     for row in &unmerged {
         if let Some(parent) = heads.parent_of(row) {
-            children_of.entry(parent.url.as_str()).or_default().push(row);
+            children_of
+                .entry(parent.url.as_str())
+                .or_default()
+                .push(row);
         }
     }
 
@@ -110,7 +127,10 @@ fn stacks_in(rows: &[PrRow]) -> Vec<Stack> {
 }
 
 fn ci_rank(ci: &str) -> usize {
-    CI_ORDER.iter().position(|known| *known == ci).unwrap_or(CI_ORDER.len())
+    CI_ORDER
+        .iter()
+        .position(|known| *known == ci)
+        .unwrap_or(CI_ORDER.len())
 }
 
 fn total(layers: &[PrRow], field: fn(&PrRow) -> Option<u64>) -> u64 {
@@ -133,7 +153,11 @@ pub fn summary_of(layers: &[PrRow]) -> Option<PrRow> {
         newest.clone_into(&mut out.updated_at);
     }
 
-    if let Some(worst) = layers.iter().filter_map(|layer| layer.ci.as_deref()).min_by_key(|ci| ci_rank(ci)) {
+    if let Some(worst) = layers
+        .iter()
+        .filter_map(|layer| layer.ci.as_deref())
+        .min_by_key(|ci| ci_rank(ci))
+    {
         out.ci = Some(worst.to_owned());
     }
 
@@ -141,7 +165,10 @@ pub fn summary_of(layers: &[PrRow]) -> Option<PrRow> {
         out.mergeable = Some("CONFLICTING".to_owned());
     }
 
-    if layers.iter().any(|layer| layer.decision.as_deref() == Some("CHANGES_REQUESTED")) {
+    if layers
+        .iter()
+        .any(|layer| layer.decision.as_deref() == Some("CHANGES_REQUESTED"))
+    {
         out.decision = Some("CHANGES_REQUESTED".to_owned());
     }
 
@@ -156,13 +183,20 @@ pub fn summary_of(layers: &[PrRow]) -> Option<PrRow> {
         out.bot_threads = Some(bots);
     }
 
-    let failing: BTreeSet<&String> = layers.iter().filter_map(|layer| layer.failing.as_ref()).flatten().collect();
+    let failing: BTreeSet<&String> = layers
+        .iter()
+        .filter_map(|layer| layer.failing.as_ref())
+        .flatten()
+        .collect();
 
     if !failing.is_empty() {
         out.failing = Some(failing.into_iter().cloned().collect());
     }
 
-    if layers.iter().any(|layer| layer.review_requested.unwrap_or(false)) {
+    if layers
+        .iter()
+        .any(|layer| layer.review_requested.unwrap_or(false))
+    {
         out.review_requested = Some(true);
     }
 
@@ -187,7 +221,10 @@ fn drawn(stack: &Stack, expanded: &BTreeSet<String>) -> Vec<PrRow> {
             .layers
             .iter()
             .enumerate()
-            .map(|(at, layer)| PrRow { stack: Some(mark(at, layer)), ..layer.row.clone() })
+            .map(|(at, layer)| PrRow {
+                stack: Some(mark(at, layer)),
+                ..layer.row.clone()
+            })
             .collect();
     }
 
@@ -197,7 +234,10 @@ fn drawn(stack: &Stack, expanded: &BTreeSet<String>) -> Vec<PrRow> {
     };
 
     vec![PrRow {
-        stack: Some(StackMark { layers: Some(own), ..mark(0, bottom) }),
+        stack: Some(StackMark {
+            layers: Some(own),
+            ..mark(0, bottom)
+        }),
         ..summary
     }]
 }
@@ -226,9 +266,14 @@ pub fn fold_stacks(rows: &[PrRow], expanded: &BTreeSet<String>) -> Vec<PrRow> {
     let mut out = Vec::new();
 
     for (at, row) in rows.iter().enumerate() {
-        match stack_of.get(row.url.as_str()).and_then(|found| stacks.get(*found).map(|stack| (*found, stack))) {
+        match stack_of
+            .get(row.url.as_str())
+            .and_then(|found| stacks.get(*found).map(|stack| (*found, stack)))
+        {
             None => out.push(row.clone()),
-            Some((found, stack)) if first_at.get(&found) == Some(&at) => out.extend(drawn(stack, expanded)),
+            Some((found, stack)) if first_at.get(&found) == Some(&at) => {
+                out.extend(drawn(stack, expanded))
+            }
             Some(_) => {}
         }
     }
@@ -295,7 +340,9 @@ pub fn without_layers(rows: &[PrRow]) -> Vec<PrRow> {
 
 /// PRs a drawn row stands for: a folded stack counts all its layers.
 fn pr_count(row: &PrRow) -> usize {
-    row.stack.as_ref().map_or(1, |mark| if mark.expanded { 1 } else { mark.size })
+    row.stack
+        .as_ref()
+        .map_or(1, |mark| if mark.expanded { 1 } else { mark.size })
 }
 
 /// PRs in `rows`, a folded stack counting all its layers.
@@ -315,7 +362,11 @@ pub fn stack_prefix(row: &PrRow) -> String {
         return format!("{} {} ", if mark.expanded { "▾" } else { "▸" }, mark.size);
     }
 
-    format!("{}{} ", "  ".repeat(mark.depth.saturating_sub(1)), if mark.last { "└" } else { "├" })
+    format!(
+        "{}{} ",
+        "  ".repeat(mark.depth.saturating_sub(1)),
+        if mark.last { "└" } else { "├" }
+    )
 }
 
 /// The stack key to expand or fold for the drawn row, if it is in a stack.
