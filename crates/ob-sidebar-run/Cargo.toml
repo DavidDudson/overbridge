@@ -21,13 +21,16 @@ ob-git = { path = "../ob-git" }
 ob-history = { path = "../ob-history" }
 ob-mux = { path = "../ob-mux" }
 ob-request = { path = "../ob-request" }
+ob-section = { path = "../ob-section" }
 ob-pane = { path = "../ob-pane" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
 ob-stacks = { path = "../ob-stacks" }
+ob-units = { path = "../ob-units" }
 ob-watch = { path = "../ob-watch" }
 ob-view = { path = "../ob-view" }
 ob-ws = { path = "../ob-ws" }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true

@@ -546,9 +546,30 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             mux: &mux,
             self_command: &own,
             version: env!("CARGO_PKG_VERSION"),
+            ping: presence_ping(&own),
             err: &mut stderr,
         },
     )
+}
+
+/// The sidebar's presence ping: a `GET /sweep` to the server, which is started (`<own> serve`) when none answers.
+fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
+    let serve: Vec<String> = own
+        .iter()
+        .cloned()
+        .chain(std::iter::once("serve".to_owned()))
+        .collect();
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        serve,
+        std::time::SystemTime::now(),
+    );
+
+    std::sync::Arc::new(move |timeout| {
+        let _answered = client.owns_sweep(timeout);
+    })
 }
 
 /// The command that runs this program again: `OVERBRIDGE_SELF`, else the executable itself.
