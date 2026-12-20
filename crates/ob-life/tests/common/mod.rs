@@ -65,6 +65,19 @@ pub(crate) fn drive_with(
     extra: &[(&str, &str)],
     stdin: &str,
 ) -> Res<Ran> {
+    drive_obd(world, bound, words, mux, extra, stdin, None)
+}
+
+/// `drive_with` with `obd` answering the session calls.
+pub(crate) fn drive_obd(
+    world: &World,
+    bound: Option<&str>,
+    words: &[String],
+    mux: &dyn ob_life::Session,
+    extra: &[(&str, &str)],
+    stdin: &str,
+    obd: Option<&ob_life::SocketApi>,
+) -> Res<Ran> {
     let env = Env {
         root: world.root.clone(),
         cwd: world.root.clone(),
@@ -99,7 +112,7 @@ pub(crate) fn drive_with(
             mux,
             var: &|key| vars.get(key).cloned(),
             host: None,
-            obd: None,
+            obd,
             stdin: &|| stdin.to_owned(),
         },
     )

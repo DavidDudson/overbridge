@@ -31,7 +31,7 @@ export interface WakeDeps {
   focused: () => string | undefined;
   inSession: () => boolean;
   report: (ws: string, batches: readonly WakeBatch[]) => string;
-  deliver: (ws: string, prompt: string) => string;
+  deliver: (ws: string, prompt: string) => Promise<string>;
   thaw: (ws: string, prompt: string) => void;
   icebox: (ws: string, next: string) => Promise<void>;
   now: () => number;
@@ -84,7 +84,7 @@ interface Attempt {
 }
 
 /** Writes the results out, makes the event and types it; throws when any of that fails, the event kept either way. */
-function typeResults(a: Attempt): void {
+async function typeResults(a: Attempt): Promise<void> {
   const { deps, ws, ready, id, now } = a;
   let reportPath: string | undefined;
   let reportFailure: unknown;
@@ -104,7 +104,7 @@ function typeResults(a: Attempt): void {
     throw reportFailure ?? new Error("the check results could not be written");
   }
 
-  deps.log(deps.deliver(ws, wakePrompt(ready, reportPath)));
+  deps.log(await deps.deliver(ws, wakePrompt(ready, reportPath)));
 }
 
 /** A refused delivery: back off on disk, or give up typing once it has failed `GIVE_UP_ATTEMPTS` times or for `GIVE_UP_AFTER_MS`. Returns the refusal count. */
@@ -124,8 +124,8 @@ function noteRefusal(a: Attempt, known: InboxEvent | undefined, cause: unknown):
   return attempts;
 }
 
-/** Records the ready batches in the inbox, then types them into the agent's pane. A refusal is retried with growing gaps kept on disk; past `GIVE_UP_*` typing stops, the wake entry ends and the event stays unread in the inbox. */
-function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: number, report: WakeReport): void {
+/** Records the ready batches in the inbox, then types them into the agent's session. A refusal is retried with growing gaps kept on disk; past `GIVE_UP_*` typing stops, the wake entry ends and the event stays unread in the inbox. */
+async function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: number, report: WakeReport): Promise<void> {
   const id = wakeEventId(ready);
   const known = deps.inbox.read(ws).events.find((ev) => ev.id === id);
   const attempt: Attempt = { deps, ws, ready, id, now };
@@ -142,7 +142,7 @@ function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: numbe
   }
 
   try {
-    typeResults(attempt);
+    await typeResults(attempt);
   } catch (e) {
     // one error per streak: the same refusal every tick buried the error log
     if (noteRefusal(attempt, known, e) === 1) {
@@ -181,7 +181,7 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
 
   switch (step) {
     case WakeStep.Deliver:
-      deliverReady(deps, ws, ready, now, report);
+      await deliverReady(deps, ws, ready, now, report);
 
       return;
 
