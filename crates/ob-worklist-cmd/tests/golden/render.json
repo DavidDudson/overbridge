@@ -1,0 +1,544 @@
+{
+ "cases": [
+  {
+   "name": "sort0",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 1,
+    "offset": 0,
+    "height": 12,
+    "width": 110,
+    "now": 1000,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  1   yes   s5     app#2                                   title 2                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p1                                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "sort1",
+   "filter": "",
+   "sort": {
+    "column": "epic",
+    "desc": false
+   },
+   "silenced": [],
+   "opts": {
+    "selected": 1,
+    "offset": 0,
+    "height": 12,
+    "width": 110,
+    "now": 1000,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets · by epic ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic▲                    title                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  8   yes   s7     app#7          Epic one                 title 7                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  1   yes   s5     app#2                                   title 2                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready                                                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "sort2",
+   "filter": "",
+   "sort": {
+    "column": "priority",
+    "desc": true
+   },
+   "silenced": [],
+   "opts": {
+    "selected": 1,
+    "offset": 0,
+    "height": 12,
+    "width": 110,
+    "now": 1000,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets · by priority ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  8   yes   s7     app#7          Epic one                 title 7                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰝦  10  no    s3     app#4                                   title 4                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰀨  11  no    s6     app#5                                   title 5                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: waiting on blockers, parent in progress                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "sort3",
+   "filter": "",
+   "sort": {
+    "column": "item",
+    "desc": false
+   },
+   "silenced": [],
+   "opts": {
+    "selected": 1,
+    "offset": 0,
+    "height": 12,
+    "width": 110,
+    "now": 1000,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets · by item ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item▲          epic                     title                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2                                   title 2                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[33m⠋  9   wip   s3     app#3                                   title 3                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m󰝦  10  no    s3     app#4                                   title 4                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰀨  11  no    s6     app#5                                   title 5                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  8   yes   s7     app#7          Epic one                 title 7                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "sort4",
+   "filter": "",
+   "sort": {
+    "column": "title",
+    "desc": true
+   },
+   "silenced": [],
+   "opts": {
+    "selected": 1,
+    "offset": 0,
+    "height": 12,
+    "width": 110,
+    "now": 1000,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets · by title ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title▼                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  8   yes   s7     app#7          Epic one                 title 7                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰀨  11  no    s6     app#5                                   title 5                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m󰝦  10  no    s3     app#4                                   title 4                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p1                                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "narrow",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 60,
+    "now": 0,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           title                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2          title 2              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       title ENG-1000       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        title ENG-999        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10         title 10             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1          title 1              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9          title 9              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8          title 8              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / f…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "scrolled",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 8,
+    "offset": 5,
+    "height": 10,
+    "width": 100,
+    "now": 250,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  8   yes   s7     app#7          Epic one                 title 7                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m⠹  9   wip   s3     app#3                                   title 3                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[38;5;245m󰝦  10  no    s3     app#4                                   title 4                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: in progress, priority p1                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "message",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 100,
+    "now": 0,
+    "message": "refreshing…",
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2                                   title 2                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mrefreshing…                                                                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "error message",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 100,
+    "now": 0,
+    "message": "error: boom",
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2                                   title 2                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31merror: boom                                                                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "notes",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 100,
+    "now": 0,
+    "notes": [
+     "jira down",
+     "gh down"
+    ],
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2                                   title 2                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31merror: jira down (+1 more); showing the last good list                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "bound",
+   "filter": "",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 200,
+    "now": 0,
+    "bound": "T ticket sync",
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                                                                                                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2                                   title 2                                                                                                                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                                                                                                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                                                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                                                                                                                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  5   yes   s3     app#1                                   title 1                                                                                                                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                                                                                                                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                                                                                                                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                                                                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh   q quit   T ticket sync                                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "filtered",
+   "filter": "ENG",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 100,
+    "now": 0,
+    "filter": "ENG"
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p1                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 match /ENG \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "nothing match",
+   "filter": "zzz",
+   "sort": null,
+   "silenced": [],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 100,
+    "now": 0,
+    "filter": "zzz"
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           title                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing matches /zzz                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 match /zzz \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "silenced",
+   "filter": "",
+   "sort": null,
+   "silenced": [
+    "https://x.test/2",
+    "https://x.test/1"
+   ],
+   "opts": {
+    "selected": 0,
+    "offset": 0,
+    "height": 12,
+    "width": 100,
+    "now": 0,
+    "filter": ""
+   },
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tickets \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m   #   ready stream item           epic                     title                               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠  1   yes   s5     app#2                                   󰂛 title 2                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  2   yes   s1     ENG-1000       Zed epic                 title ENG-1000                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  3   yes   s2     ENG-999        ENG-1                    title ENG-999                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  4   yes   s4     app#10                                  title 10                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2m󰗠  5   yes   s3     app#1                                   󰂛 title 1                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ],
+ "details": [
+  {
+   "key": "app#2",
+   "height": 14,
+   "width": 80,
+   "message": "",
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Ticket \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m app#2  title 2                                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m status: todo   rank: 1   stream: s5   ready                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m labels: p0                                                                   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m blocked by: nothing                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m link: https://x.test/2                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mn start in a workspace   o open in browser   esc back   q quit              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m app#2 \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "key": "ENG-1000",
+   "height": 14,
+   "width": 80,
+   "message": "",
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Ticket \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ENG-1000  title ENG-1000                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m status: todo   rank: 2   stream: s1   ready                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p1                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m labels: none                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m epic: ENG-2 Zed epic                                                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m blocked by: nothing                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m link: https://x.test/ENG-1000                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mn start in a workspace   o open in browser   esc back   q quit              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m ENG-1000 \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "key": "ENG-999",
+   "height": 14,
+   "width": 80,
+   "message": "",
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Ticket \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ENG-999  title ENG-999                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m status: todo   rank: 3   stream: s2   ready                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p1                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m labels: bug                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m epic: ENG-1                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m blocked by: nothing                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m link: https://x.test/ENG-999                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mn start in a workspace   o open in browser   esc back   q quit              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m ENG-999 \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "key": "app#10",
+   "height": 14,
+   "width": 80,
+   "message": "",
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Ticket \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m app#10  title 10                                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m status: todo   rank: 4   stream: s4   ready                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p2, class A                                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m labels: class-a, p2                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m blocked by: nothing                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m link: https://x.test/10                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mn start in a workspace   o open in browser   esc back   q quit              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m app#10 \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "key": "ENG-1000",
+   "height": 14,
+   "width": 80,
+   "message": "",
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Ticket \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ENG-1000  title ENG-1000                                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m status: todo   rank: 2   stream: s1   ready                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p1                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m labels: none                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m epic: ENG-2 Zed epic                                                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m blocked by: nothing                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m link: https://x.test/ENG-1000                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mn start in a workspace   o open in browser   esc back   q quit              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m ENG-1000 \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "key": "app#2",
+   "height": 8,
+   "width": 60,
+   "message": "opened",
+   "rows": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Ticket \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m app#2  title 2                                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m status: todo   rank: 1   stream: s5   ready              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m labels: p0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m blocked by: nothing                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mopened                                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m app#2 \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}
