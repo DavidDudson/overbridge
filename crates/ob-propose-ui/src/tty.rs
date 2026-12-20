@@ -3,7 +3,7 @@
 
 use std::io::{self, Write as _};
 
-use ob_propose::{Batch, ModelError, parse_patch, read_batch, update_batch};
+use ob_propose::{Batch, ModelError, Status, parse_patch, read_batch, update_batch};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::read;
 use rustix::stdio::{stdin, stdout};
@@ -185,7 +185,14 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
             let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
 
             // the editor needs this terminal, so it is the only part of an edit the pane does; the daemon applied the diff
-            if decided && matches!(next.action, Action::Edit) {
+            // an answer that never came may still have applied it, so the batch decides when the daemon did not say
+            let applied = decided
+                || read_batch(pane.meta, pane.ws)
+                    .proposals
+                    .iter()
+                    .any(|item| item.id == proposal.id && item.status == Status::Edited);
+
+            if applied && matches!(next.action, Action::Edit) {
                 let line = parse_patch(&proposal.diff).map_or(1, |parsed| parsed.first_change);
 
                 drop(open(
@@ -268,7 +275,7 @@ mod tests {
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
 
-    use ob_propose::{Kind, NewProposal, Status, add};
+    use ob_propose::{Kind, NewProposal, add};
     use pretty_assertions::assert_eq;
 
     use super::*;

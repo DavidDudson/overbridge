@@ -541,7 +541,7 @@ fn own_command() -> Vec<String> {
 
 /// Asks the daemon to decide a proposal, as the person who holds its human token; true when it ran, false with no daemon, no token or a refusal, and the proposal stays pending.
 ///
-/// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane does not repeat it here.
+/// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
 fn decide_remote(
     client: &obd_client::Client,
     ws: &str,
