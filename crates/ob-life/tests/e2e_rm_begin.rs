@@ -10,7 +10,19 @@ use serde_json::Value;
 use tmux::{Server, args};
 
 fn session(server: &Server, tabs: &[&str]) -> Res<()> {
-    let made = server.tmux(&["new-session", "-d", "-s", "ob", "-n", "@root", "-x", "200", "-y", "50", "cat"]);
+    let made = server.tmux(&[
+        "new-session",
+        "-d",
+        "-s",
+        "ob",
+        "-n",
+        "@root",
+        "-x",
+        "200",
+        "-y",
+        "50",
+        "cat",
+    ]);
 
     assert!(made.ok, "{}", made.stderr);
 
@@ -33,7 +45,9 @@ fn windows(server: &Server) -> Vec<String> {
 }
 
 fn mark(world: &World) -> Res<Value> {
-    let state: Value = serde_json::from_str(&std::fs::read_to_string(world.root.join(".overbridge/state.json"))?)?;
+    let state: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
 
     Ok(state["workspaces"]["w1"]["removing"].clone())
 }
@@ -59,7 +73,13 @@ fn fake_pid_worker(world: &World) -> Res<String> {
 }
 
 fn begin(server: &Server, world: &World, own: &str, words: &[&str]) -> Res<(i32, String)> {
-    let got = drive(world, None, &args(words), &server.client("ob"), &[("OVERBRIDGE_SELF", own)])?;
+    let got = drive(
+        world,
+        None,
+        &args(words),
+        &server.client("ob"),
+        &[("OVERBRIDGE_SELF", own)],
+    )?;
 
     Ok((got.code, format!("{}{}", got.out, got.err)))
 }
@@ -71,12 +91,27 @@ fn a_kill_begin_marks_and_starts_the_worker_and_leaves_every_tab_open() -> Res<(
     let world = world("rmdirty")?;
     let own = fake_worker(&world)?;
 
-    let (code, err) = begin(&server, &world, &own, &["rm", "w1", "--begin", "--cause", "kill"])?;
+    let (code, err) = begin(
+        &server,
+        &world,
+        &own,
+        &["rm", "w1", "--begin", "--cause", "kill"],
+    )?;
     let marked = mark(&world)?;
 
-    assert_eq!((code, err.as_str(), marked["cause"].clone()), (0, "", Value::from("kill")));
-    assert!(marked["pid"].as_u64().is_some(), "the worker's pid is recorded");
-    assert_eq!(windows(&server), ["@root", "w1", "w2"], "the frontend moves the user, not the command");
+    assert_eq!(
+        (code, err.as_str(), marked["cause"].clone()),
+        (0, "", Value::from("kill"))
+    );
+    assert!(
+        marked["pid"].as_u64().is_some(),
+        "the worker's pid is recorded"
+    );
+    assert_eq!(
+        windows(&server),
+        ["@root", "w1", "w2"],
+        "the frontend moves the user, not the command"
+    );
 
     Ok(())
 }
@@ -90,12 +125,24 @@ fn a_begin_without_kill_refuses_unsaved_work_and_a_bad_cause_is_a_usage_error() 
 
     assert_eq!(
         begin(&server, &world, &own, &["rm", "w1", "--begin"])?,
-        (1, "overbridge: w1 has uncommitted changes or unpushed commits; not removing".to_owned())
+        (
+            1,
+            "overbridge: w1 has uncommitted changes or unpushed commits; not removing".to_owned()
+        )
     );
     assert_eq!(mark(&world)?, Value::Null);
     assert_eq!(
-        begin(&server, &world, &own, &["rm", "w1", "--begin", "--cause", "merged"])?,
-        (1, "overbridge: usage: overbridge rm <name> --begin [--cause cleanup|kill|watching]".to_owned())
+        begin(
+            &server,
+            &world,
+            &own,
+            &["rm", "w1", "--begin", "--cause", "merged"]
+        )?,
+        (
+            1,
+            "overbridge: usage: overbridge rm <name> --begin [--cause cleanup|kill|watching]"
+                .to_owned()
+        )
     );
 
     Ok(())
@@ -127,10 +174,18 @@ fn a_worker_that_cannot_start_leaves_the_workspace_unmarked() -> Res<()> {
     session(&server, &["w1"])?;
     let world = world("rmdirty")?;
 
-    let (code, said) = begin(&server, &world, "/no/such/ob", &["rm", "w1", "--begin", "--cause", "kill"])?;
+    let (code, said) = begin(
+        &server,
+        &world,
+        "/no/such/ob",
+        &["rm", "w1", "--begin", "--cause", "kill"],
+    )?;
 
     assert_eq!(code, 1);
-    assert!(said.contains("could not start the removal worker"), "{said}");
+    assert!(
+        said.contains("could not start the removal worker"),
+        "{said}"
+    );
     assert_eq!(mark(&world)?, Value::Null);
 
     Ok(())
@@ -146,7 +201,10 @@ fn an_orchestration_tab_and_a_flag_mix_are_refused() -> Res<()> {
     let (root_code, root_said) = begin(&server, &world, &own, &["rm", "@root", "--begin"])?;
     let (force_code, _said) = begin(&server, &world, &own, &["rm", "w1", "--begin", "--force"])?;
 
-    assert_eq!((root_code, root_said.contains("orchestration tab")), (1, true));
+    assert_eq!(
+        (root_code, root_said.contains("orchestration tab")),
+        (1, true)
+    );
     assert_eq!((force_code, mark(&world)?), (1, Value::Null));
 
     Ok(())

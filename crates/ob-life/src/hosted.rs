@@ -266,22 +266,28 @@ pub fn run_hosted(
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
-    api.call(
-        "POST",
-        &format!("/session/{}/input", ob_pty::agent_id(ws)),
-        Some(bytes),
-    )
-    .is_some()
+    input_session(api, &ob_pty::agent_id(ws), bytes)
+}
+
+/// Type `bytes` into session `id`.
+pub(crate) fn input_session(api: &dyn SessionApi, id: &str, bytes: &[u8]) -> bool {
+    api.call("POST", &format!("/session/{id}/input"), Some(bytes))
+        .is_some()
 }
 
 /// Tell the session its terminal changed size.
 pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
+    resize_session(api, &ob_pty::agent_id(ws), size)
+}
+
+/// Tell session `id` its terminal changed size.
+pub(crate) fn resize_session(api: &dyn SessionApi, id: &str, size: TermSize) -> bool {
     // Rows first, as the TypeScript host sent it: a json! object would sort the keys.
     let body = format!(r#"{{"rows":{},"cols":{}}}"#, size.rows, size.cols);
 
     api.call(
         "POST",
-        &format!("/session/{}/resize", ob_pty::agent_id(ws)),
+        &format!("/session/{id}/resize"),
         Some(body.as_bytes()),
     )
     .is_some()
@@ -289,12 +295,49 @@ pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
 
 /// Ask the agent to stop (SIGTERM): the pane is closing. The caller exits with 128 plus the signal that closed it.
 pub fn terminate(api: &dyn SessionApi, ws: &str) -> bool {
+    terminate_session(api, &ob_pty::agent_id(ws))
+}
+
+/// Ask session `id` to stop (SIGTERM).
+pub(crate) fn terminate_session(api: &dyn SessionApi, id: &str) -> bool {
     api.call(
         "POST",
-        &format!("/session/{}/signal", ob_pty::agent_id(ws)),
+        &format!("/session/{id}/signal"),
         Some(br#"{"signal":"term"}"#),
     )
     .is_some()
+}
+
+/// Whether session `id` runs in the host: `None` when the host cannot be asked.
+#[must_use]
+pub fn session_running(api: &dyn SessionApi, id: &str) -> Option<bool> {
+    match listed(api, id) {
+        Listing::Down => None,
+        Listing::Row { running, .. } => Some(running),
+        Listing::Absent => Some(false),
+    }
+}
+
+/// Run `body` (a spawn body) as session `id` in the host and show it in `term` until it ends: its exit code, or `None` when the host does
+/// not take it. A session already running is attached to, not started again.
+pub(crate) fn host_pane(
+    api: &dyn SessionApi,
+    id: &str,
+    body: &Value,
+    term: &mut dyn Terminal,
+    wait: &dyn Fn(),
+) -> Option<i32> {
+    let started = api.call("POST", "/session/spawn", Some(body.to_string().as_bytes()));
+    let up = started.is_some_and(|reply| {
+        reply.status == 200 || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING))
+    });
+
+    if !up {
+        return None;
+    }
+    term.attached();
+
+    Some(attach_loop(api, id, term, wait))
 }
 
 #[cfg(test)]
@@ -487,6 +530,10 @@ mod tests {
         r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":false}]}"#;
     const LISTED_UP: &str =
         r#"{"sessions":[{"id":"agent-w","pid":7,"running":true,"supervised":true}]}"#;
+    const LISTED_PROPOSE_UP: &str =
+        r#"{"sessions":[{"id":"propose-w","pid":7,"running":true,"supervised":false}]}"#;
+    const LISTED_PROPOSE_DOWN: &str =
+        r#"{"sessions":[{"id":"propose-w","pid":null,"running":false,"supervised":false}]}"#;
     const LISTED_WAITING: &str =
         r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":true}]}"#;
 
@@ -616,6 +663,59 @@ mod tests {
         };
 
         assert_eq!(enabled(&var), want);
+    }
+
+    #[rstest]
+    #[case::running(LISTED_PROPOSE_UP, Some(true))]
+    #[case::ended(LISTED_PROPOSE_DOWN, Some(false))]
+    #[case::not_listed(LISTED_UP, Some(false))]
+    fn the_review_session_is_open_only_while_it_runs(
+        #[case] body: &str,
+        #[case] want: Option<bool>,
+    ) {
+        let fake = Fake::default().reply(200, body);
+
+        assert_eq!(session_running(&fake, "propose-w"), want);
+    }
+
+    #[test]
+    fn a_host_that_does_not_answer_cannot_say_the_review_is_open() {
+        assert_eq!(session_running(&Fake::default(), "propose-w"), None);
+    }
+
+    #[test]
+    fn a_review_pane_is_spawned_then_shown_until_it_ends() {
+        let fake = Fake::default()
+            .reply(200, "{}")
+            .reply(200, LISTED_PROPOSE_DOWN)
+            .stream([frame(0, "diff"), frame(1, r#"{"code":0,"signal":null}"#)].concat());
+        let mut screen = Screen::default();
+        let body = json!({ "id": "propose-w", "argv": ["ob", "propose-ui"], "cwd": "/work" });
+        let code = host_pane(&fake, "propose-w", &body, &mut screen, &|| {});
+
+        assert_eq!(
+            (code, String::from_utf8(screen.out).unwrap()),
+            (Some(0), "diff".to_owned())
+        );
+        assert_eq!(
+            fake.paths(),
+            [
+                "POST /session/spawn",
+                "GET /session",
+                "POST /session/propose-w/reap"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_review_pane_the_host_refuses_is_not_shown() {
+        let fake = Fake::default().reply(500, "boom");
+        let mut screen = Screen::default();
+
+        assert_eq!(
+            host_pane(&fake, "propose-w", &json!({}), &mut screen, &|| {}),
+            None
+        );
     }
 
     #[test]
