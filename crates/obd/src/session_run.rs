@@ -249,7 +249,8 @@ async fn respawn(
                     started,
                 });
             }
-            Err(error::Failure::Exists(_)) => return None,
+            // running already, or retired with its workspace: nothing to start
+            Err(error::Failure::Exists(_) | error::Failure::Unknown(_)) => return None,
             Err(err) => {
                 let failed = restart_after(started.elapsed(), restart.streak);
                 restart.streak = failed.streak;

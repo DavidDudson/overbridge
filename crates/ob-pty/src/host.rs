@@ -64,6 +64,13 @@ impl std::fmt::Debug for Host {
     }
 }
 
+/// Who starts a session: a caller that asks for it, or a supervisor that must not revive a retired id.
+#[derive(Clone, Copy)]
+enum Start {
+    Explicit,
+    Supervised,
+}
+
 impl Host {
     #[must_use]
     pub fn new(backend: Box<dyn Backend>, scrollback_cap: usize) -> Self {
@@ -87,12 +94,7 @@ impl Host {
     ///
     /// [`Failure::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
     pub fn spawn(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
-        self.retired
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(id);
-
-        self.start(id, spec, size)
+        self.start(id, spec, size, Start::Explicit)
     }
 
     /// Start `id` again for a supervisor: as [`Host::spawn`], but refused while the id is retired with its workspace.
@@ -101,20 +103,25 @@ impl Host {
     ///
     /// [`Failure::Unknown`] when the id was ended with its workspace and not spawned since; otherwise as [`Host::spawn`].
     pub fn restart(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
-        let retired = self
-            .retired
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(id);
-        if retired {
-            return Err(Failure::Unknown(id.to_owned()));
-        }
-
-        self.start(id, spec, size)
+        self.start(id, spec, size, Start::Supervised)
     }
 
-    fn start(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
+    /// Start under the sessions lock, so retirement is read and written in the same order reaping takes (sessions, then retired).
+    fn start(&self, id: &str, spec: &Spawn, size: Size, by: Start) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
+        {
+            let mut retired = self
+                .retired
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match by {
+                Start::Supervised if retired.contains(id) => return Err(Failure::Unknown(id.to_owned())),
+                Start::Supervised => {}
+                Start::Explicit => {
+                    retired.remove(id);
+                }
+            }
+        }
         if map.get(id).is_some_and(|live| live.running()) {
             return Err(Failure::Exists(id.to_owned()));
         }
@@ -191,11 +198,11 @@ impl Host {
                 kept.push(id);
             }
         }
-        drop(map);
         self.retired
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .extend(dropped.iter().cloned());
+        drop(map);
 
         (dropped, kept)
     }

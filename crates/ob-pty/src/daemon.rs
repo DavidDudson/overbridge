@@ -19,11 +19,11 @@ use crate::serve::connection;
 /// `sockaddr_un` holds 104 bytes on macOS (108 on Linux); stay under the smaller.
 const SOCKET_PATH_MAX: usize = 104;
 
-/// Bind `sock` (0600). The caller holds the lock, so a socket already there is a crashed daemon's.
+/// Bind `sock` (0600). A socket nobody answers on is a crashed daemon's and is replaced; a live one is never removed.
 ///
 /// # Errors
 ///
-/// Returns `Err` when the path is too long for a socket, a stale socket cannot be removed, or the bind or chmod fails.
+/// Returns `Err` when the path is too long for a socket, a live host answers on it, a stale socket cannot be removed, or the bind or chmod fails.
 pub fn bind(sock: &Path) -> io::Result<UnixListener> {
     if sock.as_os_str().len() >= SOCKET_PATH_MAX {
         return Err(io::Error::new(
@@ -33,6 +33,12 @@ pub fn bind(sock: &Path) -> io::Result<UnixListener> {
                 sock.as_os_str().len(),
                 SOCKET_PATH_MAX - 1
             ),
+        ));
+    }
+    if UnixStream::connect(sock).is_ok() {
+        return Err(io::Error::new(
+            io::ErrorKind::AddrInUse,
+            format!("{} is served by a live host", sock.display()),
         ));
     }
     match fs::remove_file(sock) {
@@ -144,6 +150,14 @@ mod tests {
             UnixStream::connect(&sock).is_err(),
             "the new socket is bound but not accepting"
         );
+
+        let live = bind(&sock).unwrap();
+        assert_eq!(
+            bind(&sock).unwrap_err().kind(),
+            io::ErrorKind::AddrInUse,
+            "a socket with a live owner is never replaced"
+        );
+        drop(live);
 
         let long = dir.path().join("x".repeat(SOCKET_PATH_MAX));
         assert_eq!(bind(&long).unwrap_err().kind(), io::ErrorKind::InvalidInput);
