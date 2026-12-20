@@ -35,6 +35,7 @@ mod tabs;
 mod throttle;
 mod tool_calls;
 mod views;
+mod wake;
 mod world;
 
 pub use actions::{MuxActions, Site};
@@ -74,4 +75,5 @@ pub use tabs::MuxTabs;
 pub use throttle::Throttle;
 pub use tool_calls::{ToolCallCache, parse_tool_calls, recent_tool_calls};
 pub use views::{Offered, Reach, Views};
+pub use wake::{Stamp, StateWatch, is_change, stamp_of};
 pub use world::{Parts, Sidebar};

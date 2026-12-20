@@ -98,6 +98,15 @@ impl<W: World> App<W> {
         }
     }
 
+    /// One poll and the footer a finished command left.
+    fn refresh(&mut self) {
+        self.model = self.world.poll(&self.model);
+
+        if let Some(footer) = self.world.finished() {
+            self.pane.borrow_mut().show(footer);
+        }
+    }
+
     /// The world, for what runs after the pane closes.
     #[must_use]
     pub fn into_world(self) -> W {
@@ -177,11 +186,7 @@ impl<W: World> TermPane for App<W> {
     fn work(&mut self) {}
 
     fn tick(&mut self) {
-        self.model = self.world.poll(&self.model);
-
-        if let Some(footer) = self.world.finished() {
-            self.pane.borrow_mut().show(footer);
-        }
+        self.refresh();
 
         // a digit held through a whole tick is the number of the tab to go to
         let waiting = self.pane.borrow().pending().to_owned();
@@ -205,5 +210,17 @@ impl<W: World> TermPane for App<W> {
         }
 
         self.held = self.pane.borrow().pending().to_owned();
+    }
+
+    fn woken(&mut self) {
+        // a hidden tab waits for its timer: a change is read when it is shown, and a poll costs the same hidden or not
+        let hidden = self
+            .world
+            .focused()
+            .is_some_and(|focused| focused != self.own);
+
+        if !hidden {
+            self.refresh();
+        }
     }
 }
