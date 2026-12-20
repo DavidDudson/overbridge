@@ -13,7 +13,7 @@ use std::time::UNIX_EPOCH;
 
 use ob_fs::write_atomic_mode;
 use ob_history::store::file_for;
-use ob_sidebar::Progress;
+use ob_sidebar::{Progress, cell_of};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -26,6 +26,9 @@ pub struct StageRecord {
     pub kind: &'static str,
     pub at: u64,
     pub stage: String,
+    /// The stage's cell state when it was entered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
 }
@@ -40,13 +43,19 @@ pub fn tracked_stage(progress: &Progress) -> &str {
     }
 }
 
-/// The record to append when `stage` differs from the one last `recorded`.
+/// The record to append when `stage` differs from the one last `recorded`; `cell` is the state of its cell.
 #[must_use]
-pub fn stage_record(stage: &str, recorded: Option<&str>, at: u64) -> Option<StageRecord> {
+pub fn stage_record(
+    stage: &str,
+    cell: Option<&str>,
+    recorded: Option<&str>,
+    at: u64,
+) -> Option<StageRecord> {
     (recorded != Some(stage)).then(|| StageRecord {
         kind: "stage",
         at,
         stage: stage.to_owned(),
+        cell: cell.map(str::to_owned),
         from: recorded.map(str::to_owned),
     })
 }
@@ -107,7 +116,7 @@ impl StageNotes {
         let mut done = false;
 
         if with_lock(&lock, now, || {
-            done = self.record(ws, &file, stage, now);
+            done = self.record(ws, &file, progress, now);
         }) && done
         {
             self.seen.insert(
@@ -121,9 +130,11 @@ impl StageNotes {
     }
 
     /// Append the record when the mark differs, then move the mark. False when a write failed.
-    fn record(&self, ws: &str, file: &Path, stage: &str, now: u64) -> bool {
+    fn record(&self, ws: &str, file: &Path, progress: &Progress, now: u64) -> bool {
+        let stage = tracked_stage(progress);
         let from = read_recorded(file);
-        let Some(record) = stage_record(stage, from.as_deref(), now) else {
+        let Some(record) = stage_record(stage, cell_of(progress, stage), from.as_deref(), now)
+        else {
             return true;
         };
         let history = file_for(&self.meta.join("history"), ws);

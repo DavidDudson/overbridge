@@ -70,6 +70,9 @@ pub struct Progress {
     pub mergeable: bool,
     #[serde(default)]
     pub bar: Vec<BarCell>,
+    /// One state per stage in lifecycle order, as the card sent them; set by `progress_of_card`, never read from an entry's JSON.
+    #[serde(skip_deserializing)]
+    pub cells: Vec<String>,
 }
 
 /// The yes-or-no facts that flag a card.

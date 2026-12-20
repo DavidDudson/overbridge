@@ -1,6 +1,7 @@
 //! The progress a card carries (`progressOfCard` of `src/state-card.ts`).
 
 use ob_proto::gui::StateCard;
+use ob_state::Stage;
 use ob_termtext::Color;
 
 use crate::entry::{BarCell, Progress};
@@ -25,7 +26,18 @@ pub fn progress_of_card(card: &StateCard) -> Option<Progress> {
         text: sent.text.clone(),
         mergeable: sent.mergeable,
         bar,
+        cells: sent.cells.clone(),
     })
+}
+
+/// The state of `stage`'s cell, none for a stage the bar has no cell for.
+#[must_use]
+pub fn cell_of<'a>(progress: &'a Progress, stage: &str) -> Option<&'a str> {
+    let at = Stage::ALL.iter().position(|each| {
+        serde_json::to_value(each).is_ok_and(|name| name.as_str() == Some(stage))
+    })?;
+
+    progress.cells.get(at).map(String::as_str)
 }
 
 #[cfg(test)]
@@ -50,6 +62,7 @@ mod tests {
                 current: "check-fix".to_owned(),
                 text: "check fixes".to_owned(),
                 mergeable: false,
+                cells: Vec::new(),
                 bar: vec![
                     BarCell {
                         glyph: "a".to_owned(),
