@@ -6,6 +6,7 @@ use serde_json::Value;
 /// The panes a binding lives in that this crate serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BindingPane {
+    Sidebar,
     Tickets,
     Prs,
 }
@@ -13,6 +14,7 @@ pub enum BindingPane {
 impl BindingPane {
     pub(crate) const fn name(self) -> &'static str {
         match self {
+            Self::Sidebar => "sidebar",
             Self::Tickets => "tickets",
             Self::Prs => "prs",
         }
