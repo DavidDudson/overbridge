@@ -6,8 +6,8 @@ import { onResize } from "./frame-budget";
 import { AppStatus, logPath, openBrowser, readRecord, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
-import { childError, type Finished, spawnAsync } from "./child";
-import { runAction } from "./lifecycle-actions";
+import { childError, type Finished } from "./child";
+import { pressLayoutPane } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
 import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
@@ -182,9 +182,7 @@ class TopSession {
     if (this.panePressing) return undefined;
     this.panePressing = true;
     const ws = this.ws;
-    const local = () => spawnAsync([...selfCommand(), "layout", "pane", ws, pane]);
-
-    void runAction("layout-pane", { workspace: ws, pane }, local)
+    void pressLayoutPane(ws, pane)
       .catch((cause: unknown): Finished => ({ code: -1, stderr: `could not press ${pane}: ${errorMessage(cause)}` }))
       .then((done) => {
         this.panePressing = false;
