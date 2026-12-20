@@ -1,0 +1,489 @@
+//! The proposals pane: the changes an agent proposed, decided by approve, deny or a note asking for a change.
+//!
+//! The pane decides nothing by itself. A confirmed decision is an [`ActionCall`] the shell posts to obd with the human token
+//! (`take_call`), bound to the revision the user was shown: a proposal that changed since is refused, never decided.
+
+use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
+use ob_proto::gui::{ProposalRow, Proposals};
+
+use crate::call::{ActionCall, Verdict, proposal_decide_call};
+use crate::fetch::Fetch;
+use crate::key::ViewKey;
+use crate::lines::{Span, ViewLine, error_line, step};
+use crate::slot::Slot;
+
+/// What the user picked for the proposal under the cursor, and the proposal it was picked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Picked {
+    ws: String,
+    id: u64,
+    rev: u64,
+    verdict: Verdict,
+}
+
+/// The proposals that wait on the user.
+#[derive(Debug)]
+pub struct ProposalsPane {
+    slot: Slot<Proposals>,
+    cursor: usize,
+    reviewing: bool,
+    picked: Option<Picked>,
+    /// The note being written for a change request, with the proposal it is for.
+    noting: Option<(Picked, String)>,
+    under_agent: bool,
+    call: Option<ActionCall>,
+    note: Option<&'static str>,
+}
+
+impl ProposalsPane {
+    /// An empty pane; `under_agent` is whether an agent runs this process.
+    #[must_use]
+    pub fn new(under_agent: bool) -> Self {
+        Self {
+            slot: Slot::new(),
+            cursor: 0,
+            reviewing: false,
+            picked: None,
+            noting: None,
+            under_agent,
+            call: None,
+            note: None,
+        }
+    }
+
+    /// The view this pane reads, which a `changed` frame names.
+    #[must_use]
+    pub const fn view_key() -> ViewKey {
+        ViewKey::Proposals
+    }
+
+    /// Reads the proposals again. Returns whether anything to draw changed.
+    ///
+    /// The cursor follows the proposal it was on; a choice or a note for a proposal that changed or left is dropped.
+    pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
+        let before = self.row().map(|row| (row.ws.clone(), row.id));
+        let changed = self.slot.refresh(fetch, &Self::view_key());
+        let followed = before.as_ref().and_then(|(ws, id)| {
+            self.slot
+                .model()?
+                .rows
+                .iter()
+                .position(|row| &row.ws == ws && row.id == *id)
+        });
+        if let Some(index) = followed {
+            self.cursor = index;
+        } else {
+            let len = self.slot.model().map_or(0, |model| model.rows.len());
+            self.cursor = step(self.cursor, 0, len);
+            self.reviewing = false;
+        }
+        if self.picked.as_ref().is_some_and(|picked| !self.current(picked)) {
+            self.picked = None;
+        }
+        if self
+            .noting
+            .as_ref()
+            .is_some_and(|(picked, _text)| !self.current(picked))
+        {
+            self.noting = None;
+        }
+
+        changed
+    }
+
+    /// The decision the user confirmed since the last call, once.
+    pub const fn take_call(&mut self) -> Option<ActionCall> {
+        self.call.take()
+    }
+
+    /// Whether the pane is taking a note: the shell then gives it typed text with [`Self::insert`].
+    #[must_use]
+    pub const fn writing(&self) -> bool {
+        self.noting.is_some()
+    }
+
+    /// Adds typed text to the note being written.
+    pub fn insert(&mut self, text: &str) {
+        if let Some((_picked, note)) = &mut self.noting {
+            note.extend(text.chars().filter(|ch| !ch.is_control()));
+        }
+    }
+
+    fn erase(&mut self) {
+        if let Some((_picked, text)) = &mut self.noting {
+            text.pop();
+        }
+    }
+
+    fn row(&self) -> Option<&ProposalRow> {
+        self.slot.model()?.rows.get(self.cursor)
+    }
+
+    /// Whether the proposal `picked` was made for is still listed at the revision the user saw.
+    fn current(&self, picked: &Picked) -> bool {
+        self.slot.model().is_some_and(|model| {
+            model
+                .rows
+                .iter()
+                .any(|row| row.ws == picked.ws && row.id == picked.id && row.rev == picked.rev)
+        })
+    }
+
+    fn pick(&self, verdict: Verdict) -> Option<Picked> {
+        let row = self.row().filter(|_| self.reviewing)?;
+
+        Some(Picked {
+            ws: row.ws.clone(),
+            id: row.id,
+            rev: row.rev,
+            verdict,
+        })
+    }
+
+    fn move_cursor(&mut self, delta: isize) {
+        let len = self.slot.model().map_or(0, |model| model.rows.len());
+        self.cursor = step(self.cursor, delta, len);
+        self.picked = None;
+    }
+
+    fn choose(&mut self, verdict: Verdict) {
+        self.note = None;
+        self.picked = self.pick(verdict);
+    }
+
+    fn start_note(&mut self) {
+        self.note = None;
+        self.picked = None;
+        self.noting = self
+            .pick(Verdict::Change(String::new()))
+            .map(|picked| (picked, String::new()));
+    }
+
+    fn confirm(&mut self) {
+        let Some(picked) = self.picked.take() else {
+            self.note = Some("pick a proposal and a choice first");
+            return;
+        };
+        self.send(&picked);
+    }
+
+    fn send(&mut self, picked: &Picked) {
+        if self.under_agent {
+            self.note = Some("an agent runs this window: proposals are for the user");
+        } else if !self.current(picked) {
+            self.note = Some("the proposal changed or is gone: read it again");
+        } else {
+            self.call = Some(proposal_decide_call(
+                &picked.ws,
+                picked.id,
+                picked.rev,
+                &picked.verdict,
+            ));
+            self.note = None;
+        }
+    }
+
+    fn finish_note(&mut self) {
+        let Some((mut picked, text)) = self.noting.take() else {
+            return;
+        };
+        if text.trim().is_empty() {
+            self.note = Some("write what to change first");
+            self.noting = Some((picked, text));
+            return;
+        }
+        picked.verdict = Verdict::Change(text);
+        self.send(&picked);
+    }
+
+    /// The lines: the list, then the proposal under review with its diff and what is being decided.
+    #[must_use]
+    pub fn lines(&self) -> Vec<ViewLine> {
+        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
+        let Some(model) = self.slot.model() else {
+            if out.is_empty() {
+                out.push(ViewLine::plain(
+                    "no proposals read yet",
+                    Token::MutedForeground,
+                ));
+            }
+            return out;
+        };
+        if model.rows.is_empty() {
+            out.push(ViewLine::plain(
+                "nothing is proposed to you",
+                Token::MutedForeground,
+            ));
+        }
+        for (index, row) in model.rows.iter().enumerate() {
+            let token = if row.status == "changed" {
+                Token::MutedForeground
+            } else {
+                Token::Foreground
+            };
+            out.push(ViewLine {
+                spans: vec![
+                    Span::new(format!("{}#{} ", row.ws, row.id), Token::Accent),
+                    Span::new(format!("{} ", row.kind), Token::MutedForeground),
+                    Span::new(row.file.clone(), token),
+                ],
+                selected: index == self.cursor,
+            });
+        }
+        if self.reviewing
+            && let Some(row) = self.row()
+        {
+            out.extend(self.detail(row));
+        }
+        if let Some(note) = self.note {
+            out.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+        }
+
+        out
+    }
+
+    fn detail(&self, row: &ProposalRow) -> Vec<ViewLine> {
+        let mut out = vec![
+            ViewLine::plain("", Token::Foreground),
+            ViewLine::plain(format!("why   {}", row.why), Token::MutedForeground),
+        ];
+        if let Some(note) = &row.note {
+            out.push(ViewLine::plain(
+                format!("asked {note}"),
+                Token::MutedForeground,
+            ));
+        }
+        out.extend(row.diff.lines().map(|line| {
+            let token = match line.chars().next() {
+                Some('+') => Token::Success,
+                Some('-') => Token::Danger,
+                Some('@') => Token::Accent,
+                _other => Token::Foreground,
+            };
+            ViewLine::plain(line, token)
+        }));
+        let prompt = if let Some((_picked, text)) = &self.noting {
+            format!("change: {text}  (enter sends, esc cancels)")
+        } else {
+            match self.picked.as_ref().map(|picked| &picked.verdict) {
+                None => "a approve  d deny  c ask for a change  esc close".to_owned(),
+                Some(Verdict::Approve) => "approve? y confirms, esc cancels".to_owned(),
+                Some(Verdict::Deny) => "deny? y confirms, esc cancels".to_owned(),
+                Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
+            }
+        };
+        out.push(ViewLine::plain(prompt, Token::Accent));
+
+        out
+    }
+}
+
+impl Pane<Vec<ViewLine>> for ProposalsPane {
+    fn title(&self) -> String {
+        "proposals".to_owned()
+    }
+
+    fn key(&mut self, key: &Key) -> KeyOutcome {
+        let name = key_name(key);
+        if self.noting.is_some() {
+            match name.as_str() {
+                "enter" => self.finish_note(),
+                "escape" => self.noting = None,
+                "backspace" => self.erase(),
+                _other => {}
+            }
+            return KeyOutcome::Consumed;
+        }
+        match name.as_str() {
+            "j" | "down" => self.move_cursor(1),
+            "k" | "up" => self.move_cursor(-1),
+            "enter" => {
+                self.note = None;
+                self.reviewing = self.row().is_some();
+            }
+            "a" => self.choose(Verdict::Approve),
+            "d" => self.choose(Verdict::Deny),
+            "c" => self.start_note(),
+            "y" => self.confirm(),
+            "escape" => {
+                self.note = None;
+                if self.picked.take().is_none() {
+                    self.reviewing = false;
+                }
+            }
+            _other => return KeyOutcome::Ignored,
+        }
+
+        KeyOutcome::Consumed
+    }
+
+    fn view(&mut self) -> Vec<ViewLine> {
+        self.lines()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::Modifiers;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::fetch::FetchError;
+
+    struct Served(String);
+
+    impl Fetch for Served {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    fn row(ws: &str, id: u64, rev: u64) -> ProposalRow {
+        ProposalRow {
+            ws: ws.to_owned(),
+            id,
+            rev,
+            file: "README.md".to_owned(),
+            kind: "docs".to_owned(),
+            why: "document it".to_owned(),
+            diff: "@@ -1 +1,2 @@\n a\n+b".to_owned(),
+            status: "pending".to_owned(),
+            note: None,
+        }
+    }
+
+    fn serve(pane: &mut ProposalsPane, rows: Vec<ProposalRow>) {
+        let body = serde_json::to_string(&Proposals { rows }).unwrap_or_default();
+        pane.refresh(&Served(body));
+    }
+
+    fn pane_with(rows: Vec<ProposalRow>, under_agent: bool) -> ProposalsPane {
+        let mut pane = ProposalsPane::new(under_agent);
+        serve(&mut pane, rows);
+        pane
+    }
+
+    fn press(pane: &mut ProposalsPane, names: &[&str]) {
+        for name in names {
+            pane.key(&Key {
+                name: (*name).to_owned(),
+                modifiers: Modifiers::NONE,
+            });
+        }
+    }
+
+    fn texts(pane: &ProposalsPane) -> Vec<String> {
+        pane.lines().iter().map(ViewLine::text).collect()
+    }
+
+    #[test]
+    fn a_decision_is_a_call_only_after_review_choice_and_confirm_at_the_shown_revision() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["a", "y"]);
+        assert_eq!(pane.take_call(), None);
+        press(&mut pane, &["enter", "a", "y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(proposal_decide_call("ws1", 3, 2, &Verdict::Approve))
+        );
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn deny_and_cancel() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["enter", "d", "escape", "y"]);
+        assert_eq!(pane.take_call(), None);
+        press(&mut pane, &["d", "y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(proposal_decide_call("ws1", 3, 2, &Verdict::Deny))
+        );
+    }
+
+    #[test]
+    fn a_change_request_carries_the_written_note() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["enter", "c", "enter"]);
+        assert_eq!(pane.take_call(), None);
+        pane.insert("shorter, please");
+        press(&mut pane, &["backspace", "enter"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(proposal_decide_call(
+                "ws1",
+                3,
+                2,
+                &Verdict::Change("shorter, pleas".to_owned())
+            ))
+        );
+        assert_eq!(pane.writing(), false);
+    }
+
+    #[test]
+    fn an_agent_never_decides_and_the_user_is_told_why() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], true);
+
+        press(&mut pane, &["enter", "a", "y"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("! an agent runs this window: proposals are for the user")
+        );
+    }
+
+    #[test]
+    fn a_proposal_revised_under_the_cursor_is_never_decided_at_the_old_revision() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["enter", "a"]);
+        serve(&mut pane, vec![row("ws1", 3, 3)]);
+
+        press(&mut pane, &["y"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("! pick a proposal and a choice first")
+        );
+    }
+
+    #[test]
+    fn the_cursor_follows_its_proposal_when_one_above_it_leaves() {
+        let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws1", 2, 1), row("ws2", 1, 1)], false);
+        press(&mut pane, &["j", "enter", "a"]);
+        serve(&mut pane, vec![row("ws1", 2, 1), row("ws2", 1, 1)]);
+
+        press(&mut pane, &["y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(proposal_decide_call("ws1", 2, 1, &Verdict::Approve))
+        );
+    }
+
+    #[test]
+    fn the_list_the_diff_and_the_prompt_show_what_the_user_decides() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["enter"]);
+
+        assert_eq!(
+            texts(&pane),
+            [
+                "ws1#3 docs README.md",
+                "",
+                "why   document it",
+                "@@ -1 +1,2 @@",
+                " a",
+                "+b",
+                "a approve  d deny  c ask for a change  esc close",
+            ]
+        );
+    }
+}

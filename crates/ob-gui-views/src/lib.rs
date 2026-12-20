@@ -10,6 +10,7 @@ mod config;
 mod fetch;
 mod key;
 mod lines;
+mod proposals_pane;
 mod prs;
 mod requests;
 mod requests_pane;
@@ -31,6 +32,7 @@ pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace
 pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
 };
+pub use proposals_pane::ProposalsPane;
 pub use requests_pane::RequestsPane;
 pub use slot::{Slot, compat_notice};
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
