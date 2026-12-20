@@ -12,7 +12,7 @@ pub use request::{
 };
 
 /// The schema version of the action API; a request of another version is refused.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// The path of the route.
 pub const ROUTE: &str = "/v1/action";

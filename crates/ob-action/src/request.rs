@@ -764,12 +764,12 @@ mod tests {
     #[test]
     fn another_schema_version_is_a_409_naming_both() {
         let mut item = request("thaw", json!({"workspace": "w1"}));
-        item.version = 2;
+        item.version = 3;
         assert_eq!(
             refuse(&item).unwrap_err(),
             Refusal {
                 status: 409,
-                error: "action schema version mismatch: server 1, client 2".to_owned()
+                error: "action schema version mismatch: server 2, client 3".to_owned()
             }
         );
     }

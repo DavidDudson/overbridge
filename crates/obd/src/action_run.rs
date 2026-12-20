@@ -100,6 +100,8 @@ pub struct ActionHandle {
     human: Option<Verifier>,
     /// Where the ledger is kept between daemon runs, when it is.
     kept: Option<Arc<Kept>>,
+    /// The root whose workspace folders a carried identity must stand in; without it no identity is carried.
+    root: Option<PathBuf>,
 }
 
 /// The ledger file and the order its writes land in: a newer snapshot is never overwritten by an older one.
@@ -131,7 +133,15 @@ impl ActionHandle {
             runner,
             human: None,
             kept: None,
+            root: None,
         }
+    }
+
+    /// Vouch for carried identities under `root`: a name is accepted only from its own folder there.
+    #[must_use]
+    pub fn with_root(mut self, root: PathBuf) -> Self {
+        self.root = Some(root);
+        self
     }
 
     /// Keep the ledger in `path` (0600): what an earlier daemon recorded is loaded now, and every change is written back, so a
@@ -275,6 +285,48 @@ fn human_gate(
 }
 
 /// Claim `key` in the ledger; the lock is held no longer than the claim.
+/// The caller's folder must exist, and a carried identity must stand where the guard would let it: a workspace name in its own
+/// folder under the root, an orchestration tab at the root itself. Otherwise a caller could act as another workspace.
+fn check_scene(handle: &ActionHandle, request: &Request) -> Result<(), String> {
+    let cwd = request
+        .cwd
+        .as_deref()
+        .map(|dir| {
+            std::fs::canonicalize(dir)
+                .ok()
+                .filter(|real| real.is_dir())
+                .ok_or_else(|| format!("cwd {dir} is not a folder"))
+        })
+        .transpose()?;
+    let name = request.env.get("OVERBRIDGE_NAME");
+    let tab = request.env.get("OVERBRIDGE_TAB");
+
+    if name.is_none() && tab.is_none() {
+        return Ok(());
+    }
+    let root = handle
+        .root
+        .as_ref()
+        .and_then(|root| std::fs::canonicalize(root).ok())
+        .ok_or("this daemon cannot vouch for a workspace identity")?;
+    let cwd = cwd.ok_or("an identity needs the folder it stands in")?;
+
+    match (name, tab) {
+        (Some(name), None) => cwd
+            .strip_prefix(&root)
+            .ok()
+            .and_then(|rest| rest.components().next())
+            .is_some_and(|first| first.as_os_str() == name.as_str())
+            .then_some(())
+            .ok_or_else(|| format!("{name} does not stand in its own folder")),
+        (None, Some(tab)) => (cwd == root)
+            .then_some(())
+            .ok_or_else(|| format!("tab {tab} speaks only from the root folder")),
+        (Some(_), Some(_)) => Err("a request names a workspace or a tab, not both".to_owned()),
+        (None, None) => Ok(()),
+    }
+}
+
 fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
     let (begun, pending) = {
         let Ok(mut ledger) = handle.ledger.lock() else {
@@ -328,6 +380,9 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
             );
         }
     };
+    if let Err(error) = check_scene(handle, &request) {
+        return (Reply::json(400, &json!({ "error": error })), None);
+    }
     let id = match claim(handle, &request.idempotency_key) {
         Ok(Begin::Fresh(id)) => id,
         Ok(Begin::Seen(Outcome::Done(first))) => return (response_reply(&first), None),
@@ -409,8 +464,8 @@ mod tests {
     #[test]
     fn two_clients_with_one_key_cause_one_effect() {
         let (handle, runs, seen) = counting();
-        let (first, key) = answer(&handle, &body("gui", "k1", 1));
-        let (second, again) = answer(&handle, &body("tui", "k1", 1));
+        let (first, key) = answer(&handle, &body("gui", "k1", 2));
+        let (second, again) = answer(&handle, &body("tui", "k1", 2));
 
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         assert_eq!(seen.lock().unwrap().clone(), vec![vec!["icebox", "w1"]]);
@@ -427,11 +482,11 @@ mod tests {
         let file = dir.path().join(ob_action::LEDGER_FILE);
         let (before, runs, _seen) = counting();
         let before = before.with_ledger_file(file.clone());
-        let (first, _key) = answer(&before, &body("gui", "k1", 1));
+        let (first, _key) = answer(&before, &body("gui", "k1", 2));
 
         let (after, reruns, _seen) = counting();
         let after = after.with_ledger_file(file.clone());
-        let (second, again) = answer(&after, &body("tui", "k1", 1));
+        let (second, again) = answer(&after, &body("tui", "k1", 2));
 
         assert_eq!(
             (runs.load(Ordering::SeqCst), reruns.load(Ordering::SeqCst)),
@@ -439,7 +494,7 @@ mod tests {
         );
         assert_eq!(parsed(&first), parsed(&second));
         assert_eq!(again, None);
-        let (fresh, _key) = answer(&after, &body("tui", "k2", 1));
+        let (fresh, _key) = answer(&after, &body("tui", "k2", 2));
         assert_eq!(parsed(&fresh)["id"], "act-2");
         assert_eq!(
             std::fs::metadata(&file)?.permissions().mode() & 0o777,
@@ -457,7 +512,7 @@ mod tests {
         let (handle, runs, _seen) = counting();
         let handle = handle.with_ledger_file(file);
 
-        drop(answer(&handle, &body("gui", "k1", 1)));
+        drop(answer(&handle, &body("gui", "k1", 2)));
 
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         assert_eq!(
@@ -476,8 +531,8 @@ mod tests {
         let (handle, runs, _seen) = counting();
         let handle = handle.with_ledger_file(blocker.join(ob_action::LEDGER_FILE));
 
-        let (reply, _key) = answer(&handle, &body("gui", "k1", 1));
-        let (again, _key) = answer(&handle, &body("gui", "k1", 1));
+        let (reply, _key) = answer(&handle, &body("gui", "k1", 2));
+        let (again, _key) = answer(&handle, &body("gui", "k1", 2));
 
         assert_eq!(runs.load(Ordering::SeqCst), 0);
         assert_eq!(parsed(&reply)["status"], "failed");
@@ -486,8 +541,26 @@ mod tests {
         Ok(())
     }
 
+    /// A root with the folders of workspaces w1 and w2.
+    fn world() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        std::fs::create_dir_all(root.path().join("w1/app"))?;
+        std::fs::create_dir_all(root.path().join("w2"))?;
+
+        Ok(root)
+    }
+
+    fn scene_body(cwd: &str, env: &Value) -> Vec<u8> {
+        let mut sent: Value = serde_json::from_slice(&body("gui", "k1", 2)).unwrap();
+        sent["cwd"] = json!(cwd);
+        sent["env"] = env.clone();
+
+        sent.to_string().into_bytes()
+    }
+
     #[test]
-    fn the_command_runs_where_and_as_the_caller_stands() {
+    fn the_command_runs_where_and_as_the_caller_stands() -> Result<(), Box<dyn std::error::Error>> {
+        let root = world()?;
         let stood: Arc<Mutex<Option<Scene>>> = Arc::new(Mutex::new(None));
         let keep = Arc::clone(&stood);
         let runner: Runner = Arc::new(move |_words, scene| {
@@ -498,28 +571,70 @@ mod tests {
                 error: String::new(),
             }
         });
-        let handle = ActionHandle::new(runner);
-        let mut sent: Value = serde_json::from_slice(&body("gui", "k1", 1)).unwrap();
-        sent["cwd"] = json!("/ws/app");
-        sent["env"] = json!({ "OVERBRIDGE_NAME": "w1" });
+        let handle = ActionHandle::new(runner).with_root(root.path().to_path_buf());
+        let cwd = root.path().join("w1/app").to_string_lossy().into_owned();
 
-        let (reply, _key) = answer(&handle, sent.to_string().as_bytes());
+        let (reply, _key) = answer(
+            &handle,
+            &scene_body(&cwd, &json!({ "OVERBRIDGE_NAME": "w1" })),
+        );
 
         assert_eq!(reply.status, 200);
         assert_eq!(
             stood.lock().unwrap().clone(),
             Some(Scene {
-                cwd: Some(PathBuf::from("/ws/app")),
+                cwd: Some(PathBuf::from(cwd)),
                 env: vec![("OVERBRIDGE_NAME".to_owned(), "w1".to_owned())],
             })
         );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_caller_cannot_act_as_a_workspace_it_does_not_stand_in()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = world()?;
+        let path = |rel: &str| root.path().join(rel).to_string_lossy().into_owned();
+        let cases = [
+            (path("w2"), json!({ "OVERBRIDGE_NAME": "w1" })),
+            (path("w1"), json!({ "OVERBRIDGE_NAME": "w2" })),
+            (path("w1"), json!({ "OVERBRIDGE_TAB": "orchestrator" })),
+            (
+                path("w1"),
+                json!({ "OVERBRIDGE_NAME": "w1", "OVERBRIDGE_TAB": "orchestrator" }),
+            ),
+            (path("gone"), json!({})),
+        ];
+
+        for (cwd, env) in cases {
+            let (counted, runs, _seen) = counting();
+            let handle = counted.with_root(root.path().to_path_buf());
+
+            let (reply, key) = answer(&handle, &scene_body(&cwd, &env));
+
+            assert_eq!(
+                (reply.status, runs.load(Ordering::SeqCst), key),
+                (400, 0, None),
+                "{cwd} {env}"
+            );
+        }
+
+        let (counted, _runs, _seen) = counting();
+        let (unvouched, _key) = answer(
+            &counted,
+            &scene_body(&path("w1"), &json!({ "OVERBRIDGE_NAME": "w1" })),
+        );
+        assert_eq!(unvouched.status, 400);
+
+        Ok(())
     }
 
     #[test]
     fn a_new_key_runs_again() {
         let (handle, runs, _seen) = counting();
-        drop(answer(&handle, &body("gui", "k1", 1)));
-        drop(answer(&handle, &body("gui", "k2", 1)));
+        drop(answer(&handle, &body("gui", "k1", 2)));
+        drop(answer(&handle, &body("gui", "k2", 2)));
         assert_eq!(runs.load(Ordering::SeqCst), 2);
     }
 
@@ -530,7 +645,7 @@ mod tests {
         assert_eq!(reply.status, 409);
         assert_eq!(
             parsed(&reply)["error"],
-            "action schema version mismatch: server 1, client 9"
+            "action schema version mismatch: server 2, client 9"
         );
         assert_eq!((runs.load(Ordering::SeqCst), key), (0, None));
     }
@@ -543,8 +658,8 @@ mod tests {
             error: "no such workspace".to_owned(),
         });
         let handle = ActionHandle::new(runner);
-        let (first, _key) = answer(&handle, &body("gui", "k1", 1));
-        let (second, _again) = answer(&handle, &body("tui", "k1", 1));
+        let (first, _key) = answer(&handle, &body("gui", "k1", 2));
+        let (second, _again) = answer(&handle, &body("tui", "k1", 2));
         assert_eq!(parsed(&first)["status"], "failed");
         assert_eq!(parsed(&first), parsed(&second));
         assert_eq!(parsed(&first)["error"], "no such workspace");
@@ -554,15 +669,15 @@ mod tests {
     fn a_runner_that_panics_is_answered_failed_and_remembered() {
         let runner: Runner = Arc::new(|_words, _scene| panic!("boom"));
         let handle = ActionHandle::new(runner);
-        let (first, _key) = answer(&handle, &body("gui", "k1", 1));
-        let (second, _again) = answer(&handle, &body("tui", "k1", 1));
+        let (first, _key) = answer(&handle, &body("gui", "k1", 2));
+        let (second, _again) = answer(&handle, &body("tui", "k1", 2));
         assert_eq!(parsed(&first)["status"], "failed");
         assert_eq!(parsed(&first), parsed(&second));
     }
 
     fn human_body(token: Option<&str>) -> Vec<u8> {
         serde_json::to_vec(&json!({
-            "version": 1,
+            "version": 2,
             "action": "request-deny",
             "args": { "id": "ab12", "digest": "d1" },
             "idempotencyKey": "k9",

@@ -4,6 +4,7 @@
 //! actions is `Sent::Unreachable`, so the caller keeps its local path; a refusal is the daemon's answer and a
 //! daemon that took the request but did not answer well is `Sent::Indeterminate`: neither is retried locally.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use ob_action::{Action, ROUTE, Refusal, Request, Response, SCHEMA_VERSION};
@@ -45,7 +46,7 @@ pub fn send_action(
     args: Map<String, Value>,
     key: &str,
 ) -> Sent {
-    post(client, client_id, action, args, key, None)
+    post(client, client_id, action, args, key, None, process_scene())
 }
 
 /// [`send_action` for a human decision](Action::needs_human): `token` is what [`human_token`] read.
@@ -58,7 +59,15 @@ pub fn send_human_action(
     key: &str,
     token: &str,
 ) -> Sent {
-    post(client, client_id, action, args, key, Some(token.to_owned()))
+    post(
+        client,
+        client_id,
+        action,
+        args,
+        key,
+        Some(token.to_owned()),
+        process_scene(),
+    )
 }
 
 /// The human token of the daemon this client talks to, when this user may read it; None when there is none.
@@ -72,6 +81,26 @@ pub fn human_token(client: &Client) -> Option<String> {
     Some(text.trim().to_owned()).filter(|token| !token.is_empty())
 }
 
+/// The folder and carried variables a request stands in.
+type Scene = (Option<String>, BTreeMap<String, String>);
+
+/// This process's folder and identity variables.
+fn process_scene() -> Scene {
+    (
+        std::env::current_dir()
+            .ok()
+            .and_then(|dir| dir.to_str().map(str::to_owned)),
+        ob_action::CARRIED_ENV
+            .iter()
+            .filter_map(|name| {
+                std::env::var(name)
+                    .ok()
+                    .map(|value| ((*name).to_owned(), value))
+            })
+            .collect(),
+    )
+}
+
 fn post(
     client: &Client,
     client_id: &str,
@@ -79,6 +108,7 @@ fn post(
     args: Map<String, Value>,
     key: &str,
     human_token: Option<String>,
+    (cwd, env): Scene,
 ) -> Sent {
     let request = Request {
         version: SCHEMA_VERSION,
@@ -87,17 +117,8 @@ fn post(
         idempotency_key: key.to_owned(),
         client_id: client_id.to_owned(),
         human_token,
-        cwd: std::env::current_dir()
-            .ok()
-            .and_then(|dir| dir.to_str().map(str::to_owned)),
-        env: ob_action::CARRIED_ENV
-            .iter()
-            .filter_map(|name| {
-                std::env::var(name)
-                    .ok()
-                    .map(|value| ((*name).to_owned(), value))
-            })
-            .collect(),
+        cwd,
+        env,
     };
     let Ok(body) = serde_json::to_string(&request) else {
         return Sent::Unreachable;
@@ -235,8 +256,20 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let server = daemon(&gui.sock(), 2, &runs);
 
-        let first = send_action(&gui, "gui-1", Action::Icebox, args(), "key-1");
-        let second = send_action(&tui, "tui-1", Action::Icebox, args(), "key-1");
+        // no caller identity: the test daemon has no root to vouch for one
+        let send = |client: &Client, id: &str| {
+            post(
+                client,
+                id,
+                Action::Icebox,
+                args(),
+                "key-1",
+                None,
+                (None, BTreeMap::new()),
+            )
+        };
+        let first = send(&gui, "gui-1");
+        let second = send(&tui, "tui-1");
         server.join().unwrap();
 
         assert_eq!(runs.load(Ordering::SeqCst), 1);

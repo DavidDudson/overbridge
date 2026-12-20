@@ -145,7 +145,8 @@ async fn main() -> anyhow::Result<ExitCode> {
 fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
     let meta = obd::files::meta_dir(root);
     let host = obd::action_run::ActionHandle::new(obd::action_run::command_runner(base))
-        .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
+        .with_ledger_file(meta.join(ob_action::LEDGER_FILE))
+        .with_root(root.to_path_buf());
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);
 
     match obd::action_run::ensure_token(&path) {
