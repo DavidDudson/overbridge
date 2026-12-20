@@ -159,16 +159,3 @@ export function updateLocalFacts(ws: string, change: (f: LocalFacts) => LocalFac
     // best effort
   }
 }
-
-export const CheckResult = { Passed: "passed", Failed: "failed" } as const;
-
-export type CheckResult = (typeof CheckResult)[keyof typeof CheckResult];
-
-/** `checks` with check `key`'s latest run. */
-export const withCheck = (f: LocalFacts, key: string, result: CheckResult, at: number): LocalFacts => ({
-  ...f,
-  checks: { ...f.checks, [key]: { ...f.checks?.[key], ...(result === CheckResult.Passed ? { okAt: at } : { failAt: at }) } },
-});
-
-export const recordCheckOutcome = (ws: string, group: string, result: CheckResult, at = Date.now(), meta = metaDir()) =>
-  updateLocalFacts(ws, (f) => withCheck(f, group, result, at), meta);

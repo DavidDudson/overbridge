@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CheckResult, progressFactsPath, readLocalFacts, recordCheckOutcome, updateLocalFacts, withCheck } from "../src/progress-facts";
+import { progressFactsPath, readLocalFacts, updateLocalFacts } from "../src/progress-facts";
 import { Decision } from "../src/pr-look";
 import { prProgressFacts } from "../src/top";
 
@@ -38,8 +38,7 @@ describe("progress facts store", () => {
   afterEach(() => rmSync(meta, { recursive: true, force: true }));
 
   test("checks, findings and the mark round-trip", () => {
-    recordCheckOutcome("w", "lint", CheckResult.Failed, T0, meta);
-    recordCheckOutcome("w", "lint", CheckResult.Passed, T0 + 1, meta);
+    updateLocalFacts("w", (f) => ({ ...f, checks: { lint: { failAt: T0, okAt: T0 + 1 } } }), meta);
     updateLocalFacts("w", (f) => ({ ...f, review: { at: T0 + 2, findings: 2 } }), meta);
     updateLocalFacts("w", (f) => ({ ...f, markedAt: T0 + 3 }), meta);
     expect(readLocalFacts("w", meta)).toEqual({ checks: { lint: { failAt: T0, okAt: T0 + 1 } }, review: { at: T0 + 2, findings: 2 }, markedAt: T0 + 3 });
@@ -60,10 +59,7 @@ describe("progress facts store", () => {
     mkdirSync(lock, { recursive: true });
     const old = new Date(Date.now() - 60_000);
     utimesSync(lock, old, old);
-    recordCheckOutcome("w", "lint", CheckResult.Passed, T0, meta);
+    updateLocalFacts("w", (f) => ({ ...f, checks: { lint: { okAt: T0 } } }), meta);
     expect(readLocalFacts("w", meta).checks).toEqual({ lint: { okAt: T0 } });
-  });
-  test("withCheck keeps the group's other outcome", () => {
-    expect(withCheck({ checks: { a: { okAt: 1 } } }, "a", CheckResult.Failed, 2)).toEqual({ checks: { a: { okAt: 1, failAt: 2 } } });
   });
 });
