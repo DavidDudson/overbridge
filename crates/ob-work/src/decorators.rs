@@ -23,7 +23,7 @@ struct Ran {
 }
 
 /// Why the decorators cannot be read: the config's own words, or a shape this port does not read.
-enum SpecError {
+pub(crate) enum SpecError {
     Load(ConfigError),
     Shape(PathBuf),
 }
@@ -42,7 +42,7 @@ impl std::fmt::Display for SpecError {
 }
 
 /// The root config's decorators in config order; none when there is no `config.yml`.
-fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
+pub(crate) fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
     let file = env.root.join("config.yml");
 
     if !file.is_file() {
@@ -77,6 +77,7 @@ fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
                 lists,
                 run: span.get("run")?.as_str()?.to_owned(),
                 timeout_secs: span.get("timeoutSeconds")?.as_u64()?,
+                refresh_secs: span.get("refreshSeconds")?.as_u64()?,
             })
         })
         .collect::<Option<Vec<_>>>()
@@ -111,7 +112,7 @@ fn read_record(env: &Env, name: &str) -> Option<Ran> {
     Some(Ran { at, rows, error })
 }
 
-fn refresh_at(env: &Env, id: &str) -> Option<f64> {
+pub(crate) fn refresh_at(env: &Env, id: &str) -> Option<f64> {
     let text = std::fs::read_to_string(
         env.meta()
             .join("decorators")

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::actions::MuxActions;
 use crate::app::{Look, Looks, Poll, Settled};
 use crate::bindings::MuxBindings;
+use crate::diff_seed::DiffSeeder;
 use crate::digits::Digits;
 use crate::drawing::Drawing;
 use crate::polling::Polling;
@@ -29,6 +30,7 @@ pub struct Parts<'a, So, Ju, Ex> {
     pub polling: Polling<'a, So, Ju, Ex>,
     pub throttle: Throttle<'a>,
     pub drawing: Drawing<'a>,
+    pub diff: DiffSeeder<'a>,
     pub digits: Digits,
 }
 
@@ -183,6 +185,11 @@ where
         }
 
         let model = parts.polling.poll(&mut parts.views, &parts.own, last);
+
+        // a poll that could not read the state does not know the tab, so it seeds nothing
+        if model.faults.is_empty() {
+            parts.diff.seed(parts.mux.view().1.as_deref());
+        }
 
         self.publish_digits(&model);
 

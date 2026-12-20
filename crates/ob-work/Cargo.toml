@@ -18,6 +18,7 @@ ob-argv = { path = "../ob-argv" }
 ob-browser = { path = "../ob-browser" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-decor = { path = "../ob-decor" }
 ob-diff = { path = "../ob-diff" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
