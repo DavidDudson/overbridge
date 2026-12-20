@@ -1,0 +1,174 @@
+//! The orchestration tabs the window shows over a workspace's pane, each over one view of the server.
+//!
+//! No window type here. A tab is a [`Tab`]; opening one reads its view off the window's thread with a [`Reader`], and the read
+//! comes back to [`Tabs::apply`], which keeps the model for [`Tabs::lines`]. The requests tab has its own host
+//! (`requests_host.rs`) because a decision is posted from it.
+
+use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
+use ob_gui_views::{Fetch as _, FetchError, StatsPane, ViewKey, ViewLine};
+
+use crate::daemon::Daemon;
+use crate::top_host::Prefetched;
+
+/// One orchestration tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tab {
+    /// `@requests`: what waits on the user's decision.
+    Requests,
+    /// `@perf`: the review statistics.
+    Perf,
+}
+
+impl Tab {
+    pub(crate) const ALL: [Self; 2] = [Self::Requests, Self::Perf];
+
+    /// The name the tmux tab goes by.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Requests => "@requests",
+            Self::Perf => "@perf",
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Requests => "Requests",
+            Self::Perf => "Stats",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|tab| tab.name() == name)
+    }
+
+    /// The view the tab shows.
+    pub(crate) const fn view(self) -> ViewKey {
+        match self {
+            Self::Requests => ViewKey::Requests,
+            Self::Perf => ViewKey::Stats,
+        }
+    }
+}
+
+/// One palette command per tab, which opens it.
+pub(crate) fn commands() -> Vec<Command> {
+    Tab::ALL
+        .into_iter()
+        .map(|tab| Command {
+            title: format!("Tab: {} {}", tab.name(), tab.label()),
+            target: Target::Tab(tab.name().to_owned()),
+        })
+        .collect()
+}
+
+/// A read of a tab's view, blocking, so it runs on a background thread.
+pub(crate) struct Reader {
+    key: ViewKey,
+    daemon: Option<Daemon>,
+}
+
+impl Reader {
+    pub(crate) const fn new(key: ViewKey, daemon: Option<Daemon>) -> Self {
+        Self { key, daemon }
+    }
+
+    pub(crate) fn run(self) -> (ViewKey, Result<String, FetchError>) {
+        let body = self.daemon.as_ref().map_or_else(
+            || Err(FetchError::Unavailable("no obd socket".to_owned())),
+            |daemon| daemon.get(&self.key.path()),
+        );
+
+        (self.key, body)
+    }
+}
+
+/// The panes of the tabs that only read.
+#[derive(Default)]
+pub(crate) struct Tabs {
+    stats: StatsPane,
+}
+
+impl Tabs {
+    /// Takes in a read of `key`. Returns whether to redraw.
+    pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<String, FetchError>) -> bool {
+        let fetch = Prefetched {
+            path: key.path(),
+            body,
+        };
+
+        *key == ViewKey::Stats && self.stats.refresh(&fetch)
+    }
+
+    /// Gives `key` to the pane of `tab`.
+    pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
+        match tab {
+            Tab::Perf => self.stats.key(key),
+            Tab::Requests => KeyOutcome::Ignored,
+        }
+    }
+
+    /// What to draw for `tab`.
+    pub(crate) fn lines(&mut self, tab: Tab) -> Vec<ViewLine> {
+        match tab {
+            Tab::Perf => self.stats.view(),
+            Tab::Requests => Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::Modifiers;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
+
+    #[test]
+    fn each_tab_is_a_palette_command_that_names_it() {
+        let titles: Vec<_> = commands()
+            .into_iter()
+            .map(|command| (command.title, command.target))
+            .collect();
+
+        assert_eq!(
+            titles,
+            [
+                (
+                    "Tab: @requests Requests".to_owned(),
+                    Target::Tab("@requests".to_owned())
+                ),
+                (
+                    "Tab: @perf Stats".to_owned(),
+                    Target::Tab("@perf".to_owned())
+                ),
+            ]
+        );
+        assert_eq!(Tab::from_name("@perf"), Some(Tab::Perf));
+        assert_eq!(Tab::from_name("@nope"), None);
+    }
+
+    #[test]
+    fn a_stats_read_fills_the_perf_tab_and_a_read_of_another_view_does_not() {
+        let mut tabs = Tabs::default();
+        assert_eq!(tabs.lines(Tab::Perf).len(), 1);
+
+        assert!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())));
+        assert_eq!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())), false);
+        assert_eq!(tabs.apply(&ViewKey::Worklist, Ok("{}".to_owned())), false);
+        assert!(tabs.lines(Tab::Perf).len() > 2);
+    }
+
+    #[test]
+    fn keys_the_perf_tab_does_not_know_pass_through() {
+        let mut tabs = Tabs::default();
+        let key = |name: &str| Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+
+        assert_eq!(tabs.key(Tab::Perf, &key("q")), KeyOutcome::Ignored);
+        assert_eq!(tabs.key(Tab::Perf, &key("tab")), KeyOutcome::Consumed);
+    }
+}

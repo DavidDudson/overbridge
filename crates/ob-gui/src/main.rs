@@ -19,6 +19,7 @@ mod requests_host;
 mod review_host;
 mod shell;
 mod sidebar;
+mod tabs;
 mod terminals;
 #[cfg(test)]
 mod test_obd;
@@ -54,6 +55,7 @@ fn controller() -> Controller {
         title: "Browser: show or hide in the diff pane".to_owned(),
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
+    commands.extend(tabs::commands());
     let window_available = !matches!(
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)

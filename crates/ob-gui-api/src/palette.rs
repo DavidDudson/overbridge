@@ -10,6 +10,8 @@ pub enum Target {
     Action(Action),
     /// Press a configured top-panel button, by its `<repo>/<id>` key.
     Button(String),
+    /// Open an orchestration tab, by its name (`@perf`).
+    Tab(String),
 }
 
 /// One line of the palette.
