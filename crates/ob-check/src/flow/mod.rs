@@ -1,7 +1,6 @@
 //! The plain `overbridge check [repo] -- <cmd>` flow.
 //!
-//! It is `checkOnce` of `src/commands.ts` and `runCheck` of `src/check-queue.ts`,
-//! composed from the pieces of this crate and `ob-checkq`. Output text is the TypeScript text.
+//! Composed from the pieces of this crate and `ob-checkq`.
 //!
 //! Whatever native code cannot read is a refusal (`overbridge: <message>`, exit 1), decided before anything is run.
 
@@ -98,7 +97,7 @@ fn runner_refusal(command: &str) -> Option<String> {
     })
 }
 
-/// The variables of `checkEnv` in `src/check-queue.ts`: each tool capped at `threads` workers and one nx cache per repo.
+/// The variables of a check run: each tool capped at `threads` workers and one nx cache per repo.
 fn check_env(
     caps: &Caps,
     who: &Who<'_>,

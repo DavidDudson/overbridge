@@ -2,13 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HELD_ENV } from "../src/check-queue";
+import { HELD_ENV } from "../src/check-tickets";
 import { registerRepo } from "./helpers/register-repo";
 import { cliCmd } from "./helpers/e2e";
 
 /** The audited commands (`scratch-tree`) through the real CLI, against a temp root and a local "remote". */
 
-const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
 let root: string;
 let remote: string;

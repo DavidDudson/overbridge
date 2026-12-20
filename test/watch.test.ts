@@ -9,7 +9,6 @@ import { CONTEXT_VERSION, type PrContext } from "../src/pr-context";
 
 const T0 = "2026-12-01T00:00:00.000Z";
 const T1 = "2026-12-01T01:00:00.000Z";
-const T2 = "2026-12-01T02:00:00.000Z";
 const T0_MS = Date.parse(T0);
 
 /** A watched PR, as `enroll` writes one. */

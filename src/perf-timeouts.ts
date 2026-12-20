@@ -1,4 +1,4 @@
-import { Outcome, outcomeOf } from "./check-queue";
+import { Outcome, outcomeOf } from "./check-tickets";
 import { type CheckRecord, type HistoryRecord, type HistoryStore, historyStore } from "./history";
 import { Action, Keyset, legendOf } from "./keys";
 import { percentile } from "./review-metrics";

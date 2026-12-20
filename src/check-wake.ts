@@ -1,4 +1,4 @@
-import { CheckExit } from "./check-queue";
+import { CheckExit } from "./check-tickets";
 import { eventOf, InboxCategory, type InboxEvent } from "./inbox";
 import { WATCH_MARKER } from "./watch-turn";
 

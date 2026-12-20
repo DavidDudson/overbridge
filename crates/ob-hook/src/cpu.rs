@@ -1,4 +1,4 @@
-//! How busy the CPU was, from `/proc/stat`: what `cpuTimes` and `cpuBusyPercent` in `src/check-queue.ts` read through Node's `os.cpus()`.
+//! How busy the CPU was, from `/proc/stat`: what `cpuTimes` and `cpuBusyPercent` read through Node's `os.cpus()`.
 
 use std::fs;
 use std::thread;

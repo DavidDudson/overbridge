@@ -1,9 +1,8 @@
 ---
 paths:
-  - "src/check-queue.ts"
+  - "src/check-tickets.ts"
   - "src/check-estimate.ts"
   - "src/check-priority.ts"
-  - "src/check-pass.ts"
   - "src/checks*.ts"
   - "src/workspace-class.ts"
   - "src/perf-timeouts.ts"

@@ -1,5 +1,5 @@
 //! The guard's refusals that read the commands a line runs: waiting on CI, package runners, a wrapper around `overbridge`, a title over
-//! the limit, and waiting on a check. Ports of `waitsOnCi` in `src/guard.ts`, `src/runner-ban.ts`, `src/wrapper-refusal.ts`, `src/title-limit.ts`
+//! the limit, and waiting on a check. Ports of `waitsOnCi` in `src/guard.ts`, the removed `src/runner-ban.ts`, `src/wrapper-refusal.ts`, `src/title-limit.ts`
 //! and `src/check-wait.ts`.
 
 use std::sync::LazyLock;

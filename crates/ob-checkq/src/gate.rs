@@ -1,4 +1,4 @@
-//! Whether a ticket may start now (`gateFor` in `src/check-queue.ts`).
+//! Whether a ticket may start now.
 
 use crate::num::ms_f64;
 use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};

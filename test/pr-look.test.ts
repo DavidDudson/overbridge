@@ -58,7 +58,7 @@ describe("tab badge", () => {
 
 import { readBadge } from "../src/tab-badge-read";
 import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON } from "../src/checks";
-import type { Ticket } from "../src/check-queue";
+import type { Ticket } from "../src/check-tickets";
 
 describe("sidebar badge", () => {
 

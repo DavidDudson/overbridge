@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CheckExit } from "../src/check-queue";
+import { CheckExit } from "../src/check-tickets";
 import { addWake, EMPTY_WAKE, LOST_AFTER_MS, pendingCount, readyBatches, settleWake, sweepLost, type WakeCheck, type WakeFacts, WakeOutcome, wakeOutcomeOf, wakePrompt, wakeReport, WakeStep, wakeStep, withoutDelivered } from "../src/check-wake";
 import { WATCH_MARKER } from "../src/watch-turn";
 

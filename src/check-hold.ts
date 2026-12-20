@@ -1,4 +1,4 @@
-import { type Clock, realClock, type Ticket, type TicketHold } from "./check-queue";
+import { type Clock, realClock, type Ticket, type TicketHold } from "./check-tickets";
 import { isNumber, isRecord, isString } from "./util";
 
 export const HOLD_ENV = "OVERBRIDGE_CHECK_HOLD";

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { stopChecksFor } from "./check-queue";
+import { stopChecksFor } from "./check-tickets";
 import { getRepo } from "./config";
 import * as git from "./git";
 import { HandoffReason, handoffRows, thawFirstMessage, writeHandoff } from "./handoff";

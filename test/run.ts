@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { HELD_ENV } from "../src/check-queue";
+import { HELD_ENV } from "../src/check-tickets";
 import { ISOLATED_ENV } from "./helpers/isolation";
 
 /** Variables a workspace, the check queue or a multiplexer sets that would point a test at real state. */
