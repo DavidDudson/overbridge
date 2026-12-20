@@ -30,6 +30,7 @@ mod order;
 mod pane;
 mod plan;
 mod poll;
+mod progress;
 mod prompt;
 mod read;
 mod reap;
@@ -72,6 +73,7 @@ pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished
 pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
 pub use order::{Record, workspace_order};
 pub use pane::{ActionHost, BindingHost, Chunk, Pane, PaneHost, Scene, TabHost, ViewHost};
+pub use progress::progress_of_card;
 pub use prompt::{PromptStep, prompt_chunk, prompt_input};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};
 pub use lane::{Lane, lane_of, wants_you};

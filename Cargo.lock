@@ -5408,6 +5408,7 @@ dependencies = [
  "ob-fs",
  "ob-mux",
  "ob-pane",
+ "ob-proto",
  "ob-sidebar",
  "ob-ws",
  "pretty_assertions",
