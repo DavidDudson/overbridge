@@ -36,6 +36,26 @@ fn a_missing_or_extra_name_is_a_usage_error() -> Res<()> {
 }
 
 #[test]
+fn the_explore_tab_runs_the_explore_pane_in_the_root() -> Res<()> {
+    let world = world("spawnexplore")?;
+    let mux = Client::new(NoTmux, Options::default());
+    let words = vec!["agent-spawn-spec".to_owned(), "@explore".to_owned()];
+    let ran = drive(&world, None, &words, &mux, &[])?;
+    let spec: serde_json::Value = serde_json::from_str(ran.out.trim())?;
+
+    assert_eq!(
+        (ran.code, spec["argv"].clone(), spec["env"].clone()),
+        (
+            0,
+            serde_json::json!(["overbridge", "explore"]),
+            serde_json::json!({})
+        )
+    );
+
+    Ok(())
+}
+
+#[test]
 fn an_unknown_workspace_prints_nothing_and_fails() -> Res<()> {
     let (code, err, silent) = spec(&["agent-spawn-spec", "nope"])?;
 
