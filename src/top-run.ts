@@ -177,10 +177,7 @@ class TopSession {
         return undefined;
       },
       ready: (pr, ready) => {
-        // the daemon has no action that turns a PR back to draft
-        if (!ready) return "back to draft is not available from the panel yet";
-
-        return this.actOnPr("ready", pr);
+        return this.actOnPr(ready ? "ready" : "draft", pr);
       },
       merge: (pr) => this.pressMerge(pr),
       cleanup: () => {
@@ -227,17 +224,17 @@ class TopSession {
   }
 
   /** Ask the daemon to act on the PR; the message row shows the answer, and the refetch that follows corrects the optimistic paint. */
-  private actOnPr(verb: "ready" | "merge", pr: PrInfo): string {
+  private actOnPr(verb: "ready" | "draft" | "merge", pr: PrInfo): string {
     const slug = slugOfDir(pr.dir);
 
     if (!slug) return `PR #${pr.number}: no repo to act on`;
 
-    this.showNow(verb === "ready" ? { kind: "ready", pr, ready: true } : { kind: "merge", pr });
+    this.showNow(verb === "merge" ? { kind: "merge", pr } : { kind: "ready", pr, ready: verb === "ready" });
     const done = verb === "ready" && pr.stack.length > 1 ? forwardReadyStack(slug, pr.stack, pr) : forwardPr(verb, `${slug}#${pr.number}`, pr.head);
     void done.then((outcome) => this.finish(outcome, true));
     this.holdsReload = true;
 
-    return verb === "ready" ? `marking PR #${pr.number} ready…` : `merging PR #${pr.number}…`;
+    return verb === "ready" ? `marking PR #${pr.number} ready…` : verb === "draft" ? `moving PR #${pr.number} back to draft…` : `merging PR #${pr.number}…`;
   }
 
   /** An action ended: show what it said, and read the state it changed (a PR action is never answered from the cache). */

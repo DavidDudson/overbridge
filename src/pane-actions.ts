@@ -61,12 +61,12 @@ const prsAct = (verb: string, ref: string, head?: string): string[] => ["prs", "
 
 const HEX = /^[0-9a-f]{1,64}$/i;
 
-/** Turn a PR ready for review, or merge it (a person's press, so it carries the human token). */
-export function forwardPr(verb: "ready" | "merge", ref: string, head: string | undefined, deps: ForwardDeps = {}): Promise<Outcome> {
+/** Turn a PR ready for review or back to draft, or merge it (a person's press, so it carries the human token). */
+export function forwardPr(verb: "ready" | "draft" | "merge", ref: string, head: string | undefined, deps: ForwardDeps = {}): Promise<Outcome> {
   if (head && !HEX.test(head)) return Promise.resolve({ ok: false, message: `${ref}: the head is not a commit hash, not acting` });
   const args = { ref, ...(head ? { head } : {}) };
 
-  return forward(verb === "ready" ? "pr-ready" : "pr-merge", args, prsAct(verb, ref, head), { ...deps, human: verb === "merge" });
+  return forward(verb === "ready" ? "pr-ready" : verb === "draft" ? "pr-draft" : "pr-merge", args, prsAct(verb, ref, head), { ...deps, human: verb === "merge" });
 }
 
 /** Turn every layer of a stack ready, bottom first, stopping at the first that fails. `head` is the commit the person saw on `own`. */

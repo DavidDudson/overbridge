@@ -30,6 +30,14 @@ describe("pane actions", () => {
     expect(h.locals).toEqual([]);
   });
 
+  test("back to draft is its own daemon verb and runs `prs act draft` when no daemon answers", async () => {
+    const h = harness({ kind: "unreachable" } as Sent);
+
+    expect(await forwardPr("draft", "acme/app#12", undefined, h.deps)).toEqual({ ok: true, message: "ran here" });
+    expect(h.calls).toEqual([{ action: "pr-draft", args: { ref: "acme/app#12" }, human: undefined }]);
+    expect(h.locals).toEqual([["prs", "act", "draft", "acme/app#12"]]);
+  });
+
   test("a merge is a human action and carries the head the person saw", async () => {
     const h = harness({ kind: "done", ok: false, running: false, output: "", error: "PR #12 is behind\n" });
 

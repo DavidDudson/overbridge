@@ -505,7 +505,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
+   "stderr": "overbridge: usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
    "calls": []
   }
  },
@@ -521,7 +521,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
+   "stderr": "overbridge: usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
    "calls": []
   }
  },
@@ -532,7 +532,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
+   "stderr": "overbridge: usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
    "calls": []
   }
  }

@@ -34,6 +34,8 @@ pub enum Action {
     WatchToggle,
     /// Turn a draft pull request ready for review.
     PrReady,
+    /// Turn a pull request back to draft.
+    PrDraft,
     /// Merge a pull request at the head commit the person was shown (a human decision).
     PrMerge,
     /// Approve, deny or ask for a change to a proposal at the revision the person was shown (a human decision).
@@ -66,6 +68,7 @@ const ALL: [Action; 21] = [
     Action::ButtonPress,
     Action::WatchToggle,
     Action::PrReady,
+    Action::PrDraft,
     Action::PrMerge,
     Action::ProposalDecide,
     Action::CiRerun,
@@ -100,6 +103,7 @@ impl Action {
             Self::ButtonPress => "button-press",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
+            Self::PrDraft => "pr-draft",
             Self::PrMerge => "pr-merge",
             Self::ProposalDecide => "proposal-decide",
             Self::CiRerun => "ci-rerun",
@@ -378,7 +382,7 @@ fn top_args(
             only(args, &["ref"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
         }
-        Action::PrReady | Action::PrMerge => {
+        Action::PrReady | Action::PrDraft | Action::PrMerge => {
             only(args, &["ref", "head"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
             if args.contains_key("head") {
@@ -533,6 +537,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
+        Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
         Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
     };
@@ -598,6 +603,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::ButtonPress
         | Action::WatchToggle
         | Action::PrReady
+        | Action::PrDraft
         | Action::PrMerge
         | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => {
@@ -711,14 +717,18 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("ref", reference);
             Action::WatchToggle
         }
-        ["prs", "act", "ready", reference, tail @ ..] => {
+        ["prs", "act", verb @ ("ready" | "draft"), reference, tail @ ..] => {
             put("ref", reference);
             match tail {
                 [] => {}
                 ["--head", head] => put("head", head),
                 _ => return None,
             }
-            Action::PrReady
+            if *verb == "ready" {
+                Action::PrReady
+            } else {
+                Action::PrDraft
+            }
         }
         _ => return None,
     };
@@ -792,6 +802,7 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve"}), &["propose-ui", "decide", "3", "2", "approve", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
+    #[case("pr-draft", json!({"ref": "acme/app#12"}), &["prs", "act", "draft", "acme/app#12"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
@@ -825,6 +836,7 @@ mod tests {
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
+    #[case("pr-draft", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]
     #[case("layout-choose", json!({"layout": "huge"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "top"}), 400)]
@@ -864,6 +876,7 @@ mod tests {
     #[case(&["top", "press", "r", "--ws", "w1"], true)]
     #[case(&["watch", "toggle", "acme/app#12"], true)]
     #[case(&["prs", "act", "ready", "acme/app#12", "--head", "abc123"], true)]
+    #[case(&["prs", "act", "draft", "acme/app#12"], true)]
     #[case(&["prs", "act", "merge", "acme/app#12"], false)]
     #[case(&["watch", "toggle", "acme/app"], false)]
     #[case(&["app", "web", "start"], false)]
