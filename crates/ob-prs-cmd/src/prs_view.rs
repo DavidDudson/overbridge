@@ -33,8 +33,8 @@ const WORKING: [&str; 3] = ["busy", "bg", "waiting"];
 
 /// One screen line of the list: a section header, or the PR at `Row` of the ordered rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Line {
-    Header { stage: Stage, count: usize },
+pub enum Line<H> {
+    Header { head: H, count: usize },
     Row(usize),
 }
 
@@ -47,13 +47,13 @@ fn sections_with_layers(rows: &[PrRow]) -> Vec<(Stage, Vec<PrRow>)> {
 
 /// The ordered rows as screen lines: a header before each stage's rows, counting every PR a folded stack holds.
 #[must_use]
-pub fn lines_of(rows: &[PrRow]) -> Vec<Line> {
+pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Stage>> {
     let mut out = Vec::new();
     let mut at = 0_usize;
 
     for (stage, found) in sections_with_layers(rows) {
         out.push(Line::Header {
-            stage,
+            head: stage,
             count: prs_in(&found),
         });
 
@@ -77,7 +77,12 @@ pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
 
 /// The line offset that keeps row `selected`, and its header when it leads a section, in `body` lines.
 #[must_use]
-pub fn scroll_lines(lines: &[Line], selected: usize, offset: usize, body: usize) -> usize {
+pub fn scroll_lines<H: PartialEq>(
+    lines: &[Line<H>],
+    selected: usize,
+    offset: usize,
+    body: usize,
+) -> usize {
     let Some(at) = lines.iter().position(|line| *line == Line::Row(selected)) else {
         return 0;
     };
@@ -628,7 +633,7 @@ pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
     let layout = layout_of(ui);
     let body = ui.height.saturating_sub(PRS_CHROME).max(1);
     let mut out = vec![box_top("Pull Requests", ui.width), head_row(&layout)];
-    let visible: Vec<Line> = lines_of(rows)
+    let visible: Vec<Line<Stage>> = lines_of(rows)
         .into_iter()
         .skip(ui.offset)
         .take(body)
@@ -636,7 +641,7 @@ pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
 
     for line in &visible {
         match line {
-            Line::Header { stage, count } => {
+            Line::Header { head: stage, count } => {
                 out.push(section_row(*stage, *count, &layout, ui.now_ms));
             }
             Line::Row(at) => {

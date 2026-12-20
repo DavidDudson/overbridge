@@ -31,6 +31,14 @@ pub struct Bot {
     pub detail: Option<String>,
 }
 
+/// A review environment's progress on a request: where its preparation is and how many findings will be sent.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ReviewEnv {
+    pub status: String,
+    pub kept: u64,
+    pub total: u64,
+}
+
 /// One PR of a list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -73,6 +81,12 @@ pub struct PrRow {
     pub decision: Option<String>,
     /// Copilot and `CodeRabbit`, as `reviewerStatuses` read them.
     pub bots: Option<Vec<Bot>>,
+    /// Reviews list: whether the review was asked of me directly or of a team of mine.
+    pub group: Option<String>,
+    /// Reviews list: the teams the request came through, `org/core, org/infra`.
+    pub via: Option<String>,
+    /// Reviews list: the review environment opened for this PR.
+    pub review: Option<ReviewEnv>,
     pub stack: Option<StackMark>,
 }
 
