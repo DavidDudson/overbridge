@@ -22,25 +22,44 @@ pub enum Action {
     ProposalApply,
     /// Reject the root config change a person was shown (a human decision).
     ProposalReject,
+    /// Start an app of a workspace's repo.
+    AppStart,
+    /// Stop an app of a workspace's repo.
+    AppStop,
+    /// Press one of the top pane's buttons by its key.
+    ButtonPress,
+    /// Pause or resume the watch of a pull request.
+    WatchToggle,
+    /// Turn a draft pull request ready for review.
+    PrReady,
+    /// Merge a pull request at the head commit the person was shown (a human decision).
+    PrMerge,
 }
+
+/// Every action, in the order `parse` looks for a name.
+const ALL: [Action; 15] = [
+    Action::Start,
+    Action::Rm,
+    Action::Icebox,
+    Action::Thaw,
+    Action::Send,
+    Action::RequestApprove,
+    Action::RequestDeny,
+    Action::ProposalApply,
+    Action::ProposalReject,
+    Action::AppStart,
+    Action::AppStop,
+    Action::ButtonPress,
+    Action::WatchToggle,
+    Action::PrReady,
+    Action::PrMerge,
+];
 
 impl Action {
     /// The action named `name`.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        [
-            Self::Start,
-            Self::Rm,
-            Self::Icebox,
-            Self::Thaw,
-            Self::Send,
-            Self::RequestApprove,
-            Self::RequestDeny,
-            Self::ProposalApply,
-            Self::ProposalReject,
-        ]
-        .into_iter()
-        .find(|action| action.name() == name)
+        ALL.into_iter().find(|action| action.name() == name)
     }
 
     /// The name on the wire, which is also the command it runs.
@@ -56,6 +75,12 @@ impl Action {
             Self::RequestDeny => "request-deny",
             Self::ProposalApply => "proposal-apply",
             Self::ProposalReject => "proposal-reject",
+            Self::AppStart => "app-start",
+            Self::AppStop => "app-stop",
+            Self::ButtonPress => "button-press",
+            Self::WatchToggle => "watch-toggle",
+            Self::PrReady => "pr-ready",
+            Self::PrMerge => "pr-merge",
         }
     }
 
@@ -64,7 +89,11 @@ impl Action {
     pub const fn needs_human(self) -> bool {
         matches!(
             self,
-            Self::RequestApprove | Self::RequestDeny | Self::ProposalApply | Self::ProposalReject
+            Self::RequestApprove
+                | Self::RequestDeny
+                | Self::ProposalApply
+                | Self::ProposalReject
+                | Self::PrMerge
         )
     }
 }
@@ -144,6 +173,57 @@ fn flag(args: &Map<String, Value>, key: &str) -> Result<bool, Refusal> {
     }
 }
 
+/// One owner or repository name of a pull request reference: letters, digits, `.`, `_` and `-`, and never a flag.
+fn slug_part(part: &str) -> bool {
+    !part.is_empty()
+        && !part.starts_with('-')
+        && part
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+/// `owner/repo#number`: the reference `watch toggle` and `prs act` take.
+fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    let reference = args.get(key).and_then(Value::as_str);
+    reference
+        .filter(|text| {
+            text.split_once('#').is_some_and(|(repo, number)| {
+                !number.is_empty()
+                    && number.bytes().all(|byte| byte.is_ascii_digit())
+                    && repo
+                        .split_once('/')
+                        .is_some_and(|(owner, name)| slug_part(owner) && slug_part(name))
+            })
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must look like owner/repo#number")))
+}
+
+/// One button key: a single visible character that is not a dash.
+fn button_key<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|text| {
+            let mut chars = text.chars();
+            chars
+                .next()
+                .is_some_and(|only| !only.is_whitespace() && !only.is_control() && only != '-')
+                && chars.next().is_none()
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must be one key")))
+}
+
+/// The head commit a merge or ready is pinned to: hexadecimal.
+fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|text| {
+            text.len() <= 64
+                && !text.is_empty()
+                && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must be a commit hash")))
+}
+
 fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
         Some(value)
@@ -199,6 +279,58 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     Ok(action)
 }
 
+/// The arguments of the top pane's actions, pushed after their command words.
+fn top_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    match action {
+        Action::AppStart | Action::AppStop => {
+            only(args, &["workspace", "id", "repo"])?;
+            line.push(word(args, "id")?.to_owned());
+            line.push(
+                if action == Action::AppStart {
+                    "start"
+                } else {
+                    "stop"
+                }
+                .to_owned(),
+            );
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+            if args.contains_key("repo") {
+                line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
+            }
+        }
+        Action::ButtonPress => {
+            only(args, &["workspace", "key"])?;
+            line.push(button_key(args, "key")?.to_owned());
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+        }
+        Action::WatchToggle => {
+            only(args, &["ref"])?;
+            line.push(pr_ref(args, "ref")?.to_owned());
+        }
+        Action::PrReady | Action::PrMerge => {
+            only(args, &["ref", "head"])?;
+            line.push(pr_ref(args, "ref")?.to_owned());
+            if args.contains_key("head") {
+                line.extend(["--head".to_owned(), head_sha(args, "head")?.to_owned()]);
+            }
+        }
+        Action::Start
+        | Action::Rm
+        | Action::Icebox
+        | Action::Thaw
+        | Action::Send
+        | Action::RequestApprove
+        | Action::RequestDeny
+        | Action::ProposalApply
+        | Action::ProposalReject => {}
+    }
+    Ok(())
+}
+
 /// The command line an action stands for, from the words of the command on.
 ///
 /// # Errors
@@ -212,6 +344,11 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
+        Action::AppStart | Action::AppStop => vec!["app".to_owned()],
+        Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
+        Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
+        Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
+        Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
     };
     match action {
         Action::RequestApprove => {
@@ -256,6 +393,12 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "workspace")?.to_owned());
             line.push(text(args, "text")?.to_owned());
         }
+        Action::AppStart
+        | Action::AppStop
+        | Action::ButtonPress
+        | Action::WatchToggle
+        | Action::PrReady
+        | Action::PrMerge => top_args(action, args, &mut line)?,
         Action::Start => {
             only(args, &["repo", "id", "prompt"])?;
             line.push(word(args, "repo")?.to_owned());
@@ -274,6 +417,9 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
 /// reports its own usage error.
 #[must_use]
 pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
+    if let Some(found) = top_from_words(words) {
+        return Some(found);
+    }
     let (name, rest) = words.split_first()?;
     let action = Action::parse(name).filter(|found| !found.needs_human())?;
     let (mut args, mut tail) = (Map::new(), rest.iter());
@@ -314,6 +460,59 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     Some((action, args))
 }
 
+/// The top pane's commands, whose first words are not the action's name.
+fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
+    let line: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mut args = Map::new();
+    let mut put = |key: &str, value: &str| {
+        args.insert(key.to_owned(), Value::String(value.to_owned()));
+    };
+    let action = match line.as_slice() {
+        [
+            "app",
+            id,
+            verb @ ("start" | "stop"),
+            "--ws",
+            workspace,
+            tail @ ..,
+        ] => {
+            put("id", id);
+            put("workspace", workspace);
+            match tail {
+                [] => {}
+                ["--repo", repo] => put("repo", repo),
+                _ => return None,
+            }
+            if *verb == "start" {
+                Action::AppStart
+            } else {
+                Action::AppStop
+            }
+        }
+        ["top", "press", key, "--ws", workspace] => {
+            put("key", key);
+            put("workspace", workspace);
+            Action::ButtonPress
+        }
+        ["watch", "toggle", reference] => {
+            put("ref", reference);
+            Action::WatchToggle
+        }
+        ["prs", "act", "ready", reference, tail @ ..] => {
+            put("ref", reference);
+            match tail {
+                [] => {}
+                ["--head", head] => put("head", head),
+                _ => return None,
+            }
+            Action::PrReady
+        }
+        _ => return None,
+    };
+    argv(action, &args).ok()?;
+    Some((action, args))
+}
+
 /// `[]` or `["--prompt", text]` into `args.prompt`; any other flags are `None`.
 fn prompt_flag(args: &mut Map<String, Value>, flags: &[&str]) -> Option<()> {
     match flags {
@@ -333,11 +532,18 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    fn request(action: &str, args: &Value) -> Request {
+    fn request(action: &str, args: Value) -> Request {
         Request {
             version: SCHEMA_VERSION,
             action: action.to_owned(),
-            args: args.as_object().cloned().unwrap_or_default(),
+            args: match args {
+                Value::Object(map) => map,
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => Map::new(),
+            },
             idempotency_key: "key-1".to_owned(),
             client_id: "gui-1".to_owned(),
             human_token: None,
@@ -355,14 +561,20 @@ mod tests {
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
+    #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
+    #[case("app-stop", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "stop", "--ws", "w1", "--repo", "app"])]
+    #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
+    #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
+    #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
+    #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
         #[case] args: Value,
         #[case] want: &[&str],
     ) {
-        let mut asked = request(name, &args);
-        asked.human_token = Some("secret".to_owned());
-        let action = refuse(&asked).unwrap();
+        let mut item = request(name, args.clone());
+        item.human_token = Some("secret".to_owned());
+        let action = refuse(&item).unwrap();
         assert_eq!(argv(action, args.as_object().unwrap()).unwrap(), want);
     }
 
@@ -375,8 +587,14 @@ mod tests {
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
     #[case("approve", json!({}), 400)]
+    #[case("button-press", json!({"workspace": "w1", "key": "rr"}), 400)]
+    #[case("button-press", json!({"workspace": "w1", "key": "-"}), 400)]
+    #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
+    #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
+    #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
+    #[case("app-start", json!({"workspace": "w1"}), 400)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
-        assert_eq!(refuse(&request(name, &args)).unwrap_err().status, status);
+        assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
     }
 
     #[rstest]
@@ -391,6 +609,14 @@ mod tests {
     #[case(&["icebox"], false)]
     #[case(&["rm", "--force"], false)]
     #[case(&["send", "w1"], false)]
+    #[case(&["app", "web", "start", "--ws", "w1"], true)]
+    #[case(&["app", "web", "stop", "--ws", "w1", "--repo", "app"], true)]
+    #[case(&["top", "press", "r", "--ws", "w1"], true)]
+    #[case(&["watch", "toggle", "acme/app#12"], true)]
+    #[case(&["prs", "act", "ready", "acme/app#12", "--head", "abc123"], true)]
+    #[case(&["prs", "act", "merge", "acme/app#12"], false)]
+    #[case(&["watch", "toggle", "acme/app"], false)]
+    #[case(&["app", "web", "start"], false)]
     #[case(&["status"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
@@ -412,7 +638,7 @@ mod tests {
 
     #[test]
     fn another_schema_version_is_a_409_naming_both() {
-        let mut item = request("thaw", &json!({"workspace": "w1"}));
+        let mut item = request("thaw", json!({"workspace": "w1"}));
         item.version = 2;
         assert_eq!(
             refuse(&item).unwrap_err(),
@@ -428,7 +654,7 @@ mod tests {
     #[case(Some(""), 403)]
     #[case(Some("secret"), 0)]
     fn a_human_action_needs_the_token(#[case] token: Option<&str>, #[case] status: u16) {
-        let mut item = request("request-deny", &json!({"id": "ab12", "digest": "d1"}));
+        let mut item = request("request-deny", json!({"id": "ab12", "digest": "d1"}));
         item.human_token = token.map(str::to_owned);
         assert_eq!(
             refuse(&item).map_or_else(|refusal| refusal.status, |_| 0),
@@ -444,7 +670,7 @@ mod tests {
 
     #[test]
     fn a_request_needs_a_key_and_a_client() {
-        let mut item = request("thaw", &json!({"workspace": "w1"}));
+        let mut item = request("thaw", json!({"workspace": "w1"}));
         item.client_id = String::new();
         assert_eq!(refuse(&item).unwrap_err().status, 400);
     }
