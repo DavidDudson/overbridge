@@ -348,12 +348,8 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
     )
 }
 
-/// Run `sidebar` in Rust while `OVERBRIDGE_RUST_SIDEBAR` is set: the exit code, or None to run the TypeScript CLI.
+/// Run `sidebar` in Rust: the exit code, or None to run the TypeScript CLI.
 fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
-    if std::env::var_os("OVERBRIDGE_RUST_SIDEBAR").is_none_or(|value| value.is_empty()) {
-        return None;
-    }
-
     let env = Env::from_process()?;
 
     if route(SIDEBAR, args) != Route::Rust {
