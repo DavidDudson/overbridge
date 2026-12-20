@@ -62,6 +62,6 @@ pub use source::{Reach as SourceReach, StateSource};
 pub use stage_notes::{StageNotes, StageRecord, stage_file, stage_record, tracked_stage};
 pub use tab_badges::{BadgeSources, TabBadges, Waiting};
 pub use tabs::MuxTabs;
-pub use tool_calls::{parse_tool_calls, recent_tool_calls};
+pub use tool_calls::{ToolCallCache, parse_tool_calls, recent_tool_calls};
 pub use views::{Offered, Reach, Views};
 pub use world::{Parts, Sidebar};

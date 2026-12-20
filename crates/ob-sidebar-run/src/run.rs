@@ -40,7 +40,7 @@ use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
-use crate::tool_calls::recent_tool_calls;
+use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
 use crate::world::{Parts, Sidebar};
 
@@ -513,6 +513,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     );
     let offset = zone_offset_min();
     let history_dir = meta.join("history");
+    let calls = RefCell::new(ToolCallCache::default());
     let drawing = Drawing::new(
         own,
         None,
@@ -521,7 +522,9 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
             now_ms: Box::new(now_ms),
             offset_min: Box::new(move || offset),
             tool_calls: Box::new(move |tab| {
-                recent_tool_calls(&ob_history::store::file_for(&history_dir, tab), 3)
+                calls
+                    .borrow_mut()
+                    .recent(&ob_history::store::file_for(&history_dir, tab), 3)
             }),
             bound: Box::new(move || {
                 let read = source.borrow();

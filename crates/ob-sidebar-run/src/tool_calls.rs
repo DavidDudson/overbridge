@@ -1,8 +1,10 @@
 //! The last tool calls of a workspace's agent, read from the end of its history file.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
 
 use ob_sidebar::ToolCall;
 use serde_json::Value;
@@ -76,5 +78,44 @@ pub fn recent_tool_calls(file: &Path, count: usize) -> Option<Vec<ToolCall>> {
         Ok(text) => Some(parse_tool_calls(&text, count)),
         Err(error) if error.kind() == ErrorKind::NotFound => Some(Vec::new()),
         Err(_) => None,
+    }
+}
+
+/// What a file looked like when its calls were read: when it last changed, its size and its inode.
+type Stamp = (i64, i64, u64, u64);
+
+/// The calls of one file, the number asked for and the stamp of the file they were read at.
+type Kept = (Stamp, usize, Vec<ToolCall>);
+
+/// `recent_tool_calls` that stats a file first and reads it only when it changed.
+#[derive(Debug, Default)]
+pub struct ToolCallCache {
+    kept: HashMap<PathBuf, Kept>,
+}
+
+impl ToolCallCache {
+    /// The last `count` tool calls of `file`: one stat per call, a read only when the file changed. No file is no calls; any other
+    /// failure is none.
+    pub fn recent(&mut self, file: &Path, count: usize) -> Option<Vec<ToolCall>> {
+        let meta = match std::fs::metadata(file) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Some(Vec::new()),
+            Err(_) => return None,
+        };
+        let stamp = (meta.mtime(), meta.mtime_nsec(), meta.size(), meta.ino());
+
+        if let Some((seen, asked, calls)) = self.kept.get(file)
+            && *seen == stamp
+            && *asked == count
+        {
+            return Some(calls.clone());
+        }
+
+        let calls = recent_tool_calls(file, count)?;
+
+        self.kept
+            .insert(file.to_owned(), (stamp, count, calls.clone()));
+
+        Some(calls)
     }
 }
