@@ -34,6 +34,7 @@ use crate::queue::QueueRead;
 use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
 use crate::source::{Reach as SourceReach, StateSource};
+use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
 use crate::views::{Reach as ViewReach, Views};
 use crate::world::{Parts, Sidebar};
@@ -231,23 +232,7 @@ fn polling<'a>(
             layers: Box::new(|_repo, _branch| Vec::new()),
         },
     ));
-    let queue = QueueRead::new(
-        meta.join("check-queue"),
-        Box::new(|pid| u32::try_from(pid).is_ok_and(pid_alive)),
-    );
-    let reach = SourceReach {
-        queue: Box::new(move || Ok(Some(queue.read()))),
-        records: Box::new({
-            let listing = Rc::clone(&listing);
-
-            move |state| listing.records(state)
-        }),
-        watched: Box::new({
-            let listing = Rc::clone(&listing);
-
-            move |state| listing.watched(state)
-        }),
-    };
+    let reach = reach(&meta, &listing);
     let agent = AgentCards::new(
         meta.clone(),
         Box::new(now_ms),
@@ -262,10 +247,11 @@ fn polling<'a>(
             idle_days: Box::new(|_ws| None),
         },
     );
+    let badges = badges(&meta, Rc::clone(&listing));
     let cards = RootCards::new(
         agent,
         card_facts,
-        Box::new(|_tab, _queue: Option<&QueueView>| None),
+        Box::new(move |tab, queue: Option<&QueueView>| badges.read(tab, queue)),
     );
     let source = StateSource::new(state_file.clone(), mux, orchestration_tabs(), cards, reach);
     let feed = CardFeed::new(view_reader(program, CARDS_LIMIT_SECS));
@@ -316,6 +302,88 @@ fn polling<'a>(
     );
     let ids = Rc::clone(&decorators);
     Polling::new(source, judge, extras, Box::new(move || ids.borrow().ids()))
+}
+
+/// What the poll's source reads: the check queue and the listing of the state's workspaces.
+fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
+    let queue = QueueRead::new(
+        meta.join("check-queue"),
+        Box::new(|pid| u32::try_from(pid).is_ok_and(pid_alive)),
+    );
+
+    SourceReach {
+        queue: Box::new(move || Ok(Some(queue.read()))),
+        records: Box::new({
+            let listing = Rc::clone(listing);
+
+            move |state| listing.records(state)
+        }),
+        watched: Box::new({
+            let listing = Rc::clone(listing);
+
+            move |state| listing.watched(state)
+        }),
+    }
+}
+
+/// The tab badges, read from the caches and records under `meta`.
+fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
+    let (cache, requests, state) = (
+        meta.to_path_buf(),
+        meta.to_path_buf(),
+        meta.join("state.json"),
+    );
+
+    TabBadges::new(BadgeSources {
+        read: Box::new(move |name| {
+            let text = std::fs::read_to_string(cache.join(name)).ok()?;
+
+            serde_json::from_str(&text).ok()
+        }),
+        silenced: Box::new(|_row| false),
+        requests: Box::new(move || {
+            let now = whole_ms();
+            let waiting: Vec<_> = ob_request::Store::new(&requests)
+                .list()
+                .into_iter()
+                .filter(|record| {
+                    matches!(
+                        record.effective_status(now),
+                        ob_request::Status::Pending | ob_request::Status::Manual
+                    )
+                })
+                .collect();
+
+            Some(Waiting {
+                count: waiting.len(),
+                tainted: waiting.iter().filter(|record| record.tainted).count(),
+            })
+        }),
+        reviews: Box::new(move || {
+            let state = read_state_file(&state);
+            let live = listing
+                .records(&state)
+                .iter()
+                .filter(|record| record.local_review && !record.hidden)
+                .count();
+            let iceboxed = state
+                .get("workspaces")
+                .and_then(Value::as_object)
+                .map_or(0, |all| {
+                    all.values()
+                        .filter(|record| {
+                            record
+                                .get("iceboxed")
+                                .and_then(|mark| mark.get("reason"))
+                                .and_then(Value::as_str)
+                                == Some("local review")
+                        })
+                        .count()
+                });
+
+            Some(live.saturating_add(iceboxed))
+        }),
+    })
 }
 
 fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {

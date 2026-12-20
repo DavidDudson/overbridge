@@ -5417,6 +5417,7 @@ dependencies = [
  "ob-mux",
  "ob-pane",
  "ob-proto",
+ "ob-request",
  "ob-sidebar",
  "ob-view",
  "ob-watch",
