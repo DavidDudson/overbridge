@@ -35,9 +35,6 @@ const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
 const PALETTE_ROWS: usize = 8;
 const PALETTE_PAD: f32 = 8.0;
-const LIST_WIDTH: f32 = 360.0;
-/// How tall the top pane is above the terminal pane.
-const TOP_HEIGHT: f32 = 300.0;
 /// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -124,6 +121,8 @@ pub(crate) struct Shell {
     theme: Theme,
     controller: Controller,
     settings: Settings,
+    /// The `gui-views` section as the server served it at start.
+    section: GuiViewsSection,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -173,8 +172,12 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let mut terminals = Terminals::new(root.clone());
+        let section = launch
+            .settings
+            .sock
+            .as_ref()
+            .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
         if let Some(sock) = launch.settings.sock.as_ref() {
-            let section = worker::load_section(sock);
             terminals.attach_agents(
                 section
                     .agent_attach
@@ -219,6 +222,7 @@ impl Shell {
             theme: launch.theme,
             controller,
             settings: launch.settings,
+            section,
             focus,
             reported: false,
             stats: FrameStats::default(),
@@ -1043,7 +1047,7 @@ impl Shell {
             .text_color(rgb(self.theme.color(Token::Foreground).hex()))
             .child(
                 div()
-                    .w(px(LIST_WIDTH))
+                    .w(px(f32::from(self.section.list_width)))
                     .h_full()
                     .flex_none()
                     .child(workspace_list::list(
@@ -1059,7 +1063,7 @@ impl Shell {
                     .flex_col()
                     .children(top.map(|element| {
                         div()
-                            .h(px(TOP_HEIGHT))
+                            .h(px(f32::from(self.section.top_height)))
                             .flex_none()
                             .overflow_hidden()
                             .border_b_1()
