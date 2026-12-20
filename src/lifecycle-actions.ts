@@ -22,7 +22,7 @@ const ACTION_TIMEOUT_MS = 120_000;
 /** A call that failed after this long waited on a daemon that took the request, not on a missing socket. */
 const CONNECT_BOUND_MS = 5_000;
 
-type ActionName = "start" | "icebox" | "thaw" | "send";
+type ActionName = "start" | "icebox" | "thaw" | "send" | "layout-pane";
 
 /** The arguments of one action: plain words, text and flags. */
 type ActionArgs = Record<string, string | boolean>;

@@ -7,9 +7,10 @@ import { reportError } from "./engine-error";
 import { AppStatus, logPath, openBrowser, readRecord, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
+import { childError, type Finished, spawnAsync } from "./child";
+import { runAction } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
-import { togglePane } from "./panes";
 import { forwardApp, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
 import { slugOfDir } from "./repo-slug";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
@@ -116,6 +117,7 @@ class TopSession {
   readonly mergeArmed = new Map<number, number>();
   /** Set when a press started a PR action, so `act` leaves the redraw to the answer. */
   holdsReload = false;
+  private panePressing = false;
   readonly mux = defaultMux();
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
@@ -168,7 +170,7 @@ class TopSession {
         });
       },
       stop: (app: TopApp) => void forwardApp("stop", ws, app.repo, app.spec.id).then((done) => this.finish(done, false)),
-      pane: (pane) => (this.panel ? this.panel.pane(pane) : togglePane(ws, pane)),
+      pane: (pane) => (this.panel ? this.panel.pane(pane) : this.pressPane(pane)),
       back: () => {
         this.leave(PanelExit.Back);
 
@@ -188,6 +190,28 @@ class TopSession {
         return press.confirmed ? (beginRemoval(ws) ?? `removing ${ws}…`) : `press Cleanup again within ${CLEANUP_ARM_MS / 1000}s to wipe ${ws}`;
       },
     };
+  }
+
+  /** Ask the daemon to press the pane button; the message row shows a refusal, and the multiplexer shows the pane. */
+  private pressPane(pane: PaneKind): string | undefined {
+    // a second press while one is in flight would read the same panes and open or close twice
+    if (this.panePressing) return undefined;
+    this.panePressing = true;
+    const ws = this.ws;
+    const local = () => spawnAsync([...selfCommand(), "layout", "pane", ws, pane]);
+
+    void runAction("layout-pane", { workspace: ws, pane }, local)
+      .catch((cause: unknown): Finished => ({ code: -1, stderr: `could not press ${pane}: ${errorMessage(cause)}` }))
+      .then((done) => {
+        this.panePressing = false;
+
+        if (done.code !== 0 && !this.hasLeft) {
+          this.note = childError(`layout pane ${pane}`, done);
+          this.draw();
+        }
+      });
+
+    return undefined;
   }
 
   private pressMerge(pr: Parameters<ActDeps["merge"]>[0]) {
