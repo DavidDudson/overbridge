@@ -6,7 +6,7 @@ import { bounded } from "./bounded";
 import { defaultMux } from "./mux";
 import { root, selfCommand } from "./paths";
 import { loadRootLayers, rootConfigPath } from "./config-read";
-import { typeInto } from "./send";
+import { sendInto } from "./send";
 import { isIceboxed, isRemoving, tryReadState } from "./state";
 import { errorMessage } from "./util";
 
@@ -15,7 +15,7 @@ export interface BindingRunDeps {
   /** Run `cmd` with `env` added, no stdin or stdout, killed after `timeoutMs`; resolves to its exit code and stderr. */
   spawn: (cmd: string[], env: Record<string, string>, timeoutMs: number) => Promise<{ code: number; stderr: string }>;
   /** Type `text` into `target`'s agent pane and submit it; throws with the reason when it cannot. */
-  type: (target: string, text: string) => void;
+  type: (target: string, text: string) => void | Promise<void>;
   /** Whether workspace `target` is iceboxed, so no agent runs there. */
   iceboxed: (target: string) => boolean;
   /** What `target`'s agent is doing, as its hooks last recorded it; `waiting` means it is asking the user something. */
@@ -84,7 +84,7 @@ export async function spawnBounded(cmd: string[], env: Record<string, string>, t
 
 const realBindingDeps: BindingRunDeps = {
   spawn: spawnBounded,
-  type: (target, text) => typeInto(target, text, defaultMux()),
+  type: (target, text) => sendInto(target, text, defaultMux()),
   iceboxed: (target) => {
     const w = tryReadState().state.workspaces[target];
 
@@ -140,7 +140,7 @@ export async function runBinding(b: KeyBinding, target: BindingTarget, input: st
   }
 
   try {
-    deps.type(to, typed);
+    await deps.type(to, typed);
 
     return { ok: true, message: `${b.label}: sent to ${to}` };
   } catch (e) {
