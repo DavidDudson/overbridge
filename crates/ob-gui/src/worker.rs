@@ -88,6 +88,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
+        keys.push(ViewKey::Stats);
     }
 
     keys
