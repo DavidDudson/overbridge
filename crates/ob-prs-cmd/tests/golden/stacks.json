@@ -1,0 +1,1452 @@
+[
+ {
+  "name": "linear",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1",
+    "ci": "pending",
+    "botThreads": 1
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "b2",
+    "ci": "failure",
+    "mergeable": "CONFLICTING",
+    "failing": [
+     "z",
+     "a"
+    ],
+    "humanThreads": 2,
+    "decision": "CHANGES_REQUESTED"
+   }
+  ],
+  "expanded": [],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": "failure",
+    "mergeable": "CONFLICTING",
+    "decision": "CHANGES_REQUESTED",
+    "humanThreads": 2,
+    "botThreads": 1,
+    "failing": [
+     "a",
+     "z"
+    ],
+    "reviewRequested": null,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "▸ 3 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1",
+     "https://github.com/o/r/pull/2",
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": false,
+     "last": true,
+     "layers": [
+      "https://github.com/o/r/pull/1",
+      "https://github.com/o/r/pull/2",
+      "https://github.com/o/r/pull/3"
+     ]
+    }
+   }
+  ],
+  "prsIn": 3,
+  "without": [
+   "https://github.com/o/r/pull/1"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1"
+  ]
+ },
+ {
+  "name": "linear",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1",
+    "ci": "pending",
+    "botThreads": 1
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "b2",
+    "ci": "failure",
+    "mergeable": "CONFLICTING",
+    "failing": [
+     "z",
+     "a"
+    ],
+    "humanThreads": 2,
+    "decision": "CHANGES_REQUESTED"
+   }
+  ],
+  "expanded": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "prefix": "▾ 3 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": "pending",
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": 1,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "└ ",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 1,
+     "position": 1,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/3",
+    "ci": "failure",
+    "mergeable": "CONFLICTING",
+    "decision": "CHANGES_REQUESTED",
+    "humanThreads": 2,
+    "botThreads": null,
+    "failing": [
+     "z",
+     "a"
+    ],
+    "reviewRequested": null,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "  └ ",
+    "own": "https://github.com/o/r/pull/3",
+    "owns": [
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 2,
+     "position": 2,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   }
+  ],
+  "prsIn": 3,
+  "without": [
+   "https://github.com/o/r/pull/1"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ]
+ },
+ {
+  "name": "branching",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main",
+    "ci": "success"
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "b1",
+    "reviewRequested": true
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1",
+    "ci": "success"
+   }
+  ],
+  "expanded": [],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": "success",
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": true,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "▸ 3 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1",
+     "https://github.com/o/r/pull/2",
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": false,
+     "last": true,
+     "layers": [
+      "https://github.com/o/r/pull/1",
+      "https://github.com/o/r/pull/2",
+      "https://github.com/o/r/pull/3"
+     ]
+    }
+   }
+  ],
+  "prsIn": 3,
+  "without": [
+   "https://github.com/o/r/pull/1"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1"
+  ]
+ },
+ {
+  "name": "branching",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main",
+    "ci": "success"
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "b1",
+    "reviewRequested": true
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1",
+    "ci": "success"
+   }
+  ],
+  "expanded": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/3",
+   "https://github.com/o/r/pull/2"
+  ],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": "success",
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "prefix": "▾ 3 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": "success",
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "├ ",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 1,
+     "position": 1,
+     "size": 3,
+     "expanded": true,
+     "last": false,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/3",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": true,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "└ ",
+    "own": "https://github.com/o/r/pull/3",
+    "owns": [
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 1,
+     "position": 2,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   }
+  ],
+  "prsIn": 3,
+  "without": [
+   "https://github.com/o/r/pull/1"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ]
+ },
+ {
+  "name": "loose",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 7,
+    "title": "t7",
+    "url": "https://github.com/o/r/pull/7",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-08T10:00:00Z",
+    "branch": "b7",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1"
+   },
+   {
+    "repo": "o/r",
+    "number": 8,
+    "title": "t8",
+    "url": "https://github.com/o/r/pull/8",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-09T10:00:00Z",
+    "branch": "b8",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 4,
+    "title": "t4",
+    "url": "https://github.com/o/r/pull/4",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "branch": "b4",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 5,
+    "title": "t5",
+    "url": "https://github.com/o/r/pull/5",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "branch": "b5",
+    "base": "b4"
+   },
+   {
+    "repo": "o/r",
+    "number": 6,
+    "title": "t6",
+    "url": "https://github.com/o/r/pull/6",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-07T10:00:00Z",
+    "branch": "b6",
+    "base": "b5"
+   }
+  ],
+  "expanded": [],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/7",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-08T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/7",
+    "owns": [
+     "https://github.com/o/r/pull/7"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "▸ 2 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1",
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 2,
+     "expanded": false,
+     "last": true,
+     "layers": [
+      "https://github.com/o/r/pull/1",
+      "https://github.com/o/r/pull/2"
+     ]
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/8",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-09T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/8",
+    "owns": [
+     "https://github.com/o/r/pull/8"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/4",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-07T10:00:00Z",
+    "prefix": "▸ 3 ",
+    "own": "https://github.com/o/r/pull/4",
+    "owns": [
+     "https://github.com/o/r/pull/4",
+     "https://github.com/o/r/pull/5",
+     "https://github.com/o/r/pull/6"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/4",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": false,
+     "last": true,
+     "layers": [
+      "https://github.com/o/r/pull/4",
+      "https://github.com/o/r/pull/5",
+      "https://github.com/o/r/pull/6"
+     ]
+    }
+   }
+  ],
+  "prsIn": 7,
+  "without": [
+   "https://github.com/o/r/pull/7",
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/8",
+   "https://github.com/o/r/pull/4"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/7",
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/8",
+   "https://github.com/o/r/pull/4"
+  ]
+ },
+ {
+  "name": "loose",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 7,
+    "title": "t7",
+    "url": "https://github.com/o/r/pull/7",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-08T10:00:00Z",
+    "branch": "b7",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1"
+   },
+   {
+    "repo": "o/r",
+    "number": 8,
+    "title": "t8",
+    "url": "https://github.com/o/r/pull/8",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-09T10:00:00Z",
+    "branch": "b8",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 4,
+    "title": "t4",
+    "url": "https://github.com/o/r/pull/4",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "branch": "b4",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 5,
+    "title": "t5",
+    "url": "https://github.com/o/r/pull/5",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "branch": "b5",
+    "base": "b4"
+   },
+   {
+    "repo": "o/r",
+    "number": 6,
+    "title": "t6",
+    "url": "https://github.com/o/r/pull/6",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-07T10:00:00Z",
+    "branch": "b6",
+    "base": "b5"
+   }
+  ],
+  "expanded": [
+   "https://github.com/o/r/pull/7",
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/8",
+   "https://github.com/o/r/pull/4",
+   "https://github.com/o/r/pull/5",
+   "https://github.com/o/r/pull/6"
+  ],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/7",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-08T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/7",
+    "owns": [
+     "https://github.com/o/r/pull/7"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "prefix": "▾ 2 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 2,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "└ ",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 1,
+     "position": 1,
+     "size": 2,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/8",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-09T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/8",
+    "owns": [
+     "https://github.com/o/r/pull/8"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/4",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "prefix": "▾ 3 ",
+    "own": "https://github.com/o/r/pull/4",
+    "owns": [
+     "https://github.com/o/r/pull/4"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/4",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/5",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "prefix": "└ ",
+    "own": "https://github.com/o/r/pull/5",
+    "owns": [
+     "https://github.com/o/r/pull/5"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/4",
+     "depth": 1,
+     "position": 1,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/6",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-07T10:00:00Z",
+    "prefix": "  └ ",
+    "own": "https://github.com/o/r/pull/6",
+    "owns": [
+     "https://github.com/o/r/pull/6"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/4",
+     "depth": 2,
+     "position": 2,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   }
+  ],
+  "prsIn": 7,
+  "without": [
+   "https://github.com/o/r/pull/7",
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/8",
+   "https://github.com/o/r/pull/4"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/7",
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/8",
+   "https://github.com/o/r/pull/4",
+   "https://github.com/o/r/pull/5",
+   "https://github.com/o/r/pull/6"
+  ]
+ },
+ {
+  "name": "excluded",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1",
+    "merged": true
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "b1",
+    "crossRepo": true
+   },
+   {
+    "repo": "o/r",
+    "number": 4,
+    "title": "t4",
+    "url": "https://github.com/o/r/pull/4",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "base": "b1"
+   },
+   {
+    "repo": "o/r",
+    "number": 5,
+    "title": "t5",
+    "url": "https://github.com/o/r/pull/5",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "branch": "b5",
+    "base": "b1"
+   }
+  ],
+  "expanded": [],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "prefix": "▸ 3 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1",
+     "https://github.com/o/r/pull/3",
+     "https://github.com/o/r/pull/5"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": false,
+     "last": true,
+     "layers": [
+      "https://github.com/o/r/pull/1",
+      "https://github.com/o/r/pull/3",
+      "https://github.com/o/r/pull/5"
+     ]
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/4",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/4",
+    "owns": [
+     "https://github.com/o/r/pull/4"
+    ],
+    "stack": null
+   }
+  ],
+  "prsIn": 5,
+  "without": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/4"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/4"
+  ]
+ },
+ {
+  "name": "excluded",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "b1",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "b2",
+    "base": "b1",
+    "merged": true
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "b1",
+    "crossRepo": true
+   },
+   {
+    "repo": "o/r",
+    "number": 4,
+    "title": "t4",
+    "url": "https://github.com/o/r/pull/4",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "base": "b1"
+   },
+   {
+    "repo": "o/r",
+    "number": 5,
+    "title": "t5",
+    "url": "https://github.com/o/r/pull/5",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "branch": "b5",
+    "base": "b1"
+   }
+  ],
+  "expanded": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3",
+   "https://github.com/o/r/pull/4",
+   "https://github.com/o/r/pull/5"
+  ],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "prefix": "▾ 3 ",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 0,
+     "position": 0,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/3",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "├ ",
+    "own": "https://github.com/o/r/pull/3",
+    "owns": [
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 1,
+     "position": 1,
+     "size": 3,
+     "expanded": true,
+     "last": false,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/5",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-06T10:00:00Z",
+    "prefix": "└ ",
+    "own": "https://github.com/o/r/pull/5",
+    "owns": [
+     "https://github.com/o/r/pull/5"
+    ],
+    "stack": {
+     "key": "https://github.com/o/r/pull/1",
+     "depth": 1,
+     "position": 2,
+     "size": 3,
+     "expanded": true,
+     "last": true,
+     "layers": null
+    }
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/4",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-05T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/4",
+    "owns": [
+     "https://github.com/o/r/pull/4"
+    ],
+    "stack": null
+   }
+  ],
+  "prsIn": 5,
+  "without": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/4"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/3",
+   "https://github.com/o/r/pull/5",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/4"
+  ]
+ },
+ {
+  "name": "shared",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "dup",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "dup",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "dup"
+   }
+  ],
+  "expanded": [],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/3",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/3",
+    "owns": [
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": null
+   }
+  ],
+  "prsIn": 3,
+  "without": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ]
+ },
+ {
+  "name": "shared",
+  "rows": [
+   {
+    "repo": "o/r",
+    "number": 1,
+    "title": "t1",
+    "url": "https://github.com/o/r/pull/1",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "branch": "dup",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 2,
+    "title": "t2",
+    "url": "https://github.com/o/r/pull/2",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "branch": "dup",
+    "base": "main"
+   },
+   {
+    "repo": "o/r",
+    "number": 3,
+    "title": "t3",
+    "url": "https://github.com/o/r/pull/3",
+    "author": "me",
+    "draft": false,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "branch": "b3",
+    "base": "dup"
+   }
+  ],
+  "expanded": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ],
+  "folded": [
+   {
+    "url": "https://github.com/o/r/pull/1",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-02T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/1",
+    "owns": [
+     "https://github.com/o/r/pull/1"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/2",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-03T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/2",
+    "owns": [
+     "https://github.com/o/r/pull/2"
+    ],
+    "stack": null
+   },
+   {
+    "url": "https://github.com/o/r/pull/3",
+    "ci": null,
+    "mergeable": null,
+    "decision": null,
+    "humanThreads": null,
+    "botThreads": null,
+    "failing": null,
+    "reviewRequested": null,
+    "updatedAt": "2026-12-04T10:00:00Z",
+    "prefix": "",
+    "own": "https://github.com/o/r/pull/3",
+    "owns": [
+     "https://github.com/o/r/pull/3"
+    ],
+    "stack": null
+   }
+  ],
+  "prsIn": 3,
+  "without": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ],
+  "withLayers": [
+   "https://github.com/o/r/pull/1",
+   "https://github.com/o/r/pull/2",
+   "https://github.com/o/r/pull/3"
+  ]
+ }
+]

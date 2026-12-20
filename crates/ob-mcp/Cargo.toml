@@ -22,6 +22,7 @@ ob-cli = { path = "../ob-cli" }
 ob-findings = { path = "../ob-findings" }
 ob-guardprop = { path = "../ob-guardprop" }
 ob-history-native = { path = "../ob-history-native" }
+ob-job = { path = "../ob-job" }
 ob-localreview = { path = "../ob-localreview" }
 ob-recommend = { path = "../ob-recommend" }
 ob-units = { path = "../ob-units" }

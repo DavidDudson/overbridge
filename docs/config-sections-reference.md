@@ -134,3 +134,14 @@ Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
 | `stack.thresholds.max-lines` | integer or null | `` | A layer with more changed lines than this must be split. |
 | `stack.thresholds.max-files` | integer or null | `` | A layer touching more files than this must be split. |
 | `stack.thresholds.siblings` | boolean or null | `` | Independent changes become sibling PRs on the default branch instead of layers of one stack. |
+
+## sidebar-run
+
+The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `sidebar-run.presence.every` | string (such as 30s) | `"10s"` | Least time between two pings. A pane pings on its first poll, then at most this often. |
+| `sidebar-run.presence.timeout` | string (such as 30s) | `"5s"` | How long one ping waits for the server before it counts as unanswered and a start is tried. |

@@ -5,7 +5,8 @@ use std::io::{IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
@@ -34,6 +35,7 @@ use crate::git_reads::{base_branch, head_time, registered_branch, stack_layers};
 use crate::judge::{Reads as JudgeReads, RootJudge};
 use crate::listing::{Inputs as ListingInputs, Listing};
 use crate::polling::Polling;
+use crate::presence::{Ping, Presence, in_background};
 use crate::queue::QueueRead;
 use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
@@ -65,6 +67,8 @@ pub struct Io<'a> {
     pub version: &'a str,
     /// The server's socket, for its change stream; none redraws on the state file and the timer only.
     pub events: Option<PathBuf>,
+    /// Tells the server a sidebar is open, waiting at most the given time for it; the server is started when none answers.
+    pub ping: Arc<Ping>,
     pub err: &'a mut dyn Write,
 }
 
@@ -173,7 +177,11 @@ fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
 fn spawn_detached(program: &[String], args: &[&str]) {
     if let Some((first, rest)) = program.split_first() {
         // the child outlives the pane; its failure shows in what it was started to change
-        let _started = Command::new(first).args(rest).args(args).spawn();
+        let _started = Command::new(first)
+            .args(rest)
+            .args(args)
+            .env("OVERBRIDGE_CALLER", "tui")
+            .spawn();
     }
 }
 
@@ -223,7 +231,7 @@ fn register_pane(env: &Env, mux: &dyn Mux, own: &str) {
 type Source<'a> = StateSource<'a, RootCards<'a>>;
 
 /// How long the bare clone's HEAD may take to read.
-const BASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+const BASE_LIMIT: Duration = Duration::from_secs(5);
 
 /// A repo's default branch: the registered one, else the bare clone's HEAD.
 fn default_base(root: &Path, repo: &str) -> Option<String> {
@@ -464,7 +472,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let meta = env.meta();
     let program = io.self_command.to_vec();
     let mux = io.mux;
-    let polling = polling(env, mux, &program, &meta);
+    let polling = polling(env, mux, &program, &meta).with_presence(presence(env, &io.ping));
     let own_tab = own.to_owned();
     let next = {
         let program = program.clone();
@@ -594,6 +602,22 @@ fn exit_code<E: std::fmt::Display>(io: &mut Io<'_>, ended: Result<(), E>) -> i32
             1
         }
     }
+}
+
+/// The ping that tells the server this sidebar is open, paced by the root config's `sidebar-run.presence`.
+fn presence(env: &Env, ping: &Arc<Ping>) -> Presence<'static> {
+    let section = RootConfig::new(env.root.join("config.yml"), Box::new(now_ms))
+        .section()
+        .presence;
+
+    Presence::new(
+        u64::from(section.every.millis()),
+        Box::new(whole_ms),
+        Box::new(in_background(
+            Arc::clone(ping),
+            Duration::from_millis(u64::from(section.timeout.millis())),
+        )),
+    )
 }
 
 /// What a group view asks of the decorators: the group order of the one it names.

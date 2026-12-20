@@ -10,6 +10,7 @@ use std::sync::Arc;
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane, Size};
 use serde_json::json;
 
+use crate::emulation::{Emulation, clear_requests};
 use crate::input::{
     KeyEvent, KeyKind, Modifiers, MouseEvent, Request, Viewport, cast_request, key_request,
     mouse_request, normalize_url,
@@ -78,6 +79,14 @@ impl BrowserPane {
     /// The requests queued since the last call, oldest first.
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.outbox)
+    }
+
+    /// Lays the page out at `emulation`, or back at the pane's own size with `None`; sent with the next pump.
+    pub fn emulate(&mut self, emulation: Option<Emulation>) {
+        match emulation {
+            Some(size) => self.outbox.extend(size.requests()),
+            None => self.outbox.extend(clear_requests()),
+        }
     }
 
     /// The pane's tab is shown or hidden.
@@ -390,6 +399,33 @@ mod tests {
             .into_iter()
             .map(|request| (request.method, request.params))
             .collect()
+    }
+
+    #[test]
+    fn a_viewport_is_queued_for_the_page_and_cleared_with_none() {
+        let mut pane = pane();
+
+        pane.emulate(Some(Emulation::new(390, 844, true)));
+        pane.emulate(None);
+
+        assert_eq!(
+            sent(&mut pane),
+            [
+                (
+                    "Emulation.setDeviceMetricsOverride",
+                    json!({"width": 390, "height": 844, "deviceScaleFactor": 0, "mobile": true})
+                ),
+                (
+                    "Emulation.setTouchEmulationEnabled",
+                    json!({"enabled": true, "maxTouchPoints": 5})
+                ),
+                ("Emulation.clearDeviceMetricsOverride", json!({})),
+                (
+                    "Emulation.setTouchEmulationEnabled",
+                    json!({"enabled": false})
+                ),
+            ]
+        );
     }
 
     fn jpeg(session_id: i64) -> Frame {

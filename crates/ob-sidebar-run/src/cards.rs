@@ -176,6 +176,7 @@ pub fn view_reader(program: &[String], limit_secs: u64) -> Box<Reader<'static>> 
             .args(["-k", "1", &limit_secs.to_string(), first])
             .args(rest)
             .args(["view", "sidebar"])
+            .env("OVERBRIDGE_CALLER", "tui")
             .stdin(Stdio::null())
             .output()?;
         let stderr = String::from_utf8_lossy(&ran.stderr);

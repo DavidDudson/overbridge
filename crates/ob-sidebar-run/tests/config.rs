@@ -5,7 +5,8 @@ mod cases {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use ob_sidebar_run::{DecoratorSpec, RootConfig};
+    use ob_sidebar_run::{DecoratorSpec, RootConfig, SidebarRunSection};
+    use ob_units::{Duration, Millis};
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
@@ -117,5 +118,37 @@ working-hours:
         now.set(31_001.0);
         assert_eq!(config.idle_days("ws", || repos.clone()), Some(5.0));
         assert_eq!(config.idle_days("other", Vec::new), None);
+    }
+
+    #[test]
+    fn the_presence_section_defaults_to_every_10s_with_a_5s_timeout_and_reads_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("config.yml");
+        let ms = |millis: u64| Duration::from(Millis::from(millis));
+        let config = RootConfig::new(file.clone(), clock(&Rc::new(Cell::new(0.0))));
+        let missing = config.section().presence;
+
+        std::fs::write(&file, "sidebar-run:\n  presence:\n    every: 30s\n").expect("write");
+
+        let config = RootConfig::new(file.clone(), clock(&Rc::new(Cell::new(0.0))));
+        let set = config.section().presence;
+
+        std::fs::write(&file, "sidebar-run:\n  presence:\n    every: 30\n").expect("write");
+
+        let config = RootConfig::new(file, clock(&Rc::new(Cell::new(0.0))));
+        let bad = config.section();
+
+        assert_eq!(
+            (
+                (missing.every, missing.timeout),
+                (set.every, set.timeout),
+                bad
+            ),
+            (
+                (ms(10_000), ms(5_000)),
+                (ms(30_000), ms(5_000)),
+                SidebarRunSection::default()
+            )
+        );
     }
 }
