@@ -80,7 +80,7 @@ export interface Reply {
 /** How long past its timeout a call may run: the socket timeout is idle time, this is the total. */
 const HARD_DEADLINE_SLACK_MS = 200;
 
-export type CallOptions = { timeoutMs: number; sock?: string; version?: string; startedAtMs?: number; buildTime?: number; /** A JSON request body. */ body?: string };
+export type CallOptions = { timeoutMs: number; sock?: string; version?: string; startedAtMs?: number; buildTime?: number; /** A JSON request body. */ body?: string; /** Called once the whole request is written: a failure after it may have reached the server. */ onSent?: () => void };
 
 /**
  * One HTTP call over the server's socket. Resolves `undefined` when nothing answers (no socket, refused, timed out),
@@ -119,6 +119,7 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
       );
 
       req = sent;
+      sent.on("finish", () => o.onSent?.());
       sent.on("timeout", () => done(undefined));
       sent.on("error", () => done(undefined));
       sent.end(o.body);
