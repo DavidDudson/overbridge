@@ -16,13 +16,13 @@ use ob_proto::state::WatchEntry;
 /// Why an effect did not run, in the words its caller gets as `error`.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-struct EffectError(String);
+pub(crate) struct EffectError(String);
 
 /// The effects served here; any other kind is left to the next implementation.
-const KINDS: &[&str] = &["remove", "thaw", "nudge", "deliver"];
+const KINDS: &[&str] = &["remove", "thaw", "nudge", "deliver", "local-review"];
 
 /// The words of a failure, as the caller's `error`.
-fn said(failure: Failure) -> EffectError {
+pub(crate) fn said(failure: Failure) -> EffectError {
     match failure {
         Failure::Message(text) => EffectError(text),
         Failure::Reported => EffectError("the command failed".to_owned()),
@@ -77,6 +77,11 @@ fn effect(
 
         return deliver(ctx, &entry, field(input, "prompt")?)
             .map(Value::String)
+            .map_err(said);
+    }
+    if kind == "local-review" {
+        return crate::watch_local_review::tick(ctx)
+            .map(|frozen| Value::from(frozen))
             .map_err(said);
     }
     let ws = field(input, "ws")?;

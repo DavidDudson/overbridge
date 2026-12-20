@@ -230,6 +230,7 @@ fn on_workspace(ctx: &mut Ctx<'_>, ws: &str, on: &str) -> Result<(), Failure> {
             blocked: Some(json!({"on": blocker})),
             next: &next,
             reclaim: Reclaim::default(),
+            keeps_commits: false,
         },
     )?;
 
@@ -384,6 +385,7 @@ fn on_pr(ctx: &mut Ctx<'_>, ws: &str, reference: &str) -> Result<(), Failure> {
             blocked: Some(blocked),
             next: &pr_blocked_next(&on),
             reclaim: Reclaim::default(),
+            keeps_commits: false,
         },
     )?;
 

@@ -83,6 +83,7 @@ mod thaw;
 mod up;
 mod watch_cmd;
 mod watch_deliver;
+mod watch_local_review;
 mod watch_wake;
 
 pub use agent_invocation::{
