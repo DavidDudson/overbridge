@@ -73,7 +73,7 @@
     "id": "perf",
     "surface": "Perf and stats tabs",
     "status": "done",
-    "note": "The stats tab shows over the focused tab behind Alt-P or the palette entry \"Tab: @perf Stats\" (crates/ob-gui/src/tabs.rs).",
+    "note": "The stats tab shows over the focused tab behind Alt-M or the palette entry \"Tab: @perf Stats\" (crates/ob-gui/src/tabs.rs).",
     "blocking": false
   },
   {

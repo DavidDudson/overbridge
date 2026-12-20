@@ -2,6 +2,8 @@
 
 use gpui::KeyDownEvent;
 
+use crate::tabs::Tab;
+
 /// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
 pub(crate) fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
