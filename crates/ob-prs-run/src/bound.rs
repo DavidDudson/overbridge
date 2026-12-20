@@ -14,12 +14,25 @@ use ob_bindings::{
 use ob_cli::Env;
 use ob_mux::Mux;
 use ob_proto::state::State;
+use rustix::process::{Pid, Signal, kill_process_group};
 
 /// What a run needs of the machine.
 pub(crate) struct World<'world> {
     pub(crate) env: &'world Env,
     pub(crate) own: &'world [String],
     pub(crate) mux: &'world dyn Mux,
+}
+
+/// Kill the run and everything it started (the child leads its own group), then reap it.
+fn kill_group(child: &mut Child) {
+    let group = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
+
+    if let Some(group) = group {
+        kill_process_group(group, Signal::KILL).unwrap_or_default();
+    }
+
+    drop(child.kill());
+    drop(child.wait());
 }
 
 /// The most stderr a run keeps: the footer shows one line.
@@ -156,8 +169,7 @@ impl Runs {
     /// Kill a run still going and drop its stderr file, so a second binding or the pane quitting leaves no orphan.
     fn stop(&mut self) {
         if let Some(mut found) = self.running.take() {
-            drop(found.child.kill());
-            drop(found.child.wait());
+            kill_group(&mut found.child);
             drop(std::fs::remove_file(&found.stderr));
         }
     }
@@ -174,8 +186,7 @@ impl Runs {
                 return None;
             }
             Ok(None) | Err(_) => {
-                drop(running.child.kill());
-                drop(running.child.wait());
+                kill_group(&mut running.child);
 
                 None
             }

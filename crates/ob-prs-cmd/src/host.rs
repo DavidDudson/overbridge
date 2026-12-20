@@ -98,7 +98,8 @@ pub trait Reviews {
 pub trait Feedback {
     /// The held feedback of the environment.
     fn read_held(&mut self, ws: &str) -> Option<Held>;
-    fn write_held(&mut self, ws: &str, held: &Held);
+    /// Save the toggled checklist: whether it reached the file.
+    fn write_held(&mut self, ws: &str, held: &Held) -> bool;
     /// Post the confirmed feedback: what it said.
     fn post(
         &mut self,

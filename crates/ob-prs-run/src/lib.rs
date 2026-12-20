@@ -443,9 +443,8 @@ impl Feedback for Machine<'_> {
         held::read(&self.env.meta(), ws)
     }
 
-    fn write_held(&mut self, ws: &str, held: &Held) {
-        // an unwritable file shows as the old checklist on the next read
-        held::write(&self.env.meta(), ws, held);
+    fn write_held(&mut self, ws: &str, held: &Held) -> bool {
+        held::write(&self.env.meta(), ws, held)
     }
 
     fn post(
@@ -541,14 +540,15 @@ impl Decorate for Machine<'_> {
     }
 }
 
-/// Run the Pull Requests pane in this terminal, on `first`'s table: the exit code.
+/// Run the Pull Requests pane in this terminal, with the cursor in the reviews table when `reviews`: the exit code.
 pub fn run(
     env: Env,
     own: Vec<String>,
     mux: &dyn Mux,
-    first: Table,
+    reviews: bool,
     err: &mut dyn std::io::Write,
 ) -> i32 {
+    let first = if reviews { Table::Reviews } else { Table::Prs };
     let mut pane = PrPane::new(Machine::new(env, own, mux), first);
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
