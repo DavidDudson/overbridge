@@ -3,9 +3,10 @@
  * share one owner for it. A daemon that is down or hosts no route is `unreachable` and the caller runs the command itself;
  * a refusal or an answer that never came is final and is never run again here (`.agents/rules/action-api.md`).
  */
+import type { Finished } from "./child";
 import { type Reply, call } from "./server-net";
 
-/** The wire version `ob_action::SCHEMA_VERSION`; the daemon refuses another with a 409. */
+/** The wire version the daemon accepts; it refuses another with a 409. */
 const SCHEMA_VERSION = 1;
 
 const ROUTE = "/v1/action";
@@ -13,7 +14,7 @@ const ROUTE = "/v1/action";
 /** Set by obd on the command it starts for an action, so that command never asks the daemon again. */
 const LOCAL_VAR = "OVERBRIDGE_ACTION_LOCAL";
 
-/** The caller identity the daemon accepts (`ob_action::CARRIED_ENV`). */
+/** The caller identity variables the daemon accepts; it refuses any other. */
 const CARRIED_ENV = ["OVERBRIDGE_NAME", "OVERBRIDGE_TAB"] as const;
 
 const ACTION_TIMEOUT_MS = 120_000;
@@ -44,12 +45,12 @@ export interface ActionDeps {
   env: (name: string) => string | undefined;
 }
 
-let sent = 0;
+let keySequence = 0;
 
 const defaults: ActionDeps = {
   call,
   nowMs: () => Date.now(),
-  key: () => `tui-${process.pid}-${Date.now()}-${sent++}`,
+  key: () => `tui-${process.pid}-${Date.now()}-${keySequence++}`,
   cwd: () => process.cwd(),
   env: (name) => process.env[name],
 };
@@ -108,13 +109,7 @@ export async function sendAction(action: ActionName, args: ActionArgs, deps: Act
   return deps.nowMs() - began >= CONNECT_BOUND_MS ? { kind: "indeterminate", why: "the daemon did not answer in time" } : { kind: "unreachable" };
 }
 
-/** What a command reports when it ends: the exit code and its stderr. */
-interface Ended {
-  code: number;
-  stderr: string;
-}
-
-function ended(result: Sent): Ended | undefined {
+function ended(result: Sent): Finished | undefined {
   switch (result.kind) {
     case "unreachable":
       return undefined;
@@ -128,6 +123,11 @@ function ended(result: Sent): Ended | undefined {
 }
 
 /** Run `action` through the daemon and report it as a finished command; undefined when no daemon took it, so the caller runs it. */
-export async function forwarded(action: ActionName, args: ActionArgs, deps: ActionDeps = defaults): Promise<Ended | undefined> {
+export async function forwarded(action: ActionName, args: ActionArgs, deps: ActionDeps = defaults): Promise<Finished | undefined> {
   return ended(await sendAction(action, args, deps));
+}
+
+/** Run `action` through the daemon, or `local` when no daemon took it; a refusal or an unanswered request is final and `local` never runs. */
+export async function runAction(action: ActionName, args: ActionArgs, local: () => Promise<Finished>, deps?: ActionDeps): Promise<Finished> {
+  return (await forwarded(action, args, deps)) ?? local();
 }

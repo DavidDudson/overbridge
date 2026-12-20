@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type ActionDeps, forwarded, type Sent, sendAction } from "../src/lifecycle-actions";
+import { type ActionDeps, forwarded, runAction, type Sent, sendAction } from "../src/lifecycle-actions";
 
 /** The request body the daemon reads. */
 interface Posted {
@@ -93,5 +93,41 @@ describe("forwarded", () => {
   test("an unreachable daemon leaves the command to the caller", async () => {
     const deps: ActionDeps = { ...fakeDaemon().deps("k"), call: async () => undefined };
     expect(await forwarded("icebox", { workspace: "w1" }, deps)).toBeUndefined();
+  });
+});
+
+describe("the loop guard and a running action", () => {
+  test("the command obd started for an action never asks obd again", async () => {
+    let asked = 0;
+    const deps: ActionDeps = { ...fakeDaemon().deps("k"), call: async () => ((asked += 1), undefined), env: (name) => (name === "OVERBRIDGE_ACTION_LOCAL" ? "1" : undefined) };
+    expect(await sendAction("send", { workspace: "w1", text: "go" }, deps)).toEqual({ kind: "unreachable" });
+    expect(asked).toBe(0);
+  });
+
+  test("a key still running reports it and a failed exit", async () => {
+    const deps: ActionDeps = { ...fakeDaemon().deps("k"), call: async () => ({ status: 200, body: '{"id":"a","status":"running"}' }) };
+    expect(await forwarded("start", { repo: "app", id: "1" }, deps)).toEqual({ code: 1, stderr: "overbridge: the action is still running\n" });
+  });
+});
+
+describe("runAction", () => {
+  const local = async () => ({ code: 0, stderr: "local" });
+
+  test.each([
+    ["no daemon runs the command here", { ...fakeDaemon().deps("k"), call: async () => undefined }, { code: 0, stderr: "local" }],
+    ["a refusal is final", { ...fakeDaemon().deps("k"), call: async () => ({ status: 400, body: '{"error":"no"}' }) }, { code: 1, stderr: "overbridge: no\n" }],
+    ["an unreadable answer is final", { ...fakeDaemon().deps("k"), call: async () => ({ status: 200, body: "x" }) }, { code: 1, stderr: "overbridge: unreadable answer; the command may have run, check before repeating it\n" }],
+    ["a daemon answer is the command's result", fakeDaemon().deps("k"), { code: 0, stderr: "" }],
+  ] satisfies [string, ActionDeps, { code: number; stderr: string }][])("%s", async (_name, deps, want) => {
+    expect(await runAction("icebox", { workspace: "w1" }, local, deps)).toEqual(want);
+  });
+
+  test("the local command runs once, and only when no daemon answered", async () => {
+    let ran = 0;
+    const counted = async () => ((ran += 1), { code: 0, stderr: "" });
+    await runAction("icebox", { workspace: "w1" }, counted, { ...fakeDaemon().deps("k"), call: async () => undefined });
+    await runAction("icebox", { workspace: "w1" }, counted, fakeDaemon().deps("k2"));
+    await runAction("icebox", { workspace: "w1" }, counted, { ...fakeDaemon().deps("k"), call: async () => ({ status: 409, body: "{}" }) });
+    expect(ran).toBe(1);
   });
 });
