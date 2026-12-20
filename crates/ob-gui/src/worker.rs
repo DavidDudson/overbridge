@@ -81,6 +81,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     if ws.is_none() {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
+        keys.push(ViewKey::Review);
     }
 
     keys
