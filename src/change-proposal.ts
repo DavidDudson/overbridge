@@ -111,9 +111,11 @@ export interface Decision {
   reported?: boolean;
 }
 
-/** Records what the user did. A failure (`error`) leaves the proposal pending. */
+/** Records what the user did. A failure (`error`) leaves the proposal pending. A proposal that is not pending is already settled and comes back as it is, so a second decision cannot undo the first. */
 export function decide(batch: Batch, id: number, d: Decision): Batch {
   return mapOne(batch, id, (p) => {
+    if (p.status !== Status.Pending) return p;
+
     const { error: _error, ...rest } = p;
     const next: ChangeProposal = { ...rest, status: d.error ? Status.Pending : d.status, applied: d.applied ?? p.applied };
 

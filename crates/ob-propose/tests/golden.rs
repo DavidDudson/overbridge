@@ -177,6 +177,17 @@ fn refusals_use_typescript_words() {
             .to_string(),
         "no proposal 9 (have 1)"
     );
+    let approved = Decision {
+        status: Status::Approved,
+        applied: Some(true),
+        ..denied
+    };
+    let twice = decide(&gone, 1, &approved).expect("second decision is a no-op");
+
+    assert_eq!(
+        (twice.proposals[0].status, twice.proposals[0].applied),
+        (Status::Denied, false)
+    );
     assert_eq!(
         revise(&gone, 1, "x", None)
             .expect_err("decided")

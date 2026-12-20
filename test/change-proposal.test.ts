@@ -32,6 +32,12 @@ describe("decide and revise", () => {
     expect(decide(failed, 1, { status: Status.Approved, applied: true }).proposals[0]).not.toHaveProperty("error");
   });
 
+  test("a second decision on a settled proposal changes nothing", () => {
+    const denied = decide(three(), 1, { status: Status.Denied });
+
+    expect(decide(denied, 1, { status: Status.Approved, applied: true }).proposals[0]).toMatchObject({ status: Status.Denied, applied: false });
+  });
+
   test("a changed proposal is revised back to pending with the note cleared", () => {
     const changed = decide(three(), 2, { status: Status.Changed, note: "shorter", reported: false });
     const revised = revise(changed, 2, { diff: "new" });
