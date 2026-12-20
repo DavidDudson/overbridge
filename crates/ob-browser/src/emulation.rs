@@ -115,10 +115,16 @@ impl Emulation {
     /// One half of a `screen` (width, height): its width halved, its height whole. `None` for an empty screen.
     #[must_use]
     pub fn half_of(screen: (u32, u32)) -> Option<Self> {
-        let width = (screen.0 / 2).min(MAX_SIDE);
+        let width = Self::half_width(screen.0);
         let height = screen.1.min(MAX_SIDE);
 
         (width > 0 && height > 0).then(|| Self::new(width, height, false))
+    }
+
+    const fn half_width(screen_width: u32) -> u32 {
+        let half = screen_width / 2;
+
+        if half > MAX_SIDE { MAX_SIDE } else { half }
     }
 
     /// Where the left edge of that half sits on a screen of `screen_width`, for the window the shell places.
@@ -126,7 +132,7 @@ impl Emulation {
     pub const fn half_left(side: Side, screen_width: u32) -> u32 {
         match side {
             Side::Left => 0,
-            Side::Right => screen_width.saturating_sub(screen_width / 2),
+            Side::Right => screen_width.saturating_sub(Self::half_width(screen_width)),
         }
     }
 
@@ -146,7 +152,11 @@ impl Emulation {
             },
             Request {
                 method: "Emulation.setTouchEmulationEnabled",
-                params: json!({"enabled": self.mobile, "maxTouchPoints": TOUCH_POINTS}),
+                params: if self.mobile {
+                    json!({"enabled": true, "maxTouchPoints": TOUCH_POINTS})
+                } else {
+                    json!({"enabled": false})
+                },
             },
         ]
     }
@@ -172,7 +182,6 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use serde_json::Value;
 
     #[rstest]
     #[case::fill(Preset::Fill, None)]
@@ -244,6 +253,8 @@ mod tests {
     fn the_right_half_starts_where_the_left_ends() {
         assert_eq!(Emulation::half_left(Side::Left, 1921), 0);
         assert_eq!(Emulation::half_left(Side::Right, 1921), 961);
+        // a screen wider than MAX_SIDE: the half is clamped, so the right one still ends at the screen edge
+        assert_eq!(Emulation::half_left(Side::Right, 30_000), 20_000);
     }
 
     #[test]
@@ -263,7 +274,7 @@ mod tests {
     fn a_desktop_size_turns_touch_off() {
         let [_, touch] = Emulation::new(1440, 900, false).requests();
 
-        assert_eq!(touch.params["enabled"], Value::Bool(false));
+        assert_eq!(touch.params, json!({"enabled": false}));
     }
 
     #[test]
