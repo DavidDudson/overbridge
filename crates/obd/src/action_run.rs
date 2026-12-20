@@ -8,6 +8,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -75,7 +76,22 @@ pub struct ActionHandle {
     runner: Runner,
     human: Option<Verifier>,
     /// Where the ledger is kept between daemon runs, when it is.
-    kept: Option<PathBuf>,
+    kept: Option<Arc<Kept>>,
+}
+
+/// The ledger file and the order its writes land in: a newer snapshot is never overwritten by an older one.
+struct Kept {
+    path: PathBuf,
+    /// Numbers each snapshot, taken under the ledger lock.
+    taken: AtomicU64,
+    /// The number of the snapshot last written; the file is written holding this lock, outside the ledger lock.
+    written: Mutex<u64>,
+}
+
+/// A snapshot taken under the ledger lock, written after it is released.
+struct Pending {
+    number: u64,
+    bytes: Vec<u8>,
 }
 
 impl std::fmt::Debug for ActionHandle {
@@ -99,30 +115,57 @@ impl ActionHandle {
     /// restart never runs a key again. A file that cannot be read starts an empty ledger.
     #[must_use]
     pub fn with_ledger_file(mut self, path: PathBuf) -> Self {
-        let snapshot = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Snapshot>(&bytes).ok())
-            .unwrap_or_default();
+        let snapshot = std::fs::read(&path).map_or_else(
+            |_missing| Snapshot::default(),
+            |bytes| {
+                serde_json::from_slice::<Snapshot>(&bytes).unwrap_or_else(|error| {
+                    // keep the unreadable file for a person to look at: the next claim would overwrite it
+                    let aside = path.with_extension("json.bad");
+                    tracing::warn!(%error, file = %path.display(), aside = %aside.display(), "the action ledger is unreadable; starting empty");
+                    drop(std::fs::rename(&path, &aside));
+                    Snapshot::default()
+                })
+            },
+        );
 
         self.ledger = Arc::new(Mutex::new(Ledger::restore(LEDGER_CAPACITY, snapshot)));
-        self.kept = Some(path);
+        self.kept = Some(Arc::new(Kept {
+            path,
+            taken: AtomicU64::new(0),
+            written: Mutex::new(0),
+        }));
         self
     }
 
-    /// Write the ledger down, under the lock so an older state never lands after a newer one.
-    fn keep(&self, ledger: &Ledger) {
-        let Some(path) = &self.kept else {
-            return;
-        };
-        let written = serde_json::to_vec(&ledger.snapshot())
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| {
-                ob_fs::write_atomic_mode(path, &bytes, 0o600).map_err(|error| error.to_string())
-            });
+    /// Serialise the ledger while the caller holds its lock; none when it is not kept.
+    fn take(&self, ledger: &Ledger) -> Option<Pending> {
+        let kept = self.kept.as_ref()?;
+        let bytes = serde_json::to_vec(&ledger.snapshot()).ok()?;
 
-        if let Err(error) = written {
-            tracing::warn!(%error, "the action ledger could not be kept; a restart may run a key again");
+        Some(Pending {
+            number: kept.taken.fetch_add(1, Ordering::SeqCst) + 1,
+            bytes,
+        })
+    }
+
+    /// Write a snapshot taken by `take`, after the ledger lock is released. A snapshot older than the one on disk is dropped.
+    fn write(&self, pending: Option<Pending>) -> Result<(), String> {
+        let (Some(kept), Some(pending)) = (&self.kept, pending) else {
+            return Ok(());
+        };
+        let mut last = kept
+            .written
+            .lock()
+            .map_err(|_poisoned| "the ledger writer is poisoned".to_owned())?;
+
+        if pending.number < *last {
+            return Ok(());
         }
+        ob_fs::write_atomic_mode(&kept.path, &pending.bytes, 0o600)
+            .map_err(|error| error.to_string())?;
+        *last = pending.number;
+
+        Ok(())
     }
 
     /// Serve human decisions to a request that carries a token `verifier` accepts; without one they are refused.
@@ -211,18 +254,33 @@ fn human_gate(
 
 /// Claim `key` in the ledger; the lock is held no longer than the claim.
 fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
+    let (begun, pending) = {
+        let mut ledger = handle.ledger.lock().map_err(|_poisoned| ())?;
+        let begun = ledger.begin(key);
+        let pending = matches!(begun, Begin::Fresh(_))
+            .then(|| handle.take(&ledger))
+            .flatten();
+
+        (begun, pending)
+    };
+    let (Begin::Fresh(id), Err(error)) = (&begun, handle.write(pending)) else {
+        return Ok(begun);
+    };
+    // a key that cannot be recorded would run again after a restart: answer it failed instead of running it
+    tracing::warn!(%error, "the action ledger could not be kept; the action is not run");
+    let refused = Response {
+        id: id.clone(),
+        status: Status::Failed,
+        output: String::new(),
+        error: "the action ledger could not be written; nothing was run".to_owned(),
+    };
     handle
         .ledger
         .lock()
-        .map(|mut ledger| {
-            let begun = ledger.begin(key);
+        .map_err(|_poisoned| ())?
+        .finish(key, refused.clone());
 
-            if matches!(begun, Begin::Fresh(_)) {
-                handle.keep(&ledger);
-            }
-            begun
-        })
-        .map_err(|_poisoned| ())
+    Ok(Begin::Seen(Outcome::Done(refused)))
 }
 
 #[must_use]
@@ -270,9 +328,12 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
         output: ran.output,
         error: ran.error,
     };
-    if let Ok(mut ledger) = handle.ledger.lock() {
+    let pending = handle.ledger.lock().ok().and_then(|mut ledger| {
         ledger.finish(&request.idempotency_key, response.clone());
-        handle.keep(&ledger);
+        handle.take(&ledger)
+    });
+    if let Err(error) = handle.write(pending) {
+        tracing::warn!(%error, "the action ledger could not be kept; a restart may run this key again");
     }
     (response_reply(&response), Some(format!("action:{id}")))
 }
@@ -283,7 +344,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
     use std::os::unix::fs::PermissionsExt as _;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     type Seen = Arc<Mutex<Vec<Vec<String>>>>;
 
@@ -373,6 +434,28 @@ mod tests {
         drop(answer(&handle, &body("gui", "k1", 1)));
 
         assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("action-ledger.json.bad"))?,
+            "{not json"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_recorded_is_not_run() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, "")?;
+        let (handle, runs, _seen) = counting();
+        let handle = handle.with_ledger_file(blocker.join(ob_action::LEDGER_FILE));
+
+        let (reply, _key) = answer(&handle, &body("gui", "k1", 1));
+        let (again, _key) = answer(&handle, &body("gui", "k1", 1));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+        assert_eq!(parsed(&reply)["status"], "failed");
+        assert_eq!(parsed(&reply), parsed(&again));
 
         Ok(())
     }
