@@ -3,7 +3,7 @@
  * (`crates/ob-propose-ui`) is the Rust pane; this stays for the local review pane.
  */
 import { type Batch, type ChangeProposal, nextPending, progressOf, resultOf, Status, isDone, unreported } from "./change-proposal";
-import { clipAnsi, type ViewerInput } from "./diff-viewer";
+import { clipAnsi, type ViewerInput } from "./viewer-input";
 import { bold, COLORS, colorize, dim } from "./term";
 import { paintSegs, wordSegments } from "./word-diff";
 

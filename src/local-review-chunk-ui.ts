@@ -1,5 +1,5 @@
 import { colorDiffLine, NoteStep, safe, stepNote } from "./change-proposal-ui";
-import { clipAnsi, type ViewerInput } from "./diff-viewer";
+import { clipAnsi, type ViewerInput } from "./viewer-input";
 import { type Chunk, chunkKey, ChunkKind, riskOf } from "./local-review-chunks";
 import type { RiskMark } from "./state";
 import { bold, colorize, dim, plural } from "./term";

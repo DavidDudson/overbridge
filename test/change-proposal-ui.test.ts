@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { add, decide, emptyBatch, Status } from "../src/change-proposal";
 import { Kind } from "../src/change-proposal-classify";
 import { colorDiffLines, currentOf, initialUi, screen, settle, stepUi, type UiAction, type UiState, type UiStep } from "../src/change-proposal-ui";
-import type { ViewerInput } from "../src/diff-viewer";
+import type { ViewerInput } from "../src/viewer-input";
 
 const DIFF = "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1,2 +1,3 @@\n # T\n+new rule\n body\n";
 
