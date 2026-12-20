@@ -12,7 +12,6 @@ mod lines;
 mod prs;
 mod requests;
 mod slot;
-mod sse;
 mod stats;
 mod stats_pane;
 mod top;
@@ -30,7 +29,6 @@ pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
 };
 pub use slot::{Slot, compat_notice};
-pub use sse::Frames;
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use stats_pane::StatsPane;
 pub use top::{
