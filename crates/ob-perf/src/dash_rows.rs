@@ -129,7 +129,7 @@ pub struct CheckPressure {
     pub hours: Vec<HourPressure>,
 }
 
-fn stage_label(stage: &str) -> &str {
+pub(crate) fn stage_label(stage: &str) -> &str {
     match stage {
         "plan" => "plan",
         "implement" => "implement",
