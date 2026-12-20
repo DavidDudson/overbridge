@@ -3,7 +3,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_config::{RootLayers, load_config_file, load_root_layers};
+use ob_config::{RootLayers, load_config_file, load_root_layers, parse_yaml};
+use ob_section::{Reload, Scope, Section};
+use ob_units::{Duration, Millis};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::decorators::Spec;
@@ -22,6 +26,40 @@ type Cached = (f64, Option<RootLayers>);
 
 /// One read of a workspace's idle-days threshold and when it was made.
 type IdleRead = (f64, Option<f64>);
+
+/// The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct SidebarRunSection {
+    /// The ping a pane sends the server so it stays up (and starts, when it is down) while a sidebar is open.
+    pub presence: PresenceSection,
+}
+
+/// How often a pane pings the server, and how long it waits for the answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct PresenceSection {
+    /// Least time between two pings. A pane pings on its first poll, then at most this often.
+    pub every: Duration,
+    /// How long one ping waits for the server before it counts as unanswered and a start is tried.
+    pub timeout: Duration,
+}
+
+impl Default for PresenceSection {
+    fn default() -> Self {
+        Self {
+            every: Duration::from(Millis::from(10_000)),
+            timeout: Duration::from(Millis::from(5_000)),
+        }
+    }
+}
+
+impl Section for SidebarRunSection {
+    const NAME: &'static str = "sidebar-run";
+    const RELOAD: Reload = Reload::Restart;
+    const SCOPE: Scope = Scope::Root;
+    const ENV: bool = false;
+}
 
 /// The root `config.yml`, read at most every 30 s; a missing or broken file gives no decorators and no working hours, and the
 /// other readers of it report the break.
@@ -76,6 +114,16 @@ impl<'a> RootConfig<'a> {
         };
 
         all.iter().filter_map(spec_of).collect()
+    }
+
+    /// The `sidebar-run` section; the defaults when the config is missing, broken or names the section wrongly.
+    #[must_use]
+    pub fn section(&self) -> SidebarRunSection {
+        std::fs::read_to_string(&self.file)
+            .ok()
+            .and_then(|text| parse_yaml(&text, "config.yml").ok())
+            .and_then(|top| SidebarRunSection::load(&top).ok())
+            .unwrap_or_default()
     }
 
     /// The configured working hours, as the limits rows read them.

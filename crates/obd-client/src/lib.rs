@@ -170,6 +170,32 @@ impl Client {
         spawn(&self.serve_cmd).is_ok()
     }
 
+    /// Ask whether the server runs the merged-PR sweep (`GET /sweep`), the request a sidebar sends so the server stays up while one is
+    /// open. A server that does not answer is started, at most once per `START_LOCK`. True only for a 200.
+    pub fn owns_sweep(&self, timeout: Duration) -> bool {
+        self.owns_sweep_with(timeout, spawn_detached)
+    }
+
+    /// `owns_sweep` with the way a server is started given, so a test can bring its own.
+    fn owns_sweep_with(
+        &self,
+        timeout: Duration,
+        spawn: impl FnOnce(&[String]) -> io::Result<()>,
+    ) -> bool {
+        let reply = self.call(
+            "GET",
+            "/sweep",
+            &CallOptions {
+                timeout: Some(timeout),
+                body: None,
+            },
+        );
+        if reply.is_none() {
+            let _started = self.start_server(spawn, SystemTime::now());
+        }
+        reply.is_some_and(|result| result.status == 200)
+    }
+
     /// Ask the server to refresh `ws`'s top cache; it answers 202 at once and refreshes behind the reply. False when no
     /// server took the request (none answered, and one is being started; or it refused), so the hook refreshes on its own.
     pub fn notify_refresh(&self, ws: &str, opts: &NotifyOptions) -> bool {
@@ -517,6 +543,41 @@ mod tests {
             vec![]
         };
         assert_eq!(*started.lock().unwrap(), want);
+    }
+
+    // (reply, answer, wants a start)
+    #[rstest]
+    #[case(None, false, true)]
+    #[case(Some("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n"), true, false)]
+    #[case(Some("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"), false, false)]
+    fn the_sweep_ping_starts_a_server_only_when_none_answers(
+        #[case] reply: Option<&'static str>,
+        #[case] owns: bool,
+        #[case] starts: bool,
+    ) {
+        let tmp = short_tmp();
+        let item = client(tmp.path(), false);
+        let server = reply.map(|result| fake_server(&item.sock(), Some(result)));
+        let started = Mutex::new(Vec::<Vec<String>>::new());
+        let got = item.owns_sweep_with(Duration::from_millis(500), |cmd| {
+            started.lock().unwrap().push(cmd.to_vec());
+            Ok(())
+        });
+        let seen = server.map(|(time, seen)| {
+            time.join().unwrap();
+            seen.lock().unwrap().clone()
+        });
+        let want = if starts {
+            vec![vec!["overbridge".to_owned(), "serve".to_owned()]]
+        } else {
+            vec![]
+        };
+        assert_eq!(got, owns);
+        assert_eq!(*started.lock().unwrap(), want);
+        assert_eq!(
+            seen.map(|text| text.starts_with("GET /sweep HTTP/1.1\r\n")),
+            reply.map(|_| true)
+        );
     }
 
     /// Serve one connection: read the request, then run `body` with the stream.

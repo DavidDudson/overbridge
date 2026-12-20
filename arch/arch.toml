@@ -102,7 +102,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob-sidebar-run = 18  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); the card readers add more
+ob-sidebar-run = 20  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); ob-section and ob-units (the `sidebar-run` section); the card readers add more
 ob = 29              # +ob-perf-cmd and +ob-mux: the `perf` pane and its tab view; +ob-stack: the `stack` section; +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
 ob-gui-diff = 4
 ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
@@ -249,7 +249,7 @@ ob-view = 38   # +proposals: the open proposals view
 ob-watch = 98
 ob-work = 23          # +11: the item names, branch stamp and facts `start` reads
 ob = 24               # +PERF: the `perf` pane route; +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
-obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
+obd-client = 24       # +owns_sweep: the sidebar's presence ping; +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
 obd = 477             # +diff_run::Scope and scope_of, the branch scope of the diff read; +7 for holders: holder_run (ProcessLaunch, holders_dir, write_body, read_body, remove_body), SessionHandle::holding and adopt_held; +10 for diff_run: DiffHandle, new, diff_of, diff_key, answer, watch, Core::set_diffs and diffs, Route::DiffView; +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87

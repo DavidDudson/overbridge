@@ -11,7 +11,7 @@ mod cases {
         Decor, Decorated, Entry, Extras, Finish, Finished, HostError, Judge, Layout, Limits, Model,
         Progress, Reaped, Section, Source, StateRead, ViewHost as _,
     };
-    use ob_sidebar_run::{Polling, Reach, Views};
+    use ob_sidebar_run::{Polling, Presence, Reach, Views};
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -195,5 +195,42 @@ mod cases {
         gone.poll(&mut views, "a", &first);
 
         assert_eq!(views.sort().label(), "a-z");
+    }
+
+    #[test]
+    fn each_poll_beats_the_presence_and_a_poll_without_one_still_reads() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut views = Views::new(
+            Layout::Wide,
+            dir.path().join("layout.json"),
+            Reach {
+                listed: Box::new(|_| Vec::new()),
+                reload: Box::new(|| {}),
+            },
+        );
+        let pings = Rc::new(Cell::new(0_u32));
+        let mut polling = Polling::new(
+            Reads {
+                count: Rc::default(),
+                cards: vec![card("a", 2.0)],
+            },
+            Judging,
+            Adding,
+            Box::new(Vec::new),
+        )
+        .with_presence(Presence::new(
+            10_000,
+            Box::new(|| 0),
+            Box::new({
+                let pings = Rc::clone(&pings);
+
+                move || pings.set(pings.get() + 1)
+            }),
+        ));
+        let first = polling.poll(&mut views, "a", &model());
+
+        polling.poll(&mut views, "a", &first);
+
+        assert_eq!((tabs(&first.list), pings.get()), (vec!["a"], 1));
     }
 }
