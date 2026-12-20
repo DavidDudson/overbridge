@@ -1,6 +1,6 @@
 //! `review status|show|toggle` against what the TypeScript CLI printed and wrote: `tests/golden/review.json`, 71 show/toggle runs and 16 panels.
 //!
-//! Where TypeScript fails, this port answers nothing (`Exit::Fallback`). It also answers nothing for an id JavaScript reads but plain digits do not
+//! Where TypeScript fails, this port answers nothing (`Exit::Code(1)`). It also answers nothing for an id JavaScript reads but plain digits do not
 //! (padding, exponent, hex, empty) and for two odd plans (a persona with no string name).
 
 use std::path::{Path, PathBuf};
@@ -111,7 +111,7 @@ fn run_case(state: &str, case: &Value) {
     let (exit, printed) = review(&env, &args);
 
     if case["ok"] != true || (toggling && !plain_digits(&ids)) {
-        assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""), "{args:?}");
+        assert_eq!((exit, printed.as_str()), (Exit::Code(1), ""), "{args:?}");
 
         return;
     }
@@ -168,7 +168,7 @@ fn every_recorded_panel_prints_what_typescript_printed() {
         );
 
         if panel["ok"] != true || odd.contains(&name) {
-            assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""), "{name}");
+            assert_eq!((exit, printed.as_str()), (Exit::Code(1), ""), "{name}");
 
             continue;
         }
@@ -204,7 +204,7 @@ fn a_flag_or_word_that_does_not_fit_is_left_to_typescript() {
     ] {
         let owned: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
 
-        assert_eq!(review(&env, &owned).0, Exit::Fallback, "{args:?}");
+        assert_eq!(review(&env, &owned).0, Exit::Code(1), "{args:?}");
     }
 }
 
@@ -226,7 +226,7 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
 
     assert_eq!(
         run_as(&env, &["toggle", "0"], &mut io, &|| true),
-        Exit::Fallback
+        Exit::Code(1)
     );
     assert_eq!(out, Vec::<u8>::new());
 }

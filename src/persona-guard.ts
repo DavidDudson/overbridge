@@ -25,7 +25,7 @@ type TestFiles = (typeof TestFiles)[keyof typeof TestFiles];
 
 const GUARD_KEYS = ["guard-paths", "guard-files", "guard-lines", "guard-tests", "guard-exclude", "guard-min-lines", "guard-item", "judge-hunks", "panel-model", "extends"] as const;
 
-export type PanelModel = "default" | "sonnet";
+type PanelModel = "default" | "sonnet";
 
 export interface PersonaGuard {
   paths: string[];

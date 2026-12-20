@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, numberField, stringField, type JsonValue } from "./json";
 import { metaDir } from "./paths";
-import { Severity, type RankedFinding } from "./review-aggregate";
+import { Severity, type RankedFinding } from "./review-types";
 
 /**
  * Review feedback prepared for someone else's PR and held until the user posts it (`<meta>/review-held/<ws>.json`).

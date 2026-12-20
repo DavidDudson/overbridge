@@ -1,5 +1,4 @@
-import type { FindingOutcome, ReviewOutcomeRecord, ReviewRecord, ReviewerTally, ReviewRunStatus, ReviewTrigger, SeverityCounts } from "./history";
-import type { OutcomeSets } from "./review-summary";
+import type { ReviewRecord, ReviewerTally, ReviewRunStatus, ReviewTrigger, SeverityCounts } from "./history";
 
 /**
  * `overbridge review stats`: what each mob-review reviewer found over a window, from the `review` records
@@ -68,23 +67,8 @@ export function reviewRecord(plan: PlanFacts | undefined, tally: readonly Review
   return record;
 }
 
-/** The `review-outcome` record for the ids named in `sets`; throws on an id the panel did not report. */
-export function outcomeRecord(run: string, known: ReadonlySet<string>, sets: OutcomeSets, at: number): ReviewOutcomeRecord {
-  const outcomes: ReviewOutcomeRecord["outcomes"] = [];
-  const named: [FindingOutcome, string[] | undefined][] = [["fixed", sets.fixed], ["skipped", sets.skipped], ["confirmed", sets.confirmed], ["contradicted", sets.contradicted]];
-
-  for (const [outcome, ids] of named) {
-    for (const id of ids ?? []) {
-      if (!known.has(id)) throw new Error(`no finding ${id} in this panel`);
-      outcomes.push({ id, outcome });
-    }
-  }
-
-  return { kind: "review-outcome", at, run, outcomes };
-}
-
 /** One id per plan: when it started, on which branch and head. */
-export const runId = (startedAt: number, branch: string | undefined, head: string | undefined): string => `${startedAt.toString(36)}-${(head ?? branch ?? "x").slice(0, 7)}`;
+const runId = (startedAt: number, branch: string | undefined, head: string | undefined): string => `${startedAt.toString(36)}-${(head ?? branch ?? "x").slice(0, 7)}`;
 
 /** A panel is `ok` while at least one reviewer returned a result; every reviewer failing is `failed`; none at all is `skipped`. */
 export function panelStatus(reviewers: readonly ReviewerTally[]): ReviewRunStatus {

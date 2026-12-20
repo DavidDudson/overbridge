@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PrRow } from "../src/pr-rows";
-import { Severity } from "../src/review-aggregate";
+import { Severity } from "../src/review-types";
 import { holdFindings } from "../src/review-held";
 import { decorateRows, reviewWsFor } from "../src/review-rows";
 import { envCell } from "../src/reviews-view";

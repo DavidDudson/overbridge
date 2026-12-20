@@ -2,7 +2,7 @@
 //! Drops what Copilot or a persona already said, groups what several personas raised, ranks what is left.
 //!
 //! Anything this port would word differently from JavaScript (a number that is not a whole line, a string `localeCompare` orders by rules this port lacks,
-//! JSON that `JSON.parse` reads differently) is `Unsupported`, which the command turns into `Exit::Fallback` before it writes anything.
+//! JSON that `JSON.parse` reads differently) is `Unsupported`, which the command turns into an `overbridge: <message>` refusal before it writes anything.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;

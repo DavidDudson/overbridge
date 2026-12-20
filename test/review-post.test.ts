@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { holdFindings, readHeld, toggled, writeHeld } from "../src/review-held";
-import { Severity, type RankedFinding } from "../src/review-aggregate";
+import { Severity, type RankedFinding } from "../src/review-types";
 import { buildPayload, foldedPayload, type Gh, postHeld, ReviewEvent } from "../src/review-post";
 import { readState, ReviewStatus, withState } from "../src/state";
 

@@ -1,7 +1,7 @@
 import { type Held, keptFindings, toggled } from "./review-held";
 import { ReviewEvent } from "./review-post";
 import { boxBottom, boxRow, boxTop, bold, colorize, dim, fit as fitRaw, inverse, stripControl, type Color } from "./term";
-import { Severity } from "./review-aggregate";
+import { Severity } from "./review-types";
 
 /** Held text comes from an untrusted PR: no escape sequence may reach the terminal through it. */
 const fit = (s: string, w: number): string => fitRaw(stripControl(s), w);

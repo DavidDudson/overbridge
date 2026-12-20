@@ -103,6 +103,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["item", "close"],
     &["ship", "prepare"],
     &["ci"],
+    &["review"],
     &["review", "status"],
     &["review", "show"],
     &["review", "stats"],

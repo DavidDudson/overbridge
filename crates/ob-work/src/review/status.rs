@@ -1,7 +1,6 @@
 //! `overbridge review status <dir>`: which reviewers of a panel have written their output (`src/review-status.ts`).
 //!
-//! A plan this port reads differently from JavaScript (a persona with no string name, a persona list that is not a list) and every error
-//! are left to the TypeScript CLI, which words them.
+//! A missing or unreadable plan is `overbridge: <message>` and exit 1.
 
 use std::path::Path;
 
@@ -50,16 +49,30 @@ fn written(dir: &Path, name: &str) -> bool {
     std::fs::metadata(dir.join(format!("{name}.json"))).is_ok_and(|meta| meta.len() > 0)
 }
 
-/// The JSON `review status` prints, or None when TypeScript has to answer.
-pub(super) fn status_text(dir: &Path) -> Option<String> {
-    let raw = std::fs::read_to_string(dir.join("plan.json")).ok()?;
-    let plan: Value = serde_json::from_str(&raw).ok()?;
-    let names = expected(plan.as_object()?)?;
+/// The JSON `review status` prints, or why there is none.
+pub(super) fn status_text(dir: &Path) -> Result<String, String> {
+    let shown = dir.display();
+    let file = dir.join("plan.json");
+    let rerun = format!("rerun `overbridge review plan --out {shown}`");
+
+    if !file.exists() {
+        return Err(format!(
+            "no plan.json in {shown}: run `overbridge review plan --out {shown}` first"
+        ));
+    }
+    let raw = std::fs::read_to_string(&file)
+        .map_err(|why| format!("{} cannot be read ({why}): {rerun}", file.display()))?;
+    let plan: Value = serde_json::from_str(&raw)
+        .map_err(|why| format!("{} is not valid JSON ({why}): {rerun}", file.display()))?;
+    let names = plan
+        .as_object()
+        .and_then(expected)
+        .ok_or_else(|| format!("{} is not a plan object: {rerun}", file.display()))?;
     let done: Vec<&String> = names.iter().filter(|name| written(dir, name)).collect();
     let pending: Vec<&String> = names.iter().filter(|name| !written(dir, name)).collect();
     let complete = !names.is_empty() && pending.is_empty();
 
-    Some(
+    Ok(
         json!({ "expected": names, "done": done, "pending": pending, "complete": complete })
             .to_string(),
     )
@@ -67,14 +80,15 @@ pub(super) fn status_text(dir: &Path) -> Option<String> {
 
 pub(super) fn run(args: &[&str], io: &mut Io<'_>) -> Exit {
     let [dir] = args else {
-        return Exit::Fallback;
+        return super::usage(io);
     };
 
     if dir.starts_with('-') {
-        return Exit::Fallback;
+        return super::usage(io);
     }
-    let Some(text) = status_text(Path::new(dir)) else {
-        return Exit::Fallback;
+    let text = match status_text(Path::new(dir)) {
+        Ok(text) => text,
+        Err(why) => return super::fail(io, &why),
     };
 
     match writeln!(io.out, "{text}") {

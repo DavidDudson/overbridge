@@ -1,8 +1,7 @@
 //! `overbridge review mark`: record that the worktree's tree, as it is now, has been reviewed and its fixes applied (`reviewMark` in
 //! `src/review-run.ts`). Writes `<meta>/review/<ws>.json` and the workspace's `markedAt` progress fact.
 //!
-//! Anything that is not a plain run (an argument, no repository, git failing, a facts file with a number JavaScript prints differently) is
-//! `Exit::Fallback`; TypeScript then does the same writes again, which changes nothing.
+//! An argument, no repository, git failing or a store that cannot be written is `overbridge: <message>` and exit 1.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +9,7 @@ use ob_cli::Env;
 use ob_turn::snapshot::{Options, Seed, worktree_tree};
 use serde_json::{Map, Value};
 
-use super::{facts, print};
+use super::{facts, fail, print, usage};
 use crate::{Exit, Io};
 
 /// What mark reads from git and the worktree.
@@ -82,11 +81,17 @@ fn marked_tree(dir: &Path, repo: &Repo<'_>) -> Option<String> {
 }
 
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, repo: &Repo<'_>) -> Exit {
-    let Some(dir) = args.is_empty().then(|| repo_dir(env, repo)).flatten() else {
-        return Exit::Fallback;
+    if !args.is_empty() {
+        return usage(io);
+    }
+    let Some(dir) = repo_dir(env, repo) else {
+        return fail(io, "run overbridge review from inside a repo worktree");
     };
     let (Some(shown), Some(marked)) = (dir.to_str(), marked_tree(&dir, repo)) else {
-        return Exit::Fallback;
+        return fail(
+            io,
+            "could not snapshot the working tree (git failed or timed out); rerun review mark",
+        );
     };
     let ws = env.name.as_deref().filter(|name| !name.is_empty());
     let file = env
@@ -99,7 +104,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, repo: &Repo<'_>) ->
     });
 
     if !written || ws.is_some_and(|name| !facts::record_marked(&env.meta(), name, io.now_ms)) {
-        return Exit::Fallback;
+        return fail(io, "could not record the reviewed tree");
     }
     let base = dir
         .file_name()

@@ -213,10 +213,7 @@ export const defaultCheckQueue = (): CheckQueue => ({
 
 const DEFAULT_PERSONA_DIR = ".overbridge/personas";
 
-/** Subagents the harness runs at once. */
-export const HARNESS_SUBAGENT_CAP = 20;
-
-export interface ReviewConfig {
+interface ReviewConfig {
   /** Reviewer personas to run; unset means auto-select by diff signals. */
   personas?: string[];
   /** Personas to skip, applied after `personas` or auto-selection. */

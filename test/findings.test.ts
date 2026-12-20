@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clusters, type Disposition, findingsStats, noiseRate, REASONS, renderFindingsStats, type Resolved, resolve, sameIssue, type StoredFinding } from "../src/findings";
 import { fileFindingsStore } from "../src/findings-store";
-import { panelRecords } from "../src/findings-panel";
-import { aggregate } from "../src/review-aggregate";
 
 const f = (o: Partial<StoredFinding> & { id: string }): StoredFinding => ({ kind: "finding", at: 1, ws: "w", source: "panel", reviewer: "security", file: "src/a.ts", line: 10, severity: "nit", category: "c", summary: "s", recommendation: "r", ...o });
 
@@ -158,38 +156,4 @@ describe("renderFindingsStats", () => {
     expect(renderFindingsStats(findingsStats([]), 30)).toContain("No review findings");
   });
 
-});
-
-describe("panelRecords", () => {
-  interface RawFinding {
-    severity: string;
-    category: string;
-    file: string;
-    line: number;
-    summary: string;
-    detail: string;
-    suggestion: string;
-  }
-
-  const persona = (name: string, findings: RawFinding[]) => ({ file: name + ".json", text: JSON.stringify({ persona: name, inScope: true, findings }) });
-  const fx = (o: Partial<RawFinding>): RawFinding => ({ severity: "change-requested", category: "authz", file: "src/a.ts", line: 4, summary: "missing check", detail: "FULL DETAIL of the problem", suggestion: "do this instead", ...o });
-
-  test("keeps every finding with its full text and disposes of the dropped ones", () => {
-    const outputs = [persona("persona-security", [fx({}), fx({ severity: "nit", line: 50 })]), persona("persona-readability", [fx({ severity: "nit", file: "src/b.ts", line: 9, summary: "rename" })]), persona("code-review", [fx({ line: 5 })])];
-    const agg = aggregate({ outputs, copilot: JSON.stringify({ path: "src/a.ts", line: 50, body: "x" }), own: false });
-    const recs = panelRecords(agg, outputs, { ws: "w", repo: "r", pr: 3, branch: "b", run: "run1" }, 100);
-    const found = recs.filter((r): r is StoredFinding => r.kind === "finding");
-    const disp = recs.filter((r): r is Disposition => r.kind === "disposition");
-    expect(found).toHaveLength(4);
-    expect(found.find((x) => x.reviewer === "security" && x.line === 4)).toMatchObject({ source: "panel", pr: 3, repo: "r", run: "run1", recommendation: "FULL DETAIL of the problem\n\nSuggestion: do this instead" });
-    // the nit Copilot already covered, the style nit on someone else's code and the code-review duplicate are decided by the aggregate
-    expect(disp.map((d) => [d.reason, d.by]).toSorted()).toEqual([["duplicate", "aggregate"], ["duplicate", "aggregate"], ["nitpick-style", "aggregate"]]);
-    expect(resolve(recs).findings.filter((x) => !x.disposition)).toHaveLength(1);
-  });
-
-  test("CodeRabbit's CLI as a panel reviewer is its own source", () => {
-    const outputs = [persona("coderabbit-cli", [fx({})])];
-    const agg = aggregate({ outputs, copilot: "", own: true });
-    expect(panelRecords(agg, outputs, { ws: "w" }, 1).filter((r): r is StoredFinding => r.kind === "finding")[0]?.source).toBe("coderabbit-cli");
-  });
 });

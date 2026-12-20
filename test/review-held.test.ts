@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Severity, type RankedFinding } from "../src/review-aggregate";
+import { Severity, type RankedFinding } from "../src/review-types";
 import { commentBody, holdFindings, keptFindings, parseHeld, toggled } from "../src/review-held";
 
 const f = (severity: Severity, file = "a.ts"): RankedFinding => ({ severity, persona: "security", category: "c", file, line: 3, summary: "s", detail: "d", suggestion: "fix it" });

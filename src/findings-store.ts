@@ -73,7 +73,7 @@ export function fileFindingsStore(dir = findingsDir()): FindingsStore {
   };
 }
 
-export const findingsStore = (): FindingsStore => fileFindingsStore();
+const findingsStore = (): FindingsStore => fileFindingsStore();
 
 /** The resolved findings and links of the last `days` days, for the panes' stats. */
 export function readFindings(days: number, now = Date.now()): ResolvedStore {

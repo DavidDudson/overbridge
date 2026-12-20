@@ -1,7 +1,7 @@
 //! `overbridge review plan [--base ref] [--out dir] [--trigger t]`: everything `mob-review` works out before it spawns a reviewer (`planReview` in `src/review-plan.ts`).
 //! Writes `files.txt`, `diff.patch`, `copilot.jsonl` and `plan.json` into the review folder and prints the plan as one JSON line.
 //!
-//! Anything this port does not read as TypeScript does is `Exit::Fallback`, decided before the folder is touched where it can be: another flag, a git or gh call that fails, a
+//! Anything this port does not read as TypeScript does is `overbridge: <message>` and exit 1, decided before the folder is touched where it can be: another flag, a git or gh call that fails, a
 //! panel that names no persona, a glob it cannot compile, a work-item provider other than GitHub, a folder that is not a review folder, a plan that would record itself in the history.
 
 use std::fs::OpenOptions;
@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use super::panel::{self, Config, Enabled, Entry, PersonaFile, Skipped, Source};
 use super::persona::{changed_files, frontmatter, whole};
-use super::print;
+use super::{fail, print, usage};
 use crate::git::{self, Out};
 use crate::{Exit, Io};
 
@@ -450,10 +450,16 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 
 pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_>) -> Exit {
     let Some(ask) = parse(args) else {
-        return Exit::Fallback;
+        return usage(io);
     };
 
-    plan(env, &ask, io, host).map_or(Exit::Fallback, |text| print(io, &text))
+    match plan(env, &ask, io, host) {
+        Some(text) => print(io, &text),
+        None => fail(
+            io,
+            "could not plan the review: run it inside a repo worktree whose config loads, on a branch with a diff, and name a persona that exists",
+        ),
+    }
 }
 
 /// What `review` in the config says that the plan reads.
@@ -665,7 +671,7 @@ fn out_dir_of(ask: &Ask<'_>, host: &Host<'_>, branch: &str, diff: &Diff) -> Stri
     )
 }
 
-/// The plan as JSON text, after its files are written. None leaves the command to TypeScript.
+/// The plan as JSON text, after its files are written. None when something it reads is missing or odd.
 fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String> {
     let top = PathBuf::from(git_in(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
 

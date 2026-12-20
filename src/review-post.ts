@@ -1,4 +1,3 @@
-import { currentWorkspace } from "./paths";
 import { commentBody, type Held, keptFindings, readHeld } from "./review-held";
 import { readState, ReviewStatus, withState } from "./state";
 import { fail } from "./util";
@@ -129,15 +128,6 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
   const how = used.comments.length ? `${used.comments.length} comment(s)` : used === payload ? "the summary" : "everything folded into the summary";
 
   return { message: `posted ${opts.event} to ${held.slug}#${held.pr} with ${how}`, payload: used, sent: true };
-}
-
-/** The review environment a command acts on: `--ws`, else the workspace it runs in. */
-export function reviewTarget(ws: string | undefined): string {
-  const name = ws ?? currentWorkspace();
-
-  if (!name || !readState().workspaces[name]?.review) fail("name a review environment with --ws <name>");
-
-  return name;
 }
 
 /** A hung network must not freeze the pane that posts. */

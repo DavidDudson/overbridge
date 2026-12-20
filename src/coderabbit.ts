@@ -1,8 +1,5 @@
 /** The CodeRabbit CLI as a mob-review reviewer: its name and config. The run itself is `review coderabbit` in `crates/ob-work`. */
 
-/** The reviewer's name in the panel, its result file (`<name>.json`) and history (`ReviewerTally.name`, the stats `source`). */
-export const CODERABBIT = "coderabbit-cli";
-
 /** `review.coderabbit.enabled`: `auto` runs it when the CLI is installed and notes a skip when it is not; `true` fails the reviewer when it cannot run; `false` leaves it out. */
 type CodeRabbitEnabled = boolean | "auto";
 
