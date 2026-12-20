@@ -20,14 +20,12 @@ mod worker;
 mod workspace_list;
 
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use std::time::Instant;
 
 use ob_browser::{Session, TOGGLE_COMMAND, detect};
 use ob_gui_api::{Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, action_commands};
-use ob_proto::gui::{Sidebar, Top};
-use serde::de::DeserializeOwned;
 
 use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptions, px, size};
 
@@ -39,30 +37,9 @@ use worker::Settings;
 const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 700.0;
 
-/// A saved model file named by the environment variable `name`; none when it is unset, or unreadable (said on stderr).
-fn load_model<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let path = std::env::var_os(name).filter(|path| !path.is_empty())?;
-    sidebar::load(Path::new(&path))
-        .map_err(|error| {
-            writeln!(
-                std::io::stderr(),
-                "ob-gui: {name} {}: {error}",
-                Path::new(&path).display()
-            )
-            .unwrap_or_default();
-        })
-        .ok()
-}
-
-/// The window's key state: the cards of `OB_GUI_SIDEBAR` and the palette commands for the list keys plus the
-/// buttons of `OB_GUI_TOP`.
+/// The window's key state: an empty list and the palette commands for the list keys. The server fills the list and the buttons in.
 fn controller() -> Controller {
-    let cards = load_model::<Sidebar>("OB_GUI_SIDEBAR")
-        .map_or_else(Vec::new, |model| sidebar::cards(&model, None));
     let mut commands = action_commands(&WORKSPACE_LIST);
-    if let Some(top) = load_model::<Top>("OB_GUI_TOP") {
-        commands.extend(sidebar::buttons(&top));
-    }
     commands.push(Command {
         title: "Browser: show or hide in the diff pane".to_owned(),
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
@@ -71,7 +48,7 @@ fn controller() -> Controller {
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
     );
-    Controller::new(Workspaces::new(cards), commands, window_available)
+    Controller::new(Workspaces::new(Vec::new()), commands, window_available)
 }
 
 /// Print how long opening the palette and typing a two-letter query takes, then close it again.
@@ -143,7 +120,7 @@ fn main() {
                         theme,
                         settings,
                     };
-                    Shell::new(launch, controller, cx.focus_handle())
+                    Shell::new(launch, controller, cx.focus_handle(), cx)
                 })
             },
         );
