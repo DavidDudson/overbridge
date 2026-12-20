@@ -5737,6 +5737,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-worklist-run"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-pane",
+ "ob-proto",
+ "ob-spawn",
+ "ob-work",
+ "ob-worklist",
+ "ob-worklist-cmd",
+ "pretty_assertions",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-ws"
 version = "2.0.0"
 dependencies = [

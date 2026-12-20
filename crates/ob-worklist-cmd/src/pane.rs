@@ -24,16 +24,36 @@ pub struct Cache {
     pub silenced: HashSet<String>,
 }
 
-/// What the pane needs from the world.
-pub trait Host {
+/// Why a refresh or a start failed, as the pane shows it after `error: `.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure(pub String);
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+/// What the pane reads of the world.
+pub trait Source {
     /// Read the cache again.
     fn read(&mut self) -> Cache;
     /// The priority class of a row from its repos' config, or none.
     fn class_of(&self, row: &WorkRow) -> Option<Class>;
+    /// The clock, in ms.
+    fn now_ms(&mut self) -> i64;
+}
+
+/// The refresh of the cache, which runs beside the pane.
+pub trait Refresher {
     /// Start a refresh in the background; `force` skips the server's window.
     fn begin_refresh(&mut self, force: bool);
     /// The finished refresh's outcome, once it has one.
-    fn poll_refresh(&mut self) -> Option<Result<(), String>>;
+    fn poll_refresh(&mut self) -> Option<Result<(), Failure>>;
+}
+
+/// What a key can ask the machine to do.
+pub trait Actions {
     /// Open a link in the browser.
     fn open(&mut self, url: &str);
     /// Start the item in the repo's workspace.
@@ -41,12 +61,15 @@ pub trait Host {
     /// # Errors
     ///
     /// The failure to show on the pane's message line.
-    fn start(&mut self, repo: &str, id: &str) -> Result<(), String>;
+    fn start(&mut self, repo: &str, id: &str) -> Result<(), Failure>;
     /// Silence or unsilence a ticket: the message to show.
     fn silence(&mut self, url: &str, key: &str) -> String;
-    /// The clock, in ms.
-    fn now_ms(&mut self) -> i64;
 }
+
+/// Everything the pane needs from the world.
+pub trait Host: Source + Refresher + Actions {}
+
+impl<All: Source + Refresher + Actions> Host for All {}
 
 /// A start waiting for [`Pane::work`], which runs after the screen says why it waits.
 #[derive(Debug)]

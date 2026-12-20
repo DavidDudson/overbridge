@@ -1,0 +1,27 @@
+[package]
+name = "ob-worklist-run"
+description = "overbridge worklist: the Tickets pane on this machine's files and children (a port of the I/O of src/worklist-run.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-cli = { path = "../ob-cli" }
+ob-pane = { path = "../ob-pane" }
+ob-proto = { path = "../ob-proto" }
+ob-spawn = { path = "../ob-spawn" }
+ob-work = { path = "../ob-work" }
+ob-worklist = { path = "../ob-worklist" }
+ob-worklist-cmd = { path = "../ob-worklist-cmd" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

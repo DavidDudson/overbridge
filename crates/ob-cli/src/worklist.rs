@@ -570,6 +570,27 @@ pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
     Ok(text)
 }
 
+/// The priority class of each row, in the order of `rows`, from its repos' committed check-queue rules. All none when the rules
+/// cannot be read here, so a list ranks without classes as the pane always did.
+#[must_use]
+pub fn classes(env: &Env, git: &dyn Git, rows: &[Row]) -> Vec<Option<Class>> {
+    let none = || vec![None; rows.len()];
+    let names: HashSet<String> = rows
+        .iter()
+        .flat_map(|result| result.repos().into_iter().map(str::to_owned))
+        .collect();
+    let Some(queues) = load_queues(env, git, &names) else {
+        return none();
+    };
+    let Some(best) = best_classes(rows, &queues) else {
+        return none();
+    };
+
+    rows.iter()
+        .map(|row| best.get(&std::ptr::from_ref(row)).cloned().flatten())
+        .collect()
+}
+
 /// The best class of each row over its repos' queues, by row address.
 ///
 /// By row, not by key: two rows can share one (the same item on two boards) and differ in label or kind.
