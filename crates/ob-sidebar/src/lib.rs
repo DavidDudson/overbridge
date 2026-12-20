@@ -33,9 +33,11 @@ mod scroll;
 mod sweep;
 mod sort;
 mod text;
+mod topcache;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
+pub use topcache::{CacheFile, read_top_cache, top_cache_fault};
 pub use cache::{Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry};
 pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
 pub use entry::{Badge, Checks, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
