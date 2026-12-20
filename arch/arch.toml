@@ -135,7 +135,7 @@ ob-gui-diff-gpui = 4
 ob-gui = 13          # +ob-gui-chat: the composer and the `gui-chat` section it reads; +ob-feed: the change stream client; +ob-action: the action protocol it posts hunks with; +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane; +ob-gui-diff: the hunk patch actions it applies
 ob-gui-views = 4     # +ob-section and ob-units: the `gui-views` config section (docs/config-sections.md)
 ob-hook = 13
-obd = 24             # +ob-lsp: the language server host; +ob-action: the action API wire types
+obd = 25             # +ob-checkq: the check wake tick; +ob-lsp: the language server host; +ob-action: the action API wire types
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.

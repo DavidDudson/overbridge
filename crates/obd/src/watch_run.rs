@@ -30,6 +30,7 @@ use tokio::runtime::Handle;
 use crate::files::pid_alive;
 use crate::mux_run::session_mux;
 use crate::reclaim_run::iso;
+use crate::wake_live;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
 use crate::watch_host::{
     claims_from_state, deliver_to_live_pane, git_clean, live_mux_facts, system_git, type_into,
@@ -657,18 +658,20 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");
-    match port.effect("pre", &json!({}), EXTRA_MS) {
-        Ok(value) => {
-            port.woken = value
-                .get("woken")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|writer| writer.as_str().map(str::to_owned))
-                .collect();
-        }
-        Err(err) => tracing::warn!(error = %err, "watch: the pre-tick extras failed"),
+    let woken = {
+        let state = port.state();
+        let removing = |record: &Workspace| port.is_removing(record);
+        let mut reach = |kind: &str, input: &Value| {
+            port.effect(kind, input, DELIVER_MS)
+                .map_err(|err| err.to_string())
+        };
+
+        wake_live::run(&run.meta, &state, &removing, &mut reach)
+    };
+    for line in &woken.logs {
+        tracing::warn!("watch: {line}");
     }
+    port.woken = woken.woken().into_iter().collect();
     match read_facts(&run.meta)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
     {
@@ -867,11 +870,7 @@ mod tests {
 
         assert_eq!(
             calls(dir.path()),
-            vec![
-                "local-review".to_owned(),
-                "prs".to_owned(),
-                "pre".to_owned()
-            ]
+            vec!["local-review".to_owned(), "prs".to_owned()]
         );
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
@@ -887,7 +886,7 @@ mod tests {
         let first = calls(dir.path()).len();
         drop(beat(&run, handle.handle(), false));
 
-        assert_eq!((first, calls(dir.path()).len()), (3, 3));
+        assert_eq!((first, calls(dir.path()).len()), (2, 2));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 

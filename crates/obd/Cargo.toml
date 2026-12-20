@@ -31,6 +31,7 @@ serde.workspace = true
 serde_json.workspace = true
 ob-action = { path = "../ob-action" }
 ob-cache = { path = "../ob-cache" }
+ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-findings = { path = "../ob-findings" }

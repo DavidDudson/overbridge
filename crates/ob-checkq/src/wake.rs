@@ -284,6 +284,28 @@ fn file_of(meta: &Path, ws: &str) -> PathBuf {
     dir_of(meta).join(format!("{ws}.json"))
 }
 
+/// `wakeWorkspaces`: the workspaces that have a wake file.
+#[must_use]
+pub fn workspaces(meta: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir_of(meta)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_suffix(".json"))
+                .map(str::to_owned)
+        })
+        .collect();
+
+    names.sort();
+
+    names
+}
+
 /// `readWake`.
 #[must_use]
 pub fn read(meta: &Path, ws: &str) -> Pending {
