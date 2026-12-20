@@ -5024,6 +5024,7 @@ dependencies = [
 name = "ob-gui-views"
 version = "2.0.0"
 dependencies = [
+ "ob-action",
  "ob-gui-api",
  "ob-proto",
  "ob-section",

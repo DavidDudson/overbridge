@@ -20,6 +20,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-action = { path = "../ob-action" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 

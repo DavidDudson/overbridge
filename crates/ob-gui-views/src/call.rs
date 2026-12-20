@@ -156,6 +156,56 @@ mod tests {
         );
     }
 
+    /// The daemon's own table says what each call stands for, so a rename there fails here.
+    #[test]
+    fn the_daemon_accepts_each_call_as_a_command_and_agrees_on_who_may_ask() {
+        let calls = [
+            send_call("ws1", "hello"),
+            request_approve_call("abc", "d1", true),
+            request_deny_call("abc", "d1"),
+            proposal_decide_call("ws1", 3, 2, &Verdict::Change("shorter".to_owned())),
+            proposal_decide_call("ws1", 3, 2, &Verdict::Approve),
+        ];
+
+        let words: Vec<(Vec<String>, bool)> = calls
+            .iter()
+            .filter_map(|call| {
+                let action = ob_action::Action::parse(call.action)?;
+                let line = ob_action::argv(action, &call.args).ok()?;
+                Some((line, action.needs_human() == call.is_human()))
+            })
+            .collect();
+
+        assert_eq!(
+            words,
+            vec![
+                (vec!["send".to_owned(), "ws1".to_owned(), "hello".to_owned()], true),
+                (
+                    ["request", "approve-shown", "abc", "d1", "--workspace"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    true
+                ),
+                (
+                    ["request", "deny-shown", "abc", "d1"].map(str::to_owned).to_vec(),
+                    true
+                ),
+                (
+                    ["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "ws1"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    true
+                ),
+                (
+                    ["propose-ui", "decide", "3", "2", "approve", "--ws", "ws1"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    true
+                ),
+            ]
+        );
+    }
+
     #[test]
     fn only_decisions_are_human_calls() {
         assert_eq!(
