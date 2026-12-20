@@ -95,6 +95,7 @@ impl Inner {
 
         cmd.args(["keep", "tick"])
             .env("OVERBRIDGE_ROOT", &self.root)
+            .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())

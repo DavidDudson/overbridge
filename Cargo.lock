@@ -5206,6 +5206,7 @@ dependencies = [
  "ob-findings",
  "ob-guardprop",
  "ob-history-native",
+ "ob-job",
  "ob-localreview",
  "ob-recommend",
  "ob-testkit",
@@ -5356,6 +5357,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-prs-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-decor",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-pty"
 version = "2.0.0"
 dependencies = [
@@ -5496,12 +5509,15 @@ dependencies = [
  "ob-pane",
  "ob-proto",
  "ob-request",
+ "ob-section",
  "ob-sidebar",
  "ob-stacks",
+ "ob-units",
  "ob-view",
  "ob-watch",
  "ob-ws",
  "pretty_assertions",
+ "schemars",
  "serde",
  "serde_json",
  "sha1",

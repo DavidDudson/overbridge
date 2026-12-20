@@ -23,6 +23,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "gui-chat",
     "stack",
     "sandbox",
+    "sidebar-run",
 ];
 
 /// Where a value came from.

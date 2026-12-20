@@ -66,6 +66,7 @@ pub(crate) async fn run_command(
 ) -> Result<u64, pass::Failure> {
     let child = tokio::process::Command::new(program)
         .args(args)
+        .env("OVERBRIDGE_CALLER", "daemon")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())

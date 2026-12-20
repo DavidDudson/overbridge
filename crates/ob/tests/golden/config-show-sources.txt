@@ -69,3 +69,5 @@ sandbox.allow-exec: ["overbridge","ob","cd","echo","printf","pwd","true","false"
 sandbox.allow-paths: ["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]  # default
 sandbox.log-allowed: false  # default
 sandbox.rules: []  # default
+sidebar-run.presence.every: 10s  # default
+sidebar-run.presence.timeout: 5s  # default

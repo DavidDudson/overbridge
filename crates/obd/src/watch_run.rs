@@ -97,6 +97,7 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
     rt.block_on(async {
         let mut child = tokio::process::Command::new(program)
             .args(rest)
+            .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -508,6 +509,7 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
     rt.block_on(async {
         let Ok(child) = tokio::process::Command::new(program)
             .args(rest)
+            .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

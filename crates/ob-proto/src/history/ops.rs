@@ -42,6 +42,33 @@ open_enum! {
 }
 
 open_enum! {
+    /// The door a call came in by.
+    CallSurface { Cli => "cli", Mcp => "mcp", Action => "action" }
+}
+
+open_enum! {
+    /// Who made a call, as far as the process can tell.
+    CallCaller {
+        Agent => "agent",
+        Human => "human",
+        Tui => "tui",
+        Gui => "gui",
+        Daemon => "daemon",
+        Script => "script",
+    }
+}
+
+open_enum! {
+    /// Which implementation answered a CLI call.
+    CallRoute { Rust => "rust", Ts => "ts" }
+}
+
+open_enum! {
+    /// How a call ended; a call whose exit is not known has none.
+    CallOutcome { Ok => "ok", Error => "error", Timeout => "timeout" }
+}
+
+open_enum! {
     /// How a periodic server pass ended.
     JobOutcome { Ok => "ok", Error => "error", Timeout => "timeout", Skipped => "skipped" }
 }
@@ -197,6 +224,35 @@ pub struct HookRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "impl")]
     pub impl_: Option<HookImpl>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One call of an overbridge command: its shape (command words and flag names, never a value), who made it and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecord {
+    /// Epoch ms when the call finished.
+    pub at: u64,
+    /// Start to finish.
+    pub ms: Number,
+    pub surface: CallSurface,
+    pub caller: CallCaller,
+    /// The workspace the caller is bound to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ws: Option<String>,
+    /// The command words that name a command or tool (`["pr", "context"]`), never a value.
+    pub cmd: Vec<String>,
+    /// The names of the flags given, without a value.
+    pub flags: Vec<String>,
+    /// How many words the call had.
+    pub argc: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<CallRoute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<CallOutcome>,
     #[serde(flatten)]
     pub extra: Extra,
 }

@@ -149,3 +149,14 @@ Reload: hot. Set from: the root config.yml only.
 | `sandbox.allow-paths` | array | `["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]` | Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder. |
 | `sandbox.log-allowed` | boolean | `false` | Keep allowed accesses too, so the Stats counts show the share that passes. |
 | `sandbox.rules` | array | `[]` | Rules tried before the built-in ones. |
+
+## sidebar-run
+
+The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `sidebar-run.presence.every` | string (such as 30s) | `"10s"` | Least time between two pings. A pane pings on its first poll, then at most this often. |
+| `sidebar-run.presence.timeout` | string (such as 30s) | `"5s"` | How long one ping waits for the server before it counts as unanswered and a start is tried. |

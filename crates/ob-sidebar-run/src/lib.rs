@@ -20,6 +20,7 @@ mod history;
 mod judge;
 mod listing;
 mod polling;
+mod presence;
 mod queue;
 mod reap_marks;
 mod root_cards;
@@ -44,7 +45,7 @@ pub use bound_keys::{
 };
 pub use card_facts::{CardFactsReader, Inputs as CardFactsInputs};
 pub use cards::{CardFeed, Change, cards_from, view_reader};
-pub use config::RootConfig;
+pub use config::{PresenceSection, RootConfig, SidebarRunSection};
 pub use decorators::{Decorators, Spec as DecoratorSpec, Wiring as DecoratorWiring, input_key};
 pub use diff_seed::DiffSeeder;
 pub use digits::{Digits, digits_json};
@@ -57,6 +58,7 @@ pub use history::{History, Travelled, move_with_history, read_history, travel, v
 pub use judge::{Reads as JudgeReads, RootJudge};
 pub use listing::{Inputs as ListingInputs, Listing};
 pub use polling::Polling;
+pub use presence::{Ping, Presence, in_background};
 pub use queue::QueueRead;
 pub use reap_marks::read_reap_marks;
 pub use root_cards::RootCards;
