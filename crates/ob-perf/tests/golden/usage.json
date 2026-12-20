@@ -1,0 +1,746 @@
+{
+ "cases": [
+  {
+   "name": "default",
+   "sort": {
+    "column": "mem",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "windowLabel": "7d",
+   "windowMs": 604800000,
+   "message": null,
+   "limits": null,
+   "rows": [
+    {
+     "ws": "alpha",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+     },
+     "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+     },
+     "procsMax": 40,
+     "lastAt": 1699999940000,
+     "lastMemKb": 654192,
+     "lastCpu": 114,
+     "lastProcs": 13
+    },
+    {
+     "ws": "beta",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+     },
+     "cpu": {
+      "avg": 154.61,
+      "p95": 288,
+      "max": 299
+     },
+     "procsMax": 40,
+     "lastAt": 1699992800000,
+     "lastMemKb": 2037963,
+     "lastCpu": 8.46,
+     "lastProcs": 38
+    },
+    {
+     "ws": "a-workspace-with-a-very-long-name-here",
+     "samples": 3,
+     "coveredMs": 900000,
+     "memKb": {
+      "avg": 512,
+      "p95": 900,
+      "max": 1023
+     },
+     "cpu": {
+      "avg": 0.04,
+      "p95": 0.4,
+      "max": 1
+     },
+     "procsMax": 2,
+     "lastAt": 1699910000000,
+     "lastMemKb": 512,
+     "lastCpu": 0.04,
+     "lastProcs": 2
+    },
+    {
+     "ws": "delta",
+     "samples": 10,
+     "coveredMs": 100000,
+     "memKb": {
+      "avg": 1048576,
+      "p95": 1048577,
+      "max": 1572864
+     },
+     "cpu": {
+      "avg": 9.95,
+      "p95": 10,
+      "max": 10.5
+     },
+     "procsMax": 5,
+     "lastAt": 1700000000000,
+     "lastMemKb": 1048576,
+     "lastCpu": 9.95,
+     "lastProcs": 5
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 7d · by mem ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    ▼mem    avg    p95    max    cpu   avg   max  procs                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mbeta                         1.9G   2.1G   3.7G   3.8G   8.5%  155%  299%     38                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m delta                        1.0G   1.0G   1.0G   1.5G   9.9%  9.9%   11%      5                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m alpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-workspace-with-a-very-lo   512K   512K   900K  1023K   0.0%  0.0%  1.0%      2                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m memory  p95 3.7G, max 3.8G; CPU p95 288%, max 299%; up to 40 processes                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 2h ago                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "cpu-desc-limits",
+   "sort": {
+    "column": "cpu",
+    "desc": true
+   },
+   "selected": 1,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "windowLabel": "7d",
+   "windowMs": 604800000,
+   "message": null,
+   "limits": {
+    "from": 1699913600000,
+    "to": 1700000000000,
+    "fiveHour": {
+     "samples": 149,
+     "coveredMs": 1,
+     "pct": {
+      "avg": 47.9,
+      "p95": 94,
+      "max": 100
+     },
+     "last": {
+      "at": 1700000000000,
+      "pct": 48,
+      "resetsAt": 1700003600
+     },
+     "windows": 1,
+     "hitsLimit": false,
+     "burnPerHour": 16,
+     "projectedPct": 80,
+     "hoursToLimit": 3.25
+    },
+    "weekly": {
+     "samples": 118,
+     "coveredMs": 1,
+     "pct": {
+      "avg": 53.6,
+      "p95": 96,
+      "max": 100
+     },
+     "last": {
+      "at": 1700000000000,
+      "pct": 91,
+      "resetsAt": 1700086400
+     },
+     "windows": 1,
+     "hitsLimit": true
+    },
+    "fiveHourSeries": [],
+    "weeklySeries": []
+   },
+   "rows": [
+    {
+     "ws": "alpha",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+     },
+     "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+     },
+     "procsMax": 40,
+     "lastAt": 1699999940000,
+     "lastMemKb": 654192,
+     "lastCpu": 114,
+     "lastProcs": 13
+    },
+    {
+     "ws": "beta",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+     },
+     "cpu": {
+      "avg": 154.61,
+      "p95": 288,
+      "max": 299
+     },
+     "procsMax": 40,
+     "lastAt": 1699992800000,
+     "lastMemKb": 2037963,
+     "lastCpu": 8.46,
+     "lastProcs": 38
+    },
+    {
+     "ws": "a-workspace-with-a-very-long-name-here",
+     "samples": 3,
+     "coveredMs": 900000,
+     "memKb": {
+      "avg": 512,
+      "p95": 900,
+      "max": 1023
+     },
+     "cpu": {
+      "avg": 0.04,
+      "p95": 0.4,
+      "max": 1
+     },
+     "procsMax": 2,
+     "lastAt": 1699910000000,
+     "lastMemKb": 512,
+     "lastCpu": 0.04,
+     "lastProcs": 2
+    },
+    {
+     "ws": "delta",
+     "samples": 10,
+     "coveredMs": 100000,
+     "memKb": {
+      "avg": 1048576,
+      "p95": 1048577,
+      "max": 1572864
+     },
+     "cpu": {
+      "avg": 9.95,
+      "p95": 10,
+      "max": 10.5
+     },
+     "procsMax": 5,
+     "lastAt": 1700000000000,
+     "lastMemKb": 1048576,
+     "lastCpu": 9.95,
+     "lastProcs": 5
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 7d · by cpu ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                     mem    avg    p95    max   ▼cpu   avg   max  procs                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m alpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mdelta                        1.0G   1.0G   1.0G   1.5G   9.9%  9.9%   11%      5                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m beta                         1.9G   2.1G   3.7G   3.8G   8.5%  155%  299%     38                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-workspace-with-a-very-lo   512K   512K   900K  1023K   0.0%  0.0%  1.0%      2                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m memory  p95 1.0G, max 1.5G; CPU p95 10%, max 11%; up to 5 processes                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    10 samples covering 1m40s (0.0% of the window) , last 0m ago                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m limits  session 48% (peak 100%, 16.0%/h); weekly 91% (peak 100%)                                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "ws-asc-message",
+   "sort": {
+    "column": "ws",
+    "desc": false
+   },
+   "selected": 2,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "windowLabel": "7d",
+   "windowMs": 604800000,
+   "message": "reloaded",
+   "limits": null,
+   "rows": [
+    {
+     "ws": "alpha",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+     },
+     "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+     },
+     "procsMax": 40,
+     "lastAt": 1699999940000,
+     "lastMemKb": 654192,
+     "lastCpu": 114,
+     "lastProcs": 13
+    },
+    {
+     "ws": "beta",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+     },
+     "cpu": {
+      "avg": 154.61,
+      "p95": 288,
+      "max": 299
+     },
+     "procsMax": 40,
+     "lastAt": 1699992800000,
+     "lastMemKb": 2037963,
+     "lastCpu": 8.46,
+     "lastProcs": 38
+    },
+    {
+     "ws": "a-workspace-with-a-very-long-name-here",
+     "samples": 3,
+     "coveredMs": 900000,
+     "memKb": {
+      "avg": 512,
+      "p95": 900,
+      "max": 1023
+     },
+     "cpu": {
+      "avg": 0.04,
+      "p95": 0.4,
+      "max": 1
+     },
+     "procsMax": 2,
+     "lastAt": 1699910000000,
+     "lastMemKb": 512,
+     "lastCpu": 0.04,
+     "lastProcs": 2
+    },
+    {
+     "ws": "delta",
+     "samples": 10,
+     "coveredMs": 100000,
+     "memKb": {
+      "avg": 1048576,
+      "p95": 1048577,
+      "max": 1572864
+     },
+     "cpu": {
+      "avg": 9.95,
+      "p95": 10,
+      "max": 10.5
+     },
+     "procsMax": 5,
+     "lastAt": 1700000000000,
+     "lastMemKb": 1048576,
+     "lastCpu": 9.95,
+     "lastProcs": 5
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 7d · by workspace ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace▲                    mem    avg    p95    max    cpu   avg   max  procs                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-workspace-with-a-very-lo   512K   512K   900K  1023K   0.0%  0.0%  1.0%      2                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m alpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mbeta                         1.9G   2.1G   3.7G   3.8G   8.5%  155%  299%     38                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m delta                        1.0G   1.0G   1.0G   1.5G   9.9%  9.9%   11%      5                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m memory  p95 3.7G, max 3.8G; CPU p95 288%, max 299%; up to 40 processes                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 2h ago                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "memavg-nowindow",
+   "sort": {
+    "column": "memavg",
+    "desc": true
+   },
+   "selected": 3,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "windowLabel": "7d",
+   "windowMs": null,
+   "message": null,
+   "limits": null,
+   "rows": [
+    {
+     "ws": "alpha",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+     },
+     "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+     },
+     "procsMax": 40,
+     "lastAt": 1699999940000,
+     "lastMemKb": 654192,
+     "lastCpu": 114,
+     "lastProcs": 13
+    },
+    {
+     "ws": "beta",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+     },
+     "cpu": {
+      "avg": 154.61,
+      "p95": 288,
+      "max": 299
+     },
+     "procsMax": 40,
+     "lastAt": 1699992800000,
+     "lastMemKb": 2037963,
+     "lastCpu": 8.46,
+     "lastProcs": 38
+    },
+    {
+     "ws": "a-workspace-with-a-very-long-name-here",
+     "samples": 3,
+     "coveredMs": 900000,
+     "memKb": {
+      "avg": 512,
+      "p95": 900,
+      "max": 1023
+     },
+     "cpu": {
+      "avg": 0.04,
+      "p95": 0.4,
+      "max": 1
+     },
+     "procsMax": 2,
+     "lastAt": 1699910000000,
+     "lastMemKb": 512,
+     "lastCpu": 0.04,
+     "lastProcs": 2
+    },
+    {
+     "ws": "delta",
+     "samples": 10,
+     "coveredMs": 100000,
+     "memKb": {
+      "avg": 1048576,
+      "p95": 1048577,
+      "max": 1572864
+     },
+     "cpu": {
+      "avg": 9.95,
+      "p95": 10,
+      "max": 10.5
+     },
+     "procsMax": 5,
+     "lastAt": 1700000000000,
+     "lastMemKb": 1048576,
+     "lastCpu": 9.95,
+     "lastProcs": 5
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 7d · by avg ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                     mem   ▼avg    p95    max    cpu   avg   max  procs                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m beta                         1.9G   2.1G   3.7G   3.8G   8.5%  155%  299%     38                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m alpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m delta                        1.0G   1.0G   1.0G   1.5G   9.9%  9.9%   11%      5                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7ma-workspace-with-a-very-lo   512K   512K   900K  1023K   0.0%  0.0%  1.0%      2                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m memory  p95 900K, max 1023K; CPU p95 0.4%, max 1.0%; up to 2 processes                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    3 samples covering 15m00s , last 1d ago                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "procs-asc-scrolled",
+   "sort": {
+    "column": "procs",
+    "desc": false
+   },
+   "selected": 2,
+   "offset": 1,
+   "height": 9,
+   "width": 110,
+   "windowLabel": "7d",
+   "windowMs": 604800000,
+   "message": null,
+   "limits": null,
+   "rows": [
+    {
+     "ws": "alpha",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+     },
+     "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+     },
+     "procsMax": 40,
+     "lastAt": 1699999940000,
+     "lastMemKb": 654192,
+     "lastCpu": 114,
+     "lastProcs": 13
+    },
+    {
+     "ws": "beta",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+     },
+     "cpu": {
+      "avg": 154.61,
+      "p95": 288,
+      "max": 299
+     },
+     "procsMax": 40,
+     "lastAt": 1699992800000,
+     "lastMemKb": 2037963,
+     "lastCpu": 8.46,
+     "lastProcs": 38
+    },
+    {
+     "ws": "a-workspace-with-a-very-long-name-here",
+     "samples": 3,
+     "coveredMs": 900000,
+     "memKb": {
+      "avg": 512,
+      "p95": 900,
+      "max": 1023
+     },
+     "cpu": {
+      "avg": 0.04,
+      "p95": 0.4,
+      "max": 1
+     },
+     "procsMax": 2,
+     "lastAt": 1699910000000,
+     "lastMemKb": 512,
+     "lastCpu": 0.04,
+     "lastProcs": 2
+    },
+    {
+     "ws": "delta",
+     "samples": 10,
+     "coveredMs": 100000,
+     "memKb": {
+      "avg": 1048576,
+      "p95": 1048577,
+      "max": 1572864
+     },
+     "cpu": {
+      "avg": 9.95,
+      "p95": 10,
+      "max": 10.5
+     },
+     "procsMax": 5,
+     "lastAt": 1700000000000,
+     "lastMemKb": 1048576,
+     "lastCpu": 9.95,
+     "lastProcs": 5
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 7d · by procs ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                     mem    avg    p95    max    cpu   avg   max  procs▲                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m delta                        1.0G   1.0G   1.0G   1.5G   9.9%  9.9%   11%      5                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7malpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m memory  p95 3.6G, max 3.8G; CPU p95 284%, max 300%; up to 40 processes                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 1m ago                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "no-sort",
+   "sort": null,
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 140,
+   "windowLabel": "7d",
+   "windowMs": 604800000,
+   "message": null,
+   "limits": null,
+   "rows": [
+    {
+     "ws": "alpha",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+     },
+     "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+     },
+     "procsMax": 40,
+     "lastAt": 1699999940000,
+     "lastMemKb": 654192,
+     "lastCpu": 114,
+     "lastProcs": 13
+    },
+    {
+     "ws": "beta",
+     "samples": 289,
+     "coveredMs": 43200000,
+     "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+     },
+     "cpu": {
+      "avg": 154.61,
+      "p95": 288,
+      "max": 299
+     },
+     "procsMax": 40,
+     "lastAt": 1699992800000,
+     "lastMemKb": 2037963,
+     "lastCpu": 8.46,
+     "lastProcs": 38
+    },
+    {
+     "ws": "a-workspace-with-a-very-long-name-here",
+     "samples": 3,
+     "coveredMs": 900000,
+     "memKb": {
+      "avg": 512,
+      "p95": 900,
+      "max": 1023
+     },
+     "cpu": {
+      "avg": 0.04,
+      "p95": 0.4,
+      "max": 1
+     },
+     "procsMax": 2,
+     "lastAt": 1699910000000,
+     "lastMemKb": 512,
+     "lastCpu": 0.04,
+     "lastProcs": 2
+    },
+    {
+     "ws": "delta",
+     "samples": 10,
+     "coveredMs": 100000,
+     "memKb": {
+      "avg": 1048576,
+      "p95": 1048577,
+      "max": 1572864
+     },
+     "cpu": {
+      "avg": 9.95,
+      "p95": 10,
+      "max": 10.5
+     },
+     "procsMax": 5,
+     "lastAt": 1700000000000,
+     "lastMemKb": 1048576,
+     "lastCpu": 9.95,
+     "lastProcs": 5
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                     mem    avg    p95    max    cpu   avg   max  procs                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mbeta                         1.9G   2.1G   3.7G   3.8G   8.5%  155%  299%     38                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m delta                        1.0G   1.0G   1.0G   1.5G   9.9%  9.9%   11%      5                                                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m alpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13                                                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-workspace-with-a-very-lo   512K   512K   900K  1023K   0.0%  0.0%  1.0%      2                                                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m memory  p95 3.7G, max 3.8G; CPU p95 288%, max 299%; up to 40 processes                                                                   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 2h ago                                                                   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty",
+   "sort": {
+    "column": "mem",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "windowLabel": "1h",
+   "windowMs": 604800000,
+   "message": null,
+   "limits": null,
+   "rows": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 1h · by mem ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    ▼mem    avg    p95    max    cpu   avg   max  procs                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno samples yet: the server records every perf.usage-interval-seconds                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}

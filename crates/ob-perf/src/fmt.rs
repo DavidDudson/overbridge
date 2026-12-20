@@ -36,6 +36,42 @@ pub(crate) fn duration_ms(ms: i64) -> String {
     duration(to_f64(ms))
 }
 
+/// `512K`, `1.9G`, `639M`: a size in kibibytes.
+pub(crate) fn format_kb(kb: f64) -> String {
+    if kb >= 1_048_576.0 {
+        format!("{}G", to_fixed(kb / 1024.0 / 1024.0, 1))
+    } else if kb >= 1024.0 {
+        format!("{}M", js_str(round_js(kb / 1024.0)))
+    } else {
+        format!("{}K", js_str(round_js(kb)))
+    }
+}
+
+/// `12%` or `0.4%` for a CPU share.
+pub(crate) fn format_cpu(percent: f64) -> String {
+    if percent >= 10.0 {
+        format!("{}%", js_str(round_js(percent)))
+    } else {
+        format!("{}%", to_fixed(percent, 1))
+    }
+}
+
+/// `12%`: a whole percent.
+pub(crate) fn whole_percent(percent: f64) -> String {
+    format!("{}%", js_str(round_js(percent)))
+}
+
+/// `12.4%`: `part` of `whole` with one decimal.
+pub(crate) fn pct(part: f64, whole: f64) -> String {
+    let share = if whole > 0.0 {
+        round_js(part / whole * 1000.0) / 10.0
+    } else {
+        0.0
+    };
+
+    format!("{}%", to_fixed(share, 1))
+}
+
 /// Tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
 pub(crate) fn token_text(size: Option<i64>) -> String {
     let Some(size) = size else {

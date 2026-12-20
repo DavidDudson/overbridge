@@ -6,6 +6,7 @@ mod errors;
 mod fmt;
 mod frame;
 mod text;
+mod usage;
 
 pub use commands::{
     COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, CommandRow, CommandSource, FilterNote,
@@ -19,3 +20,7 @@ pub use errors::{
     render_errors,
 };
 pub use frame::{ListCursor, ViewFrame};
+pub use usage::{
+    LimitLast, LimitStats, LimitsView, Stat, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS,
+    UsageFrame, UsageRow, list_usage, render_usage,
+};

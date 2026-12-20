@@ -14,22 +14,37 @@ pub(crate) fn ago(ms: i64) -> String {
     }
 }
 
-/// `text` padded on the right to `width` letters.
+fn units(text: &str) -> usize {
+    text.chars().map(char::len_utf16).sum()
+}
+
+fn fill(text: &str, width: usize) -> String {
+    " ".repeat(width.saturating_sub(units(text)))
+}
+
+/// `text` padded on the right to `width` UTF-16 units.
 #[must_use]
 pub(crate) fn pad_end(text: &str, width: usize) -> String {
-    format!("{text:<width$}")
+    format!("{text}{}", fill(text, width))
 }
 
-/// `text` padded on the left to `width` letters.
+/// `text` padded on the left to `width` UTF-16 units.
 #[must_use]
 pub(crate) fn pad_start(text: &str, width: usize) -> String {
-    format!("{text:>width$}")
+    format!("{}{text}", fill(text, width))
 }
 
-/// The first `count` letters of `text`.
+/// The first `count` UTF-16 units of `text`; a letter that would straddle the cut is dropped.
 #[must_use]
 pub(crate) fn head(text: &str, count: usize) -> String {
-    text.chars().take(count).collect()
+    let mut used = 0_usize;
+
+    text.chars()
+        .take_while(|letter| {
+            used = used.saturating_add(letter.len_utf16());
+            used <= count
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -52,5 +67,14 @@ mod tests {
         for (ms, want) in cases {
             assert_eq!(ago(ms), want);
         }
+    }
+
+    #[test]
+    fn widths_count_utf16_units() {
+        assert_eq!(pad_end("a😀", 5), "a😀  ");
+        assert_eq!(pad_start("😀", 4), "  😀");
+        assert_eq!(head("a😀b", 2), "a");
+        assert_eq!(head("a😀b", 3), "a😀");
+        assert_eq!(head("abc", 9), "abc");
     }
 }
