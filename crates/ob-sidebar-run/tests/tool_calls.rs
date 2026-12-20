@@ -5,7 +5,7 @@ mod cases {
     use std::fs;
 
     use ob_sidebar::ToolCall;
-    use ob_sidebar_run::{parse_tool_calls, recent_tool_calls};
+    use ob_sidebar_run::{ToolCallCache, parse_tool_calls, recent_tool_calls};
     use pretty_assertions::assert_eq;
 
     fn call(label: &str, at: f64) -> ToolCall {
@@ -109,6 +109,36 @@ mod cases {
         assert_eq!(
             recent_tool_calls(&file, 3),
             Some(vec![call("New", 2.0), call("Old", 1.0)])
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn an_unchanged_file_is_not_read_again_and_a_changed_one_is() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("w.jsonl");
+        let mut cache = ToolCallCache::default();
+
+        assert_eq!(cache.recent(&file, 3), Some(Vec::new()));
+        fs::write(&file, format!("{}\n", pre("Read", 1)))?;
+
+        let stamped = fs::metadata(&file)?.modified()?;
+
+        assert_eq!(cache.recent(&file, 3), Some(vec![call("Read", 1.0)]));
+
+        // same size, same time: only a cache can still say Read
+        fs::write(&file, format!("{}\n", pre("Edit", 1)))?;
+        fs::File::options()
+            .write(true)
+            .open(&file)?
+            .set_modified(stamped)?;
+        assert_eq!(cache.recent(&file, 3), Some(vec![call("Read", 1.0)]));
+
+        fs::write(&file, format!("{}\n{}\n", pre("Edit", 1), pre("Bash", 2)))?;
+        assert_eq!(
+            cache.recent(&file, 3),
+            Some(vec![call("Bash", 2.0), call("Edit", 1.0)])
         );
 
         Ok(())

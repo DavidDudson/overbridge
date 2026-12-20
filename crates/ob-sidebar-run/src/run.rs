@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::actions::{MuxActions, Site};
 use crate::agent_cards::AgentCards;
 use crate::app::App;
-use crate::bindings::{Facts, MuxBindings};
+use crate::bindings::{Facts, MuxBindings, own_item};
 use crate::bound_keys::{BindingSource, Reads as BoundReads, bound_keys, has_bindings_block};
 use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
@@ -40,7 +40,7 @@ use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
-use crate::tool_calls::recent_tool_calls;
+use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
 use crate::world::{Parts, Sidebar};
 
@@ -491,18 +491,17 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         remove: &remove,
     };
     let source = binding_source(env.root.join("config.yml"));
-    let bindings = MuxBindings::new(
-        own,
-        &meta,
-        &program,
-        binding_facts(env, mux, &meta, &program, Rc::clone(&source)),
-    );
+    let mut facts = binding_facts(env, mux, &meta, &program, Rc::clone(&source));
+
+    facts.item = own_item(&meta, own);
+
+    let bindings = MuxBindings::new(own, &meta, &program, facts);
     let layout_file: PathBuf = meta.join("layout-choice");
     let views = Views::new(
         sidebar_layout(&env.root),
         layout_file,
         ViewReach {
-            listed: Box::new(|_id| Vec::new()),
+            listed: group_lister(&env.root),
             reload: Box::new({
                 let source = Rc::clone(&source);
 
@@ -514,6 +513,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     );
     let offset = zone_offset_min();
     let history_dir = meta.join("history");
+    let calls = RefCell::new(ToolCallCache::default());
     let drawing = Drawing::new(
         own,
         None,
@@ -522,7 +522,9 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
             now_ms: Box::new(now_ms),
             offset_min: Box::new(move || offset),
             tool_calls: Box::new(move |tab| {
-                recent_tool_calls(&ob_history::store::file_for(&history_dir, tab), 3)
+                calls
+                    .borrow_mut()
+                    .recent(&ob_history::store::file_for(&history_dir, tab), 3)
             }),
             bound: Box::new(move || {
                 let read = source.borrow();
@@ -556,6 +558,23 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
             1
         }
     }
+}
+
+/// What a group view asks of the decorators: the group order of the one it names.
+type Lister = dyn Fn(&str) -> Vec<String>;
+
+/// The group order of the decorator a group view names, read from the root config.
+fn group_lister(root: &Path) -> Box<Lister> {
+    let config = RefCell::new(RootConfig::new(root.join("config.yml"), Box::new(now_ms)));
+
+    Box::new(move |id| {
+        config
+            .borrow_mut()
+            .decorators()
+            .into_iter()
+            .find(|spec| spec.id == id)
+            .map_or_default(|spec| spec.groups)
+    })
 }
 
 /// `[sidebar] layout` of `repos.toml`; `auto` when it is missing, unreadable or names no layout.

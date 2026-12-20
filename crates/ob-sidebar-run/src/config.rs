@@ -134,5 +134,14 @@ fn spec_of(raw: &Value) -> Option<Spec> {
         id: raw.get("id")?.as_str()?.to_owned(),
         timeout_seconds: raw.get("timeoutSeconds")?.as_u64()?,
         refresh_seconds: raw.get("refreshSeconds")?.as_u64()?,
+        groups: raw
+            .get("groups")
+            .and_then(Value::as_array)
+            .map_or_default(|names| {
+                names
+                    .iter()
+                    .filter_map(|name| name.as_str().map(str::to_owned))
+                    .collect()
+            }),
     })
 }

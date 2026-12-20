@@ -7,7 +7,7 @@ mod cases {
 
     use ob_bindings::KeyBinding;
     use ob_sidebar::{BindingHost as _, BusyVerb, Footer, Input};
-    use ob_sidebar_run::{Facts, MuxBindings};
+    use ob_sidebar_run::{Facts, MuxBindings, own_item};
     use pretty_assertions::assert_eq;
 
     fn binding(
@@ -198,5 +198,25 @@ mod cases {
                 message: "no such repo".to_owned()
             }
         );
+    }
+
+    #[test]
+    fn the_own_item_is_the_card_id_of_the_top_cache() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let top = dir.path().join("top");
+
+        std::fs::create_dir_all(&top).expect("folder");
+
+        let item = own_item(dir.path(), "me");
+
+        assert_eq!(item(), None);
+        std::fs::write(
+            top.join("me.json"),
+            r#"{"links":[],"at":7,"headline":"12 fix it"}"#,
+        )
+        .expect("cache");
+        assert_eq!(item().as_deref(), Some("#12"));
+        std::fs::write(top.join("me.json"), r#"{"headline":"12 fix it"}"#).expect("cache");
+        assert_eq!(item(), None);
     }
 }

@@ -50,7 +50,11 @@ mod cases {
         ];
 
         for (stage, recorded, made) in table {
-            assert_eq!(stage_record(stage, recorded, 5).is_some(), made, "{stage}");
+            assert_eq!(
+                stage_record(stage, None, recorded, 5).is_some(),
+                made,
+                "{stage}"
+            );
         }
     }
 
@@ -74,6 +78,26 @@ mod cases {
                 "{\"kind\":\"stage\",\"at\":2000,\"stage\":\"check\",\"from\":\"plan\"}\n",
                 "{\"kind\":\"stage\",\"at\":3000,\"stage\":\"mergeable\",\"from\":\"check\"}\n",
             )
+        );
+    }
+
+    #[test]
+    fn a_record_carries_the_state_of_the_cell_it_entered() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Rc::new(Cell::new(1_000));
+        let mut cells = vec!["done".to_owned(); 16];
+
+        cells[3] = "running".to_owned();
+
+        let progress = Progress {
+            cells,
+            ..bar("check-fix", false)
+        };
+
+        notes(dir.path(), &clock).note("ws1", &progress);
+        assert_eq!(
+            history(dir.path(), "ws1"),
+            "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"check-fix\",\"cell\":\"running\"}\n"
         );
     }
 
