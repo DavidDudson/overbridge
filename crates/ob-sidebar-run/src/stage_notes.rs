@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use ob_fs::write_atomic_mode;
-use ob_history::store::file_for;
+use ob_history::store::{append_record, file_for};
 use ob_sidebar::{Progress, cell_of};
 use serde::Serialize;
 use serde_json::Value;
@@ -140,7 +140,7 @@ impl StageNotes {
         let history = file_for(&self.meta.join("history"), ws);
         let mark = serde_json::json!({ "stage": stage, "at": now });
 
-        ob_fs::append(&history, &[record]).is_ok()
+        append_record(&history, &record).is_ok()
             && write_atomic_mode(file, format!("{mark}\n").as_bytes(), 0o600).is_ok()
     }
 }
