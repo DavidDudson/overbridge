@@ -119,7 +119,7 @@ export function realPath(p: string): string {
 }
 
 /** Workspace name containing `dir`, if any. */
-export function workspaceOf(dir: string): string | undefined {
+function workspaceOf(dir: string): string | undefined {
   const rel = relative(root(), resolve(dir));
 
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) return;

@@ -1,4 +1,4 @@
-//! Verdicts recorded from the TypeScript policy (`src/request-policy.ts`) over argvs, paths and symlinks.
+//! Verdicts recorded from the TypeScript policy (deleted; the goldens keep its verdicts) over argvs, paths and symlinks.
 
 use std::collections::BTreeMap;
 

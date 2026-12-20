@@ -556,10 +556,10 @@ interface AuditRecord {
 }
 
 /**
- * A request an agent made (`src/request-run.ts`): who decided it and how it ended. It names the program only, never the arguments or
+ * A request an agent made (written by `ob-request-cmd`): who decided it and how it ended. It names the program only, never the arguments or
  * the agent's reason, like the Claude records that keep a tool name and no command text.
  */
-export interface RequestHistoryRecord {
+interface RequestHistoryRecord {
   kind: "request";
   /** Epoch ms of the event. */
   at: number;
