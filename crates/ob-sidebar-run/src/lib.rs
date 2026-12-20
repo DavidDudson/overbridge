@@ -5,9 +5,11 @@ mod app;
 mod history;
 mod runner;
 mod tabs;
+mod views;
 
 pub use actions::{MuxActions, Site};
 pub use app::{App, Look, Looks, Poll, Settled, World};
 pub use history::{History, Travelled, move_with_history, read_history, travel, visit};
 pub use runner::{ChildRunner, Ends, child_error};
 pub use tabs::MuxTabs;
+pub use views::{Offered, Reach, Views};

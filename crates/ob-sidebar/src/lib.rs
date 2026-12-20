@@ -40,6 +40,7 @@ mod statefile;
 mod staterec;
 mod sort;
 mod text;
+mod views;
 mod topcache;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
@@ -77,7 +78,8 @@ pub use lane::{Lane, lane_of, wants_you};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
 pub use gather::{Decorated, Extras, Judge, Model, Readers, Source, StateRead, gather};
 pub use screen::{Faults, Paint, Screen, footer_to_draw};
-pub use sort::{SidebarSort, sort_entries};
+pub use sort::{Grouping, SidebarSort, group_order, sort_entries};
+pub use views::{Layout, next_grouping, next_sort, offered_grouping, offered_sort};
 pub use text::{
     BadgedRow, StatusLine, Tint, badged_row, bar_text, duration_text, state_text, status_for,
     wrap_text,

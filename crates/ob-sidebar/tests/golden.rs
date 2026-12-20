@@ -73,7 +73,7 @@ mod cases {
 
         for case in golden["sorts"].as_array().expect("cases") {
             assert_eq!(
-                tabs(&sort_entries(&list, &mode(&case["mode"]))),
+                tabs(&sort_entries(&list, &mode(&case["mode"]), None)),
                 names(&case["order"]),
                 "mode {}",
                 case["mode"]
@@ -92,6 +92,7 @@ mod cases {
                 &mode(&case["mode"]),
                 case["focused"].as_bool().expect("flag"),
                 case["keep"].as_str(),
+                None,
             );
 
             assert_eq!(tabs(&arranged.list), names(&case["order"]), "case {case}");

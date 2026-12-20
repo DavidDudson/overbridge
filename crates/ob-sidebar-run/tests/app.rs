@@ -95,6 +95,7 @@ mod cases {
         fn holds(&self, _state: &()) -> Vec<String> {
             Vec::new()
         }
+        fn rearrange(&mut self, _model: &mut Model<()>) {}
     }
 
     impl Look for Fake {
@@ -104,7 +105,7 @@ mod cases {
         fn view(&self, _expanded: bool) -> CardView {
             CardView { now: 1_800_000_000_000.0, ..CardView::default() }
         }
-        fn looks(&self) -> Looks {
+        fn looks(&self, _width: usize) -> Looks {
             Looks { version: "v1".to_owned(), ..Looks::default() }
         }
         fn help(&self) -> Vec<HelpGroup> {

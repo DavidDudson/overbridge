@@ -29,6 +29,8 @@ pub trait Poll {
     fn poll(&mut self, last: &Model<Self::State>) -> Model<Self::State>;
     /// The repos this workspace holds.
     fn holds(&self, state: &Self::State) -> Vec<String>;
+    /// The list again in the order and trim a key just changed, with no new read.
+    fn rearrange(&mut self, model: &mut Model<Self::State>);
 }
 
 /// How a draw looks.
@@ -37,7 +39,8 @@ pub trait Look {
     fn now_ms(&self) -> f64;
     /// How the cards are drawn, with this pane's own card in full when `expanded`.
     fn view(&self, expanded: bool) -> CardView;
-    fn looks(&self) -> Looks;
+    /// The sort, group view and version of a draw `width` columns wide.
+    fn looks(&self, width: usize) -> Looks;
     fn help(&self) -> Vec<HelpGroup>;
 }
 
@@ -90,7 +93,7 @@ impl<W: World> App<W> {
 
 impl<W: World> TermPane for App<W> {
     fn render(&self, size: Size) -> Vec<String> {
-        let looks = self.world.looks();
+        let looks = self.world.looks(size.width);
         let view = self.world.view(self.pane.borrow().expanded());
         let help = self.world.help();
         let fault = self.model.fault.as_deref().or(self.model.decor_error.as_deref()).or(self.model.error_hint.as_deref());
@@ -127,6 +130,9 @@ impl<W: World> TermPane for App<W> {
             now_ms: self.world.now_ms(),
         };
         let chunk = self.pane.borrow_mut().on_chunk(&[convert(input)], &scene, &mut self.world);
+
+        drop(screen);
+        self.world.rearrange(&mut self.model);
 
         if matches!(chunk, Chunk::Quit) {
             return Flow::Quit;

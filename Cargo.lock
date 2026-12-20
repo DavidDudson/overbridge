@@ -5390,6 +5390,7 @@ name = "ob-sidebar"
 version = "2.0.0"
 dependencies = [
  "ob-cli",
+ "ob-decor",
  "ob-history",
  "ob-proto",
  "ob-state",

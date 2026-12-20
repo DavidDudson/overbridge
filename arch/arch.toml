@@ -118,7 +118,7 @@ obd-cmd = 5
 ob-checkq = 5
 ob-sweep = 4
 ob-view = 5   # +ob-apps: the agent view reads the live browser record
-ob-sidebar = 5       # ob-cli (name order), ob-history (the limit rows' working-hours window), ob-proto, ob-state (the finished rows' stage words), ob-termtext
+ob-sidebar = 6       # ob-cli (name order), ob-decor (group names are cleaned as a decorator's are), ob-history (the limit rows' working-hours window), ob-proto, ob-state (the finished rows' stage words), ob-termtext
 ob-gui-diff-gpui = 4
 ob-gui = 9           # +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane; +ob-gui-diff: the hunk patch actions it applies
 ob-gui-views = 4     # +ob-section and ob-units: the `gui-views` config section (docs/config-sections.md)
@@ -163,7 +163,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
-ob-sidebar-run = 25 # the pane over a world (App and its facets), the tab history and tab moves, the child runner and the action keys
+ob-sidebar-run = 35 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
 ob-action = 22          # +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate
 ob-argv = 7
 ob-gui-api = 90
@@ -214,7 +214,7 @@ ob-pty = 86   # +SPAWN_RETRY, RELAUNCH_KILL and ended_for_good, which the Rust `
 ob-shellview = 36
 ob-spawn = 3
 ob-stacks = 18
-ob-sidebar = 211 # the card text, rows, limit rows, frame, one draw, one poll, the cache links, the workspace order, the card label, its assembly, the cache file check, the state record check, the state file read, the agent record, the meters, the card hints, the cleanup mark, the side files and the card list (layers 3 to 8) of the terminal sidebar port
+ob-sidebar = 221 # the view cycles and group view; the card text, rows, limit rows, frame, one draw, one poll, the cache links, the workspace order, the card label, its assembly, the cache file check, the state record check, the state file read, the agent record, the meters, the card hints, the cleanup mark, the side files and the card list (layers 3 to 8) of the terminal sidebar port
 ob-termtext = 20
 ob-pane = 13
 ob-decor = 27
