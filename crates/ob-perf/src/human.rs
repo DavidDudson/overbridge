@@ -36,10 +36,16 @@ pub struct HumanInput {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct HumanStats {
     pub prompts: i64,
+    /// Prompts the watch or another automation typed.
+    #[serde(default)]
+    pub auto: i64,
     pub measured: i64,
     pub chars: i64,
     #[serde(rename = "maxChars")]
     pub max_chars: i64,
+    /// Measured prompts per length bucket.
+    #[serde(default)]
+    pub buckets: [i64; 5],
     #[serde(rename = "questionsAsked")]
     pub questions_asked: i64,
     #[serde(rename = "questionsAnswered")]
@@ -275,6 +281,57 @@ fn human_footer(stats: &HumanStats) -> String {
         "prompts {}{lengths} · asked {asked}, answered {answered}, unanswered {open}",
         stats.prompts
     )
+}
+
+/// The involvement lines of a summary, or none when there was none.
+pub(crate) fn human_lines(stats: &HumanStats) -> Vec<String> {
+    if stats.prompts == 0 && stats.questions_asked == 0 && stats.permissions_asked == 0 {
+        return Vec::new();
+    }
+
+    let counted =
+        |count: i64, word: &str| format!("{count} {word}{}", if count == 1 { "" } else { "s" });
+    let automated = if stats.auto == 0 {
+        String::new()
+    } else {
+        format!(" (+{} automated)", stats.auto)
+    };
+    let lengths = if stats.measured > 0 {
+        format!(
+            ", {} chars, mean {}, longest {}",
+            stats.chars,
+            js_str(round_js(to_f64(stats.chars) / to_f64(stats.measured))),
+            stats.max_chars
+        )
+    } else {
+        String::new()
+    };
+    let mut lines = vec![format!(
+        "human    {}{automated}{lengths}",
+        counted(stats.prompts, "prompt")
+    )];
+
+    if stats.measured > 0 {
+        let buckets: Vec<String> = BUCKET_LABELS
+            .iter()
+            .zip(stats.buckets)
+            .map(|(label, count)| format!("{label} {count}"))
+            .collect();
+
+        lines.push(format!("lengths  {}", buckets.join("  ")));
+    }
+
+    lines.push(format!(
+        "asked    questions {} ({} answered, {} declined)  permissions {} ({} allowed, {} declined)",
+        stats.questions_asked,
+        stats.questions_answered,
+        stats.questions_declined,
+        stats.permissions_asked,
+        stats.permissions_answered,
+        stats.permissions_declined
+    ));
+
+    lines
 }
 
 /// The lengths of the listed prompts as bucket counts, for the distribution line.
