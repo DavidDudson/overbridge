@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use ob_pane::{Flow, Input, Pane as _, Size};
 use ob_proto::gui::WorkRow;
-use ob_worklist::Class;
+use ob_worklist::{Class, FrozenRow};
 use ob_worklist_cmd::{Actions, Cache, Failure, REFRESH_MS, Refresher, Source, Worklist};
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -31,6 +31,8 @@ struct Fake {
     opened: Vec<String>,
     started: Vec<(String, String)>,
     start_error: Option<Failure>,
+    frozen: Vec<FrozenRow>,
+    thawed: Vec<String>,
 }
 
 impl Source for Fake {
@@ -42,6 +44,9 @@ impl Source for Fake {
     }
     fn now_ms(&mut self) -> i64 {
         self.now
+    }
+    fn frozen(&mut self) -> Result<Vec<FrozenRow>, Failure> {
+        Ok(self.frozen.clone())
     }
 }
 
@@ -64,6 +69,11 @@ impl Actions for Fake {
     }
     fn silence(&mut self, _url: &str, key: &str) -> String {
         format!("silenced {key}")
+    }
+    fn thaw(&mut self, ws: &str) -> Result<(), Failure> {
+        self.thawed.push(ws.to_owned());
+        self.frozen.retain(|row| row.ws != ws);
+        Ok(())
     }
 }
 
@@ -143,5 +153,43 @@ fn enter_opens_the_detail_and_o_opens_the_link() {
     assert!(screen(&pane).contains("Ticket"));
     key(&mut pane, "o");
     assert_eq!(pane.host().opened.len(), 1);
+    assert_eq!(key(&mut pane, "q"), Flow::Quit);
+}
+
+fn frozen_row(ws: &str) -> FrozenRow {
+    FrozenRow {
+        ws: ws.to_owned(),
+        since: "2026-01-01T00:00:00Z".to_owned(),
+        claims: vec!["app:feat".to_owned()],
+        dropped: false,
+        why: "frozen".to_owned(),
+    }
+}
+
+#[test]
+fn v_shows_the_frozen_workspaces_z_thaws_one_and_v_returns() {
+    let mut host = fake(10, 5);
+
+    host.frozen = vec![frozen_row("ws1"), frozen_row("ws2")];
+
+    let mut pane = Worklist::new(host);
+
+    key(&mut pane, "v");
+    assert!(screen(&pane).contains("Frozen"));
+    key(&mut pane, "j");
+    assert_eq!(key(&mut pane, "z"), Flow::Work);
+    assert!(screen(&pane).contains("thawing ws2…"));
+    pane.work();
+    assert_eq!(pane.host().thawed, vec!["ws2".to_owned()]);
+    assert!(!screen(&pane).contains("ws2"));
+    key(&mut pane, "v");
+    assert!(screen(&pane).contains("Tickets"));
+}
+
+#[test]
+fn q_quits_from_the_frozen_view() {
+    let mut pane = Worklist::new(fake(10, 5));
+
+    key(&mut pane, "v");
     assert_eq!(key(&mut pane, "q"), Flow::Quit);
 }
