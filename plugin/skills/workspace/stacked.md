@@ -18,3 +18,13 @@ The guard blocks the rest: `checkout` bypasses claims, `trunk` puts the workspac
 default branch, and `unstack`, `modify`, `link`, `merge` and `switch` rewrite stacks across
 workspaces or are interactive. Ask the user for those (Merge is a top-panel action). Use the
 `gh-stack` skill for non-interactive flags and the rebase/conflict flow.
+
+## Conflicts (exit 3)
+
+`gh stack rebase`, `rebase --upstack`, `push` and `submit` exit 3 when a layer conflicts with its base. Over a week, `rebase --continue` failed more often than it passed because the files were still unmerged.
+
+1. Read the exit-3 output: it names the layer and the files. Do not retry the same command.
+2. Resolve the files, then `git add <files>` (a conflicted file left unstaged makes `--continue` exit 3 again).
+3. `gh stack rebase --continue`. Repeat for each layer it stops on.
+4. `gh stack rebase --abort` restores every layer when the resolution goes wrong.
+5. Rebase only when the bottom layer is behind the default branch. A stack whose lower layer merged by squash conflicts on every layer: use `merge-main` on the first layer, then rebase `--upstack`.
