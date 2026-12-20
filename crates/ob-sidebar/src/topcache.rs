@@ -16,7 +16,7 @@ pub enum CacheFile {
 }
 
 /// A value as the faults name it: `null`, `an array`, `a string`.
-const fn describe(value: Option<&Value>) -> &'static str {
+pub(crate) const fn describe(value: Option<&Value>) -> &'static str {
     match value {
         None => "missing",
         Some(Value::Null) => "null",
