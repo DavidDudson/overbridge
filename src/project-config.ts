@@ -167,9 +167,9 @@ export interface CheckChangedConfig {
 const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
-export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
+const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
 
-export type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
+type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
 
 export interface CheckScope {
   /** `enforce` refuses the command, `warn` prints why and runs it, `off` skips the check. */

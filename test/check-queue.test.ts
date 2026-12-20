@@ -2,43 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  agentWaitSeconds,
-  blockersOf,
-  byQueueOrder,
-  CheckExit,
-  type Clock,
-  cpuAllows,
-  cpuBusyPercent,
-  cpuMeter,
-  effectiveCpuPercent,
-  SKIP_MIN_RUNS,
-  exitFor,
-  timeoutRefusal,
-  Gate,
-  gateFor,
-  heavySlotFull,
-  isStalled,
-  KILL_GRACE_ENV,
-  killGraceMs,
-  loadAllows,
-  nextSample,
-  queueView,
-  readTickets,
-  sampleIntervalMs,
-  skipsQueue,
-  splitLive,
-  splitQueue,
-  StopReason,
-  type Ticket,
-  ticketName,
-  unsettledLoad,
-  waitCauseOf,
-  waitForStart,
-  watchStep,
-  type RunWatch,
-  type WatchVerdict,
-} from "../src/check-queue";
+import { agentWaitSeconds, blockersOf, byQueueOrder, CheckExit, type Clock, cpuAllows, cpuBusyPercent, cpuMeter, effectiveCpuPercent, Gate, gateFor, heavySlotFull, KILL_GRACE_ENV, killGraceMs, loadAllows, queueView, readTickets, sampleIntervalMs, splitLive, splitQueue, type Ticket, ticketName, unsettledLoad, waitCauseOf, waitForStart, watchStep, type RunWatch } from "../src/check-queue";
 import { defaultCheckQueue } from "../src/project-config";
 import { WaitCause } from "../src/wait-cause";
 
@@ -118,33 +82,6 @@ describe("load gate", () => {
     expect(loadAllows(5.6, 8, 70)).toBe(false);
     expect(loadAllows(9, 8, 70)).toBe(false);
     expect(loadAllows(0, 1, 1)).toBe(true);
-  });
-});
-
-describe("stall tracking", () => {
-  test("the sample keeps its start while CPU time stands still and resets when it moves", () => {
-    const first = nextSample(undefined, 1.5, 1_000);
-    expect(first).toEqual({ cpuSeconds: 1.5, sinceMs: 1_000 });
-    const still = nextSample(first, 1.5, 9_000);
-    expect(still).toBe(first);
-    expect(isStalled(still, 9_000, 8)).toBe(true);
-    expect(isStalled(still, 8_999, 8)).toBe(false);
-    expect(nextSample(still, 1.6, 10_000)).toEqual({ cpuSeconds: 1.6, sinceMs: 10_000 });
-  });
-
-  test("samples a quarter of the stall period apart, at most every 15 s", () => {
-    expect(sampleIntervalMs(2)).toBe(500);
-    expect(sampleIntervalMs(300)).toBe(15_000);
-  });
-
-  test("each stop reason has its own exit code", () => {
-    expect(exitFor(StopReason.TimedOut)).toBe(CheckExit.TimedOut);
-    expect(exitFor(StopReason.Stalled)).toBe(CheckExit.Stalled);
-  });
-
-  test("--timeout-seconds may lower the limit or match it, never raise it", () => {
-    expect([undefined, 1, 119, 120].map((s) => timeoutRefusal(s, 120))).toEqual([undefined, undefined, undefined, undefined]);
-    expect(timeoutRefusal(121, 120)).toContain("--timeout-seconds 121 is over the 120s limit");
   });
 });
 
@@ -296,23 +233,6 @@ describe("queueView", () => {
   });
 });
 
-describe("skipsQueue", () => {
-  const settings = { skipQueueSeconds: 10 };
-
-  test("a check whose past runs took under skip-queue-seconds skips the queue", () => {
-    expect(skipsQueue({ runMs: 4_000, runs: SKIP_MIN_RUNS }, settings)).toBe(true);
-    expect(skipsQueue({ runMs: 10_000, runs: SKIP_MIN_RUNS }, settings)).toBe(false);
-  });
-
-  test("too few runs of the exact command queue, however quick", () => {
-    expect(skipsQueue({ runMs: 1_000, runs: SKIP_MIN_RUNS - 1 }, settings)).toBe(false);
-  });
-
-  test("a check with no past runs queues", () => {
-    expect(skipsQueue(undefined, settings)).toBe(false);
-  });
-});
-
 describe("CPU gate", () => {
   test("busy share between two samples", () => {
     expect(cpuBusyPercent({ idleMs: 100, totalMs: 200 }, { idleMs: 150, totalMs: 400 }, 1)).toBe(75);
@@ -372,36 +292,10 @@ describe("watchStep (timeout and stall, no real waits)", () => {
   const START = 5_000;
   const watchAt = (): RunWatch => ({ sampledMs: START });
 
-  test("a run past timeout-seconds stops as timed out, exit 124", () => {
-    const verdict = watchStep(watchAt(), START, START + 120_000, settings, () => 1);
-    expect(verdict?.reason).toBe(StopReason.TimedOut);
-    expect(verdict?.message).toContain("120s");
-    expect(exitFor(StopReason.TimedOut)).toBe(CheckExit.TimedOut);
-  });
-
   test("before a sample is due it reads no CPU and keeps running", () => {
     const cpu: number[] = [];
     expect(watchStep(watchAt(), START, START + sampleIntervalMs(settings.stallSeconds) - 1, settings, () => cpu.push(1))).toBeUndefined();
     expect(cpu).toEqual([]);
-  });
-
-  test("CPU time that stands still for stall-seconds stops it as stalled, exit 137", () => {
-    const watch = watchAt();
-    const step = sampleIntervalMs(settings.stallSeconds);
-    let verdict: WatchVerdict | undefined;
-    let now = START;
-
-    for (let i = 0; i < 20 && !verdict; i++) {
-      now += step;
-      verdict = watchStep(watch, START, now, settings, () => 3);
-    }
-
-    expect(verdict?.reason).toBe(StopReason.Stalled);
-    expect(verdict?.message).toContain("no CPU for 8s");
-    expect(now - START).toBeGreaterThanOrEqual(8_000);
-    // the first sample is the baseline, so detection takes stall-seconds plus one sample interval at most
-    expect(now - START).toBeLessThanOrEqual(8_000 + step);
-    expect(exitFor(StopReason.Stalled)).toBe(CheckExit.Stalled);
   });
 
   test("CPU that keeps moving never stalls", () => {

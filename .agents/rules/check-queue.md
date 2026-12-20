@@ -1,15 +1,10 @@
 ---
 paths:
   - "src/check-queue.ts"
-  - "src/check-command.ts"
   - "src/check-timeout.ts"
   - "src/check-estimate.ts"
   - "src/check-priority.ts"
-  - "src/check-pass.ts"
   - "src/check-scope.ts"
-  - "src/check-changed.ts"
-  - "src/check-summary.ts"
-  - "src/graph-build.ts"
   - "src/heavy.ts"
   - "src/checks*.ts"
   - "src/workspace-class.ts"
@@ -45,7 +40,7 @@ paths:
 - Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
 - Add every new scope refusal to `scopeRefusal` (`src/check-scope.ts`, `crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrappedCommand` in `check-scope.ts`; never unwrap `overbridge check`.
-- Refuse `sh -c` scripts that chain commands (`chainRefusal`).
+- Refuse `sh -c` scripts that chain commands (`chain_refusal` in `crates/ob-checkq`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format byte-compatible between TypeScript and Rust.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.

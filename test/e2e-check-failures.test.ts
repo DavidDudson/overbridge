@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { failuresFile, readFailures } from "../src/check-pass";
 import { join } from "node:path";
 import { root, tmp, ws, useE2e } from "./helpers/e2e";
+
+const failuresFile = (meta: string) => join(meta, "check-failures.json");
+
+/** The recorded failures in `meta`, as the check flow wrote them. */
+const readFailures = (meta: string): Record<string, { tail: string }> =>
+  JSON.parse(readFileSync(failuresFile(meta), "utf8")) as Record<string, { tail: string }>;
 
 useE2e({ init: true });
 
