@@ -7,6 +7,7 @@ mod findings;
 mod fmt;
 mod frame;
 mod hooks;
+mod human;
 mod machine;
 mod procs;
 mod review;
@@ -33,6 +34,10 @@ pub use frame::{ListCursor, ViewFrame};
 pub use hooks::{
     HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HookExtras, HookOffender, HookRow, list_hooks,
     render_hooks,
+};
+pub use human::{
+    HUMAN_COLUMNS, HUMAN_DEFAULT, HUMAN_PRESETS, HumanInput, HumanScreen, HumanStats, list_human,
+    render_human,
 };
 pub use machine::{MachineFrame, MachineLast, MachineStats, MachineView, render_machine};
 pub use procs::{
