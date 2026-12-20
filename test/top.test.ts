@@ -183,7 +183,7 @@ describe("activate", () => {
     cleanup: () => void calls.push("cleanup"),
     ready: (p, r) => void calls.push(`ready ${p.number} ${r}`),
     merge: (p) => void calls.push(`merge ${p.number}`),
-    run: (cmd, dir, env) => void calls.push(`run ${cmd} in ${dir} pr=${env.OVERBRIDGE_PR}`),
+    run: (b) => void calls.push(`run ${b.spec.run} in ${b.dir} pr=${b.env.OVERBRIDGE_PR}`),
   };
 
   beforeEach(() => void (calls.length = 0));

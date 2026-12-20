@@ -74,7 +74,7 @@ describe("buttons", () => {
 
     const deps: ActDeps = {
       open: (u) => void calls.push(`open ${u}`),
-      run: (cmd, dir, env) => void calls.push(`run ${cmd} in ${dir} branch=${env.OVERBRIDGE_BRANCH}`),
+      run: (b) => void calls.push(`run ${b.spec.run} in ${b.dir} branch=${b.env.OVERBRIDGE_BRANCH}`),
       spawn: () => undefined,
       start: () => undefined,
       stop: () => undefined,
