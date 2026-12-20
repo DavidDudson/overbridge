@@ -4837,6 +4837,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-feed"
+version = "2.0.0"
+dependencies = [
+ "ob-proto",
+ "obd",
+ "pretty_assertions",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ob-findings"
 version = "2.0.0"
 dependencies = [
