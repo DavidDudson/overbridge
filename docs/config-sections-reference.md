@@ -99,6 +99,7 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`. |
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
+| `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
 
 ## gui-chat
 
@@ -112,3 +113,22 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-chat.tool-output-lines` | integer | `8` | How many lines of a tool call's output show before the rest folds into a count. |
 | `gui-chat.history-size` | integer | `100` | How many sent messages the composer remembers for recall with up. |
 | `gui-chat.suggestions` | integer | `5` | How many matches the composer offers while a `/command` or an `@file` is typed. |
+
+## stack
+
+The `stack:` section.
+
+Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
+
+| key | type | default | description |
+|---|---|---|---|
+| `stack.style` | mapping | `"gh-stack"` | How a stack is built. |
+| `stack.max-depth` | integer | `4` | The most layers one stack may have; `0` is unlimited. Sibling PRs on the default branch do not count. |
+| `stack.on-depth` | mapping | `"squash"` | What to do with a stack past `max-depth`. |
+| `stack.intensity` | mapping | `"medium"` | How hard to push work into small PRs and stacks. |
+| `stack.thresholds.single-pr-lines` | integer or null | `` | A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack. |
+| `stack.thresholds.target-lines` | integer or null | `` | The size a layer aims for, in changed lines. |
+| `stack.thresholds.min-lines` | integer or null | `` | A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own. |
+| `stack.thresholds.max-lines` | integer or null | `` | A layer with more changed lines than this must be split. |
+| `stack.thresholds.max-files` | integer or null | `` | A layer touching more files than this must be split. |
+| `stack.thresholds.siblings` | boolean or null | `` | Independent changes become sibling PRs on the default branch instead of layers of one stack. |
