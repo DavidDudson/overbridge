@@ -80,6 +80,7 @@ mod state;
 mod supervisor;
 mod tab;
 mod thaw;
+mod top_sweep;
 mod up;
 
 pub use agent_invocation::{
@@ -127,6 +128,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr"],
     &["review", "dismiss"],
     &["top", "press"],
+    &["top", "sweep"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
 ];
@@ -196,6 +198,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     }
     let mut ctx = ctx_of(env, io);
 
+    if let ["top", "sweep", rest @ ..] = words.as_slice() {
+        let done = top_sweep::run(&mut ctx, session, rest);
+
+        return finish(&mut ctx, done);
+    }
     if let ["keep", rest @ ..] = words.as_slice() {
         let done = keep::run(&ctx, session, rest);
 

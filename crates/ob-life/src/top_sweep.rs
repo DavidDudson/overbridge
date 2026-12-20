@@ -1,0 +1,397 @@
+//! `overbridge top sweep` (`sweepWithServer` and `sweepMerged` of the deleted `src/merge-sweep.ts`): the merged-PR sweep over the real state, git and obd.
+//!
+//! Stale top caches refresh through obd first (`POST /refresh/top/<ws>`); the sweep refreshes in this process only the ones obd could
+//! not take. It then decides every workspace with `ob_sweep::sweep_merged`, marks the ones held back by unsaved work, thaws the
+//! workspaces whose blocker merged and starts removing the ones that may go. obd runs it every merge-sweep interval (`sweep_run.rs`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::thread;
+
+use ob_cli::{Env, GitCli};
+use ob_git::Git;
+use ob_proto::state::{CleanupCause, CleanupRecord, State, WorkspaceBlocker};
+use ob_sweep::{
+    AgentFacts, AgentSource, BlockerFacts, BlockerVerdict, PortError, Refresh, SweepFacts, Verdict,
+    blocker_verdict, merged_prompt, record_blocks, stale_candidates, sweep_merged,
+};
+use ob_ws::{agent_detail, at_rest};
+use serde_json::{Map, Value, json};
+
+use crate::args::parse;
+use crate::failure::Failure;
+use crate::hosted::SessionApi;
+use crate::hosted_net::SocketApi;
+use crate::layout::own_command;
+use crate::opening::log;
+use crate::order::{is_removing, pid_alive};
+use crate::rm::claims_of;
+use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
+use crate::rm_cache::{claimed_cache, has_merged, read_top_cache};
+use crate::rm_types::RemoveError;
+use crate::rm_unsaved::{Site, no_unsaved_work};
+use crate::state::{read_state_value, read_workspace, update_state, workspaces_of};
+use crate::thaw::thaw;
+use crate::{Ctx, Session};
+
+type Record = Map<String, Value>;
+
+fn port_error(fault: impl std::fmt::Display) -> PortError {
+    PortError::new(fault.to_string())
+}
+
+/// Milliseconds as the float the agent-state reader takes; an unrepresentable one reads as far in the future.
+fn millis(ms: u64) -> f64 {
+    ms.to_string().parse().unwrap_or(f64::MAX)
+}
+
+/// Whether the hook wrote a turn summary with edits in it (`readTurn(ws)?.edits > 0`).
+fn turn_has_edits(env: &Env, ws: &str) -> bool {
+    std::fs::read_to_string(env.meta().join("agent").join(format!("{ws}.turn.json")))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|turn| turn.get("edits").and_then(Value::as_f64))
+        .is_some_and(|edits| edits.is_finite() && edits > 0.0)
+}
+
+/// Whether the cache of `ws` says every claimed PR merged, unless a claim moved since it was built.
+fn cache_merged(env: &Env, workspaces: &Record, ws: &str) -> Result<bool, PortError> {
+    let record = workspaces
+        .get(ws)
+        .and_then(Value::as_object)
+        .ok_or_else(|| port_error(format!("no workspace '{ws}'")))?;
+    let claims = claims_of(ws, record).map_err(port_error)?;
+
+    Ok(has_merged(&claimed_cache(
+        read_top_cache(&env.meta(), ws),
+        &claims,
+    )))
+}
+
+/// What the sweep reads of the world, live.
+struct World<'world> {
+    env: &'world Env,
+    now_ms: u64,
+    workspaces: &'world Record,
+}
+
+impl AgentSource for World<'_> {
+    fn agent(&self, ws: &str) -> Result<AgentFacts, PortError> {
+        let alive = |pid: u32| pid_alive(u64::from(pid));
+        let detail = agent_detail(&self.env.meta(), ws, millis(self.now_ms), &alive);
+        let mid_turn = detail.is_some_and(|found| !at_rest(Some(&found.state)) || found.agents > 0);
+
+        Ok(AgentFacts {
+            working: mid_turn && turn_has_edits(self.env, ws),
+        })
+    }
+}
+
+impl SweepFacts for World<'_> {
+    fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
+        Ok(read_top_cache(&self.env.meta(), ws)
+            .get("at")
+            .and_then(Value::as_u64))
+    }
+
+    fn merged(&self, ws: &str) -> Result<bool, PortError> {
+        cache_merged(self.env, self.workspaces, ws)
+    }
+
+    fn clean(&self, ws: &str) -> Result<bool, PortError> {
+        let record = self
+            .workspaces
+            .get(ws)
+            .and_then(Value::as_object)
+            .ok_or_else(|| port_error(format!("no workspace '{ws}'")))?;
+        let claims = claims_of(ws, record).map_err(port_error)?;
+        let site = Site {
+            env: self.env,
+            ws,
+            claims: &claims,
+        };
+
+        Ok(no_unsaved_work(&site, &Git::default()))
+    }
+
+    fn rm_ok(&self, ws: &str) -> Result<bool, PortError> {
+        Ok(ob_guard::rm_allow::verdict(&self.env.root, &self.env.meta(), ws).is_ok())
+    }
+
+    fn open_proposals(&self, ws: &str) -> Result<u64, PortError> {
+        Ok(u64::try_from(obd::open_proposals(&self.env.meta(), ws)).unwrap_or(u64::MAX))
+    }
+}
+
+/// Refreshes in this process the caches obd did not take.
+struct Refresher<'refresher> {
+    env: &'refresher Env,
+    served: BTreeSet<String>,
+}
+
+impl Refresh for Refresher<'_> {
+    fn refresh(&mut self, ws: &str) {
+        if self.served.contains(ws) {
+            return;
+        }
+        // a cache that cannot be read again stays as it was, as with a flaky network in TypeScript
+        let _kept = ob_cli::top_refresh::run(self.env, &GitCli, &["--ws", ws], &mut |_line| {});
+    }
+}
+
+/// A workspace name that is one path segment, so it can be part of a request path unescaped.
+fn is_segment(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|found| found.is_ascii_alphanumeric() || matches!(found, '-' | '_' | '.'))
+}
+
+/// The workspaces obd refreshed: all asked at once, as it caps how many run together.
+fn serve_refresh(obd: Option<&SocketApi>, stale: &[String]) -> BTreeSet<String> {
+    let Some(host) = obd else {
+        return BTreeSet::new();
+    };
+
+    thread::scope(|scope| {
+        let asked: Vec<_> = stale
+            .iter()
+            .filter(|ws| is_segment(ws))
+            .map(|ws| {
+                scope.spawn(move || {
+                    let reply = host.call("POST", &format!("/refresh/top/{ws}"), None);
+
+                    (ws.clone(), reply.is_some_and(|answer| answer.status == 200))
+                })
+            })
+            .collect();
+
+        asked
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .filter(|(_, served)| *served)
+            .map(|(ws, _)| ws)
+            .collect()
+    })
+}
+
+/// Set or clear each workspace's "merged · unsaved work" mark, writing state only when a mark changes.
+fn apply_blocks(ctx: &mut Ctx<'_>, state: &State, verdicts: &BTreeMap<String, Verdict>) {
+    let mut next = state.clone();
+
+    if !record_blocks(&mut next, verdicts) {
+        return;
+    }
+    let changed: Vec<(String, bool)> = next
+        .workspaces
+        .iter()
+        .filter(|(ws, workspace)| {
+            state
+                .workspaces
+                .get(*ws)
+                .is_some_and(|old| old.removal_blocked != workspace.removal_blocked)
+        })
+        .map(|(ws, workspace)| (ws.clone(), workspace.removal_blocked.is_some()))
+        .collect();
+    let written = update_state(&ctx.env.meta(), |root| {
+        for (ws, blocked) in &changed {
+            let Some(record) = root
+                .get_mut("workspaces")
+                .and_then(|all| all.get_mut(ws))
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+
+            record.shift_remove("removalBlocked");
+            if *blocked {
+                record.insert("removalBlocked".to_owned(), json!("merged-unsaved"));
+            }
+        }
+
+        Ok(())
+    });
+
+    if let Err(fault) = written {
+        log(ctx, &format!("sweep: {fault}"));
+    }
+}
+
+/// Thaw `ws`, telling its agent its blocker merged.
+fn thaw_merged(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<(), Failure> {
+    let record = read_workspace(ctx, ws)?;
+
+    thaw(ctx, ws, &record, Some(prompt))
+}
+
+/// Record that `ws`'s blocker went without merging, once.
+fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
+    let at = ob_gh::iso_text(ctx.now_ms);
+    let written = update_state(&ctx.env.meta(), |root| {
+        if let Some(blocked) = root
+            .get_mut("workspaces")
+            .and_then(|all| all.get_mut(ws))
+            .and_then(|record| record.get_mut("iceboxed"))
+            .and_then(|frozen| frozen.get_mut("blocked"))
+            .and_then(Value::as_object_mut)
+            && !blocked.contains_key("gone")
+        {
+            blocked.insert("gone".to_owned(), json!({ "at": at, "why": why }));
+        }
+
+        Ok(())
+    });
+
+    if let Err(fault) = written {
+        log(ctx, &format!("{ws}: block check failed: {fault}"));
+    }
+}
+
+/// Thaw each blocked workspace whose blocker merged, and surface (once) each whose blocker went without merging. One workspace's
+/// failure never stops the rest; a failed thaw is retried next pass. A PR blocker is the watch's: the sweep reads no GitHub.
+fn resolve_blocked(ctx: &mut Ctx<'_>) {
+    let Ok(Some(root)) = read_state_value(ctx) else {
+        return;
+    };
+    let Ok(workspaces) = workspaces_of(&root) else {
+        return;
+    };
+    let cleanups: Vec<CleanupRecord> = root
+        .get("cleanups")
+        .cloned()
+        .and_then(|listed| serde_json::from_value(listed).ok())
+        .unwrap_or_default();
+
+    for (ws, record) in workspaces {
+        let Some(record) = record.as_object() else {
+            continue;
+        };
+        let frozen = record.get("iceboxed");
+        let Some(blocked) = frozen
+            .and_then(|mark| mark.get("blocked"))
+            .and_then(Value::as_object)
+        else {
+            continue;
+        };
+        // a surfaced block is looked at again: removal deletes the workspace before it logs the merge, so a pass in between reads "gone"
+        if blocked.contains_key("onPr") || is_removing(record, ctx.now_ms) {
+            continue;
+        }
+        let Some(on) = blocked
+            .get("on")
+            .cloned()
+            .and_then(|found| serde_json::from_value::<WorkspaceBlocker>(found).ok())
+        else {
+            continue;
+        };
+        let present = workspaces.contains_key(&on.ws);
+        let merged = present
+            && match cache_merged(ctx.env, workspaces, &on.ws) {
+                Ok(found) => found,
+                Err(fault) => {
+                    log(ctx, &format!("{ws}: block check failed: {fault}"));
+                    continue;
+                }
+            };
+        let since = frozen
+            .and_then(|mark| mark.get("since"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let decision = blocker_verdict(
+            &on.ws,
+            &BlockerFacts {
+                present,
+                merged,
+                cleanups: &cleanups,
+                since,
+            },
+        );
+
+        if blocked.contains_key("gone") && decision.verdict != BlockerVerdict::Merged {
+            continue;
+        }
+        match decision.verdict {
+            BlockerVerdict::Merged => match thaw_merged(ctx, ws, &merged_prompt(&on)) {
+                Ok(()) => log(ctx, &format!("thawed {ws}: {}", decision.why)),
+                Err(fault) => log(ctx, &format!("{ws}: block check failed: {fault}")),
+            },
+            BlockerVerdict::Gone => {
+                mark_gone(ctx, ws, &decision.why);
+                log(
+                    ctx,
+                    &format!(
+                        "{ws} stays frozen: {}; `overbridge thaw {ws}` or block it on something else",
+                        decision.why
+                    ),
+                );
+            }
+            BlockerVerdict::Wait => {}
+        }
+    }
+}
+
+/// Start removing each workspace the sweep decided to remove, logging the refusal or why it goes.
+fn remove_all(ctx: &mut Ctx<'_>, session: &dyn Session, removals: &[ob_sweep::Removal]) {
+    let spawn = worker_spawner(ctx.env, own_command(ctx));
+
+    for removal in removals {
+        let why = if removal.cause == CleanupCause::Cleanup {
+            "marked ready for cleanup"
+        } else {
+            "every PR has merged"
+        };
+        let begin = Begin {
+            previous: None,
+            landing: Landing::IfFocused,
+            cause: Some(removal.cause.as_str()),
+        };
+        let io = BeginIo {
+            now_ms: ctx.now_ms,
+            mux: session,
+            spawn: &spawn,
+        };
+
+        match begin_removal(ctx.env, &removal.ws, &begin, &io) {
+            Ok(()) => log(ctx, &format!("removing {}: {why}", removal.ws)),
+            Err(RemoveError::Failed(refusal)) => log(ctx, &refusal),
+        }
+    }
+}
+
+/// `overbridge top sweep`: the words after `sweep`. Options are read and ignored, as TypeScript did.
+pub(crate) fn run(
+    ctx: &mut Ctx<'_>,
+    session: &dyn Session,
+    words: &[&str],
+) -> Result<i32, Failure> {
+    parse(words, &["ws"], &["force"])?;
+    let Some(root) = read_state_value(ctx)? else {
+        return Ok(0);
+    };
+    let state: State = serde_json::from_value(root.clone())
+        .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
+    let workspaces = workspaces_of(&root)?;
+    let (env, now_ms) = (ctx.env, ctx.now_ms);
+    let alive = |pid: u64| pid_alive(pid);
+    let world = World {
+        env,
+        now_ms,
+        workspaces,
+    };
+    let stale = stale_candidates(&state, now_ms, &alive, |ws| {
+        world.cache_at(ws).ok().flatten()
+    });
+    let mut refresher = Refresher {
+        env,
+        served: serve_refresh(ctx.obd, &stale),
+    };
+    let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
+
+    for fault in &outcome.faults {
+        log(ctx, fault);
+    }
+    apply_blocks(ctx, &state, &outcome.verdicts);
+    resolve_blocked(ctx);
+    remove_all(ctx, session, &outcome.removals);
+
+    Ok(0)
+}

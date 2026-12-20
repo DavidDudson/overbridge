@@ -5123,6 +5123,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-guard",
  "ob-history-native",
  "ob-mux",
  "ob-proc",
