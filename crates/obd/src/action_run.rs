@@ -508,6 +508,36 @@ mod tests {
         );
     }
 
+    fn decision_from(client: &str, token: &str) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "version": 1,
+            "action": "request-approve",
+            "args": { "id": "ab12", "digest": "d1", "workspace": true },
+            "idempotencyKey": "decide-ab12-d1",
+            "clientId": client,
+            "humanToken": token,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_gui_and_a_tui_deciding_one_request_run_it_once_and_both_see_the_answer() {
+        let (plain, runs, seen) = counting();
+        let handle = plain.with_human(Arc::new(|given| given == "s3cret"));
+
+        let (gui, _key) = answer(&handle, &decision_from("gui-1", "s3cret"));
+        let (tui, again) = answer(&handle, &decision_from("tui-7", "s3cret"));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![vec!["request", "approve-shown", "ab12", "d1", "--workspace"]]
+        );
+        assert_eq!(parsed(&gui), parsed(&tui));
+        assert_eq!(parsed(&tui)["status"], "ok");
+        assert_eq!(again, None);
+    }
+
     #[test]
     fn a_daemon_without_a_token_refuses_every_human_decision() {
         let (handle, runs, _seen) = counting();
