@@ -78,7 +78,12 @@ impl Stage {
             Self::Merged => ("\u{f062d}", None, Color::Purple, "Merged"),
         };
 
-        StageLook { icon, alt, color, title }
+        StageLook {
+            icon,
+            alt,
+            color,
+            title,
+        }
     }
 }
 
@@ -144,7 +149,10 @@ pub fn stage_of(pr: &PrRow) -> Stage {
         Stage::Draft
     } else if pr.ci.as_deref() == Some("pending") {
         Stage::Running
-    } else if decision == Some("REVIEW_REQUIRED") || state == Some("BLOCKED") || PrRow::flag(pr.gated) {
+    } else if decision == Some("REVIEW_REQUIRED")
+        || state == Some("BLOCKED")
+        || PrRow::flag(pr.gated)
+    {
         Stage::Review
     } else {
         Stage::Ready
@@ -198,7 +206,10 @@ pub fn mergeability(pr: &PrRow) -> (bool, String) {
         return (false, why.to_owned());
     }
 
-    if matches!(pr.merge_state.as_deref(), Some("CLEAN" | "UNSTABLE" | "HAS_HOOKS")) {
+    if matches!(
+        pr.merge_state.as_deref(),
+        Some("CLEAN" | "UNSTABLE" | "HAS_HOOKS")
+    ) {
         return (true, clean_label(pr.ci.as_deref()).to_owned());
     }
 
@@ -243,14 +254,26 @@ fn changes_text(pr: &PrRow) -> String {
 
     let threads = pr.human_threads.unwrap_or(0);
 
-    format!("reply to {threads} thread{}", if threads == 1 { "" } else { "s" })
+    format!(
+        "reply to {threads} thread{}",
+        if threads == 1 { "" } else { "s" }
+    )
 }
 
 /// The recommended next step: its words for the Next column, and whether taking it is mine rather than waiting on CI or a
 /// reviewer.
 fn next_step(pr: &PrRow) -> (String, bool) {
     let auto = PrRow::flag(pr.auto_merge) && !PrRow::flag(pr.queued) && !PrRow::flag(pr.merged);
-    let step = |text: &str, mine: bool| (if auto { format!("{text}+auto") } else { text.to_owned() }, mine);
+    let step = |text: &str, mine: bool| {
+        (
+            if auto {
+                format!("{text}+auto")
+            } else {
+                text.to_owned()
+            },
+            mine,
+        )
+    };
     let ci = pr.ci.as_deref();
 
     match stage_of(pr) {
@@ -263,7 +286,9 @@ fn next_step(pr: &PrRow) -> (String, bool) {
         Stage::Draft if ci == Some("pending") => step("wait: CI", false),
         Stage::Draft => step("mark ready", true),
         Stage::Running => step("wait: CI", false),
-        Stage::Review if pr.decision.as_deref() != Some("REVIEW_REQUIRED") => step("blocked by rules", true),
+        Stage::Review if pr.decision.as_deref() != Some("REVIEW_REQUIRED") => {
+            step("blocked by rules", true)
+        }
         Stage::Review if PrRow::flag(pr.review_requested) => step("wait: reviewer", false),
         Stage::Review => step("request review", true),
         Stage::Ready => step("merge", true),
@@ -288,7 +313,11 @@ pub fn sections_of(rows: &[PrRow]) -> Vec<(Stage, Vec<PrRow>)> {
     STAGES
         .iter()
         .filter_map(|stage| {
-            let found: Vec<PrRow> = rows.iter().filter(|row| stage_of(row) == *stage).cloned().collect();
+            let found: Vec<PrRow> = rows
+                .iter()
+                .filter(|row| stage_of(row) == *stage)
+                .cloned()
+                .collect();
 
             (!found.is_empty()).then_some((*stage, found))
         })
