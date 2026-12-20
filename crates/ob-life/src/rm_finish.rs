@@ -117,6 +117,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
         err: &mut *ctx.err,
         mux: ctx.mux,
         var: ctx.var,
+        obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
     };
 
     remove_workspace(env, ws, kill, &mut io)?;

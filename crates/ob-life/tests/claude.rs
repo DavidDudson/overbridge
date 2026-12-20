@@ -92,6 +92,7 @@ fn launched(case: &Value) -> Res<Value> {
             mux: &mux,
             var: &|key| lookup.get(key).cloned(),
             host: None,
+            obd: None,
         },
         tab,
         &words(case, "extra"),

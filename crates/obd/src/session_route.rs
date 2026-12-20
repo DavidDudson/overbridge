@@ -31,6 +31,8 @@ pub enum Call {
     Resize(String),
     Signal(String),
     Reap(String),
+    /// `POST /session/workspace/<ws>/reap`: end every session of a workspace.
+    ReapWorkspace(String),
 }
 
 /// Whether the path belongs to the session host.
@@ -67,6 +69,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
         ("POST", [id, "input"]) => owned(id).map(Call::Input),
         ("POST", [id, "resize"]) => owned(id).map(Call::Resize),
         ("POST", [id, "signal"]) => owned(id).map(Call::Signal),
+        ("POST", ["workspace", ws, "reap"]) => owned(ws).map(Call::ReapWorkspace),
         ("POST", [id, "reap"]) => owned(id).map(Call::Reap),
         _ => None,
     }
@@ -203,6 +206,7 @@ mod tests {
     #[case::resize("POST", "/session/w/resize", Some(Call::Resize("w".into())))]
     #[case::signal("POST", "/session/w/signal", Some(Call::Signal("w".into())))]
     #[case::reap("POST", "/session/w/reap", Some(Call::Reap("w".into())))]
+    #[case::reap_workspace("POST", "/session/workspace/w1/reap", Some(Call::ReapWorkspace("w1".into())))]
     #[case::wrong_method("GET", "/session/w/input", None)]
     #[case::bad_id("GET", "/session/a%2Fb/attach", None)]
     #[case::unknown_verb("POST", "/session/w/dance", None)]

@@ -51,6 +51,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         err: &mut *ctx.err,
         mux: ctx.mux,
         var: ctx.var,
+        obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
     };
 
     remove_workspace(ctx.env, name, parsed.flag("force"), &mut io)
