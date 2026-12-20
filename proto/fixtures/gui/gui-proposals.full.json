@@ -1,0 +1,25 @@
+{
+  "rows": [
+    {
+      "ws": "ws1",
+      "id": 1,
+      "rev": 1,
+      "file": "CLAUDE.md",
+      "kind": "rule",
+      "why": "a rule",
+      "diff": "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1 +1,2 @@\n x\n+y\n",
+      "status": "pending"
+    },
+    {
+      "ws": "ws1",
+      "id": 2,
+      "rev": 3,
+      "file": "README.md",
+      "kind": "docs",
+      "why": "document the flag",
+      "diff": "--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n a\n+b\n",
+      "status": "changed",
+      "note": "shorter"
+    }
+  ]
+}
