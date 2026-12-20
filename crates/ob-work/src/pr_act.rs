@@ -16,8 +16,8 @@ use crate::{Exit, Io};
 /// `RUN_TIMEOUT_MS`: how long one `gh` call may run.
 const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
-const ACTIONS: [&str; 6] = ["merge", "ready", "update", "rerun", "auto", "no-auto"];
-const USAGE: &str = "usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
+const ACTIONS: [&str; 7] = ["merge", "ready", "draft", "update", "rerun", "auto", "no-auto"];
+const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 
 /// What one `gh` call said: its exit code and both streams, trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,6 +287,17 @@ impl Act<'_> {
         }
     }
 
+    fn draft(&self, target: &Target<'_>) -> String {
+        let number = target.number;
+        let reply = self.pr(target, &["ready", &number.to_string(), "--undo"]);
+
+        if ok(&reply) {
+            format!("PR #{number} back to draft")
+        } else {
+            format!("PR #{number}: {}", failure(&reply))
+        }
+    }
+
     fn update(&self, target: &Target<'_>) -> String {
         let number = target.number;
         let reply = self.pr(target, &["update-branch", &number.to_string()]);
@@ -463,6 +474,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     Ok(match *action {
         "merge" => run.merge(&target),
         "ready" => run.ready(&target),
+        "draft" => run.draft(&target),
         "update" => run.update(&target),
         "rerun" => sha.map_or_else(
             || format!("PR #{number}: no head commit known; refresh first"),
@@ -586,6 +598,25 @@ mod tests {
 
             assert_eq!(script.calls.into_inner(), calls, "{name}");
         }
+    }
+
+    #[test]
+    fn draft_undoes_ready_and_says_back_to_draft() {
+        let script = Script {
+            replies: vec![Reply { code: 0, stdout: String::new(), stderr: String::new() }],
+            calls: RefCell::new(Vec::new()),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().to_path_buf(), name: None };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(&env, &script, &["draft", "o/r#7"], &mut Io { now_ms: 1, out: &mut out, err: &mut err });
+
+        assert_eq!(exit, Exit::Code(0));
+        assert_eq!(String::from_utf8(err).unwrap(), "PR #7 back to draft\n");
+        assert_eq!(
+            script.calls.into_inner(),
+            vec![vec!["pr", "ready", "7", "--undo", "-R", "o/r"]]
+        );
     }
 
     #[test]
