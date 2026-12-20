@@ -191,6 +191,17 @@ mod tests {
     #[case("overbridge watch: CI failed", Some("fixing CI"))]
     #[case("/other", None)]
     #[case("fix the bug", None)]
+    #[case("", None)]
+    #[case(
+        "/resolve-feedback u (overbridge watch: CI failed on u)",
+        Some("resolving feedback")
+    )]
+    #[case("/overbridge-review:mob-review", Some("reviewing"))]
+    #[case(
+        "<command-name>/overbridge:review-pr</command-name>",
+        Some("reviewing")
+    )]
+    #[case("please fix the bug, then /merge-main", None)]
     fn goals(#[case] prompt: &str, #[case] want: Option<&str>) {
         assert_eq!(goal_of(Some(prompt)), want);
     }

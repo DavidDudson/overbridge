@@ -380,11 +380,38 @@ mod tests {
         None,
         Some("checking:vitest-run")
     )]
+    #[case(
+        Some("Bash"),
+        Some("overbridge check app -- pnpm lint"),
+        None,
+        Some("checking:lint")
+    )]
+    #[case(
+        Some("Bash"),
+        Some("overbridge check app --changed"),
+        None,
+        Some("checking:changed")
+    )]
+    #[case(
+        Some("Bash"),
+        Some("overbridge check app"),
+        None,
+        Some("checking:queue")
+    )]
     #[case(Some("Bash"), None, None, Some("Bash"))]
     #[case(Some("Skill"), None, Some("ship pr"), Some("Skill:ship-pr"))]
     #[case(Some("mcp__overbridge__status"), None, None, Some("mcp:status"))]
     #[case(Some("Read"), None, None, Some("Read"))]
     #[case(None, None, None, None)]
+    #[case(Some("We ird"), None, None, Some("We-ird"))]
+    #[case(
+        Some(
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ),
+        None,
+        None,
+        Some("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
+    )]
     fn action(
         #[case] tool: Option<&str>,
         #[case] cmd: Option<&str>,
