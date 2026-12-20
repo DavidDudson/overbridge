@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ob_pane::{Flow, Input, Pane as TermPane, Size};
+use ob_termtext::flat_line;
 
 use crate::act::{Act, CLEANUP_ARM_MS, activate, open_target, press_cleanup};
 use crate::buttons::{Action, Button, PrChange, apply_optimistic, buttons};
@@ -48,6 +49,8 @@ pub struct TopPane<H: Host> {
     wanted_rows: Option<usize>,
     size: Cell<Option<Size>>,
     exit: Exit,
+    /// A key pressed from outside the pane asked to close it; the loop reads it through [`TermPane::done`].
+    leaving: Option<Exit>,
 }
 
 fn moved(key: &str) -> Option<bool> {
@@ -61,7 +64,7 @@ fn moved(key: &str) -> Option<bool> {
 impl<H: Host> TopPane<H> {
     /// A pane over `host`; `panel` is the explore tab's, which draws what the host reads and refreshes nothing.
     pub fn new(mut host: H, ws: &str, panel: bool, note: Option<String>) -> Self {
-        let snap = host.read();
+        let snap = host.read().sanitized();
         let now = host.now_ms();
         let mut pane = Self {
             host,
@@ -80,6 +83,7 @@ impl<H: Host> TopPane<H> {
             wanted_rows: None,
             size: Cell::new(None),
             exit: Exit::Quit,
+            leaving: None,
         };
 
         pane.refresh(note, false);
@@ -97,7 +101,7 @@ impl<H: Host> TopPane<H> {
         let mut shown = self.snap.clone();
 
         if let Some(note) = &self.note {
-            shown.message = Some(note.clone());
+            shown.message = Some(flat_line(note));
         }
 
         shown
@@ -109,7 +113,12 @@ impl<H: Host> TopPane<H> {
 
     fn reload(&mut self) {
         self.last_reload = self.host.now_ms();
-        self.snap = self.host.read();
+        // a PR action is in flight: its answer repaints, and a read now would put the old state over the optimistic paint
+        if self.holds_reload {
+            return;
+        }
+
+        self.snap = self.host.read().sanitized();
         self.clamp();
     }
 
@@ -250,11 +259,13 @@ impl<H: Host> TopPane<H> {
         said
     }
 
-    fn press_merge(&mut self, pr: &PrTarget) -> String {
+    fn press_merge(&mut self, pr: &PrTarget) -> (String, Flow) {
         // the daemon merges one PR; a stack merges in order from its bottom, which a press on one layer must not start
         if pr.stack.len() > 1 {
-            return "a stacked PR: merge it from gh stack, the panel merges single PRs only"
-                .to_owned();
+            return (
+                "a stacked PR: merge it from gh stack, the panel merges single PRs only".to_owned(),
+                Flow::Stay,
+            );
         }
 
         let press = press_cleanup(
@@ -268,30 +279,40 @@ impl<H: Host> TopPane<H> {
         };
 
         if press.confirmed {
-            self.act_on_pr(pr, None)
+            (self.act_on_pr(pr, None), Flow::Stay)
         } else {
-            format!(
-                "press Merge again within {}s to merge PR #{}",
-                CLEANUP_ARM_MS / 1_000,
-                pr.number
+            // keys pasted after the arming one must not answer it
+            (
+                format!(
+                    "press Merge again within {}s to merge PR #{}",
+                    CLEANUP_ARM_MS / 1_000,
+                    pr.number
+                ),
+                Flow::DropRest,
             )
         }
     }
 
-    fn press_cleanup(&mut self) -> String {
+    fn press_cleanup(&mut self) -> (String, Flow) {
         let press = press_cleanup(self.armed_at, self.host.now_ms());
 
         self.armed_at = press.armed_at;
 
         if press.confirmed {
-            self.host
+            let said = self
+                .host
                 .remove()
-                .unwrap_or_else(|| format!("removing {}…", self.ws))
+                .unwrap_or_else(|| format!("removing {}…", self.ws));
+
+            (said, Flow::Stay)
         } else {
-            format!(
-                "press Cleanup again within {}s to wipe {}",
-                CLEANUP_ARM_MS / 1_000,
-                self.ws
+            (
+                format!(
+                    "press Cleanup again within {}s to wipe {}",
+                    CLEANUP_ARM_MS / 1_000,
+                    self.ws
+                ),
+                Flow::DropRest,
             )
         }
     }
@@ -304,15 +325,18 @@ impl<H: Host> TopPane<H> {
         }
     }
 
-    /// Do what `act` says; the message for the message row, if it has one.
-    fn carry_out(&mut self, act: Act) -> Option<String> {
+    /// Do what `act` says; the message for the message row, if it has one, and whether the rest of the chunk may go on.
+    fn carry_out(&mut self, act: Act) -> Option<(String, Flow)> {
         match act {
             Act::Open(url) => self.host.open(&url),
             Act::Spawn(cmd) => {
                 if !self.host.spawn(&cmd) {
-                    return Some(format!(
-                        "{} is not installed",
-                        cmd.first().map_or("", String::as_str)
+                    return Some((
+                        format!(
+                            "{} is not installed",
+                            cmd.first().map_or("", String::as_str)
+                        ),
+                        Flow::Stay,
                     ));
                 }
             }
@@ -322,7 +346,9 @@ impl<H: Host> TopPane<H> {
             Act::Pane(_) if self.panel => {}
             Act::Pane(pane) => self.press_pane(&Job::Pane(pane)),
             Act::Cleanup => return Some(self.press_cleanup()),
-            Act::Ready { pr, ready } => return Some(self.act_on_pr(&pr, Some(ready))),
+            Act::Ready { pr, ready } => {
+                return Some((self.act_on_pr(&pr, Some(ready)), Flow::Stay));
+            }
             Act::Merge(pr) => return Some(self.press_merge(&pr)),
             Act::Back => self.exit = Exit::Back,
         }
@@ -337,12 +363,15 @@ impl<H: Host> TopPane<H> {
             return Flow::Stay;
         };
         let leaving = act == Act::Back;
-
-        if let Some(note) = self.carry_out(act) {
+        let flow = self.carry_out(act).map_or(Flow::Stay, |(note, said)| {
             self.note = Some(note);
-        }
+
+            said
+        });
 
         if leaving {
+            self.leaving = Some(self.exit);
+
             return Flow::Quit;
         }
 
@@ -350,7 +379,7 @@ impl<H: Host> TopPane<H> {
             self.reload();
         }
 
-        Flow::Stay
+        flow
     }
 
     fn open_current(&mut self, current: Option<&Button>) {
@@ -384,11 +413,22 @@ impl<H: Host> TopPane<H> {
         });
     }
 
+    /// The keys pressed from outside the pane, until one closes it or arms a confirmation.
+    fn press_all(&mut self, size: Size) {
+        for key in self.host.presses() {
+            if matches!(self.press(&key, size), Flow::Quit | Flow::DropRest) {
+                break;
+            }
+        }
+    }
+
     /// One key, from the terminal or pressed from outside the pane.
     fn press(&mut self, key: &str, size: Size) -> Flow {
         self.note = None;
 
         if key == "q" || key == "ctrl-c" {
+            self.leaving = Some(Exit::Quit);
+
             return Flow::Quit;
         }
 
@@ -495,19 +535,13 @@ impl<H: Host> TermPane for TopPane<H> {
         self.finish_refresh();
         self.finish_job();
 
-        for key in self.host.presses() {
-            let size = self.size.get().unwrap_or(Size {
-                height: 24,
-                width: 80,
-            });
-
-            if matches!(self.press(&key, size), Flow::Quit) {
-                break;
-            }
+        // keys pressed from outside wait for the first draw, which says how big the pane is
+        if let Some(size) = self.size.get() {
+            self.press_all(size);
         }
 
         match self.host.due(self.last_reload, self.last_refresh) {
-            Due::Refresh if !self.panel => self.refresh(None, false),
+            Due::Refresh if !self.panel && self.refreshing.is_none() => self.refresh(None, false),
             Due::Refresh | Due::Reload => self.reload(),
             Due::Idle => {}
         }
@@ -517,6 +551,10 @@ impl<H: Host> TermPane for TopPane<H> {
 
     fn woken(&mut self) {
         self.reload();
-        self.fit_rows();
+        self.tick();
+    }
+
+    fn done(&self) -> bool {
+        self.leaving.is_some()
     }
 }

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_termtext::strip_control;
 use serde::Deserialize;
 
 /// Which edge of the panel a button sits against.
@@ -183,4 +184,57 @@ pub struct Snapshot {
     pub message: Option<String>,
     #[serde(default)]
     pub custom: Vec<Custom>,
+}
+
+fn scrub(text: &mut String) {
+    *text = strip_control(text);
+}
+
+fn scrub_reviewer(reviewer: &mut Reviewer) {
+    scrub(&mut reviewer.name);
+    scrub_some(&mut reviewer.detail);
+}
+
+fn scrub_some(text: &mut Option<String>) {
+    if let Some(inner) = text {
+        scrub(inner);
+    }
+}
+
+impl Snapshot {
+    /// The snapshot with the control characters of every text a PR author, reviewer, config or log wrote removed, so none
+    /// can move the cursor or restyle the terminal.
+    #[must_use]
+    pub fn sanitized(mut self) -> Self {
+        for link in &mut self.links {
+            scrub(&mut link.label);
+
+            if let Some(item) = &mut link.item {
+                scrub(&mut item.id);
+                scrub(&mut item.title);
+                scrub(&mut item.status);
+            }
+
+            if let Some(pr) = &mut link.pr {
+                scrub(&mut pr.title);
+                pr.reviewers.iter_mut().for_each(scrub_reviewer);
+            }
+        }
+
+        for app in &mut self.apps {
+            scrub(&mut app.label);
+        }
+
+        for custom in &mut self.custom {
+            scrub(&mut custom.label);
+            scrub_some(&mut custom.text);
+        }
+
+        scrub_some(&mut self.headline);
+        scrub_some(&mut self.title);
+        scrub_some(&mut self.usage);
+        scrub_some(&mut self.message);
+
+        self
+    }
 }

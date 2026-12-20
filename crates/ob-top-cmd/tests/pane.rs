@@ -17,6 +17,7 @@ struct World {
     fits: Vec<usize>,
     removed: u32,
     finished: Option<Done>,
+    presses: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -37,7 +38,7 @@ impl Source for Fake {
         Due::Idle
     }
     fn presses(&mut self) -> Vec<String> {
-        Vec::new()
+        std::mem::take(&mut self.0.borrow_mut().presses)
     }
     fn last_log(&mut self, _app: &App) -> String {
         String::new()
@@ -258,4 +259,54 @@ fn asks_the_multiplexer_for_its_rows_once() {
     key(&mut top, "left");
 
     assert_eq!(world.borrow().fits.len(), 1);
+}
+
+#[test]
+fn drops_the_keys_pasted_after_the_one_that_arms_a_confirmation() {
+    let (mut top, _world) = pane(&[], true);
+
+    assert_eq!(key(&mut top, "C"), Flow::DropRest);
+}
+
+#[test]
+fn closes_when_a_key_from_outside_quits() {
+    let (mut top, world) = pane(&[], true);
+
+    world.borrow_mut().presses = vec!["q".to_owned()];
+    top.tick();
+
+    assert!(top.done());
+}
+
+#[test]
+fn keeps_the_optimistic_paint_when_a_read_lands_while_an_action_runs() {
+    let (mut top, _world) = pane(&[], true);
+
+    assert!(shown(&top).contains("Ready"));
+
+    key(&mut top, "y");
+
+    assert!(shown(&top).contains("Draft"));
+
+    top.woken();
+
+    assert!(shown(&top).contains("Draft"));
+}
+
+#[test]
+fn shows_no_control_character_from_a_pr_title() {
+    let world = Rc::new(RefCell::new(World::default()));
+    let mut snap = snapshot(&[], true);
+
+    if let Some(pr) = snap.links.first_mut().and_then(|link| link.pr.as_mut()) {
+        pr.title = "fix\u{1b}]0;owned\u{7} it".to_owned();
+    }
+
+    world.borrow_mut().snap = Some(snap);
+
+    let top = TopPane::new(Fake(world), "w", false, None);
+    let drawn = top.render(SIZE).join("\n");
+
+    assert!(!drawn.contains("\u{1b}]"));
+    assert!(!drawn.contains('\u{7}'));
 }
