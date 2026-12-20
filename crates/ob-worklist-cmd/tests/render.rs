@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
+use ob_decor::{Badge, ListDecor, RowDecor};
 use ob_proto::gui::WorkRow;
+use ob_termtext::Color;
 use ob_worklist::{Class, Ranked, SORT_COLUMNS, SortState, filter_ranked, rank, sort_rows};
 use ob_worklist_cmd::{ListView, render_detail, render_list};
 use pretty_assertions::assert_eq;
@@ -78,6 +80,42 @@ fn sort_of(value: &Value) -> Option<SortState> {
     })
 }
 
+/// The decorators' rows and columns a case was drawn with; none when it had none.
+fn decor_of(value: &Value) -> Option<ListDecor> {
+    let columns = value.get("columns")?;
+    let rows = value.get("rows")?.as_object()?;
+
+    Some(ListDecor {
+        columns: texts(columns),
+        rows: rows
+            .iter()
+            .map(|(key, row)| {
+                let badges = row
+                    .at("badges")
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|badge| Badge {
+                        text: badge.at("text").as_str().unwrap_or_default().to_owned(),
+                        color: badge.at("color").as_str().and_then(Color::from_name),
+                    })
+                    .collect();
+                let fields = row
+                    .at("fields")
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(name, text)| {
+                        (name.clone(), text.as_str().unwrap_or_default().to_owned())
+                    })
+                    .collect();
+
+                (key.clone(), RowDecor { badges, fields })
+            })
+            .collect(),
+    })
+}
+
 fn texts(value: &Value) -> Vec<String> {
     lines(value)
 }
@@ -107,6 +145,7 @@ fn list_rows_match_the_ts() {
         let opts = case.at("opts");
         let silenced: HashSet<String> = texts(case.at("silenced")).into_iter().collect();
         let notes = texts(opts.at("notes"));
+        let decor = decor_of(case.at("decor"));
         let view = ListView {
             selected: count(opts.at("selected")),
             offset: count(opts.at("offset")),
@@ -119,6 +158,7 @@ fn list_rows_match_the_ts() {
             silenced: &silenced,
             bound: opts.at("bound").as_str().unwrap_or_default(),
             sort,
+            decor: decor.as_ref(),
         };
 
         assert_eq!(render_list(&list, &view), lines(case.at("rows")), "{name}");

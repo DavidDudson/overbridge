@@ -5682,6 +5682,7 @@ dependencies = [
  "ob-browser",
  "ob-cli",
  "ob-config",
+ "ob-decor",
  "ob-diff",
  "ob-findings",
  "ob-fs",
@@ -5729,6 +5730,7 @@ name = "ob-worklist-cmd"
 version = "2.0.0"
 dependencies = [
  "ob-bindings",
+ "ob-decor",
  "ob-pane",
  "ob-proto",
  "ob-termtext",
@@ -5744,6 +5746,7 @@ dependencies = [
  "ob-bindings",
  "ob-cli",
  "ob-config",
+ "ob-decor",
  "ob-mux",
  "ob-pane",
  "ob-proto",
@@ -5754,6 +5757,7 @@ dependencies = [
  "ob-ws",
  "pretty_assertions",
  "serde_json",
+ "sha1",
  "tempfile",
 ]
 

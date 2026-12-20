@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use ob_bindings::{
     BindingPane, BindingTarget, Controller, KeyBinding, Outcome, Step, binding_legend,
 };
+use ob_decor::ListDecor;
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, FROZEN_CHROME, FrozenRow, FrozenView, Ranked, rank, render_frozen};
@@ -93,10 +94,24 @@ pub trait Bound {
     fn poll_binding(&mut self) -> Option<Outcome>;
 }
 
-/// Everything the pane needs from the world.
-pub trait Host: Source + Refresher + Actions + Bound {}
+/// What the decorators of the Tickets list said, and the first failed decorator's line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Decorated {
+    pub decor: ListDecor,
+    pub error: Option<String>,
+}
 
-impl<All: Source + Refresher + Actions + Bound> Host for All {}
+/// The decorators of the Tickets list.
+pub trait Decorate {
+    /// One decorate turn over every ticket: start the runs that are due and read the records as they are now. None when no
+    /// decorator names the list, so a pane without any gathers and runs nothing.
+    fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated>;
+}
+
+/// Everything the pane needs from the world.
+pub trait Host: Source + Refresher + Actions + Bound + Decorate {}
+
+impl<All: Source + Refresher + Actions + Bound + Decorate> Host for All {}
 
 /// How often the frozen view reads the state again, so ages move and a missed change is caught.
 const FROZEN_REFRESH_MS: i64 = 30_000;
@@ -145,6 +160,7 @@ pub struct Worklist<H: Host> {
     frozen: Option<Frozen>,
     keys: Controller,
     bindings: Vec<KeyBinding>,
+    decorated: Option<Decorated>,
 }
 
 impl<H: Host> Worklist<H> {
@@ -162,6 +178,7 @@ impl<H: Host> Worklist<H> {
             frozen: None,
             keys: Controller::new(BindingPane::Tickets, "ticket"),
             bindings: Vec::new(),
+            decorated: None,
         };
 
         pane.bindings = pane.host.bindings(false).0;
@@ -432,13 +449,23 @@ impl<H: Host> Pane for Worklist<H> {
             return render_detail(item, &self.ranked, size.height, size.width, &state.message);
         }
 
+        let decor_error = self
+            .decorated
+            .as_ref()
+            .and_then(|done| done.error.as_deref())
+            .map_or_else(String::new, |error| format!("error: {error}"));
         let typed = format!("/{}▏", state.filter);
         let prompt = self.keys.prompt_text().unwrap_or_default();
         let bound = binding_legend(&self.bindings);
         let message = if state.typing {
             &typed
         } else if prompt.is_empty() {
-            &state.message
+            // a decorator that failed says so where the legend is, unless the pane has something of its own to say
+            if state.message.is_empty() {
+                &decor_error
+            } else {
+                &state.message
+            }
         } else {
             &prompt
         };
@@ -457,6 +484,7 @@ impl<H: Host> Pane for Worklist<H> {
                 silenced: &self.cache.silenced,
                 bound: &bound,
                 sort: state.sort,
+                decor: self.decorated.as_ref().map(|done| &done.decor),
             },
         )
     }
@@ -540,5 +568,8 @@ impl<H: Host> Pane for Worklist<H> {
             self.cache = latest;
             self.reload();
         }
+
+        // a decorator's run lands on a later turn, so each turn reads its record again
+        self.decorated = self.host.decorate(&self.ranked);
     }
 }

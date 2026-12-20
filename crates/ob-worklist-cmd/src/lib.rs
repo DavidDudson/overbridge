@@ -5,5 +5,8 @@ mod pane;
 mod render;
 
 pub use keys::{Effect, Tickets, pick_repo, repo_prompt};
-pub use pane::{Actions, Bound, Cache, Failure, Host, REFRESH_MS, Refresher, Source, Worklist};
+pub use pane::{
+    Actions, Bound, Cache, Decorate, Decorated, Failure, Host, REFRESH_MS, Refresher, Source,
+    Worklist,
+};
 pub use render::{ListView, render_detail, render_list};

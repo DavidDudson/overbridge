@@ -12,8 +12,10 @@ use ob_cli::git::Cli;
 use ob_cli::worklist::Row;
 use ob_mux::Mux;
 use ob_proto::gui::WorkRow;
-use ob_worklist::{Class, FrozenRow, frozen_rows, key_of};
-use ob_worklist_cmd::{Actions, Bound, Cache, Failure, Refresher, Source, Worklist};
+use ob_worklist::{Class, FrozenRow, Ranked, frozen_rows, key_of};
+use ob_worklist_cmd::{
+    Actions, Bound, Cache, Decorate, Decorated, Failure, Refresher, Source, Worklist,
+};
 
 /// How often the pane reads the world.
 const TICK_MS: i64 = 1000;
@@ -25,6 +27,7 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 const START_LIMIT: Duration = Duration::from_secs(120);
 
 mod bound;
+mod decor;
 
 /// What a class is looked up by: rows sharing a key still differ in labels.
 type ClassKey = (String, Vec<String>);
@@ -240,6 +243,16 @@ impl Refresher for Machine<'_> {
         } else {
             Err(Failure(child_error("worklist refresh", &stderr, code)))
         })
+    }
+}
+
+impl Decorate for Machine<'_> {
+    fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated> {
+        let records = ob_work::decorate_list(&self.env, &self.own, "tickets", &|| {
+            (decor::tickets_input(list), decor::tickets_key(list))
+        })?;
+
+        Some(decor::decorated(&records))
     }
 }
 
