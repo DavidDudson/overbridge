@@ -1,6 +1,6 @@
 import { loadRootLayers } from "./config-read";
 import { reportError } from "./engine-error";
-import { runReviewTick, sendWatchTask } from "./watch-run";
+import { sendWatchTask } from "./watch-run";
 import { beginRemoval, Landing } from "./remove";
 import { CleanupCause } from "./cleanup-log";
 import { typeInto } from "./send";
@@ -20,7 +20,6 @@ export interface WatchEffectInput {
 export type WatchEffectValue =
   | Awaited<ReturnType<typeof sendWatchTask>>
   | Awaited<ReturnType<typeof preTick>>
-  | Awaited<ReturnType<typeof postTick>>
   | NonNullable<ReturnType<typeof beginRemoval>>
   | boolean
   | null;
@@ -43,8 +42,6 @@ export async function watchEffect(kind: string, input: WatchEffectInput): Promis
       return true;
     case "pre":
       return preTick();
-    case "post":
-      return postTick();
     default:
       throw new Error(`unknown watch effect ${kind}`);
   }
@@ -73,13 +70,4 @@ async function preTick(): Promise<{ woken: string[] }> {
   }
 
   return { woken: [...woken] };
-}
-
-/** What `runWatchTick` does after the PR tick: the PR blockers and the review environments. */
-async function postTick(): Promise<true> {
-  const layers = loadRootLayers();
-
-  if (layers.reviewEnv.enabled) await runReviewTick();
-
-  return true;
 }

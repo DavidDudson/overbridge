@@ -186,3 +186,109 @@ fn a_blocker_pr_that_cannot_be_read_is_left_alone() -> Res<()> {
 
     Ok(())
 }
+
+/// Turn on `review-env` in the root config and write the reviews list as read at `at` with `rows`.
+fn review_world(at: u64, rows: &serde_json::Value) -> Res<common::World> {
+    let world = world("send")?;
+    let meta = world.root.join(".overbridge");
+
+    std::fs::write(
+        world.root.join("config.yml"),
+        "review-env:\n  enabled: true\n",
+    )?;
+    std::fs::write(
+        meta.join("prlist-reviews.json"),
+        serde_json::to_string(&serde_json::json!({"at": at, "rows": rows}))?,
+    )?;
+
+    Ok(world)
+}
+
+fn now_ms() -> Res<u64> {
+    Ok(u64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_millis(),
+    )?)
+}
+
+#[test]
+fn a_stale_reviews_list_finishes_nothing() -> Res<()> {
+    let world = review_world(1, &serde_json::json!([]))?;
+    let state_file = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    state["workspaces"]["w2"]["review"] = serde_json::json!({
+        "slug": "o/r", "pr": 7, "status": "posted", "since": "2026-12-01T00:00:00.000Z"
+    });
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "reviews"]),
+        &mux,
+        &[],
+        "{}",
+    )?;
+
+    assert_eq!(
+        ran.out,
+        r#"{"ok":true,"value":{"opened":[],"refreshed":[],"removed":[],"failed":[],"log":[]}}"#,
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn review_env_off_does_nothing() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "reviews"]),
+        &mux,
+        &[],
+        "{}",
+    )?;
+
+    assert_eq!(ran.out, r#"{"ok":true,"value":null}"#, "{}", ran.err);
+
+    Ok(())
+}
+
+#[test]
+fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Res<()> {
+    let world = review_world(now_ms()?, &serde_json::json!([]))?;
+    let state_file = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    state["workspaces"]["w2"]["review"] = serde_json::json!({
+        "slug": "o/r", "pr": 7, "status": "posted", "since": "2026-12-01T00:00:00.000Z"
+    });
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "reviews"]),
+        &mux,
+        &[],
+        "{}",
+    )?;
+    let value: serde_json::Value = serde_json::from_str(&ran.out)?;
+
+    assert_eq!(
+        value["value"]["log"],
+        serde_json::json!(["w2 has uncommitted changes or unpushed commits; not removing"]),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}

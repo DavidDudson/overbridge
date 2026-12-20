@@ -591,7 +591,7 @@ interface ReclaimConfig {
 }
 
 /** Review environments (`review-env`, root-only): a workspace per PR whose review you were asked for, with feedback prepared and held. */
-export interface ReviewEnvConfig {
+interface ReviewEnvConfig {
   /** Whether a workspace is opened for each review request. */
   enabled: boolean;
   /** Most review environments open at once; later requests wait. */
@@ -600,9 +600,6 @@ export interface ReviewEnvConfig {
   includeTeams: boolean;
 }
 
-const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
-
-export const defaultReviewEnvConfig = (): ReviewEnvConfig => ({ enabled: false, maxActive: DEFAULT_REVIEW_ENV_MAX_ACTIVE, includeTeams: false });
 
 /** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
 export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];

@@ -694,7 +694,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         report
     });
     port.soft("blockers", "the PR blocker pass");
-    port.soft("post", "the post-tick extras");
+    port.soft("reviews", "the review tick");
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }
 

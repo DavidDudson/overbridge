@@ -14,7 +14,7 @@ use crate::failure::Failure;
 use crate::order::is_removing;
 use crate::state::{read_state_value, read_workspace, with_state, workspace};
 use crate::thaw::thaw;
-use crate::watch_cmd::said;
+use crate::watch_fault::said;
 
 /// Whether `record` is being removed, as the tick counts it.
 fn removing(now_ms: u64) -> impl Fn(&Workspace) -> bool + Copy {
