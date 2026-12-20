@@ -20,6 +20,8 @@ const ACTIONS: [&str; 7] = [
     "merge", "ready", "draft", "update", "rerun", "auto", "no-auto",
 ];
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
+/// Most layers one stack walk follows.
+const STACK_LIMIT: usize = 64;
 
 /// What one `gh` call said: its exit code and both streams, trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,6 +193,72 @@ fn merge_flag(settings: Option<String>) -> Option<&'static str> {
     .map(|(_, flag)| flag)
 }
 
+/// The open PRs of one stack in `gh pr list`'s reply, bottom first, as number and head commit. A layer's parent is the one
+/// PR whose head branch is its base; a layer's child is the one PR based on its head. Fewer than two when `number` sits in no stack.
+fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
+    struct Found<'text> {
+        number: u64,
+        base: &'text str,
+        head: &'text str,
+        sha: &'text str,
+    }
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    let prs: Vec<Found<'_>> = items
+        .iter()
+        .filter_map(|item| {
+            Some(Found {
+                number: item.get("number")?.as_u64()?,
+                base: item.get("baseRefName")?.as_str()?,
+                head: item.get("headRefName")?.as_str()?,
+                sha: item.get("headRefOid").and_then(Value::as_str).unwrap_or(""),
+            })
+        })
+        .collect();
+    let Some(own) = prs.iter().find(|pr| pr.number == number) else {
+        return Vec::new();
+    };
+    let mut chain: std::collections::VecDeque<&Found<'_>> = std::collections::VecDeque::from([own]);
+
+    for _ in 0..STACK_LIMIT {
+        let Some(bottom) = chain.front().copied() else {
+            break;
+        };
+        let mut parents = prs
+            .iter()
+            .filter(|pr| pr.head == bottom.base && pr.number != bottom.number);
+
+        match (parents.next(), parents.next()) {
+            (Some(parent), None) if !chain.iter().any(|seen| seen.number == parent.number) => {
+                chain.push_front(parent);
+            }
+            _ => break,
+        }
+    }
+
+    for _ in 0..STACK_LIMIT {
+        let Some(top) = chain.back().copied() else {
+            break;
+        };
+        let mut children = prs
+            .iter()
+            .filter(|pr| pr.base == top.head && pr.number != top.number);
+
+        match (children.next(), children.next()) {
+            (Some(child), None) if !chain.iter().any(|seen| seen.number == child.number) => {
+                chain.push_back(child);
+            }
+            _ => break,
+        }
+    }
+
+    chain
+        .iter()
+        .map(|pr| (pr.number, pr.sha.to_owned()))
+        .collect()
+}
+
 struct Target<'run> {
     repo: &'run str,
     number: u64,
@@ -276,6 +344,60 @@ impl Act<'_> {
         } else {
             format!("PR #{number}: {}", failure(&reply))
         }
+    }
+
+    /// `ready`, `merge`, `auto` and `no-auto` on a PR in a stack act on every layer, bottom first, and stop at the first that
+    /// fails. A merge arms auto-merge on each layer so GitHub orders them; none when the PR is in no stack.
+    fn stack(&self, action: &str, target: &Target<'_>) -> Option<String> {
+        let list = self.pr(
+            target,
+            &[
+                "list",
+                "--state",
+                "open",
+                "--json",
+                "number,baseRefName,headRefName,headRefOid",
+                "--limit",
+                "200",
+            ],
+        );
+
+        if !ok(&list) {
+            return None;
+        }
+        let layers = layers_in(&list.stdout, target.number);
+        let total = layers.len();
+
+        if total < 2 {
+            return None;
+        }
+
+        for (at, (number, sha)) in layers.iter().enumerate() {
+            let layer = Target {
+                repo: target.repo,
+                number: *number,
+                head: if *number == target.number {
+                    target.head
+                } else {
+                    Some(sha.as_str()).filter(|word| !word.is_empty())
+                },
+            };
+            let said = match action {
+                "ready" => self.ready(&layer),
+                "no-auto" => self.auto(&layer, false),
+                _ => self.auto(&layer, true),
+            };
+
+            if !succeeded(&said) {
+                return Some(format!("{said} (layer {} of {total}; {at} before it done)", at.saturating_add(1)));
+            }
+        }
+
+        Some(match action {
+            "ready" => format!("{total} PRs ready for review"),
+            "no-auto" => format!("{total} PRs auto-merge off"),
+            _ => format!("{total} PRs auto-merge on"),
+        })
     }
 
     fn ready(&self, target: &Target<'_>) -> String {
@@ -419,7 +541,11 @@ fn succeeded(message: &str) -> bool {
         }
     }
 
-    digits_then(message).is_some_and(|rest| rest.starts_with(" PRs ready for review"))
+    digits_then(message).is_some_and(|rest| {
+        [" PRs ready for review", " PRs auto-merge on", " PRs auto-merge off"]
+            .iter()
+            .any(|tail| rest.starts_with(tail))
+    })
 }
 
 /// `prs act`: `args` are the words after `act`.
@@ -472,6 +598,12 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
     };
+
+    if matches!(*action, "merge" | "ready" | "auto" | "no-auto") {
+        if let Some(said) = run.stack(action, &target) {
+            return Ok(said);
+        }
+    }
 
     Ok(match *action {
         "merge" => run.merge(&target),
@@ -526,7 +658,7 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prs-act/cases.json");
         let cases: Vec<Value> =
             serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-        assert_eq!(cases.len(), 17);
+        assert_eq!(cases.len(), 20);
 
         for case in cases {
             let name = text(&case, "name");
