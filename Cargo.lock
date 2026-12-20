@@ -5400,6 +5400,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-sidebar-run"
+version = "2.0.0"
+dependencies = [
+ "ob-pane",
+ "ob-sidebar",
+ "pretty_assertions",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-smoke"
 version = "2.0.0"
 dependencies = [

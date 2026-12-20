@@ -1,0 +1,21 @@
+[package]
+name = "ob-sidebar-run"
+description = "The terminal sidebar's host: the pane loop over ob-sidebar, its readers and the commands its keys run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-pane = { path = "../ob-pane" }
+ob-sidebar = { path = "../ob-sidebar" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

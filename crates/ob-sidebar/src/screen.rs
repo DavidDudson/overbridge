@@ -6,6 +6,7 @@ use crate::entry::{Entry, Section};
 use crate::finished::Finished;
 use crate::footer::{Footer, footer_rows};
 use crate::frame::{Frame, render_sidebar};
+use crate::input::ListLayout;
 use crate::help::{HelpGroup, help_lines, panel_rows, render_help};
 use crate::limits::{Hours, Limits};
 use crate::pane::Pane;
@@ -56,12 +57,21 @@ pub fn footer_to_draw(footer: &Footer, faults: Faults<'_>, selected: Option<&str
 }
 
 /// How far the workspaces are scrolled, kept between draws.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Screen {
     offset: usize,
+    heights: Vec<usize>,
+    rows: usize,
+    pinned: usize,
 }
 
 impl Screen {
+    /// The list as the last draw laid it out, which the next input is read against.
+    #[must_use]
+    pub fn layout(&self) -> ListLayout<'_> {
+        ListLayout { offset: self.offset, heights: &self.heights, rows: self.rows, pinned: self.pinned }
+    }
+
     /// The rows of the whole frame, `paint.height` of them. Records the help panel's extent on `pane`.
     pub fn paint(&mut self, pane: &mut Pane, paint: &Paint<'_>) -> Vec<String> {
         let inner = paint.width.saturating_sub(4);
@@ -88,6 +98,9 @@ impl Screen {
         };
 
         self.offset = clamp_scroll(scrolled, heights.get(pinned..).unwrap_or_default(), rows);
+        self.rows = rows;
+        self.pinned = pinned;
+        self.heights = heights;
 
         let help = render_help(&text, pane.help().1, help_count, paint.width);
 
