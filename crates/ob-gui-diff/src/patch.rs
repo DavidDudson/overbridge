@@ -1,5 +1,5 @@
-//! One hunk as a patch `git apply` takes, for stage, unstage and revert. Running git is the caller's: this module
-//! only builds the text and names the arguments.
+//! One hunk as a patch `git apply` takes, for stage, unstage and revert. Applying it is obd's (`diff.patch`): this module
+//! only builds the text.
 
 use ob_diff::{FileDiff, FileStatus};
 
@@ -12,18 +12,6 @@ pub enum PatchAction {
     Unstage,
     /// Undoes the hunk of the working-tree diff in the files.
     Revert,
-}
-
-impl PatchAction {
-    /// The arguments of `git apply` that do it, with the patch on stdin.
-    #[must_use]
-    pub const fn git_args(self) -> &'static [&'static str] {
-        match self {
-            Self::Stage => &["apply", "--cached", "--recount", "-"],
-            Self::Unstage => &["apply", "--cached", "--reverse", "--recount", "-"],
-            Self::Revert => &["apply", "--reverse", "--recount", "-"],
-        }
-    }
 }
 
 /// A patch of hunk `hunk` of `file` alone. `None` for a binary file, a rename (its paths differ, so one hunk

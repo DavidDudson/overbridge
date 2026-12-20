@@ -98,21 +98,38 @@ impl Daemon {
         method: &str,
         path: &str,
         extra: &str,
+        body: &str,
     ) -> Result<(), FetchError> {
         let length = if method == "POST" {
-            "content-length: 0\r\n"
+            format!("content-length: {}\r\n", body.len())
         } else {
-            ""
+            String::new()
         };
         let head = format!("{method} {path} HTTP/1.0\r\nhost: overbridge\r\n{extra}{length}\r\n");
 
-        stream.write_all(head.as_bytes()).map_err(unavailable)
+        stream.write_all(head.as_bytes()).map_err(unavailable)?;
+        stream.write_all(body.as_bytes()).map_err(unavailable)
     }
 
     /// One request, answered with whatever status the server gave.
     pub(crate) fn call(&self, method: &str, path: &str) -> Result<Reply, FetchError> {
+        self.call_with(method, path, "")
+    }
+
+    /// One request with a JSON `body`, answered with whatever status the server gave.
+    pub(crate) fn call_with(
+        &self,
+        method: &str,
+        path: &str,
+        body: &str,
+    ) -> Result<Reply, FetchError> {
         let mut stream = self.connect(Some(self.timeout))?;
-        Self::send(&mut stream, method, path, "")?;
+        let extra = if body.is_empty() {
+            ""
+        } else {
+            "content-type: application/json\r\n"
+        };
+        Self::send(&mut stream, method, path, extra, body)?;
         let mut raw = Vec::new();
         stream
             .take(MAX_REPLY.saturating_add(1))
@@ -144,6 +161,7 @@ impl Daemon {
             "GET",
             "/events",
             "accept: text/event-stream\r\n",
+            "",
         )?;
         let mut reader = BufReader::new(stream);
         let mut status = String::new();
