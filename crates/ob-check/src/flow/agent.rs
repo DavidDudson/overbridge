@@ -339,17 +339,47 @@ pub(super) fn detach(
     true
 }
 
+/// Why a detached holder could not be started.
+#[derive(Debug)]
+enum HolderError {
+    /// This process's own executable or folder is unreadable.
+    Env(std::io::Error),
+    NoCommand,
+    Start {
+        command: String,
+        dir: String,
+        source: std::io::Error,
+    },
+}
+
+impl std::fmt::Display for HolderError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Env(err) => write!(out, "{err}"),
+            Self::NoCommand => write!(out, "no command"),
+            Self::Start {
+                command,
+                dir,
+                source,
+            } => write!(
+                out,
+                "could not start the detached check ({command} in {dir}): {source}"
+            ),
+        }
+    }
+}
+
 fn spawn_holder(
     plan: &Plan,
     parsed: &Parsed,
     stamped: &Stamped,
     vars: &dyn Fn(&str) -> Option<String>,
-) -> Result<(), String> {
+) -> Result<(), HolderError> {
     let this: Vec<String> = match text(vars, "OVERBRIDGE_SELF") {
         Some(own) => own.split(' ').map(str::to_owned).collect(),
         None => vec![
             std::env::current_exe()
-                .map_err(|err| err.to_string())?
+                .map_err(HolderError::Env)?
                 .to_string_lossy()
                 .into_owned(),
         ],
@@ -365,8 +395,8 @@ fn spawn_holder(
             force: parsed.force,
         },
     );
-    let (first, rest) = argv.split_first().ok_or_else(|| "no command".to_owned())?;
-    let cwd = std::env::current_dir().map_err(|err| err.to_string())?;
+    let (first, rest) = argv.split_first().ok_or(HolderError::NoCommand)?;
+    let cwd = std::env::current_dir().map_err(HolderError::Env)?;
     let mut cmd = Command::new(first);
 
     cmd.args(rest)
@@ -378,11 +408,10 @@ fn spawn_holder(
         .stderr(Stdio::null())
         .process_group(0);
 
-    cmd.spawn().map(drop).map_err(|err| {
-        format!(
-            "could not start the detached check ({first} in {}): {err}",
-            cwd.display()
-        )
+    cmd.spawn().map(drop).map_err(|source| HolderError::Start {
+        command: first.clone(),
+        dir: cwd.display().to_string(),
+        source,
     })
 }
 

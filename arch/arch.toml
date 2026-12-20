@@ -267,7 +267,7 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
-"crates/ob-check/src/flow/mod.rs" = 1135     # the typed GrepError, CaptureError and NestedError of #1290; the agent wake path of #805, until the settle split
+"crates/ob-check/src/flow/mod.rs" = 959
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-mux/src/tmux.rs" = 1055
 "crates/ob-checkq/src/run.rs" = 1033         # the typed StopError of #1287
@@ -290,7 +290,6 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-check = 1   # the detached-holder start, typed in the settle split
 ob-cli = 1
 ob-gh = 43
 ob-testkit = 2
