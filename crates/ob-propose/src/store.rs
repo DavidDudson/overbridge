@@ -1,23 +1,18 @@
 //! The proposal batch of one workspace, `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). The agent and the review pane both
-//! write it, so every change is a read-modify-write under an mkdir lock, written by atomic rename.
+//! write it, so every change is a read-modify-write under the shared state lock (`ob_fs::StateLock`), written by atomic rename.
 
 use std::fs;
-use std::io::{self, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::io;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
-use ob_fs::{Pace as _, SystemPace};
+use ob_fs::{LockPolicy, StateLock, SystemPace, write_atomic_mode};
 
 use serde_json::Value;
 use thiserror::Error;
 
 use crate::classify::Kind;
 use crate::model::{Batch, ChangeProposal, Status};
-
-const LOCK_WAIT: Duration = Duration::from_millis(2_000);
-const LOCK_STALE: Duration = Duration::from_millis(5_000);
-const LOCK_RETRY: Duration = Duration::from_millis(10);
 
 fn batch_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("propose").join(format!("{ws}.json"))
@@ -94,50 +89,6 @@ pub enum UpdateError<E> {
     Refused(E),
 }
 
-fn lock(dir: &Path) -> Result<(), ()> {
-    let mut waited = Duration::ZERO;
-
-    while fs::DirBuilder::new().create(dir).is_err() {
-        let old = fs::metadata(dir)
-            .and_then(|meta_data| meta_data.modified())
-            .ok()
-            .and_then(|at| SystemTime::now().duration_since(at).ok())
-            .is_some_and(|age| age > LOCK_STALE);
-
-        if old {
-            drop(fs::remove_dir_all(dir));
-        }
-
-        if waited > LOCK_WAIT {
-            return Err(());
-        }
-
-        SystemPace.pause(LOCK_RETRY);
-        waited = waited.saturating_add(LOCK_RETRY);
-    }
-
-    Ok(())
-}
-
-fn write_atomic(file: &Path, batch: &Batch) -> io::Result<()> {
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    let body = serde_json::to_string(batch).map_err(io::Error::other)?;
-    let result = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)
-        .and_then(|mut handle| handle.write_all(body.as_bytes()))
-        .and_then(|()| fs::rename(&tmp, file));
-
-    if result.is_err() {
-        drop(fs::remove_file(&tmp));
-    }
-
-    result
-}
-
 /// Applies `change` to the stored batch and writes what it returns; hands back that batch. A refusal writes nothing.
 ///
 /// # Errors
@@ -155,19 +106,21 @@ pub fn update_batch<E>(
         .mode(0o700)
         .create(meta.join("propose"))?;
 
-    let lock_dir = PathBuf::from(format!("{}.lock", file.display()));
-
-    lock(&lock_dir).map_err(|()| UpdateError::Held(lock_dir.display().to_string()))?;
+    let lock_file = PathBuf::from(format!("{}.lock", file.display()));
+    let guard = StateLock::acquire(&lock_file, LockPolicy::default(), &SystemPace)
+        .map_err(|held| UpdateError::Held(format!("{} ({held})", lock_file.display())))?;
 
     let outcome = change(read_batch(meta, ws))
         .map_err(UpdateError::Refused)
         .and_then(|next| {
-            write_atomic(&file, &next)
-                .map(|()| next)
-                .map_err(UpdateError::Io)
+            let body = serde_json::to_string(&next).map_err(io::Error::other)?;
+
+            write_atomic_mode(&file, body.as_bytes(), 0o600).map_err(io::Error::other)?;
+
+            Ok(next)
         });
 
-    drop(fs::remove_dir_all(&lock_dir));
+    drop(guard);
 
     outcome
 }
