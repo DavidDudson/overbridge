@@ -5408,6 +5408,7 @@ dependencies = [
  "ob-work",
  "ob-ws",
  "pretty_assertions",
+ "rustix",
  "serde_json",
  "sha1",
  "tempfile",

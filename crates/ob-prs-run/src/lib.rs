@@ -443,9 +443,8 @@ impl Feedback for Machine<'_> {
         held::read(&self.env.meta(), ws)
     }
 
-    fn write_held(&mut self, ws: &str, held: &Held) {
-        // an unwritable file shows as the old checklist on the next read
-        held::write(&self.env.meta(), ws, held);
+    fn write_held(&mut self, ws: &str, held: &Held) -> bool {
+        held::write(&self.env.meta(), ws, held)
     }
 
     fn post(

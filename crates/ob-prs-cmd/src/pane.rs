@@ -364,8 +364,8 @@ impl<H: Host> PrPane<H> {
                     self.overlay = None;
                     "the feedback was refreshed while this was open; open it again"
                         .clone_into(&mut self.reviews.message);
-                } else {
-                    self.host.write_held(&overlay.ws, &held);
+                } else if !self.host.write_held(&overlay.ws, &held) {
+                    "could not save the feedback".clone_into(&mut self.reviews.message);
                 }
             }
             Effect::Send {

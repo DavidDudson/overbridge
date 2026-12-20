@@ -130,8 +130,10 @@ impl Feedback for Fake {
         self.held.clone()
     }
 
-    fn write_held(&mut self, _ws: &str, held: &Held) {
+    fn write_held(&mut self, _ws: &str, held: &Held) -> bool {
         self.held = Some(held.clone());
+
+        true
     }
 
     fn post(
