@@ -464,6 +464,36 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     }
 }
 
+/// The causes a frontend may credit a begun removal to.
+const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
+
+/// `rm <workspace> [--force]`, or `rm <workspace> --begin [--cause <cause>]`: mark and start the worker, the caller moves the user.
+fn rm_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "force", "begin", "cause"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    let (force, begin) = (flag(args, "force")?, flag(args, "begin")?);
+    if force && begin {
+        return Err(refused(400, "args.force and args.begin exclude each other"));
+    }
+    if force {
+        line.push("--force".to_owned());
+    }
+    if begin {
+        line.push("--begin".to_owned());
+    }
+    if args.contains_key("cause") {
+        let cause = word(args, "cause")?;
+        if !begin || !RM_CAUSES.contains(&cause) {
+            return Err(refused(
+                400,
+                "args.cause is cleanup, kill or watching, and goes with begin",
+            ));
+        }
+        line.extend(["--cause".to_owned(), cause.to_owned()]);
+    }
+    Ok(())
+}
+
 /// The command line an action stands for, from the words of the command on.
 ///
 /// # Errors
@@ -538,13 +568,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
             }
         }
-        Action::Rm => {
-            only(args, &["workspace", "force"])?;
-            line.push(word(args, "workspace")?.to_owned());
-            if flag(args, "force")? {
-                line.push("--force".to_owned());
-            }
-        }
+        Action::Rm => rm_args(args, &mut line)?,
         Action::Send => {
             only(args, &["workspace", "text"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -601,6 +625,13 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         (Action::Rm, []) => {}
         (Action::Rm, ["--force"]) => {
             args.insert("force".to_owned(), Value::Bool(true));
+        }
+        (Action::Rm, ["--begin"]) => {
+            args.insert("begin".to_owned(), Value::Bool(true));
+        }
+        (Action::Rm, ["--begin", "--cause", cause]) => {
+            args.insert("begin".to_owned(), Value::Bool(true));
+            args.insert("cause".to_owned(), Value::String((*cause).to_owned()));
         }
         (Action::Icebox, flags) => {
             for flag in flags {
@@ -715,6 +746,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
+    #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
@@ -752,6 +784,9 @@ mod tests {
     #[case("icebox", json!({}), 400)]
     #[case("icebox", json!({"workspace": "w1", "prune": "yes"}), 400)]
     #[case("icebox", json!({"workspace": "w1", "frce": true}), 400)]
+    #[case("rm", json!({"workspace": "w1", "begin": true, "force": true}), 400)]
+    #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "merged"}), 400)]
+    #[case("rm", json!({"workspace": "w1", "cause": "kill"}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
     #[case("approve", json!({}), 400)]
@@ -784,6 +819,9 @@ mod tests {
     #[case(&["icebox", "w1", "--prune", "--drop-worktree"], true)]
     #[case(&["thaw", "w1", "--prompt", "go on"], true)]
     #[case(&["rm", "w1", "--force"], true)]
+    #[case(&["rm", "w1", "--begin", "--cause", "kill"], true)]
+    #[case(&["rm", "w1", "--begin", "--cause", "merged"], false)]
+    #[case(&["rm", "w1", "--cause", "kill"], false)]
     #[case(&["send", "w1", "hello there"], true)]
     #[case(&["start", "app", "ENG-1", "--prompt", "x"], true)]
     #[case(&["start", "app", "--task", "slug"], false)]

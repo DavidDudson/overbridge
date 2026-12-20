@@ -359,6 +359,30 @@ mod tests {
     }
 
     #[test]
+    fn two_frontends_killing_one_workspace_begin_one_removal() {
+        let (handle, runs, seen) = counting();
+        let kill = |client: &str| {
+            serde_json::to_vec(&json!({
+                "version": 1,
+                "action": "rm",
+                "args": { "workspace": "w1", "begin": true, "cause": "kill" },
+                "idempotencyKey": "kill-w1",
+                "clientId": client,
+            }))
+            .unwrap()
+        };
+        let (gui, _key) = answer(&handle, &kill("gui"));
+        let (tui, again) = answer(&handle, &kill("tui"));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![vec!["rm", "w1", "--begin", "--cause", "kill"]]
+        );
+        assert_eq!((parsed(&gui), again), (parsed(&tui), None));
+    }
+
+    #[test]
     fn a_restarted_daemon_never_runs_a_finished_key_again() -> Result<(), Box<dyn std::error::Error>>
     {
         let dir = tempfile::tempdir()?;
