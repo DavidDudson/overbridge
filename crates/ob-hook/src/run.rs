@@ -22,6 +22,7 @@ use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
 use crate::refresh::{cache_stale, claim};
 use crate::repl_chain::chain_advice_for;
+use crate::sandbox;
 use crate::session::{
     clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
 };
@@ -666,6 +667,16 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     }
 
     timer.run("history", || history(&call));
+
+    if event == "PreToolUse"
+        && env.name.is_some()
+        && let Some(cfg) = sandbox::section(&env.root)
+    {
+        timer.run("sandbox", || {
+            sandbox::record(&cfg, env, &meta, ws, input, now)
+        });
+    }
+
     bookkeeping(&call, ports, timer);
 
     let reply = advice(&call, (timer, ports));

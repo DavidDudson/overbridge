@@ -22,6 +22,8 @@ ob-guard = { path = "../ob-guard" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
 ob-request = { path = "../ob-request" }
+ob-sandbox = { path = "../ob-sandbox" }
+ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 ob-turn = { path = "../ob-turn" }
 obd-client = { path = "../obd-client" }
