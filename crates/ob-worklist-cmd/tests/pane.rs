@@ -3,10 +3,13 @@
 use std::collections::HashSet;
 
 use ob_bindings::{BindingTarget, KeyBinding, Outcome};
+use ob_decor::{Badge, ListDecor, RowDecor};
 use ob_pane::{Flow, Input, Pane as _, Size};
 use ob_proto::gui::WorkRow;
-use ob_worklist::{Class, FrozenRow};
-use ob_worklist_cmd::{Actions, Bound, Cache, Failure, REFRESH_MS, Refresher, Source, Worklist};
+use ob_worklist::{Class, FrozenRow, Ranked};
+use ob_worklist_cmd::{
+    Actions, Bound, Cache, Decorate, Decorated, Failure, REFRESH_MS, Refresher, Source, Worklist,
+};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -37,6 +40,8 @@ struct Fake {
     bindings: Vec<KeyBinding>,
     ran: Vec<(String, Option<String>)>,
     outcome: Option<Outcome>,
+    decorated: Option<Decorated>,
+    decorated_over: Vec<usize>,
 }
 
 impl Source for Fake {
@@ -160,6 +165,13 @@ fn enter_opens_the_detail_and_o_opens_the_link() {
     assert_eq!(key(&mut pane, "q"), Flow::Quit);
 }
 
+impl Decorate for Fake {
+    fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated> {
+        self.decorated_over.push(list.len());
+        self.decorated.clone()
+    }
+}
+
 impl Bound for Fake {
     fn bindings(&mut self, _reload: bool) -> (Vec<KeyBinding>, Option<String>) {
         (self.bindings.clone(), None)
@@ -270,4 +282,38 @@ fn a_binding_with_a_prompt_takes_typed_text_before_it_runs() {
         pane.host().ran,
         vec![("sync".to_owned(), Some("ab".to_owned()))]
     );
+}
+
+#[test]
+fn decorator_columns_and_badges_show_and_a_failed_one_says_so() {
+    let mut host = fake(10, 5);
+    let mut decor = ListDecor::default();
+
+    decor.columns.push("ci".to_owned());
+    decor.rows.insert(
+        "app#1".to_owned(),
+        RowDecor {
+            badges: vec![Badge {
+                text: "PR #4".to_owned(),
+                color: None,
+            }],
+            fields: vec![("ci".to_owned(), "pass".to_owned())],
+        },
+    );
+    host.decorated = Some(Decorated {
+        decor,
+        error: Some("decorator lint: could not run: nope".to_owned()),
+    });
+
+    let mut pane = Worklist::new(host);
+
+    pane.tick();
+
+    let shown = screen(&pane);
+
+    assert!(shown.contains("ci"));
+    assert!(shown.contains("pass"));
+    assert!(shown.contains("PR #4"));
+    assert!(shown.contains("error: decorator lint: could not run: nope"));
+    assert_eq!(pane.host().decorated_over, vec![2]);
 }
