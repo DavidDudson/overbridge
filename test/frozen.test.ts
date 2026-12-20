@@ -65,6 +65,18 @@ describe("renderFrozen", () => {
   });
 });
 
+describe("runThaw through the daemon", () => {
+  const says = (status: number, body: string) => ({ call: async () => ({ status, body }), nowMs: () => 0, key: () => "k", cwd: () => "/ws", env: () => undefined });
+
+  test("an answer from the daemon is the result and no child runs", async () => {
+    const calls: string[][] = [];
+    const spawn = async (cmd: string[]) => (calls.push(cmd), { code: 0, stderr: "" });
+    expect(await runThaw("older", spawn, says(200, '{"id":"a","status":"ok"}'))).toBe("");
+    expect(await runThaw("older", spawn, says(400, '{"error":"cannot thaw older: folder taken"}'))).toBe("error: cannot thaw older: folder taken");
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("runThaw", () => {
   test("runs overbridge thaw on the workspace; success clears the message", async () => {
     const calls: string[][] = [];
