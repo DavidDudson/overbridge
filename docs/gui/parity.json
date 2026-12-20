@@ -23,15 +23,15 @@
   {
     "id": "worklist",
     "surface": "Worklist",
-    "status": "missing",
-    "note": "ob-gui-views has the models; nothing is mounted in the window.",
+    "status": "partial",
+    "note": "The tickets tab lists the ranked tickets with the sort key (palette entry Tab: @work Tickets); filtering and starting a workspace from a row are not mounted.",
     "blocking": true
   },
   {
     "id": "prs",
     "surface": "PRs and reviews tables",
-    "status": "missing",
-    "note": "ob-gui-views has the models; nothing is mounted in the window.",
+    "status": "partial",
+    "note": "The PRs tab groups your PRs and the ones asked of you by stage (palette entry Tab: @prs Pull Requests); starting a workspace from a row and the stack view are not mounted.",
     "blocking": true
   },
   {
