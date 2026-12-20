@@ -24,6 +24,10 @@ pub struct GuiViewsSection {
     pub config_timeout: Duration,
     /// Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.
     pub agent_attach: bool,
+    /// The width of the workspace list, in logical pixels.
+    pub list_width: u16,
+    /// The height of the top pane above the terminal pane, in logical pixels.
+    pub top_height: u16,
 }
 
 impl Default for GuiViewsSection {
@@ -34,6 +38,8 @@ impl Default for GuiViewsSection {
             reconnect_max: Duration::from(Millis::from(30_000)),
             config_timeout: Duration::from(Millis::from(10_000)),
             agent_attach: false,
+            list_width: 360,
+            top_height: 300,
         }
     }
 }
@@ -69,6 +75,8 @@ mod tests {
                 "reconnect-max": "30s",
                 "config-timeout": "10s",
                 "agent-attach": false,
+                "list-width": 360,
+                "top-height": 300,
             })
         );
     }
@@ -89,6 +97,7 @@ mod tests {
     #[case::bare_number(json!({ "request-timeout": 5 }))]
     #[case::unknown_key(json!({ "poll": "1s" }))]
     #[case::bad_unit(json!({ "config-timeout": "10x" }))]
+    #[case::negative_width(json!({ "list-width": -1 }))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
         let _error = GuiViewsSection::load(&json!({ "gui-views": section })).unwrap_err();
     }

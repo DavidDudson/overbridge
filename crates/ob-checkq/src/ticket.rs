@@ -1,4 +1,4 @@
-//! Tickets in `<meta>/check-queue/` and the order they queue in (`src/check-queue.ts`, `src/check-priority.ts`).
+//! Tickets in `<meta>/check-queue/` and the order they queue in.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

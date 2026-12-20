@@ -2,7 +2,6 @@
 paths:
   - "crates/ob-sweep/**"
   - "proto/fixtures/sweep/**"
-  - "src/auto-remove.ts"
   - "src/remove.ts"
   - "src/reap.ts"
   - "src/orphan.ts"
@@ -24,7 +23,7 @@ paths:
 - Keep a workspace whose agent is mid-turn with edits this turn. An agent that only watches or tidies up after the merge is reclaimed.
 - Mark a workspace `merged` only when its claimed PR and every other layer of its gh-stack merged. A layer with no PR, or an open or unreadable one, counts as unmerged.
 - Check that each HEAD is its PR head (`mergedClean`) before removing. A squash merge leaves no remote branch, so `hasUnpushed` cannot do it.
-- Remove through `beginRemoval`. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
+- Remove through `beginRemoval`, which asks obd (`rm --begin`, the `rm` action) and only moves the tab itself. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
 - Drop `TopCache.merged` and `prsOpen` once a claim moved, so no sweep acts on the PR a workspace was re-bound away from.
 - Treat a failed fact read as keep.
 - Run `top sweep` in `crates/ob-life/src/top_sweep.rs` and keep it a thin world over the `ob-sweep` rules: it refreshes stale caches through obd first, never reads GitHub itself, thaws a blocked workspace only on a recorded merged removal and surfaces a vanished blocker once (`iceboxed.blocked.gone`).
@@ -32,7 +31,7 @@ paths:
 - Keep each sidebar card its own failure domain: guard each card build and report a throw per workspace.
 - Read state in panes with `tryReadState`. Writers keep `readState`, so a file `withState` cannot parse is never overwritten.
 
-- Post a review only from `src/review-post.ts` (or `review/post.rs`), with `gh` injected.
+- Post a review only from `review/post.rs`, with `gh` injected.
 - Keep `post|approve|toggle|dismiss` user-only in `BASH_RULES`. `GuardCtx.review` blocks `gh` writes.
 - Put any new posting path behind a confirm step.
 - Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.

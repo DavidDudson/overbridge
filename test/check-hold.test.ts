@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { awaitHolder, HOLD_ENV, holderArgv, holderEnv, holderFor, parseHold } from "../src/check-hold";
-import { type Clock, type Ticket } from "../src/check-queue";
+import { type Clock, type Ticket } from "../src/check-tickets";
 
 const who = { ws: "ENG-1", repo: "app", command: "vue-tsc --noEmit" };
 

@@ -628,7 +628,7 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 
 `review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
-A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+A nudge backs the rule up (`crates/ob-comments`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
 `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
 and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
@@ -710,6 +710,27 @@ past it. The patterns read the command without its data (`crates/ob-shellview`):
 commands or paths, and a relative path resolves after the `cd` before it. A heredoc fed to a shell, one with no
 terminator and a command substitution inside a message stay visible. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
 
+### Sandbox (observe mode)
+
+The root `config.yml` can switch on an audit of what agents reach for. Nothing is blocked or prompted: each access that the policy
+would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+
+```yaml
+sandbox:
+  mode: observe          # off (default) or observe
+  web-ports: ["47821", "3000-3999"]   # the only localhost ports that pass
+  allow-exec: [overbridge, git, rg]   # programs that run without a prompt
+  allow-paths: ["~/.cache/nix"]       # besides the workspace and its scratch folder
+  log-allowed: false
+  rules:                 # first match wins; `mode: off` leaves a rule out
+    - { id: gh-api, kind: net, match: ["api.github.com"], action: allow }
+```
+
+A rule's `kind` is `net`, `localhost`, `fs`, `exec` or `tool`; its `action` is `allow`, `prompt` or `block`. Every event keeps the workspace,
+agent, tool, the target (host, path, program or tool name) and the rule, never an argument or a command line. `overbridge sandbox`
+prints the `summary` (default), the latest `events` or `suggest` (allow rules for the most frequent would-prompt targets, for
+`guard propose`); each takes `--ws`, `--kind`, `--hours` and `--json`. The section is root-only, like `guard` and `request`.
+
 ## overbridge.yml
 
 Per-repo rules live in `overbridge.yml` at the repo root. A missing file means defaults, and the
@@ -743,6 +764,8 @@ ide: vscode           # vscode | zed | webstorm | none; or { name, link, github 
 `overbridge config check [path]` validates a repo's file together with the root `config.yml`, or the root
 `config.yml` alone when that is the path. Unknown keys get a suggestion.
 `overbridge config show [path]` prints the resolved config as JSON, and says on stderr which files went into it.
+
+The `mux:` section (root `config.yml` only, read when a sidebar starts; reference: `docs/config-sections-reference.md`) has one key, `hidden-poll` (30s): how often a sidebar on a hidden tab still gathers and draws; the focused tab polls every tick. `0s` polls every tick on every tab.
 
 The `stack:` section (root `config.yml` default, a repo's `overbridge.yml` or `repos.<name>` overrides; reference: `docs/config-sections-reference.md`) sets how stacks are built: `style` (`gh-stack`, `branch`, `none`), `max-depth` (4; 0 is unlimited), `on-depth` (`squash` or `refuse`), `intensity` (`off`, `low`, `medium`, `high`) and `thresholds` (`single-pr-lines`, `target-lines`, `min-lines`, `max-lines`, `max-files`, `siblings`), each replacing one number of the intensity preset.
 `overbridge config get <key> [path]` prints one resolved value (`commands.test`, `review.local-dir`) and exits
@@ -882,7 +905,7 @@ defaults:
 `timeout-seconds` (default 120) is a hard limit: only the root `config.yml` sets it (a repo file's value is ignored, and
 `overbridge config check` warns about it), and `--timeout-seconds` can only lower it for one run. A run killed at the limit is told to split the work into smaller checks, and the message says it is not a pass (exit 124, nothing verified).
 
-The limit of a run is chosen per command, all from the root `config.yml` (`check-timeout.ts`): a `timeout-rules` entry (`{ match, seconds }`, the command contains `match`, first match wins, not capped); else `timeout-seconds`, or `heavy-timeout-seconds` (default 360) for a heavy command; then a command that has passed before gets at least `timeout-headroom` (default 2) times its usual run time, up to `max-timeout-seconds` (default 480). When it is not the plain default the check prints the limit and where it came from, and each check record keeps it (`limitS`). The Stats tab's `timeouts` view (`v`) shows, per repo and command, how many runs hit the limit, stalled or gave up waiting for a turn, the limit they had, the slowest passing run, and the rule that would fit. The tab sidebar shows each running command, how long
+The limit of a run is chosen per command, all from the root `config.yml` (`crates/ob-checkq/src/timeout.rs`): a `timeout-rules` entry (`{ match, seconds }`, the command contains `match`, first match wins, not capped); else `timeout-seconds`, or `heavy-timeout-seconds` (default 360) for a heavy command; then a command that has passed before gets at least `timeout-headroom` (default 2) times its usual run time, up to `max-timeout-seconds` (default 480). When it is not the plain default the check prints the limit and where it came from, and each check record keeps it (`limitS`). The Stats tab's `timeouts` view (`v`) shows, per repo and command, how many runs hit the limit, stalled or gave up waiting for a turn, the limit they had, the slowest passing run, and the rule that would fit. The tab sidebar shows each running command, how long
 it has run, and who is waiting, under a count of the checks running and queued.
 
 **Priority.** Each workspace has a class, and checks start by class, then by queue time. The root `config.yml`
@@ -995,7 +1018,7 @@ out, so move it up if it has to run.
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders a bare program in a check is looked up in, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |
 | `check-queue.threads` | `2` | workers each check may use: `NX_PARALLEL`, `GOMAXPROCS` (esbuild), `NG_BUILD_MAX_WORKERS`, `VITEST_MAX_WORKERS`, `UV_THREADPOOL_SIZE`; also turns the nx daemon off and points `NX_CACHE_DIRECTORY` (unless already set) at one cache per repo shared by every workspace except review environments; `0` turns all of it off; root `config.yml` only |
-| `check-queue.heavy-max-parallel` | `1` | at most this many *heavy* checks (nx, ng, ngc, tsc, bundlers, test runners, `build`/`test` scripts: `isHeavy` in `src/heavy.ts`) at once, beside `max-parallel`; `0` leaves only `max-parallel`. A light check is never held by a heavy one that has not started, and a heavy check never takes the quick-check shortcut; root `config.yml` only |
+| `check-queue.heavy-max-parallel` | `1` | at most this many *heavy* checks (nx, ng, ngc, tsc, bundlers, test runners, `build`/`test` scripts: `is_heavy` in `crates/ob-check/src/flow_heavy.rs`) at once, beside `max-parallel`; `0` leaves only `max-parallel`. A light check is never held by a heavy one that has not started, and a heavy check never takes the quick-check shortcut; root `config.yml` only |
 | `check-queue.heavy-threads` | `1` | workers a heavy check may use in place of `threads` (`NX_PARALLEL`, `NG_BUILD_MAX_WORKERS`, `GOMAXPROCS`, ...); `0` uses `threads`; root `config.yml` only |
 | `check-queue.heavy-memory-mb` | `4096` | `--max-old-space-size` (added to `NODE_OPTIONS` unless one is already set) for a heavy check; `0` sets none; root `config.yml` only |
 | `reclaim` | on | root `config.yml` only: a mapping `enabled` (`false` turns it off), `cpu-percent` (`80`, of all cores), `memory-percent` (`80`), `samples` (`3` passes, 20 s apart) and `grace-seconds` (`5`) and `machine` (the machine-wide loop: `enabled`, `dry-run`, `cpu-limit` `90`, `memory-percent` `92`, `memory-critical` `97`, `swap-rate` `500`, `psi-memory` `25`, `psi-cpu` `0`, `samples` `3`, `clear-samples` `4`, `cooldown-seconds` `60`, `sleep-max-seconds` `600`, `min-share` `3`, `protect`; `machine: false` turns it off). See the Reclaim paragraph under Server |
@@ -1937,13 +1960,14 @@ The width (default 60) comes from the global config:
 [sidebar]
 width = 60                # 12 to 200
 motion = "while-active"   # or "off"
+frame-ms = 1000           # how long each busy clock frame shows
 layout = "auto"           # auto, compact or wide
 ```
 
 With `motion = "while-active"` (the default) a card's 󰓦 becomes a clock hand turning a quarter each second, only
-while its agent is working. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
+while its agent is working; a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash, and a PR chip with a merge conflict pulses. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
 sidebar's existing redraw rate (once a second on the focused tab, slower on hidden ones), and the sidebar still writes only
-frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
+frames that changed. `frame-ms` sets how long each clock frame shows. `off` keeps every glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
 
 `overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); set `[gui] default` to make it the default. It is off until you turn it on, and tmux
@@ -1954,7 +1978,12 @@ stays the default interface:
 [gui]
 enabled = false           # true lets `overbridge gui` open the window
 theme = "~/gui-theme.json" # optional: token colours laid over Darcula, such as {"background": "#101010", "ansi_1": "#ff5555"}
+
+[keys]
+leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
+
+In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The list width and the top pane height are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer: the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
 A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one
 row per workspace with its item id (the workspace name when it has no item) and the progress bar, and no title, status
@@ -2315,7 +2344,7 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
 - **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
   removes only the files that are still its own.
-- **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`: it samples the usage of each workspace (not an orchestration tab, the session or the server). A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `src/heavy.ts`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing. The workspace's agent is then told, typed into its pane (`overbridge send` for agy), not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`. Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
+- **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`: it samples the usage of each workspace (not an orchestration tab, the session or the server). A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing. The workspace's agent is then told, typed into its pane (`overbridge send` for agy), not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`. Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
 - **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first: (1) **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none); (2) **pause**: the worst tree's workspace is paused politely: its checks and apps are stopped, a handoff is written, its tab is closed (so its agent and subagents end) and it is iceboxed with reason `paused`. Only a workspace with nothing unsaved is paused, and only from inside the multiplexer session; anything else goes straight to the next step. An idle agent (no turn in progress) is paused before a busy workspace, lowest class and biggest first, even with no heavy tree of its own. `machine.pause: false` skips this step. An idle pause has no `sleep-max-seconds` cap: it thaws on calm, and one still paused after `pause-die-seconds` (3600; 0 never) is removed, since it holds nothing unsaved and its branch is pushed (the watch recreates it if a PR needs it; a merged PR's workspace is removed by the merged-PR sweep as usual). A paused workspace is thawed by the loop, one per calm step after any sleeper (a workspace you thawed or froze yourself is left alone), and a busy workspace's pause also ends after `sleep-max-seconds`; (3) **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step; (4) **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal). Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by priority class (lowest first), then a check, lint, test or benchmark before another build tool before any other tree, then the biggest by the scarce resource, then the shortest running (least work lost). A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. Each kill or sleep is typed into the owning agent's pane (`overbridge send` for agy) with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its

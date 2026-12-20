@@ -3,13 +3,12 @@
 
 use std::io::{self, Write as _};
 
-use ob_propose::{ApplyMode, Batch, ModelError, read_batch, update_batch};
+use ob_propose::{Status, parse_patch, read_batch};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::read;
 use rustix::stdio::{stdin, stdout};
 use rustix::termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetattr};
 
-use crate::act::{ActDeps, act};
 use crate::editor::open_editor;
 use crate::input::{Input, decode};
 use crate::text::{ENTER_SCREEN, LEAVE_SCREEN, frame};
@@ -22,10 +21,7 @@ const POLL_MS: i64 = 400;
 pub struct Pane<'pane> {
     pub meta: &'pane std::path::Path,
     pub ws: &'pane str,
-    pub apply: &'pane dyn Fn(&std::path::Path, &str, ApplyMode) -> Option<String>,
-    pub alive: &'pane dyn Fn(u32) -> bool,
-    pub type_text: &'pane dyn Fn(&str) -> bool,
-    /// Asks the daemon to decide the proposal at its revision; false when it cannot, and the pane decides itself.
+    /// Asks the daemon to decide the proposal at its revision; true when it did, false when there is no daemon or it refused.
     pub remote: &'pane dyn Fn(u64, u64, &Action) -> bool,
 }
 
@@ -96,14 +92,6 @@ fn size() -> (usize, usize) {
     })
 }
 
-fn set_ui(meta: &std::path::Path, ws: &str, pid: Option<u32>) {
-    drop(update_batch::<ModelError>(meta, ws, |mut batch: Batch| {
-        batch.ui = pid;
-
-        Ok(batch)
-    }));
-}
-
 enum Wait {
     Input(Vec<u8>),
     Tick,
@@ -140,13 +128,13 @@ enum Flow {
 /// A chunk of input, key by key; the frame is repainted after each.
 fn handle_bytes(
     pane: &Pane<'_>,
-    deps: &ActDeps<'_>,
+    open: &Editor<'_>,
     state: &mut UiState,
     last: &mut String,
     bytes: &[u8],
 ) -> Flow {
     for input in decode(&String::from_utf8_lossy(bytes)) {
-        if matches!(handle(pane, deps, state, &input), Flow::Close) {
+        if matches!(handle(pane, open, state, &input), Flow::Close) {
             return Flow::Close;
         }
 
@@ -156,8 +144,11 @@ fn handle_bytes(
     Flow::Stay
 }
 
+/// Opens the editor at a file and line and waits; the error message, or none.
+type Editor<'editor> = dyn Fn(&std::path::Path, u64) -> Option<String> + 'editor;
+
 /// One input: a key that closes the pane, scrolls it, or decides the proposal on screen.
-fn handle(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, input: &Input) -> Flow {
+fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input) -> Flow {
     let batch = read_batch(pane.meta, pane.ws);
     let Some(proposal) = current_of(state, &batch) else {
         // nothing pending: any key closes once everything is decided; while a revision is awaited only q does
@@ -182,11 +173,24 @@ fn handle(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, input: &Inpu
         Action::Quit => return Flow::Close,
         Action::None => {}
         Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
-            let sent = !matches!(next.action, Action::Edit)
-                && (pane.remote)(proposal.id, proposal.rev, &next.action);
+            // every decision is the daemon's; with no daemon the key does nothing and the proposal stays pending
+            let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
 
-            if !sent {
-                drop(act(deps, proposal.id, proposal.rev, &next.action));
+            // the editor needs this terminal, so it is the only part of an edit the pane does; the daemon applied the diff
+            // an answer that never came may still have applied it, so the batch decides when the daemon did not say
+            let applied = decided
+                || read_batch(pane.meta, pane.ws)
+                    .proposals
+                    .iter()
+                    .any(|item| item.id == proposal.id && item.status == Status::Edited);
+
+            if applied && matches!(next.action, Action::Edit) {
+                let line = parse_patch(&proposal.diff).map_or(1, |parsed| parsed.first_change);
+
+                drop(open(
+                    &std::path::Path::new(&proposal.dir).join(&proposal.file),
+                    line,
+                ));
             }
             *state = settle(state.clone(), &read_batch(pane.meta, pane.ws));
         }
@@ -199,7 +203,6 @@ fn handle(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, input: &Inpu
 pub fn review_pane(pane: &Pane<'_>) {
     let Ok(raw) = Raw::enter() else { return };
 
-    set_ui(pane.meta, pane.ws, Some(std::process::id()));
     write_out(ENTER_SCREEN);
 
     let mut state = settle(UiState::initial(), &read_batch(pane.meta, pane.ws));
@@ -233,15 +236,6 @@ pub fn review_pane(pane: &Pane<'_>) {
 
         result
     };
-    let deps = ActDeps {
-        meta: pane.meta,
-        ws: pane.ws,
-        apply: pane.apply,
-        edit: &edit,
-        alive: pane.alive,
-        type_text: pane.type_text,
-    };
-
     draw(&state, &mut last);
 
     loop {
@@ -250,7 +244,7 @@ pub fn review_pane(pane: &Pane<'_>) {
             Wait::Tick => state = settle(state, &read_batch(pane.meta, pane.ws)),
             Wait::Input(bytes) => {
                 if matches!(
-                    handle_bytes(pane, &deps, &mut state, &mut last, &bytes),
+                    handle_bytes(pane, &edit, &mut state, &mut last, &bytes),
                     Flow::Close
                 ) {
                     break;
@@ -264,5 +258,97 @@ pub fn review_pane(pane: &Pane<'_>) {
     }
 
     write_out(LEAVE_SCREEN);
-    set_ui(pane.meta, pane.ws, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    use ob_propose::{Kind, ModelError, NewProposal, add, update_batch};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const DIFF: &str = "--- a/a.md\n+++ b/a.md\n@@ -3 +3 @@\n-x\n+y\n";
+
+    fn seed(meta: &Path) {
+        let item = NewProposal {
+            dir: "/repo".to_owned(),
+            file: "a.md".to_owned(),
+            kind: Kind::Docs,
+            why: "why".to_owned(),
+            diff: DIFF.to_owned(),
+            applied: false,
+        };
+
+        drop(update_batch::<ModelError>(meta, "w1", |batch| {
+            Ok(add(&batch, vec![item]).0)
+        }));
+    }
+
+    /// What one key did: what the pane asked the daemon, where the editor opened, and the proposal after.
+    type Outcome = (Vec<String>, Vec<(PathBuf, u64)>, Status);
+
+    /// Presses `key` with a daemon that answers `daemon_up`.
+    fn press(key: &str, daemon_up: bool) -> Outcome {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let asked = RefCell::new(Vec::new());
+        let opened = RefCell::new(Vec::new());
+        let remote = |id: u64, rev: u64, action: &Action| {
+            asked.borrow_mut().push(format!("{id} {rev} {action:?}"));
+
+            daemon_up
+        };
+        let editor = |file: &Path, line: u64| {
+            opened.borrow_mut().push((file.to_path_buf(), line));
+
+            None
+        };
+        let pane = Pane {
+            meta: dir.path(),
+            ws: "w1",
+            remote: &remote,
+        };
+
+        seed(dir.path());
+
+        let mut state = settle(UiState::initial(), &read_batch(dir.path(), "w1"));
+
+        assert!(matches!(
+            handle(&pane, &editor, &mut state, &Input::Key(key.to_owned())),
+            Flow::Stay
+        ));
+
+        let status = read_batch(dir.path(), "w1").proposals[0].status;
+
+        (asked.into_inner(), opened.into_inner(), status)
+    }
+
+    #[test]
+    fn a_decision_is_the_daemons_and_the_pane_changes_nothing() {
+        assert_eq!(
+            [press("y", true), press("n", true), press("y", false)],
+            [
+                (vec!["1 0 Approve".to_owned()], vec![], Status::Pending),
+                (vec!["1 0 Deny".to_owned()], vec![], Status::Pending),
+                (vec!["1 0 Approve".to_owned()], vec![], Status::Pending),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_edit_opens_the_editor_only_once_the_daemon_applied_the_diff() {
+        assert_eq!(
+            [press("e", true), press("e", false)],
+            [
+                (
+                    vec!["1 0 Edit".to_owned()],
+                    vec![(PathBuf::from("/repo/a.md"), 3)],
+                    Status::Pending
+                ),
+                (vec!["1 0 Edit".to_owned()], vec![], Status::Pending),
+            ]
+        );
+    }
 }

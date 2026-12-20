@@ -1,12 +1,8 @@
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
-import { hasView, parseGrep } from "./check-output";
-import { sidebar } from "./sidebar";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
-import { prPanel, type PrListKind } from "./prlist-run";
-import { worklistPane } from "./worklist-run";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -247,6 +243,7 @@ Session (tmux)
   overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
                                         the root, guarded to coordinate only), then one tab per workspace
   overbridge layout                             print the generated layout (a tmux script)
+  overbridge layout pane <ws> <claude|terminal|diff>  press a tab's pane button: focus claude, toggle the terminal, the diff overlay
   overbridge claude <name|@tab> [-- args]       run Claude bound to a workspace, or an orchestration tab's Claude
 
 Claude Code mods (every workspace Claude loads each one; mods-dir in config.yml, default mods in $CLAUDE_CONFIG_DIR
@@ -293,13 +290,6 @@ async function main(argv: string[]): Promise<number> {
   return timedPass(job, () => runCommand(argv));
 }
 
-async function runSidebar({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, ws);
-  await sidebar(values.ws);
-
-  return 0;
-}
-
 async function runPerf(): Promise<number> {
   await perfPane();
 
@@ -328,37 +318,36 @@ async function runExplore({ rest }: Ctx): Promise<number> {
 }
 
 async function runWorklist({ rest }: Ctx): Promise<number> {
-  const sub = rest[0];
-
-  // refresh and show are served by ob alone
-  if (sub !== undefined) return await viaOb("worklist", rest);
-
-  await worklistPane();
-
-  return 0;
+  // the pane, refresh and show are served by ob alone
+  return await viaOb("worklist", rest);
 }
 
 async function runPrs({ rest, sub }: Ctx): Promise<number> {
-  const kind: PrListKind = sub === "reviews" ? "reviews" : "prs";
+  // the panes, refresh and triage are served by ob alone
+  return await viaOb(sub === "reviews" ? "reviews" : "prs", rest);
+}
 
-  // refresh and triage are served by ob alone
-  if (rest[0] !== undefined) return await viaOb(kind, rest);
+async function runTop({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const }, repo: { type: "string" as const } });
 
-  await prPanel(kind);
+  if (positionals[0] === "press") return await viaOb("top", rest);
+  else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
+  else if (positionals[0] === "run") return await runTopButton(positionals[1], values.ws, values.repo);
+  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
+  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|run <id> --repo name] [--ws name] [--force]");
+  else await topPanel(values.ws);
 
   return 0;
 }
 
-async function runTop({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
+async function runTopButton(id: string | undefined, wsOpt: string | undefined, repo: string | undefined): Promise<number> {
+  if (!id || !repo) throw new OverbridgeError("usage: overbridge top run <id> --repo <name> [--ws name]");
+  const { runCustomButton } = await import("./top-button-run");
+  const done = await runCustomButton(cmd.requireWs(wsOpt), repo, id);
 
-  if (positionals[0] === "press") return await viaOb("top", rest);
-  else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
-  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
-  else await topPanel(values.ws);
+  (done.code === 0 ? console.log : console.error)(done.message);
 
-  return 0;
+  return done.code;
 }
 
 async function runLocalReviewPane(): Promise<number> {
@@ -384,146 +373,9 @@ async function viaOb(command: string, rest: readonly string[], timeout = 60_000)
   return await child.exited;
 }
 
-async function runShell({ rest, ws }: Ctx): Promise<number> {
-  // everything after `--` belongs to the child: never parse its flags
-  const cut = rest.indexOf("--");
-  const mine = cut < 0 ? rest : rest.slice(0, cut);
-  const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
-
-  if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
-    throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
-
-  if (values.dir !== undefined) {
-    cmd.enterDir(values.ws, positionals[0], values.dir);
-  }
-
-  cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
-
-  return 0;
-}
-
-const CHECK_USAGE = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
-
-function parseCheckArgs(rest: string[], cut: number, ws: Ctx["ws"]) {
-  return opts(cut < 0 ? rest : rest.slice(0, cut), {
-    ...ws,
-    "timeout-seconds": { type: "string" },
-    force: { type: "boolean" },
-    fresh: { type: "boolean" },
-    "graph-build": { type: "string" },
-    projects: { type: "string", short: "p" },
-    only: { type: "boolean" },
-    affected: { type: "boolean" },
-    base: { type: "string" },
-    changed: { type: "boolean" },
-    assertions: { type: "boolean" },
-    "pre-commit": { type: "boolean" },
-    targets: { type: "string" },
-    quiet: { type: "boolean" },
-    tail: { type: "string" },
-    grep: { type: "string" },
-    dir: { type: "string" },
-  });
-}
-
-type CheckFlags = ReturnType<typeof parseCheckArgs>["values"];
-
-interface CheckModes {
-  changed: boolean;
-  assertions: boolean;
-  preCommit: boolean;
-  graphTarget: string | undefined;
-}
-
-const checkModesOf = (values: CheckFlags): CheckModes => ({ changed: !!values.changed, assertions: !!values.assertions, preCommit: !!values["pre-commit"], graphTarget: values["graph-build"] });
-
-function checkTail(tail: string | undefined): number | undefined {
-  const tailN = tail === undefined ? undefined : Number(tail);
-
-  if (tailN !== undefined && (!Number.isInteger(tailN) || tailN < 1)) throw new OverbridgeError(`--tail expects a whole number of lines above 0 (got '${tail}')\n${CHECK_USAGE}`);
-
-  return tailN;
-}
-
-/** The `--fresh`, `--tail`, `--grep` and `--quiet` flags, which only a plain `check -- <cmd>` takes. */
-function checkView(values: CheckFlags, modes: CheckModes) {
-  const subMode = modes.changed || modes.assertions || modes.preCommit || modes.graphTarget !== undefined;
-
-  if (values.fresh && subMode) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${CHECK_USAGE}`);
-
-  const tailN = checkTail(values.tail);
-  const grep = values.grep === undefined ? undefined : parseGrep(values.grep);
-
-  if (grep?.error) throw new OverbridgeError(`${grep.error}\n${CHECK_USAGE}`);
-
-  const view = { quiet: !!values.quiet, tail: tailN, grep: grep?.regex };
-
-  if (hasView(view) && subMode) throw new OverbridgeError(`--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary\n${CHECK_USAGE}`);
-
-  return view;
-}
-
-function checkConflicts(modes: CheckModes, hasCmd: boolean): void {
-  const { changed, assertions, preCommit, graphTarget } = modes;
-
-  if (preCommit && (assertions || changed || hasCmd || graphTarget !== undefined)) throw new OverbridgeError(`--pre-commit takes no command and cannot combine with --assertions, --changed or --graph-build\n${CHECK_USAGE}`);
-
-  if (assertions && (changed || hasCmd || graphTarget !== undefined)) throw new OverbridgeError(`--assertions takes no command and cannot combine with --changed or --graph-build\n${CHECK_USAGE}`);
-
-  if (changed && (hasCmd || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${CHECK_USAGE}`);
-}
-
-function checkArity(modes: CheckModes, positionals: string[], cut: number, restLength: number): void {
-  const noMode = !modes.changed && !modes.assertions && !modes.preCommit && modes.graphTarget === undefined;
-
-  if (positionals.length > 1 || (noMode && (cut < 0 || cut === restLength - 1)) || (modes.graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(CHECK_USAGE);
-}
-
-function checkTimeout(values: CheckFlags): number | undefined {
-  const timeout = values["timeout-seconds"];
-  const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
-
-  if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
-    throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${CHECK_USAGE}`);
-
-  return timeoutSeconds;
-}
-
-const splitList = (value: string | undefined): string[] | undefined => value?.split(",").map((s) => s.trim()).filter(Boolean);
-
-/** Runs the mode flag that was given, or returns undefined for a plain `check -- <cmd>`. */
-async function checkMode(modes: CheckModes, values: CheckFlags, repo: string | undefined, timeoutSeconds: number | undefined): Promise<number | undefined> {
-  if (modes.preCommit) return cmd.checkPreCommitCmd(repo, { base: values.base }, values.ws, timeoutSeconds, !!values.force);
-
-  if (modes.assertions) return cmd.checkAssertionsCmd(repo, { base: values.base }, values.ws);
-
-  if (modes.changed) {
-    const targets = splitList(values.targets);
-
-    return cmd.checkChangedCmd(repo, { base: values.base, targets: targets?.length ? targets : undefined }, values.ws, timeoutSeconds);
-  }
-
-  if (modes.graphTarget !== undefined) return cmd.checkGraphBuild(repo, { target: modes.graphTarget, projects: splitList(values.projects), only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
-
-  return undefined;
-}
-
-async function runCheck({ rest, ws }: Ctx): Promise<number> {
-  // everything after `--` belongs to the child: never parse its flags
-  const cut = rest.indexOf("--");
-  const { values, positionals } = parseCheckArgs(rest, cut, ws);
-  const modes = checkModesOf(values);
-  const view = checkView(values, modes);
-
-  checkConflicts(modes, cut >= 0);
-  checkArity(modes, positionals, cut, rest.length);
-  const timeoutSeconds = checkTimeout(values);
-
-  if (values.dir !== undefined) {
-    cmd.enterDir(values.ws, positionals[0], values.dir);
-  }
-
-  return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
+async function runCheck({ rest }: Ctx): Promise<number> {
+  // ob runs every check mode itself
+  return await viaOb("check", rest, 24 * 60 * 60 * 1000);
 }
 
 interface Ctx {
@@ -535,7 +387,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["sidebar", runSidebar],
   ["perf", runPerf],
   ["requests", runRequests],
   ["explore", runExplore],
@@ -543,7 +394,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
-  ["shell", runShell],
   ["check", runCheck],
 ]);
 

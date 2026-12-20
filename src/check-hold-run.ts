@@ -1,5 +1,5 @@
 import { type CheckHold, holderArgv, holderEnv, holderFor, type HolderLaunch } from "./check-hold";
-import { readTickets, splitLive, type Ticket } from "./check-queue";
+import { readTickets, splitLive, type Ticket } from "./check-tickets";
 import { selfCommand } from "./paths";
 
 export const liveHolder = (who: Pick<Ticket, "ws" | "repo" | "command">, hold: Pick<CheckHold, "stamp" | "passDir">, dir?: string): Ticket | undefined =>

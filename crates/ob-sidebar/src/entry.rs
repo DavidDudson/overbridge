@@ -70,6 +70,9 @@ pub struct Progress {
     pub mergeable: bool,
     #[serde(default)]
     pub bar: Vec<BarCell>,
+    /// One state per stage in lifecycle order, as the card sent them; set by `progress_of_card`, never read from an entry's JSON.
+    #[serde(skip_deserializing)]
+    pub cells: Vec<String>,
 }
 
 /// The yes-or-no facts that flag a card.
@@ -85,6 +88,13 @@ pub struct Marks {
     /// The machine-pressure loop stopped one of its build trees.
     #[serde(default)]
     pub asleep: bool,
+}
+
+/// How many of a workspace's checks run and wait in the queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Checks {
+    pub running: u64,
+    pub waiting: u64,
 }
 
 /// One stack of PRs a workspace claims, bottom first, with the claimed one and the group each layer has reached.
@@ -184,6 +194,9 @@ pub struct Entry {
     /// The agent is running a command that is not a check.
     #[serde(default)]
     pub tooling: bool,
+    /// How many of its checks run and wait in the queue.
+    #[serde(default)]
+    pub checks: Option<Checks>,
     /// The work item id alone, which a compact card shows in place of the label.
     #[serde(default)]
     pub item_id: Option<String>,

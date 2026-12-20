@@ -25,7 +25,7 @@ paths:
 
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
 - `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.
-- Keep the `propose` batch file shape (`{v:1,nextId,proposals,waiter?,ui?}`) in step with the Bun panes that read it.
+- Keep the `propose` batch file shape (`{v:1,nextId,proposals,waiter?}`) in step with the Bun panes that read it. Record no pane PID in it: obd hosts the review pane as session `propose-<ws>` (`ob_pty::propose_id`), and `propose review` reads whether that session runs from `GET /session`.
 - `propose` is MCP-only plus the user-typed `propose open`.
-- Take the store lock with mkdir plus atomic rename (`store.rs`).
+- Take the proposal store lock with `ob_fs::StateLock` (`store.rs`), the one lock scheme the shared state files use.
 - Change goldens in `tests/golden` by hand in the same PR as the behaviour change.

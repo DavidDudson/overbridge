@@ -5,18 +5,31 @@
 //! frame on stderr, which is how CI and `just gui-bench` measure startup. `OB_GUI_IDLE_SECONDS` holds the window open that
 //! long once it has settled and then prints how many renders it did meanwhile and the p95 of its frame build time (`frame_stats`).
 
+mod actions;
 mod agent_attach;
+mod chords;
+mod composer_host;
 mod controller;
 mod daemon;
 mod diffs;
 mod frame_stats;
+mod lines_view;
 mod options;
+mod palette_view;
+mod proposals_host;
+mod requests_host;
+mod review_host;
 mod shell;
 mod sidebar;
+mod tabs;
 mod terminals;
+#[cfg(test)]
+mod test_obd;
 mod theme_file;
 mod top_host;
+mod top_state;
 mod top_view;
+mod turns_host;
 mod worker;
 mod workspace_list;
 
@@ -30,7 +43,7 @@ use ob_gui_api::{Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, ac
 
 use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptions, px, size};
 
-use controller::Controller;
+use controller::{Controller, Leader};
 use options::Options;
 use shell::{Launch, Shell};
 use worker::Settings;
@@ -45,11 +58,14 @@ fn controller() -> Controller {
         title: "Browser: show or hide in the diff pane".to_owned(),
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
+    commands.extend(tabs::commands());
     let window_available = !matches!(
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
     );
-    Controller::new(Workspaces::new(Vec::new()), commands, window_available)
+    let leader =
+        Leader::parse(&std::env::var("OB_GUI_LEADER").unwrap_or_else(|_| "ctrl-space".to_owned()));
+    Controller::new(Workspaces::new(Vec::new()), commands, window_available).with_leader(leader)
 }
 
 /// Print how long opening the palette and typing a two-letter query takes, then close it again.

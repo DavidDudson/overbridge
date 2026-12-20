@@ -17,7 +17,7 @@ pub const MIN_GAP_MS: f64 = 10_000.0;
 /// A streak older than this has lapsed.
 pub const MAX_GAP_MS: f64 = 60_000.0;
 
-/// Programs that compile or bundle code or run a test suite (`HEAVY_PROGRAMS` in `src/heavy.ts`).
+/// Programs that compile or bundle code or run a test suite.
 const HEAVY_PROGRAMS: [&str; 19] = [
     "ng",
     "ngc",

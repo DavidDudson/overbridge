@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView, ROUTE, Request, Response, SCHEMA_VERSION, Status};
+use ob_action::{Action, DiffView};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
-use ob_gui_views::Fetch as _;
+use ob_gui_views::{ActionCall, Fetch as _};
 
+use crate::actions::Actions;
 use crate::daemon::Daemon;
 
 /// The files of a diff, each with the repo folder it came from.
@@ -66,28 +67,18 @@ pub(crate) struct Diffs {
     panes: HashMap<String, DiffPane>,
     /// The repo folder of each file of a workspace's diff, in the pane's file order.
     folders: HashMap<String, Vec<PathBuf>>,
-    /// Actions sent so far: part of each idempotency key.
-    sent: u64,
-    /// Names this window among the ones that ran before it, so a reused pid does not repeat a key.
-    session: String,
+    actions: Actions,
 }
 
 impl Diffs {
     pub(crate) fn new(root: PathBuf, theme: Theme, daemon: Option<Daemon>) -> Self {
         Self {
+            actions: Actions::new(root.clone(), daemon.clone()),
             root,
             theme,
             daemon,
             panes: HashMap::new(),
             folders: HashMap::new(),
-            sent: 0,
-            session: format!(
-                "{}-{}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| since.as_nanos())
-            ),
         }
     }
 
@@ -163,39 +154,10 @@ impl Diffs {
         .into_iter()
         .map(|(key, value)| (key.to_owned(), serde_json::Value::String(value.to_owned())))
         .collect();
-        self.sent = self.sent.saturating_add(1);
-        let request = Request {
-            version: SCHEMA_VERSION,
-            action: Action::DiffPatch.name().to_owned(),
+        self.actions.post(&ActionCall {
+            action: Action::DiffPatch.name(),
             args,
-            idempotency_key: format!("gui-{}-{}", self.session, self.sent),
-            client_id: format!("gui-{}", self.session),
-            human_token: None,
-            cwd: None,
-            env: std::collections::BTreeMap::new(),
-        };
-        let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
-        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
-        let reply = daemon
-            .call_with("POST", ROUTE, &body)
-            .map_err(|error| hinted(&error))?;
-        if reply.status != 200 {
-            return Err(serde_json::from_str::<serde_json::Value>(&reply.body)
-                .ok()
-                .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
-                .unwrap_or_else(|| {
-                    format!("obd answered {}: {}", reply.status, reply.body.trim())
-                }));
-        }
-        let reply: Response = serde_json::from_str(&reply.body)
-            .map_err(|_unparsed| format!("obd answered {}", reply.body.trim()))?;
-        if reply.status != Status::Ok {
-            return Err(if reply.error.trim().is_empty() {
-                "the action did not go through".to_owned()
-            } else {
-                reply.error.trim().to_owned()
-            });
-        }
+        })?;
         let files = self.files_of(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.refresh_in_place(files);

@@ -1,0 +1,381 @@
+//! The check queue view (`checkRows`, `queueColumns`, `movedOverrides` and `renderChecks` of `src/checks.ts`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ob_checkq::estimate::{
+    Eta, Store, eta_slots, format_duration, format_elapsed, last_done_ms, queue_etas,
+};
+use ob_checkq::ticket::{QueueOverrides, Ticket, file_name, sort_key};
+use ob_shellview::redact_command;
+use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_title};
+use ob_termtext::{
+    Color, bold, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse, strip_control,
+};
+
+use crate::CHECKS_CHROME;
+use crate::moves::{Move, moved_index, spread_keys};
+use crate::text::{column, icon_cell};
+
+const EMPTY: &str = "no checks queued; `overbridge check <repo> -- <cmd>` queues one";
+const LEGEND: &str = "j/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder";
+
+const ICON_COLUMNS: usize = 2;
+const WS_COLUMNS: usize = 24;
+const REPO_COLUMNS: usize = 14;
+const STATE_COLUMNS: usize = 9;
+const EST_COLUMNS: usize = 7;
+const ETA_COLUMNS: usize = 13;
+
+/// One check as the check queue view lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckRow {
+    pub ticket: Ticket,
+    /// Sort key under the current overrides.
+    pub key: f64,
+    pub running: bool,
+    /// Where the check is in queue order: running first, then the waiting in the order they start.
+    pub order: usize,
+    /// When it should start and finish, from past run times.
+    pub eta: Option<Eta>,
+}
+
+/// The queue view's estimates: each ticket's ETA by file name, and when the queue should be empty.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct QueueEstimates {
+    pub etas: BTreeMap<String, Eta>,
+    pub clear_ms: Option<f64>,
+}
+
+/// Estimates for a live queue from past run times; `max_parallel` caps the lanes when known.
+#[must_use]
+pub fn queue_estimates(
+    running: &[Ticket],
+    waiting: &[Ticket],
+    store: &Store,
+    now_ms: i64,
+    max_parallel: Option<usize>,
+) -> QueueEstimates {
+    let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
+    let etas = queue_etas(
+        &live,
+        store,
+        eta_slots(running.len(), max_parallel),
+        now_ms,
+        &redact_command,
+    );
+    let done: Vec<Option<f64>> = etas.values().map(|eta| eta.done_ms).collect();
+
+    QueueEstimates {
+        clear_ms: last_done_ms(&done),
+        etas,
+    }
+}
+
+/// Running checks first, then the waiting ones in the order they will start; both lists are already in queue order.
+#[must_use]
+pub fn check_rows(
+    running: &[Ticket],
+    waiting: &[Ticket],
+    overrides: &QueueOverrides,
+    estimates: &QueueEstimates,
+) -> Vec<CheckRow> {
+    running
+        .iter()
+        .map(|ticket| (ticket, true))
+        .chain(waiting.iter().map(|ticket| (ticket, false)))
+        .enumerate()
+        .map(|(order, (ticket, running))| CheckRow {
+            key: sort_key(ticket, overrides),
+            running,
+            order,
+            eta: estimates.etas.get(&file_name(ticket)).copied(),
+            ticket: ticket.clone(),
+        })
+        .collect()
+}
+
+fn whole(count: usize) -> Option<Cell> {
+    i64::try_from(count).ok().map(Cell::Number)
+}
+
+fn eta_ms(row: &CheckRow) -> Option<f64> {
+    let eta = row.eta?;
+
+    if row.running {
+        eta.done_ms
+    } else {
+        eta.start_ms
+    }
+}
+
+/// The queue view's columns. `state` sorts by how long the check has been running or waiting; `est` and `eta` come from the estimates.
+#[must_use]
+pub fn queue_columns() -> [Column<CheckRow>; 7] {
+    [
+        Column {
+            id: "queue",
+            label: "#",
+            kind: Kind::Number,
+            starts_asc: true,
+            value: |row| whole(row.order),
+        },
+        Column {
+            id: "workspace",
+            label: "workspace",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(row.ticket.ws.clone())),
+        },
+        Column {
+            id: "repo",
+            label: "repo",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(row.ticket.repo.clone())),
+        },
+        Column {
+            id: "state",
+            label: "state",
+            kind: Kind::Number,
+            starts_asc: false,
+            value: |row| {
+                let since = if row.running {
+                    row.ticket
+                        .running_since_ms
+                        .unwrap_or(row.ticket.queued_at_ms)
+                } else {
+                    row.ticket.queued_at_ms
+                };
+
+                Some(Cell::Number(since.saturating_neg()))
+            },
+        },
+        Column {
+            id: "est",
+            label: "est",
+            kind: Kind::Number,
+            starts_asc: false,
+            value: |row| row.eta.and_then(|eta| eta.run_ms).map(Cell::Float),
+        },
+        Column {
+            id: "eta",
+            label: "eta",
+            kind: Kind::Number,
+            starts_asc: true,
+            value: |row| eta_ms(row).map(Cell::Float),
+        },
+        Column {
+            id: "command",
+            label: "command",
+            kind: Kind::Text,
+            starts_asc: false,
+            value: |row| Some(Cell::Text(row.ticket.command.clone())),
+        },
+    ]
+}
+
+/// True when `sort` leaves the queue in the order it will run, so a check can be moved.
+#[must_use]
+pub fn is_queue_order(sort: Option<SortState>) -> bool {
+    sort.is_none_or(|state| state.column == "queue" && !state.desc)
+}
+
+/// The overrides after moving `rows[selected]`: the waiting checks take the same keys in their new order, so a move
+/// never needs a key between two others. None when the check is running or already there.
+#[must_use]
+pub fn moved_overrides(
+    rows: &[CheckRow],
+    selected: usize,
+    step: Move,
+    overrides: &QueueOverrides,
+) -> Option<QueueOverrides> {
+    let chosen = rows.get(selected).filter(|row| !row.running)?;
+    let waiting: Vec<&CheckRow> = rows.iter().filter(|row| !row.running).collect();
+    let from = waiting.iter().position(|row| std::ptr::eq(*row, chosen))?;
+    let to = moved_index(waiting.len(), from, step)?;
+
+    let mut reordered = waiting.clone();
+    reordered.remove(from);
+    reordered.insert(to, chosen);
+
+    let keys = spread_keys(&waiting.iter().map(|row| row.key).collect::<Vec<_>>());
+    let live: BTreeSet<String> = rows.iter().map(|row| file_name(&row.ticket)).collect();
+    let mut out: QueueOverrides = overrides
+        .iter()
+        .filter(|(name, _)| live.contains(*name))
+        .map(|(name, key)| (name.clone(), *key))
+        .collect();
+
+    for (at, row) in reordered.iter().enumerate() {
+        out.insert(
+            file_name(&row.ticket),
+            keys.get(at).copied().unwrap_or(row.key),
+        );
+    }
+
+    Some(out)
+}
+
+/// What the frame needs to know about the list on screen.
+#[derive(Debug, Clone, Default)]
+pub struct ChecksView<'a> {
+    /// The window's label for the title, "24h" when absent.
+    pub window_label: Option<&'a str>,
+    /// The active filter's words ("slow > 1m"); empty for none.
+    pub filter_note: &'a str,
+    /// Runs read before the filter, to show "shown of total".
+    pub total: Option<usize>,
+    pub selected: usize,
+    pub offset: usize,
+    pub height: usize,
+    pub width: usize,
+    pub message: &'a str,
+    pub now: i64,
+    /// The sort in force, for the header marker.
+    pub sort: Option<SortState>,
+}
+
+/// `~3m05s`, or `?` when the exact command has never finished in its repo.
+fn est_text(eta: Option<Eta>) -> String {
+    eta.and_then(|eta| eta.run_ms)
+        .map_or_else(|| "?".to_owned(), |ms| format!("~{}", format_duration(ms)))
+}
+
+/// A running check's time left, or a waiting one's start; blank when it cannot be known.
+fn eta_text(row: &CheckRow) -> String {
+    let eta = row.eta;
+
+    if row.running {
+        return match eta.and_then(|eta| eta.done_ms) {
+            None => String::new(),
+            Some(ms) if ms > 0.0 => format!("done ~{}", format_duration(ms)),
+            Some(_) => "overdue".to_owned(),
+        };
+    }
+
+    eta.and_then(|eta| eta.start_ms)
+        .map_or_else(String::new, |ms| format!("start ~{}", format_duration(ms)))
+}
+
+fn ago(now: i64, then: i64) -> String {
+    format_elapsed(now.saturating_sub(then))
+}
+
+fn row_text(row: &CheckRow, now: i64) -> String {
+    let ticket = &row.ticket;
+    let state = if row.running {
+        format!("▶ {}", ago(now, ticket.running_since_ms.unwrap_or(now)))
+    } else {
+        format!("⧗ {}", ago(now, ticket.queued_at_ms))
+    };
+
+    format!(
+        "{} {} {} {} {} {} {}",
+        icon_cell(ticket.icon.as_deref(), ICON_COLUMNS),
+        column(&ticket.ws, WS_COLUMNS),
+        column(&ticket.repo, REPO_COLUMNS),
+        cell(&state, STATE_COLUMNS),
+        cell(&est_text(row.eta), EST_COLUMNS),
+        cell(&eta_text(row), ETA_COLUMNS),
+        strip_control(&ticket.command),
+    )
+}
+
+/// The bottom border's estimate: when the queue as a whole should be empty.
+fn queue_done_text(estimates: &QueueEstimates) -> String {
+    estimates
+        .clear_ms
+        .filter(|ms| *ms > 0.0)
+        .map_or_else(String::new, |ms| {
+            format!(" · clear ~{}", format_duration(ms))
+        })
+}
+
+/// The footer line: an error in red, any other message in bold, else the keys.
+pub(crate) fn footer(message: &str, legend: &str, inner: usize) -> String {
+    if message.starts_with("error: ") {
+        colorize(&fit(message, inner), Color::Red)
+    } else if message.is_empty() {
+        dim(&fit(legend, inner))
+    } else {
+        bold(&fit(message, inner))
+    }
+}
+
+/// The check queue view as screen rows; `rows` are already in the order on screen.
+#[must_use]
+pub fn render_checks(
+    rows: &[CheckRow],
+    view: &ChecksView<'_>,
+    estimates: &QueueEstimates,
+) -> Vec<String> {
+    let inner = view.width.saturating_sub(4);
+    let body = view.height.saturating_sub(CHECKS_CHROME).max(1);
+    let sort = view.sort;
+    let mark = |label: &str, width: usize, id: &str| {
+        mark_cell(&cell(label, width), label, sort, id, false)
+    };
+    let head = [
+        mark("#", ICON_COLUMNS, "queue"),
+        mark("workspace", WS_COLUMNS, "workspace"),
+        mark("repo", REPO_COLUMNS, "repo"),
+        mark("state", STATE_COLUMNS, "state"),
+        mark("est", EST_COLUMNS, "est"),
+        mark("eta", ETA_COLUMNS, "eta"),
+        mark_cell("command", "command", sort, "command", true),
+    ]
+    .join(" ");
+
+    let visible: Vec<&CheckRow> = rows.iter().skip(view.offset).take(body).collect();
+    let mut lines: Vec<String> = visible
+        .iter()
+        .enumerate()
+        .map(|(at, row)| {
+            let text = fit(&row_text(row, view.now), inner);
+
+            box_row(&if view.offset.saturating_add(at) == view.selected {
+                inverse(&text)
+            } else if row.running {
+                colorize(&text, Color::Blue)
+            } else {
+                text
+            })
+        })
+        .collect();
+
+    for at in 0..body.saturating_sub(visible.len()) {
+        lines.push(box_row(&if rows.is_empty() && at == 0 {
+            dim(&fit(EMPTY, inner))
+        } else {
+            fit("", inner)
+        }));
+    }
+
+    let running = rows.iter().filter(|row| row.running).count();
+    let columns = queue_columns();
+    let title = format!(
+        "Check queue{}",
+        sort.map_or_else(String::new, |_| format!(
+            " · {}",
+            sort_title(sort, &columns)
+        ))
+    );
+    let mut out = vec![
+        box_top(&title, view.width),
+        box_row(&dim(&fit(&head, inner))),
+    ];
+
+    out.extend(lines);
+    out.push(box_row(&footer(view.message, LEGEND, inner)));
+    out.push(box_bottom(
+        view.width,
+        &format!(
+            "{running} running · {} waiting{}",
+            rows.len().saturating_sub(running),
+            queue_done_text(estimates)
+        ),
+        Color::Blue,
+    ));
+
+    out
+}

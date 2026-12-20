@@ -1,4 +1,4 @@
-//! The watch tick's claim: which sidebar runs it, and that one tick runs at a time (`src/watch-trigger.ts`, `takeWatchLock`).
+//! The watch tick's claim: which sidebar runs it, and that one tick runs at a time.
 
 use ob_proto::state::State;
 

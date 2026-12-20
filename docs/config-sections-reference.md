@@ -100,6 +100,8 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 | `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
+| `gui-views.list-width` | integer | `360` | The width of the workspace list, in logical pixels. |
+| `gui-views.top-height` | integer | `300` | The height of the top pane above the terminal pane, in logical pixels. |
 
 ## gui-chat
 
@@ -132,3 +134,39 @@ Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
 | `stack.thresholds.max-lines` | integer or null | `` | A layer with more changed lines than this must be split. |
 | `stack.thresholds.max-files` | integer or null | `` | A layer touching more files than this must be split. |
 | `stack.thresholds.siblings` | boolean or null | `` | Independent changes become sibling PRs on the default branch instead of layers of one stack. |
+
+## sandbox
+
+The sandbox policy.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `sandbox.mode` | mapping | `"off"` | `off` or `observe`. |
+| `sandbox.web-ports` | array | `["47821"]` | Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`. |
+| `sandbox.allow-exec` | array | `["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]` | Programs that run without a prompt. |
+| `sandbox.allow-paths` | array | `["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]` | Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder. |
+| `sandbox.log-allowed` | boolean | `false` | Keep allowed accesses too, so the Stats counts show the share that passes. |
+| `sandbox.rules` | array | `[]` | Rules tried before the built-in ones. |
+
+## mux
+
+What a pane does while its tab is not the focused one.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `mux.hidden-poll` | string (such as 30s) | `"30s"` | How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls. |
+
+## sidebar-run
+
+The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `sidebar-run.presence.every` | string (such as 30s) | `"10s"` | Least time between two pings. A pane pings on its first poll, then at most this often. |
+| `sidebar-run.presence.timeout` | string (such as 30s) | `"5s"` | How long one ping waits for the server before it counts as unanswered and a start is tried. |

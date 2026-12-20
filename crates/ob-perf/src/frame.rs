@@ -5,7 +5,7 @@ use ob_table::SortState;
 use ob_termtext::{bold, box_row, dim, fit, inverse};
 
 /// Rows of a list view's frame besides its table: top border, header, three detail rows, footer and bottom border.
-pub(crate) const VIEW_CHROME: usize = 7;
+pub const VIEW_CHROME: usize = 7;
 
 /// Where a view is drawn: its size, what its title says of the time window, and the sort and message it shows.
 #[derive(Debug, Clone)]

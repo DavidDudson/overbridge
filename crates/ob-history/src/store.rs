@@ -10,6 +10,31 @@ use serde::Deserialize;
 use crate::hooks::Stages;
 use crate::record::Record;
 
+/// A history file is cut to its newest half once it passes this size.
+const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Appends `record` to `file`, then cuts the file to its newest half when it has passed 4 MiB. A failed cut leaves the file whole.
+///
+/// # Errors
+/// When the record cannot be appended.
+pub fn append_record<T: serde::Serialize>(file: &Path, record: &T) -> Result<(), ob_fs::FsError> {
+    ob_fs::append(file, &[record])?;
+
+    if fs::metadata(file).is_ok_and(|meta| meta.len() > MAX_FILE_BYTES) {
+        drop(cut_to_newest_half(file));
+    }
+
+    Ok(())
+}
+
+fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
+    let text = fs::read_to_string(file)?;
+    let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
+    let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
+
+    fs::write(file, format!("{kept}\n"))
+}
+
 /// The fields of a record the folds read. Every other field, and every other kind, is ignored.
 #[derive(Debug, Default, Deserialize)]
 pub struct Line<'a> {
@@ -170,6 +195,34 @@ pub fn read_records(dir: &Path, ws: &str, since: f64) -> Vec<Record> {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn an_append_past_the_limit_keeps_the_newest_half() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("w.jsonl");
+        let filler = "x".repeat(700_000);
+
+        for at in 1..=5 {
+            append_record(
+                &file,
+                &serde_json::json!({ "kind": "stage", "at": at, "pad": filler }),
+            )?;
+        }
+        assert_eq!(fs::read_to_string(&file)?.lines().count(), 5);
+        append_record(
+            &file,
+            &serde_json::json!({ "kind": "stage", "at": 6, "pad": filler }),
+        )?;
+
+        let kept: Vec<i64> = fs::read_to_string(&file)?
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok()?["at"].as_i64())
+            .collect();
+
+        assert_eq!(kept, [4, 5, 6]);
+
+        Ok(())
+    }
 
     #[test]
     fn safe_name_replaces_unsafe_characters() {

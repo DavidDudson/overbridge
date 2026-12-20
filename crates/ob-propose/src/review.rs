@@ -13,14 +13,15 @@ use crate::store::{read_batch, update_batch};
 
 /// How often `review` looks at the batch.
 const POLL: Duration = Duration::from_millis(500);
-/// How long a freshly opened pane has to register itself before `review` calls it closed.
+/// How long a freshly opened pane has to show up in the daemon's session list before `review` calls it closed.
 const UI_GRACE_MS: u64 = 15_000;
 
-/// What `review` needs from the process: the clock, pid liveness, sleeping, and opening the pane.
+/// What `review` needs from the process: the clock, whether the daemon hosts the review pane, sleeping, and opening the pane.
 pub struct Clock<'clock> {
     pub pid: u32,
     pub now_ms: &'clock dyn Fn() -> u64,
-    pub alive: &'clock dyn Fn(u32) -> bool,
+    /// Whether the daemon runs the review pane's session right now; none when the daemon cannot be asked.
+    pub pane_open: &'clock dyn Fn() -> Option<bool>,
     pub pause: &'clock dyn Fn(Duration),
     pub open: &'clock dyn Fn() -> Option<String>,
 }
@@ -100,7 +101,7 @@ pub fn review(
         Ok(batch)
     }));
 
-    let outcome = wait(meta, ws, timeout_seconds, clock, first.ui);
+    let outcome = wait(meta, ws, timeout_seconds, clock);
 
     drop(update_batch::<String>(meta, ws, |mut batch| {
         batch.waiter = None;
@@ -116,9 +117,8 @@ fn wait(
     ws: &str,
     timeout_seconds: u64,
     clock: &Clock<'_>,
-    ui: Option<u32>,
 ) -> Result<Reviewed, ReviewError> {
-    if !ui.is_some_and(|pid| (clock.alive)(pid))
+    if (clock.pane_open)() != Some(true)
         && let Some(error) = (clock.open)()
     {
         return Err(ReviewError(error));
@@ -127,6 +127,7 @@ fn wait(
     let started = (clock.now_ms)();
     let deadline = started.saturating_add(timeout_seconds.saturating_mul(1000));
     let mut seen_ui = false;
+    let mut was_live = false;
 
     loop {
         let batch = read_batch(meta, ws);
@@ -135,7 +136,10 @@ fn wait(
             return Ok(finish(meta, ws, Ending::Decided));
         }
 
-        let live = batch.ui.is_some_and(|pid| (clock.alive)(pid));
+        // a daemon that cannot answer says nothing: the pane stays as it was last seen
+        let live = (clock.pane_open)().unwrap_or(was_live);
+
+        was_live = live;
 
         seen_ui = seen_ui || live;
 
@@ -165,17 +169,21 @@ pub fn review_title(ws: &str) -> String {
 }
 
 /// Shows the review pane in `ws`'s tab, in place of the diff. An error message when it could not; none when it is open.
+///
+/// `open` is the daemon's word that the review pane's session already runs.
 #[must_use]
-pub fn show_review(ws: &str, mux: &dyn Mux, own: &[String], cwd: &Path) -> Option<String> {
-    let panes = mux.list_panes();
-    let title = review_title(ws);
-
-    if panes
-        .iter()
-        .any(|pane| !pane.exited && pane.tab == ws && pane.title == title)
-    {
+pub fn show_review(
+    ws: &str,
+    mux: &dyn Mux,
+    own: &[String],
+    cwd: &Path,
+    open: bool,
+) -> Option<String> {
+    if open {
         return None;
     }
+    let panes = mux.list_panes();
+    let title = review_title(ws);
 
     if let Some(column) = find_pane(&panes, ws, "diff") {
         let mut command = own.to_vec();

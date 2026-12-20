@@ -1,6 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders.
 //!
-//! Those are `state.json`, the agent files, the turn receipts and ring, and the request store (`src/gui-views-run.ts`).
+//! Those are `state.json`, the agent files, the turn receipts and ring, and the request store.
 //! The clock and the pid probe are injected.
 
 use std::collections::BTreeMap;
@@ -15,7 +15,9 @@ use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
-use crate::{caches, facts, progress, prs, requests, state as card, top, turns, worklist};
+use crate::{
+    caches, facts, progress, proposals, prs, requests, state as card, top, turns, worklist,
+};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
@@ -369,6 +371,35 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     model(&requests::requests(requests::Input { rows }))
 }
 
+/// The proposal batches under `<meta>/propose`, by workspace; a file that is not a version 1 batch, or a row that does not read, is left out.
+fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
+    let mut batches = BTreeMap::new();
+    let entries = fs::read_dir(meta.join("propose")).map(Iterator::collect::<Vec<_>>);
+
+    for entry in entries.into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(ws) = name.strip_suffix(".json").filter(|ws| is_name(ws)) else {
+            continue;
+        };
+        let batch = fs::read_to_string(entry.path())
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .filter(|batch| batch.get("v").and_then(Value::as_u64) == Some(1));
+        let stored: Vec<proposals::Stored> = batch
+            .as_ref()
+            .and_then(|batch| batch.get("proposals"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|row| serde_json::from_value(row.clone()).ok())
+            .collect();
+
+        batches.insert(ws.to_owned(), stored);
+    }
+
+    model(&proposals::proposals(proposals::Input { batches }))
+}
+
 /// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) over the files under `meta`, as `GET /view/<path>` serves it.
 ///
 /// # Errors
@@ -488,6 +519,7 @@ pub fn view_with(
             model(&turns::turns(turns::Input { ws, ring }))
         }
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("proposals", None) => proposals_view(meta),
         ("top", _) => {
             let ws = for_ws()?;
 

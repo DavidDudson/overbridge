@@ -1,6 +1,6 @@
 //! `overbridge worklist show`: the ranked work list a Claude reads, from the cache `worklist.json`.
 //!
-//! The twin of `rank` in `src/pm/worklist.ts` and `showWorklist` in `src/worklist-run.ts`. Anything TypeScript derives more
+//! The twin of `rank` in `src/pm/worklist.ts`. Anything TypeScript derives more
 //! from than this reads is left to it: a registered repo whose committed config this cannot judge.
 
 use std::cmp::Ordering;
@@ -568,6 +568,27 @@ pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
     }
 
     Ok(text)
+}
+
+/// The priority class of each row, in the order of `rows`, from its repos' committed check-queue rules. All none when the rules
+/// cannot be read here, so a list ranks without classes as the pane always did.
+#[must_use]
+pub fn classes(env: &Env, git: &dyn Git, rows: &[Row]) -> Vec<Option<Class>> {
+    let none = || vec![None; rows.len()];
+    let names: HashSet<String> = rows
+        .iter()
+        .flat_map(|result| result.repos().into_iter().map(str::to_owned))
+        .collect();
+    let Some(queues) = load_queues(env, git, &names) else {
+        return none();
+    };
+    let Some(best) = best_classes(rows, &queues) else {
+        return none();
+    };
+
+    rows.iter()
+        .map(|row| best.get(&std::ptr::from_ref(row)).cloned().flatten())
+        .collect()
 }
 
 /// The best class of each row over its repos' queues, by row address.

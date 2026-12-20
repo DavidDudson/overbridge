@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type CheckRecord, classifyCommand } from "../src/history";
-import { listTimeouts, renderTimeouts, timeoutRows } from "../src/perf-timeouts";
+import { listTimeouts, renderTimeouts, suggestedRule, timeoutRows } from "../src/perf-timeouts";
 
 const run = (over: Partial<CheckRecord>): CheckRecord => ({ kind: "check", at: 1_000, repo: "web", command: "nx run", full: "nx run portal:build", cls: classifyCommand("nx run portal:build"), queuedMs: 0, runMs: 50_000, exit: 0, ...over });
 
@@ -50,5 +50,12 @@ describe("listTimeouts and renderTimeouts", () => {
 
   test("says so when there are no runs", () => {
     expect(renderTimeouts([], { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "24h" }).map(strip).some((l) => l.includes("no check runs"))).toBe(true);
+  });
+});
+
+describe("suggestedRule", () => {
+  test("rounds 1.5x the slowest run up to 30 s", () => {
+    expect(suggestedRule("tsc -b", 200)).toContain("seconds: 300");
+    expect(suggestedRule("tsc -b", 121)).toContain("seconds: 210");
   });
 });

@@ -1,0 +1,42 @@
+{
+  "batches": {
+    "ws2": [],
+    "ws1": [
+      {
+        "id": 2,
+        "dir": "/w/ws1/app",
+        "file": "README.md",
+        "kind": "docs",
+        "why": "document the flag",
+        "diff": "--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n a\n+b\n",
+        "applied": false,
+        "status": "changed",
+        "rev": 3,
+        "note": "shorter",
+        "reported": false
+      },
+      {
+        "id": 1,
+        "dir": "/w/ws1/app",
+        "file": "CLAUDE.md",
+        "kind": "rule",
+        "why": "a rule",
+        "diff": "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1 +1,2 @@\n x\n+y\n",
+        "applied": false,
+        "status": "pending",
+        "rev": 1
+      },
+      {
+        "id": 3,
+        "dir": "/w/ws1/app",
+        "file": "a.md",
+        "kind": "docs",
+        "why": "done",
+        "diff": "",
+        "applied": true,
+        "status": "approved",
+        "rev": 2
+      }
+    ]
+  }
+}

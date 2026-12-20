@@ -1,9 +1,14 @@
-//! The Tickets list and the ticket detail as screen rows (`renderWorklist` and `renderDetail` of `src/worklist-run.ts`).
+//! The Tickets list and the ticket detail as screen rows.
 
 use std::collections::HashSet;
 
+use ob_decor::{
+    FieldColumn, ListDecor, field_cells, field_columns, field_header, painted_tail, plain_cell,
+    title_cell,
+};
 use ob_termtext::{
     Color, bold, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse, strip_control,
+    text_width,
 };
 
 use ob_worklist::{
@@ -58,14 +63,17 @@ pub struct ListView<'a> {
     /// The legend of the bindings the pane has, appended to its own.
     pub bound: &'a str,
     pub sort: Option<SortState>,
+    /// What the decorators of the Tickets list said: columns before the title and badges after it.
+    pub decor: Option<&'a ListDecor>,
 }
 
 struct Layout {
     inner: usize,
     has_epic: bool,
+    fields: Vec<FieldColumn>,
 }
 
-fn layout_of(list: &[Ranked], width: usize) -> Layout {
+fn layout_of(list: &[Ranked], width: usize, decor: Option<&ListDecor>) -> Layout {
     let inner = width.saturating_sub(SIDES);
     let room = ROW_PREFIX_WIDTH
         .saturating_add(EPIC_WIDTH)
@@ -77,7 +85,19 @@ fn layout_of(list: &[Ranked], width: usize) -> Layout {
         .any(|item| item.row.epic.as_ref().is_some_and(|epic| !epic.is_empty()))
         && inner >= room;
 
-    Layout { inner, has_epic }
+    // a decorator's columns take what the title can spare beyond MIN_TITLE_WIDTH, the last ones giving way first
+    let fixed = ROW_PREFIX_WIDTH.saturating_add(if has_epic {
+        EPIC_WIDTH.saturating_add(1)
+    } else {
+        0
+    });
+    let fields = field_columns(decor, inner.saturating_sub(fixed), MIN_TITLE_WIDTH);
+
+    Layout {
+        inner,
+        has_epic,
+        fields,
+    }
 }
 
 fn header_line(layout: &Layout, sort: Option<SortState>) -> String {
@@ -89,12 +109,13 @@ fn header_line(layout: &Layout, sort: Option<SortState>) -> String {
         String::new()
     };
     let header = format!(
-        "{} {} {} {} {} {epic}{}",
+        "{} {} {} {} {} {epic}{}{}",
         " ".repeat(2),
         mark("#", &format!("{:<3}", "#"), "rank", false),
         mark("ready", &format!("{:<5}", "ready"), "ready", false),
         mark("stream", &format!("{:<6}", "stream"), "stream", false),
         mark("item", &format!("{:<14}", "item"), "item", false),
+        field_header(&layout.fields),
         mark("title", "title", "title", true),
     );
 
@@ -109,12 +130,14 @@ fn list_row(item: &Ranked, selected: bool, layout: &Layout, view: &ListView<'_>)
         String::new()
     };
     let key: String = item.key.chars().take(KEY_WIDTH).collect();
+    let extra = view.decor.and_then(|decor| decor.rows.get(&item.key));
     let before = format!(
-        "{} {:<3} {:<5} {:<6} {key:<14} {epic}",
+        "{} {:<3} {:<5} {:<6} {key:<14} {epic}{}",
         cell(glyph.icon, 2),
         item.rank,
         ready_label(item),
         format!("s{}", item.stream),
+        field_cells(&layout.fields, extra),
         key = key,
     );
     let muted = view.silenced.contains(&item.row.url);
@@ -124,6 +147,32 @@ fn list_row(item: &Ranked, selected: bool, layout: &Layout, view: &ListView<'_>)
     } else {
         title
     };
+
+    if let Some(badges) = extra
+        .map(|row| row.badges.as_slice())
+        .filter(|list| !list.is_empty())
+    {
+        // a row with badges keeps them after its title, each in its own colour unless the row is selected or silenced
+        let head = fit(&before, layout.inner.min(text_width(&before)));
+        let titled = title_cell(
+            &title,
+            badges,
+            layout.inner.saturating_sub(text_width(&head)),
+        );
+        let plain = format!("{head}{}", plain_cell(&titled));
+
+        return box_row(&if selected {
+            inverse(&plain)
+        } else if muted {
+            dim(&plain)
+        } else {
+            format!(
+                "{}{}",
+                colorize(&format!("{head}{}", titled.title), glyph.color),
+                painted_tail(&titled)
+            )
+        });
+    }
     let text = fit(&format!("{before}{title}"), layout.inner);
 
     box_row(&if selected {
@@ -172,7 +221,7 @@ fn status_row(view: &ListView<'_>, inner: usize) -> String {
 /// The panel as screen rows: a table of ranked items with the selected row inverted, then the selected row's reasons and a legend.
 #[must_use]
 pub fn render_list(list: &[Ranked], view: &ListView<'_>) -> Vec<String> {
-    let layout = layout_of(list, view.width);
+    let layout = layout_of(list, view.width, view.decor);
     let inner = layout.inner;
     let body = view.height.saturating_sub(CHROME).max(1);
     let by = sort_title(view.sort, &SORT_COLUMNS);

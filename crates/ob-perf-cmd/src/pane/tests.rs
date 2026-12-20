@@ -1,0 +1,208 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use ob_pane::{Flow, Input, Pane as _, Size};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
+
+use super::{Host, PerfPane};
+
+const SIZE: Size = Size {
+    height: 30,
+    width: 120,
+};
+
+const PERF: &str = r#"{"at":1,"idle":[],"windows":{"24h":{
+  "workspaces":[
+    {"ws":"alpha","summary":{"turns":3,"turnMs":60000,"modelMs":9000}},
+    {"ws":"beta","summary":{"turns":5,"turnMs":120000,"modelMs":1000}}],
+  "repos":[{"repo":"overbridge","count":4,"ms":8000,"queuedMs":10,"failed":1}],
+  "commands":[],"denials":[]}}}"#;
+
+#[derive(Default)]
+struct Calls {
+    refreshes: Vec<bool>,
+}
+
+struct Fake {
+    calls: Rc<RefCell<Calls>>,
+    now: i64,
+    focused: bool,
+    answer: Result<(), String>,
+}
+
+impl Host for Fake {
+    fn now_ms(&self) -> i64 {
+        self.now
+    }
+
+    fn refresh(&mut self, force: bool) -> Result<(), String> {
+        self.calls.borrow_mut().refreshes.push(force);
+
+        self.answer.clone()
+    }
+
+    fn focused(&self) -> bool {
+        self.focused
+    }
+}
+
+fn fake(focused: bool) -> (Fake, Rc<RefCell<Calls>>) {
+    let calls = Rc::new(RefCell::new(Calls::default()));
+    let host = Fake {
+        calls: Rc::clone(&calls),
+        now: 1_000,
+        focused,
+        answer: Ok(()),
+    };
+
+    (host, calls)
+}
+
+fn meta(perf: &str) -> TempDir {
+    let dir = TempDir::new().unwrap_or_else(|err| panic!("{err}"));
+
+    std::fs::write(dir.path().join("perf.json"), perf).unwrap_or_else(|err| panic!("{err}"));
+
+    dir
+}
+
+/// `rows` without colour and weight sequences, one line each.
+fn plain(rows: &[String]) -> String {
+    let mut out = String::new();
+
+    for row in rows {
+        let mut escaped = false;
+
+        for letter in row.chars() {
+            match (escaped, letter) {
+                (_, '\u{1b}') => escaped = true,
+                (true, 'm') => escaped = false,
+                (false, _) => out.push(letter),
+                (true, _) => {}
+            }
+        }
+        out.push('\n');
+    }
+
+    out
+}
+
+fn press(pane: &mut PerfPane<'_>, keys: &[&str]) -> Vec<Flow> {
+    keys.iter()
+        .map(|key| pane.on_input(&Input::Key((*key).to_owned()), SIZE))
+        .collect()
+}
+
+fn screen(pane: &PerfPane<'_>) -> String {
+    plain(&pane.render(SIZE))
+}
+
+#[test]
+fn opens_on_the_day_dashboard() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    let pane = PerfPane::new(dir.path(), &mut host);
+
+    assert!(screen(&pane).contains("Stats dashboard · 24h"));
+}
+
+#[test]
+fn v_shows_sessions_by_time_in_turns_and_b_the_repos() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    let mut pane = PerfPane::new(dir.path(), &mut host);
+
+    press(&mut pane, &["v"]);
+    let sessions = screen(&pane);
+
+    assert!(sessions.contains("Stats · 24h · by in turns ▼"));
+    assert!(sessions.find("beta") < sessions.find("alpha"));
+
+    press(&mut pane, &["b"]);
+
+    assert!(screen(&pane).contains("overbridge"));
+}
+
+#[test]
+fn a_sort_key_resorts_and_keeps_the_cursor_on_its_row() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    let mut pane = PerfPane::new(dir.path(), &mut host);
+
+    press(&mut pane, &["v", "j", ">"]);
+    let sessions = screen(&pane);
+
+    assert!(sessions.contains("by model ▼"));
+    assert!(sessions.find("alpha") < sessions.find("beta"));
+}
+
+#[test]
+fn w_steps_the_window_and_an_empty_window_says_so() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    let mut pane = PerfPane::new(dir.path(), &mut host);
+
+    press(&mut pane, &["v", "w"]);
+
+    let sessions = screen(&pane);
+
+    assert!(sessions.contains("Stats · 7d"));
+    assert!(sessions.contains("no history yet"));
+}
+
+#[test]
+fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
+    let dir = meta(PERF);
+    let (mut host, calls) = fake(true);
+
+    host.answer = Err("server unavailable: showing the last views".to_owned());
+    let mut pane = PerfPane::new(dir.path(), &mut host);
+    let flow = press(&mut pane, &["r"]);
+
+    let waiting = screen(&pane);
+
+    pane.work();
+
+    assert_eq!(flow, vec![Flow::Work]);
+    assert!(waiting.contains("reloading…"));
+    assert_eq!(calls.borrow().refreshes, vec![true]);
+    assert!(screen(&pane).contains("server unavailable: showing the last views"));
+}
+
+#[test]
+fn a_hidden_pane_polls_rarely_and_a_focused_one_every_tick() {
+    let dir = meta(PERF);
+    let (mut hidden, hidden_calls) = fake(false);
+    let (mut shown, shown_calls) = fake(true);
+
+    PerfPane::new(dir.path(), &mut hidden).tick();
+    PerfPane::new(dir.path(), &mut shown).tick();
+
+    assert_eq!(hidden_calls.borrow().refreshes, Vec::<bool>::new());
+    assert_eq!(shown_calls.borrow().refreshes, vec![false]);
+}
+
+#[test]
+fn an_unreadable_file_keeps_the_last_views_and_says_so() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    let mut pane = PerfPane::new(dir.path(), &mut host);
+
+    std::fs::write(dir.path().join("perf.json"), "{").unwrap_or_else(|err| panic!("{err}"));
+    pane.tick();
+
+    let shown = screen(&pane);
+
+    assert!(shown.contains("perf.json unreadable: showing the last views"));
+    assert!(shown.contains("Stats dashboard · 24h"));
+}
+
+#[test]
+fn q_quits() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    let mut pane = PerfPane::new(dir.path(), &mut host);
+
+    assert_eq!(press(&mut pane, &["q"]), vec![Flow::Quit]);
+}

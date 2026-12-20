@@ -3,9 +3,7 @@ import { join } from "node:path";
 import { addWake, awaitsResult, EMPTY_WAKE, sameCheck, settleWake, WakeOutcome, type WakeBatch, type WakeCheck, type WakeEntry, type WakeFile, type WakeResult } from "./check-wake";
 import { metaDir } from "./paths";
 import { withLock, writeJsonAtomic } from "./progress-facts";
-import { withState } from "./state";
 import { isNumber, isRecord, isString, type Json } from "./util";
-import { WATCH_TICK_MS } from "./watch-trigger";
 
 const wakeDir = (meta: string = metaDir()): string => join(meta, "check-wake");
 

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::backend::{Backend, ExitInfo, Signal};
+use crate::backend::{Backend, ExitInfo, Signal, Spawned};
 use crate::error::Failure;
 use crate::session::Session;
 use crate::spec::{Size, Spawn};
@@ -22,6 +22,12 @@ pub fn agent_id(ws: &str) -> String {
     format!("agent-{ws}")
 }
 
+/// The id of the review pane session of workspace `ws`: the propose pane obd hosts, whose presence tells a waiting `propose review` the pane is open.
+#[must_use]
+pub fn propose_id(ws: &str) -> String {
+    format!("propose-{ws}")
+}
+
 /// The file name of the socket the host serves its attach wire on, under the meta directory.
 pub const SOCKET_NAME: &str = "session.sock";
 
@@ -31,7 +37,7 @@ pub const SOCKET_NAME: &str = "session.sock";
 /// The kind after the workspace is spelled out, so `gui-a-b-shell` is never taken for workspace `a`.
 #[must_use]
 pub fn belongs_to(id: &str, ws: &str) -> bool {
-    if id.strip_prefix("agent-") == Some(ws) {
+    if id.strip_prefix("agent-") == Some(ws) || id.strip_prefix("propose-") == Some(ws) {
         return true;
     }
     let Some(kind) = id
@@ -133,7 +139,25 @@ impl Host {
         if map.get(id).is_some_and(|live| live.running()) {
             return Err(Failure::Exists(id.to_owned()));
         }
-        let session = Session::start(self.backend.as_ref(), spec, size, self.scrollback_cap)?;
+        let session =
+            Session::start_named(self.backend.as_ref(), id, spec, size, self.scrollback_cap)?;
+        map.insert(id.to_owned(), Arc::clone(&session));
+        drop(map);
+
+        Ok(session)
+    }
+
+    /// Take over a terminal that runs on its own (a holder that outlived the last host) as session `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Exists`] when a session of that name is running; [`Failure`] when its threads cannot start.
+    pub fn adopt(&self, id: &str, spawned: Spawned) -> Result<Arc<Session>, Failure> {
+        let mut map = self.map();
+        if map.get(id).is_some_and(|live| live.running()) {
+            return Err(Failure::Exists(id.to_owned()));
+        }
+        let session = Session::run(spawned, self.scrollback_cap)?;
         map.insert(id.to_owned(), Arc::clone(&session));
         drop(map);
 
@@ -254,6 +278,9 @@ mod tests {
     #[case("gui-w1-editor-xyz", "w1", false)]
     #[case("w10", "w1", false)]
     #[case("agent-w10", "w1", false)]
+    #[case("propose-w1", "w1", true)]
+    #[case("propose-w10", "w1", false)]
+    #[case("propose-w1", "w", false)]
     fn a_session_belongs_to_one_workspace(#[case] id: &str, #[case] ws: &str, #[case] want: bool) {
         assert_eq!(belongs_to(id, ws), want);
     }

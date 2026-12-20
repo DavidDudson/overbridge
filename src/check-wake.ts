@@ -1,4 +1,4 @@
-import { CheckExit } from "./check-queue";
+import { CheckExit } from "./check-tickets";
 
 export const WakeOutcome = {
   Passed: "passed",
@@ -64,7 +64,7 @@ export function addWake(file: WakeFile, id: string, check: WakeCheck, nowMs: num
 }
 
 /** An entry takes a result while it has none, and a real one replaces `lost`: the sweep only guessed that the run was gone. */
-export const awaitsResult = (e: WakeEntry): boolean => !e.result || e.result.outcome === WakeOutcome.Lost;
+const awaitsResult = (e: WakeEntry): boolean => !e.result || e.result.outcome === WakeOutcome.Lost;
 
 export const settleWake = (file: WakeFile, check: WakeCheck, result: WakeResult): WakeFile => ({
   batches: file.batches.map((b) => ({ ...b, entries: b.entries.map((e) => (awaitsResult(e) && sameCheck(e, check) ? { ...e, result, missingSinceMs: undefined } : e)) })),

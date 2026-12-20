@@ -1,6 +1,4 @@
 //! Run supervision: the command in its own process group, the watchdog loop and the KILL escalation.
-//!
-//! Ports `runHeld`, `killGroup`, `stopTicket`, `stopChecksFor` and `reap` of `src/check-queue.ts` and the group readers of `src/proc.ts`.
 
 use std::fs;
 use std::io::{self, Read, Write};

@@ -80,6 +80,7 @@ pub struct Workspaces {
     selected: usize,
     tabs: Vec<String>,
     focus: Option<String>,
+    expanded: Option<String>,
 }
 
 impl Workspaces {
@@ -90,6 +91,7 @@ impl Workspaces {
             selected: 0,
             tabs: Vec::new(),
             focus: None,
+            expanded: None,
         }
     }
 
@@ -113,7 +115,23 @@ impl Workspaces {
         self.focus.as_deref()
     }
 
+    /// Whether the card of `ws` is shown in full.
+    #[must_use]
+    pub fn is_expanded(&self, ws: &str) -> bool {
+        self.expanded.as_deref() == Some(ws)
+    }
+
+    /// Shows the selected card in full, or folds it back when it already is.
+    pub fn toggle_expand(&mut self) {
+        let name = self.selected().map(|card| card.ws.clone());
+        self.expanded = match (name, self.expanded.as_deref()) {
+            (Some(name), Some(open)) if name == open => None,
+            (name, _) => name,
+        };
+    }
+
     pub fn select(&mut self, step: Step) {
+        self.expanded = None;
         let last = self.cards.len().saturating_sub(1);
         self.selected = match step {
             Step::Next => self.selected.saturating_add(1).min(last),
@@ -128,6 +146,9 @@ impl Workspaces {
     pub fn replace(&mut self, cards: Vec<Card>) {
         let name = self.selected().map(|card| card.ws.clone());
         self.cards = cards;
+        let kept = &self.cards;
+        self.expanded
+            .take_if(|open| !kept.iter().any(|card| &card.ws == open));
         let last = self.cards.len().saturating_sub(1);
         self.selected = name
             .and_then(|name| self.cards.iter().position(|card| card.ws == name))
@@ -270,6 +291,23 @@ mod tests {
         let mut empty = Workspaces::new(Vec::new());
         empty.select(Step::Last);
         assert_eq!(selected(&empty), None);
+    }
+
+    #[test]
+    fn space_expands_the_selected_card_until_it_is_toggled_moved_or_gone() {
+        let mut list = list(&["a", "b"]);
+        list.toggle_expand();
+        assert_eq!((list.is_expanded("a"), list.is_expanded("b")), (true, false));
+        list.replace(vec![card("b"), card("a")]);
+        assert_eq!(list.is_expanded("a"), true);
+        list.toggle_expand();
+        assert_eq!(list.is_expanded("a"), false);
+        list.toggle_expand();
+        list.select(Step::Next);
+        assert_eq!(list.is_expanded("a"), false);
+        list.toggle_expand();
+        list.replace(vec![card("a")]);
+        assert_eq!(list.is_expanded("b"), false);
     }
 
     #[test]

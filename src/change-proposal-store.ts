@@ -50,11 +50,8 @@ function parseBatch(text: string): Batch {
 
   const batch: Batch = { v: 1, nextId: numberField(raw, "nextId") ?? 1, proposals: raw.proposals.flatMap((p) => proposalOf(p) ?? []) };
   const waiter = numberField(raw, "waiter");
-  const ui = numberField(raw, "ui");
 
   if (waiter !== undefined) batch.waiter = waiter;
-
-  if (ui !== undefined) batch.ui = ui;
 
   return batch;
 }

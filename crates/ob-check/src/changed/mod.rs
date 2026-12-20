@@ -14,7 +14,6 @@ use std::collections::BTreeMap;
 
 use ob_shellview::split_command;
 
-use crate::graph::Fallback;
 use summary::{
     Failure, NxRun, Outcome, Row, Summary, SummaryInput, build_summary, failures_by_file, js_trim,
     nx_rerun, outcome_of_exit, parse_nx_run,
@@ -69,8 +68,7 @@ pub(crate) trait Deps {
     /// Run one command as its own check, its output captured.
     ///
     /// # Errors
-    /// [`Fallback`] when native code cannot run the check.
-    fn step(&self, cmd: &[String], kind: StepKind) -> Result<StepResult, Fallback>;
+    fn step(&self, cmd: &[String], kind: StepKind) -> StepResult;
     /// One line for stderr.
     fn log(&self, line: &str);
 }
@@ -146,7 +144,7 @@ struct Listing {
 }
 
 /// The affected projects of each target; a target that cannot be listed becomes a failed row.
-fn list_planned(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Listing, Fallback> {
+fn list_planned(plan: &ChangedPlan, deps: &dyn Deps) -> Listing {
     let mut out = Listing {
         planned: Vec::new(),
         rows: Vec::new(),
@@ -165,7 +163,7 @@ fn list_planned(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Listing, Fallback
             "--json".to_owned(),
         ]
         .into();
-        let listed = deps.step(&cmd, StepKind::List)?;
+        let listed = deps.step(&cmd, StepKind::List);
         let projects = if listed.code == 0 {
             parse_project_list(&listed.output)
         } else {
@@ -198,7 +196,7 @@ fn list_planned(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Listing, Fallback
         );
     }
 
-    Ok(out)
+    out
 }
 
 const fn exit_only(exit_code: i32) -> Summary {
@@ -238,18 +236,18 @@ fn step_failures(project: &str, target: &str, outcome: Outcome, output: &str) ->
 }
 
 /// One check per changed project and target (`nx run p:t`), run to the end.
-fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     let Listing {
         planned,
         mut rows,
         mut failures,
         list_code,
-    } = list_planned(plan, deps)?;
+    } = list_planned(plan, deps);
     let mut rerun: Vec<String> = Vec::new();
     let mut total = 0_i64;
 
     if planned.is_empty() && list_code != 0 {
-        return Ok(exit_only(list_code));
+        return exit_only(list_code);
     }
     if planned.is_empty() && rows.is_empty() {
         say(
@@ -261,7 +259,7 @@ fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
             ),
         );
 
-        return Ok(exit_only(0));
+        return exit_only(0);
     }
     let names: Vec<String> = planned
         .iter()
@@ -278,7 +276,7 @@ fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
     );
     for (project, target) in &planned {
         let cmd = nx_step(plan, project, target);
-        let result = deps.step(&cmd, StepKind::Target)?;
+        let result = deps.step(&cmd, StepKind::Target);
         let outcome = outcome_of(&result);
 
         total = total.saturating_add(result.wall_ms);
@@ -289,17 +287,17 @@ fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
         }
     }
 
-    Ok(build_summary(&SummaryInput {
+    build_summary(&SummaryInput {
         repo: &plan.repo,
         rows: &rows,
         failures: &failures,
         rerun: &rerun,
         total_ms: Some(total),
-    }))
+    })
 }
 
 /// One `nx run-many` over every changed project.
-fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     let cmd: Vec<String> = [
         "nx".to_owned(),
         "show".to_owned(),
@@ -309,7 +307,7 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback>
         "--json".to_owned(),
     ]
     .into();
-    let listed = deps.step(&cmd, StepKind::List)?;
+    let listed = deps.step(&cmd, StepKind::List);
     let projects = if listed.code == 0 {
         parse_project_list(&listed.output)
     } else {
@@ -326,7 +324,7 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback>
             ),
         );
 
-        return Ok(exit_only(if listed.code == 0 { 1 } else { listed.code }));
+        return exit_only(if listed.code == 0 { 1 } else { listed.code });
     };
 
     if projects.is_empty() {
@@ -335,7 +333,7 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback>
             &format!("no project changed since {}; nothing to run", plan.base),
         );
 
-        return Ok(exit_only(0));
+        return exit_only(0);
     }
     let targets = plan.targets.join(" ");
     let joined = projects.join(",");
@@ -357,7 +355,7 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback>
         joined.clone(),
         "--output-style=static".to_owned(),
     ]);
-    let run = deps.step(&run_cmd, StepKind::Target)?;
+    let run = deps.step(&run_cmd, StepKind::Target);
     let parsed = parse_nx_run(&run.output);
     let outcome = outcome_of(&run);
     let mut rows: Vec<Row> = parsed
@@ -372,13 +370,13 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback>
     let whole = timed_row("(run)", &plan.targets.join("+"), outcome, &run);
 
     if outcome == Outcome::Queued {
-        return Ok(build_summary(&SummaryInput {
+        return build_summary(&SummaryInput {
             repo: &plan.repo,
             rows: &[whole],
             failures: &[],
             rerun: &[],
             total_ms: Some(run.wall_ms),
-        }));
+        });
     }
     if outcome != Outcome::Pass && !rows.iter().any(|row| row.outcome != Outcome::Pass) {
         // killed, timed out, or nx failed before naming a task: say so instead of reporting a pass
@@ -399,16 +397,16 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback>
         )]
     };
 
-    Ok(build_summary(&SummaryInput {
+    build_summary(&SummaryInput {
         repo: &plan.repo,
         rows: &rows,
         failures: &failures,
         rerun: &rerun,
         total_ms: Some(run.wall_ms),
-    }))
+    })
 }
 
-fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     if plan.split == Some(false) {
         nx_run_many(plan, deps)
     } else {
@@ -416,7 +414,7 @@ fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> 
     }
 }
 
-fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     let mut rows: Vec<Row> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
     let mut rerun: Vec<String> = Vec::new();
@@ -442,7 +440,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fall
             });
             continue;
         };
-        let result = deps.step(&words, StepKind::Target)?;
+        let result = deps.step(&words, StepKind::Target);
         let outcome = outcome_of(&result);
 
         total = total.saturating_add(result.wall_ms);
@@ -462,32 +460,29 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fall
             ),
         );
 
-        return Ok(exit_only(1));
+        return exit_only(1);
     }
 
-    Ok(build_summary(&SummaryInput {
+    build_summary(&SummaryInput {
         repo: &plan.repo,
         rows: &rows,
         failures: &failures,
         rerun: &rerun,
         total_ms: Some(total),
-    }))
+    })
 }
 
 /// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.
-///
-/// # Errors
-/// [`Fallback`] when a step cannot run natively.
-pub(crate) fn check_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<i32, Fallback> {
+pub(crate) fn check_changed(plan: &ChangedPlan, deps: &dyn Deps) -> i32 {
     let result = if plan.nx {
-        nx_changed(plan, deps)?
+        nx_changed(plan, deps)
     } else {
-        commands_changed(plan, deps)?
+        commands_changed(plan, deps)
     };
 
     if !result.text.is_empty() {
         deps.log(&result.text);
     }
 
-    Ok(result.exit_code)
+    result.exit_code
 }

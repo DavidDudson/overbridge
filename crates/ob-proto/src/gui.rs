@@ -534,6 +534,28 @@ pub struct Requests {
     pub rows: Vec<RequestRow>,
 }
 
+/// One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProposalRow {
+    pub ws: String,
+    pub id: u64,
+    /// The revision the decision is bound to.
+    pub rev: u64,
+    pub file: String,
+    pub kind: String,
+    pub why: String,
+    pub diff: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// `GET /gui/proposals`: the proposals open for a decision (pending, or sent back with a change), by workspace and number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Proposals {
+    pub rows: Vec<ProposalRow>,
+}
+
 /// A line range the agent flagged for the reviewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Risk {

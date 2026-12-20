@@ -1,13 +1,13 @@
 ---
 paths:
   - "crates/ob-sidebar/**"
+  - "crates/ob-sidebar-run/**"
   - "crates/ob-termtext/**"
   - "src/sidebar.ts"
   - "src/limits.ts"
   - "src/state-card.ts"
   - "src/progress.ts"
   - "src/progress-facts.ts"
-  - "src/stage-track.ts"
   - "src/stage-stats.ts"
   - "crates/ob-hook/src/prompt.rs"
   - "test/status-line.test.ts"
@@ -30,8 +30,16 @@ paths:
 
 - Add a new progress stage to `Stage`, `GROUP_OF`, `STAGE_LABEL` and `SECTION_STEP` in `src/progress.ts` and to `ob_state::Stage` (its `ALL` table and `progress_of`). Keep both cell counts equal, or `cardsFrom` drops the bar.
 - Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
-- Write progress facts only under the mkdir lock, and let stage tracking try the lock once per poll and never wait.
+- Write progress facts only under the mkdir lock, and let stage tracking (`ob-sidebar-run`'s `StageNotes`) try the lock once per poll and never wait.
+- Seed a workspace tab's diff column from its sidebar (`DiffSeeder`) only while that tab is focused and the poll read the state. Open it right of Claude once, then refocus Claude. An orchestration tab has none.
+- Redraw the Rust sidebar on a change: `ob-sidebar-run`'s `wake` module wakes `ob_pane::run_woken` from the server's change stream (`ob-feed`, socket passed in by `ob`) and from `state.json`'s stamp. A wake only polls a tab that is not hidden, never replaces the timer tick (the reaper, orchestration tabs and sweep fallback run on it), and never counts as a held digit's second tick.
+- Run the pane from `ob-sidebar-run`; `ob` routes `sidebar` there with no gate. Keep I/O in that crate and the rules pure in `ob-sidebar`.
+- Gate the sidebar's poll with `Throttle`: the focused tab polls every tick, a hidden one every `mux.hidden-poll`. Take the focus from the shared `mux-view` file, never a second tmux read.
+- Ping the server from the pane through `Presence` and `in_background`: the first poll, then at most every `sidebar-run.presence.every`, on a thread, never holding a poll. `ob` supplies the call (`obd_client::Client::owns_sweep`), which starts the server when none answers, since `ob-sidebar-run` sits below `obd-client`.
+- Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.
+- Append to a history file with `ob_history::store::append_record`, which cuts the file to its newest half past 4 MiB.
 - Key check outcomes by repo and redacted command so another command passing never clears a failure.
+- Publish `sidebar-digits.json` (`ob-sidebar-run`'s `Digits`) from the poll of the focused sidebar only, numbering workspaces from 1 in list order and skipping orchestration tabs. Write it only when the text changed, through `write_atomic`; keep the `@prs` panel's reader working.
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.

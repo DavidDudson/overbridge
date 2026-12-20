@@ -379,6 +379,31 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     Ok(())
 }
 
+#[test]
+fn proposals_list_the_open_ones_of_every_batch_and_skip_what_does_not_read() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let input = read_json(&fixture("gui-input").join("gui-proposals.full.json"))?;
+
+    put(
+        meta,
+        "propose/ws1.json",
+        &json!({"v": 1, "nextId": 4, "proposals": field(&input, "batches")?["ws1"]}),
+    )?;
+    put(meta, "propose/ws2.json", &json!({"v": 2, "proposals": []}))?;
+    fs::write(meta.join("propose").join("ws3.json"), "not json").map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        get(meta, "proposals").map_err(|err| err.to_string())?,
+        read_json(&fixture("gui").join("gui-proposals.full.json"))?
+    );
+    assert_eq!(
+        get(&meta.join("none"), "proposals").map_err(|err| err.to_string())?,
+        json!({"rows": []})
+    );
+    Ok(())
+}
+
 /// The input fixture of a view, written as the cache file the reader reads, must give the model fixture.
 #[test]
 fn the_cache_views_are_built_from_the_files_the_panes_read() -> Res {

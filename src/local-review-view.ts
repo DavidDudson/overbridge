@@ -4,7 +4,7 @@ import { age } from "./pr-rows";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, stripControl } from "./term";
 
 const EMPTY = "nothing awaits local review; a workspace lands here once its agent marks the work ready";
-export const LOCAL_REVIEW_LABELS = { [Action.Enter]: "review chunk by chunk", [Action.Freeze]: "thaw", [Action.Delete]: "drop from this list" };
+const LOCAL_REVIEW_LABELS = { [Action.Enter]: "review chunk by chunk", [Action.Freeze]: "thaw", [Action.Delete]: "drop from this list" };
 
 const LEGEND = legendOf(Keyset.localReview, LOCAL_REVIEW_LABELS);
 

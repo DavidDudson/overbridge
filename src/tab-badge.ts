@@ -21,7 +21,7 @@ export interface TabBadge {
 }
 
 /** Whether `i` pulses between two glyphs when the badge animates. */
-export const pulsesIcon = (i: BadgeIcon): i is BadgeIcon & { alt: string } => i.alt !== undefined && i.alt !== i.icon;
+const pulsesIcon = (i: BadgeIcon): i is BadgeIcon & { alt: string } => i.alt !== undefined && i.alt !== i.icon;
 
 /** `text` cut to `width` columns on a space, ending in `…` when something went. */
 function fitText(text: string, width: number): string {

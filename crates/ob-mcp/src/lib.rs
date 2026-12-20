@@ -10,6 +10,7 @@ pub mod exec;
 pub mod js;
 pub mod json;
 pub mod native;
+mod record;
 pub mod serve;
 pub mod server;
 pub mod table;

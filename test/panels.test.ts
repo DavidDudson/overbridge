@@ -1,15 +1,9 @@
-import { Finish } from "../src/finish";
-import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { AppStatus } from "../src/apps";
 import type { AppSpec } from "../src/project-config";
-import { type Entry, renderSidebar, Section } from "../src/sidebar";
-import { ENTER_SCREEN, frame, LEAVE_SCREEN, textWidth } from "../src/term";
+import { ENTER_SCREEN, LEAVE_SCREEN } from "../src/term";
 import { cell, layoutTop, paintTop, type TopApp, type TopSnapshot } from "../src/top";
 import { Screen } from "./helpers/screen";
-
-const entry = (tab: string, glyph: string, label = tab, section: Section = Section.Workspaces): Entry => ({ tab, section, glyph, label });
-const withState = (e: Entry): Entry => (e.state ? withCard(e) : e);
 
 describe("virtual screen", () => {
   test("addresses cells, clears, and tracks styles", () => {
@@ -24,59 +18,6 @@ describe("virtual screen", () => {
   test("ignores mode switches and clips instead of wrapping", () => {
     const s = new Screen(4, 2).write(`${ENTER_SCREEN}\x1b[1;1Habcdefgh${LEAVE_SCREEN}`);
     expect(s.lines()).toEqual(["abcd"]);
-  });
-});
-
-describe("sidebar on screen", () => {
-  const list: Entry[] = [
-    withState({ ...entry("ws1", "●", "12 Add dark mode"), state: "busy" }),
-    withState({ ...entry("ws2", "?"), state: "waiting" }),
-    entry("ws3", "·"),
-    withState({ ...entry("ws4", "✔", "7 Fix the login redirect loop"), state: "done", finish: Finish.Stalled }),
-  ];
-
-  const draw = (current: number, offset: number, height: number, width: number, items = list) =>
-    new Screen(width, height).write(frame(renderSidebar(items, current, { offset, height, width, limits: undefined, now: 0 }), height, width));
-
-  test("a rounded frame with a padded two-line card per workspace; the current card is inverse", () => {
-    const s = draw(1, 0, 16, 34);
-    expect(s.line(0)).toMatch(/^╭─ Workspaces · 2 need you ─+╮$/);
-    expect(s.line(1)).toMatch(/^│ ── 󰒓 Working ─+ │$/);
-    expect(s.line(2)).toMatch(/^│ ⌥1 ● 12 Add dark mode +│$/);
-    expect(s.line(3)).toMatch(/^│ +working +│$/);
-    expect(s.line(5)).toMatch(/^│ ⌥2 \? ws2 +│$/);
-    expect(s.line(6)).toMatch(/^│ +permission needed +│$/);
-    expect(s.inverseRows()).toEqual([5, 6]);
-    expect(s.line(15)).toMatch(/^╰─ \? keys ─+╯$/);
-  });
-
-  test("a stacked card shows its layers under the status line", () => {
-    const items = [withState({ ...entry("ws1", "●", "12 Add dark mode"), state: "busy" as const, stacks: [{ prs: [11, 12, 13], current: 12 }] }), entry("ws2", "·")];
-    const s = draw(0, 0, 16, 34, items);
-    expect(s.line(3)).toMatch(/^│ +working +│$/);
-    expect(s.line(4)).toMatch(/^│ +stack 11·\[12\]·13 +│$/);
-    expect(s.line(6)).toMatch(/^│ ⌥2 /);
-  });
-
-  test("long labels wrap under their text inside the padding, never over the border", () => {
-    const s = draw(3, 3, 20, 24);
-    expect(s.line(2)).toBe("│ ⌥4 ✔ 7 Fix the login │");
-    expect(s.line(3)).toBe("│      redirect loop   │");
-    expect(s.line(4)).toMatch(/^│ +stopped · work… +│$/);
-
-    for (let y = 0; y < 20; y++) expect(textWidth(s.line(y))).toBeLessThanOrEqual(24);
-  });
-
-  test("a scrolled window starts at the offset", () => {
-    const s = draw(3, 2, 14, 30);
-    expect(s.line(2)).toContain("⌥3 · ws3");
-    expect(s.line(5)).toContain("⌥4 ✔");
-  });
-
-  test("a shorter list leaves no cards behind from a longer one", () => {
-    const s = draw(0, 0, 16, 30);
-    s.write(frame(renderSidebar(list.slice(0, 1), 0, { offset: 0, height: 16, width: 30, limits: undefined, now: 0 }), 16, 30));
-    expect(s.lines().join("\n")).not.toContain("ws2");
   });
 });
 

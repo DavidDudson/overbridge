@@ -1,0 +1,400 @@
+//! The pane: what it draws, what a key does and when it reads `perf.json` again (the `PerfPane` of `src/perf-run.ts`).
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use ob_pane::{Flow, Input, Pane, Size};
+use ob_perf::{
+    DashboardExtra, DashboardView, ListCursor, REPO_COLUMNS, REPO_DEFAULT, SESSIONS_CHROME,
+    VIEW_CHROME, ViewFrame, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT, dashboard_max_offset,
+    dashboard_view, list_repos, list_sessions, render_dashboard, render_repos, render_sessions,
+};
+use ob_table::{SortState, flip_direction, keep_selected, step_column};
+
+use crate::views::{Views, Window, load};
+
+/// The windows `w` cycles through, as `perf.json` labels them.
+const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+
+/// The window the pane opens on: a day.
+const START_WINDOW: usize = 1;
+
+/// How often a pane that is not the focused tab asks obd for fresh views.
+const HIDDEN_POLL_MS: i64 = 30_000;
+
+const UNREADABLE: &str = "perf.json unreadable: showing the last views";
+
+/// What the pane needs of the machine around it.
+pub trait Host {
+    /// Epoch milliseconds.
+    fn now_ms(&self) -> i64;
+    /// Ask obd to rebuild `perf.json` (`force`: now, for the user's `r`). The error is the message to show.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the message when obd cannot be reached or could not build.
+    fn refresh(&mut self, force: bool) -> Result<(), String>;
+    /// Whether this pane's tab is the focused one.
+    fn focused(&self) -> bool;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum View {
+    Dashboard,
+    Sessions,
+}
+
+/// What a sessions row is: one workspace, or one repo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Grouping {
+    Workspace,
+    Repo,
+}
+
+/// How a sort key moves the sort.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Next,
+    Prev,
+    Flip,
+}
+
+/// The `overbridge perf` pane.
+pub struct PerfPane<'a> {
+    host: &'a mut dyn Host,
+    file: PathBuf,
+    loaded: Option<SystemTime>,
+    views: Views,
+    empty: Window,
+    window: usize,
+    view: View,
+    grouping: Grouping,
+    selected: usize,
+    /// The first row shown; the draw moves it to keep the cursor on screen.
+    offset: Cell<usize>,
+    scroll: usize,
+    workspace_sort: Option<SortState>,
+    repo_sort: Option<SortState>,
+    dash_focus: Option<&'static str>,
+    notice: String,
+    polled_at: i64,
+}
+
+impl std::fmt::Debug for PerfPane<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("PerfPane").finish_non_exhaustive()
+    }
+}
+
+impl<'a> PerfPane<'a> {
+    /// A pane over `<meta>/perf.json`, showing what the file holds now.
+    pub fn new(meta: &Path, host: &'a mut dyn Host) -> Self {
+        let file = meta.join("perf.json");
+        let polled_at = host.now_ms();
+        let mut pane = Self {
+            host,
+            file,
+            loaded: None,
+            views: Views::default(),
+            empty: Window::default(),
+            window: START_WINDOW,
+            view: View::Dashboard,
+            grouping: Grouping::Workspace,
+            selected: 0,
+            offset: Cell::new(0),
+            scroll: 0,
+            workspace_sort: Some(WORKSPACE_DEFAULT),
+            repo_sort: Some(REPO_DEFAULT),
+            dash_focus: None,
+            notice: String::new(),
+            polled_at,
+        };
+
+        pane.reload();
+
+        pane
+    }
+
+    fn label(&self) -> &'static str {
+        WINDOWS.get(self.window).copied().unwrap_or("all")
+    }
+
+    fn data(&self) -> &Window {
+        self.views.windows.get(self.label()).unwrap_or(&self.empty)
+    }
+
+    fn dashboard(&self) -> DashboardView {
+        let data = self.data();
+
+        dashboard_view(
+            &data.dashboard,
+            data.workspaces.len(),
+            DashboardExtra {
+                sorts: &[],
+                focus: self.dash_focus,
+                prs: &data.prs,
+                cycles: &data.cycles,
+                pressure: Some(&data.pressure),
+                idle: &self.views.idle,
+                idle_days: self.views.idle_days,
+                stages: &data.stages,
+                reclaims: &data.reclaims,
+                denials: &data.denials,
+                commands: &data.commands,
+                now: self.host.now_ms(),
+            },
+        )
+    }
+
+    fn workspaces(&self) -> Vec<ob_perf::WorkspaceSummary> {
+        list_sessions(&self.data().workspaces, self.workspace_sort)
+    }
+
+    fn repos(&self) -> Vec<ob_perf::RepoSummary> {
+        list_repos(&self.data().repos, self.repo_sort)
+    }
+
+    /// What names each row of the list on screen, so the cursor stays on its row across a re-sort or a reload.
+    fn keys(&self) -> Vec<String> {
+        match self.grouping {
+            Grouping::Workspace => self.workspaces().into_iter().map(|row| row.ws).collect(),
+            Grouping::Repo => self.repos().into_iter().map(|row| row.repo).collect(),
+        }
+    }
+
+    /// Rebuild the list and keep the cursor on the row it was on, or the nearest one left.
+    fn keep_selection(&mut self, before: &[String]) {
+        let key = before.get(self.selected).cloned();
+
+        self.selected = keep_selected(&self.keys(), key.as_deref(), String::clone, self.selected);
+    }
+
+    /// Read `perf.json` again when the file changed.
+    fn reload(&mut self) {
+        let modified = std::fs::metadata(&self.file)
+            .and_then(|meta| meta.modified())
+            .ok();
+
+        if modified.is_none() || modified == self.loaded {
+            return;
+        }
+        let before = self.keys();
+
+        match load(&self.file) {
+            Some(views) => {
+                self.views = views;
+                self.loaded = modified;
+                if self.notice == UNREADABLE {
+                    self.notice.clear();
+                }
+                self.keep_selection(&before);
+            }
+            None => UNREADABLE.clone_into(&mut self.notice),
+        }
+    }
+
+    fn cursor(&self, count: usize, chrome: usize, height: usize) -> ListCursor {
+        let selected = self.selected.min(count.saturating_sub(1));
+        let body = height.saturating_sub(chrome).max(1);
+        let mut offset = self.offset.get().min(selected);
+
+        if selected >= offset.saturating_add(body) {
+            offset = selected.saturating_add(1).saturating_sub(body);
+        }
+        self.offset.set(offset);
+
+        ListCursor { selected, offset }
+    }
+
+    fn resort(&mut self, step: Step) {
+        let before = self.keys();
+
+        match self.grouping {
+            Grouping::Workspace => {
+                self.workspace_sort = moved(self.workspace_sort, &WORKSPACE_COLUMNS, step);
+            }
+            Grouping::Repo => self.repo_sort = moved(self.repo_sort, &REPO_COLUMNS, step),
+        }
+        self.keep_selection(&before);
+    }
+
+    /// The dashboard's scroll and table keys.
+    fn dashboard_key(&mut self, key: &str, size: Size) {
+        let view = self.dashboard();
+        let last = dashboard_max_offset(view.lines.len(), size.height);
+        let scroll = self.scroll.min(last);
+
+        match key {
+            "j" | "down" => self.scroll = scroll.saturating_add(1).min(last),
+            "k" | "up" => self.scroll = scroll.saturating_sub(1),
+            "g" => self.scroll = 0,
+            "G" => self.scroll = last,
+            "tab" | "shift-tab" => {
+                let at = view
+                    .tables
+                    .iter()
+                    .position(|table| Some(table.id) == self.dash_focus);
+                let forward = key == "tab";
+                let count = view.tables.len();
+                let next = match (at, forward) {
+                    (None, true) => 0,
+                    (None | Some(0), false) => count.saturating_sub(1),
+                    (Some(index), true) => index.saturating_add(1).checked_rem(count).unwrap_or(0),
+                    (Some(index), false) => index.saturating_sub(1),
+                };
+
+                if let Some(table) = view.tables.get(next) {
+                    self.dash_focus = Some(table.id);
+                    self.scroll = table.line;
+                }
+            }
+            "<" | "[" | ">" | "]" | "S" => {
+                "sorting a dashboard table is not in this pane yet".clone_into(&mut self.notice);
+            }
+            _ => {}
+        }
+    }
+
+    /// The sessions list's cursor and sort keys.
+    fn sessions_key(&mut self, key: &str) {
+        let last = self.keys().len().saturating_sub(1);
+
+        match key {
+            "j" | "down" => self.selected = self.selected.saturating_add(1).min(last),
+            "k" | "up" => self.selected = self.selected.saturating_sub(1),
+            "g" => self.selected = 0,
+            "G" => self.selected = last,
+            ">" | "]" => self.resort(Step::Next),
+            "<" | "[" => self.resort(Step::Prev),
+            "S" => self.resort(Step::Flip),
+            "b" => {
+                self.grouping = match self.grouping {
+                    Grouping::Workspace => Grouping::Repo,
+                    Grouping::Repo => Grouping::Workspace,
+                };
+                self.selected = 0;
+                self.offset.set(0);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `sort` moved by one sort key over `columns`.
+fn moved<T>(
+    sort: Option<SortState>,
+    columns: &[ob_table::Column<T>],
+    step: Step,
+) -> Option<SortState> {
+    match step {
+        Step::Next => step_column(sort, columns, true),
+        Step::Prev => step_column(sort, columns, false),
+        Step::Flip => flip_direction(sort, columns),
+    }
+}
+
+impl Pane for PerfPane<'_> {
+    fn render(&self, size: Size) -> Vec<String> {
+        let frame = |sort| ViewFrame {
+            height: size.height,
+            width: size.width,
+            window_label: self.label(),
+            sort,
+            message: &self.notice,
+        };
+
+        match (self.view, self.grouping) {
+            (View::Dashboard, _) => {
+                let view = self.dashboard();
+                let scroll = self
+                    .scroll
+                    .min(dashboard_max_offset(view.lines.len(), size.height));
+
+                render_dashboard(&view.lines, scroll, &frame(None))
+            }
+            (View::Sessions, Grouping::Workspace) => {
+                let rows = self.workspaces();
+                let cursor = self.cursor(rows.len(), SESSIONS_CHROME, size.height);
+
+                render_sessions(&rows, cursor, &frame(self.workspace_sort))
+            }
+            (View::Sessions, Grouping::Repo) => {
+                let rows = self.repos();
+                let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
+
+                render_repos(&rows, cursor, &frame(self.repo_sort))
+            }
+        }
+    }
+
+    fn on_input(&mut self, input: &Input, size: Size) -> Flow {
+        let Input::Key(key) = input else {
+            return Flow::Stay;
+        };
+
+        match key.as_str() {
+            "q" | "ctrl-c" => return Flow::Quit,
+            "r" => {
+                "reloading…".clone_into(&mut self.notice);
+
+                return Flow::Work;
+            }
+            "v" => {
+                self.view = match self.view {
+                    View::Dashboard => View::Sessions,
+                    View::Sessions => View::Dashboard,
+                };
+                self.selected = 0;
+                self.scroll = 0;
+                self.offset.set(0);
+                self.notice.clear();
+            }
+            "w" => {
+                let before = self.keys();
+
+                self.window = self
+                    .window
+                    .saturating_add(1)
+                    .checked_rem(WINDOWS.len())
+                    .unwrap_or(0);
+                self.keep_selection(&before);
+            }
+            other => match self.view {
+                View::Dashboard => self.dashboard_key(other, size),
+                View::Sessions => self.sessions_key(other),
+            },
+        }
+
+        Flow::Stay
+    }
+
+    fn work(&mut self) {
+        match self.host.refresh(true) {
+            Ok(()) => {
+                self.notice.clear();
+                self.loaded = None;
+                self.reload();
+            }
+            Err(message) => self.notice = message,
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = self.host.now_ms();
+
+        if self.host.focused() || now.saturating_sub(self.polled_at) >= HIDDEN_POLL_MS {
+            self.polled_at = now;
+
+            match self.host.refresh(false) {
+                Ok(()) if self.notice != UNREADABLE => self.notice.clear(),
+                Ok(()) => {}
+                Err(message) => self.notice = message,
+            }
+        }
+        self.reload();
+    }
+}
+
+#[cfg(test)]
+mod tests;

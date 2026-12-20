@@ -1,7 +1,6 @@
 import { type AgentLaunch } from "./agent-launch";
 import { AgentKind } from "./agent-kind";
 import { type Bindings } from "./binding-types";
-import type { TimeoutRule } from "./check-timeout";
 import { type TimeoutSeconds } from "./bounded";
 import type { GateMode } from "./assertion-gate";
 import { type AgentRule } from "./agent-rules";
@@ -20,10 +19,13 @@ const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 
 type NativeMode = (typeof NATIVE_MODES)[number];
 
-/** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
-export const CONFIG_FILE = "overbridge.yml";
-
 const CONFIG_VERSION = 1;
+
+/** `check-queue.timeout-rules` entry: a command that contains `match` gets `seconds`. */
+interface TimeoutRule {
+  match: string;
+  seconds: number;
+}
 
 export const PM_NAMES = ["github", "jira"] as const;
 
@@ -165,9 +167,9 @@ interface CheckChangedConfig {
 }
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
-export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
+const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
 
-export type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
+type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
 
 interface CheckScope {
   /** `enforce` refuses the command, `warn` prints why and runs it, `off` skips the check. */
@@ -368,7 +370,6 @@ interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-
 /** The GitHub webhook events the receiver acts on. */
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
 interface WebhookConfig {
@@ -461,7 +462,6 @@ interface RequestConfig {
   promptTimeoutSeconds: number;
 }
 
-
 /**
  * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`
  * passes, it climbs a ladder, one step per `cooldown-seconds`: deprioritise the heaviest low-priority workspaces, SIGSTOP their
@@ -526,9 +526,6 @@ interface ReviewEnvConfig {
   /** Also open one for a request made of one of your teams, not only of you. */
   includeTeams: boolean;
 }
-
-/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
-export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart

@@ -459,7 +459,7 @@ const OPTIONAL_FIELDS: readonly (readonly [string, (v: JsonValue | undefined) =>
  * Why a parsed cache file is not a `TopCache`, or undefined when every field the panes read has the right type:
  * the optional fields when present, and `links` and `at` always (the sweep's age check needs a real `at`).
  */
-export function topCacheFault(raw: JsonValue | undefined): string | undefined {
+function topCacheFault(raw: JsonValue | undefined): string | undefined {
   if (!isJsonObject(raw)) return `expected a mapping, got ${describeValue(raw)}`;
   const wrong = (field: string, ok: boolean) => (ok ? undefined : `${field} is ${describeValue(raw[field])}`);
   const optional = (field: string, ok: boolean) => (raw[field] === undefined ? undefined : wrong(field, ok));
@@ -1183,6 +1183,18 @@ async function scanRepo(ws: string, at: TopScope["repos"][number], cache: TopCac
   }
 }
 
+/** One configured button of a claimed repo, resolved from its config as the panel draws it; undefined when the workspace holds no such button. */
+export async function customButtonFor(ws: string, repo: string, id: string): Promise<CustomButton | undefined> {
+  const at = workspaceScope(ws).repos.find((r) => r.repo === repo);
+
+  if (!at) return undefined;
+  const scan: RepoScan = { apps: [], custom: [], ide: undefined, problems: [] };
+
+  await scanRepo(ws, at, readTopCache(ws), scan);
+
+  return scan.custom.find((c) => c.spec.id === id);
+}
+
 /** The editor the env names, when the repo config names none. */
 const editorOf = (ide: EditorIde | undefined, env: NodeJS.ProcessEnv): string | undefined => (ide ? undefined : env.OVERBRIDGE_IDE?.trim() || env.EDITOR?.trim() || undefined);
 
@@ -1690,8 +1702,8 @@ export interface ActDeps {
   ready: (pr: PrInfo, ready: boolean) => string | undefined;
   /** Merge the PR (or its stack); asks for a second press first. */
   merge: (pr: PrInfo) => string | undefined;
-  /** Run a configured button's shell command, detached, in `dir` with `env` added. */
-  run: (command: string, dir: string, env: Record<string, string>) => void;
+  /** Run a configured button's shell command: the daemon resolves it from the repo config by the button's id. */
+  run: (button: CustomButton) => void;
   /** Leave the panel for the @explore tab's repo picker. */
   back?: () => string | undefined;
 }
@@ -1727,10 +1739,10 @@ export function activate(button: Button, deps: ActDeps): string | undefined {
 }
 
 function activateCustom(button: CustomButton, deps: ActDeps): undefined {
-  const { spec, dir, env } = button;
+  const { spec, env } = button;
 
   if (spec.url) deps.open(buttonUrl(spec.url, env));
-  else if (spec.run) deps.run(spec.run, dir, env);
+  else if (spec.run) deps.run(button);
 
   return undefined;
 }

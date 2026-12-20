@@ -1,16 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { prBadgeFromCache } from "../src/my-badges";
 import { parseRef } from "../src/pr-panel-actions";
-import { actionForKey, keyStep, watchKeyStep } from "../src/prlist-run";
-import { WatchMark } from "../src/watch";
 import type { PrRow } from "../src/pr-rows";
 import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromDetails, searchFromGraphql } from "../src/prs-refresh";
-import { legendFor, linesOf, prsView, watchSummary } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
 import type { Json } from "../src/util";
-import { textWidth } from "../src/term";
-
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 const row = (over: Partial<PrRow> = {}): PrRow => ({ repo: "o/r", number: 1, title: "t", url: "https://github.com/o/r/pull/1", author: "a", draft: false, updatedAt: "2026-12-01T00:00:00Z", ci: "success", decision: "APPROVED", mergeable: "MERGEABLE", mergeState: "CLEAN", ...over });
 
@@ -66,76 +60,6 @@ describe("rows", () => {
   });
 });
 
-describe("sections", () => {
-  const rows = [row({ number: 1 }), row({ number: 2, mergeable: "CONFLICTING" }), row({ number: 3 }), row({ number: 4, merged: true })];
-  const ordered = prsView.order(rows);
-  const ui = { selected: 0, offset: 0, height: 20, width: 100, message: "", now: 0 };
-
-  test("order groups by stage; merged goes last", () => {
-    expect(ordered.map((r) => r.number)).toEqual([2, 1, 3, 4]);
-  });
-
-  test("a header precedes each stage with its count, and each row names its next step", () => {
-    const out = prsView.render(ordered, ui).map(strip).join("\n");
-    expect(out).toContain("Conflicting (1)");
-    expect(out).toContain("Ready to merge (2)");
-    expect(out).toContain("Merged (1)");
-    expect(out).toContain("fix conflicts");
-    expect(out).toContain("merge");
-    expect(out).toContain("3 open · 3 need you · 1 conflicting");
-  });
-
-  test("lines interleave headers and row indexes", () => {
-    expect(linesOf(ordered).map((l) => ("header" in l ? l.header : l.row))).toEqual(["conflict", 0, "ready", 1, 2, "merged", 3]);
-  });
-
-  test("scroll keeps the selected row and, for a section's first row, its header on screen", () => {
-    expect(prsView.scroll!(ordered, 0, 0, 3)).toBe(0);
-    // row 2 is on line 4 (zero-based); with 3 lines on screen the window starts at line 2
-    expect(prsView.scroll!(ordered, 2, 0, 3)).toBe(2);
-    // moving back up to row 1, the first of "ready", shows its header at line 2
-    expect(prsView.scroll!(ordered, 1, 3, 3)).toBe(2);
-    expect(prsView.scroll!(ordered, 0, 3, 3)).toBe(0);
-  });
-
-  test("every line is one width, with a selected, a quiet and a coloured row", () => {
-    const widths = new Set(prsView.render(ordered, { ...ui, selected: 1 }).map((l) => textWidth(strip(l))));
-    expect(widths.size).toBe(1);
-  });
-
-  test("nothing listed says so", () => {
-    expect(prsView.render([], ui).map(strip).join("\n")).toContain("no open PRs of yours");
-  });
-
-  test("a message replaces the legend", () => {
-    expect(prsView.render(ordered, { ...ui, message: "merged PR #1" }).map(strip).join("\n")).toContain("merged PR #1");
-  });
-});
-
-describe("keys", () => {
-  test("the legend leads with the keys of the selected row, none for a merged one", () => {
-    expect(legendFor(row())).toStartWith("m merge   A auto-merge   j/k move");
-    expect(legendFor(row({ merged: true }))).toStartWith("j/k move");
-    expect(legendFor(undefined)).toStartWith("j/k move");
-  });
-
-  test("the root config's bindings follow the pane's own keys in the legend", () => {
-    expect(legendFor(undefined, undefined, "C copy link")).toEndWith("q quit   C copy link");
-    expect(legendFor(undefined)).toEndWith("q quit");
-  });
-
-  test("a key acts only when the row's stage allows it", () => {
-    expect(actionForKey("m", row())).toBe("merge");
-    expect(actionForKey("m", row({ draft: true }))).toBeUndefined();
-    expect(actionForKey("y", row({ draft: true }))).toBe("ready");
-    expect(actionForKey("u", row({ mergeState: "BEHIND" }))).toBe("update");
-    expect(actionForKey("R", row({ ci: "failure" }))).toBe("rerun");
-    expect(actionForKey("A", row({ autoMerge: true }))).toBe("no-auto");
-    expect(actionForKey("m", row({ merged: true }))).toBeUndefined();
-    expect(actionForKey("m", undefined)).toBeUndefined();
-  });
-});
-
 describe("badge", () => {
   const cache = (rows: PrRow[]): Json => JSON.parse(JSON.stringify({ rows }));
 
@@ -170,87 +94,3 @@ describe("panel actions", () => {
   });
 });
 
-describe("keyStep", () => {
-  const ready = row({ number: 9, url: "https://github.com/o/r/pull/9", head: "abc" });
-  const find = (rows: PrRow[]) => (url: string) => rows.find((r) => r.url === url);
-
-  test("a merge asks first, then y or enter runs it", () => {
-    const ask = keyStep(undefined, "m", ready, false, find([ready]));
-    expect(ask).toMatchObject({ handled: true, pending: { action: "merge" }, message: "merge o/r#9? y/enter to confirm, any other key cancels" });
-    expect(ask.run).toBeUndefined();
-    expect(keyStep(ask.pending, "y", ready, false, find([ready])).run).toEqual({ action: "merge", row: ready });
-    expect(keyStep(ask.pending, "enter", ready, false, find([ready])).run?.action).toBe("merge");
-  });
-
-  test("any other key cancels", () => {
-    const ask = keyStep(undefined, "m", ready, false, find([ready]));
-    expect(keyStep(ask.pending, "x", ready, false, find([ready]))).toEqual({ pending: undefined, message: "cancelled", handled: true });
-  });
-
-  test("y on a draft marks it ready, but y while confirming a merge confirms it", () => {
-    const draft = row({ draft: true });
-    expect(keyStep(undefined, "y", draft, false, find([draft])).run?.action).toBe("ready");
-    const ask = keyStep(undefined, "m", ready, false, find([ready]));
-    expect(keyStep(ask.pending, "y", draft, false, find([ready])).run?.action).toBe("merge");
-  });
-
-  test("the merge runs on the row as it is now, and not at all once it left its stage", () => {
-    const ask = keyStep(undefined, "m", ready, false, find([ready]));
-    const pushed = { ...ready, head: "def" };
-    expect(keyStep(ask.pending, "y", ready, false, find([pushed])).run?.row.head).toBe("def");
-    const failing = { ...ready, ci: "failure" as const };
-    const stale = [keyStep(ask.pending, "y", ready, false, find([failing])), keyStep(ask.pending, "y", ready, false, find([]))];
-
-    for (const s of stale) {
-      expect(s.run).toBeUndefined();
-      expect(s.message).toBe("the PR changed; not done");
-    }
-  });
-
-  test("other actions run without asking; a busy pane runs nothing; an unknown key is left alone", () => {
-    const behind = row({ mergeState: "BEHIND" });
-    expect(keyStep(undefined, "u", behind, false, find([behind])).run?.action).toBe("update");
-    expect(keyStep(undefined, "u", behind, true, find([behind]))).toMatchObject({ message: "busy, try again", handled: true });
-    expect(keyStep(undefined, "m", ready, true, find([ready])).pending).toBeUndefined();
-    expect(keyStep(undefined, "j", ready, false, find([ready])).handled).toBe(false);
-  });
-});
-
-describe("watching", () => {
-  const now = Date.parse("2026-12-01T00:10:00Z");
-  const ui = { selected: 0, offset: 0, height: 12, width: 120, message: "", now };
-  const watched = row();
-  const marks = new Map([[watched.url, WatchMark.Watching]]);
-
-  test("a watched row shows an eye, a paused one a sleep sign, and the border when the watch last ran", () => {
-    const out = prsView.render([watched], { ...ui, watch: { marks, checkedAt: now - 3 * 60_000 } }).map(strip).join("\n");
-    expect(out).toContain("󰛐");
-    expect(out).toContain("󰛐 1 checked 3m ago");
-    expect(prsView.render([watched], { ...ui, watch: { marks: new Map([[watched.url, WatchMark.Paused]]) } }).map(strip).join("\n")).toContain("󰒲");
-    expect(prsView.render([watched], ui).map(strip).join("\n")).not.toContain("󰛐");
-  });
-
-  test("every line keeps the frame width with the eye column", () => {
-    const widths = new Set(prsView.render([watched, row({ number: 2, url: "u2" })], { ...ui, watch: { marks } }).map((l) => textWidth(strip(l))));
-    expect(widths.size).toBe(1);
-  });
-
-  test("the legend offers wake and pause on a watched row, resume on a paused one, neither on others", () => {
-    expect(legendFor(watched, WatchMark.Watching)).toContain("W wake   w pause watch");
-    expect(legendFor(watched, WatchMark.Paused)).toContain("w resume watch");
-    expect(legendFor(watched)).not.toContain("W wake");
-  });
-
-  test("the border names nothing when nothing is watched and the watch never ran", () => {
-    expect(watchSummary(undefined, now)).toEqual([]);
-    expect(watchSummary({ marks: new Map(), checkedAt: now - 30_000 }, now)).toEqual(["󰛐 0 checked just now"]);
-  });
-
-  test("w toggles any open row; W wakes only a watched one", () => {
-    expect(watchKeyStep("w", watched, undefined)).toEqual({ args: ["watch", "toggle", "o/r#1"], progress: "toggling watch on" });
-    expect(watchKeyStep("W", watched, WatchMark.Watching)).toEqual({ args: ["watch", "wake", "o/r#1"], progress: "waking the workspace of" });
-    expect(watchKeyStep("W", watched, undefined)).toEqual({ message: "o/r#1 is not watched, so it has no workspace to wake" });
-    expect(watchKeyStep("W", row({ merged: true }), WatchMark.Watching)).toBeUndefined();
-    expect(watchKeyStep("x", watched, WatchMark.Watching)).toBeUndefined();
-  });
-});

@@ -1,4 +1,4 @@
-//! `GET /view/<path>` answered in obd (port of `viewRoute` in `src/server.ts`, `viewOf` in `src/gui-views.ts` and `src/gui-views-run.ts`).
+//! `GET /view/<path>` answered in obd.
 //!
 //! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
 //! directory; `stats` and `review` are built by `view_extra`.
@@ -21,12 +21,22 @@ use crate::view_extra;
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 /// The views this port builds.
-const BUILT: [&str; 10] = [
-    "sidebar", "agent", "turns", "requests", "top", "worklist", "prs", "stats", "review", "config",
+const BUILT: [&str; 11] = [
+    "sidebar",
+    "agent",
+    "turns",
+    "requests",
+    "proposals",
+    "top",
+    "worklist",
+    "prs",
+    "stats",
+    "review",
+    "config",
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its own reads.
-const CONFIG_SECTIONS: [&str; 1] = ["gui-views"];
+const CONFIG_SECTIONS: [&str; 2] = ["gui-views", "gui-chat"];
 
 /// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a section not on the list.
 fn config_section(root: &Path, name: &str) -> Reply {
@@ -179,6 +189,7 @@ mod tests {
                 view_of("/view/prs/reviews"),
                 view_of("/view/stats"),
                 view_of("/view/review"),
+                view_of("/view/proposals"),
                 view_of("/view/other"),
                 view_of("/status"),
             ],
@@ -190,10 +201,21 @@ mod tests {
                 Some("prs/reviews"),
                 Some("stats"),
                 Some("review"),
+                Some("proposals"),
                 None,
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_frontend_reads_the_view_and_chat_sections_and_no_other() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        let statuses =
+            ["gui-views", "gui-chat", "guard"].map(|name| config_section(dir.path(), name).status);
+
+        assert_eq!(statuses, [200, 200, 404]);
     }
 
     #[tokio::test]

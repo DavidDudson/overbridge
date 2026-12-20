@@ -271,6 +271,12 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
     }
 }
 
+/// [`format_duration`] of a whole number of milliseconds.
+#[must_use]
+pub fn format_elapsed(ms: i64) -> String {
+    format_duration(ms_f64(ms))
+}
+
 /// A duration as `42s`, `3m05s` or `2h07m`.
 #[must_use]
 pub fn format_duration(ms: f64) -> String {

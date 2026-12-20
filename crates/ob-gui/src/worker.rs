@@ -5,16 +5,24 @@
 //! as [`Event`]s on a channel the window waits on, so it redraws when a read arrived and at no other time. Dropping the [`Link`] ends both:
 //! the commands thread when its channel closes, the events thread at its next wait or frame.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
+use std::time::Duration;
 
+use ob_feed::link::{Backoff, Settings as Stream, follow};
+use ob_feed::{Feed, Update};
+use ob_gui_chat::ChatSection;
 use ob_gui_views::{
-    Fetch as _, FetchError, Frames, GuiViewsSection, Request, ViewKey, std_duration,
+    Fetch as _, FetchError, GuiViewsSection, PrKind, Request, ViewKey, std_duration,
 };
 use ob_section::Section as _;
 
 use crate::daemon::Daemon;
+
+/// How long the change stream may be silent before it counts as broken: three of the daemon's 15 s heartbeats.
+const STREAM_IDLE: Duration = Duration::from_secs(45);
 
 /// What the user asked, for the commands thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,8 +73,32 @@ pub(crate) struct Link {
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
         || vec![ViewKey::Sidebar],
-        |ws| vec![ViewKey::Top(ws.to_owned()), ViewKey::Worklist],
+        |ws| {
+            vec![
+                ViewKey::Top(ws.to_owned()),
+                ViewKey::Worklist,
+                ViewKey::Turns(ws.to_owned()),
+            ]
+        },
     )
+}
+
+/// The views whose change the threads announce: what they read, and for the workspace list also the requests.
+fn watched(ws: Option<&str>) -> Vec<ViewKey> {
+    let mut keys = views(ws);
+    if ws.is_none() {
+        keys.push(ViewKey::Requests);
+        keys.push(ViewKey::Proposals);
+        keys.push(ViewKey::Review);
+        keys.extend([
+            ViewKey::Stats,
+            ViewKey::Worklist,
+            ViewKey::Prs(PrKind::Prs),
+            ViewKey::Prs(PrKind::Reviews),
+        ]);
+    }
+
+    keys
 }
 
 /// Waits on a child so it never stays a zombie, without making the caller wait.
@@ -136,60 +168,74 @@ impl Worker {
             .all(|key| self.read(key))
     }
 
-    /// Follows one open change stream until it closes; false once the window is gone.
-    fn follow(&self, mut reader: impl std::io::BufRead) -> bool {
-        let mut frames = Frames::new();
-        loop {
-            let Ok(chunk) = reader.fill_buf() else {
-                return true;
-            };
-            if chunk.is_empty() {
-                return true;
-            }
-            let keys = frames.push(chunk);
-            let used = chunk.len();
-            reader.consume(used);
-            let shown = views(self.ws.as_deref());
-            if !keys
-                .into_iter()
-                .filter(|key| shown.contains(key))
-                .all(|key| self.read(key))
-            {
-                return false;
+    /// Reads again what `update` names; false once the window is gone.
+    fn react(&self, update: Update) -> bool {
+        match update {
+            Update::Hello(_) => true,
+            Update::Reload => self.read_all(),
+            Update::Changed(name) => {
+                let shown = watched(self.ws.as_deref());
+                ViewKey::from_changed(&name)
+                    .filter(|key| shown.contains(key))
+                    .is_none_or(|key| self.read(key))
             }
         }
     }
 
-    /// Keeps a change stream open, with the wait between attempts growing while the server is away. The wait ends when the window drops
-    /// `stop`'s sender.
+    /// Keeps a change stream open, with the wait between attempts growing while the server is away. The one `Feed` lives across
+    /// reconnects, so the server sends only what was missed. The wait ends when the window drops `stop`'s sender.
     fn watch(&self, stop: &mpsc::Receiver<()>) {
-        let first = std_duration(self.section.reconnect_delay);
-        let longest = std_duration(self.section.reconnect_max);
-        let mut delay = first;
+        let mut backoff = Backoff::new(
+            std_duration(self.section.reconnect_delay),
+            std_duration(self.section.reconnect_max),
+        );
+        let mut feed = Feed::new();
         loop {
-            let Some(connected) = self.attempt() else {
+            let Some(connected) = self.attempt(&mut feed) else {
                 return;
             };
             if connected {
-                delay = first;
+                backoff.reset();
             }
             if matches!(
-                stop.recv_timeout(delay),
+                stop.recv_timeout(backoff.wait()),
                 Err(mpsc::RecvTimeoutError::Disconnected)
             ) {
                 return;
             }
-            delay = delay.saturating_mul(2).min(longest);
         }
     }
 
     /// One try at the change stream: whether it connected, or none once the window is gone. A failure is told to the pane.
-    fn attempt(&self) -> Option<bool> {
-        match self.daemon.open_events() {
-            Ok(reader) => (self.read_all() && self.follow(reader)).then_some(true),
-            Err(error) => self
-                .tell(Event::Read(ViewKey::Worklist, Err(error)))
+    fn attempt(&self, feed: &mut Feed) -> Option<bool> {
+        let gone = Cell::new(false);
+        let opened = Cell::new(false);
+        let link = Stream {
+            headers: "",
+            idle: STREAM_IDLE,
+        };
+        let result = follow(
+            self.daemon.sock(),
+            feed,
+            &link,
+            &mut || opened.set(true),
+            &mut |update| {
+                if !gone.get() && !self.react(update) {
+                    gone.set(true);
+                }
+            },
+        );
+        if gone.get() {
+            return None;
+        }
+        match result {
+            Err(error) if !opened.get() => self
+                .tell(Event::Read(
+                    ViewKey::Worklist,
+                    Err(FetchError::Unavailable(error.to_string())),
+                ))
                 .then_some(false),
+            _ => Some(opened.get()),
         }
     }
 
@@ -253,6 +299,19 @@ pub(crate) fn load_section(sock: &Path) -> GuiViewsSection {
         .unwrap_or(defaults)
 }
 
+/// The `gui-chat` section as the server serves it; the defaults (chat off) when it cannot be read.
+pub(crate) fn load_chat(sock: &Path) -> ChatSection {
+    Daemon::new(
+        sock.to_path_buf(),
+        std_duration(GuiViewsSection::default().request_timeout),
+    )
+    .get("/view/config/gui-chat")
+    .ok()
+    .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+    .and_then(|value| ChatSection::load(&serde_json::json!({ "gui-chat": value })).ok())
+    .unwrap_or_default()
+}
+
 /// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.
 pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
@@ -291,8 +350,6 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -338,7 +395,7 @@ mod tests {
         reader.read_line(&mut head).expect("reads the request line");
         let path = head.split(' ').nth(1).unwrap_or_default();
         if path == "/events" {
-            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"sidebar\"}\n\n")
+            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: snapshot\ndata: {\"seq\":1,\"keys\":{}}\n\nevent: changed\nid: 2\ndata: {\"key\":\"sidebar\",\"seq\":2}\n\n")
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}

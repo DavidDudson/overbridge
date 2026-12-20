@@ -48,7 +48,7 @@ pub(crate) fn git_in(dir: &Path) -> Command {
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// `worktreeTree` of `src/turn-snapshot.ts`: the tree object of the worktree as it is now, tracked and untracked files, built in a
+/// The tree object of the worktree as it is now, tracked and untracked files, built in a
 /// throwaway index so the repo's own is never touched.
 pub(super) fn worktree_tree(dir: &Path) -> Option<String> {
     let tmp = std::env::temp_dir().join(format!(

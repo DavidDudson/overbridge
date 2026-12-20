@@ -13,7 +13,7 @@ export const ENGINE_KEY = "@engine";
 const engineErrorDir = () => join(metaDir(), "engine-errors");
 
 /** The engine's errors, in a folder of their own so they do not show as a workspace's history. */
-export const engineErrorStore = (dir = engineErrorDir()): HistoryStore => fileStore(dir, 2 * 1024 * 1024);
+const engineErrorStore = (dir = engineErrorDir()): HistoryStore => fileStore(dir, 2 * 1024 * 1024);
 
 /** A fingerprint is written at once the first time, then at most this often with the count since. */
 export const ERROR_WINDOW_MS = 60_000;

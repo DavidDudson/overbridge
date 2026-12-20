@@ -38,8 +38,6 @@ export interface Batch {
   proposals: ChangeProposal[];
   /** The pid of a `propose review` call waiting on the user. */
   waiter?: number;
-  /** The pid of the review pane. */
-  ui?: number;
 }
 
 export const emptyBatch = (): Batch => ({ v: 1, nextId: 1, proposals: [] });
@@ -47,8 +45,6 @@ export const emptyBatch = (): Batch => ({ v: 1, nextId: 1, proposals: [] });
 export const isOpen = (p: ChangeProposal): boolean => p.status === Status.Pending || p.status === Status.Changed;
 
 /** Whether nothing is left for the user or the agent to do. */
-export const proposalsText = (n: number): string => `${n} proposal${n === 1 ? "" : "s"}`;
-
 export const isDone = (b: Batch): boolean => !b.proposals.some(isOpen);
 
 const mapOne = (b: Batch, id: number, f: (p: ChangeProposal) => ChangeProposal): Batch => {

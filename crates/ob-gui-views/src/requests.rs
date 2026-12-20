@@ -3,11 +3,12 @@
 //! Requests are user-only. [`Inbox::confirm`] refuses under an agent, and a decision needs three separate acts: pick a
 //! request (the whole of it is shown), pick approve or deny, confirm. A request that changed since it was shown
 //! (another digest, no longer waiting, expired) is refused, so the user never approves what they did not read. The
-//! decision itself is the `overbridge request approve|deny` command, returned as a [`Command`] for the shell to run;
+//! decision itself is the `request-approve` or `request-deny` action, returned as an [`ActionCall`] for the shell to post;
 //! this module runs nothing. The agent's own text (`why`, the command) is shown with control characters escaped.
 
 use ob_proto::gui::{RequestRow, RequestStatus, Requests};
 
+use crate::call::{ActionCall, request_approve_call, request_deny_call};
 use crate::key::is_hidden;
 
 /// The short form of an id shown in a list.
@@ -64,7 +65,7 @@ pub enum Refusal {
     Expired,
 }
 
-/// The `overbridge` arguments that carry out a decision.
+/// The `overbridge` arguments the PRs pane asks the shell to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command(pub Vec<String>);
 
@@ -184,6 +185,12 @@ impl Inbox {
         self.step = Step::Idle;
     }
 
+    /// Whether a request is being read or a choice is waiting for the user.
+    #[must_use]
+    pub const fn reviewing(&self) -> bool {
+        !matches!(self.step, Step::Idle)
+    }
+
     /// The choice waiting for the user's confirmation, to word the prompt.
     #[must_use]
     pub const fn pending(&self) -> Option<Choice> {
@@ -203,7 +210,7 @@ impl Inbox {
         model: &Requests,
         now_ms: u64,
         under_agent: bool,
-    ) -> Result<Command, Refusal> {
+    ) -> Result<ActionCall, Refusal> {
         if under_agent {
             return Err(Refusal::UnderAgent);
         }
@@ -220,18 +227,10 @@ impl Inbox {
             return Err(Refusal::Expired);
         }
 
-        let mut args = vec!["request".to_owned()];
-        match choice {
-            Choice::Approve { workspace } => {
-                args.extend(["approve".to_owned(), id]);
-                if workspace {
-                    args.push("--workspace".to_owned());
-                }
-            }
-            Choice::Deny => args.extend(["deny".to_owned(), id]),
-        }
-
-        Ok(Command(args))
+        Ok(match choice {
+            Choice::Approve { workspace } => request_approve_call(&id, &digest, workspace),
+            Choice::Deny => request_deny_call(&id, &digest),
+        })
     }
 }
 
@@ -288,12 +287,7 @@ mod tests {
         assert_eq!(inbox.pending(), Some(Choice::Approve { workspace: true }));
         assert_eq!(
             inbox.confirm(&all, 5, false),
-            Ok(Command(vec![
-                "request".to_owned(),
-                "approve".to_owned(),
-                "abcdef123456".to_owned(),
-                "--workspace".to_owned()
-            ]))
+            Ok(request_approve_call("abcdef123456", "d1", true))
         );
         assert_eq!(inbox.pending(), None);
     }
@@ -307,11 +301,7 @@ mod tests {
 
         assert_eq!(
             inbox.confirm(&model(vec![pending]), 5, false),
-            Ok(Command(vec![
-                "request".to_owned(),
-                "deny".to_owned(),
-                "abc".to_owned()
-            ]))
+            Ok(request_deny_call("abc", "d1"))
         );
     }
 
@@ -390,8 +380,8 @@ mod tests {
         assert_eq!(
             inbox
                 .confirm(&model(vec![manual]), 5000, false)
-                .map(|command| command.0[1].clone()),
-            Ok("approve".to_owned())
+                .map(|call| call.action),
+            Ok("request-approve")
         );
     }
 

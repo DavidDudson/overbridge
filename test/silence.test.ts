@@ -1,17 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { carrySeenAt, isSilenced, parseMentions, parseStore, readMentions, readStoreForWrite, type SilenceStore, silencedSince, toggled } from "../src/silence";
-import { listedUrls, MENTION_REFRESH_MS, mentionScanError, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
+import { carrySeenAt, isSilenced, parseMentions, parseStore, type SilenceStore, silencedSince, toggled } from "../src/silence";
 import { prBadgeFromCache, prListBadge, workBadgeFromCache } from "../src/my-badges";
-import { readPrList, refreshPrList } from "../src/prlist-run";
-import { renderWorklist } from "../src/worklist-run";
-import { rank, type WorkRow } from "../src/pm/worklist";
-import { prsView } from "../src/prs-view";
-import { reviewsView } from "../src/reviews-view";
+import type { WorkRow } from "../src/pm/worklist";
 import type { PrRow } from "../src/pr-rows";
-import type { RunResult } from "../src/util";
 
 const URL_A = "https://github.com/o/r/pull/1";
 const URL_B = "https://github.com/o/r/issues/2";
@@ -21,16 +15,12 @@ const T2 = "2026-11-12T00:00:00Z";
 
 const store = (entries: [string, "silenced" | "unsilenced", string][]): SilenceStore => new Map(entries.map(([url, state, at]) => [url, { state, at }]));
 
-const ok = (stdout: string): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
-
 const pr = (over: Partial<PrRow> = {}): PrRow => ({ repo: "o/r", number: 1, title: "Fix", url: URL_A, author: "bob", draft: false, updatedAt: T1, ...over });
 
 const work = (over: Partial<WorkRow> = {}): WorkRow => ({ repo: "r", id: "2", title: "Issue", url: URL_B, status: "todo", labels: [], blockedBy: [], updatedAt: T1, ...over });
 
 /** A list cache as the badge reads it from disk. */
 const cacheOf = (rows: readonly (PrRow | WorkRow)[]) => JSON.parse(JSON.stringify({ rows }));
-
-const strip = (lines: string[]) => lines.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
 
 describe("isSilenced", () => {
   test("an item with no entry is loud; a direct review too", () => {
@@ -132,23 +122,6 @@ describe("badges leave out silenced rows", () => {
   });
 });
 
-describe("views draw a silenced row dim with a bell", () => {
-  const view = { selected: 9, offset: 0, height: 12, width: 120, message: "", now: Date.parse(T2) };
-
-  test("my PRs and reviews", () => {
-    expect(strip(prsView.render([pr()], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
-    expect(strip(prsView.render([pr()], view))).not.toContain("󰂛");
-    expect(strip(reviewsView.render([pr({ group: "team" })], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
-    expect(strip(reviewsView.render([], { ...view, selected: 0 }))).toContain("x silence");
-  });
-
-  test("work", () => {
-    const out = strip(renderWorklist(rank([work()]), { selected: 9, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: Date.parse(T2), silenced: new Set([URL_B]) }));
-    expect(out).toContain("󰂛 Issue");
-    expect(out).toContain("x silence");
-  });
-});
-
 describe("on disk", () => {
   let tmp: string;
   const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -167,96 +140,9 @@ describe("on disk", () => {
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  test("toggle writes the store; a scan finds the mention that lifts it", () => {
-    expect(toggleSilence({ url: URL_B }, new Date(T1))).toBe("silenced");
-    expect(readStoreForWrite().get(URL_B)).toEqual({ state: "silenced", at: new Date(T1).toISOString() });
-
-    // the scan (Rust: `silence refresh`) writes mentions.json; a mention newer than the silence lifts it
-    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 5, mentions: { [URL_B]: T2 } }));
-    expect(readMentions().mentions.get(URL_B)).toBe(T2);
-    expect(isSilenced({ url: URL_B }, readStoreForWrite(), readMentions().mentions)).toBe(false);
-    expect(isSilenced({ url: URL_A, group: "team", seenAt: T0 }, readStoreForWrite(), readMentions().mentions)).toBe(true);
-  });
-
-  test("a failed scan's error is shown as a pane footer, and a good one clears it", () => {
-    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 5, mentions: {}, error: "gh api user failed: offline" }));
-    expect(mentionScanError()).toBe("error: mention scan failed: gh api user failed: offline");
-    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 6, mentions: {} }));
-    expect(mentionScanError()).toBe("");
-  });
-
   test("the reviews badge leaves out the team review on disk", () => {
     expect(prListBadge("reviews")?.count).toBe(0);
   });
 
-  test("a toggle keeps another list's silences while that list has never been read", () => {
-    writeFileSync(join(tmp, ".overbridge", "silenced.json"), JSON.stringify({ items: { "https://github.com/o/r/pull/9": { state: "silenced", at: T0 } } }));
-    expect(listedUrls()).toBeUndefined();
-    toggleSilence({ url: URL_B }, new Date(T1));
-    expect(readStoreForWrite().has("https://github.com/o/r/pull/9")).toBe(true);
-  });
-
-  test.each(["{ half", "[]", '{"item":{}}'])("a toggle refuses to overwrite a store it cannot read: %s", (body) => {
-    writeFileSync(join(tmp, ".overbridge", "silenced.json"), body);
-    expect(toggleMessage({ url: URL_B }, "o/r#2")).toStartWith("error: could not save the silence for o/r#2:");
-    expect(readFileSync(join(tmp, ".overbridge", "silenced.json"), "utf8")).toBe(body);
-  });
-
-  test("a refresh keeps each row's first sighting", async () => {
-    const node = { number: 1, title: "Fix", url: URL_A, isDraft: false, updatedAt: T2, repository: { nameWithOwner: "o/r" }, reviewRequests: { nodes: [] } };
-
-    const runner = (cmd: string[]): RunResult => (cmd.includes("user") ? ok("me\n") : ok(JSON.stringify({ data: { search: { nodes: [node] } } })));
-
-    await refreshPrList("reviews", Date.parse(T2), runner);
-    expect(readPrList("reviews").rows.map((r) => r.seenAt)).toEqual([T0]);
-  });
-
-  test("panes that refresh together start one scan; a stale or unreadable claim starts another", () => {
-    const spawned: string[][] = [];
-    const spawn = (cmd: string[]) => void spawned.push(cmd);
-    const t = Date.parse(T2);
-
-    expect(spawnMentionRefresh(t, spawn)).toBe("");
-    spawnMentionRefresh(t + 1000, spawn);
-    expect(spawned).toHaveLength(1);
-    spawnMentionRefresh(t + MENTION_REFRESH_MS, spawn);
-    expect(spawned).toHaveLength(2);
-    writeFileSync(join(tmp, ".overbridge", "mentions.claim"), "junk");
-    spawnMentionRefresh(t + MENTION_REFRESH_MS + 1, spawn);
-    expect(spawned).toHaveLength(3);
-    expect(spawned[0]!.slice(-2)).toEqual(["silence", "refresh"]);
-  });
-
-  test("once every list is read, a toggle drops silences no tab lists and keeps the toggled item", () => {
-    writeFileSync(join(tmp, ".overbridge", "prlist-prs.json"), JSON.stringify({ at: 1, rows: [] }));
-    writeFileSync(join(tmp, ".overbridge", "silenced.json"), JSON.stringify({ items: { "https://github.com/o/r/pull/9": { state: "silenced", at: T0 } } }));
-    expect(listedUrls()).toEqual(new Set([URL_A, URL_B]));
-    toggleSilence({ url: "https://github.com/o/r/issues/77" }, new Date(T1));
-    expect([...readStoreForWrite().keys()]).toEqual(["https://github.com/o/r/issues/77"]);
-  });
-
 });
 
-describe("toggleMessage", () => {
-  let tmp: string;
-  const savedRoot = process.env.OVERBRIDGE_ROOT;
-
-  beforeEach(() => {
-    tmp = mkdtempSync(join(tmpdir(), "overbridge-silence-msg-"));
-    process.env.OVERBRIDGE_ROOT = tmp;
-  });
-
-  afterEach(() => {
-    if (savedRoot === undefined) delete process.env.OVERBRIDGE_ROOT;
-    else process.env.OVERBRIDGE_ROOT = savedRoot;
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
-  test("names the new state, or the write error", () => {
-    expect(toggleMessage({ url: URL_A }, "o/r#1")).toBe("silenced o/r#1");
-    // a root that is a file makes the store's folder impossible to create
-    writeFileSync(join(tmp, "blocker"), "");
-    process.env.OVERBRIDGE_ROOT = join(tmp, "blocker");
-    expect(toggleMessage({ url: URL_A }, "o/r#1")).toStartWith("error: could not save the silence for o/r#1:");
-  });
-});

@@ -351,7 +351,7 @@ function writeState(s: State) {
  * Run `fn` holding the exclusive `wx` lock file at `path`: the one lock scheme every writer of a shared file uses, and the same protocol as
  * the Rust `StateLock`. A lock older than a minute is taken over; after `waitMs` it fails with `heldMessage`.
  */
-export function withLockFile<T>(path: string, heldMessage: string, fn: () => T, waitMs = LOCK_WAIT_MS): T {
+function withLockFile<T>(path: string, heldMessage: string, fn: () => T, waitMs = LOCK_WAIT_MS): T {
   const deadline = Date.now() + waitMs;
   let fd: number | undefined;
 

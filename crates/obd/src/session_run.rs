@@ -9,7 +9,7 @@
 //! signals it, which the supervisor reads first. Nothing ever signals obd.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
     write_launcher,
 };
-use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, error};
+use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -46,6 +46,8 @@ const BACKLOG: usize = 256;
 pub struct SessionHandle {
     host: Arc<Host>,
     supervised: Arc<Mutex<BTreeSet<String>>>,
+    /// Where the holders and the supervision records live; none when the terminals are obd's own children.
+    holders: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for SessionHandle {
@@ -60,7 +62,67 @@ impl SessionHandle {
         Self {
             host: Arc::new(host),
             supervised: Arc::default(),
+            holders: None,
         }
+    }
+
+    /// The host on terminals held by detached holders under `meta`, so a restart of obd leaves the agents running; run
+    /// [`SessionHandle::adopt_held`] once the handle is installed.
+    #[must_use]
+    pub fn holding(meta: &Path, scrollback: usize, exe: PathBuf) -> Self {
+        let dir = crate::holder_run::holders_dir(meta);
+        let backend = ob_pty::holder::Holders::new(
+            &dir,
+            scrollback,
+            Box::new(crate::holder_run::ProcessLaunch { exe }),
+        );
+        let mut handle = Self::new(Host::new(Box::new(backend), scrollback));
+        handle.holders = Some(dir);
+
+        handle
+    }
+
+    /// Take over the holders a previous obd left running, and supervise again the agents that were supervised. Returns how many.
+    #[must_use]
+    pub fn adopt_held(&self) -> usize {
+        let Some(dir) = self.holders.as_deref() else {
+            return 0;
+        };
+
+        ob_pty::holder::adopt_all(dir)
+            .into_iter()
+            .map(|(id, spawned)| self.take_over(dir, &id, spawned))
+            .filter(|took| *took)
+            .count()
+    }
+
+    fn take_over(&self, dir: &Path, id: &str, spawned: Spawned) -> bool {
+        if let Err(err) = self.host.adopt(id, spawned) {
+            tracing::warn!(session = %id, error = %err, "a running agent was not taken over");
+            return false;
+        }
+        let Some(body) = crate::holder_run::read_body(dir, id) else {
+            return true;
+        };
+        if let Some(sup) = body.supervise.clone() {
+            if let Ok(mut text) = self.supervised.lock() {
+                text.insert(id.to_owned());
+            }
+            tokio::spawn(supervise(self.clone(), body, sup));
+        }
+
+        true
+    }
+
+    /// Whether session `id` exists and still runs.
+    #[must_use]
+    pub fn running(&self, id: &str) -> bool {
+        self.host.get(id).is_ok_and(|session| session.running())
+    }
+
+    /// Ends session `id` that has exited, so its id can start again.
+    pub fn clear(&self, id: &str) {
+        drop(self.host.reap(id));
     }
 
     /// The host on real pseudo-terminals, with the default scrollback.
@@ -311,6 +373,9 @@ fn finish(handle: &SessionHandle, id: &str) {
     if let Ok(mut text) = handle.supervised.lock() {
         text.remove(id);
     }
+    if let Some(dir) = &handle.holders {
+        crate::holder_run::remove_body(dir, id);
+    }
 }
 
 fn error(status: u16, message: &str) -> Reply {
@@ -402,6 +467,9 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
         Err(err) => return pty_error(&err),
     };
     if let Some(sup) = body.supervise.clone() {
+        if let Some(dir) = &handle.holders {
+            crate::holder_run::write_body(dir, &body);
+        }
         if let Ok(mut text) = handle.supervised.lock() {
             text.insert(body.id.clone());
         }

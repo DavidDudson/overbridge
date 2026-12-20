@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{
-    Fallback, GraphBuild, NxGraph, OrderOptions, Steps, build_order, graph_build, parse_nx_graph,
-};
+use super::{GraphBuild, NxGraph, OrderOptions, Steps, build_order, graph_build, parse_nx_graph};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -25,8 +23,6 @@ enum CaseError {
     Read(#[from] std::io::Error),
     #[error(transparent)]
     Parse(#[from] serde_json::Error),
-    #[error("the run fell back to TypeScript")]
-    FellBack,
 }
 
 fn cases() -> Result<Value, CaseError> {
@@ -112,7 +108,7 @@ struct Script {
 }
 
 impl Steps for Script {
-    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> Result<i32, Fallback> {
+    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> i32 {
         let at = self.next.get();
 
         self.next.set(at.saturating_add(1));
@@ -121,11 +117,10 @@ impl Steps for Script {
             "stdout": stdout.map(|file| file.display().to_string()),
         }));
 
-        Ok(self
-            .codes
+        self.codes
             .get(at)
             .and_then(|code| i32::try_from(*code).ok())
-            .unwrap_or(0))
+            .unwrap_or(0)
     }
 
     fn read(&self, file: &Path) -> Option<Value> {
@@ -180,9 +175,7 @@ fn runs_what_typescript_runs() -> TestResult {
             calls: RefCell::new(Vec::new()),
             logs: RefCell::new(Vec::new()),
         };
-        let code = graph_build(&build, &script)
-            .ok()
-            .ok_or(CaseError::FellBack)?;
+        let code = graph_build(&build, &script);
         let got =
             json!({ "code": code, "calls": *script.calls.borrow(), "logs": *script.logs.borrow() });
 

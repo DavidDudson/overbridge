@@ -1,5 +1,5 @@
 //! The commands a shell command line runs, unwrapped from shells, env prefixes, package runners and wrappers such as
-//! `timeout`. Port of `commandInvocations` and `runnerIn` in `src/check-scope.ts`.
+//! `timeout`. Splits a command into its invocations.
 
 use std::sync::LazyLock;
 

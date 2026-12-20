@@ -1,51 +1,48 @@
-import { closeSync, mkdirSync, openSync } from "node:fs";
-import { join } from "node:path";
 import { AppStatus, closeBrowsers, stopApp } from "./apps";
 import { CleanupCause } from "./cleanup-log";
 import { landingTab } from "./next";
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
 import { obBinary } from "./ob-child";
-import { metaDir, root } from "./paths";
+import { root } from "./paths";
 import { defaultMux, type Mux } from "./mux";
 import { entries, switchTab } from "./sidebar";
-import { getWorkspace, isRemoving, readState, withState } from "./state";
-import { noUnsavedWork, snapshotTop } from "./top";
+import { snapshotTop } from "./top";
 import { errorMessage } from "./util";
 
-const removeLogPath = (ws: string) => join(metaDir(), "remove", `${ws}.log`);
+/** How long the daemon (or the local fallback) may take to refuse or start a removal; the slow part runs in the worker. */
+const BEGIN_TIMEOUT_MS = 30_000;
 
 export interface RemovalDeps {
   mux: Mux;
-  /** Start the background worker for `ws` (`ob rm <ws> --background-finish`, which the Rust CLI serves), detached so it outlives this tab; returns its pid. */
-  spawnWorker: (ws: string) => number;
+  /** Ask `ob rm <ws> --begin --cause <cause>` (the `rm` action when obd is up, in-process otherwise) to refuse, mark and start the worker; returns the refusal. */
+  begin: (ws: string, cause: CleanupCause) => string | undefined;
 }
 
 export const defaultDeps = (): RemovalDeps => ({
   mux: defaultMux(),
-  spawnWorker: spawnFinishWorker,
+  begin: beginViaOb,
 });
 
-function spawnFinishWorker(ws: string): number {
-  mkdirSync(join(metaDir(), "remove"), { recursive: true });
-  const logFd = openSync(removeLogPath(ws), "w");
-
+function beginViaOb(ws: string, cause: CleanupCause): string | undefined {
   try {
-    const proc = Bun.spawn({
-      cmd: [obBinary("overbridge rm"), "rm", ws, "--background-finish"],
-      cwd: root(),
-      stdin: "ignore",
-      stdout: logFd,
-      stderr: logFd,
-      detached: true,
-    });
+    const done = Bun.spawnSync({ cmd: [obBinary("overbridge rm"), "rm", ws, "--begin", "--cause", cause], cwd: root(), env: process.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: BEGIN_TIMEOUT_MS, killSignal: "SIGKILL" });
 
-    proc.unref();
+    if (done.exitCode === 0) return undefined;
 
-    return proc.pid;
-  } finally {
-    closeSync(logFd);
+    if (done.exitCode === null) return `${ws}: obd did not answer in time; the removal may still be under way`;
+    const said = refusalOf(done.stderr.toString() || done.stdout.toString());
+
+    // another frontend (or the sweep) began it first: the workspace is going either way
+    return said.endsWith(ALREADY_REMOVING) ? undefined : said || `could not start the removal of ${ws}`;
+  } catch (e) {
+    return `could not start the removal of ${ws}: ${errorMessage(e)}`;
   }
 }
+
+const ALREADY_REMOVING = "is already being removed";
+
+/** The words after `overbridge: ` that the CLI prints for a refusal. */
+const refusalOf = (text: string) => text.trim().replace(/^overbridge: /, "");
 
 /**
  * When `beginRemoval` moves the user to another tab. `Always` suits Cleanup, pressed from the workspace's own tab.
@@ -56,11 +53,10 @@ export const Landing = { Always: "always", IfFocused: "if-focused" } as const;
 export type Landing = (typeof Landing)[keyof typeof Landing];
 
 /**
- * Remove `ws` without making the user wait: refuse at once when git holds unsaved work, otherwise mark it
- * removing (every sidebar hides it), start the worker that does the slow part, switch to the landing tab
- * and close `ws`'s tab. `previous` is the tab the user came from, when known; `cause` is what the cleanup log
- * credits, the Cleanup button unless set. `CleanupCause.Kill` skips every unsaved-work check and discards that work. Returns a refusal message,
- * or undefined once the removal is under way.
+ * Remove `ws` without making the user wait. obd owns the removal (`rm --begin`: it refuses at once when git holds unsaved work, marks
+ * the workspace removing and starts the worker); this pane only moves the user to the landing tab and closes `ws`'s tab. `previous` is the
+ * tab the user came from, when known; `cause` is what the cleanup log credits, the Cleanup button unless set. `CleanupCause.Kill` skips
+ * every unsaved-work check and discards that work. Returns a refusal message, or undefined once the removal is under way.
  */
 export function beginRemoval(ws: string, opts: { previous?: string; landing?: Landing; cause?: CleanupCause; deps?: RemovalDeps } = {}): string | undefined {
   if (isOrchestrationTab(ws)) {
@@ -68,61 +64,10 @@ export function beginRemoval(ws: string, opts: { previous?: string; landing?: La
   }
 
   const deps = opts.deps ?? defaultDeps();
-  const alreadyRemoving = `${ws} is already being removed`;
-
-  if (isRemoving(getWorkspace(readState(), ws))) {
-    return alreadyRemoving;
-  }
-
-  if (!isKill(opts.cause) && !noUnsavedWork(ws)) {
-    return `${ws} has uncommitted changes or unpushed commits; not removing`;
-  }
-
   const list = deps.mux.inSession() ? entries() : [];
+  const refusal = deps.begin(ws, opts.cause ?? CleanupCause.Cleanup);
 
-  // several sidebars can start the same automatic removal at once, so the check and the mark share one lock
-  const claimed = withState((s) => {
-    const current = getWorkspace(s, ws);
-
-    if (isRemoving(current)) {
-      return false;
-    }
-
-    const { removeError: _, removeErrorAt: __, ...rest } = current;
-    s.workspaces[ws] = { ...rest, removing: { since: new Date().toISOString(), cause: opts.cause ?? CleanupCause.Cleanup } };
-
-    return true;
-  });
-
-  if (!claimed) {
-    return alreadyRemoving;
-  }
-
-  let pid: number;
-
-  try {
-    pid = deps.spawnWorker(ws);
-  } catch (e) {
-    // no worker means nothing would ever finish the removal, so the mark must not hide the workspace
-    withState((s) => {
-      const current = s.workspaces[ws];
-
-      if (current?.removing) {
-        const { removing: _, ...rest } = current;
-        s.workspaces[ws] = rest;
-      }
-    });
-
-    return `could not start the removal worker for ${ws}: ${errorMessage(e)}`;
-  }
-
-  withState((s) => {
-    const current = s.workspaces[ws];
-
-    if (current?.removing) {
-      s.workspaces[ws] = { ...current, removing: { ...current.removing, pid } };
-    }
-  });
+  if (refusal !== undefined) return refusal;
 
   if (deps.mux.inSession()) {
     const switchAway = opts.landing !== Landing.IfFocused || deps.mux.currentTab() === ws;
@@ -131,9 +76,6 @@ export function beginRemoval(ws: string, opts: { previous?: string; landing?: La
 
   return undefined;
 }
-
-/** A kill removes the workspace whatever its git or PR state, so nothing checks for unsaved work. */
-const isKill = (cause: CleanupCause | undefined) => cause === CleanupCause.Kill;
 
 /** Switch to `landing` first, then close `ws`'s tab by id, so the close never depends on which tab has focus. */
 export function leaveTab(ws: string, landing: string | undefined, mux: Mux) {

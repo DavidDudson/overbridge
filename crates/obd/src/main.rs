@@ -42,6 +42,19 @@ struct Cli {
 enum Cmd {
     /// Serve on the socket until replaced, stopped or idle (the default).
     Serve,
+    /// Hold one agent's terminal, detached from obd, so it outlives a restart of obd. Started by obd itself.
+    Hold {
+        #[arg(long)]
+        dir: std::path::PathBuf,
+        #[arg(long)]
+        stem: String,
+        #[arg(long)]
+        rows: u16,
+        #[arg(long)]
+        cols: u16,
+        #[arg(long)]
+        scrollback: usize,
+    },
 }
 
 /// The passes named on the command line; one obd cannot run yet is an error, so a typo never silently drops a pass.
@@ -69,7 +82,36 @@ async fn main() -> anyhow::Result<ExitCode> {
         .init();
 
     let cli = Cli::parse();
-    let (Some(Cmd::Serve) | None) = cli.command;
+    if let Some(Cmd::Hold {
+        dir,
+        stem,
+        rows,
+        cols,
+        scrollback,
+    }) = &cli.command
+    {
+        return Ok(
+            match ob_pty::holder::hold(
+                &ob_pty::NativePty,
+                &ob_pty::holder::Holding {
+                    dir,
+                    stem,
+                    size: ob_pty::Size {
+                        rows: *rows,
+                        cols: *cols,
+                    },
+                    scrollback: *scrollback,
+                    linger: ob_pty::holder::LINGER,
+                },
+            ) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    tracing::warn!(error = %err, "the holder ended");
+                    ExitCode::FAILURE
+                }
+            },
+        );
+    }
 
     let mut cfg = Config::from_env(
         |key| std::env::var(key).ok(),
@@ -94,11 +136,25 @@ async fn main() -> anyhow::Result<ExitCode> {
     };
     tracing::info!(sock = %cfg.sock().display(), "serving");
 
-    daemon
-        .core()
-        .set_sessions(obd::session_run::SessionHandle::native_with(
-            ob_pty::settings::load_scrollback(&cfg.root),
-        ));
+    let sessions = std::env::current_exe().map_or_else(
+        |_| {
+            obd::session_run::SessionHandle::native_with(ob_pty::settings::load_scrollback(
+                &cfg.root,
+            ))
+        },
+        |exe| {
+            obd::session_run::SessionHandle::holding(
+                &obd::files::meta_dir(&cfg.root),
+                ob_pty::settings::load_scrollback(&cfg.root),
+                exe,
+            )
+        },
+    );
+    let taken = sessions.adopt_held();
+    if taken > 0 {
+        tracing::info!(taken, "took over agents a previous obd left running");
+    }
+    daemon.core().set_sessions(sessions);
     if !cli.action_arg.is_empty() {
         daemon
             .core()

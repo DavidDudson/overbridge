@@ -1,0 +1,192 @@
+//! What a unified diff adds as comments, by comment family, and which paths count as docs.
+
+use ob_comments::{added_comments, is_docs_path};
+
+fn patch(lines: &[&str]) -> String {
+    let body: Vec<String> = lines.iter().map(|line| format!("+{line}")).collect();
+
+    format!(
+        "@@ -1,2 +1,{} @@\n keep\n{}\n tail\n",
+        lines.len().saturating_add(2),
+        body.join("\n")
+    )
+}
+
+fn texts(path: &str, diff: &str) -> Vec<String> {
+    added_comments(path, diff)
+        .comments
+        .into_iter()
+        .map(|comment| comment.text)
+        .collect()
+}
+
+fn count(path: &str, diff: &str) -> usize {
+    added_comments(path, diff).comments.len()
+}
+
+#[test]
+fn slash_family_takes_line_block_and_doc_comments() {
+    let diff = patch(&[
+        "// note",
+        "const x = 1;",
+        "/** doc */",
+        "/*",
+        " * open",
+        " */",
+    ]);
+
+    assert_eq!(
+        texts("src/a.ts", &diff),
+        ["// note", "/** doc */", "/*", "* open", "*/"]
+    );
+    assert!(!added_comments("src/a.ts", &diff).docs);
+}
+
+#[test]
+fn each_family_finds_its_own_marker() {
+    assert_eq!(count("a.py", &patch(&["# why", "x = 1"])), 1);
+    assert_eq!(count("ci.yml", &patch(&["# why", "a: 1"])), 1);
+    assert_eq!(count("a.html", &patch(&["<!-- one -->", "<p>x</p>"])), 1);
+    assert_eq!(
+        count("a.html", &patch(&["<!-- open", "still", "-->", "<p>x</p>"])),
+        3
+    );
+    assert_eq!(count("q.sql", &patch(&["-- why", "select 1;"])), 1);
+}
+
+#[test]
+fn code_and_removed_or_context_lines_are_not_comments() {
+    assert_eq!(count("a.ts", &patch(&["const x = 1;"])), 0);
+    assert_eq!(count("a.ts", "@@ -1,2 +1,1 @@\n-// gone\n // context\n"), 0);
+}
+
+#[test]
+fn a_comment_carries_the_line_it_was_added_on() {
+    let found = added_comments("a.ts", &patch(&["// x"])).comments;
+
+    assert_eq!(found.first().map(|comment| comment.line), Some(2));
+}
+
+#[test]
+fn shebangs_and_pragmas_are_not_comments() {
+    assert_eq!(count("a.sh", "@@ -0,0 +1,2 @@\n+#!/bin/sh\n+echo hi\n"), 0);
+    assert_eq!(
+        count(
+            "a.ts",
+            &patch(&["// @ts-expect-error", "// eslint-disable-next-line"])
+        ),
+        0
+    );
+}
+
+#[test]
+fn pragmas_match_exactly_so_prose_with_the_same_first_word_is_a_comment() {
+    assert_eq!(
+        texts(
+            "a.py",
+            &patch(&["# types must match the schema", "# type: ignore"])
+        ),
+        ["# types must match the schema"]
+    );
+    assert_eq!(
+        texts(
+            "a.ts",
+            &patch(&[
+                "// eslint is slow here",
+                "// eslint-disable-next-line no-undef",
+                "/* eslint-env node */",
+            ])
+        ),
+        ["// eslint is slow here"]
+    );
+}
+
+#[test]
+fn generated_paths_and_markers_are_exempt() {
+    assert_eq!(count("pnpm-lock.yaml", &patch(&["# x"])), 0);
+    assert_eq!(
+        count("src/gen.ts", "@@ -0,0 +1,2 @@\n+// @generated\n+// more\n"),
+        0
+    );
+}
+
+#[test]
+fn a_licence_header_is_exempt_but_code_near_the_top_never_silences_the_edit() {
+    assert_eq!(
+        count(
+            "a.ts",
+            "@@ -0,0 +1,3 @@\n+// SPDX-License-Identifier: MIT\n+// Copyright 2026\n+export {};\n"
+        ),
+        0
+    );
+    let header = "@@ -0,0 +1,6 @@\n+/*\n+ * Licensed under the MIT licence.\n+ * Permission is hereby granted.\n+ */\n+// explains why\n+handle(c);\n";
+
+    assert_eq!(texts("a.ts", header), ["// explains why"]);
+    assert_eq!(count("a.ts", "@@ -0,0 +1,2 @@\n+// note\n+handle(c);\n"), 1);
+    assert!(!added_comments("a.ts", "@@ -0,0 +1,2 @@\n+// note\n+x(c);\n").docs);
+}
+
+#[test]
+fn a_licence_mention_outside_the_header_is_a_comment() {
+    assert_eq!(
+        count(
+            "a.ts",
+            "@@ -40,1 +40,2 @@\n keep\n+// Copyright handling is per-region\n"
+        ),
+        1
+    );
+}
+
+#[test]
+fn a_comment_after_code_counts_but_a_marker_inside_a_string_or_url_does_not() {
+    assert_eq!(
+        texts(
+            "a.ts",
+            &patch(&[
+                "let n = 0; // retry count",
+                "const u = 'http://x.test';",
+                "const s = \"a // b\";",
+                "run(a, /* why */ b);",
+            ])
+        ),
+        ["let n = 0; // retry count", "run(a, /* why */ b);"]
+    );
+    assert_eq!(
+        count(
+            "a.py",
+            &patch(&["x = 1  # why", "y = \"#tag\"", "z = ${#a}"])
+        ),
+        1
+    );
+    assert_eq!(
+        count("a.sh", &patch(&["echo \"a # b\"", "n=${#arr[@]}"])),
+        0
+    );
+}
+
+#[test]
+fn a_trailing_block_comment_that_stays_open_carries_to_the_next_lines() {
+    assert_eq!(
+        count(
+            "a.ts",
+            &patch(&["run(); /* open", "still", "*/", "done();"])
+        ),
+        3
+    );
+}
+
+#[test]
+fn an_unknown_extension_has_no_comment_family() {
+    assert_eq!(count("a.xyz", &patch(&["// x"])), 0);
+}
+
+#[test]
+fn readme_and_docs_edits_are_flagged_as_docs_not_as_comments() {
+    let found = added_comments("README.md", &patch(&["<!-- hidden -->", "text"]));
+
+    assert!(found.docs);
+    assert_eq!(found.comments.len(), 0);
+    assert!(is_docs_path("docs/a/b.txt"));
+    assert!(!is_docs_path("src/readme-parser.ts"));
+    assert!(!is_docs_path("plugin/skills/x/SKILL.md"));
+}

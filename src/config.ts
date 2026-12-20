@@ -81,20 +81,6 @@ export function sidebarMotion(): Motion {
   return modes.find((m) => m === motion) ?? fail(`repos.toml: sidebar.motion must be one of ${modes.map((m) => `"${m}"`).join(", ")}`);
 }
 
-export const SIDEBAR_LAYOUTS = ["auto", "compact", "wide"] as const;
-
-export type SidebarLayout = (typeof SIDEBAR_LAYOUTS)[number];
-
-/** `[sidebar] layout` in repos.toml: `auto` (the default) picks compact for a narrow pane, the others force one. */
-export function sidebarLayout(): SidebarLayout {
-  const layout = readSidebarSection().layout;
-
-  if (layout === undefined) return "auto";
-  const known = SIDEBAR_LAYOUTS.find((l) => l === layout);
-
-  return known ?? fail(`repos.toml: sidebar.layout must be one of ${SIDEBAR_LAYOUTS.join(", ")}`);
-}
-
 /** GitHub `owner/name` of a registered repo, or undefined when it is not registered or not on GitHub. */
 export function registeredSlug(name: string): string | undefined {
   try {

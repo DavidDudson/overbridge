@@ -65,4 +65,13 @@ pub trait Backend: Send + Sync {
     ///
     /// [`Failure`] when the terminal cannot be opened or the child cannot be started.
     fn spawn(&self, spec: &Spawn, size: Size) -> Result<Spawned, Failure>;
+
+    /// Start the child of session `id`. A backend that keeps the terminal beyond this process needs the name; the others ignore it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Backend::spawn`].
+    fn spawn_named(&self, _id: &str, spec: &Spawn, size: Size) -> Result<Spawned, Failure> {
+        self.spawn(spec, size)
+    }
 }

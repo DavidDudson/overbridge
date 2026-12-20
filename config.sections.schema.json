@@ -813,6 +813,22 @@
           "description": "Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.",
           "type": "boolean",
           "default": false
+        },
+        "list-width": {
+          "description": "The width of the workspace list, in logical pixels.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 360
+        },
+        "top-height": {
+          "description": "The height of the top pane above the terminal pane, in logical pixels.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 300
         }
       },
       "x-reload": "restart",
@@ -993,6 +1009,279 @@
       },
       "x-reload": "hot",
       "x-scope": "repo"
+    },
+    "sandbox": {
+      "additionalProperties": false,
+      "title": "SandboxSection",
+      "description": "The sandbox policy.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "`off` or `observe`.",
+          "oneOf": [
+            {
+              "description": "Nothing is evaluated or recorded.",
+              "type": "string",
+              "const": "off"
+            },
+            {
+              "description": "Each access is judged and the ones that would prompt or block are recorded; no call is changed.",
+              "type": "string",
+              "const": "observe"
+            }
+          ],
+          "default": "off"
+        },
+        "web-ports": {
+          "description": "Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `\"47821\"` or `\"3000-3999\"`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "47821"
+          ]
+        },
+        "allow-exec": {
+          "description": "Programs that run without a prompt.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "overbridge",
+            "ob",
+            "cd",
+            "echo",
+            "printf",
+            "pwd",
+            "true",
+            "false",
+            "test",
+            "[",
+            "export",
+            "set",
+            "unset",
+            "read",
+            "ls",
+            "cat",
+            "head",
+            "tail",
+            "wc",
+            "sort",
+            "uniq",
+            "cut",
+            "tr",
+            "diff",
+            "rg",
+            "grep",
+            "fd",
+            "find",
+            "jq",
+            "git",
+            "gh",
+            "awk",
+            "date",
+            "basename",
+            "dirname",
+            "stat",
+            "file",
+            "which",
+            "sleep"
+          ]
+        },
+        "allow-paths": {
+          "description": "Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "/nix/store",
+            "/dev/null",
+            "/dev/stdin",
+            "/dev/stdout",
+            "/dev/stderr",
+            "/proc/self"
+          ]
+        },
+        "log-allowed": {
+          "description": "Keep allowed accesses too, so the Stats counts show the share that passes.",
+          "type": "boolean",
+          "default": false
+        },
+        "rules": {
+          "description": "Rules tried before the built-in ones.",
+          "type": "array",
+          "items": {
+            "description": "One rule: the first whose kind and pattern match an access decides it.",
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "Names the rule in events.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What the rule is about.",
+                "oneOf": [
+                  {
+                    "description": "A host outside this machine.",
+                    "type": "string",
+                    "const": "net"
+                  },
+                  {
+                    "description": "A port on this machine.",
+                    "type": "string",
+                    "const": "localhost"
+                  },
+                  {
+                    "description": "A path.",
+                    "type": "string",
+                    "const": "fs"
+                  },
+                  {
+                    "description": "A program run outside overbridge.",
+                    "type": "string",
+                    "const": "exec"
+                  },
+                  {
+                    "description": "A tool outside overbridge's own (an MCP server).",
+                    "type": "string",
+                    "const": "tool"
+                  }
+                ]
+              },
+              "match": {
+                "description": "Patterns for the target: a host (`*.github.com`), `host:port`, a path (`~/.cache/*`) or a program name. `*` matches any run of characters.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "action": {
+                "description": "What it decides.",
+                "oneOf": [
+                  {
+                    "description": "Nothing happens.",
+                    "type": "string",
+                    "const": "allow"
+                  },
+                  {
+                    "description": "The human is asked (recorded as would-prompt).",
+                    "type": "string",
+                    "const": "prompt"
+                  },
+                  {
+                    "description": "The access is refused (recorded as would-block).",
+                    "type": "string",
+                    "const": "block"
+                  }
+                ]
+              },
+              "mode": {
+                "description": "This rule's own mode; the section's when unset. `off` leaves the rule out.",
+                "anyOf": [
+                  {
+                    "description": "Whether the policy is evaluated.",
+                    "oneOf": [
+                      {
+                        "description": "Nothing is evaluated or recorded.",
+                        "type": "string",
+                        "const": "off"
+                      },
+                      {
+                        "description": "Each access is judged and the ones that would prompt or block are recorded; no call is changed.",
+                        "type": "string",
+                        "const": "observe"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "reason": {
+                "description": "Why, shown with the event.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "match",
+              "action"
+            ]
+          },
+          "default": []
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
+    },
+    "mux": {
+      "additionalProperties": false,
+      "title": "MuxSection",
+      "description": "What a pane does while its tab is not the focused one.",
+      "type": "object",
+      "properties": {
+        "hidden-poll": {
+          "description": "How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30s"
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
+    },
+    "sidebar-run": {
+      "additionalProperties": false,
+      "title": "SidebarRunSection",
+      "description": "The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.",
+      "type": "object",
+      "properties": {
+        "presence": {
+          "description": "The ping a pane sends the server so it stays up (and starts, when it is down) while a sidebar is open.",
+          "type": "object",
+          "properties": {
+            "every": {
+              "description": "Least time between two pings. A pane pings on its first poll, then at most this often.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10s"
+            },
+            "timeout": {
+              "description": "How long one ping waits for the server before it counts as unanswered and a start is tried.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "5s"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "every": "10s",
+            "timeout": "5s"
+          }
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
     }
   }
 }

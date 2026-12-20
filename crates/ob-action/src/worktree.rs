@@ -157,6 +157,58 @@ impl<G: Git> DiffHost<G> {
         Ok(DiffView { repos })
     }
 
+    /// The branch the repo's work is compared against: the remote's default branch, else `origin/main` or `origin/master`.
+    fn default_ref(&self, dir: &Path) -> Option<String> {
+        let named = self
+            .git
+            .run(
+                dir,
+                &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+                "",
+            )
+            .ok()
+            .map(|text| text.trim().to_owned())
+            .filter(|name| !name.is_empty());
+        named.or_else(|| {
+            ["origin/main", "origin/master"]
+                .into_iter()
+                .find_map(|name| {
+                    self.git
+                        .run(dir, &["rev-parse", "--verify", "--quiet", name], "")
+                        .ok()
+                        .map(|_| name.to_owned())
+                })
+        })
+    }
+
+    /// The committed changes of each repo of `ws` against the merge base with the remote's default branch: what a branch review looks at.
+    /// A repo with no such branch, or no common ancestor, has an empty diff. It does not join the watch list.
+    ///
+    /// # Errors
+    /// The workspace name is not plain, its folder cannot be read, or git failed on the diff itself.
+    pub fn branch_view(&self, ws: &str) -> Result<DiffView, Failure> {
+        let mut repos = Vec::new();
+        for (name, dir) in self.repos(ws)? {
+            let base = self.default_ref(&dir).and_then(|default| {
+                self.git
+                    .run(&dir, &["merge-base", "HEAD", &default], "")
+                    .ok()
+                    .map(|text| text.trim().to_owned())
+                    .filter(|sha| !sha.is_empty())
+            });
+            let diff = match base {
+                Some(sha) => self.git.run(
+                    &dir,
+                    &["diff", "--no-color", "--no-ext-diff", &sha, "HEAD"],
+                    "",
+                )?,
+                None => String::new(),
+            };
+            repos.push(RepoDiff { repo: name, diff });
+        }
+        Ok(DiffView { repos })
+    }
+
     /// The diff of `ws` now. Reading it puts the workspace on the watch list until its time runs out.
     ///
     /// # Errors
@@ -320,6 +372,59 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(repo.join("a.txt")).unwrap_or_default(),
             "one\ntwo\n"
+        );
+    }
+
+    #[test]
+    fn the_branch_view_holds_the_commits_after_the_merge_base_and_not_the_edits() {
+        let (_root, host, repo) = fixture();
+        git(&repo, &["checkout", "-q", "-b", "main"]);
+        git(&repo, &["stash", "-q"]);
+        git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(
+            &repo,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+            ],
+        );
+        git(&repo, &["checkout", "-q", "-b", "feature"]);
+        std::fs::write(repo.join("b.txt"), "committed\n").expect("write");
+        git(&repo, &["add", "b.txt"]);
+        git(
+            &repo,
+            &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "second"],
+        );
+        std::fs::write(repo.join("c.txt"), "loose\n").expect("write");
+        git(&repo, &["add", "c.txt"]);
+
+        let view = host.branch_view("w").expect("view");
+
+        assert_eq!(
+            view.repos
+                .iter()
+                .map(|part| (
+                    part.diff.contains("+committed"),
+                    part.diff.contains("loose")
+                ))
+                .collect::<Vec<_>>(),
+            [(true, false)]
+        );
+    }
+
+    #[test]
+    fn a_repo_with_no_default_branch_has_an_empty_branch_view() {
+        let (_root, host, _repo) = fixture();
+
+        let view = host.branch_view("w").expect("view");
+
+        assert_eq!(
+            view.repos
+                .iter()
+                .map(|part| part.diff.as_str())
+                .collect::<Vec<_>>(),
+            [""]
         );
     }
 

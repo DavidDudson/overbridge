@@ -4,7 +4,7 @@ import type { WorkspaceSummary } from "../src/history-report";
 import { checksModeOf, ranked, renderPerf } from "../src/perf-run";
 import { ChecksMode } from "../src/checks";
 import { orchestrationTab } from "../src/orchestration";
-import { PERF_KEY, PERF_TAB } from "../src/sidebar";
+import { PERF_KEY, PERF_TAB } from "../src/sidebar-keys";
 import { emptyTokens } from "../src/usage";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");

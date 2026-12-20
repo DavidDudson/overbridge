@@ -5,9 +5,7 @@ import { join } from "node:path";
 import { cachedValue, ghAccountStamp } from "../src/value-cache";
 import { refreshLineage, refreshTitle } from "../src/pm/cache";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mergePr } from "../src/pr-actions";
 import { fakeProvider } from "./helpers/fake-provider";
-import type { RunResult } from "../src/util";
 
 let tmp: string;
 const saved = process.env.OVERBRIDGE_ROOT;
@@ -97,50 +95,6 @@ describe("refreshLineage with a TTL", () => {
     const counted = { ...p, lineage: (id: string) => (calls++, p.lineage(id)) };
     expect(refreshLineage(counted, "o/r", "7", { ttlMs: 1000, now: 1 }).map((n) => n.url)).toEqual(["https://fake.test/items/1", "https://fake.test/items/7"]);
     expect(calls).toBe(1);
-  });
-});
-
-describe("mergePr settings", () => {
-  const ok = (stdout: string): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
-  test("reads the repo's merge settings once for every merge in the TTL, and falls back to a direct read with no slug", () => {
-    const calls: string[] = [];
-    const exec = (cmd: string[]) => (calls.push(cmd.slice(0, 3).join(" ")), cmd[1] === "repo" ? ok('{"squashMergeAllowed":true}') : ok(""));
-    mergePr({ dir: "/a", number: 1, stack: [] }, exec, () => "o/r");
-    mergePr({ dir: "/b", number: 2, stack: [] }, exec, () => "o/r");
-    expect(calls.filter((c) => c === "gh repo view")).toHaveLength(1);
-    mergePr({ dir: "/c", number: 3, stack: [] }, exec, () => undefined);
-    mergePr({ dir: "/c", number: 3, stack: [] }, exec, () => undefined);
-    expect(calls.filter((c) => c === "gh repo view")).toHaveLength(3);
-  });
-
-  test("a merge that fails on cached settings re-reads them and retries once with the method the repo now allows", () => {
-    let allowed = '{"squashMergeAllowed":true}';
-    const merges: string[] = [];
-
-    const exec = (cmd: string[]): RunResult => {
-      if (cmd[1] === "repo") return ok(allowed);
-      merges.push(cmd[4]!);
-
-      return cmd[4] === "--squash" && allowed.includes("mergeCommit") ? { ok: false, code: 1, stdout: "", stderr: "squash disabled" } : ok("");
-    };
-
-    mergePr({ dir: "/a", number: 1, stack: [] }, exec, () => "o/x"); // caches squash
-    allowed = '{"mergeCommitAllowed":true}';
-    expect(mergePr({ dir: "/a", number: 2, stack: [] }, exec, () => "o/x")).toBe("merged PR #2");
-    expect(merges).toEqual(["--squash", "--squash", "--merge"]);
-  });
-
-  test("a merge refused for another reason does not re-read the settings", () => {
-    const calls: string[] = [];
-
-    const exec = (cmd: string[]): RunResult => {
-      calls.push(cmd[1]!);
-
-      return cmd[1] === "repo" ? ok('{"squashMergeAllowed":true}') : { ok: false, code: 1, stdout: "", stderr: "Pull request is not mergeable: required checks have not passed" };
-    };
-
-    expect(mergePr({ dir: "/a", number: 1, stack: [] }, exec, () => "o/y")).toContain("not mergeable");
-    expect(calls.filter((c) => c === "repo")).toHaveLength(1);
   });
 });
 

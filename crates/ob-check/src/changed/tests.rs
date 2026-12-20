@@ -1,4 +1,4 @@
-//! `changed` over the cases in `tests/changed/cases.json`, recorded from `src/check-changed.ts` and `src/check-summary.ts`.
+//! `changed` over the cases in `tests/changed/cases.json`, recorded from the reference implementation.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -11,7 +11,6 @@ use super::summary::{
     parse_nx_run,
 };
 use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed, nx_step, parse_project_list};
-use crate::graph::Fallback;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -219,7 +218,7 @@ struct Script {
 }
 
 impl Deps for Script {
-    fn step(&self, cmd: &[String], kind: StepKind) -> Result<StepResult, Fallback> {
+    fn step(&self, cmd: &[String], kind: StepKind) -> StepResult {
         let at = self.next.get();
 
         self.next.set(at.saturating_add(1));
@@ -235,7 +234,7 @@ impl Deps for Script {
                 || json!({ "code": 0, "output": "", "wallMs": 1000, "queuedMs": 250 }),
             );
 
-        Ok(StepResult {
+        StepResult {
             code: step
                 .get("code")
                 .and_then(Value::as_i64)
@@ -245,7 +244,7 @@ impl Deps for Script {
             wall_ms: step.get("wallMs").and_then(Value::as_i64).unwrap_or(1),
             queued_ms: step.get("queuedMs").and_then(Value::as_i64),
             queued: step.get("queued").and_then(Value::as_bool).unwrap_or(false),
-        })
+        }
     }
 
     fn log(&self, line: &str) {
@@ -292,7 +291,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
             calls: RefCell::new(Vec::new()),
             logs: RefCell::new(Vec::new()),
         };
-        let code = check_changed(&plan, &script).ok().unwrap_or(-1);
+        let code = check_changed(&plan, &script);
         let got =
             json!({ "code": code, "calls": *script.calls.borrow(), "logs": *script.logs.borrow() });
 

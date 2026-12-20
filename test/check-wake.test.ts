@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CheckExit } from "../src/check-queue";
+import { CheckExit } from "../src/check-tickets";
 import { addWake, EMPTY_WAKE, settleWake, type WakeCheck, type WakeFile, WakeOutcome, wakeOutcomeOf } from "../src/check-wake";
 
 const lint: WakeCheck = { repo: "app", command: "nx run a:lint", stamp: "t1", passDir: "" };

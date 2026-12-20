@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { CardFeed, type StateCard, type StateLine, type StateProgress, cardLane, cardsFrom, colorOf, glyphOf, progressOfCard } from "../src/state-card";
 import { ICON } from "../src/icons";
-import { type Entry, entryLines, Lane, laneOf, Section, wantsYou } from "../src/sidebar";
+import { type Entry, Lane, laneOf, Section, wantsYou } from "../src/sidebar";
 
 const line = (key: string, text = key, over: Partial<StateLine> = {}): StateLine => ({ key, class: key.split(".")[0] ?? "rest", glyph: "Hand", color: "yellow", text, ...over });
 const classed = (key: string, kind: string): StateLine => line(key, key, { class: kind });
 const cardOf = (headline: StateLine, chips: StateLine[] = []): StateCard => ({ headline, chips, pending: [] });
 const entry = (over: Partial<Entry> = {}): Entry => ({ tab: "a", section: Section.Workspaces, glyph: "●", label: "a", ...over });
-const plain = (rows: string[]) => rows.map((row) => row.replace(/\x1b\[[0-9;]*m/g, ""));
 
 describe("the lane of a card", () => {
   test.each([
@@ -37,12 +36,6 @@ describe("the lane of a card", () => {
     expect(laneOf(entry({ card: running, section: Section.LocalReview, state: "done" }))).toBe(Lane.LocalReview);
   });
 
-  test("a card's status line reads its headline then its chips", () => {
-    const shown = cardOf(classed("wait.check", "waiting"), [classed("rest.watching", "rest")]);
-    const rows = plain(entryLines(entry({ card: { ...shown, headline: { ...shown.headline, text: "check queued · 2nd" }, chips: [{ ...shown.chips[0]!, text: "watching" }] } }), 0, false, 60));
-
-    expect(rows.join("\n")).toContain("check queued · 2nd · watching");
-  });
 });
 
 describe("reading the cards", () => {
