@@ -59,7 +59,7 @@ fn primary(letter: char) -> (u8, u32) {
 
 /// `a.localeCompare(b)`: punctuation, then digits, then letters ignoring case, a lowercase letter before its capital.
 /// Exact for ASCII; other characters fall back to their lowercase code point.
-pub(crate) fn locale_cmp(first: &str, second: &str) -> Ordering {
+pub fn locale_cmp(first: &str, second: &str) -> Ordering {
     first
         .chars()
         .map(primary)
@@ -128,7 +128,7 @@ const fn start_of<T>(column: &Column<T>) -> SortState {
 
 /// The sort one column to the right (`forward`) or left, wrapping; from no sort, the first or last column.
 #[must_use]
-pub(crate) fn step_column<T>(
+pub fn step_column<T>(
     state: Option<SortState>,
     columns: &[Column<T>],
     forward: bool,
@@ -148,7 +148,7 @@ pub(crate) fn step_column<T>(
 
 /// The same column the other way round. From no sort, the first column's natural direction flipped.
 #[must_use]
-pub(crate) fn flip_direction<T>(
+pub fn flip_direction<T>(
     state: Option<SortState>,
     columns: &[Column<T>],
 ) -> Option<SortState> {
@@ -167,7 +167,7 @@ pub(crate) fn flip_direction<T>(
 
 /// The next of `presets` (column ids) after the current column, each in its natural direction; the first when the current is not one.
 #[must_use]
-pub(crate) fn cycle_preset<T>(
+pub fn cycle_preset<T>(
     state: Option<SortState>,
     columns: &[Column<T>],
     presets: &[&str],

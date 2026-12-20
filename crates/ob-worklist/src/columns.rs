@@ -4,7 +4,7 @@ use ob_proto::gui::WorkStatus;
 use ob_termtext::strip_control;
 
 use crate::rank::Ranked;
-use crate::table::{
+use ob_table::{
     Cell, Column, Kind, SortState, cycle_preset, flip_direction, keep_selected, sort_rows,
     step_column,
 };
