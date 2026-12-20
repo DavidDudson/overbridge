@@ -25,6 +25,7 @@ use crate::lines_view;
 use crate::options::Options;
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
+use crate::review_host::{self, ReviewHost};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
@@ -113,6 +114,7 @@ enum Overlay {
     None,
     Requests,
     Proposals,
+    Review,
     Composer,
 }
 
@@ -147,6 +149,8 @@ pub(crate) struct Shell {
     requests: RequestsHost,
     /// The proposals pane, drawn over the tab while it is open.
     proposals: ProposalsHost,
+    /// The local-review pane, drawn over the tab while it is open.
+    review: ReviewHost,
     overlay: Overlay,
     /// The chat section: the composer exists only when it is enabled.
     chat: ChatSection,
@@ -198,6 +202,7 @@ impl Shell {
         let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
+        let review = ReviewHost::new(root.clone(), daemon.clone());
         let chat = launch
             .settings
             .sock
@@ -212,6 +217,7 @@ impl Shell {
             started: launch.started,
             requests,
             proposals,
+            review,
             overlay: Overlay::None,
             chat,
             composers: HashMap::new(),
@@ -570,6 +576,78 @@ impl Shell {
         }
     }
 
+    /// Shows or hides the pane `overlay` names over the tab.
+    fn toggle_overlay(
+        &mut self,
+        overlay: Overlay,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match overlay {
+            Overlay::Composer => self.toggle_composer(window, cx),
+            Overlay::Review => self.toggle_review(window, cx),
+            Overlay::Proposals => self.toggle_proposals(window, cx),
+            Overlay::Requests => self.toggle_requests(window, cx),
+            Overlay::None => {}
+        }
+    }
+
+    /// Hands what a review job came to to the pane and runs the jobs it queued because of it.
+    fn finish_review(&mut self, done: review_host::Done, cx: &mut Context<'_, Self>) {
+        for next in self.review.finish(done) {
+            Self::run_review_job(next, cx);
+        }
+        cx.notify();
+    }
+
+    /// Alt-L: the local-review pane over the tab, or back to the tab. Opening reads the list.
+    fn toggle_review(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.overlay = if self.overlay == Overlay::Review {
+            Overlay::None
+        } else {
+            Overlay::Review
+        };
+        if self.overlay == Overlay::Review {
+            window.focus(&self.focus, cx);
+            Self::run_review_job(self.review.reader(), cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Runs one effect of the review pane on a background thread, then hands it what came of it and runs what it asks next.
+    fn run_review_job(job: review_host::Job, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| shell.finish_review(done, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Gives `key` to the review pane while it is open; true when the pane used it.
+    fn review_key(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let (outcome, jobs) = self.review.key(key, text);
+        for job in jobs {
+            Self::run_review_job(job, cx);
+        }
+        if outcome == KeyOutcome::Ignored && key.name == "q" {
+            self.toggle_review(window, cx);
+            return true;
+        }
+
+        outcome == KeyOutcome::Consumed
+    }
+
     /// Alt-P: the proposals pane over the tab, or back to the tab. Opening reads the proposals.
     fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.overlay = if self.overlay == Overlay::Proposals {
@@ -715,6 +793,12 @@ impl Shell {
 
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        if let Event::Read(ViewKey::Review, body) = event {
+            if self.review.apply(body) {
+                cx.notify();
+            }
+            return;
+        }
         if let Event::Read(ViewKey::Proposals, body) = event {
             if self.proposals.apply(body) {
                 cx.notify();
@@ -774,6 +858,10 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
+        if self.overlay == Overlay::Review {
+            let rows = self.review.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
         if self.overlay == Overlay::Proposals {
             let rows = self.proposals.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -824,12 +912,8 @@ impl Shell {
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
-        } else if is_toggle_composer(event) {
-            self.toggle_composer(window, cx);
-        } else if is_toggle_proposals(event) {
-            self.toggle_proposals(window, cx);
-        } else if is_toggle_requests(event) {
-            self.toggle_requests(window, cx);
+        } else if let Some(overlay) = overlay_chord(event) {
+            self.toggle_overlay(overlay, window, cx);
         } else if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
@@ -913,6 +997,13 @@ impl Shell {
         if self.overlay == Overlay::Composer
             && self.controller.palette().is_none()
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
+        {
+            cx.notify();
+            return;
+        }
+        if self.overlay == Overlay::Review
+            && self.controller.palette().is_none()
+            && self.review_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
@@ -1143,19 +1234,20 @@ fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
 }
 
-/// Alt-I shows or hides the chat composer.
-fn is_toggle_composer(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "i"
-}
+/// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
+/// proposals and R the requests that wait on the user.
+fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
+    if !event.keystroke.modifiers.alt {
+        return None;
+    }
 
-/// Alt-P shows or hides the proposals that wait on the user.
-fn is_toggle_proposals(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "p"
-}
-
-/// Alt-R shows or hides the requests that wait on the user.
-fn is_toggle_requests(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "r"
+    match event.keystroke.key.as_str() {
+        "i" => Some(Overlay::Composer),
+        "l" => Some(Overlay::Review),
+        "p" => Some(Overlay::Proposals),
+        "r" => Some(Overlay::Requests),
+        _ => None,
+    }
 }
 
 /// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.

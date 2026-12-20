@@ -11,6 +11,8 @@ const REQUEST_DENY: &str = "request-deny";
 const SEND: &str = "send";
 /// The action that decides a proposal at the revision the user was shown.
 const PROPOSAL_DECIDE: &str = "proposal-decide";
+/// The action that hides a workspace's local-review mark from every frontend's list.
+const REVIEW_APPROVE: &str = "review-approve";
 
 /// The action that freezes a workspace.
 const ICEBOX: &str = "icebox";
@@ -60,6 +62,23 @@ pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     ActionCall::new(
         SEND,
         [("workspace", workspace.into()), ("text", text.into())],
+    )
+}
+
+/// Wakes the iceboxed `workspace` and types `prompt` to it when it starts.
+#[must_use]
+pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
+    let mut call = thaw_call(workspace);
+    call.args.insert("prompt".to_owned(), prompt.into());
+    call
+}
+
+/// Hides the local-review mark of `workspace` made at `since`, the one the person reviewed.
+#[must_use]
+pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
+    ActionCall::new(
+        REVIEW_APPROVE,
+        [("workspace", workspace.into()), ("since", since.into())],
     )
 }
 
@@ -205,6 +224,51 @@ mod tests {
                     json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"})
                 ),
             )
+        );
+    }
+
+    #[test]
+    fn a_review_calls_name_their_action_and_the_daemon_agrees_who_may_ask() {
+        let calls = [
+            thaw_call("ws1"),
+            thaw_prompt_call("ws1", "/ship-pr"),
+            review_approve_call("ws1", "2026-12-01T10:00:00Z"),
+        ];
+
+        let seen: Vec<(Value, Vec<String>, bool)> = calls
+            .iter()
+            .map(|call| {
+                let action = ob_action::Action::parse(call.action)
+                    .unwrap_or_else(|| panic!("the daemon has no action {}", call.action));
+                let line = ob_action::argv(action, &call.args)
+                    .unwrap_or_else(|refused| panic!("{} refused: {refused:?}", call.action));
+                (args(call), line, action.needs_human())
+            })
+            .collect();
+
+        assert_eq!(
+            seen,
+            vec![
+                (
+                    json!({"workspace": "ws1"}),
+                    vec!["thaw".to_owned(), "ws1".to_owned()],
+                    false
+                ),
+                (
+                    json!({"workspace": "ws1", "prompt": "/ship-pr"}),
+                    ["thaw", "ws1", "--prompt", "/ship-pr"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    false
+                ),
+                (
+                    json!({"workspace": "ws1", "since": "2026-12-01T10:00:00Z"}),
+                    ["review", "approve", "ws1", "2026-12-01T10:00:00Z"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    true
+                ),
+            ]
         );
     }
 

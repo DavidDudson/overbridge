@@ -16,6 +16,7 @@ mod lines_view;
 mod options;
 mod proposals_host;
 mod requests_host;
+mod review_host;
 mod shell;
 mod sidebar;
 mod terminals;
