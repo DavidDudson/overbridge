@@ -1,0 +1,326 @@
+//! The bindings of the Pull Requests pane on this machine: the root config's `bindings` block, the `run` child and the `send`
+//! typed into an agent's pane (`src/bindings-run.ts`).
+
+use std::fs::File;
+use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant, SystemTime};
+
+use ob_bindings::{
+    BINDING_TIMEOUT_MS, BindingPane, BindingTarget, KeyBinding, Outcome, binding_env,
+    pane_bindings, run_outcome, send_target_of, send_text_of,
+};
+use ob_cli::Env;
+use ob_mux::Mux;
+use ob_proto::state::State;
+
+/// What a run needs of the machine.
+pub(crate) struct World<'world> {
+    pub(crate) env: &'world Env,
+    pub(crate) own: &'world [String],
+    pub(crate) mux: &'world dyn Mux,
+}
+
+/// The most stderr a run keeps: the footer shows one line.
+const STDERR_MAX: u64 = 64 * 1024;
+
+/// The bindings as last read, and the config file's time then.
+#[derive(Debug)]
+struct Loaded {
+    stamp: Option<SystemTime>,
+    list: Vec<KeyBinding>,
+    fault: Option<String>,
+}
+
+/// A `run` child going.
+#[derive(Debug)]
+struct Running {
+    child: Child,
+    began: Instant,
+    label: String,
+    stderr: PathBuf,
+}
+
+/// What the pane's bindings have read and started.
+#[derive(Debug, Default)]
+pub(crate) struct Runs {
+    loaded: Option<Loaded>,
+    running: Option<Running>,
+    done: Option<Outcome>,
+}
+
+fn has_block(text: &str) -> bool {
+    text.lines().any(|line| {
+        line.strip_prefix("bindings")
+            .is_some_and(|rest| rest.trim_start().starts_with(':'))
+    })
+}
+
+fn read(env: &Env) -> Loaded {
+    let file = env.root.join("config.yml");
+    let stamp = std::fs::metadata(&file)
+        .and_then(|meta| meta.modified())
+        .ok();
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+
+    match ob_config::parse_yaml(&text, &file.display().to_string()) {
+        Ok(config) => Loaded {
+            stamp,
+            list: pane_bindings(config.get("bindings"), BindingPane::Prs),
+            fault: None,
+        },
+        Err(error) => Loaded {
+            stamp,
+            list: Vec::new(),
+            fault: has_block(&text).then(|| {
+                let named = error
+                    .to_string()
+                    .replace(&file.display().to_string(), "config.yml");
+
+                format!(
+                    "bindings not loaded: {}",
+                    named
+                        .split('\n')
+                        .map(str::trim)
+                        .filter(|part| !part.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                )
+            }),
+        },
+    }
+}
+
+impl Runs {
+    pub(crate) fn bindings(
+        &mut self,
+        env: &Env,
+        reload: bool,
+    ) -> (Vec<KeyBinding>, Option<String>) {
+        let stamp = std::fs::metadata(env.root.join("config.yml"))
+            .and_then(|meta| meta.modified())
+            .ok();
+        let fresh = self
+            .loaded
+            .as_ref()
+            .is_some_and(|loaded| !reload || loaded.stamp == stamp);
+
+        if !fresh {
+            self.loaded = Some(read(env));
+        }
+
+        self.loaded.as_ref().map_or_else(
+            || (Vec::new(), None),
+            |loaded| (loaded.list.clone(), loaded.fault.clone()),
+        )
+    }
+
+    pub(crate) fn begin(
+        &mut self,
+        host: &World<'_>,
+        binding: &KeyBinding,
+        target: &BindingTarget,
+        input: Option<&str>,
+    ) {
+        let text = input.map(str::trim).filter(|text| !text.is_empty());
+
+        self.done = None;
+        self.stop();
+
+        if binding.prompt.is_some() && text.is_none() {
+            self.done = Some(failed(&binding.label, "nothing typed, so nothing done"));
+
+            return;
+        }
+
+        if let Some(run) = &binding.run {
+            match start_run(host, run, target, text) {
+                Ok((child, stderr)) => {
+                    self.running = Some(Running {
+                        child,
+                        began: Instant::now(),
+                        label: binding.label.clone(),
+                        stderr,
+                    });
+                }
+                Err(error) => self.done = Some(failed(&binding.label, &error.to_string())),
+            }
+
+            return;
+        }
+
+        self.done = Some(send(host, binding, target, text));
+    }
+
+    /// Kill a run still going and drop its stderr file, so a second binding or the pane quitting leaves no orphan.
+    fn stop(&mut self) {
+        if let Some(mut found) = self.running.take() {
+            drop(found.child.kill());
+            drop(found.child.wait());
+            drop(std::fs::remove_file(&found.stderr));
+        }
+    }
+
+    pub(crate) fn poll(&mut self) -> Option<Outcome> {
+        if let Some(done) = self.done.take() {
+            return Some(done);
+        }
+
+        let running = self.running.as_mut()?;
+        let status = match running.child.try_wait() {
+            Ok(Some(status)) => Some(status.code().unwrap_or(-1)),
+            Ok(None) if running.began.elapsed() < Duration::from_millis(BINDING_TIMEOUT_MS) => {
+                return None;
+            }
+            Ok(None) | Err(_) => {
+                drop(running.child.kill());
+                drop(running.child.wait());
+
+                None
+            }
+        };
+        let finished = self.running.take()?;
+        let stderr = read_stderr(&finished.stderr);
+
+        drop(std::fs::remove_file(&finished.stderr));
+
+        Some(run_outcome(&finished.label, status.unwrap_or(124), &stderr))
+    }
+}
+
+impl Drop for Runs {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn failed(label: &str, why: &str) -> Outcome {
+    Outcome {
+        ok: false,
+        message: format!("{label}: {why}"),
+    }
+}
+
+fn read_stderr(path: &PathBuf) -> String {
+    use std::io::Read as _;
+
+    let mut text = String::new();
+
+    if let Ok(file) = File::open(path) {
+        drop(file.take(STDERR_MAX).read_to_string(&mut text));
+    }
+
+    text
+}
+
+fn start_run(
+    host: &World<'_>,
+    run: &str,
+    target: &BindingTarget,
+    input: Option<&str>,
+) -> std::io::Result<(Child, PathBuf)> {
+    let stderr = std::env::temp_dir().join(format!(
+        "ob-binding-{}-{}.err",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos())
+    ));
+    let mut command = Command::new("sh");
+
+    command
+        .args(["-c", run])
+        .current_dir(&host.env.root)
+        .env("OVERBRIDGE_ROOT", &host.env.root)
+        .env("OVERBRIDGE_SELF", host.own.join(" "))
+        .envs(binding_env(target, input))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(File::create(&stderr)?)
+        .process_group(0);
+
+    Ok((command.spawn()?, stderr))
+}
+
+fn state(env: &Env) -> Option<State> {
+    serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
+}
+
+fn alive(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// A `send` binding: the text typed into the target's agent pane, unless that would act outside the guard or answer a dialog.
+fn send(
+    host: &World<'_>,
+    binding: &KeyBinding,
+    target: &BindingTarget,
+    input: Option<&str>,
+) -> Outcome {
+    let label = &binding.label;
+    let typed = send_text_of(binding, input);
+
+    if typed.is_empty() {
+        return failed(label, "nothing to send");
+    }
+
+    if typed.starts_with('!') {
+        return failed(
+            label,
+            "refused, text starting with '!' would run a shell command outside the guard",
+        );
+    }
+
+    let Some(to) = send_target_of(binding, target) else {
+        return failed(
+            label,
+            "no workspace holds this row; set `to` on the binding",
+        );
+    };
+
+    if state(host.env).is_some_and(|state| {
+        state
+            .workspaces
+            .get(&to)
+            .is_some_and(|workspace| workspace.iceboxed.is_some())
+    }) {
+        return failed(
+            label,
+            &format!("{to} is iceboxed, so no agent is running; thaw it first"),
+        );
+    }
+
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0);
+
+    if ob_ws::agent_state(&host.env.meta(), &to, now, &alive).as_deref() == Some("waiting") {
+        return failed(
+            label,
+            &format!("{to} is asking you something; answer it there first"),
+        );
+    }
+
+    let title = format!("{to} · claude");
+    let pane = host
+        .mux
+        .list_panes()
+        .into_iter()
+        .find(|pane| !pane.exited && pane.tab == to && pane.title == title);
+
+    match pane {
+        Some(found) if host.mux.send_text(&found.id, &typed) => Outcome {
+            ok: true,
+            message: format!("{label}: sent to {to}"),
+        },
+        Some(_) => failed(
+            label,
+            &format!("tmux refused the input for {to}'s agent pane"),
+        ),
+        None => failed(
+            label,
+            &format!("{to} has no running agent pane in this tmux session"),
+        ),
+    }
+}
