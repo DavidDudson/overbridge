@@ -1,4 +1,4 @@
-//! `overbridge diff focus <file> [--open] [--ws name]`: tell a running diff viewer which file just changed, as `writeFocus` of `src/diff-focus.ts` does.
+//! `overbridge diff focus <file> [--open] [--ws name]`: tell a running diff viewer which file just changed.
 //!
 //! The file is `<meta>/diff-focus/<ws>.json`, `{"seq":n,"recent":[newest first]}`, written under a `.lock` folder that is waited for
 //! as TypeScript waits (2 s, a lock older than 5 s is taken over). `--open` then shows the viewer overlay.

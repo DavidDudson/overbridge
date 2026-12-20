@@ -1,5 +1,4 @@
-//! `overbridge diff --toggle scope|mode|context`: flip one switch of the view a following `diff` opens on, as `toggled` and
-//! `writeDiffView` of `src/diff-view.ts` do. The file is `<meta>/diff-view/<ws>.json`: `scope`, `mode`, `relaxed` and the pinned turn `at`.
+//! `overbridge diff --toggle scope|mode|context`: flip one switch of the view a following `diff` opens on. The file is `<meta>/diff-view/<ws>.json`: `scope`, `mode`, `relaxed` and the pinned turn `at`.
 //!
 //! The words of the command are read by `diff_show`; this is the flip and its file.
 

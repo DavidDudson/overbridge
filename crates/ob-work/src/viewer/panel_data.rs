@@ -1,4 +1,4 @@
-//! What the targeted diff panel shows, read from the recorded edit or the turn ring (`src/diff-panel-data.ts`). An edit shows only its own
+//! What the targeted diff panel shows, read from the recorded edit or the turn ring. An edit shows only its own
 //! hunk (from the hook's record); a turn shows its start tree against its end tree (the worktree while it still runs), whatever later
 //! turns did. The files come back as the viewer's own `LoadedFile`s, so the panel draws with the same rows as the diff.
 

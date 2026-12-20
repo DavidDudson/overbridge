@@ -1,4 +1,4 @@
-//! What difftastic says about a diff, as `difftFacts` of `src/difft-facts.ts` reads it: `git diff` run with
+//! What difftastic says about a diff: `git diff` run with
 //! `GIT_EXTERNAL_DIFF=difft` and `DFT_DISPLAY=json` prints one JSON object per file, and each gives the lines (1-based) that
 //! really changed on each side, which of those are comment-only, and the changed tokens on them.
 

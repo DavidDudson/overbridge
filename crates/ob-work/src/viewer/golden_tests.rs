@@ -1,4 +1,4 @@
-//! The pure modules against what the TypeScript printed (\`tests/golden/viewer-core.json\`, made from \`src/diff-viewer.ts\`).
+//! The pure modules against what the TypeScript printed (\`tests/golden/viewer-core.json\`, recorded from the deleted TypeScript viewer).
 
 use ob_diff::{FileStatus, SideRow, SideText};
 use pretty_assertions::assert_eq;
