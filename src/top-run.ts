@@ -17,7 +17,7 @@ import { TOP_ROWS } from "./pane-widths";
 import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
-import { log, spawnCwd } from "./util";
+import { errorMessage, log, spawnCwd } from "./util";
 import { subscribeEvents } from "./events-client";
 import { isFocused, readView, shouldPoll } from "./mux-view";
 

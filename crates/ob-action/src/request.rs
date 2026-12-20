@@ -55,7 +55,7 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 22] = [
+const ALL: [Action; 23] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
