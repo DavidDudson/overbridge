@@ -852,29 +852,29 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
+    /// Shows a read of an overlay's view and returns None, or gives back any other event.
+    fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
+        let changed = match event {
+            Event::Read(ViewKey::Review, body) => self.review.apply(body),
+            Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
+            Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
+        };
+        if changed {
+            cx.notify();
+        }
+
+        None
+    }
+
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
-        if let Event::Read(ViewKey::Review, body) = event {
-            if self.review.apply(body) {
-                cx.notify();
-            }
+        let Some(event) = self.on_overlay_read(event, cx) else {
             return;
-        }
-        if let Event::Read(ViewKey::Proposals, body) = event {
-            if self.proposals.apply(body) {
-                cx.notify();
-            }
-            return;
-        }
+        };
         if let Event::Read(ViewKey::Turns(ws), body) = event {
             let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
-                cx.notify();
-            }
-            return;
-        }
-        if let Event::Read(ViewKey::Requests, body) = event {
-            if self.requests.apply(body) {
                 cx.notify();
             }
             return;
