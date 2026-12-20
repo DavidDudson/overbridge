@@ -518,7 +518,7 @@ interface ReclaimConfig {
 }
 
 /** Review environments (`review-env`, root-only): a workspace per PR whose review you were asked for, with feedback prepared and held. */
-export interface ReviewEnvConfig {
+interface ReviewEnvConfig {
   /** Whether a workspace is opened for each review request. */
   enabled: boolean;
   /** Most review environments open at once; later requests wait. */

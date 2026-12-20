@@ -4,33 +4,25 @@
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
-use crate::layout::own_command;
-use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::send::type_into;
 use crate::state::read_workspace;
 use crate::thaw::thaw;
 use crate::watch_deliver::deliver;
+use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
 use ob_proto::state::WatchEntry;
 
-/// Why an effect did not run, in the words its caller gets as `error`.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub(crate) struct EffectError(String);
-
 /// The effects served here; any other kind is left to the next implementation.
-const KINDS: &[&str] = &["remove", "thaw", "nudge", "deliver", "local-review"];
-
-/// The words of a failure, as the caller's `error`.
-pub(crate) fn said(failure: Failure) -> EffectError {
-    match failure {
-        Failure::Message(text) => EffectError(text),
-        Failure::Reported => EffectError("the command failed".to_owned()),
-        Failure::Fallback => EffectError(
-            "state.json holds a workspace record of a shape this command does not read".to_owned(),
-        ),
-    }
-}
+const KINDS: &[&str] = &[
+    "remove",
+    "thaw",
+    "nudge",
+    "deliver",
+    "local-review",
+    "blockers",
+    "reviews",
+    "prs",
+];
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
     input
@@ -41,26 +33,7 @@ fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, Effect
 
 /// Begin the removal of `ws`: the refusal when there is one, else null.
 fn remove(ctx: &Ctx<'_>, session: &dyn Session, ws: &str) -> Value {
-    let spawn = worker_spawner(ctx.env, own_command(ctx));
-    let begun = begin_removal(
-        ctx.env,
-        ws,
-        &Begin {
-            previous: None,
-            landing: Landing::IfFocused,
-            cause: Some("watching"),
-        },
-        &BeginIo {
-            now_ms: ctx.now_ms,
-            mux: session,
-            spawn: &spawn,
-        },
-    );
-
-    match begun {
-        Ok(()) => Value::Null,
-        Err(refusal) => Value::String(refusal.to_string()),
-    }
+    remove_because(ctx, session, ws, "watching").map_or(Value::Null, Value::String)
 }
 
 /// One effect over its parsed `input`.
@@ -83,6 +56,17 @@ fn effect(
         return crate::watch_local_review::tick(ctx)
             .map(|frozen| Value::from(frozen))
             .map_err(said);
+    }
+    if kind == "blockers" {
+        return crate::watch_blockers::tick(ctx)
+            .map(|()| Value::Bool(true))
+            .map_err(said);
+    }
+    if kind == "prs" {
+        return crate::watch_prs::tick(ctx).map_err(said);
+    }
+    if kind == "reviews" {
+        return crate::watch_review::tick(ctx, session).map_err(said);
     }
     let ws = field(input, "ws")?;
 

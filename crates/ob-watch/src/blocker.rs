@@ -1,4 +1,4 @@
-//! What the watch does with a workspace blocked on a PR (`src/block-pr.ts`).
+//! What the watch does with a workspace blocked on a PR (the deleted `src/block-pr.ts`).
 
 use std::collections::BTreeMap;
 

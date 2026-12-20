@@ -8,7 +8,7 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::layout::ORCHESTRATION;
 use crate::order::{awaits_local_review, is_removing, pid_alive};
 use crate::state::{read_state_value, read_workspace, workspaces_of};
-use crate::watch_cmd::said;
+use crate::watch_fault::said;
 
 /// The handoff's Next line for a workspace frozen for local review.
 const NEXT: &str =

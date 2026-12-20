@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { reportError } from "./engine-error";
 import { Conversation, ensureAgentPane } from "./agent-keep";
 import { agentOf } from "./state";
 import { readAgentDetail, type AgentState } from "./agent-state";
@@ -7,18 +6,14 @@ import { checkout, createWorkspace, removeWorkspace } from "./commands";
 import { pidAlive } from "./proc";
 import { defaultMux, type Mux } from "./mux";
 import { findPane } from "./panes";
-import { defaultReviewDeps, reviewTick } from "./review-env";
-import { refreshPrList } from "./prlist-refresh";
 import type { PrRow } from "./pr-rows";
 import { scaffold } from "./scaffold";
 import { typeInto } from "./send";
 import { digestOf } from "./watch-digest";
 import { contextDir, readStored } from "./pr-context-run";
 import { bundleFile, type PrContext } from "./pr-context";
-import { serverRefreshPrList } from "./server-client";
 import { isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
 import { openTab, TabFocus } from "./tab";
-import { errorMessage, log } from "./util";
 import { metaDir } from "./paths";
 import {
   findWatchKey,
@@ -255,21 +250,4 @@ export function takeWatchLock(pid: number, alive: (pid: number) => boolean = pid
 
     return true;
   });
-}
-
-/** Refresh the reviews list (through the server when it answers), then open, re-prepare and finish review environments. A failure is logged, never thrown: the watch's own tick has already run. */
-export async function runReviewTick(): Promise<void> {
-  try {
-    const served = await serverRefreshPrList("reviews");
-
-    if (!served) {
-      await refreshPrList("reviews");
-    }
-
-    const r = reviewTick(defaultReviewDeps());
-    log(`review: opened ${r.opened.length}, refreshed ${r.refreshed.length}, removed ${r.removed.length}, failed ${r.failed.length}`);
-  } catch (e) {
-    log(`review: tick failed: ${errorMessage(e)}`);
-    reportError("watch", e, { what: "review tick" });
-  }
 }

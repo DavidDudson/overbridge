@@ -247,6 +247,13 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
+    /// Run an effect whose failure only costs this beat that extra: it is logged and the tick goes on.
+    fn soft(&self, kind: &str, what: &str) {
+        if let Err(err) = self.effect(kind, &json!({}), EXTRA_MS) {
+            tracing::warn!(error = %err, "watch: {what} failed");
+        }
+    }
+
     fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, pass::Failure> {
         let mut argv = self.run.shim.clone();
         argv.extend(["watch".into(), "effect".into(), kind.into()]);
@@ -646,11 +653,9 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         facts: Facts::default(),
         woken: BTreeSet::new(),
     };
-    let extra = |port: &Port<'_>, kind: &str| port.effect(kind, &json!({}), EXTRA_MS);
-    if let Err(err) = extra(&port, "local-review") {
-        tracing::warn!(error = %err, "watch: the local review tick failed");
-    }
-    match extra(&port, "pre") {
+    port.soft("local-review", "the local review tick");
+    port.soft("prs", "the @prs refresh");
+    match port.effect("pre", &json!({}), EXTRA_MS) {
         Ok(value) => {
             port.woken = value
                 .get("woken")
@@ -689,9 +694,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         write_status(&run.meta, &port.state(), &report, epoch_ms());
         report
     });
-    if let Err(err) = extra(&port, "post") {
-        tracing::warn!(error = %err, "watch: the post-tick extras failed");
-    }
+    port.soft("blockers", "the PR blocker pass");
+    port.soft("reviews", "the review tick");
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }
 
@@ -859,7 +863,14 @@ mod tests {
 
         drop(beat(&run, rt().handle(), true));
 
-        assert_eq!(calls(dir.path()), vec!["local-review".to_owned(), "pre".to_owned()]);
+        assert_eq!(
+            calls(dir.path()),
+            vec![
+                "local-review".to_owned(),
+                "prs".to_owned(),
+                "pre".to_owned()
+            ]
+        );
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
         assert_eq!(after["futureField"], json!({ "a": [1, 2] }));
@@ -874,7 +885,7 @@ mod tests {
         let first = calls(dir.path()).len();
         drop(beat(&run, handle.handle(), false));
 
-        assert_eq!((first, calls(dir.path()).len()), (2, 2));
+        assert_eq!((first, calls(dir.path()).len()), (3, 3));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 
