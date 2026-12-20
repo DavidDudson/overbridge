@@ -9,8 +9,6 @@ import { seedState } from "./helpers/seed-state";
 import { readAgentDetail } from "../src/agent-state";
 import { Cell, SECTION_STEP, sectionStep, Stage, STAGES } from "../src/progress";
 import { type Entry, entryLines, Section, stateText } from "../src/sidebar";
-import { actionOf, Goal, goalOf } from "../src/status-goal";
-import { promptFor, type Trigger, TriggerKind } from "../src/watch";
 import { textWidth } from "../src/term";
 
 let tmp: string;
@@ -31,57 +29,6 @@ afterEach(() => {
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const card = (over: Partial<Entry> = {}): Entry => withCard({ tab: "w", section: Section.Workspaces, glyph: "·", label: "w", ...over });
 const now = 10_000_000;
-
-describe("goalOf", () => {
-  test("slash commands, plain or with a plugin prefix", () => {
-    expect(goalOf("/resolve-feedback https://x/pull/1")).toBe(Goal.Feedback);
-    expect(goalOf("/overbridge:resolve-feedback")).toBe(Goal.Feedback);
-    expect(goalOf("/merge-main")).toBe(Goal.Conflicts);
-    expect(goalOf("/overbridge:ship-pr")).toBe(Goal.Ship);
-    expect(goalOf("/overbridge-review:mob-review")).toBe(Goal.Review);
-    expect(goalOf("<command-name>/overbridge:review-pr</command-name>")).toBe(Goal.Review);
-  });
-
-  test("the watch's tasks: feedback and conflicts by their command, anything else is CI", () => {
-    const trigger = (kind: Trigger["kind"], why: string): Trigger => ({ key: "k", kind, why });
-    expect(goalOf(promptFor([trigger(TriggerKind.Feedback, "review comments")], "u"))).toBe(Goal.Feedback);
-    expect(goalOf(promptFor([trigger(TriggerKind.Conflict, "conflict")], "u"))).toBe(Goal.Conflicts);
-    expect(goalOf(promptFor([trigger(TriggerKind.Ci, "CI failed")], "u"))).toBe(Goal.Ci);
-  });
-
-  test("a feedback task that also names a watch marker stays feedback (the command beats the marker)", () => {
-    expect(goalOf("/resolve-feedback u (overbridge watch: CI failed on u)")).toBe(Goal.Feedback);
-  });
-
-  test("an ordinary prompt has none", () => {
-    expect(goalOf("please fix the bug, then /merge-main")).toBeUndefined();
-    expect(goalOf("")).toBeUndefined();
-    expect(goalOf(undefined)).toBeUndefined();
-  });
-});
-
-describe("actionOf", () => {
-  test("a tool is its name; a skill, an mcp tool and Bash say more", () => {
-    expect(actionOf("Read")).toBe("Read");
-    expect(actionOf("Edit")).toBe("Edit");
-    expect(actionOf("REPL")).toBe("REPL");
-    expect(actionOf("Skill", { skill: "overbridge:ship-pr" })).toBe("Skill:overbridge-ship-pr");
-    expect(actionOf("mcp__overbridge__status")).toBe("mcp:status");
-    expect(actionOf("Bash", { command: "git status" })).toBe("Bash:git");
-    expect(actionOf("Bash", { command: "cd x && rg foo" })).toBe("Bash:rg");
-    expect(actionOf(undefined)).toBeUndefined();
-  });
-
-  test("a check is named by what it runs", () => {
-    expect(actionOf("Bash", { command: "overbridge check app -- vitest run a.ts", isCheck: true })).toStartWith("checking:");
-    expect(actionOf("Bash", { command: "overbridge check app -- pnpm lint", isCheck: true })).toBe("checking:lint");
-  });
-
-  test("a label is safe to store: no spaces or control characters, bounded", () => {
-    expect(actionOf("We ird\x1b[31m")).toMatch(/^[\w.:-]+$/);
-    expect(actionOf("x".repeat(200))!.length).toBeLessThanOrEqual(40);
-  });
-});
 
 describe("sectionStep", () => {
   test("every stage has one, and a mergeable bar is land:ready", () => {
@@ -104,7 +51,7 @@ describe("the card reads goal and action from the state file", () => {
   });
 
   test("every goal reads back from the state file unchanged", () => {
-    for (const goal of Object.values(Goal)) {
+    for (const goal of ["resolving feedback", "resolving conflicts", "fixing CI", "reviewing", "shipping"]) {
       seed({ goal });
       expect(readAgentDetail("w", 1100)?.goal).toBe(goal);
     }

@@ -1,5 +1,5 @@
 //! What a `UserPromptSubmit` leaves besides the turn snapshot: the watch-turn marker (`src/watch-turn.ts`), the goal a prompt states
-//! (`goalOf` in `src/status-goal.ts`), the cleared zero-comments memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
+//! (the status goal), the cleared zero-comments memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
 
 use std::fs;
 use std::io::Write as _;

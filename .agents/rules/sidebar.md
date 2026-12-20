@@ -29,7 +29,7 @@ paths:
 - Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.
 
 - Add a new progress stage to `Stage`, `GROUP_OF`, `STAGE_LABEL` and `SECTION_STEP` in `src/progress.ts` and to `ob_state::Stage` (its `ALL` table and `progress_of`). Keep both cell counts equal, or `cardsFrom` drops the bar.
-- Add a new status goal to `COMMAND_GOAL` in `src/status-goal.ts` with a case in `test/status-goal.test.ts`.
+- Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
 - Write progress facts only under the mkdir lock, and let stage tracking try the lock once per poll and never wait.
 - Key check outcomes by repo and redacted command so another command passing never clears a failure.
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.

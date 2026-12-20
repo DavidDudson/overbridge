@@ -1,5 +1,5 @@
 //! What a Bash call is, for history and the status line: ports of `bashClass`, `bashLabel`, `commandGroup` (`src/history.ts`)
-//! and `actionOf` (`src/status-goal.ts`).
+//! and the action label of the status line.
 
 use std::sync::LazyLock;
 
