@@ -27,6 +27,7 @@ impl Exec for Subprocess {
     fn run(&self, argv: &[String]) -> Ran {
         let out = Command::new(&self.program)
             .args(argv)
+            .env(ob_job::calls::RECORDED_VAR, "1")
             .stdin(Stdio::null())
             .output();
 

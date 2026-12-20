@@ -9,6 +9,7 @@ use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
     SERVER, SIDEBAR, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
+use ob_job::calls::CallRoute;
 use ob_cli::{Env, GitCli, Outcome};
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
@@ -59,7 +60,10 @@ fn main() -> Result<()> {
         std::process::exit(ob_ws::git_hook_main(&words, root, self_command()));
     }
 
+    let started = std::time::Instant::now();
+
     if let Some(code) = rust_command(&args) {
+        note_call(&args, started, Some(CallRoute::Rust), Some(code));
         std::process::exit(code);
     }
 
@@ -68,18 +72,24 @@ fn main() -> Result<()> {
             // a closed stderr cannot be reported anywhere
             write!(std::io::stderr(), "{notes}").unwrap_or_default();
 
-            return std::io::stdout()
+            let written = std::io::stdout()
                 .write_all(text.as_bytes())
                 .context("cannot write to stdout");
+            note_call(&args, started, Some(CallRoute::Rust), Some(i32::from(written.is_err())));
+
+            return written;
         }
         Some(Native::Failed(message)) => {
             // a closed stderr cannot be reported anywhere
             writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
+            note_call(&args, started, Some(CallRoute::Rust), Some(1));
             std::process::exit(1);
         }
         None => {}
     }
 
+    // exec replaces this process: the TypeScript CLI's own exit is not seen here
+    note_call(&args, started, Some(CallRoute::Ts), None);
     let program = ts_cli(std::env::var_os(TS_CLI_VAR));
     // exec replaces this process, so the shim adds one execve and nothing stays resident
     let err = Command::new(&program).args(&args).exec();
@@ -90,6 +100,39 @@ fn main() -> Result<()> {
             program.to_string_lossy()
         )
     })
+}
+
+/// Append the row of one call to `<meta>/calls/calls.jsonl`.
+fn note_call(
+    args: &[std::ffi::OsString],
+    started: std::time::Instant,
+    route: Option<CallRoute>,
+    exit: Option<i32>,
+) {
+    let Some(words) = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return;
+    };
+    let Some(env) = Env::from_process() else {
+        return;
+    };
+
+    ob_job::calls::note(
+        &env.meta(),
+        |key| std::env::var(key).ok(),
+        ob_job::calls::Finished {
+            words: &words,
+            ws: env.name,
+            at: epoch_ms(),
+            ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            interactive: std::io::stdin().is_terminal(),
+            route,
+            exit,
+        },
+    );
 }
 
 /// Epoch milliseconds now.
