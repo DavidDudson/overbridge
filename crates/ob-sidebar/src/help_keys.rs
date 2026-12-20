@@ -1,5 +1,5 @@
 //! The sidebar's hotkey help groups: its own keys, each pane's keys and the order they list in. The
-//! tables mirror the shared key table and each pane's keyset; `tests/help_keys.rs` replays the TS output for every pane.
+//! tables mirror the shared key table and each pane's keyset; `tests/help_keys.rs` checks every pane against the frozen listing in `tests/golden/help_keys.json`.
 
 use std::collections::BTreeMap;
 

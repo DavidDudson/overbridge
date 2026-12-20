@@ -105,6 +105,7 @@ struct Fake {
     now: AtomicU64,
     reads: AtomicUsize,
     log_reads: AtomicUsize,
+    log_result: Mutex<Result<String, String>>,
     reply: Mutex<Result<Value, String>>,
     probe: Mutex<Option<ContextProbe>>,
     paused: Mutex<Option<String>>,
@@ -131,7 +132,7 @@ impl ContextDeps for Deps {
 
     fn logs(&self, _: &str, _: &LogTarget) -> impl Future<Output = Result<String, String>> + Send {
         self.0.log_reads.fetch_add(1, Ordering::SeqCst);
-        std::future::ready(Ok("tail".into()))
+        std::future::ready(locked(&self.0.log_result).clone())
     }
 
     fn git(&self, _: &str) -> Option<NoGit> {
@@ -176,6 +177,7 @@ fn rig(reply: Value) -> (PrContextStore<Deps>, Arc<Fake>) {
         now: AtomicU64::new(1_000_000),
         reads: AtomicUsize::new(0),
         log_reads: AtomicUsize::new(0),
+        log_result: Mutex::new(Ok("tail".into())),
         reply: Mutex::new(Ok(reply)),
         probe: Mutex::new(None),
         paused: Mutex::new(None),
@@ -363,6 +365,61 @@ async fn at_most_six_failing_checks_get_a_log_and_the_bundle_says_it_cut_the_res
     assert_eq!(bundle.failing.len(), 6);
     assert_eq!(fake.log_reads.load(Ordering::SeqCst), 6);
     assert_eq!(bundle.truncated, vec!["failing".to_owned()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_log_that_cannot_be_read_is_named_on_the_check_and_the_bundle_still_builds() {
+    let (store, fake) = rig(pull_reply(HEAD, &[("test", "COMPLETED", "FAILURE")]));
+    *locked(&fake.log_result) = Err("log expired".into());
+    let built = store.get("o/r", 5, false).await;
+    let check = &ok(&built).expect("a bundle").0.failing[0];
+
+    assert_eq!(
+        (check.log_tail.as_deref(), check.log_error.as_deref()),
+        (None, Some("log expired"))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_with_no_actions_link_has_no_log_to_read() {
+    let mut reply = pull_reply(HEAD, &[("test", "COMPLETED", "FAILURE")]);
+    let nodes = reply
+        .pointer_mut(
+            "/data/repository/pullRequest/commits/nodes/0/commit/statusCheckRollup/contexts/nodes",
+        )
+        .and_then(Value::as_array_mut)
+        .expect("check nodes");
+
+    nodes[0]["detailsUrl"] = json!("https://ci.example.com/build/7");
+    let (store, fake) = rig(reply);
+    let built = store.get("o/r", 5, false).await;
+    let check = &ok(&built).expect("a bundle").0.failing[0];
+
+    assert_eq!(
+        (
+            check.log_tail.as_deref(),
+            fake.log_reads.load(Ordering::SeqCst)
+        ),
+        (None, 0)
+    );
+    assert!(
+        check
+            .log_error
+            .as_deref()
+            .is_some_and(|why| why.contains("Actions"))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_write_that_lands_while_a_read_is_out_is_not_cleared_by_it() {
+    let (store, fake) = rig(pull_reply(HEAD, &[]));
+    let (_, dropped) = tokio::join!(store.get("o/r", 5, false), async {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        store.invalidate("o/r", &[5])
+    });
+    store.get("o/r", 5, false).await;
+
+    assert_eq!((dropped, fake.reads.load(Ordering::SeqCst)), (1, 2));
 }
 
 #[tokio::test(start_paused = true)]
