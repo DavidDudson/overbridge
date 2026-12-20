@@ -13,6 +13,12 @@ describe("top run", () => {
     expect(started).toEqual([["make ship", "/ws/app", { OVERBRIDGE_PR: "7" }]]);
   });
 
+  test("a spawn that throws is the message, not a crash", async () => {
+    const done = await runCustomButton("w1", "app", "deploy", { find: async () => button("make ship"), start: () => { throw new Error("no such directory"); } });
+
+    expect(done).toEqual({ code: 1, message: "no such directory" });
+  });
+
   test("an unknown id or a button without a command runs nothing", async () => {
     const started: unknown[] = [];
     const start = (...args: unknown[]) => started.push(args);

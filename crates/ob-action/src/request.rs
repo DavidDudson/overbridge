@@ -30,7 +30,7 @@ pub enum Action {
     AppStop,
     /// Press one of the top pane's buttons by its key.
     ButtonPress,
-    /// Run the `run` command of one configured button, found by its id in the repo config.
+    /// Run the `run` command of one configured button, found by its id in the repo config (a human decision: a button may deploy).
     ButtonRun,
     /// Pause or resume the watch of a pull request.
     WatchToggle,
@@ -128,6 +128,7 @@ impl Action {
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
+                | Self::ButtonRun
                 | Self::ProposalDecide
                 | Self::ReviewApprove
         )
@@ -725,17 +726,17 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("workspace", workspace);
             Action::ButtonPress
         }
-        ["top", "run", id, "--ws", workspace, "--repo", repo] => {
-            put("id", id);
-            put("workspace", workspace);
-            put("repo", repo);
-            Action::ButtonRun
-        }
         ["watch", "toggle", reference] => {
             put("ref", reference);
             Action::WatchToggle
         }
-        ["prs", "act", verb @ ("ready" | "draft"), reference, tail @ ..] => {
+        [
+            "prs",
+            "act",
+            verb @ ("ready" | "draft"),
+            reference,
+            tail @ ..,
+        ] => {
             put("ref", reference);
             match tail {
                 [] => {}
@@ -896,8 +897,7 @@ mod tests {
     #[case(&["app", "web", "start", "--ws", "w1"], true)]
     #[case(&["app", "web", "stop", "--ws", "w1", "--repo", "app"], true)]
     #[case(&["top", "press", "r", "--ws", "w1"], true)]
-    #[case(&["top", "run", "deploy", "--ws", "w1", "--repo", "app"], true)]
-    #[case(&["top", "run", "deploy", "--ws", "w1"], false)]
+    #[case(&["top", "run", "deploy", "--ws", "w1", "--repo", "app"], false)]
     #[case(&["watch", "toggle", "acme/app#12"], true)]
     #[case(&["prs", "act", "ready", "acme/app#12", "--head", "abc123"], true)]
     #[case(&["prs", "act", "draft", "acme/app#12"], true)]

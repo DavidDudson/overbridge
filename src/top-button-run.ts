@@ -1,4 +1,5 @@
 import { customButtonFor } from "./top";
+import { errorMessage } from "./util";
 
 /** What one daemon-run button press said: the exit code and the line for the message row. */
 export interface ButtonRun {
@@ -23,7 +24,11 @@ export async function runCustomButton(ws: string, repo: string, id: string, deps
   if (!button) return { code: 1, message: `no button ${id} in ${repo}` };
 
   if (!button.spec.run) return { code: 1, message: `button ${id} has no run command` };
-  (deps.start ?? startDetached)(button.spec.run, button.dir, button.env);
+  try {
+    (deps.start ?? startDetached)(button.spec.run, button.dir, button.env);
+  } catch (e) {
+    return { code: 1, message: errorMessage(e) };
+  }
 
   return { code: 0, message: `ran ${button.spec.label}` };
 }

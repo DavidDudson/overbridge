@@ -42,7 +42,7 @@ describe("pane actions", () => {
     const h = harness({ kind: "unreachable" } as Sent);
 
     expect(await forwardButtonRun("w1", "app", "deploy", h.deps)).toEqual({ ok: true, message: "ran here" });
-    expect(h.calls).toEqual([{ action: "button-run", args: { workspace: "w1", repo: "app", id: "deploy" }, human: undefined }]);
+    expect(h.calls).toEqual([{ action: "button-run", args: { workspace: "w1", repo: "app", id: "deploy" }, human: true }]);
     expect(h.locals).toEqual([["top", "run", "deploy", "--ws", "w1", "--repo", "app"]]);
   });
 
