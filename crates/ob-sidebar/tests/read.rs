@@ -1,4 +1,4 @@
-//! The pane's readers against what the TypeScript did (`tests/golden/read.json`, made by `tests/record-read.ts`).
+//! The pane's readers against what the TypeScript did (`tests/golden/read.json`, made by `tests/golden/record-read.ts`).
 
 #[cfg(test)]
 mod cases {
@@ -81,6 +81,22 @@ mod cases {
         }
     }
 
+    fn judged(finisher: &mut Finisher, step: &Value) -> Value {
+        let stopped: Vec<String> =
+            serde_json::from_value(step["stopped"].clone()).expect("stopped");
+        let facts = &step["facts"];
+        let verdicts = finisher.judge(&stopped, step["nowMs"].as_f64().expect("now"), |ws| {
+            facts_of(&facts[ws])
+        });
+
+        Value::Object(
+            verdicts
+                .iter()
+                .map(|(ws, finish)| (ws.clone(), json!(word(*finish))))
+                .collect(),
+        )
+    }
+
     #[test]
     fn the_finisher_memoises_and_prunes() {
         for case in golden()["finisher"].as_array().expect("finisher") {
@@ -92,18 +108,7 @@ mod cases {
                 .iter()
                 .zip(case["outs"].as_array().expect("outs"))
             {
-                let stopped: Vec<String> =
-                    serde_json::from_value(step["stopped"].clone()).expect("stopped");
-                let verdicts =
-                    finisher.judge(&stopped, step["nowMs"].as_f64().expect("now"), |ws| {
-                        facts_of(&step["facts"][ws])
-                    });
-                let got: serde_json::Map<String, Value> = verdicts
-                    .iter()
-                    .map(|(ws, finish)| (ws.clone(), json!(word(*finish))))
-                    .collect();
-
-                assert_eq!(Value::Object(got), *wanted, "finisher of {case}");
+                assert_eq!(judged(&mut finisher, step), *wanted, "finisher of {case}");
             }
         }
     }

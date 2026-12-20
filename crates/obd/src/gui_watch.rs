@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 4] = ["", "agent", "requests", "turn"];
+const WATCHED_DIRS: [&str; 5] = ["", "agent", "propose", "requests", "turn"];
 
 /// A burst of writes publishes each key once, this long after the first.
 const BATCH: Duration = Duration::from_millis(50);
@@ -44,6 +44,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
+        "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "turn" => name
             .strip_suffix(".ring.json")
@@ -349,6 +350,8 @@ mod tests {
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.launcher.json", &[])]
     #[case("agent", "-bad.json", &[])]
+    #[case("propose", "ws1.json", &["proposals"])]
+    #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]

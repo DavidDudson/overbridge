@@ -2,7 +2,6 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { sidebar } from "./sidebar";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -247,6 +246,7 @@ Session (tmux)
   overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
                                         the root, guarded to coordinate only), then one tab per workspace
   overbridge layout                             print the generated layout (a tmux script)
+  overbridge layout pane <ws> <claude|terminal|diff>  press a tab's pane button: focus claude, toggle the terminal, the diff overlay
   overbridge claude <name|@tab> [-- args]       run Claude bound to a workspace, or an orchestration tab's Claude
 
 Claude Code mods (every workspace Claude loads each one; mods-dir in config.yml, default mods in $CLAUDE_CONFIG_DIR
@@ -291,13 +291,6 @@ async function main(argv: string[]): Promise<number> {
   const { timedPass } = await import("./job-record");
 
   return timedPass(job, () => runCommand(argv));
-}
-
-async function runSidebar({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, ws);
-  await sidebar(values.ws);
-
-  return 0;
 }
 
 async function runPerf(): Promise<number> {
@@ -525,7 +518,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["sidebar", runSidebar],
   ["perf", runPerf],
   ["requests", runRequests],
   ["explore", runExplore],

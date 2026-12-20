@@ -14,6 +14,7 @@ mod ordered;
 mod progress;
 pub mod prs;
 pub mod read;
+pub mod proposals;
 pub mod requests;
 pub mod review;
 pub mod sidebar;

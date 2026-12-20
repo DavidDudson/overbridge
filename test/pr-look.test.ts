@@ -56,25 +56,12 @@ describe("tab badge", () => {
   });
 });
 
-import { animate } from "../src/sidebar-motion";
-import { entryLines, type Entry } from "../src/sidebar";
-import { Motion } from "../src/config";
 import { readBadge } from "../src/tab-badge-read";
-import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, checksBadge } from "../src/checks";
-import { pulsesIcon } from "../src/tab-badge";
+import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON } from "../src/checks";
 import type { Ticket } from "../src/check-queue";
 
 describe("sidebar badge", () => {
-  const card = (rows: { draft: boolean; mergeable?: string }[]): Entry => ({ tab: "@reviews", section: "orchestration", glyph: "  ", label: badgeLabel("reviews", badgeOf(rows)), badge: badgeOf(rows) });
 
-  test("card shows the count and icons, conflict pulses with motion", () => {
-    const e = card([{ draft: false, mergeable: "CONFLICTING" }, { draft: false }]);
-    const plain = (es: Entry[], now: number) => entryLines(animate(es, now, Motion.WhileActive)[0]!, 0, false, 30).join("\n").replace(/\x1b\[[0-9;]*m/g, "");
-    expect(plain([e], 0)).toContain("reviews 2");
-    expect(plain([e], 0)).toContain("󰉁");
-    expect(plain([e], 600)).toContain("󰈸");
-    expect(animate([e], 600, Motion.Off)[0]).toBe(e);
-  });
   const ticket: Ticket = { ws: "w", repo: "r", command: "just test", queuedAtMs: 0, pid: 1 };
 
   test("a tab without a list has no badge", () => {
@@ -83,12 +70,5 @@ describe("sidebar badge", () => {
   test("@perf shows the check queue it is given; with no queue it has none", () => {
     expect(readBadge("@perf", { queue: { running: [ticket], waiting: [ticket] } })?.icons).toEqual([CHECK_RUNNING_ICON, CHECK_WAITING_ICON]);
     expect(readBadge("@perf")).toBeUndefined();
-  });
-  test("only an icon with a second glyph pulses, so a still badge never stamps the clock", () => {
-    expect(pulsesIcon(HEALTH_LOOK.conflict)).toBe(true);
-    expect(pulsesIcon(HEALTH_LOOK.ready)).toBe(false);
-    expect(pulsesIcon(CHECK_WAITING_ICON)).toBe(false);
-    const still: Entry = { tab: "@checks", section: "orchestration", glyph: "  ", label: "check queue 1", badge: checksBadge({ running: [], waiting: [ticket] }) };
-    expect(animate([still], 600, Motion.WhileActive)[0]).toBe(still);
   });
 });

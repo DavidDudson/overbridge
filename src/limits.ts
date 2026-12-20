@@ -1,7 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { isJsonObject, type JsonValue, numberField, parseJson } from "./json";
-import { metaDir } from "./paths";
 import { type Color, colorize, dim, fit } from "./term";
 import { ICON } from "./icons";
 import { windowProgress, type WorkingHours, workingTimeText } from "./working-hours";
@@ -32,36 +28,6 @@ export const hoursFor = (which: "fiveHour" | "weekly", hours: WorkingHours | und
 
 /** Limits last written longer ago than this are shown as unknown. */
 const LIMITS_STALE_MS = 6 * 3600_000;
-
-const limitsFile = () => join(metaDir(), "limits.json");
-
-const limit = (raw: JsonValue | undefined): Limit | undefined => {
-  if (!isJsonObject(raw)) return undefined;
-  const pct = numberField(raw, "pct");
-  const resetsAt = numberField(raw, "resetsAt");
-
-  return pct !== undefined && resetsAt !== undefined ? { pct, resetsAt } : undefined;
-};
-
-export function readLimits(path = limitsFile()): Limits | undefined {
-  try {
-    const raw = parseJson(readFileSync(path, "utf8"));
-
-    if (!isJsonObject(raw)) return undefined;
-    const obj = raw;
-    const result: Limits = { at: numberField(obj, "at") ?? 0 };
-    const fiveHour = limit(obj.fiveHour);
-    const weekly = limit(obj.weekly);
-
-    if (fiveHour) result.fiveHour = fiveHour;
-
-    if (weekly) result.weekly = weekly;
-
-    return result;
-  } catch {
-    return undefined;
-  }
-}
 
 /** "2h10m" or "3d4h". */
 export function timeLeft(secs: number): string {

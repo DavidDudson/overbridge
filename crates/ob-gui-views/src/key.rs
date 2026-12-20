@@ -45,6 +45,8 @@ pub enum ViewKey {
     Turns(String),
     /// `requests`.
     Requests,
+    /// `proposals`.
+    Proposals,
     /// `review`.
     Review,
     /// `diff/<ws>`: the diff of a workspace's repo folders.
@@ -99,6 +101,7 @@ impl ViewKey {
             ("sidebar", None) => Some(Self::Sidebar),
             ("worklist", None) => Some(Self::Worklist),
             ("requests", None) => Some(Self::Requests),
+            ("proposals", None) => Some(Self::Proposals),
             ("review", None) => Some(Self::Review),
             ("stats" | "perf", None) => Some(Self::Stats),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
@@ -122,6 +125,7 @@ impl ViewKey {
             Self::Stats => "/view/stats".to_owned(),
             Self::Turns(ws) => format!("/view/turns/{ws}"),
             Self::Requests => "/view/requests".to_owned(),
+            Self::Proposals => "/view/proposals".to_owned(),
             Self::Review => "/view/review".to_owned(),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
         }
@@ -146,6 +150,7 @@ mod tests {
     #[case::prs_old("prlist:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::perf("perf", Some(ViewKey::Stats))]
     #[case::stats("stats", Some(ViewKey::Stats))]
+    #[case::proposals("proposals", Some(ViewKey::Proposals))]
     #[case::unknown_view("nope", None)]
     #[case::unknown_kind("prs:mine", None)]
     #[case::missing_ws("top:", None)]
@@ -168,6 +173,7 @@ mod tests {
     #[case::top(ViewKey::Top("w1".to_owned()), "/view/top/w1")]
     #[case::prs(ViewKey::Prs(PrKind::Prs), "/view/prs/prs")]
     #[case::stats(ViewKey::Stats, "/view/stats")]
+    #[case::proposals(ViewKey::Proposals, "/view/proposals")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {
         assert_eq!(key.path(), want);
     }

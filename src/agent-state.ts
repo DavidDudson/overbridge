@@ -33,7 +33,7 @@ const endedForGood = (reason: string | undefined): boolean => reason === EndReas
 /** Shown when no state has been recorded, or it has gone stale. */
 export const UNKNOWN_GLYPH = "·";
 
-export const GLYPHS: Record<AgentState, string> = {
+const GLYPHS: Record<AgentState, string> = {
   empty: ICON.New,
   idle: ICON.Idle,
   busy: ICON.Sync,

@@ -20,14 +20,14 @@ const listsOf = (spec: DecoratorSpec): readonly DecoratorList[] => spec.lists ??
 export const specsFor = (list: DecoratorList, specs: readonly DecoratorSpec[]): DecoratorSpec[] => specs.filter((s) => listsOf(s).includes(list));
 
 /** One claimed repo of a workspace, as a decorator sees it. */
-export interface DecorInputRepo {
+interface DecorInputRepo {
   repo: string;
   branch?: string;
   pr?: number;
 }
 
 /** One workspace, as a decorator sees it: what its sidebar card already shows. */
-export interface DecorInputRow {
+interface DecorInputRow {
   name: string;
   /** The work item id (`ENG-123`, `#12`), when the card knows it. */
   item?: string;
@@ -55,7 +55,7 @@ export interface DecorBadge {
 export type DecorFields = Record<string, string>;
 
 /** What a decorator says about one row (a workspace, a ticket, a PR). Every field is optional. */
-export interface DecorRow {
+interface DecorRow {
   badges?: DecorBadge[];
   /** Lower first in this decorator's sort mode; a workspace with none goes last. Cards only. */
   sort?: number;
@@ -96,7 +96,7 @@ const MAX_FIELD_NAME_COLS = 12;
 export const MAX_FIELD_COLS = 16;
 
 /** Narrowest a row's decorator badges are cut to before the text beside them gives way. */
-export const MIN_BADGE_COLS = 6;
+const MIN_BADGE_COLS = 6;
 
 /** Longest error kept in a record, for the sidebar footer and `overbridge decorators ls`. */
 export const MAX_ERROR_COLS = 200;

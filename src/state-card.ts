@@ -1,7 +1,6 @@
 /** The workspace state card the server builds (`ob view sidebar`): its lane, glyph and colours for the sidebar, and a bounded feed that keeps the cards fresh. */
 import { ICON } from "./icons";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
-import { obView } from "./gui-views-run";
 import { type BarCell, type Cell, type Progress, STAGES, type Stage } from "./progress";
 import { COLORS, type Color } from "./term";
 
@@ -130,13 +129,6 @@ const FEED_MS = 3_000;
 
 /** Reads the cards, injected so a test needs no `ob` binary. */
 export type CardReader = () => Promise<Map<string, StateCard>>;
-
-/** The real reader: `ob view sidebar`, bounded by the query timeout. */
-export const readCards: CardReader = async () => {
-  const reply = await obView("sidebar");
-
-  return reply.status === 200 ? cardsFrom(reply.body) : new Map();
-};
 
 /**
  * The cards, kept fresh in the background so a poll never waits on a child. One read runs at a time; a failed read keeps the

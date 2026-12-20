@@ -58,6 +58,12 @@ impl Controller {
         self.prompting.is_some()
     }
 
+    /// The open prompt, with the row it was opened on.
+    #[must_use]
+    pub const fn prompt(&self) -> Option<&Prompt> {
+        self.prompting.as_ref()
+    }
+
     /// The open prompt as one footer line (question, text, cursor).
     #[must_use]
     pub fn prompt_text(&self) -> Option<String> {

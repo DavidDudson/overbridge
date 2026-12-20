@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentStateFile } from "../src/agent-state";
 import { iceboxHint, idleDaysFor, idleThreshold } from "../src/icebox-suggest";
-import { entryLines, type Entry, Section } from "../src/sidebar";
 import { withState } from "../src/state";
 
 const DAY = 86_400_000;
@@ -91,27 +90,5 @@ describe("iceboxHint", () => {
     expect(idleThreshold("w1")).toBe(30);
     config("icebox: { idle-days: 0 }\n");
     expect(idleThreshold("w1")).toBeUndefined();
-  });
-});
-
-describe("the card", () => {
-  const card = (extra: Partial<Entry>): Entry => ({ tab: "w1", section: Section.Workspaces, glyph: "󰒲", label: "w1", state: "idle", ...extra });
-  const text = (e: Entry) => entryLines(e, 0, false, 40).join("\n");
-
-  test("shows the hint on an idle card", () => {
-    expect(text(card({ idleHint: "draft PRs idle 10d · icebox?" }))).toContain("draft PRs idle 10d · icebox?");
-  });
-
-  test("a card that wants you shows that first", () => {
-    expect(text(card({ state: "waiting", idleHint: "draft PRs idle 10d · icebox?" }))).toContain("needs input");
-  });
-
-  test.each([
-    { extra: { priorityStuck: true }, shows: true },
-    { extra: { priorityStuck: true, state: "busy" as const }, shows: false },
-    { extra: { priorityStuck: true, state: "waiting" as const }, shows: false },
-    { extra: { priorityStuck: true, idleHint: "draft PRs idle 10d · icebox?" }, shows: false },
-  ])("a raised class asks for a restart only on a quiet card with no icebox hint: %o", ({ extra, shows }) => {
-    expect(text(card(extra)).includes("restart to apply")).toBe(shows);
   });
 });
