@@ -4,6 +4,8 @@
 use ob_sidebar::{BadgeIcon, QueueView, TabBadge};
 use serde_json::Value;
 
+use crate::silence::Silence;
+
 const OK: &str = "\u{f05e0}";
 const ALERT: &str = "\u{f0028}";
 const FAIL: &str = "\u{f0159}";
@@ -21,8 +23,8 @@ const BRANCH_SYNC: &str = "\u{f14ce}";
 
 /// A cache file of the meta folder, by name.
 type Read<'a> = dyn Fn(&str) -> Option<Value> + 'a;
-/// Whether a cached row is silenced now.
-type Silenced<'a> = dyn Fn(&Value) -> bool + 'a;
+/// The silence store and mentions as they are now.
+type Silences<'a> = dyn Fn() -> Silence + 'a;
 /// The requests waiting on the user, or none when they cannot be read.
 type Requests<'a> = dyn Fn() -> Option<Waiting> + 'a;
 /// How many local reviews wait on the user, or none when the state cannot be read.
@@ -39,7 +41,7 @@ pub struct Waiting {
 /// What the badges read.
 pub struct BadgeSources<'a> {
     pub read: Box<Read<'a>>,
-    pub silenced: Box<Silenced<'a>>,
+    pub silence: Box<Silences<'a>>,
     pub requests: Box<Requests<'a>>,
     pub reviews: Box<Reviews<'a>>,
 }
@@ -81,14 +83,16 @@ impl<'a> TabBadges<'a> {
         raw.get("rows").and_then(Value::as_array).cloned()
     }
 
-    fn loud(&self, row: &Value) -> bool {
-        !row.get("url").is_some_and(Value::is_string) || !(self.sources.silenced)(row)
+    /// Whether the row counts: one with no URL cannot be silenced.
+    fn loud(silence: &Silence, row: &Value) -> bool {
+        !silence.is_silenced(row)
     }
 
     /// The badge of a PR list tab (`prs` or `reviews`).
     fn list(&self, kind: &str) -> Option<TabBadge> {
         let rows = self.rows(&format!("prlist-{kind}.json"))?;
-        let loud = rows.iter().filter(|row| self.loud(row));
+        let silence = (self.sources.silence)();
+        let loud = rows.iter().filter(|row| Self::loud(&silence, row));
 
         if kind == "prs" {
             return Some(stage_badge(loud));
@@ -112,9 +116,10 @@ impl<'a> TabBadges<'a> {
             .iter()
             .filter_map(|row| Some((key_of(row)?, word(row, "status")?)))
             .collect();
+        let silence = (self.sources.silence)();
         let icons = rows
             .iter()
-            .filter(|row| word(row, "status") != Some("done") && self.loud(row))
+            .filter(|row| word(row, "status") != Some("done") && Self::loud(&silence, row))
             .map(|row| work_icon(row, &statuses))
             .collect();
 

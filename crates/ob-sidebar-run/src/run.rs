@@ -33,6 +33,7 @@ use crate::polling::Polling;
 use crate::queue::QueueRead;
 use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
+use crate::silence::Silence;
 use crate::source::{Reach as SourceReach, StateSource};
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
@@ -328,10 +329,11 @@ fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
 
 /// The tab badges, read from the caches and records under `meta`.
 fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
-    let (cache, requests, state) = (
+    let (cache, requests, state, meta) = (
         meta.to_path_buf(),
         meta.to_path_buf(),
         meta.join("state.json"),
+        meta.to_path_buf(),
     );
 
     TabBadges::new(BadgeSources {
@@ -340,7 +342,12 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
 
             serde_json::from_str(&text).ok()
         }),
-        silenced: Box::new(|_row| false),
+        silence: Box::new(move || {
+            Silence::new(
+                read_state_file(&meta.join("silenced.json")),
+                read_state_file(&meta.join("mentions.json")),
+            )
+        }),
         requests: Box::new(move || {
             let now = whole_ms();
             let waiting: Vec<_> = ob_request::Store::new(&requests)

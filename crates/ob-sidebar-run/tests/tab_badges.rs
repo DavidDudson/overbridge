@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{QueueView, TabBadge};
-    use ob_sidebar_run::{BadgeSources, TabBadges, Waiting};
+    use ob_sidebar_run::{BadgeSources, Silence, TabBadges, Waiting};
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -19,6 +19,9 @@ mod cases {
     const HAND: &str = "\u{f0e47}";
 
     fn badges(files: Vec<(&'static str, Value)>, silenced: &'static str) -> TabBadges<'static> {
+        let store =
+            json!({"items": {silenced: {"state": "silenced", "at": "2026-01-01T00:00:00Z"}}});
+
         TabBadges::new(BadgeSources {
             read: Box::new(move |name| {
                 files
@@ -26,7 +29,7 @@ mod cases {
                     .find(|(file, _)| *file == name)
                     .map(|(_, raw)| raw.clone())
             }),
-            silenced: Box::new(move |row| row.get("url").and_then(Value::as_str) == Some(silenced)),
+            silence: Box::new(move || Silence::new(store.clone(), json!({}))),
             requests: Box::new(|| {
                 Some(Waiting {
                     count: 3,
