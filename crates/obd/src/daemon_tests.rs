@@ -430,7 +430,9 @@ async fn a_client_of_another_build_is_refused_before_the_upstream_sees_it() {
 async fn events_stream_a_published_key_to_subscribers() {
     let dir = short_tmp();
     let item = front_cfg(dir.path(), 100);
-    let task = tokio::spawn(start(&item, true).unwrap().run(std::future::pending()));
+    let entry = start(&item, true).unwrap();
+    let core = entry.core();
+    let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut sub = UnixStream::connect(item.sock()).await.unwrap();
     sub.write_all(b"GET /events HTTP/1.1\r\nhost: x\r\naccept: text/event-stream\r\n\r\n")
@@ -447,15 +449,7 @@ async fn events_stream_a_published_key_to_subscribers() {
         "{seen}"
     );
 
-    let (status, _) = call(
-        &item.sock(),
-        "POST",
-        "/events/publish",
-        "content-type: application/json\r\n",
-        r#"{"key":"top:w1"}"#,
-    )
-    .await;
-    assert_eq!(status, 200);
+    core.events().publish("top:w1");
     while !seen.contains("event: changed") {
         let count = sub.read(&mut buf).await.unwrap();
         seen.push_str(&String::from_utf8_lossy(buf.get(..count).unwrap()));
@@ -469,19 +463,19 @@ async fn events_stream_a_published_key_to_subscribers() {
 }
 
 #[tokio::test]
-async fn a_bad_publish_body_is_a_400() {
+async fn no_client_can_publish_an_event_over_the_socket() {
     let dir = short_tmp();
-    let item = front_cfg(dir.path(), 100);
+    let item = cfg(dir.path(), 100, "v1", None);
     let task = tokio::spawn(start(&item, true).unwrap().run(std::future::pending()));
-    for body in ["", "nope", r#"{"key":5}"#, "{}"] {
-        assert_eq!(
-            call(&item.sock(), "POST", "/events/publish", "", body)
-                .await
-                .0,
-            400,
-            "{body:?}"
-        );
-    }
+    let (status, _) = call(
+        &item.sock(),
+        "POST",
+        "/events/publish",
+        "",
+        r#"{"key":"top:w1"}"#,
+    )
+    .await;
+    assert_eq!(status, 404);
     task.abort();
 }
 
