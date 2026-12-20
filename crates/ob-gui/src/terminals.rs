@@ -10,6 +10,9 @@ use ob_terminal::{
 };
 use ob_terminal_gpui::{PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id};
 
+use crate::agent_attach;
+use crate::daemon::Daemon;
+
 const COLUMNS: u16 = 80;
 const ROWS: u16 = 24;
 
@@ -34,16 +37,21 @@ fn socket(root: &Path) -> PathBuf {
     root.join(".overbridge").join("ptyd.sock")
 }
 
-/// The line that opens the agent's session in the real `claude` TUI, from the workspace's `origin.json`; none when the
-/// file names no session or an id with anything but letters, digits, `-` and `_`, which a shell must never see.
-fn resume_line(origin: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(origin).ok()?;
-    let session = value.get("session")?.as_str()?;
+/// The line that opens agent session `session` in the real `claude` TUI; none for an id with anything but letters, digits,
+/// `-` and `_`, which a shell must never see.
+fn resume_command(session: &str) -> Option<String> {
     let plain = !session.is_empty()
         && session
             .chars()
             .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
     plain.then(|| format!("claude --resume {session}"))
+}
+
+/// The resume line from the workspace's `origin.json`; none when the file names no session or a bad one.
+fn resume_line(origin: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(origin).ok()?;
+
+    resume_command(value.get("session")?.as_str()?)
 }
 
 /// The program a pane of `kind` runs.
@@ -84,6 +92,10 @@ pub(crate) struct Terminals {
     client: PtydClient,
     root: PathBuf,
     slots: BTreeMap<String, Slot>,
+    /// The server to ask for each workspace's agent session; none while agent panes start their own `claude`.
+    agents: Option<Daemon>,
+    /// The agent's own session id per workspace, as the server last said.
+    resumes: BTreeMap<String, String>,
 }
 
 impl Terminals {
@@ -92,15 +104,52 @@ impl Terminals {
             client: PtydClient::new(socket(&root), ClientConfig::default()),
             root,
             slots: BTreeMap::new(),
+            agents: None,
+            resumes: BTreeMap::new(),
         }
+    }
+
+    /// From now on an agent pane attaches to the session the server owns (`daemon`), or starts its own `claude` again with none.
+    pub(crate) fn attach_agents(&mut self, daemon: Option<Daemon>) {
+        self.agents = daemon;
     }
 
     /// Attach to the `workspace` pane of `kind`, starting it when it is not running; the failure stays as the
     /// pane's message, so the window says why instead of staying blank.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
+        if kind == PaneKind::Claude
+            && let Some(daemon) = self.agents.clone()
+        {
+            self.attach_agent(&daemon, (workspace, id), cx);
+            return;
+        }
         let cwd = self.root.join(workspace);
         self.start(id, kind, &request(kind, cwd), cx);
+    }
+
+    /// Shows the server's agent session of `workspace` in the slot `slot`: asks the server to ensure it, then attaches. Nothing is spawned here.
+    fn attach_agent(&mut self, daemon: &Daemon, (workspace, slot): (&str, String), cx: &mut App) {
+        if self.slots.contains_key(&slot) {
+            return;
+        }
+        let opened = agent_attach::ensure(daemon, workspace).and_then(|agent| {
+            let pane = TerminalPane::attach(
+                self.client.clone(),
+                (&agent.id, PaneKind::Claude),
+                (COLUMNS, ROWS),
+                PaneConfig::default(),
+                cx,
+            )
+            .map_err(|error| error.to_string())?;
+            if let Some(session) = agent.session {
+                self.resumes.insert(workspace.to_owned(), session);
+            }
+
+            Ok(pane)
+        });
+        let made = opened.map_or_else(Slot::Failed, |pane| Slot::Live(Box::new(pane)));
+        self.slots.insert(slot, made);
     }
 
     /// Open `file` at `line` in an editor pane of `workspace` and return its session id. One editor runs per
@@ -181,14 +230,21 @@ impl Terminals {
         let Some(Slot::Live(pane)) = self.slots.get(&session_id(workspace, PaneKind::Shell)) else {
             return Err("no shell pane".to_owned());
         };
-        let origin = self
-            .root
-            .join(".overbridge")
-            .join("agent")
-            .join(format!("{workspace}.origin.json"));
-        let text = std::fs::read_to_string(&origin)
-            .map_err(|error| format!("{}: {error}", origin.display()))?;
-        let line = resume_line(&text).ok_or_else(|| "no session recorded yet".to_owned())?;
+        let line = if self.agents.is_some() {
+            self.resumes
+                .get(workspace)
+                .and_then(|session| resume_command(session))
+        } else {
+            let origin = self
+                .root
+                .join(".overbridge")
+                .join("agent")
+                .join(format!("{workspace}.origin.json"));
+            let text = std::fs::read_to_string(&origin)
+                .map_err(|error| format!("{}: {error}", origin.display()))?;
+            resume_line(&text)
+        }
+        .ok_or_else(|| "no session recorded yet".to_owned())?;
         pane.paste(&line);
         Ok(())
     }

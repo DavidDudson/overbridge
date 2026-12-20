@@ -10,7 +10,6 @@ import { DEFAULT_CLASSES, type PriorityClass, type PriorityRule } from "./check-
 import { type LogConfig } from "./log";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import type { PriceTable } from "./prices";
-import { type WorklistScope } from "./pm/board-github";
 import type { WorkStatus } from "./pm/worklist";
 import { type UniqueMode } from "./branch-unique";
 import { type IdeConfig } from "./ide";
@@ -51,7 +50,7 @@ export interface ProjectManagement {
   /** JQL that narrows the work list's Jira query. Unset means `DEFAULT_WORKLIST_JQL`; empty means no narrowing. */
   worklistJql?: string;
   /** GitHub only: whose issues the work list shows. Unset means `assigned`. Ignored when `worklistProject` is set. */
-  worklistScope?: WorklistScope;
+  worklistScope?: "assigned" | "unassigned" | "all";
   /** GitHub only: a Projects v2 board, `<owner>/<number>` or a bare number (the repo's owner), whose items replace "assigned to me". */
   worklistProject?: string;
   /** With `worklistProject`: the Status values to list. Unset means every status except Done. */

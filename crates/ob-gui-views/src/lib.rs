@@ -9,7 +9,6 @@ mod config;
 mod fetch;
 mod key;
 mod lines;
-mod press;
 mod prs;
 mod requests;
 mod slot;
@@ -26,7 +25,6 @@ pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use lines::{Span, ViewLine};
-pub use press::{Press, Refusal as PressRefusal, plan as press_plan};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,

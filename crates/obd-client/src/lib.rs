@@ -5,8 +5,11 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+mod action;
 mod http;
 mod server_cmd;
+
+pub use action::{Sent, forwarding_allowed, human_token, send_action, send_human_action};
 
 pub use server_cmd::{ROUTES as SERVER_ROUTES, Refusal, serve, server};
 

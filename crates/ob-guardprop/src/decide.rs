@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::Path;
 
-use ob_fs::f64_from_i64;
+use ob_fs::{LockPolicy, StateLock, SystemPace, f64_from_i64};
 
 use crate::env::{Env, Reply, find};
 use crate::failure::Failure;
@@ -34,6 +34,36 @@ fn put(file: &Path, text: &str) -> Result<(), Failure> {
 
     out.write_all(text.as_bytes()).map_err(failed)?;
     fs::set_permissions(file, fs::Permissions::from_mode(0o600)).map_err(failed)
+}
+
+/// What taking the decision lock found.
+enum Claim {
+    /// The proposal is still open: hold the lock until the decision is written.
+    Held(StateLock),
+    /// Another terminal decided it first: say so.
+    Settled(Reply),
+}
+
+/// Take the lock every decision is made under, then look again: another terminal may have decided `found` while the user was reading.
+fn claim(env: &Env<'_>, found: &Proposal) -> Result<Claim, Failure> {
+    let lock = StateLock::acquire(
+        &env.meta.join("proposals").join("decide.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .map_err(|err| Failure::new(err.to_string()))?;
+
+    Ok(match read(env.meta, &found.id) {
+        Some(now) if !now.status.is_open() => Claim::Settled(Reply::said(
+            1,
+            &format!(
+                "proposal {} is already {}",
+                short(&found.id),
+                now.status.word()
+            ),
+        )),
+        _ => Claim::Held(lock),
+    })
 }
 
 /// Replace the root config with `text`, through a scratch file beside it so a reader never sees half of it.
@@ -79,6 +109,10 @@ fn reject(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
     if !(env.confirm)(&question) {
         return Ok(Reply::said(1, "not confirmed: nothing changed"));
     }
+    let _held = match claim(env, found)? {
+        Claim::Held(lock) => lock,
+        Claim::Settled(reply) => return Ok(reply),
+    };
     write(
         env.meta,
         &Proposal {
@@ -127,6 +161,10 @@ fn apply(env: &Env<'_>, found: &Proposal) -> Result<Reply, Failure> {
     if !(env.confirm)(&question) {
         return Ok(Reply::said(1, "not confirmed: nothing changed"));
     }
+    let _held = match claim(env, found)? {
+        Claim::Held(lock) => lock,
+        Claim::Settled(reply) => return Ok(reply),
+    };
     // the file must still be what the diff was drawn against
     if read_config(env.config_file)? != before {
         return Ok(Reply::said(
@@ -203,4 +241,88 @@ pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
     };
 
     done.unwrap_or_else(|failure| Reply::thrown(&failure.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const ID: &str = "0123456789abcdef0123456789abcdef";
+
+    thread_local! {
+        static META: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    fn proposal(status: Status, decided_at: Option<f64>) -> Proposal {
+        patched(status, decided_at, None)
+    }
+
+    fn patched(status: Status, decided_at: Option<f64>, patch: Option<&str>) -> Proposal {
+        Proposal {
+            id: ID.to_owned(),
+            ws: "w".to_owned(),
+            why: "y".to_owned(),
+            status,
+            created_at: 1.0,
+            patch: patch.map(str::to_owned),
+            drafted_by: None,
+            decided_at,
+        }
+    }
+
+    /// Answers yes after another terminal has already rejected the proposal.
+    fn yes_after_a_rival_decided(_question: &str) -> bool {
+        let meta = META.with(|slot| slot.borrow().clone()).unwrap();
+        write(&meta, &proposal(Status::Rejected, Some(1.0))).unwrap();
+
+        true
+    }
+
+    const CONFIG: &str = "guard:\n  read-paths:\n    - /srv/docs\n";
+    const PATCH: &str = "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n";
+
+    #[rstest::rstest]
+    #[case::reject("reject", None)]
+    #[case::apply("apply", Some(PATCH))]
+    fn a_proposal_decided_meanwhile_is_not_decided_twice(
+        #[case] word: &str,
+        #[case] patch: Option<&str>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+        fs::write(&config, CONFIG).unwrap();
+        META.with(|slot| *slot.borrow_mut() = Some(dir.path().to_owned()));
+        write(dir.path(), &patched(Status::Drafted, None, patch)).unwrap();
+        let env = Env {
+            meta: dir.path(),
+            config_file: &config,
+            now_ms: 5_000,
+            ws: None,
+            admin: false,
+            under_agent: false,
+            interactive: true,
+            confirm: yes_after_a_rival_decided,
+            new_id: || ID.to_owned(),
+        };
+
+        let reply = decide(&env, word, &[ID.to_owned()]);
+        let kept = read(dir.path(), ID).unwrap();
+
+        assert_eq!(
+            (reply.code, reply.stderr, kept.status, kept.decided_at),
+            (
+                1,
+                "proposal 01234567 is already rejected\n".to_owned(),
+                Status::Rejected,
+                Some(1.0)
+            )
+        );
+        assert_eq!(fs::read_to_string(&config).unwrap(), CONFIG);
+        assert!(!dir.path().join("proposals").join("decide.lock").exists());
+    }
 }

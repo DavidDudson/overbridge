@@ -4,6 +4,9 @@ use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
     Action, Command, Key, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
+use ob_proto::gui::{Sidebar, Top};
+
+use crate::sidebar;
 
 /// What the window must do after a key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +25,8 @@ const OPEN_PALETTE: &str = "ctrl-k";
 pub(crate) struct Controller {
     workspaces: Workspaces,
     commands: Vec<Command>,
+    /// The focused workspace's top-panel buttons, as the server last told them.
+    buttons: Vec<Command>,
     palette: Option<Palette>,
     slot: DiffSlot,
 }
@@ -36,6 +41,7 @@ impl Controller {
         Self {
             workspaces,
             commands,
+            buttons: Vec::new(),
             palette: None,
             slot: DiffSlot::new(window_available),
         }
@@ -43,6 +49,23 @@ impl Controller {
 
     pub(crate) const fn workspaces(&self) -> &Workspaces {
         &self.workspaces
+    }
+
+    /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
+    /// a sidebar leaves the list as it was and says why.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(), String> {
+        let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
+        self.workspaces.replace(sidebar::cards(&sidebar, None));
+
+        Ok(())
+    }
+
+    /// Takes in a `GET /view/top/<ws>` body: its buttons become palette commands. A body that is not a top view leaves them as they were.
+    pub(crate) fn apply_top(&mut self, body: &str) -> Result<(), String> {
+        let top: Top = serde_json::from_str(body).map_err(|error| error.to_string())?;
+        self.buttons = sidebar::buttons(&top);
+
+        Ok(())
     }
 
     /// Focus the next or the previous opened tab.
@@ -76,7 +99,9 @@ impl Controller {
             return self.press_in_palette(&name, text);
         }
         if name == OPEN_PALETTE {
-            self.palette = Some(Palette::new(self.commands.clone()));
+            self.palette = Some(Palette::new(
+                self.commands.iter().chain(&self.buttons).cloned().collect(),
+            ));
             return Outcome::Idle;
         }
         resolve(&WORKSPACE_LIST, &name).map_or(Outcome::Idle, |action| self.run(action))
@@ -269,6 +294,47 @@ mod tests {
             Outcome::Slot(SlotAction::ShowBrowser(Backing::Window))
         );
         assert_eq!(toggle(&mut controller), Outcome::Slot(SlotAction::ShowDiff));
+    }
+
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+
+    #[test]
+    fn a_sidebar_read_replaces_the_list_and_closes_tabs_of_gone_workspaces() {
+        let mut controller = controller();
+        press(&mut controller, "enter", Modifiers::NONE, None);
+        assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
+
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(()));
+
+        let names: Vec<_> = controller
+            .workspaces()
+            .cards()
+            .iter()
+            .map(|card| card.ws.as_str())
+            .collect();
+        assert_eq!(names, ["ws1", "ws2"]);
+        assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_bad_sidebar_or_top_body_changes_nothing() {
+        let mut controller = controller();
+
+        assert_eq!(controller.apply_sidebar("not json").is_err(), true);
+        assert_eq!(controller.apply_top("{}").is_err(), true);
+        assert_eq!(controller.workspaces().cards().len(), 3);
+    }
+
+    #[test]
+    fn a_top_read_adds_its_buttons_to_the_palette() {
+        let mut controller = controller();
+        assert_eq!(controller.apply_top(TOP), Ok(()));
+        press(&mut controller, "k", Modifiers::CTRL, None);
+        press(&mut controller, "b", Modifiers::NONE, Some("button"));
+        let outcome = press(&mut controller, "enter", Modifiers::NONE, None);
+
+        assert_eq!(outcome, Outcome::Press("app/open".to_owned()));
     }
 
     #[test]

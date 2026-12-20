@@ -1,0 +1,199 @@
+//! `review aggregate` against what the TypeScript CLI computed over the same panels: `tests/golden/review-aggregate.json`.
+
+use std::path::{Path, PathBuf};
+
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+
+use ob_cli::Env;
+
+use super::run_as;
+use crate::{Exit, Io};
+use super::aggregate::{Input, Output, Plan, aggregate, similar_text};
+use super::aggregate_out::to_value;
+use super::locale;
+
+fn golden() -> Vec<Value> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-aggregate.json");
+
+    serde_json::from_str(&std::fs::read_to_string(path).expect("golden")).expect("json")
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().expect("string")
+}
+
+#[test]
+fn panels_match() {
+    for case in golden() {
+        let input = &case["input"];
+        let outputs: Vec<Output> = input["outputs"]
+            .as_array()
+            .expect("outputs")
+            .iter()
+            .map(|one| Output {
+                file: text(&one["file"]).to_owned(),
+                text: text(&one["text"]).to_owned(),
+                mtime_ms: one["mtimeMs"].as_f64(),
+            })
+            .collect();
+        let plan = Some(&input["plan"])
+            .filter(|raw| !raw.is_null())
+            .map(|raw| Plan::from_value(raw).expect("plan"));
+        let own = input["own"].as_bool().expect("own");
+        let made = aggregate(&Input {
+            outputs: &outputs,
+            copilot: text(&input["copilot"]),
+            plan: plan.as_ref(),
+            own,
+        });
+
+        if case["unsupported"].as_bool() == Some(true) {
+            assert!(made.is_err(), "{}", case["name"]);
+
+            continue;
+        }
+        let made = made.expect("supported");
+        let value = to_value(&made, plan.as_ref(), "/scratch/x", own);
+
+        assert_eq!(value.to_string(), case["out"].to_string(), "{}", case["name"]);
+    }
+}
+
+#[test]
+fn similar_summaries() {
+    assert!(similar_text("Missing  AUTH check", "missing auth check"));
+    assert!(similar_text("authorization check missing for admin route handler", "Missing authorization check on the admin route handler"));
+    assert!(!similar_text("rename variable", "unclear name for helper function"));
+    assert!(!similar_text("the and for", "this that with"));
+}
+
+#[test]
+fn collation_matches_locale_compare() {
+    let order = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
+    let chars: Vec<String> = order.chars().map(String::from).collect();
+
+    for (at, left) in chars.iter().enumerate() {
+        for right in chars.iter().skip(at.saturating_add(1)) {
+            assert_eq!(locale::compare(left, right), std::cmp::Ordering::Less, "{left:?} < {right:?}");
+        }
+    }
+    assert_eq!(locale::compare("a1", "a01"), std::cmp::Ordering::Greater);
+    assert_eq!(locale::compare("ab", "Ab"), std::cmp::Ordering::Less);
+    assert!(!locale::known("é"));
+}
+
+const NOW: u64 = 1_797_000_100_000;
+
+/// A fixture folder holding the `missing-planned` panel, bound to workspace `alpha`.
+fn folder(scope: bool) -> (tempfile::TempDir, Env, PathBuf) {
+    let case = golden().into_iter().find(|one| one["name"] == "missing-planned").expect("case");
+    let root = tempfile::tempdir().expect("root");
+    let dir = root.path().join("rev");
+    let mut plan = case["input"]["plan"].clone();
+
+    if scope {
+        plan["scope"] = serde_json::json!({ "branch": "feat/x", "head": "abcdef0123", "tree": "tree-new" });
+    }
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("plan.json"), plan.to_string()).expect("plan");
+
+    for one in case["input"]["outputs"].as_array().expect("outputs") {
+        std::fs::write(dir.join(text(&one["file"])), text(&one["text"])).expect("output");
+    }
+    let env = Env {
+        root: root.path().to_path_buf(),
+        cwd: root.path().to_path_buf(),
+        name: Some("alpha".to_owned()),
+    };
+
+    if scope {
+        std::fs::write(root.path().join("config.yml"), "").expect("config");
+        assert!(
+            std::process::Command::new("git")
+                .args(["init", "-q"])
+                .arg(root.path())
+                .status()
+                .expect("git")
+                .success()
+        );
+    }
+
+    (root, env, dir)
+}
+
+fn aggregate_run(env: &Env, dir: &Path) -> (Exit, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = run_as(
+        env,
+        &["aggregate", dir.to_str().expect("path")],
+        &mut Io {
+            now_ms: NOW,
+            out: &mut out,
+            err: &mut err,
+        },
+        &|| false,
+    );
+
+    (exit, String::from_utf8(out).expect("utf8"))
+}
+
+fn lines(root: &Path, name: &str) -> Vec<Value> {
+    std::fs::read_to_string(root.join(".overbridge").join(name))
+        .unwrap_or_default()
+        .lines()
+        .map(|row| serde_json::from_str(row).expect("json"))
+        .collect()
+}
+
+#[test]
+fn a_run_saves_the_report_and_records_the_panel_once() {
+    let (root, env, dir) = folder(false);
+    let (exit, printed) = aggregate_run(&env, &dir);
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(std::fs::read_to_string(dir.join("aggregate.json")).expect("saved"), printed);
+
+    let history = lines(root.path(), "history/alpha.jsonl");
+
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["kind"], "review");
+    assert_eq!(history[0]["run"], "mxj3ei2o-x");
+    assert_eq!(
+        std::fs::read_to_string(root.path().join(".overbridge/progress/alpha.json")).expect("facts"),
+        format!("{{\"review\":{{\"at\":{NOW},\"findings\":2}},\"v\":2}}\n")
+    );
+    let stored = lines(root.path(), "findings/alpha.jsonl");
+
+    assert_eq!(stored.len(), 3);
+
+    aggregate_run(&env, &dir);
+
+    assert_eq!(lines(root.path(), "findings/alpha.jsonl").len(), 3);
+    assert_eq!(lines(root.path(), "history/alpha.jsonl").len(), 2);
+}
+
+#[test]
+fn a_repo_with_no_earlier_panel_is_recorded_here() {
+    let (_root, env, dir) = folder(true);
+
+    assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
+}
+
+#[test]
+fn a_panel_that_may_settle_an_earlier_one_is_left_to_typescript() {
+    let (root, env, dir) = folder(true);
+    let earlier = serde_json::json!({
+        "kind": "review", "at": NOW, "own": true, "run": "old-run", "tree": "tree-old",
+        "reviewers": [{ "findings": [{ "outcome": "open", "severity": "change-requested" }] }],
+    });
+
+    std::fs::create_dir_all(root.path().join(".overbridge/history")).expect("dir");
+    std::fs::write(root.path().join(".overbridge/history/alpha.jsonl"), format!("{earlier}\n")).expect("history");
+
+    let (exit, printed) = aggregate_run(&env, &dir);
+
+    assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""));
+    assert!(!dir.join("aggregate.json").exists());
+    assert_eq!(lines(root.path(), "history/alpha.jsonl").len(), 1);
+}

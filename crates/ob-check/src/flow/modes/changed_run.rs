@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::args::Parsed;
 use crate::changed::{Deps, StepKind, StepResult};
-use crate::flow::{Exit, run_plain};
+use crate::flow::{Exit, Io, WakeRun, run_with};
 use crate::graph::Fallback;
 use crate::record;
 
@@ -28,6 +28,10 @@ pub(super) struct Runner<'run> {
     pub(super) vars: &'run dyn Fn(&str) -> Option<String>,
     pub(super) log: RefCell<&'run mut dyn FnMut(&str)>,
     pub(super) count: Cell<usize>,
+    /// The batch the wakes of the target steps join.
+    pub(super) batch: String,
+    /// Whether a target step has left the agent's turn: later ones are detached at once.
+    pub(super) detached: Cell<bool>,
 }
 
 /// A line of a step's log: a refusal is held back for the summary, anything else goes on at once.
@@ -56,7 +60,7 @@ fn queued_ms(meta: &Path, ws: &str, since: i64) -> Option<i64> {
 }
 
 impl Deps for Runner<'_> {
-    fn step(&self, cmd: &[String], _kind: StepKind) -> Result<StepResult, Fallback> {
+    fn step(&self, cmd: &[String], kind: StepKind) -> Result<StepResult, Fallback> {
         let number = self.count.get();
 
         self.count.set(number.saturating_add(1));
@@ -76,10 +80,20 @@ impl Deps for Runner<'_> {
             ..self.at.clone()
         };
         let mut held: Vec<String> = Vec::new();
+        let wake = (kind == StepKind::Target).then(|| WakeRun {
+            batch: self.batch.clone(),
+            detach_now: self.detached.get(),
+            queued: Cell::new(false),
+        });
         let exit = {
             let mut sink = |line: &str| route(line, &mut held, &|text| self.log(text));
+            let io = Io {
+                vars: self.vars,
+                stdout_file: Some(&file),
+                wake: wake.as_ref(),
+            };
 
-            run_plain(self.env, &parsed, Some(&file), self.vars, &mut sink)
+            run_with(self.env, &parsed, io, &mut sink)
         };
         let Exit::Code(code) = exit else {
             return Err(Fallback);
@@ -102,13 +116,20 @@ impl Deps for Runner<'_> {
         });
 
         drop(std::fs::remove_file(&file));
+        let queued = wake
+            .as_ref()
+            .is_some_and(|found| found.queued.get() && code == 75);
+
+        if queued {
+            self.detached.set(true);
+        }
 
         Ok(StepResult {
             code,
             output,
             wall_ms: system_clock_ms().saturating_sub(started),
             queued_ms: queued_ms(&self.env.meta(), self.ws, started),
-            queued: false,
+            queued,
         })
     }
 

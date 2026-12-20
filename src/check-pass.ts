@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { withLockFile } from "./state";
 import { isRecord, isString } from "./util";
 
 /**
@@ -27,6 +28,14 @@ export type PassStore = Readonly<Record<string, Pass>>;
 export const KEPT_PASSES = 500;
 
 export const passesFile = (meta: string) => join(meta, "check-passes.json");
+
+/** The one lock both stores change under, so two checks ending together lose no entry. */
+export const checkStoreLock = (meta: string) => join(meta, "check-store.lock");
+
+const HELD = "check store is locked; a lost entry only costs a rerun";
+
+/** Give up on the lock after this long: a lost entry only costs a rerun. */
+const STORE_LOCK_WAIT_MS = 5_000;
 
 const isPass = (v: unknown): v is Pass => isRecord(v) && isString(v.tree) && Number.isFinite(v.atMs);
 
@@ -187,12 +196,14 @@ export function withPass(store: PassStore, target: PassTarget, tree: string, atM
   return Object.fromEntries([...Object.entries(store).filter(([k]) => k !== key), [key, { tree, atMs }] as const].slice(-KEPT_PASSES));
 }
 
-/** Record a pass. Two checks ending together can drop one entry, which only costs a rerun. Never throws. */
+/** Record a pass under the store lock. Never throws. */
 export function recordPass(meta: string, target: PassTarget, tree: string, atMs = Date.now()) {
   try {
-    const tmp = `${passesFile(meta)}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(withPass(readPasses(meta), target, tree, atMs)) + "\n");
-    renameSync(tmp, passesFile(meta));
+    withLockFile(checkStoreLock(meta), HELD, () => {
+      const tmp = `${passesFile(meta)}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(withPass(readPasses(meta), target, tree, atMs)) + "\n");
+      renameSync(tmp, passesFile(meta));
+    }, STORE_LOCK_WAIT_MS);
   } catch {
     // best effort
   }
@@ -269,13 +280,15 @@ export function withFailure(store: FailureStore, repo: string, command: string, 
 /** Record a failure (`failure`) or clear the command's entry (a pass). Never throws. */
 export function recordFailure(meta: string, repo: string, command: string, failure: Failure | undefined, dir = "") {
   try {
-    const store = readFailures(meta);
+    withLockFile(checkStoreLock(meta), HELD, () => {
+      const store = readFailures(meta);
 
-    if (!failure && !(passKey({ repo, dir, command }) in store)) return;
+      if (!failure && !(passKey({ repo, dir, command }) in store)) return;
 
-    const tmp = `${failuresFile(meta)}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(withFailure(store, repo, command, failure, dir)) + "\n", { mode: 0o600 });
-    renameSync(tmp, failuresFile(meta));
+      const tmp = `${failuresFile(meta)}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(withFailure(store, repo, command, failure, dir)) + "\n", { mode: 0o600 });
+      renameSync(tmp, failuresFile(meta));
+    }, STORE_LOCK_WAIT_MS);
   } catch {
     // best effort
   }

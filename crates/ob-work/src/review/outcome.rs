@@ -6,18 +6,14 @@
 //! load, a facts file with a number JavaScript prints differently) is `Exit::Fallback`, before anything is written.
 
 use std::collections::BTreeSet;
-use std::fs::DirBuilder;
-use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 
 use ob_cli::Env;
 use serde_json::{Value, json};
 
+use super::writers::{self, append, cut_history, safe_name};
 use super::{facts, print};
 use crate::{Exit, Io};
-
-/// A history file is cut to its newest half past this size.
-const HISTORY_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// The note a fixed finding's disposition carries.
 const FIXED_NOTE: &str = "fixed in the mob-review apply step";
@@ -79,40 +75,23 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// `runId`: when the plan started in base 36, then the first seven characters of its head, else its branch, else `x`.
+/// `runId` of the saved plan.
 fn run_id(plan: &Value) -> Option<String> {
     let started = plan
         .get("startedAt")?
         .as_u64()
         .filter(|at| *at < (1 << 53))?;
-    let scope = plan.get("scope");
     let named = |key: &str| {
-        scope
+        plan.get("scope")
             .and_then(|found| found.get(key))
             .and_then(Value::as_str)
     };
-    let from = named("head").or_else(|| named("branch")).unwrap_or("x");
-    let mut digits = Vec::new();
-    let mut left = started;
 
-    while left > 0 {
-        digits.push(char::from_digit(u32::try_from(left % 36).ok()?, 36)?);
-        left /= 36;
-    }
-    let base36: String = if digits.is_empty() {
-        "0".to_owned()
-    } else {
-        digits.iter().rev().collect()
-    };
-
-    Some(format!(
-        "{base36}-{}",
-        from.chars().take(7).collect::<String>()
-    ))
+    writers::run_id(started, named("branch"), named("head"))
 }
 
 /// Whether the repo at `top` records its panels (`review.record`, true unless its config says no). None when the config does not load.
-fn records(env: &Env, top: &str) -> Option<bool> {
+pub(super) fn records(env: &Env, top: &str) -> Option<bool> {
     let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
     let name = Path::new(top).file_name()?.to_str()?;
     let config = ob_config::load_config_file(
@@ -130,45 +109,6 @@ fn records(env: &Env, top: &str) -> Option<bool> {
             .and_then(Value::as_bool)
             .unwrap_or(true),
     )
-}
-
-/// `safeName`: anything but a word character, `@`, `.` or `-` becomes `_`.
-fn safe_name(ws: &str) -> String {
-    ws.chars()
-        .map(|found| {
-            if found.is_ascii_alphanumeric() || matches!(found, '_' | '@' | '.' | '-') {
-                found
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-fn append(dir: &Path, ws: &str, lines: &[Value]) -> bool {
-    if lines.is_empty() {
-        return true;
-    }
-    let made = dir.is_dir()
-        || DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)
-            .is_ok();
-
-    made && ob_fs::append(&dir.join(format!("{}.jsonl", safe_name(ws))), lines).is_ok()
-}
-
-/// Cut a history file past `HISTORY_MAX_BYTES` to its newest half.
-fn cut_history(file: &Path) {
-    if std::fs::metadata(file).is_ok_and(|found| found.len() > HISTORY_MAX_BYTES)
-        && let Ok(text) = std::fs::read_to_string(file)
-    {
-        let lines: Vec<&str> = text.split('\n').filter(|row| !row.is_empty()).collect();
-        let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-
-        drop(std::fs::write(file, format!("{kept}\n")));
-    }
 }
 
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {

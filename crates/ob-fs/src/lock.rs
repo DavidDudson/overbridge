@@ -137,6 +137,7 @@ fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
 /// `rm -f`: a file that is already gone is fine.
 fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
+        Err(_) if path.is_dir() => fs::remove_dir(path),
         Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
         Ok(()) | Err(_) => Ok(()),
     }
@@ -222,6 +223,17 @@ mod tests {
         let lock = StateLock::acquire(&path, LockPolicy::default(), &pace).unwrap();
         assert_eq!(pace.pauses.get(), 3, "pauses before the holder let go");
         drop(lock);
+    }
+
+    #[test]
+    fn a_stale_directory_lock_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.lock");
+
+        fs::create_dir_all(&path).unwrap();
+        remove(&path).unwrap();
+
+        assert!(!path.exists());
     }
 
     #[test]

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import type { PrRow } from "../src/pr-rows";
 import { Severity } from "../src/review-aggregate";
 import { holdFindings } from "../src/review-held";
-import { findingRows, labelWithFindings } from "../src/review-marks";
 import { decorateRows, reviewWsFor } from "../src/review-rows";
 import { envCell } from "../src/reviews-view";
 import { ReviewStatus, type State } from "../src/state";
@@ -32,19 +31,5 @@ describe("review rows", () => {
     expect(envCell({ ...row(1), review: { status: "ready", kept: 2, total: 5 } }, 0, false).text).toBe("● 2/5");
     expect(envCell({ ...row(1), review: { status: "preparing", kept: 0, total: 0 } }, 0, false).text).toContain("prep");
     expect(envCell({ ...row(1), review: { status: "posted", kept: 0, total: 0 } }, 0, false).text).toBe("✓ posted");
-  });
-});
-
-describe("diff markers", () => {
-  test("lists a file's findings by line, kept ones filled and dropped ones hollow", () => {
-    const rows = findingRows(held.findings, "a.ts", 60).map((r) => r.replace(/\x1b\[[0-9;]*m/g, "").trim());
-    expect(rows[0]).toBe("◆ L4 change: bad");
-    expect(rows[1]).toBe("◇ L9 later: idea");
-    expect(findingRows(held.findings, "b.ts", 60)).toEqual([]);
-  });
-
-  test("the file list shows how many findings a file has", () => {
-    expect(labelWithFindings("a.ts", held.findings, "a.ts")).toBe("a.ts ◆2");
-    expect(labelWithFindings("b.ts", held.findings, "b.ts")).toBe("b.ts");
   });
 });
