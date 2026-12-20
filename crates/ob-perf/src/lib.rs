@@ -3,6 +3,7 @@
 mod commands;
 mod denials;
 mod errors;
+mod findings;
 mod fmt;
 mod frame;
 mod hooks;
@@ -23,6 +24,10 @@ pub use denials::{
 pub use errors::{
     ERROR_COLUMNS, ERROR_DEFAULT, ERROR_PRESETS, ErrorOp, ErrorRow, ErrorsScreen, list_errors,
     render_errors,
+};
+pub use findings::{
+    FINDING_COLUMNS, FINDING_DEFAULT, FINDING_PRESETS, FindingRow, FindingsMatrix, FindingsMode,
+    FindingsTotals, list_findings, render_findings,
 };
 pub use frame::{ListCursor, ViewFrame};
 pub use hooks::{
