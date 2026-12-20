@@ -1,10 +1,12 @@
 //! The terminal sidebar's host: `ob-sidebar` on a terminal through `ob-pane`.
 
+mod actions;
 mod app;
 mod history;
 mod runner;
 mod tabs;
 
+pub use actions::{MuxActions, Site};
 pub use app::{App, Look, Looks, Poll, Settled, World};
 pub use history::{History, Travelled, move_with_history, read_history, travel, visit};
 pub use runner::{ChildRunner, Ends, child_error};

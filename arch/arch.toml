@@ -163,7 +163,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
-ob-sidebar-run = 21 # the pane over a world (App and its facets), the tab history and tab moves, and the child runner
+ob-sidebar-run = 25 # the pane over a world (App and its facets), the tab history and tab moves, the child runner and the action keys
 ob-action = 22          # +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate
 ob-argv = 7
 ob-gui-api = 90
