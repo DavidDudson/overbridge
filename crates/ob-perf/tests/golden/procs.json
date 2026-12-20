@@ -1,0 +1,2313 @@
+{
+ "cases": [
+  {
+   "name": "default",
+   "sort": {
+    "column": "cpu",
+    "desc": true
+   },
+   "tree": false,
+   "expanded": [],
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▸ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▸ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▸ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by cpu ▼ · 4s ago \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        procs   ▼cpu                 mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not r…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▸ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Gamma                              0    20% [||        ]   684M                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ gamma2                             3    20% [||        ]   684M  top: obd 20%                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "mem-asc",
+   "sort": {
+    "column": "mem",
+    "desc": false
+   },
+   "tree": false,
+   "expanded": [],
+   "selected": 1,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▸ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▸ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▸ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by mem ▲ · 4s ago \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        procs    cpu                ▲mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not r…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m▸ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Gamma                              0    20% [||        ]   684M                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ gamma2                             3    20% [||        ]   684M  top: obd 20%                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "workspace-desc-expanded",
+   "sort": {
+    "column": "workspace",
+    "desc": true
+   },
+   "tree": false,
+   "expanded": [
+    "alpha",
+    "beta"
+   ],
+   "selected": 2,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▸ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▸ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▸ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "beta:200",
+     "group": "beta",
+     "depth": 1,
+     "text": "  200 claude                             3.0% [          ]   500M  claude",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "beta:sub:b1",
+     "group": "beta",
+     "depth": 1,
+     "text": "  subagent x                     b1",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▾ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "alpha:100",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  100 claude                             121% [||||||||||]   879M  claude --resume",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:103",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    103 cargo                             60% [||||||    ]    98M  cargo test -p a",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:101",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    101 bun                               20% [||        ]   293M  bun test",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:102",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    102 node                              20% [||        ]   293M  node x",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:110",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  110 tmux                               0.2% [          ]    12M  tmux",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:sub:ag1",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  subagent Explore               ag1",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:sub:ag2",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  subagent agent                 ag2",
+     "kind": "workspace",
+     "isGroup": false
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by workspace ▼ · 4s ago \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace▼                       procs    cpu                 mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not r…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▸ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m▸ gamma2                             3    20% [||        ]   684M  top: obd 20%                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Gamma                              0    20% [||        ]   684M                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   200 claude                             3.0% [          ]   500M  claude                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   subagent x                     b1                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "tree-on",
+   "sort": {
+    "column": "cpu",
+    "desc": true
+   },
+   "tree": true,
+   "expanded": [],
+   "selected": 1,
+   "offset": 0,
+   "height": 30,
+   "width": 110,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▾ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "zz-stray:300",
+     "group": "zz-stray",
+     "depth": 1,
+     "text": "  300 sleep                               50% [|||||     ]   900K  sleep 9",
+     "kind": "stray",
+     "isGroup": false
+    },
+    {
+     "key": "zz-stray:301",
+     "group": "zz-stray",
+     "depth": 2,
+     "text": "    301 sh                               0.0% [          ]    10K  sh",
+     "kind": "stray",
+     "isGroup": false
+    },
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▾ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "old:400",
+     "group": "old",
+     "depth": 1,
+     "text": "  400 vim                                0.0% [          ]     1M  vim",
+     "kind": "gone",
+     "isGroup": false
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▾ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "alpha:100",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  100 claude                             121% [||||||||||]   879M  claude --resume",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:103",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    103 cargo                             60% [||||||    ]    98M  cargo test -p a",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:101",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    101 bun                               20% [||        ]   293M  bun test",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:102",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    102 node                              20% [||        ]   293M  node x",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:110",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  110 tmux                               0.2% [          ]    12M  tmux",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:sub:ag1",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  subagent Explore               ag1",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:sub:ag2",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  subagent agent                 ag2",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▾ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▾ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2:500",
+     "group": "gamma2",
+     "depth": 1,
+     "text": "  500 obd                                 20% [||        ]   684M  obd serve",
+     "kind": "server",
+     "isGroup": false
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "beta:200",
+     "group": "beta",
+     "depth": 1,
+     "text": "  200 claude                             3.0% [          ]   500M  claude",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "beta:sub:b1",
+     "group": "beta",
+     "depth": 1,
+     "text": "  subagent x                     b1",
+     "kind": "workspace",
+     "isGroup": false
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by cpu ▼ · 4s ago \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        procs   ▼cpu                 mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▾ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not r…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m  300 sleep                               50% [|||||     ]   900K  sleep 9                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m    301 sh                               0.0% [          ]    10K  sh                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▾ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m  400 vim                                0.0% [          ]     1M  vim                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   100 claude                             121% [||||||||||]   879M  claude --resume                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m     103 cargo                             60% [||||||    ]    98M  cargo test -p a                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m     101 bun                               20% [||        ]   293M  bun test                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m     102 node                              20% [||        ]   293M  node x                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   110 tmux                               0.2% [          ]    12M  tmux                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   subagent Explore               ag1                                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   subagent agent                 ag2                                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ Gamma                              0    20% [||        ]   684M                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ gamma2                             3    20% [||        ]   684M  top: obd 20%                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   500 obd                                 20% [||        ]   684M  obd serve                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   200 claude                             3.0% [          ]   500M  claude                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   subagent x                     b1                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "tree-on-collapse-one",
+   "sort": null,
+   "tree": true,
+   "expanded": [
+    "alpha"
+   ],
+   "selected": 0,
+   "offset": 0,
+   "height": 30,
+   "width": 110,
+   "message": "expanded",
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▾ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "old:400",
+     "group": "old",
+     "depth": 1,
+     "text": "  400 vim                                0.0% [          ]     1M  vim",
+     "kind": "gone",
+     "isGroup": false
+    },
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▾ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "zz-stray:300",
+     "group": "zz-stray",
+     "depth": 1,
+     "text": "  300 sleep                               50% [|||||     ]   900K  sleep 9",
+     "kind": "stray",
+     "isGroup": false
+    },
+    {
+     "key": "zz-stray:301",
+     "group": "zz-stray",
+     "depth": 2,
+     "text": "    301 sh                               0.0% [          ]    10K  sh",
+     "kind": "stray",
+     "isGroup": false
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "beta:200",
+     "group": "beta",
+     "depth": 1,
+     "text": "  200 claude                             3.0% [          ]   500M  claude",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "beta:sub:b1",
+     "group": "beta",
+     "depth": 1,
+     "text": "  subagent x                     b1",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▾ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▾ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2:500",
+     "group": "gamma2",
+     "depth": 1,
+     "text": "  500 obd                                 20% [||        ]   684M  obd serve",
+     "kind": "server",
+     "isGroup": false
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · default order · 4s ago \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        procs    cpu                 mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m▾ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m  400 vim                                0.0% [          ]     1M  vim                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▾ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not r…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m  300 sleep                               50% [|||||     ]   900K  sleep 9                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m    301 sh                               0.0% [          ]    10K  sh                                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   200 claude                             3.0% [          ]   500M  claude                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   subagent x                     b1                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ Gamma                              0    20% [||        ]   684M                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▾ gamma2                             3    20% [||        ]   684M  top: obd 20%                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m   500 obd                                 20% [||        ]   684M  obd serve                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mexpanded                                                                                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "procs-asc-narrow",
+   "sort": {
+    "column": "procs",
+    "desc": false
+   },
+   "tree": false,
+   "expanded": [],
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 70,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▸ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▸ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▸ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by procs ▲ · 4s ago \u001b[0m\u001b[38;5;245m──────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        proc▲    cpu                 mem…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m▸ old                                1   0.0% [          ]     1M…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▸ zz-stray                           2    50% [|||||     ]   900K…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Gamma                              0    20% [||        ]   684M…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ beta                               1   3.0% [          ]   500M…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ gamma2                             3    20% [||        ]   684M…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ alpha                              5   152% [||||||||||]   2.3G…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                         \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "scrolled",
+   "sort": {
+    "column": "cpu",
+    "desc": true
+   },
+   "tree": true,
+   "expanded": [],
+   "selected": 5,
+   "offset": 3,
+   "height": 9,
+   "width": 110,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▾ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "zz-stray:300",
+     "group": "zz-stray",
+     "depth": 1,
+     "text": "  300 sleep                               50% [|||||     ]   900K  sleep 9",
+     "kind": "stray",
+     "isGroup": false
+    },
+    {
+     "key": "zz-stray:301",
+     "group": "zz-stray",
+     "depth": 2,
+     "text": "    301 sh                               0.0% [          ]    10K  sh",
+     "kind": "stray",
+     "isGroup": false
+    },
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▾ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "old:400",
+     "group": "old",
+     "depth": 1,
+     "text": "  400 vim                                0.0% [          ]     1M  vim",
+     "kind": "gone",
+     "isGroup": false
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▾ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "alpha:100",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  100 claude                             121% [||||||||||]   879M  claude --resume",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:103",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    103 cargo                             60% [||||||    ]    98M  cargo test -p a",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:101",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    101 bun                               20% [||        ]   293M  bun test",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:102",
+     "group": "alpha",
+     "depth": 2,
+     "text": "    102 node                              20% [||        ]   293M  node x",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:110",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  110 tmux                               0.2% [          ]    12M  tmux",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:sub:ag1",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  subagent Explore               ag1",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "alpha:sub:ag2",
+     "group": "alpha",
+     "depth": 1,
+     "text": "  subagent agent                 ag2",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▾ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▾ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2:500",
+     "group": "gamma2",
+     "depth": 1,
+     "text": "  500 obd                                 20% [||        ]   684M  obd serve",
+     "kind": "server",
+     "isGroup": false
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▾ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "beta:200",
+     "group": "beta",
+     "depth": 1,
+     "text": "  200 claude                             3.0% [          ]   500M  claude",
+     "kind": "workspace",
+     "isGroup": false
+    },
+    {
+     "key": "beta:sub:b1",
+     "group": "beta",
+     "depth": 1,
+     "text": "  subagent x                     b1",
+     "kind": "workspace",
+     "isGroup": false
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by cpu ▼ · 4s ago \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        procs   ▼cpu                 mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▾ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m  400 vim                                0.0% [          ]     1M  vim                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty",
+   "sort": {
+    "column": "cpu",
+    "desc": true
+   },
+   "tree": false,
+   "expanded": [],
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 110,
+   "message": null,
+   "snapshot": {
+    "at": 1699999995600,
+    "cpuSeconds": {},
+    "groups": [
+     {
+      "name": "alpha",
+      "kind": "workspace",
+      "cpuPercent": 152.3,
+      "rssKb": 2400000,
+      "procs": 5,
+      "roots": [
+       {
+        "pid": 100,
+        "comm": "claude",
+        "label": "claude --resume",
+        "cpuPercent": 120.5,
+        "rssKb": 900000,
+        "children": [
+         {
+          "pid": 101,
+          "comm": "bun",
+          "label": "bun test",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 102,
+          "comm": "node",
+          "label": "node x",
+          "cpuPercent": 20,
+          "rssKb": 300000,
+          "children": []
+         },
+         {
+          "pid": 103,
+          "comm": "cargo",
+          "label": "cargo test -p a",
+          "cpuPercent": 60,
+          "rssKb": 100000,
+          "children": []
+         }
+        ]
+       },
+       {
+        "pid": 110,
+        "comm": "tmux",
+        "label": "tmux",
+        "cpuPercent": 0.2,
+        "rssKb": 12000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "ag1",
+        "type": "Explore",
+        "startedMs": 1
+       },
+       {
+        "id": "ag2",
+        "type": "",
+        "startedMs": 2
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "kind": "workspace",
+      "cpuPercent": 3,
+      "rssKb": 512000,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 200,
+        "comm": "claude",
+        "label": "claude",
+        "cpuPercent": 3,
+        "rssKb": 512000,
+        "children": []
+       }
+      ],
+      "subagents": [
+       {
+        "id": "b1",
+        "type": "x",
+        "startedMs": 1
+       }
+      ]
+     },
+     {
+      "name": "zz-stray",
+      "kind": "stray",
+      "cpuPercent": 50,
+      "rssKb": 900,
+      "procs": 2,
+      "roots": [
+       {
+        "pid": 300,
+        "comm": "sleep",
+        "label": "sleep 9",
+        "cpuPercent": 50,
+        "rssKb": 900,
+        "children": [
+         {
+          "pid": 301,
+          "comm": "sh",
+          "label": "sh",
+          "cpuPercent": 0,
+          "rssKb": 10,
+          "children": []
+         }
+        ]
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "old",
+      "kind": "gone",
+      "cpuPercent": 0,
+      "rssKb": 1500,
+      "procs": 1,
+      "roots": [
+       {
+        "pid": 400,
+        "comm": "vim",
+        "label": "vim",
+        "cpuPercent": 0,
+        "rssKb": 1500,
+        "children": []
+       }
+      ],
+      "subagents": []
+     },
+     {
+      "name": "Gamma",
+      "kind": "orchestration",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 0,
+      "roots": [],
+      "subagents": []
+     },
+     {
+      "name": "gamma2",
+      "kind": "server",
+      "cpuPercent": 20,
+      "rssKb": 700000,
+      "procs": 3,
+      "roots": [
+       {
+        "pid": 500,
+        "comm": "obd",
+        "label": "obd serve",
+        "cpuPercent": 20,
+        "rssKb": 700000,
+        "children": []
+       }
+      ],
+      "subagents": []
+     }
+    ]
+   },
+   "rows": [
+    {
+     "key": "zz-stray",
+     "group": "zz-stray",
+     "depth": 0,
+     "text": "▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not reach it",
+     "kind": "stray",
+     "isGroup": true
+    },
+    {
+     "key": "old",
+     "group": "old",
+     "depth": 0,
+     "text": "▸ old                                1   0.0% [          ]     1M  not in state: left by a removed workspace",
+     "kind": "gone",
+     "isGroup": true
+    },
+    {
+     "key": "alpha",
+     "group": "alpha",
+     "depth": 0,
+     "text": "▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%",
+     "kind": "workspace",
+     "isGroup": true
+    },
+    {
+     "key": "Gamma",
+     "group": "Gamma",
+     "depth": 0,
+     "text": "▸ Gamma                              0    20% [||        ]   684M  ",
+     "kind": "orchestration",
+     "isGroup": true
+    },
+    {
+     "key": "gamma2",
+     "group": "gamma2",
+     "depth": 0,
+     "text": "▸ gamma2                             3    20% [||        ]   684M  top: obd 20%",
+     "kind": "server",
+     "isGroup": true
+    },
+    {
+     "key": "beta",
+     "group": "beta",
+     "depth": 0,
+     "text": "▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%",
+     "kind": "workspace",
+     "isGroup": true
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Processes · by cpu ▼ · 4s ago \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                        procs   ▼cpu                 mem  busiest / note                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m▸ zz-stray                           2    50% [|||||     ]   900K  stray session: the live one does not r…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31m▸ old                                1   0.0% [          ]     1M  not in state: left by a removed worksp…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ alpha                              5   152% [||||||||||]   2.3G  2 subagents  top: claude 121%          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ Gamma                              0    20% [||        ]   684M                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ gamma2                             3    20% [||        ]   684M  top: obd 20%                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1m▸ beta                               1   3.0% [          ]   500M  1 subagent  top: claude 3.0%           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}
