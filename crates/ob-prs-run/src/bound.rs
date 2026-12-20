@@ -126,6 +126,7 @@ impl Runs {
         let text = input.map(str::trim).filter(|text| !text.is_empty());
 
         self.done = None;
+        self.stop();
 
         if binding.prompt.is_some() && text.is_none() {
             self.done = Some(failed(&binding.label, "nothing typed, so nothing done"));
@@ -152,6 +153,15 @@ impl Runs {
         self.done = Some(send(host, binding, target, text));
     }
 
+    /// Kill a run still going and drop its stderr file, so a second binding or the pane quitting leaves no orphan.
+    fn stop(&mut self) {
+        if let Some(mut found) = self.running.take() {
+            drop(found.child.kill());
+            drop(found.child.wait());
+            drop(std::fs::remove_file(&found.stderr));
+        }
+    }
+
     pub(crate) fn poll(&mut self) -> Option<Outcome> {
         if let Some(done) = self.done.take() {
             return Some(done);
@@ -176,6 +186,12 @@ impl Runs {
         drop(std::fs::remove_file(&finished.stderr));
 
         Some(run_outcome(&finished.label, status.unwrap_or(124), &stderr))
+    }
+}
+
+impl Drop for Runs {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 

@@ -381,6 +381,11 @@ impl Actions for Machine<'_> {
         for row in rows {
             let key = format!("{}#{}", row.repo, row.number);
 
+            // a failure stays on screen over the rows after it
+            if said.starts_with("error: ") {
+                break;
+            }
+
             said = match ob_work::toggle_url(&self.env.meta(), &row.url, at) {
                 Ok(state) => format!("{state} {key}"),
                 Err(error) => format!("error: could not save the silence for {key}: {error}"),
