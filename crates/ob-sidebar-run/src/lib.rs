@@ -1,6 +1,7 @@
 //! The terminal sidebar's host: `ob-sidebar` on a terminal through `ob-pane`.
 
 mod actions;
+mod agent_cards;
 mod app;
 mod bindings;
 mod cards;
@@ -19,6 +20,7 @@ mod source;
 mod tabs;
 mod views;
 
+pub use agent_cards::AgentCards;
 pub use actions::{MuxActions, Site};
 pub use bindings::{Facts, MuxBindings};
 pub use app::{App, Look, Looks, Poll, Settled, World};
