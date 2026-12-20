@@ -5728,6 +5728,7 @@ dependencies = [
 name = "ob-worklist-cmd"
 version = "2.0.0"
 dependencies = [
+ "ob-pane",
  "ob-proto",
  "ob-termtext",
  "ob-worklist",
