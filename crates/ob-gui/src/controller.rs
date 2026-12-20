@@ -2,9 +2,10 @@
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
-    Action, Command, Key, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
+    Action, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name,
+    resolve,
 };
-use ob_gui_views::{ActionCall, icebox_call, kill_call, thaw_call};
+use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
 
 use crate::sidebar;
@@ -27,6 +28,34 @@ pub(crate) enum Outcome {
 
 const OPEN_PALETTE: &str = "ctrl-k";
 
+/// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Leader {
+    modifier: Modifiers,
+    key: String,
+}
+
+impl Leader {
+    /// The chord `text` names; none for `off`, an empty value or anything else that is not a modifier and a key.
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let (modifier, key) = text.trim().split_once('-')?;
+        let modifier = match modifier {
+            "ctrl" => Modifiers::CTRL,
+            "alt" => Modifiers::ALT,
+            _ => return None,
+        };
+
+        (!key.is_empty()).then(|| Self {
+            modifier,
+            key: key.to_owned(),
+        })
+    }
+
+    fn matches(&self, key: &Key) -> bool {
+        key.name == self.key && key.modifiers.contains(self.modifier)
+    }
+}
+
 pub(crate) struct Controller {
     workspaces: Workspaces,
     commands: Vec<Command>,
@@ -36,6 +65,9 @@ pub(crate) struct Controller {
     slot: DiffSlot,
     /// The workspace whose kill the last key armed; any other key disarms it.
     armed_kill: Option<String>,
+    leader: Option<Leader>,
+    /// Whether the leader chord was pressed and the next key picks a button.
+    awaiting_button: bool,
 }
 
 impl Controller {
@@ -52,7 +84,43 @@ impl Controller {
             palette: None,
             slot: DiffSlot::new(window_available),
             armed_kill: None,
+            leader: None,
+            awaiting_button: false,
         }
+    }
+
+    /// Sets the leader chord; none leaves the buttons to the palette.
+    pub(crate) fn with_leader(mut self, leader: Option<Leader>) -> Self {
+        self.leader = leader;
+        self
+    }
+
+    /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
+    /// None when `key` is not part of a chord and goes on to the pane that has focus.
+    pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
+        if self.awaiting_button {
+            self.awaiting_button = false;
+            let name = key_name(key);
+            let ws = self.workspaces.focused().map(str::to_owned);
+
+            return Some(match ws {
+                Some(ws) if name.chars().count() == 1 => {
+                    Outcome::Act(button_press_call(&ws, &name))
+                }
+                Some(_) | None => Outcome::Idle,
+            });
+        }
+        if self
+            .leader
+            .as_ref()
+            .is_some_and(|leader| leader.matches(key))
+        {
+            self.awaiting_button = true;
+
+            return Some(Outcome::Notice("leader: press a button key".to_owned()));
+        }
+
+        None
     }
 
     pub(crate) const fn workspaces(&self) -> &Workspaces {
@@ -208,10 +276,10 @@ mod tests {
         Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
     };
-    use ob_gui_views::{icebox_call, kill_call, thaw_call};
+    use ob_gui_views::{button_press_call, icebox_call, kill_call, thaw_call};
     use pretty_assertions::assert_eq;
 
-    use super::{Controller, Outcome};
+    use super::{Controller, Leader, Outcome};
 
     fn key(name: &str, modifiers: Modifiers) -> Key {
         Key {
@@ -305,6 +373,52 @@ mod tests {
                 Outcome::Act(icebox_call("b")),
             )
         );
+    }
+
+    #[test]
+    fn the_leader_chord_then_a_key_presses_that_button_of_the_open_tab() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.press(&key("j", Modifiers::NONE), None);
+        controller.press(&key("enter", Modifiers::NONE), None);
+        let chord = |controller: &mut Controller, name: &str, modifiers| {
+            controller.leader_press(&key(name, modifiers))
+        };
+
+        let steps = [
+            chord(&mut controller, "r", Modifiers::NONE),
+            chord(&mut controller, "space", Modifiers::CTRL),
+            chord(&mut controller, "r", Modifiers::NONE),
+            chord(&mut controller, "r", Modifiers::NONE),
+            chord(&mut controller, "space", Modifiers::CTRL),
+            chord(&mut controller, "escape", Modifiers::NONE),
+        ];
+
+        assert_eq!(
+            steps,
+            [
+                None,
+                Some(Outcome::Notice("leader: press a button key".to_owned())),
+                Some(Outcome::Act(button_press_call("b", "r"))),
+                None,
+                Some(Outcome::Notice("leader: press a button key".to_owned())),
+                Some(Outcome::Idle),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_leader_is_a_modifier_and_a_key() {
+        let cases = [
+            ("ctrl-space", true),
+            ("alt-x", true),
+            ("off", false),
+            ("", false),
+            ("shift-x", false),
+            ("ctrl-", false),
+        ];
+        for (text, valid) in cases {
+            assert_eq!(Leader::parse(text).is_some(), valid, "{text}");
+        }
     }
 
     #[test]

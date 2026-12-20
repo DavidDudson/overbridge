@@ -19,6 +19,9 @@ const THAW: &str = "thaw";
 /// The action that removes a workspace.
 const RM: &str = "rm";
 
+/// The action that presses a top panel button by its key.
+const BUTTON_PRESS: &str = "button-press";
+
 /// One action request: its name and arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -83,6 +86,15 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
     call
 }
 
+/// Presses the top panel button of `workspace` that has `key`: the leader chord's second key.
+#[must_use]
+pub fn button_press_call(workspace: &str, key: &str) -> ActionCall {
+    ActionCall::new(
+        BUTTON_PRESS,
+        [("workspace", workspace.into()), ("key", key.into())],
+    )
+}
+
 /// Freezes `workspace`, as the tmux sidebar's `z` does.
 #[must_use]
 pub fn icebox_call(workspace: &str) -> ActionCall {
@@ -140,7 +152,12 @@ mod tests {
 
     #[test]
     fn a_workspace_life_call_names_the_workspace() {
-        let calls = [icebox_call("w1"), thaw_call("w1"), kill_call("w1")];
+        let calls = [
+            icebox_call("w1"),
+            thaw_call("w1"),
+            kill_call("w1"),
+            button_press_call("w1", "r"),
+        ];
 
         assert_eq!(
             calls.map(|call| (call.action, args(&call))),
@@ -151,6 +168,7 @@ mod tests {
                     "rm",
                     json!({"workspace": "w1", "begin": true, "cause": "kill"})
                 ),
+                ("button-press", json!({"workspace": "w1", "key": "r"})),
             ]
         );
     }
@@ -199,6 +217,10 @@ mod tests {
             request_deny_call("abc", "d1"),
             proposal_decide_call("ws1", 3, 2, &Verdict::Change("shorter".to_owned())),
             proposal_decide_call("ws1", 3, 2, &Verdict::Approve),
+            icebox_call("w1"),
+            thaw_call("w1"),
+            kill_call("w1"),
+            button_press_call("w1", "r"),
         ];
 
         let words: Vec<(Vec<String>, bool)> = calls
@@ -252,6 +274,20 @@ mod tests {
                         .map(str::to_owned)
                         .to_vec(),
                     true
+                ),
+                (["icebox", "w1"].map(str::to_owned).to_vec(), false),
+                (["thaw", "w1"].map(str::to_owned).to_vec(), false),
+                (
+                    ["rm", "w1", "--begin", "--cause", "kill"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    false
+                ),
+                (
+                    ["top", "press", "r", "--ws", "w1"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    false
                 ),
             ]
         );
