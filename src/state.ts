@@ -348,42 +348,53 @@ function writeState(s: State) {
 }
 
 /**
- * Read-modify-write state under an exclusive lock. If `fn` throws, nothing is
- * written, so claims are only recorded when the git operation succeeded.
+ * Run `fn` holding the exclusive `wx` lock file at `path`: the one lock scheme every writer of a shared file uses, and the same protocol as
+ * the Rust `StateLock`. A lock older than a minute is taken over; after `waitMs` it fails with `heldMessage`.
  */
-export function withState<T>(fn: (s: State) => T): T {
-  mkdirSync(metaDir(), { recursive: true });
-  const deadline = Date.now() + LOCK_WAIT_MS;
+export function withLockFile<T>(path: string, heldMessage: string, fn: () => T, waitMs = LOCK_WAIT_MS): T {
+  const deadline = Date.now() + waitMs;
   let fd: number | undefined;
 
   while (fd === undefined) {
     try {
-      fd = openSync(lockPath(), "wx");
+      fd = openSync(path, "wx");
     } catch (e: any) {
       if (e.code !== "EEXIST") throw e;
 
       try {
-        if (Date.now() - statSync(lockPath()).mtimeMs > LOCK_STALE_MS) {
-          rmSync(lockPath(), { force: true });
+        if (Date.now() - statSync(path).mtimeMs > LOCK_STALE_MS) {
+          rmSync(path, { force: true });
           continue;
         }
       } catch {}
 
-      if (Date.now() > deadline) fail(`state is locked (${lockPath()}); delete it if no ws command is running`);
+      if (Date.now() > deadline) fail(heldMessage);
       Bun.sleepSync(50);
     }
   }
 
   try {
+    return fn();
+  } finally {
+    closeSync(fd);
+    rmSync(path, { force: true });
+  }
+}
+
+/**
+ * Read-modify-write state under an exclusive lock. If `fn` throws, nothing is
+ * written, so claims are only recorded when the git operation succeeded.
+ */
+export function withState<T>(fn: (s: State) => T): T {
+  mkdirSync(metaDir(), { recursive: true });
+
+  return withLockFile(lockPath(), `state is locked (${lockPath()}); delete it if no ws command is running`, () => {
     const s = readState();
     const out = fn(s);
     writeState(s);
 
     return out;
-  } finally {
-    closeSync(fd);
-    rmSync(lockPath(), { force: true });
-  }
+  });
 }
 
 /**

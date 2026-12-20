@@ -10,6 +10,8 @@ pub mod gate;
 mod num;
 pub mod pass;
 #[cfg(test)]
+mod pass_lock_tests;
+#[cfg(test)]
 mod pass_tests;
 pub mod run;
 pub mod scope;
