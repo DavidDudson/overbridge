@@ -10,10 +10,12 @@ use gpui::{
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
+use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
 use ob_gui_views::{GuiViewsSection, TopView, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
+use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
@@ -106,6 +108,14 @@ pub(crate) struct Launch {
 }
 
 /// The root view of the window.
+/// What the shell draws over the focused tab's pane.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Overlay {
+    None,
+    Requests,
+    Composer,
+}
+
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
@@ -129,7 +139,13 @@ pub(crate) struct Shell {
     diffs: Diffs,
     /// The requests pane, drawn over the tab while it is open.
     requests: RequestsHost,
-    requests_open: bool,
+    overlay: Overlay,
+    /// The chat section: the composer exists only when it is enabled.
+    chat: ChatSection,
+    /// What a composer needs to post, and the composer of each workspace that has opened one.
+    root: std::path::PathBuf,
+    daemon: Option<Daemon>,
+    composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
     /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
@@ -168,6 +184,11 @@ impl Shell {
             )
         });
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let chat = launch
+            .settings
+            .sock
+            .as_deref()
+            .map_or_else(ChatSection::default, worker::load_chat);
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -175,9 +196,13 @@ impl Shell {
         Self {
             _list: list,
             started: launch.started,
-            diffs: Diffs::new(root, launch.theme.clone(), daemon),
             requests,
-            requests_open: false,
+            overlay: Overlay::None,
+            chat,
+            composers: HashMap::new(),
+            diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            root,
+            daemon,
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -514,13 +539,79 @@ impl Shell {
 
     /// Alt-R: the requests pane over the tab, or back to the tab. Opening reads the requests.
     fn toggle_requests(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.requests_open = !self.requests_open;
-        if self.requests_open {
+        self.overlay = if self.overlay == Overlay::Requests {
+            Overlay::None
+        } else {
+            Overlay::Requests
+        };
+        if self.overlay == Overlay::Requests {
             window.focus(&self.focus, cx);
             Self::run_job(self.requests.reader(), cx);
         } else {
             self.focus_tab(window, cx);
         }
+    }
+
+    /// Alt-I: the composer of the focused workspace over its tab, or back to the tab; nothing while the chat is off.
+    fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if !self.chat.enabled {
+            return;
+        }
+        self.overlay = if self.overlay == Overlay::Composer {
+            Overlay::None
+        } else {
+            Overlay::Composer
+        };
+        if self.overlay == Overlay::Composer {
+            self.composers.entry(ws.clone()).or_insert_with(|| {
+                ComposerHost::new(&self.chat, &ws, self.root.clone(), self.daemon.clone())
+            });
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Posts a message on a background thread, then shows why obd refused it, if it did.
+    fn run_send(ws: String, send: Send, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let note = cx
+                .background_executor()
+                .spawn(async move { send.run() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.finish_send(&ws, note);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Shows why obd refused the last message of `ws`.
+    fn finish_send(&mut self, ws: &str, note: Option<String>) {
+        if let Some(host) = self.composers.get_mut(ws) {
+            host.finish(note);
+        }
+    }
+
+    /// Gives a key to the open composer; true when it used it.
+    fn composer_key(&mut self, key: &Key, text: Option<&str>, cx: &Context<'_, Self>) -> bool {
+        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return false;
+        };
+        let Some(host) = self.composers.get_mut(&ws) else {
+            return false;
+        };
+        let (outcome, sends) = host.key(key, text);
+        for send in sends {
+            Self::run_send(ws.clone(), send, cx);
+        }
+
+        outcome == KeyOutcome::Consumed
     }
 
     /// Runs a decision or read of the requests on a background thread, then shows what it came to.
@@ -602,7 +693,13 @@ impl Shell {
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
-        if self.requests_open {
+        if self.overlay == Overlay::Composer
+            && let Some(host) = self.composers.get_mut(&workspace)
+        {
+            let rows = host.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
+        if self.overlay == Overlay::Requests {
             let rows = self.requests.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
@@ -648,6 +745,8 @@ impl Shell {
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
+        } else if is_toggle_composer(event) {
+            self.toggle_composer(window, cx);
         } else if is_toggle_requests(event) {
             self.toggle_requests(window, cx);
         } else if is_toggle_diff(event) {
@@ -706,7 +805,14 @@ impl Shell {
             name: keystroke.key.clone(),
             modifiers,
         };
-        if self.requests_open
+        if self.overlay == Overlay::Composer
+            && self.controller.palette().is_none()
+            && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
+        {
+            cx.notify();
+            return;
+        }
+        if self.overlay == Overlay::Requests
             && self.controller.palette().is_none()
             && self.requests_key(&key, window, cx)
         {
@@ -899,6 +1005,11 @@ fn is_leave(event: &KeyDownEvent) -> bool {
 /// Alt-T hands the keyboard to the top pane and back.
 fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
+}
+
+/// Alt-I shows or hides the chat composer.
+fn is_toggle_composer(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "i"
 }
 
 /// Alt-R shows or hides the requests that wait on the user.

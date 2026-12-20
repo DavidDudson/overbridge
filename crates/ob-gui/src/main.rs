@@ -7,6 +7,7 @@
 
 mod actions;
 mod agent_attach;
+mod composer_host;
 mod controller;
 mod daemon;
 mod diffs;
@@ -17,6 +18,8 @@ mod requests_host;
 mod shell;
 mod sidebar;
 mod terminals;
+#[cfg(test)]
+mod test_obd;
 mod theme_file;
 mod top_host;
 mod top_view;
