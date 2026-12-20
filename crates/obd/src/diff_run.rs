@@ -58,8 +58,11 @@ impl DiffHandle {
         }
     }
 
-    fn view(&self, ws: &str) -> Result<Value, Failure> {
-        let view = self.host.view(ws, Instant::now())?;
+    fn view(&self, ws: &str, scope: Scope) -> Result<Value, Failure> {
+        let view = match scope {
+            Scope::Tree => self.host.view(ws, Instant::now())?,
+            Scope::Branch => self.host.branch_view(ws)?,
+        };
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
     }
 
@@ -68,10 +71,27 @@ impl DiffHandle {
     }
 }
 
+/// What a read of a diff compares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// The working tree against `HEAD`, watched for changes.
+    Tree,
+    /// The commits of the branch against its merge base with the default branch (`?scope=branch`).
+    Branch,
+}
+
+/// The scope a query names: `scope=branch` is the branch, anything else the working tree.
+#[must_use]
+pub fn scope_of(query: Option<&str>) -> Scope {
+    let branch = query.is_some_and(|text| text.split('&').any(|pair| pair == "scope=branch"));
+
+    if branch { Scope::Branch } else { Scope::Tree }
+}
+
 /// Answers one `GET /view/diff/<ws>`.
-pub async fn answer(handle: &DiffHandle, ws: &str) -> Reply {
+pub async fn answer(handle: &DiffHandle, ws: &str, scope: Scope) -> Reply {
     let (worker, name) = (handle.clone(), ws.to_owned());
-    match tokio::task::spawn_blocking(move || worker.view(&name)).await {
+    match tokio::task::spawn_blocking(move || worker.view(&name, scope)).await {
         Ok(Ok(view)) => Reply::json(200, &view),
         Ok(Err(error)) => Reply::json(404, &json!({ "error": error.to_string() })),
         Err(_) => Reply::json(500, &json!({ "error": "diff read aborted" })),
@@ -107,5 +127,14 @@ mod tests {
     #[case("/view/top/w1", None)]
     fn the_route_names_one_workspace(#[case] path: &str, #[case] want: Option<&str>) {
         assert_eq!(diff_of(path), want);
+    }
+
+    #[rstest]
+    #[case(None, Scope::Tree)]
+    #[case(Some("scope=branch"), Scope::Branch)]
+    #[case(Some("x=1&scope=branch"), Scope::Branch)]
+    #[case(Some("scope=tree"), Scope::Tree)]
+    fn the_query_picks_the_scope(#[case] query: Option<&str>, #[case] want: Scope) {
+        assert_eq!(scope_of(query), want);
     }
 }

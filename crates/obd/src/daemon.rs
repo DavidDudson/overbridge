@@ -641,14 +641,16 @@ async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Res
     if matches!(route, Route::Action) {
         action(core, req).await
     } else {
-        diff_view(core, req.uri().path()).await
+        diff_view(core, req.uri().path(), req.uri().query()).await
     }
 }
 
 /// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
-async fn diff_view(core: &Arc<Core>, path: &str) -> Response<Body> {
+async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Response<Body> {
     let answered = match (core.diffs(), crate::diff_run::diff_of(path)) {
-        (Some(handle), Some(ws)) => crate::diff_run::answer(handle, ws).await,
+        (Some(handle), Some(ws)) => {
+            crate::diff_run::answer(handle, ws, crate::diff_run::scope_of(query)).await
+        }
         _ => Reply::json(404, &serde_json::json!({ "error": "not found" })),
     };
     reply(&answered)
