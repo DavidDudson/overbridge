@@ -1663,6 +1663,34 @@
       "description": "Line lower stack branches up with origin and check a push drops nothing."
     },
     {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "layers",
+          "description": "Layers bottom first as branch:lines:files, with :independent for work that can land alone, as an array or comma-separated; adds the plan and build steps",
+          "type": "list",
+          "example": [
+            "feat/1-a:120:3",
+            "feat/2-b:300:8:independent"
+          ]
+        },
+        {
+          "name": "trunk",
+          "description": "Default branch the plan is based on; read from origin when omitted",
+          "type": "string",
+          "example": "main"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "stack_policy",
+      "cli": [
+        "stack",
+        "policy"
+      ],
+      "description": "The repo's stack rules (style, max-depth, intensity thresholds) as JSON; with layers, the PR plan and build steps they call for. Read it instead of hardcoding PR sizes or stack depth; exit 1 when the depth cap refuses the plan."
+    },
+    {
       "positionals": [
         {
           "name": "repo",

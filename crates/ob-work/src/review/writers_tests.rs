@@ -55,7 +55,11 @@ fn run_ids_match() {
         let args = case["args"].as_array().expect("args");
 
         assert_eq!(
-            run_id(args[0].as_u64().expect("at"), args[1].as_str(), args[2].as_str()),
+            run_id(
+                args[0].as_u64().expect("at"),
+                args[1].as_str(),
+                args[2].as_str()
+            ),
             Some(text(&case["out"]).to_owned())
         );
     }
@@ -86,7 +90,10 @@ fn records_match() {
         );
 
         assert_eq!(made.to_string(), case["out"].to_string());
-        assert_eq!(writers::findings_to_fix(&made), case["fix"].as_u64().expect("fix"));
+        assert_eq!(
+            writers::findings_to_fix(&made),
+            case["fix"].as_u64().expect("fix")
+        );
     }
 }
 
@@ -157,7 +164,11 @@ fn stored_findings_are_not_stored_twice() {
     let one = json!({ "kind": "finding", "id": "aa", "at": 1 });
     let note = json!({ "kind": "disposition", "id": "aa", "at": 1 });
 
-    assert!(append_findings(dir.path(), "w", vec![one.clone(), note.clone()]));
+    assert!(append_findings(
+        dir.path(),
+        "w",
+        vec![one.clone(), note.clone()]
+    ));
     assert!(append_findings(dir.path(), "w", vec![one, note]));
 
     let rows = std::fs::read_to_string(dir.path().join("findings/w.jsonl")).expect("file");
@@ -168,8 +179,14 @@ fn stored_findings_are_not_stored_twice() {
 #[test]
 fn a_run_suffix_cut_inside_a_surrogate_pair_is_not_made() {
     assert_eq!(run_id(36, Some("abcdef😀"), None), None);
-    assert_eq!(run_id(36, Some("😀abcdefg"), None), Some("10-😀abcde".to_owned()));
-    assert_eq!(run_id(36, Some("abcdefgh"), None), Some("10-abcdefg".to_owned()));
+    assert_eq!(
+        run_id(36, Some("😀abcdefg"), None),
+        Some("10-😀abcde".to_owned())
+    );
+    assert_eq!(
+        run_id(36, Some("abcdefgh"), None),
+        Some("10-abcdefg".to_owned())
+    );
 }
 
 #[test]
@@ -179,10 +196,20 @@ fn a_torn_line_does_not_hide_the_stored_findings() {
     let path = dir.path().join("findings/w.jsonl");
 
     std::fs::create_dir_all(dir.path().join("findings")).expect("dir");
-    std::fs::write(&path, [one.to_string().as_bytes(), b"\n{\"id\":\"\xF0\x9F"].concat()).expect("file");
+    std::fs::write(
+        &path,
+        [one.to_string().as_bytes(), b"\n{\"id\":\"\xF0\x9F"].concat(),
+    )
+    .expect("file");
 
     assert!(append_findings(dir.path(), "w", vec![one]));
-    assert_eq!(std::fs::read(&path).expect("file").split(|byte| *byte == b'\n').count(), 2);
+    assert_eq!(
+        std::fs::read(&path)
+            .expect("file")
+            .split(|byte| *byte == b'\n')
+            .count(),
+        2
+    );
 }
 
 #[test]

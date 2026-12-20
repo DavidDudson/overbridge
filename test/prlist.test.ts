@@ -1,20 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { age, readPrs, renderPrList, rowsFromSearch, searchCommand } from "../src/prlist-run";
+import { age, readPrs } from "../src/prlist-run";
+import { prsView } from "../src/prs-view";
+import type { PrListKind } from "../src/prlist-data";
+import type { PrRow } from "../src/pr-rows";
 
-const hit = { number: 7, title: "Fix", url: "https://github.com/o/r/pull/7", repository: { nameWithOwner: "o/r" }, author: { login: "a" }, isDraft: false, updatedAt: "2026-11-11T00:00:00Z" };
+const row: PrRow = { repo: "o/r", number: 7, title: "Fix", url: "https://github.com/o/r/pull/7", author: "a", draft: false, updatedAt: "2026-11-11T00:00:00Z" };
+
+type Frame = { selected: number; offset: number; height: number; width: number };
+
+const renderPrList = (kind: PrListKind, rows: readonly PrRow[], frame: Frame) => (kind === "prs" ? prsView : reviewsView).render(rows, { message: "", now: Date.now(), ...frame });
 
 describe("pr lists", () => {
-  test("search command scopes to orgs and the list kind", () => {
-    const mine = searchCommand("prs", ["DavidDudson", "megaport"]);
-    expect(mine).toContain("--author=@me");
-    expect(mine).toContain("--owner=DavidDudson");
-    expect(mine).toContain("--owner=megaport");
-    expect(searchCommand("reviews", [])).toContain("--review-requested=@me");
-    expect(searchCommand("reviews", []).some((a) => a.startsWith("--owner"))).toBe(false);
-  });
-  test("rows from gh output", () => {
-    expect(rowsFromSearch(JSON.stringify([hit]))[0]).toMatchObject({ repo: "o/r", number: 7, author: "a", draft: false });
-  });
   test("failed gh throws its first line", async () => {
     await expect(readPrs("prs", [], () => ({ ok: false, code: 1, stdout: "", stderr: "boom\nmore" }))).rejects.toThrow("boom");
   });
@@ -25,7 +21,7 @@ describe("pr lists", () => {
   });
   test("render marks selection and empty state", () => {
     expect(renderPrList("reviews", [], { selected: 0, offset: 0, height: 10, width: 80 }).join("\n")).toContain("nothing waiting for your review");
-    expect(renderPrList("prs", rowsFromSearch(JSON.stringify([hit])), { selected: 0, offset: 0, height: 10, width: 80 }).join("\n")).toContain("o/r");
+    expect(renderPrList("prs", [row], { selected: 0, offset: 0, height: 10, width: 80 }).join("\n")).toContain("o/r");
   });
 });
 

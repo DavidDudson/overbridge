@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedState } from "./helpers/seed-state";
-import { agentStatePath, markSubagent, readAgentDetail } from "../src/agent-state";
+import { agentStatePath, readAgentDetail } from "../src/agent-state";
 import { cacheIsStale, STALE_CACHE_MS } from "../src/sidebar";
 
 let tmp: string;
@@ -46,11 +46,6 @@ describe("hook record", () => {
     mkdirSync(join(meta, "agent"), { recursive: true });
     writeFileSync(agentStatePath(meta, "w"), JSON.stringify({ state: "busy", at: 4000 }));
     expect(readAgentDetail("w", 5000)?.since).toBe(4000);
-  });
-  test("agents counts subagents and live background shells", () => {
-    seedState(meta, "w", { state: "done", at: Date.now(), since: Date.now(), bg: [111, 222] });
-    markSubagent(meta, "w", "a1");
-    expect(readAgentDetail("w", Date.now(), (p) => p === 111)).toMatchObject({ state: "bg", agents: 2 });
   });
   test("a tool name with control characters is dropped by the reader", () => {
     mkdirSync(join(meta, "agent"), { recursive: true });

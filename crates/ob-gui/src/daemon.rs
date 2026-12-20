@@ -4,7 +4,7 @@
 //! worker thread (`worker.rs`), never on the window's. Every call has a time limit: the socket's read and write timeouts, which
 //! bound idle time, and a cap on the size of a reply.
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -14,8 +14,6 @@ use serde::Deserialize;
 
 /// The most a reply may hold before it is given up on: a view is a few kilobytes, so more is a fault.
 const MAX_REPLY: u64 = 4 * 1024 * 1024;
-/// The most header lines read from a reply to the change stream.
-const MAX_HEADER_LINES: usize = 64;
 
 /// A reply: its status and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,21 +96,38 @@ impl Daemon {
         method: &str,
         path: &str,
         extra: &str,
+        body: &str,
     ) -> Result<(), FetchError> {
         let length = if method == "POST" {
-            "content-length: 0\r\n"
+            format!("content-length: {}\r\n", body.len())
         } else {
-            ""
+            String::new()
         };
         let head = format!("{method} {path} HTTP/1.0\r\nhost: overbridge\r\n{extra}{length}\r\n");
 
-        stream.write_all(head.as_bytes()).map_err(unavailable)
+        stream.write_all(head.as_bytes()).map_err(unavailable)?;
+        stream.write_all(body.as_bytes()).map_err(unavailable)
     }
 
     /// One request, answered with whatever status the server gave.
     pub(crate) fn call(&self, method: &str, path: &str) -> Result<Reply, FetchError> {
+        self.call_with(method, path, "")
+    }
+
+    /// One request with a JSON `body`, answered with whatever status the server gave.
+    pub(crate) fn call_with(
+        &self,
+        method: &str,
+        path: &str,
+        body: &str,
+    ) -> Result<Reply, FetchError> {
         let mut stream = self.connect(Some(self.timeout))?;
-        Self::send(&mut stream, method, path, "")?;
+        let extra = if body.is_empty() {
+            ""
+        } else {
+            "content-type: application/json\r\n"
+        };
+        Self::send(&mut stream, method, path, extra, body)?;
         let mut raw = Vec::new();
         stream
             .take(MAX_REPLY.saturating_add(1))
@@ -136,33 +151,9 @@ impl Daemon {
         }
     }
 
-    /// Opens `GET /events` and reads its header; the reader then gives the frames as they come, with no idle limit.
-    pub(crate) fn open_events(&self) -> Result<BufReader<UnixStream>, FetchError> {
-        let mut stream = self.connect(None)?;
-        Self::send(
-            &mut stream,
-            "GET",
-            "/events",
-            "accept: text/event-stream\r\n",
-        )?;
-        let mut reader = BufReader::new(stream);
-        let mut status = String::new();
-        reader.read_line(&mut status).map_err(unavailable)?;
-        if status.split(' ').nth(1) != Some("200") {
-            return Err(unavailable(format!(
-                "the change stream answered {}",
-                status.trim()
-            )));
-        }
-        for _ in 0..MAX_HEADER_LINES {
-            let mut line = String::new();
-            reader.read_line(&mut line).map_err(unavailable)?;
-            if line.trim().is_empty() {
-                return Ok(reader);
-            }
-        }
-
-        Err(unavailable("the change stream header never ended"))
+    /// The socket this daemon is reached on.
+    pub(crate) fn sock(&self) -> &std::path::Path {
+        &self.sock
     }
 }
 
@@ -262,24 +253,6 @@ mod tests {
             server.join().expect("server").first().map(String::as_str),
             Some("POST /refresh/top/w1 HTTP/1.0\r\nhost: overbridge\r\ncontent-length: 0\r\n\r\n")
         );
-    }
-
-    #[test]
-    fn the_change_stream_gives_its_frames_after_the_header() {
-        let dir = PathBuf::from("/tmp").join(format!("obg-sse-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let server = serve(
-            vec![
-                "HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"worklist\"}\n\n",
-            ],
-            dir.join("s.sock"),
-        );
-        let mut reader = daemon_in(&dir).open_events().expect("opens");
-        let mut text = String::new();
-        reader.read_to_string(&mut text).expect("reads");
-
-        assert_eq!(text, "event: changed\ndata: {\"key\":\"worklist\"}\n\n");
-        server.join().expect("server");
     }
 
     #[test]

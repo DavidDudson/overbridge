@@ -9,7 +9,7 @@
 //! signals it, which the supervisor reads first. Nothing ever signals obd.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
     write_launcher,
 };
-use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, error};
+use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -36,6 +36,8 @@ const POLL: Duration = Duration::from_millis(100);
 const SPAWN_RETRY: Duration = Duration::from_secs(2);
 /// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL (`RELAUNCH_KILL_MS` in `src/commands.ts`).
 const RELAUNCH_KILL: Duration = Duration::from_secs(10);
+/// How often the socket wire looks at its idle state; with no exit time it only keeps the watch thread parked.
+const WIRE_IDLE_CHECK: Duration = Duration::from_secs(3600);
 /// Frames an attach stream may hold before the client counts as gone.
 const BACKLOG: usize = 256;
 
@@ -44,6 +46,8 @@ const BACKLOG: usize = 256;
 pub struct SessionHandle {
     host: Arc<Host>,
     supervised: Arc<Mutex<BTreeSet<String>>>,
+    /// Where the holders and the supervision records live; none when the terminals are obd's own children.
+    holders: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for SessionHandle {
@@ -58,7 +62,56 @@ impl SessionHandle {
         Self {
             host: Arc::new(host),
             supervised: Arc::default(),
+            holders: None,
         }
+    }
+
+    /// The host on terminals held by detached holders under `meta`, so a restart of obd leaves the agents running; run
+    /// [`SessionHandle::adopt_held`] once the handle is installed.
+    #[must_use]
+    pub fn holding(meta: &Path, scrollback: usize, exe: PathBuf) -> Self {
+        let dir = crate::holder_run::holders_dir(meta);
+        let backend = ob_pty::holder::Holders::new(
+            &dir,
+            scrollback,
+            Box::new(crate::holder_run::ProcessLaunch { exe }),
+        );
+        let mut handle = Self::new(Host::new(Box::new(backend), scrollback));
+        handle.holders = Some(dir);
+
+        handle
+    }
+
+    /// Take over the holders a previous obd left running, and supervise again the agents that were supervised. Returns how many.
+    #[must_use]
+    pub fn adopt_held(&self) -> usize {
+        let Some(dir) = self.holders.as_deref() else {
+            return 0;
+        };
+
+        ob_pty::holder::adopt_all(dir)
+            .into_iter()
+            .map(|(id, spawned)| self.take_over(dir, &id, spawned))
+            .filter(|took| *took)
+            .count()
+    }
+
+    fn take_over(&self, dir: &Path, id: &str, spawned: Spawned) -> bool {
+        if let Err(err) = self.host.adopt(id, spawned) {
+            tracing::warn!(session = %id, error = %err, "a running agent was not taken over");
+            return false;
+        }
+        let Some(body) = crate::holder_run::read_body(dir, id) else {
+            return true;
+        };
+        if let Some(sup) = body.supervise.clone() {
+            if let Ok(mut text) = self.supervised.lock() {
+                text.insert(id.to_owned());
+            }
+            tokio::spawn(supervise(self.clone(), body, sup));
+        }
+
+        true
     }
 
     /// The host on real pseudo-terminals, with the default scrollback.
@@ -71,6 +124,26 @@ impl SessionHandle {
     #[must_use]
     pub fn native_with(scrollback: usize) -> Self {
         Self::new(Host::new(Box::new(NativePty), scrollback))
+    }
+
+    /// Serve the host's socket wire (what the GUI terminal speaks) on `sock`, over the same sessions the `/session` routes serve, so
+    /// every frontend of a workspace attaches to one agent session. The listener thread lives as long as the daemon.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the socket cannot be bound or its thread started.
+    pub fn serve_wire(&self, sock: &Path) -> std::io::Result<()> {
+        let listener = ob_pty::daemon::bind(sock)?;
+        let (host, sock) = (Arc::clone(&self.host), sock.to_path_buf());
+        let idle = ob_pty::daemon::Idle {
+            check: WIRE_IDLE_CHECK,
+            exit_after: Duration::MAX,
+        };
+        std::thread::Builder::new()
+            .name("obd-session-wire".into())
+            .spawn(move || drop(ob_pty::daemon::run(&listener, &sock, &host, idle)))?;
+
+        Ok(())
     }
 
     /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.
@@ -213,17 +286,22 @@ async fn respawn(
     let id = &body.id;
     loop {
         tokio::time::sleep(restart.delay).await;
+        if !handle.supervised.lock().is_ok_and(|text| text.contains(id)) {
+            // the workspace was removed while the agent waited to start again
+            return None;
+        }
         let started = Instant::now();
         let mut spec = body.spec();
         spec.argv = sup.argv(&restart.extra);
-        match handle.host.spawn(id, &spec, body.size()) {
+        match handle.host.restart(id, &spec, body.size()) {
             Ok(_) => {
                 return Some(Restarted {
                     streak: restart.streak,
                     started,
                 });
             }
-            Err(error::Failure::Exists(_)) => return None,
+            // running already, or retired with its workspace: nothing to start
+            Err(error::Failure::Exists(_) | error::Failure::Unknown(_)) => return None,
             Err(err) => {
                 let failed = restart_after(started.elapsed(), restart.streak);
                 restart.streak = failed.streak;
@@ -284,6 +362,9 @@ fn finish(handle: &SessionHandle, id: &str) {
     if let Ok(mut text) = handle.supervised.lock() {
         text.remove(id);
     }
+    if let Some(dir) = &handle.holders {
+        crate::holder_run::remove_body(dir, id);
+    }
 }
 
 fn error(status: u16, message: &str) -> Reply {
@@ -333,6 +414,16 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
             }),
             Err(reply) => reply,
         },
+        Call::ReapWorkspace(ws) => {
+            if let Ok(mut text) = handle.supervised.lock() {
+                // a supervisor waiting to start the agent again must not bring it back
+                text.retain(|id| !ob_pty::host::belongs_to(id, ws));
+            }
+
+            let (dropped, kept) = handle.host.reap_workspace(ws);
+
+            Reply::json(200, &json!({ "reaped": dropped, "kept": kept }))
+        }
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),
             Err(err) => pty_error(&err),
@@ -365,6 +456,9 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
         Err(err) => return pty_error(&err),
     };
     if let Some(sup) = body.supervise.clone() {
+        if let Some(dir) = &handle.holders {
+            crate::holder_run::write_body(dir, &body);
+        }
         if let Ok(mut text) = handle.supervised.lock() {
             text.insert(body.id.clone());
         }
@@ -566,6 +660,136 @@ mod tests {
             text.push_str(&String::from_utf8_lossy(&right[5..]));
         }
         text
+    }
+
+    fn output_text(frames: &[ob_pty::frame::Frame]) -> String {
+        frames
+            .iter()
+            .filter_map(|frame| match frame {
+                ob_pty::frame::Frame::Output(bytes) => {
+                    Some(String::from_utf8_lossy(bytes).into_owned())
+                }
+                ob_pty::frame::Frame::Exit(_) => None,
+            })
+            .collect()
+    }
+
+    /// What a GUI terminal reads from the socket wire of session `id` until "hello" shows.
+    fn socket_output(sock: &Path, id: &str) -> String {
+        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+        let mut stream = std::os::unix::net::UnixStream::connect(sock).unwrap();
+        stream
+            .write_all(format!("{{\"op\":\"attach\",\"id\":\"{id}\"}}\n").as_bytes())
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let mut decoder = ob_pty::frame::FrameDecoder::default();
+        let mut seen = String::new();
+        let mut chunk = [0_u8; 4096];
+        while !seen.contains("hello") {
+            let count = reader.read(&mut chunk).unwrap();
+            seen.push_str(&output_text(&decoder.push(&chunk[..count]).unwrap()));
+        }
+
+        seen
+    }
+
+    fn listed(handle: &SessionHandle) -> Vec<String> {
+        let reply = answer(handle, &Call::List, b"");
+        let body: Value = serde_json::from_str(&reply.body).unwrap();
+
+        body["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn the_route_and_the_socket_attach_to_one_agent_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        let sock = dir.path().join(ob_pty::SOCKET_NAME);
+        handle.serve_wire(&sock).unwrap();
+        let id = ob_pty::agent_id("w1");
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body(&id, "echo hello; cat", dir.path(), None).as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+
+        let mut tmux = attach(&handle, &id).unwrap();
+        first_output(&mut tmux, "hello").await;
+        let gui = tokio::task::spawn_blocking(move || socket_output(&sock, &id));
+
+        assert!(
+            gui.await.unwrap().contains("hello"),
+            "the socket client sees what the route client saw"
+        );
+        assert_eq!(listed(&handle), [ob_pty::agent_id("w1")]);
+        let killed = answer(
+            &handle,
+            &Call::Signal(ob_pty::agent_id("w1")),
+            br#"{"signal":"kill"}"#,
+        );
+        assert_eq!(killed.status, 200);
+        wait_idle(&handle).await;
+    }
+
+    #[tokio::test]
+    async fn ending_a_workspace_leaves_no_session_of_it_and_keeps_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        for id in [
+            "agent-w1",
+            "gui-w1-claude",
+            "gui-w1-shell",
+            "gui-w10-claude",
+            "gui-w2-shell",
+        ] {
+            let spawned = answer(
+                &handle,
+                &Call::Spawn,
+                spawn_body(id, "cat", dir.path(), None).as_bytes(),
+            );
+            assert_eq!(spawned.status, 200, "{id}");
+        }
+
+        let reply = answer(&handle, &Call::ReapWorkspace("w1".into()), b"");
+
+        assert_eq!(reply.status, 200);
+        assert_eq!(listed(&handle), ["gui-w10-claude", "gui-w2-shell"]);
+        for id in ["gui-w10-claude", "gui-w2-shell"] {
+            let killed = answer(&handle, &Call::Signal(id.into()), br#"{"signal":"kill"}"#);
+            assert_eq!(killed.status, 200);
+        }
+        wait_idle(&handle).await;
+    }
+
+    #[tokio::test]
+    async fn ending_a_workspace_stops_its_supervisor_from_starting_the_agent_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let handle = SessionHandle::native();
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body(&ob_pty::agent_id("w"), "cat", dir.path(), Some(&meta)).as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+        assert!(handle.busy());
+
+        let reply = answer(&handle, &Call::ReapWorkspace("w".into()), b"");
+
+        assert_eq!(reply.status, 200);
+        assert!(
+            !handle.busy(),
+            "nothing runs and nothing is supervised any more"
+        );
     }
 
     #[tokio::test]

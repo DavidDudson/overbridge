@@ -1,9 +1,8 @@
 import type { AgentState } from "./agent-state";
 import { type DigestWants } from "./watch-digest";
-import { DraftHold, failsOnlyWithMain } from "./ci-hold";
 import type { PrRow } from "./pr-rows";
 import { WATCH_MARKER } from "./watch-turn";
-import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
+import type { State, WatchEntry, WatchFired } from "./state";
 
 /** Pure rules for watching a finished workspace's open PR (`State.watching`); `src/watch-run.ts` runs them. */
 
@@ -16,10 +15,10 @@ export const WatchMark = { Watching: "watching", Paused: "paused", Stuck: "stuck
 export type WatchMark = (typeof WatchMark)[keyof typeof WatchMark];
 
 /** Whether the user paused `entry` from @prs: no trigger fires and its workspace is not removed while idle. */
-export const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
+const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
 
 /** The one of `keys` naming `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently. */
-export function matchWatchKey(keys: readonly string[], slug: string, pr: number): string | undefined {
+function matchWatchKey(keys: readonly string[], slug: string, pr: number): string | undefined {
   const want = watchKey(slug, pr).toLowerCase();
 
   return keys.find((k) => k.toLowerCase() === want);
@@ -60,77 +59,6 @@ export interface Trigger {
 
 /** The row fields a trigger reads. */
 export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "updatedAt" | "activity" | "botThreads" | "failing" | "checksCut">;
-
-/** What holds a PR's conflict and CI triggers back on one tick (`draftHoldOf`, `failsOnlyWithMain`). */
-export interface TriggerGate {
-  draft: DraftHold;
-  /** Checks red on the default branch. */
-  mainFailing: readonly string[];
-}
-
-export const OPEN_GATE: TriggerGate = { draft: DraftHold.Open, mainFailing: [] };
-
-/** The newest review or comment by a login that matches `bots` after `since` (ISO), with its login. */
-export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegExp[], since: string): { login: string; at: string } | undefined {
-  return Object.entries(row.activity ?? {})
-    .filter(([login, at]) => at > since && bots.some((b) => b.test(login)))
-    .map(([login, at]) => ({ login, at }))
-    .reduce<{ login: string; at: string } | undefined>((best, a) => (best === undefined || a.at > best.at ? a : best), undefined);
-}
-
-/**
- * The triggers `row` fires for `entry`: each once per bot activity, per head commit, or per count of open bot threads.
- * Feedback and conflicts read the PR as it is now (open bot threads, `mergeable`), so what was there before the watch
- * began fires too; only bot activity needs a time to compare with. `gate` holds conflicts and CI back (`TriggerGate`).
- */
-export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[], gate: TriggerGate = OPEN_GATE): Trigger[] {
-  const head = row.head ?? "";
-  const unheld = gate.draft === DraftHold.Open;
-  const conflict: Trigger[] = unheld && row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
-  const ci: Trigger[] = unheld && row.ci === "failure" && !failsOnlyWithMain(row, gate.mainFailing) && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
-
-  return [...feedbackTriggers(entry, row, bots), ...conflict, ...ci];
-}
-
-/** The feedback trigger for new bot activity or a new count of open bot threads; none when neither. */
-function feedbackTriggers(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[]): Trigger[] {
-  const activity = newBotActivity(row, bots, entry.noticedAt);
-  const threads = row.botThreads ?? 0;
-  const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
-
-  if (!activity && !newThreads) return [];
-
-  const why = [activity ? `${activity.login} reviewed or commented` : undefined, newThreads ? `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}` : undefined].filter((w) => w !== undefined).join(", ");
-  const trigger: Trigger = { kind: TriggerKind.Feedback, key: activity?.at ?? "", why };
-
-  if (threads > 0) trigger.threads = threads;
-
-  return [trigger];
-}
-
-/** `fired` minus what the PR no longer shows, so the same state coming back fires again; `fired` itself when nothing changes. */
-export function rearmFired(fired: WatchFired | undefined, row: Pick<WatchRow, "ci" | "botThreads">): WatchFired | undefined {
-  const dropThreads = fired?.threads !== undefined && !row.botThreads;
-  // `none` can be a list read that missed the rollup, so only a running or passing CI proves the failure went away
-  const dropCi = fired?.ci !== undefined && fired.ciRearmed !== fired.ci && (row.ci === "pending" || row.ci === "success");
-
-  if (!fired || (!dropThreads && !dropCi)) {
-    return fired;
-  }
-
-  const next: WatchFired = { ...fired };
-
-  if (dropThreads) {
-    delete next.threads;
-  }
-
-  if (dropCi) {
-    next.ciRearmed = next.ci;
-    delete next.ci;
-  }
-
-  return next;
-}
 
 /** `entry` once `triggers` were delivered at `nowIso`: feedback moves the notice on, the others remember the head they fired for. */
 export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIso: string): WatchEntry {
@@ -233,46 +161,8 @@ export function idleExpired(state: AgentState | undefined, atMs: number | undefi
   return isResting(state) && atMs !== undefined && nowMs - atMs >= idleMinutes * 60_000;
 }
 
-/** What decides whether a workspace is watched. */
-export interface EnrollFacts {
-  state: AgentState | undefined;
-  /** Every claimed PR is open, and none has merged. */
-  prOpen: boolean;
-  /** No uncommitted or unpushed work; read last, since it runs git. */
-  clean: () => boolean;
-}
-
-/** A workspace is watched once its agent has stopped, everything is pushed and its PR is open. */
-export const shouldWatch = (f: EnrollFacts): boolean => f.state === "done" && f.prOpen && f.clean();
-
-/** Every claimed repo of `w` with its PR; none for a review environment or the admin workspace. */
-export function watchedClaims(w: WorkspaceState): { repo: string; branch: string; pr: number }[] {
-  // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
-  if (w.review || w.admin) {
-    return [];
-  }
-
-  return Object.entries(w.repos).flatMap(([repo, c]) => (c.branch && c.pr !== undefined ? [{ repo, branch: c.branch, pr: c.pr }] : []));
-}
-
 /** The branches of the gh stack `branch` sits in, or none when it is in no stack. */
 export type LayersOf = (repo: string, branch: string) => readonly string[];
-
-/**
- * The entry `enroll` writes: a new one, or `old` with its notice moved up to `readFromIso`, when the agent's last turn
- * started. Feedback that landed while that turn ran may not have been read, so it still fires.
- * A turn a conflict or CI trigger started never read review comments, so it leaves the notice where it was.
- */
-export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry, "since" | "noticedAt">, nowIso: string, readFromIso: string): WatchEntry {
-  const heldBack = old?.firedAt !== undefined && old.firedAt <= readFromIso && old.feedbackFired === false;
-  const noticedAt = old && (heldBack || old.noticedAt > readFromIso) ? old.noticedAt : readFromIso;
-  const turnStartedAt = old?.turnStartedAt !== undefined && old.turnStartedAt > readFromIso ? old.turnStartedAt : readFromIso;
-
-  // a finished workspace is watched as such from here on: its idle workspace may be removed
-  const { listed: _listed, ...kept } = old ?? {};
-
-  return { ...kept, ...fresh, since: old?.since ?? nowIso, noticedAt, turnStartedAt };
-}
 
 /** Whether `entry`'s workspace still holds the watched branch: claims it, or claims another layer of its stack. */
 export function holdsWatchedBranch(state: Pick<State, "workspaces">, entry: WatchEntry, layers?: LayersOf): boolean {
@@ -288,29 +178,3 @@ export const watchedWorkspaces = (state: Pick<State, "watching" | "workspaces">,
       .filter((e) => !isPaused(e) && holdsWatchedBranch(state, e, layers))
       .map((e) => e.ws),
   );
-
-/** Stop watching `key` in `s`; returns whether it was watched. */
-export function unwatch(s: State, key: string): boolean {
-  if (!s.watching?.[key]) {
-    return false;
-  }
-
-  const { [key]: _gone, ...rest } = s.watching;
-  s.watching = rest;
-
-  return true;
-}
-
-/** A failed delivery is retried after this long, so a refused checkout does not retry every tick. */
-export const WATCH_RETRY_MS = 30 * 60_000;
-
-/** Whether `entry`'s last delivery failed less than `WATCH_RETRY_MS` before `nowMs`. */
-export const retryHeld = (entry: Pick<WatchEntry, "failedAt">, nowMs: number): boolean =>
-  entry.failedAt !== undefined && nowMs - Date.parse(entry.failedAt) < WATCH_RETRY_MS;
-
-/** `entry` after a failed delivery at `nowIso`: the triggers stay unfired, so they fire again once the retry wait ends. */
-export const markFailed = (entry: WatchEntry, failure: string, nowIso: string): WatchEntry => ({ ...entry, failure, failedAt: nowIso });
-
-/** Whether a tick that started at `startedMs` may watch an agent that stopped at `stoppedMs`: only stops after the watch first ran count. */
-export const stoppedSinceWatch = (stoppedMs: number | undefined, watchSinceMs: number | undefined): boolean =>
-  stoppedMs !== undefined && watchSinceMs !== undefined && stoppedMs >= watchSinceMs;

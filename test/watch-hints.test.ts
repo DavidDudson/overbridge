@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendHint, dropHints, HINT_MAX_AGE_MS, hintsPending, takeHints, type WebhookHint } from "../src/watch-hints";
+import { dropHints, HINT_MAX_AGE_MS, takeHints, type WebhookHint } from "../src/watch-hints";
 
 describe("hint file", () => {
   let tmp: string;
@@ -19,6 +19,10 @@ describe("hint file", () => {
     else process.env.OVERBRIDGE_ROOT = saved;
     rmSync(tmp, { recursive: true, force: true });
   });
+
+  const hintsFile = () => join(tmp, ".overbridge", "watch-hints.jsonl");
+  const appendHint = (h: WebhookHint) => appendFileSync(hintsFile(), JSON.stringify(h) + "\n");
+  const hintsPending = () => existsSync(hintsFile());
 
   const hint = (at: number, n = 1): WebhookHint => ({ repo: "o/r", numbers: [n], event: "push", delivery: "d", at });
 
@@ -41,7 +45,7 @@ describe("hint file", () => {
 
   test("a corrupt line is skipped", () => {
     appendHint(hint(10));
-    appendFileSync(join(tmp, ".overbridge", "watch-hints.jsonl"), "garbage\n{\"repo\":1}\n");
+    appendFileSync(hintsFile(), "garbage\n{\"repo\":1}\n");
     expect(takeHints(20)).toHaveLength(1);
   });
 });

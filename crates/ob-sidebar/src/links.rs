@@ -68,9 +68,11 @@ fn layer_glyphs(links: &[Link], repo: &str, prs: &[u64]) -> BTreeMap<String, Str
     prs.iter()
         .filter_map(|number| {
             // PR numbers repeat across repos, so a layer matches on both
-            let link = links
-                .iter()
-                .find(|link| link.pr.as_ref().is_some_and(|pr| pr.repo == repo && pr.number == *number))?;
+            let link = links.iter().find(|link| {
+                link.pr
+                    .as_ref()
+                    .is_some_and(|pr| pr.repo == repo && pr.number == *number)
+            })?;
             let pr = link.pr.as_ref()?;
             let glyph = group_glyph(link.status.as_deref(), pr);
 
@@ -85,9 +87,16 @@ pub fn stacks_of(links: &[Link]) -> Vec<Stack> {
     links
         .iter()
         .filter_map(|link| {
-            let pr = link.pr.as_ref().filter(|pr| pr.stack.len() > 1 && is_claimed(pr))?;
+            let pr = link
+                .pr
+                .as_ref()
+                .filter(|pr| pr.stack.len() > 1 && is_claimed(pr))?;
 
-            Some(Stack { prs: pr.stack.clone(), current: pr.number, reached: layer_glyphs(links, &pr.repo, &pr.stack) })
+            Some(Stack {
+                prs: pr.stack.clone(),
+                current: pr.number,
+                reached: layer_glyphs(links, &pr.repo, &pr.stack),
+            })
         })
         .collect()
 }
@@ -100,7 +109,10 @@ pub fn prs_of(links: &[Link]) -> Vec<PrRef> {
         .filter_map(|link| {
             let pr = link.pr.as_ref().filter(|pr| is_claimed(pr))?;
 
-            Some(PrRef { number: pr.number, status: link.status.clone().unwrap_or_else(|| "unknown".to_owned()) })
+            Some(PrRef {
+                number: pr.number,
+                status: link.status.clone().unwrap_or_else(|| "unknown".to_owned()),
+            })
         })
         .collect()
 }
@@ -108,7 +120,9 @@ pub fn prs_of(links: &[Link]) -> Vec<PrRef> {
 /// How many of `ws`'s checks run and wait; none for none.
 #[must_use]
 pub fn checks_of(queue: Option<&QueueView>, ws: &str) -> Option<Checks> {
-    let count = |tickets: &[Ticket]| u64::try_from(tickets.iter().filter(|ticket| ticket.ws == ws).count()).unwrap_or(u64::MAX);
+    let count = |tickets: &[Ticket]| {
+        u64::try_from(tickets.iter().filter(|ticket| ticket.ws == ws).count()).unwrap_or(u64::MAX)
+    };
     let queue = queue?;
     let (running, waiting) = (count(&queue.running), count(&queue.waiting));
 

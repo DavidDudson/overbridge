@@ -2,8 +2,14 @@
 
 mod support;
 
+use std::fs;
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use ob_pty::holder::{Holders, Holding, Launch, adopt_all, hold};
 use ob_pty::{Event, ExitInfo, Host, Session, Signal, Size, error};
 use pretty_assertions::assert_eq;
 
@@ -161,7 +167,7 @@ fn a_client_that_stops_reading_is_dropped_not_waited_for() {
     // The pump runs on its own thread: wait until it has taken all 300 chunks. A probe client like `settle` uses would
     // itself overflow its 256-chunk queue if it attached while most of them were still pending.
     while session.attach().replay.len() < 300 {
-        std::thread::yield_now();
+        thread::yield_now();
     }
 
     assert_eq!(
@@ -222,4 +228,275 @@ fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
         !session.running(),
         "ended, so a supervisor may restart it and the host may reuse the name"
     );
+}
+
+#[test]
+fn ending_a_workspace_kills_its_sessions_and_a_supervisor_cannot_bring_them_back() {
+    let pty = FakePty::default();
+    let host = Host::new(Box::new(pty.clone()), CAP);
+    host.spawn("agent-w1", &spec(), Size::default())
+        .expect("starts");
+    host.spawn("gui-w1-shell", &spec(), Size::default())
+        .expect("starts");
+    host.spawn("agent-w10", &spec(), Size::default())
+        .expect("starts");
+    let (agent, shell, other) = (pty.take(), pty.take(), pty.take());
+
+    let (dropped, kept) = host.reap_workspace("w1");
+
+    assert_eq!(
+        (dropped, kept),
+        (
+            vec!["agent-w1".to_owned(), "gui-w1-shell".to_owned()],
+            vec![]
+        )
+    );
+    assert_eq!(
+        (
+            agent.signals.lock().expect("lock").clone(),
+            shell.signals.lock().expect("lock").clone(),
+            other.signals.lock().expect("lock").clone(),
+        ),
+        (vec![Signal::Kill], vec![Signal::Kill], vec![])
+    );
+    assert!(matches!(
+        host.restart("agent-w1", &spec(), Size::default()),
+        Err(error::Failure::Unknown(_))
+    ));
+    host.spawn("agent-w1", &spec(), Size::default())
+        .expect("an explicit spawn lifts the retirement");
+}
+
+const fn size(rows: u16, cols: u16) -> Size {
+    Size { rows, cols }
+}
+
+#[test]
+fn only_the_controller_drives_the_child_and_a_viewer_is_refused() {
+    let pty = FakePty::default();
+    let session = start(&pty).expect("starts");
+    let fake = pty.take();
+    session.claim("gui", false).expect("nobody holds control");
+
+    session
+        .write_as("gui", b"mine")
+        .expect("the controller types");
+    session
+        .resize_as("gui", size(30, 90))
+        .expect("the controller sizes");
+    let typed = session.write_as("tui", b"theirs");
+    let sized = session.resize_as("tui", size(5, 5));
+    let anonymous = session.write(b"http");
+
+    assert!(matches!(&typed, Err(error::Failure::Controlled(holder)) if holder == "gui"));
+    assert!(matches!(sized, Err(error::Failure::Controlled(_))));
+    assert!(matches!(anonymous, Err(error::Failure::Controlled(_))));
+    assert_eq!(
+        *fake.written.lock().expect("lock"),
+        b"mine".to_vec(),
+        "only the controller's bytes"
+    );
+    assert_eq!(
+        *fake.sizes.lock().expect("lock"),
+        vec![size(30, 90)],
+        "only the controller's size"
+    );
+}
+
+#[test]
+fn control_changes_hands_only_on_a_release_or_an_explicit_take() {
+    let pty = FakePty::default();
+    let session = start(&pty).expect("starts");
+    let first = session.claim("gui", false).expect("first claim");
+
+    assert!(
+        matches!(
+            session.claim("tui", false),
+            Err(error::Failure::Controlled(_))
+        ),
+        "no silent steal"
+    );
+    let again = session
+        .claim("gui", false)
+        .expect("holding it again is fine");
+    session.release("gui", first);
+    assert_eq!(
+        session.controller().as_deref(),
+        Some("gui"),
+        "an old stream's release leaves the newer claim"
+    );
+    let taken = session.claim("tui", true).expect("an explicit take");
+    assert_eq!(session.controller().as_deref(), Some("tui"));
+    session.release("gui", again);
+    assert_eq!(
+        session.controller().as_deref(),
+        Some("tui"),
+        "a non-holder cannot release"
+    );
+    session.release("tui", taken);
+    assert_eq!(session.controller(), None);
+    session
+        .write(b"x")
+        .expect("with nobody in control an unowned write goes through");
+}
+
+#[test]
+fn attaching_never_resizes_and_two_clients_get_one_reply_to_a_query() {
+    let pty = FakePty::default();
+    let session = start(&pty).expect("starts");
+    let fake = pty.take();
+    session.claim("gui", false).expect("claim");
+    let first = session.attach();
+    let second = session.attach();
+    fake.emit(b"\x1b[6n")
+        .expect("the child asks where the cursor is");
+
+    // both frontends see the query and both would answer it
+    for attached in [&first, &second] {
+        assert_eq!(
+            attached.events.recv().expect("event"),
+            Event::Output(b"\x1b[6n".to_vec())
+        );
+    }
+    session
+        .write_as("gui", b"\x1b[1;1R")
+        .expect("the controller answers");
+    assert!(
+        session.write_as("tui", b"\x1b[1;1R").is_err(),
+        "the viewer's answer is dropped"
+    );
+
+    assert_eq!(
+        *fake.written.lock().expect("lock"),
+        b"\x1b[1;1R".to_vec(),
+        "one reply reached the child"
+    );
+    assert_eq!(
+        *fake.sizes.lock().expect("lock"),
+        Vec::<Size>::new(),
+        "attaching resized nothing"
+    );
+}
+
+// a session held by a holder outlives the host that started it
+
+const DEADLINE: Duration = Duration::from_secs(20);
+
+/// Runs the holder on a thread over the scripted terminal, where obd would start a process.
+struct OnThread(FakePty);
+
+impl Launch for OnThread {
+    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()> {
+        let (pty, dir, stem) = (self.0.clone(), dir.to_path_buf(), stem.to_owned());
+        thread::spawn(move || {
+            let ran = hold(
+                &pty,
+                &Holding {
+                    dir: &dir,
+                    stem: &stem,
+                    size,
+                    scrollback,
+                    linger: DEADLINE,
+                },
+            );
+            assert!(ran.is_ok(), "{ran:?}");
+        });
+
+        Ok(())
+    }
+}
+
+fn until(mut done: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    while began.elapsed() < DEADLINE {
+        if done() {
+            return true;
+        }
+        thread::park_timeout(Duration::from_millis(5));
+    }
+
+    false
+}
+
+/// What the session shows a new client, until it contains `want`.
+fn shown(session: &Session, want: &str) -> bool {
+    let attached = session.attach();
+    let mut seen = attached.replay;
+    while !String::from_utf8_lossy(&seen).contains(want) {
+        match attached.events.recv_timeout(DEADLINE) {
+            Ok(Event::Output(bytes)) => seen.extend(bytes),
+            Ok(Event::Exit(_)) | Err(_) => return false,
+        }
+    }
+
+    true
+}
+
+fn host_over(pty: &FakePty, dir: &Path) -> Host {
+    Host::new(
+        Box::new(Holders::new(dir, 1024, Box::new(OnThread(pty.clone())))),
+        1024,
+    )
+}
+
+#[test]
+fn a_second_host_takes_over_the_child_the_first_started() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let first = host_over(&pty, dir.path());
+    let started = first
+        .spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    fake.emit(b"before restart").map_err(io::Error::other)?;
+    assert!(shown(&started, "before restart"), "the first host sees it");
+
+    let mut held = adopt_all(dir.path());
+    let (id, spawned) = held.pop().ok_or_else(|| io::Error::other("no holder"))?;
+    assert_eq!((id.as_str(), held.len()), ("agent-w", 0));
+    let second = host_over(&FakePty::default(), dir.path());
+    let adopted = second.adopt(&id, spawned).map_err(io::Error::other)?;
+
+    assert_eq!(adopted.pid(), started.pid(), "the same child");
+    assert!(shown(&adopted, "before restart"), "the ring comes back");
+    adopted.write(b"typed").map_err(io::Error::other)?;
+    assert!(
+        until(|| {
+            fake.written
+                .lock()
+                .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("typed"))
+        }),
+        "input reaches the child"
+    );
+    adopted.signal(Signal::Kill).map_err(io::Error::other)?;
+    assert!(
+        until(|| fake
+            .signals
+            .lock()
+            .is_ok_and(|got| got.contains(&Signal::Kill))),
+        "a signal reaches the child"
+    );
+    fake.finish(3).map_err(io::Error::other)?;
+    assert!(
+        until(|| adopted.exit().is_some_and(|info| info.code == Some(3))),
+        "the exit comes through"
+    );
+    assert!(
+        until(|| fs::read_dir(dir.path()).is_ok_and(|mut left| left.next().is_none())),
+        "the holder leaves once told"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_holder_nobody_answers_for_is_cleaned_up() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("gone.id"), "agent-gone")?;
+    fs::write(dir.path().join("gone.sock"), "")?;
+
+    assert!(adopt_all(dir.path()).is_empty());
+    assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+
+    Ok(())
 }

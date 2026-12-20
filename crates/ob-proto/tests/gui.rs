@@ -2,7 +2,8 @@
 //! the Rust view models and write back unchanged.
 
 use ob_proto::gui::{
-    Agent, Changed, Hello, Prs, Requests, Review, Sidebar, SpawnSpec, Stats, Top, Turns, Worklist,
+    Agent, Changed, Hello, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, Top,
+    Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -39,6 +40,8 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
         let done = match schema {
             "gui-hello" => round_trip::<Hello>(&json, &file),
             "gui-changed" => round_trip::<Changed>(&json, &file),
+            "gui-snapshot" => round_trip::<Snapshot>(&json, &file),
+            "gui-resync" => round_trip::<Resync>(&json, &file),
             "gui-sidebar" => round_trip::<Sidebar>(&json, &file),
             "gui-agent" => round_trip::<Agent>(&json, &file),
             "gui-top" => round_trip::<Top>(&json, &file),

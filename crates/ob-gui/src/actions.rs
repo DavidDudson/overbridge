@@ -1,0 +1,373 @@
+//! The window's one way to ask obd for something: a [`ActionCall`] posted to `/v1/action`.
+//!
+//! The window runs nothing itself. A call that only a person may ask for (a decision) carries the human token obd keeps in its
+//! folder, and a decision's idempotency key names what the person was shown, so two frontends deciding the same thing are one
+//! decision to obd.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use ob_action::{Action, HUMAN_TOKEN_FILE, ROUTE, Request, Response, SCHEMA_VERSION, Status};
+use ob_gui_views::ActionCall;
+use serde_json::Value;
+
+use crate::daemon::Daemon;
+
+/// The folder under the root where obd keeps its files, the token among them.
+const META: &str = ".overbridge";
+
+/// What a call to obd needs, and the count that keeps its keys apart.
+pub(crate) struct Actions {
+    root: PathBuf,
+    daemon: Option<Daemon>,
+    /// Calls sent so far: part of each idempotency key.
+    sent: u64,
+    /// Names this window among the ones that ran before it, so a reused pid does not repeat a key.
+    session: String,
+}
+
+fn no_daemon() -> String {
+    "no obd socket: actions are served by obd".to_owned()
+}
+
+/// A word of an id: what obd accepts in a key.
+fn word(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::Array(_)
+        | Value::Object(_)) => other.to_string(),
+    }
+}
+
+/// The arguments of `call` named `names`, joined with colons.
+fn joined(call: &ActionCall, names: &[&str]) -> String {
+    names
+        .iter()
+        .map(|name| call.args.get(*name).map_or_else(String::new, word))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// A short fixed digest of `text` (FNV-1a), so a note can be part of a key made only of word characters.
+fn digest(text: &str) -> String {
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+
+    format!("{hash:016x}")
+}
+
+/// The key of a decision, in the form the terminal frontend uses, so a repeat from any frontend is the first one's answer: a request is
+/// `<id>:<digest>:<once|workspace|deny>` and a proposal `<workspace>:<id>:<rev>:<verdict>`, with a change note's digest after it.
+fn decision_key(call: &ActionCall) -> String {
+    if call.action == "proposal-decide" {
+        return proposal_key(call);
+    }
+    let scope = if call.action == "request-deny" {
+        "deny"
+    } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {
+        "workspace"
+    } else {
+        "once"
+    };
+
+    format!("{}:{scope}", joined(call, &["id", "digest"]))
+}
+
+fn proposal_key(call: &ActionCall) -> String {
+    let note = call
+        .args
+        .get("note")
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |text| format!(":{}", digest(text)));
+
+    format!(
+        "{}{note}",
+        joined(call, &["workspace", "id", "rev", "verdict"])
+    )
+}
+
+impl Actions {
+    pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>) -> Self {
+        Self {
+            root,
+            daemon,
+            sent: 0,
+            session: format!(
+                "{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_nanos())
+            ),
+        }
+    }
+
+    /// The secret obd made for a person's frontend; none when this user cannot read it.
+    fn human_token(&self) -> Option<String> {
+        let text = std::fs::read_to_string(self.root.join(META).join(HUMAN_TOKEN_FILE)).ok()?;
+
+        Some(text.trim().to_owned()).filter(|token| !token.is_empty())
+    }
+
+    /// Posts `call` and answers with what obd did.
+    ///
+    /// # Errors
+    /// There is no obd, a decision has no token to carry, obd refused, or the action did not go through.
+    pub(crate) fn post(&mut self, call: &ActionCall) -> Result<(), String> {
+        let action = Action::parse(call.action).ok_or("obd has no such action")?;
+        let human_token = if action.needs_human() {
+            Some(
+                self.human_token()
+                    .ok_or("no human token: only a person's window may decide")?,
+            )
+        } else {
+            None
+        };
+        self.sent = self.sent.saturating_add(1);
+        let key = if action.needs_human() {
+            decision_key(call)
+        } else {
+            format!("gui-{}-{}", self.session, self.sent)
+        };
+        let request = Request {
+            version: SCHEMA_VERSION,
+            action: call.action.to_owned(),
+            args: call.args.clone(),
+            idempotency_key: key,
+            client_id: format!("gui-{}", self.session),
+            human_token,
+            cwd: None,
+            env: BTreeMap::new(),
+        };
+        let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
+        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        let reply = daemon.call_with("POST", ROUTE, &body).map_err(|error| {
+            format!("{error} (actions come from obd, started with --action-arg)")
+        })?;
+        if reply.status != 200 {
+            return Err(serde_json::from_str::<Value>(&reply.body)
+                .ok()
+                .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
+                .unwrap_or_else(|| {
+                    format!("obd answered {}: {}", reply.status, reply.body.trim())
+                }));
+        }
+        let reply: Response = serde_json::from_str(&reply.body)
+            .map_err(|_unparsed| format!("obd answered {}", reply.body.trim()))?;
+        if reply.status == Status::Ok {
+            return Ok(());
+        }
+        if reply.status == Status::Running {
+            return Err("the same decision is still running from another window".to_owned());
+        }
+
+        Err(if reply.error.trim().is_empty() {
+            "the action did not go through".to_owned()
+        } else {
+            reply.error.trim().to_owned()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::{Arc, Mutex};
+
+    use ob_gui_views::{Verdict, proposal_decide_call, send_call};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn read_body(stream: &mut UnixStream) -> String {
+        let mut raw = Vec::new();
+        let mut byte = [0_u8; 1];
+        while !raw.ends_with(b"\r\n\r\n") && stream.read(&mut byte).is_ok_and(|count| count == 1) {
+            raw.extend_from_slice(&byte);
+        }
+        let head = String::from_utf8_lossy(&raw).into_owned();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .and_then(|text| text.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let mut body = vec![0_u8; length];
+        stream.read_exact(&mut body).unwrap_or_default();
+
+        String::from_utf8_lossy(&body).into_owned()
+    }
+
+    fn answer(mut stream: UnixStream, noted: &Mutex<Vec<Value>>, reply: &str) {
+        let body = read_body(&mut stream);
+        if let Ok(value) = serde_json::from_str(&body) {
+            noted.lock().expect("lock").push(value);
+        }
+        stream
+            .write_all(format!("HTTP/1.0 200 OK\r\n\r\n{reply}").as_bytes())
+            .unwrap_or_default();
+    }
+
+    /// An obd that answers every action with `reply`, noting the bodies it was sent.
+    fn fake_obd(dir: &std::path::Path, reply: &'static str) -> (Daemon, Arc<Mutex<Vec<Value>>>) {
+        std::fs::create_dir_all(dir).expect("dir");
+        let sock = dir.join("obd.sock");
+        let listener = UnixListener::bind(&sock).expect("binds");
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let noted = Arc::clone(&posted);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                answer(stream, &noted, reply);
+            }
+        });
+
+        (Daemon::new(sock, std::time::Duration::from_secs(2)), posted)
+    }
+
+    fn window(dir: &std::path::Path, daemon: &Daemon) -> Actions {
+        Actions::new(dir.to_owned(), Some(daemon.clone()))
+    }
+
+    const OK: &str = "{\"id\":\"act-1\",\"status\":\"ok\"}";
+
+    #[test]
+    fn a_plain_call_carries_no_token_and_each_post_has_its_own_key() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-plain-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        let mut actions = window(&dir, &daemon);
+
+        let first = actions.post(&send_call("ws1", "hello"));
+        let second = actions.post(&send_call("ws1", "hello"));
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!((first, second), (Ok(()), Ok(())));
+        assert_eq!(
+            sent.iter()
+                .map(|body| (body["action"].clone(), body["humanToken"].clone()))
+                .collect::<Vec<_>>(),
+            vec![
+                (Value::from("send"), Value::Null),
+                (Value::from("send"), Value::Null)
+            ]
+        );
+        assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+    }
+
+    #[test]
+    fn two_windows_deciding_one_proposal_send_one_key_and_the_token() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-human-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let call = proposal_decide_call("ws1", 3, 2, &Verdict::Approve);
+
+        let (mut gui, mut other) = (window(&dir, &daemon), window(&dir, &daemon));
+        let results = [gui.post(&call), other.post(&call)];
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(results, [Ok(()), Ok(())]);
+        assert_eq!(
+            sent.iter()
+                .map(|body| (body["idempotencyKey"].clone(), body["humanToken"].clone()))
+                .collect::<Vec<_>>(),
+            vec![
+                (Value::from("ws1:3:2:approve"), Value::from("s3cret")),
+                (Value::from("ws1:3:2:approve"), Value::from("s3cret")),
+            ]
+        );
+        assert_ne!(sent[0]["clientId"], sent[1]["clientId"]);
+    }
+
+    #[test]
+    fn two_change_notes_on_one_proposal_are_two_decisions() {
+        let key = |note: &str| {
+            decision_key(&proposal_decide_call(
+                "ws1",
+                3,
+                2,
+                &Verdict::Change(note.to_owned()),
+            ))
+        };
+
+        assert_eq!(
+            [key("shorter"), key("shorter"), key("add tests")],
+            [
+                "ws1:3:2:change:25c9bd2b571bf806".to_owned(),
+                "ws1:3:2:change:25c9bd2b571bf806".to_owned(),
+                "ws1:3:2:change:c8bc4d74124fdd71".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_request_decision_is_keyed_as_the_terminal_frontend_keys_it() {
+        let call = |action: &'static str, workspace: bool| {
+            let mut args = serde_json::Map::new();
+            args.insert("id".to_owned(), Value::from("ab12"));
+            args.insert("digest".to_owned(), Value::from("d1"));
+            if workspace {
+                args.insert("workspace".to_owned(), Value::Bool(true));
+            }
+            decision_key(&ActionCall { action, args })
+        };
+
+        assert_eq!(
+            [
+                call("request-approve", false),
+                call("request-approve", true),
+                call("request-deny", false),
+            ],
+            [
+                "ab12:d1:once".to_owned(),
+                "ab12:d1:workspace".to_owned(),
+                "ab12:d1:deny".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_action_still_running_for_the_same_key_is_not_a_failure() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-run-{}", std::process::id()));
+        let (daemon, _posted) = fake_obd(&dir, "{\"id\":\"act-1\",\"status\":\"running\"}");
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret").expect("token");
+        let mut actions = window(&dir, &daemon);
+
+        let posted = actions.post(&proposal_decide_call("ws1", 3, 2, &Verdict::Approve));
+
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            posted,
+            Err("the same decision is still running from another window".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_decision_without_a_token_is_not_posted_and_a_refusal_is_the_error() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-none-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(
+            &dir,
+            "{\"id\":\"act-1\",\"status\":\"failed\",\"error\":\"request is gone\\n\"}",
+        );
+        let mut actions = window(&dir, &daemon);
+        let denied = actions.post(&proposal_decide_call("ws1", 3, 2, &Verdict::Deny));
+        let failed = actions.post(&send_call("ws1", "hi"));
+        let none = posted.lock().expect("lock").len();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(
+            (denied, failed, none),
+            (
+                Err("no human token: only a person's window may decide".to_owned()),
+                Err("request is gone".to_owned()),
+                1
+            )
+        );
+    }
+}

@@ -55,6 +55,7 @@ mod ship;
 mod silence;
 pub mod skill;
 mod skills;
+mod stack_policy;
 mod stack_verify;
 mod sync_main;
 mod tty;
@@ -103,18 +104,21 @@ pub const ROUTES: &[&[&str]] = &[
     &["item", "close"],
     &["ship", "prepare"],
     &["ci"],
+    &["review"],
     &["review", "status"],
     &["review", "show"],
     &["review", "stats"],
     &["review", "outcome"],
     &["review", "plan"],
     &["review", "aggregate"],
+    &["review", "coderabbit"],
     &["review", "toggle"],
     &["review", "hold"],
     &["review", "mark"],
     &["review", "post"],
     &["review", "approve"],
     &["stack", "verify"],
+    &["stack", "policy"],
     &["silence"],
     &["init"],
     &["repo"],
@@ -202,6 +206,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),
         ["review", rest @ ..] => review::run(env, rest, io),
         ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
+        ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
             decorators::run(env, &decorators_run::Host::system(), rest, io)

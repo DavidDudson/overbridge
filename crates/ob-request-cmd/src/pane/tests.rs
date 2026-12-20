@@ -4,7 +4,7 @@
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{Action, Model, Scope, detail_fits, reload, render, step};
+use super::{Action, Model, Scope, Verdict, answered, detail_fits, reload, render, step};
 use crate::store::{Record, parse_record};
 
 const GOLDEN: &str = include_str!("../../tests/golden/requests-pane.json");
@@ -161,4 +161,50 @@ fn a_reload_keeps_the_cursor_on_the_same_request_and_drops_a_changed_decision() 
     }
 
     assert_eq!(reload(model, &changed, now).pending, None);
+}
+
+#[test]
+fn the_daemons_answer_is_worded_for_the_decision() {
+    let cases = [
+        (
+            Verdict::Once,
+            true,
+            false,
+            "running in the daemon: the output goes to the agent",
+        ),
+        (
+            Verdict::Workspace,
+            true,
+            true,
+            "allowed once: the agent's tool call goes ahead",
+        ),
+        (Verdict::Once, false, false, "failed: changed since shown"),
+        (
+            Verdict::Deny,
+            false,
+            false,
+            "not denied: changed since shown",
+        ),
+        (
+            Verdict::Deny,
+            true,
+            true,
+            "declined: the agent is told to carry on with other work",
+        ),
+    ];
+
+    for (verdict, ok, permission, want) in cases {
+        assert_eq!(
+            answered(
+                verdict,
+                permission,
+                if ok {
+                    Ok(&())
+                } else {
+                    Err("changed since shown\nmore")
+                }
+            ),
+            want
+        );
+    }
 }

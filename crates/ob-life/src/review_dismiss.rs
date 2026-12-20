@@ -1,0 +1,146 @@
+//! `overbridge review dismiss [--ws name]`: stop reviewing a PR. The review environment is removed and its request is never opened again.
+
+use ob_cli::Env;
+use serde_json::{Value, json};
+
+use crate::args::parse;
+use crate::failure::Failure;
+use crate::state::update_state;
+use crate::{Begin, BeginIo, Io, Landing, begin_removal, worker_spawner};
+
+const USAGE: &str = "usage: overbridge review dismiss [--ws <name>]";
+const USER_ONLY: &str = "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude";
+const NAMELESS: &str = "name a review environment with --ws <name>";
+
+/// The key a review request goes by in `reviewDismissed`: the lower-cased `owner/name` and the PR number.
+fn review_key(slug: &str, pr: i64) -> String {
+    format!("{}#{pr}", slug.to_lowercase())
+}
+
+/// The key of the review environment `ws` holds in `state`; none when it holds none or the record is not that shape.
+fn key_of(state: &Value, ws: &str) -> Option<String> {
+    let review = state.get("workspaces")?.get(ws)?.get("review")?;
+
+    Some(review_key(
+        review.get("slug")?.as_str()?,
+        review.get("pr")?.as_i64()?,
+    ))
+}
+
+/// `state` with `key` among its dismissed requests, once.
+fn dismiss_in(state: &mut Value, key: &str) {
+    let Some(top) = state.as_object_mut() else {
+        return;
+    };
+    let mut kept: Vec<Value> = top
+        .get("reviewDismissed")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    if !kept.iter().any(|seen| seen.as_str() == Some(key)) {
+        kept.push(json!(key));
+    }
+    top.insert("reviewDismissed".to_owned(), Value::Array(kept));
+}
+
+fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
+    let parsed = parse(words, &["ws"], &[])?;
+
+    if !parsed.positionals.is_empty() {
+        return Err(Failure::say(USAGE));
+    }
+
+    if ob_proc::under_agent() {
+        return Err(Failure::say(USER_ONLY));
+    }
+    let name = parsed
+        .value("ws")
+        .map(str::to_owned)
+        .or_else(|| env.name.clone())
+        .filter(|found| !found.is_empty())
+        .ok_or_else(|| Failure::say(NAMELESS))?;
+    let state: Value = ob_fs::read_json(&env.meta().join("state.json"))
+        .map_err(|unreadable| Failure::say(format!("state.json: {unreadable}")))?
+        .unwrap_or(Value::Null);
+    let key = key_of(&state, &name)
+        .ok_or_else(|| Failure::say(format!("{name} is not a review environment")))?;
+    let own = vec![
+        std::env::current_exe()
+            .map_or_else(|_gone| "ob".to_owned(), |path| path.display().to_string()),
+    ];
+    let spawn = worker_spawner(env, own);
+    let begun = begin_removal(
+        env,
+        &name,
+        &Begin {
+            previous: None,
+            landing: Landing::IfFocused,
+            cause: Some("cleanup"),
+        },
+        &BeginIo {
+            now_ms: io.now_ms,
+            mux: io.mux,
+            spawn: &spawn,
+        },
+    );
+
+    // a refusal is the answer, not a failure; only a removal that is under way stops the request coming back
+    if let Err(refusal) = begun {
+        drop(writeln!(io.out, "{refusal}"));
+
+        return Ok(());
+    }
+    update_state(&env.meta(), |current| {
+        dismiss_in(current, &key);
+
+        Ok(())
+    })?;
+    drop(writeln!(io.out, "dismissed {name}"));
+
+    Ok(())
+}
+
+/// `overbridge review dismiss`: the exit code.
+pub(crate) fn run(env: &Env, words: &[&str], io: &mut Io<'_>) -> i32 {
+    match dismiss(env, words, io) {
+        Ok(()) => 0,
+        Err(Failure::Message(text)) => {
+            drop(writeln!(io.err, "overbridge: {text}"));
+            1
+        }
+        Err(Failure::Reported | Failure::Fallback) => 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::{dismiss_in, key_of, review_key};
+
+    #[test]
+    fn the_key_is_the_lower_cased_slug_and_the_number() {
+        assert_eq!(review_key("Acme/App", 4), "acme/app#4");
+    }
+
+    #[test]
+    fn a_review_environment_has_a_key_and_a_plain_one_has_none() {
+        let state = json!({"workspaces": {"r": {"review": {"slug": "A/B", "pr": 7}}, "p": {}}});
+
+        assert_eq!(key_of(&state, "r").as_deref(), Some("a/b#7"));
+        assert_eq!(key_of(&state, "p"), None);
+        assert_eq!(key_of(&state, "gone"), None);
+    }
+
+    #[test]
+    fn a_request_is_dismissed_once() {
+        let mut state = json!({"reviewDismissed": ["x/y#1"]});
+
+        dismiss_in(&mut state, "a/b#7");
+        dismiss_in(&mut state, "a/b#7");
+
+        assert_eq!(state, json!({"reviewDismissed": ["x/y#1", "a/b#7"]}));
+    }
+}

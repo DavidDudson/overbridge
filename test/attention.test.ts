@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, listSubagents, markSubagent, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
+import { agentStateFile, agentStatePath, clearSubagents, listSubagents, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
 import { seedState } from "./helpers/seed-state";
 import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
 import { tmuxMux } from "../src/mux";
-import { findPane, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
+import { findPane, openDiffOverlay, togglePane } from "../src/panes";
 import { fit, textWidth } from "../src/term";
 import { withState } from "../src/state";
 
@@ -233,6 +233,13 @@ describe("subagents", () => {
     save === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = save);
     clearSubagents(meta2, "w1");
   });
+
+  const markSubagent = (meta: string, ws: string, id: string, type = "") => {
+    mkdirSync(join(meta, "agent", `${ws}.sub`), { recursive: true });
+    writeFileSync(join(meta, "agent", `${ws}.sub`, id), type);
+  };
+
+  const clearSubagent = (meta: string, ws: string, id: string) => rmSync(join(meta, "agent", `${ws}.sub`, id), { force: true });
   const put = (state: string, at: number) => writeFileSync(agentStatePath(meta2, "w1"), JSON.stringify({ state, at }));
 
   test("done reads as bg while a subagent runs, and as done after it stops", () => {
@@ -263,50 +270,5 @@ describe("subagents", () => {
       { id: "a2", type: "" },
     ]);
     expect(listSubagents(meta2, "w1", Date.now() + SUBAGENT_MAX_MS + 1)).toEqual([]);
-  });
-});
-
-describe("renderDiff", () => {
-  let tmp: string;
-  const saved = process.env.OVERBRIDGE_ROOT;
-  const git = (dir: string, ...args: string[]) => Bun.spawnSync({ cmd: ["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], stdout: "pipe", stderr: "pipe" });
-
-  beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-diff-")));
-    process.env.OVERBRIDGE_ROOT = tmp;
-    withState((s) => {
-      s.workspaces.w1 = { created: "now", repos: { r: { branch: "b" }, q: { branch: "c" } } };
-    });
-
-    for (const repo of ["r", "q"]) {
-      const dir = join(tmp, "w1", repo);
-      mkdirSync(dir, { recursive: true });
-      git(dir, "init", "-q");
-      writeFileSync(join(dir, "a.txt"), "one\n");
-      git(dir, "add", "a.txt");
-      git(dir, "commit", "-qm", "init");
-    }
-  });
-  afterEach(() => {
-    saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
-  test("a clean tree renders nothing", () => {
-    expect(renderDiff("w1", 80, { tool: "git" })).toBe("");
-  });
-
-  test("a changed file shows, with a header per repo when there are several", () => {
-    writeFileSync(join(tmp, "w1", "r", "a.txt"), "two\n");
-    const out = renderDiff("w1", 80, { tool: "git" });
-    expect(out).toContain("── r ──");
-    expect(out).toContain("two");
-    expect(out).not.toContain("── q ──");
-  });
-
-  test("difftastic missing falls back to the plain diff instead of reading as no changes", () => {
-    writeFileSync(join(tmp, "w1", "r", "a.txt"), "two\n");
-    // git runs, but `difft` is not found, so diff.external fails
-    expect(renderDiff("w1", 80, { tool: "difft" })).toContain("two");
   });
 });

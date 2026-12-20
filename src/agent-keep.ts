@@ -2,7 +2,6 @@ import { agentDirOf, diffSideSpec } from "./layout";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
 import { findPane, paneTitle } from "./panes";
 import { selfCommand } from "./paths";
-import { isIceboxed, type WorkspaceState } from "./state";
 
 /** After opening a Claude pane, leave the multiplexer this long to list it before another is opened. */
 export const REOPEN_COOLDOWN_MS = 10_000;
@@ -22,9 +21,6 @@ export type Conversation = (typeof Conversation)[keyof typeof Conversation];
 const lastOpenedMs = new Map<string, number>();
 
 export const resetAgentKeep = () => lastOpenedMs.clear();
-
-/** Whether Claude's pane should be brought back in `w`'s tab: the workspace is live, the user did not end the session, and its tab is the one in view (opening a pane focuses it). */
-export const shouldKeepAgent = (w: WorkspaceState | undefined, endedForGood: boolean, focused: boolean): boolean => w !== undefined && !w.removing && !isIceboxed(w) && !endedForGood && focused;
 
 /** A failed multiplexer query lists no panes, so only a listed sidebar shows the tab's panes are really there. */
 const hasSidebar = (panes: MuxPane[], ws: string) => panes.some((p) => p.tab === ws && p.title === "sidebar");

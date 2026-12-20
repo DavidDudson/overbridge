@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { combinedSignature, MAX_PAGE_SIZE, PAGE_HEADROOM, pageSizeFor, parseProbe, probeCommand, readProbe } from "../src/prlist-probe";
@@ -7,7 +7,6 @@ import { DEFAULT_POLL_SECONDS, emptyNotifState, judgeNotifs, MAX_POLL_SECONDS, n
 import { readNotifState } from "../src/notif-state";
 import { FULL_MAX_AGE_MS, keepRows, NOTIF_RETRY_MS, refreshPrList } from "../src/prlist-refresh";
 import { readPrList } from "../src/prlist-data";
-import { appendHint, hintsPending } from "../src/watch-hints";
 import type { RunResult } from "../src/util";
 
 const URL_A = "https://github.com/o/r/pull/1";
@@ -141,6 +140,7 @@ describe("notification probe", () => {
 });
 
 let tmp: string;
+const hintsFile = () => join(tmp, ".overbridge", "watch-hints.jsonl");
 const savedRoot = process.env.OVERBRIDGE_ROOT;
 
 /** A fresh `OVERBRIDGE_ROOT` for each test of the calling describe. */
@@ -383,7 +383,7 @@ describe("refreshPrList with a corrupt state, hints and other hosts", () => {
     writeFileSync(join(tmp, "config.yml"), "watch: { webhooks: { enabled: true } }\n");
     const { runner } = github(() => [fullNode]);
     await refreshPrList("prs", 1_000, runner);
-    appendHint({ repo: "o/r", numbers: [1], event: "check_run", delivery: "d", at: 2_000 });
+    appendFileSync(hintsFile(), JSON.stringify({ repo: "o/r", numbers: [1], event: "check_run", delivery: "d", at: 2_000 }) + "\n");
     const offline = (cmd: string[]): RunResult => (cmd.includes("--include") ? feed(cmd) : { ok: false, code: 1, stdout: "", stderr: "offline" });
     expect((await refreshPrList("prs", 3_000, offline)).error).toBeDefined();
 
@@ -397,10 +397,10 @@ describe("refreshPrList with a corrupt state, hints and other hosts", () => {
     const { runner, calls } = github(() => [fullNode]);
     await refreshPrList("prs", 1_000, runner);
     feed = () => http(304, {});
-    appendHint({ repo: "o/r", numbers: [1], event: "check_run", delivery: "d", at: 2_000 });
+    appendFileSync(hintsFile(), JSON.stringify({ repo: "o/r", numbers: [1], event: "check_run", delivery: "d", at: 2_000 }) + "\n");
     await refreshPrList("prs", 3_000, runner);
     expect(calls.filter((c) => c.startsWith("full"))).toHaveLength(2);
-    expect(hintsPending()).toBe(false);
+    expect(existsSync(hintsFile())).toBe(false);
 
     const n = calls.length;
     await refreshPrList("prs", 4_000, runner);

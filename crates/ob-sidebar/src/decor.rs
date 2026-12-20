@@ -137,7 +137,11 @@ fn decor_of(ids: &[String], records: &BTreeMap<String, DecorRecord>, name: &str)
 
 /// `list` with each decorated card's decor from the records of `ids`.
 #[must_use]
-pub fn with_decor(list: &[Entry], ids: &[String], records: &BTreeMap<String, DecorRecord>) -> Vec<Entry> {
+pub fn with_decor(
+    list: &[Entry],
+    ids: &[String],
+    records: &BTreeMap<String, DecorRecord>,
+) -> Vec<Entry> {
     list.iter()
         .map(|entry| {
             let mut entry = entry.clone();

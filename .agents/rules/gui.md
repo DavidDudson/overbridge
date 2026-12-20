@@ -27,9 +27,9 @@ paths:
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
 - Give the GUI no timer or idle poll. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
-- Drive the terminal through `ptyd` sessions named `gui-<ws>-<kind>`, so a restarted GUI reattaches. Never type Enter for the user into the shell pane.
+- Drive the terminal through obd's session host on `session.sock`: `agent-<ws>` for Claude, `gui-<ws>-<kind>` for the rest, so a restarted GUI reattaches. The agent pane attaches to `agent-<ws>` and never starts one. A GUI attaches as a viewer unless it claims control. Never type Enter for the user into the shell pane.
 - Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way.
-- Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell runs `git apply` (stage, unstage, revert) in the repo folder the file came from, then reloads. Comments anchor by path, side and line text, never by row.
+- Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. Comments anchor by path, side and line text, never by row.
 - Run `just gui-bench` through `overbridge check` when you change startup, the frame path or idle behaviour. The head may not regress against the base beyond the noise floor in `tools/gui-bench-lib.ts`; idle renders are capped at 30.
 - The `rust / gui`, `gui-bench` and `gui / nix` jobs run only when `.github/scripts/changes.sh` reports `gui`. Add a new GUI path to that script. `gui-bench` and `gui / nix` are not in `ci-ok`.
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
@@ -41,7 +41,6 @@ paths:
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - `confirm` of a request decision refuses under an agent, when nothing was picked, and when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in step with `stageOf` in `src/pr-stage.ts`.
-- Keep `Card` edits in step with `patchText` in `src/edit-patches.ts`.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).

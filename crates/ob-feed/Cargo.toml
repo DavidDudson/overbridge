@@ -1,0 +1,22 @@
+[package]
+name = "ob-feed"
+description = "Client of obd's GET /events for the GUI and the TUI: SSE frames, the resume state (last seq, reload on snapshot) and the socket link"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-proto = { path = "../ob-proto" }
+serde_json.workspace = true
+
+[dev-dependencies]
+obd = { path = "../obd" }
+pretty_assertions.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

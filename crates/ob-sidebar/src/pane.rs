@@ -112,7 +112,9 @@ pub struct Pane {
 }
 
 fn error(message: impl Into<String>) -> Footer {
-    Footer::Error { message: message.into() }
+    Footer::Error {
+        message: message.into(),
+    }
 }
 
 fn is_key(input: &Input, wanted: &str) -> bool {
@@ -169,7 +171,12 @@ impl Pane {
     }
 
     /// One chunk of input (one terminal read).
-    pub fn on_chunk(&mut self, inputs: &[Input], scene: &Scene<'_>, host: &mut dyn PaneHost) -> Chunk {
+    pub fn on_chunk(
+        &mut self,
+        inputs: &[Input],
+        scene: &Scene<'_>,
+        host: &mut dyn PaneHost,
+    ) -> Chunk {
         for at in 0..inputs.len() {
             match self.feed(inputs, at, scene, host) {
                 Feed::Next => {}
@@ -192,7 +199,13 @@ impl Pane {
         }
     }
 
-    fn feed(&mut self, inputs: &[Input], at: usize, scene: &Scene<'_>, host: &mut dyn PaneHost) -> Feed {
+    fn feed(
+        &mut self,
+        inputs: &[Input],
+        at: usize,
+        scene: &Scene<'_>,
+        host: &mut dyn PaneHost,
+    ) -> Feed {
         let Some(input) = inputs.get(at) else {
             return Feed::Stop;
         };
@@ -234,13 +247,21 @@ impl Pane {
         }
 
         if !self.busy() {
-            self.footer = Footer::Prompt { prompt: Prompt::default() };
+            self.footer = Footer::Prompt {
+                prompt: Prompt::default(),
+            };
         }
 
         true
     }
 
-    fn prompt_takes(&mut self, prompt: &Prompt, rest: &[Input], scene: &Scene<'_>, host: &mut dyn PaneHost) {
+    fn prompt_takes(
+        &mut self,
+        prompt: &Prompt,
+        rest: &[Input],
+        scene: &Scene<'_>,
+        host: &mut dyn PaneHost,
+    ) {
         if prompt.binding.is_some() {
             self.footer = host.binding_feed(rest);
 
@@ -256,10 +277,20 @@ impl Pane {
 
     fn submit(&mut self, prompt: &Prompt, scene: &Scene<'_>, host: &mut dyn PaneHost) {
         match parse_start(prompt, scene.holds) {
-            StartPlan::AskRepo { id } => self.footer = Footer::Prompt { prompt: Prompt { id: Some(id), ..Prompt::default() } },
+            StartPlan::AskRepo { id } => {
+                self.footer = Footer::Prompt {
+                    prompt: Prompt {
+                        id: Some(id),
+                        ..Prompt::default()
+                    },
+                }
+            }
             StartPlan::Invalid { message } => self.footer = error(message),
             StartPlan::Run { repo, id } => {
-                self.footer = Footer::Busy { id: id.clone(), verb: None };
+                self.footer = Footer::Busy {
+                    id: id.clone(),
+                    verb: None,
+                };
                 host.run_start(&repo, &id);
             }
         }
@@ -289,7 +320,8 @@ impl Pane {
         self.drop_pending();
 
         if let HelpStep::Scroll(delta) = step {
-            self.help.offset = scroll_help(self.help.offset, delta, self.help.lines, self.help.rows);
+            self.help.offset =
+                scroll_help(self.help.offset, delta, self.help.lines, self.help.rows);
 
             return true;
         }
@@ -321,7 +353,19 @@ impl Pane {
 
     /// The sidebar's own keys, each run after the digit held is dropped. True when `key` is one.
     fn key_action(&mut self, key: &str, scene: &Scene<'_>, host: &mut dyn PaneHost) -> bool {
-        let known = [NEXT_KEY, PERF_KEY, ARTIFACTS_KEY, REVIEW_KEY, FREEZE_KEY, KILL_KEY, SORT_KEY, GROUP_KEY, FOCUS_KEY, LAYOUT_KEY, EXPAND_KEY];
+        let known = [
+            NEXT_KEY,
+            PERF_KEY,
+            ARTIFACTS_KEY,
+            REVIEW_KEY,
+            FREEZE_KEY,
+            KILL_KEY,
+            SORT_KEY,
+            GROUP_KEY,
+            FOCUS_KEY,
+            LAYOUT_KEY,
+            EXPAND_KEY,
+        ];
 
         if !known.contains(&key) {
             return false;
@@ -375,12 +419,18 @@ impl Pane {
         }
 
         if host.is_orchestration(scene.own) {
-            self.footer = error(format!("{} is an orchestration tab; only a workspace can be frozen", scene.own));
+            self.footer = error(format!(
+                "{} is an orchestration tab; only a workspace can be frozen",
+                scene.own
+            ));
 
             return;
         }
 
-        self.footer = Footer::Busy { id: scene.own.to_owned(), verb: Some(BusyVerb::Freezing) };
+        self.footer = Footer::Busy {
+            id: scene.own.to_owned(),
+            verb: Some(BusyVerb::Freezing),
+        };
         host.freeze();
     }
 
@@ -389,7 +439,12 @@ impl Pane {
             return;
         }
 
-        let step = kill_step(scene.own, host.is_orchestration(scene.own), self.kill_armed_at, scene.now_ms);
+        let step = kill_step(
+            scene.own,
+            host.is_orchestration(scene.own),
+            self.kill_armed_at,
+            scene.now_ms,
+        );
 
         self.kill_armed_at = match &step {
             KillStep::Arm { armed_at_ms, .. } => Some(*armed_at_ms),
@@ -397,7 +452,9 @@ impl Pane {
         };
 
         match step {
-            KillStep::Refuse { message } | KillStep::Arm { message, .. } => self.footer = error(message),
+            KillStep::Refuse { message } | KillStep::Arm { message, .. } => {
+                self.footer = error(message)
+            }
             KillStep::Kill => {
                 let refusal = host.kill();
 

@@ -132,6 +132,23 @@ fn workspace_tab(ctx: &Ctx<'_>, name: &str, width: u32, opts: &Options) -> TabSp
     }
 }
 
+/// The tab the keepers reopen for orchestration tab `tab` (`orchestrationTabSpec`): focused, never resumed.
+pub(crate) fn orchestration_spec(
+    ctx: &Ctx<'_>,
+    tab: &str,
+    own_pane: Option<&str>,
+) -> Result<TabSpec, Failure> {
+    let width = sidebar_width(&repos_table(ctx)?)?;
+    let opts = Options {
+        resume: false,
+        focus: true,
+        agent_dir: None,
+        prompt: None,
+    };
+
+    Ok(orchestration_tab(ctx, tab, own_pane, width, &opts))
+}
+
 fn orchestration_tab(
     ctx: &Ctx<'_>,
     tab: &str,

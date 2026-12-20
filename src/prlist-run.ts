@@ -1,5 +1,6 @@
 import { isDue } from "./stamp";
 import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { forwardPr, forwardWatchToggle, selfInChild } from "./pane-actions";
 import { timeoutMs } from "./timeouts";
 import { reportError } from "./engine-error";
 import { metaDir, selfCommand } from "./paths";
@@ -24,7 +25,6 @@ import { openDiffOverlay } from "./panes";
 import { type Checklist, type Effect, openChecklist, renderChecklist, stepChecklist } from "./review-checklist";
 import { readHeld, writeHeld } from "./review-held";
 import { postHeld, realGh } from "./review-post";
-import { reviewDismiss } from "./review-run";
 import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
 import { type State, tryReadState } from "./state";
 import { findWatchKey, type WatchMark, watchMarks } from "./watch";
@@ -52,18 +52,21 @@ export { readPrs, refreshPrList } from "./prlist-refresh";
 
 const PRLIST_REFRESH_MS = 60_000;
 
-/** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
-function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
-  return selfInChild(["prs", "act", action, `${row.repo}#${row.number}`, ...(row.head ? ["--head", row.head] : [])]);
+/** `overbridge review dismiss` for the review environment `ws`: what it says, or why it could not run. */
+function dismissReview(ws: string): string {
+  const done = Bun.spawnSync({ cmd: [...selfCommand(), "review", "dismiss", "--ws", ws], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: timeoutMs("pass") });
+  const said = (done.exitCode === 0 ? done.stdout : done.stderr).toString().trim();
+
+  return said || `dismiss exited ${done.exitCode}`;
 }
 
-/** Runs `overbridge <args>` in a child, so the pane keeps drawing. Its message is the first line out, or of its errors. */
-async function selfInChild(args: readonly string[]): Promise<{ ok: boolean; message: string }> {
-  const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
-  const [code, out, err] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stdout).text(), new Response(child.stderr).text()]);
-  const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();
+/** Ready and merge go to the daemon; the rest run `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
+function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
+  const ref = `${row.repo}#${row.number}`;
 
-  return { ok: code === 0, message: code === TIMED_OUT_CODE ? `timed out after ${timeoutMs("refresh") / 1000}s: check the PR before retrying` : (first ?? `${args.join(" ")} exited with code ${code}`) };
+  if (action === PrAction.Ready || action === PrAction.Merge) return forwardPr(action === PrAction.Ready ? "ready" : "merge", ref, row.head);
+
+  return selfInChild(["prs", "act", action, ref, ...(row.head ? ["--head", row.head] : [])]);
 }
 
 /** What a watch key does to `row`: the `overbridge watch` arguments to run and the progress to show meanwhile, or a message. */
@@ -175,46 +178,6 @@ export function actionForKey(key: string, row: PrRow | undefined): PrAction | un
   return allowed.find((a) => ACTION_KEY[a].key === key);
 }
 
-const SEARCH_FIELDS = "number,title,url,repository,author,isDraft,updatedAt";
-
-/** The `gh search prs` command for a list. No orgs means every owner `gh` can see. */
-export function searchCommand(kind: PrListKind, orgs: readonly string[]): string[] {
-  return [
-    "gh", "search", "prs",
-    kind === "prs" ? "--author=@me" : "--review-requested=@me",
-    "--state=open",
-    ...orgs.map((o) => `--owner=${o}`),
-    "--sort=updated",
-    "--limit=100",
-    "--json", SEARCH_FIELDS,
-  ];
-}
-
-interface SearchHit {
-  number: number;
-  title: string;
-  url: string;
-  repository: { nameWithOwner: string };
-  author: { login: string };
-  isDraft: boolean;
-  updatedAt: string;
-}
-
-/** Rows from `gh search prs --json` output. */
-export function rowsFromSearch(json: string): PrRow[] {
-  const hits: SearchHit[] = JSON.parse(json);
-
-  return hits.map((h) => ({
-    repo: h.repository.nameWithOwner,
-    number: h.number,
-    title: h.title,
-    url: h.url,
-    author: h.author?.login ?? "",
-    draft: h.isDraft,
-    updatedAt: h.updatedAt,
-  }));
-}
-
 /** Runs `overbridge <kind> refresh` in a child, so the pane keeps drawing while `gh` runs. */
 async function refreshPrListInChild(kind: PrListKind, o: { force?: boolean } = {}): Promise<{ ok: boolean; error: string }> {
   const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
@@ -234,21 +197,6 @@ const VIEWS = { prs: prsView, reviews: reviewsView } as const;
 
 /** The panel's tables, top to bottom: my PRs, then the reviews asked of me. */
 const KINDS: readonly PrListKind[] = ["prs", "reviews"];
-
-/** The panel as screen rows for one list. Pure, so it is snapshot-tested. */
-export function renderPrList(kind: PrListKind, rows: readonly PrRow[], frame: PrListFrame): string[] {
-  return VIEWS[kind].render(rows, { message: "", now: Date.now(), ...frame });
-}
-
-/** Where a table is drawn: the cursor, the scroll and the size, with an optional footer message and clock. */
-interface PrListFrame {
-  selected: number;
-  offset: number;
-  height: number;
-  width: number;
-  message?: string;
-  now?: number;
-}
 
 /** The fewest lines a table keeps: its frame and one row. */
 const minHeight = (kind: PrListKind): number => (VIEWS[kind].chrome ?? CHROME) + 1;
@@ -559,7 +507,7 @@ class PrPanel {
 
   // a wake can recreate the workspace, so it runs in a child too
   private watchAct(args: string[], progress: string, row: PrRow): void {
-    this.runChild(progress, row, () => selfInChild(args), () => {
+    this.runChild(progress, row, () => (args[0] === "watch" && args[1] === "toggle" && args[2] ? forwardWatchToggle(args[2]) : selfInChild(args)), () => {
       this.readWatchFacts();
       this.draw();
     });
@@ -796,7 +744,7 @@ class PrPanel {
     }
 
     if (this.confirmDismiss) {
-      this.lists.reviews.message = input.key === "y" ? reviewDismiss(this.confirmDismiss) : "";
+      this.lists.reviews.message = input.key === "y" ? dismissReview(this.confirmDismiss) : "";
       this.confirmDismiss = undefined;
       forgetDecorations();
 

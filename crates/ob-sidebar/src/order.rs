@@ -33,7 +33,10 @@ fn runs(name: &str) -> Vec<Run> {
 
         match found.last_mut() {
             Some(run) if run.numeric == numeric => run.text.push(letter),
-            _ => found.push(Run { numeric, text: letter.to_string() }),
+            _ => found.push(Run {
+                numeric,
+                text: letter.to_string(),
+            }),
         }
     }
 
@@ -43,7 +46,10 @@ fn runs(name: &str) -> Vec<Run> {
 /// How two runs order apart from case; digit runs by value.
 fn primary(first: &Run, second: &Run) -> Ordering {
     if first.numeric && second.numeric {
-        let (one, two) = (first.text.trim_start_matches('0'), second.text.trim_start_matches('0'));
+        let (one, two) = (
+            first.text.trim_start_matches('0'),
+            second.text.trim_start_matches('0'),
+        );
 
         return one.len().cmp(&two.len()).then_with(|| one.cmp(two));
     }
@@ -80,19 +86,33 @@ fn section_of<S: BuildHasher>(record: &Record, watched: &HashSet<String, S>) -> 
 ///
 /// The main list comes first, then local reviews, review environments and watched ones; each group follows the multiplexer's tab `order`, tabs it does not list last in natural name order.
 #[must_use]
-pub fn workspace_order<S: BuildHasher>(order: &[String], records: &[Record], watched: &HashSet<String, S>) -> Vec<(String, Section)> {
+pub fn workspace_order<S: BuildHasher>(
+    order: &[String],
+    records: &[Record],
+    watched: &HashSet<String, S>,
+) -> Vec<(String, Section)> {
     let mut shown: Vec<&Record> = records.iter().filter(|record| !record.hidden).collect();
 
     shown.sort_by(|first, second| natural_cmp(&first.ws, &second.ws));
-    shown.sort_by_key(|record| order.iter().position(|tab| *tab == record.ws).unwrap_or(order.len()));
+    shown.sort_by_key(|record| {
+        order
+            .iter()
+            .position(|tab| *tab == record.ws)
+            .unwrap_or(order.len())
+    });
 
-    [Section::Workspaces, Section::LocalReview, Section::Reviews, Section::Watching]
-        .into_iter()
-        .flat_map(|section| {
-            shown
-                .iter()
-                .filter(move |record| section_of(record, watched) == section)
-                .map(move |record| (record.ws.clone(), section))
-        })
-        .collect()
+    [
+        Section::Workspaces,
+        Section::LocalReview,
+        Section::Reviews,
+        Section::Watching,
+    ]
+    .into_iter()
+    .flat_map(|section| {
+        shown
+            .iter()
+            .filter(move |record| section_of(record, watched) == section)
+            .map(move |record| (record.ws.clone(), section))
+    })
+    .collect()
 }

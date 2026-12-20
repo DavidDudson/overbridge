@@ -10,12 +10,10 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
+use ob_pty::frame::{Frame, FrameDecoder};
 use serde_json::{Value, json};
 
 use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
-
-/// Set to run agents in obd's session host. Off by default: the agents are obd's children, so an obd restart ends them.
-pub const SESSION_HOST_ENV: &str = "OVERBRIDGE_SESSION_HOST";
 
 /// How long `await_restart` waits between two looks at the session list.
 pub const POLL: Duration = Duration::from_millis(250);
@@ -24,9 +22,6 @@ pub const POLL: Duration = Duration::from_millis(250);
 const MARKER: &str = "__overbridge_extra_marker__";
 /// What the host's 409 on a spawn says when the session is already up (`session_route.rs`).
 const ALREADY_RUNNING: &str = "already running";
-const TAG_OUTPUT: u8 = 0;
-const TAG_EXIT: u8 = 1;
-const FRAME_HEAD: usize = 5;
 const READ_CHUNK: usize = 8192;
 
 /// One answer of the host.
@@ -80,11 +75,10 @@ impl std::fmt::Debug for Hosted<'_> {
     }
 }
 
-/// Whether the host is asked at all: not with the server disabled, and only with `OVERBRIDGE_SESSION_HOST` set.
+/// Whether the host is asked at all: always, unless the server is disabled with `OVERBRIDGE_NO_SERVER`.
 #[must_use]
 pub fn enabled(var: &dyn Fn(&str) -> Option<String>) -> bool {
     var("OVERBRIDGE_NO_SERVER").is_none_or(|value| value.is_empty())
-        && var(SESSION_HOST_ENV).is_some_and(|value| !value.is_empty())
 }
 
 /// What comes before and after the part of an argv a restart changes, found by the marker; none when a wrapper hid it.
@@ -95,36 +89,6 @@ fn split_at(probe: &[String]) -> Option<(Vec<String>, Vec<String>)> {
         probe.get(..at)?.to_vec(),
         probe.get(at.saturating_add(1)..)?.to_vec(),
     ))
-}
-
-/// One attach frame: tag, then the payload.
-#[derive(Debug, PartialEq, Eq)]
-struct Frame<'buf> {
-    tag: u8,
-    payload: &'buf [u8],
-}
-
-/// The whole frames at the front of `buf` (tag u8, length u32 BE, payload) and how many bytes they took.
-fn parse_frames(buf: &[u8]) -> (Vec<Frame<'_>>, usize) {
-    let mut frames = Vec::new();
-    let mut rest = buf;
-    while let Some((head, after)) = rest.split_first_chunk::<FRAME_HEAD>() {
-        let [tag, len_high, len_mid_high, len_mid_low, len_low] = *head;
-        let len = usize::try_from(u32::from_be_bytes([
-            len_high,
-            len_mid_high,
-            len_mid_low,
-            len_low,
-        ]))
-        .unwrap_or(usize::MAX);
-        let Some((payload, next)) = after.split_at_checked(len) else {
-            break;
-        };
-        frames.push(Frame { tag, payload });
-        rest = next;
-    }
-
-    (frames, buf.len().saturating_sub(rest.len()))
 }
 
 /// The exit code of an exit frame's `{code, signal}`; 1 for a signal or text that is not that.
@@ -138,7 +102,7 @@ fn exit_code_of(payload: &[u8]) -> i32 {
 
 /// Write what the session printed to `term` until the stream ends; the exit code when it said how the agent ended.
 fn pump(mut stream: Box<dyn Read>, term: &mut dyn Terminal) -> Option<i32> {
-    let mut pending: Vec<u8> = Vec::new();
+    let mut decoder = FrameDecoder::default();
     let mut code = None;
     let mut chunk = [0_u8; READ_CHUNK];
     loop {
@@ -146,16 +110,15 @@ fn pump(mut stream: Box<dyn Read>, term: &mut dyn Terminal) -> Option<i32> {
             Ok(0) | Err(_) => return code,
             Ok(count) => count,
         };
-        pending.extend_from_slice(chunk.get(..read).unwrap_or_default());
-        let (frames, used) = parse_frames(&pending);
+        let Ok(frames) = decoder.push(chunk.get(..read).unwrap_or_default()) else {
+            return code;
+        };
         for frame in frames {
-            match frame.tag {
-                TAG_OUTPUT => term.write(frame.payload),
-                TAG_EXIT => code = Some(exit_code_of(frame.payload)),
-                _ => {}
+            match frame {
+                Frame::Output(bytes) => term.write(&bytes),
+                Frame::Exit(payload) => code = Some(exit_code_of(&payload)),
             }
         }
-        pending.drain(..used);
     }
 }
 
@@ -207,7 +170,7 @@ fn spawn_hosted(
     env.extend(invocation.env);
     let size = term.size();
     let body = json!({
-        "id": hosted.ws,
+        "id": ob_pty::agent_id(hosted.ws),
         "cwd": invocation.cwd.to_string_lossy(),
         "env": env,
         "rows": size.rows,
@@ -275,7 +238,7 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
 
 /// Run the workspace's agent in obd's session host and show it in `term` until it ends for good.
 ///
-/// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the host not enabled):
+/// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the server off):
 /// the caller then supervises it itself. `wait` pauses [`POLL`] between two looks at the session list.
 ///
 /// # Errors
@@ -293,13 +256,22 @@ pub fn run_hosted(
     }
     term.attached();
 
-    Ok(Some(attach_loop(api, hosted.ws, term, wait)))
+    Ok(Some(attach_loop(
+        api,
+        &ob_pty::agent_id(hosted.ws),
+        term,
+        wait,
+    )))
 }
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
-    api.call("POST", &format!("/session/{ws}/input"), Some(bytes))
-        .is_some()
+    api.call(
+        "POST",
+        &format!("/session/{}/input", ob_pty::agent_id(ws)),
+        Some(bytes),
+    )
+    .is_some()
 }
 
 /// Tell the session its terminal changed size.
@@ -309,7 +281,7 @@ pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
 
     api.call(
         "POST",
-        &format!("/session/{ws}/resize"),
+        &format!("/session/{}/resize", ob_pty::agent_id(ws)),
         Some(body.as_bytes()),
     )
     .is_some()
@@ -319,7 +291,7 @@ pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
 pub fn terminate(api: &dyn SessionApi, ws: &str) -> bool {
     api.call(
         "POST",
-        &format!("/session/{ws}/signal"),
+        &format!("/session/{}/signal", ob_pty::agent_id(ws)),
         Some(br#"{"signal":"term"}"#),
     )
     .is_some()
@@ -366,7 +338,7 @@ mod tests {
         let golden: Value = serde_json::from_str(GOLDEN).unwrap();
         for case in golden["frames"].as_array().unwrap() {
             let input = unhex(case["input"].as_str().unwrap());
-            let (frames, used) = parse_frames(&input);
+            let (frames, used) = ob_pty::frame::parse(&input);
             let got: Vec<Value> = frames
                 .iter()
                 .map(|item| json!({ "tag": item.tag, "payload": hex(item.payload) }))
@@ -467,8 +439,8 @@ mod tests {
         }
     }
 
-    fn host_enabled_env(name: &str) -> Option<String> {
-        (name == SESSION_HOST_ENV).then(|| "1".to_owned())
+    fn host_enabled_env(_name: &str) -> Option<String> {
+        None
     }
 
     fn run(fake: &Fake, wrapped: bool) -> (Option<i32>, String) {
@@ -512,10 +484,11 @@ mod tests {
     }
 
     const LISTED_DOWN: &str =
-        r#"{"sessions":[{"id":"w","pid":null,"running":false,"supervised":false}]}"#;
-    const LISTED_UP: &str = r#"{"sessions":[{"id":"w","pid":7,"running":true,"supervised":true}]}"#;
+        r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":false}]}"#;
+    const LISTED_UP: &str =
+        r#"{"sessions":[{"id":"agent-w","pid":7,"running":true,"supervised":true}]}"#;
     const LISTED_WAITING: &str =
-        r#"{"sessions":[{"id":"w","pid":null,"running":false,"supervised":true}]}"#;
+        r#"{"sessions":[{"id":"agent-w","pid":null,"running":false,"supervised":true}]}"#;
 
     #[test]
     fn the_spawn_request_carries_the_supervised_argv_around_the_marker() {
@@ -527,7 +500,7 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(&body).unwrap(),
             json!({
-                "id": "w",
+                "id": "agent-w",
                 "cwd": "/work",
                 "env": { "A": "new", "HOME": "/h" },
                 "rows": 30,
@@ -559,7 +532,7 @@ mod tests {
             [
                 "POST /session/spawn",
                 "GET /session",
-                "POST /session/w/reap"
+                "POST /session/agent-w/reap"
             ]
         );
     }
@@ -584,7 +557,7 @@ mod tests {
                 "GET /session",
                 "GET /session",
                 "GET /session",
-                "POST /session/w/reap",
+                "POST /session/agent-w/reap",
             ]
         );
     }
@@ -629,12 +602,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::unset(&[], false)]
-    #[case::empty(&[(SESSION_HOST_ENV, "")], false)]
-    #[case::set(&[(SESSION_HOST_ENV, "1")], true)]
-    #[case::no_server(&[(SESSION_HOST_ENV, "1"), ("OVERBRIDGE_NO_SERVER", "1")], false)]
-    #[case::empty_no_server(&[(SESSION_HOST_ENV, "1"), ("OVERBRIDGE_NO_SERVER", "")], true)]
-    fn the_host_is_asked_only_when_enabled(#[case] vars: &[(&str, &str)], #[case] want: bool) {
+    #[case::unset(&[], true)]
+    #[case::no_server(&[("OVERBRIDGE_NO_SERVER", "1")], false)]
+    #[case::empty_no_server(&[("OVERBRIDGE_NO_SERVER", "")], true)]
+    fn the_host_is_asked_unless_the_server_is_off(
+        #[case] vars: &[(&str, &str)],
+        #[case] want: bool,
+    ) {
         let var = |name: &str| {
             vars.iter()
                 .find(|(key, _)| *key == name)
@@ -657,17 +631,17 @@ mod tests {
             [
                 (
                     "POST".to_owned(),
-                    "/session/w/input".to_owned(),
+                    "/session/agent-w/input".to_owned(),
                     "ls\r".to_owned()
                 ),
                 (
                     "POST".to_owned(),
-                    "/session/w/resize".to_owned(),
+                    "/session/agent-w/resize".to_owned(),
                     r#"{"rows":2,"cols":3}"#.to_owned()
                 ),
                 (
                     "POST".to_owned(),
-                    "/session/w/signal".to_owned(),
+                    "/session/agent-w/signal".to_owned(),
                     r#"{"signal":"term"}"#.to_owned()
                 ),
             ]

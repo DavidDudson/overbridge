@@ -25,9 +25,17 @@ fn empty_state() -> Value {
 /// cannot parse is never overwritten.
 #[must_use]
 pub fn try_read_state(file: &FileText) -> StateDoc {
-    let fell_back = |fault: String| StateDoc { state: empty_state(), fault: Some(format!("{STATE_FILE}: {fault}")) };
+    let fell_back = |fault: String| StateDoc {
+        state: empty_state(),
+        fault: Some(format!("{STATE_FILE}: {fault}")),
+    };
     let text = match file {
-        FileText::Missing => return StateDoc { state: empty_state(), fault: None },
+        FileText::Missing => {
+            return StateDoc {
+                state: empty_state(),
+                fault: None,
+            };
+        }
         FileText::Unreadable(why) => return fell_back(why.clone()),
         FileText::Text(text) => text,
     };
@@ -36,11 +44,17 @@ pub fn try_read_state(file: &FileText) -> StateDoc {
         Err(why) => return fell_back(why.to_string()),
     };
     let Some(map) = state.as_object() else {
-        return fell_back(format!("expected a mapping, got {}", describe(Some(&state))));
+        return fell_back(format!(
+            "expected a mapping, got {}",
+            describe(Some(&state))
+        ));
     };
 
     if !map.get("workspaces").is_some_and(Value::is_object) {
-        return fell_back(format!("workspaces is {}, not a mapping", describe(map.get("workspaces"))));
+        return fell_back(format!(
+            "workspaces is {}, not a mapping",
+            describe(map.get("workspaces"))
+        ));
     }
 
     StateDoc { state, fault: None }

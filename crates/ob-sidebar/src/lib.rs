@@ -12,19 +12,19 @@ mod decor;
 mod entries;
 mod entry;
 mod finished;
+mod focus;
 mod footer;
 mod frame;
 mod gather;
 mod help;
-mod hints;
 mod help_keys;
+mod hints;
 mod input;
-mod focus;
 mod lane;
-mod meters;
 mod limits;
 mod links;
 mod look;
+mod meters;
 mod num;
 mod order;
 mod pane;
@@ -37,52 +37,68 @@ mod reap;
 mod screen;
 mod scroll;
 mod sidecars;
+mod sort;
 mod statefile;
 mod staterec;
-mod sort;
 mod text;
-mod views;
 mod topcache;
+mod views;
 
-pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
 pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse_agent_detail};
-pub use meters::{gauge_of, receipt_of, tooling_running};
-pub use hints::{HeldCounts, IdleFacts, ReviewRecord, icebox_hint, idle_days_for, parse_held, review_line};
-pub use cleanmark::{HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review, ref_sha};
-pub use sidecars::{asleep_workspaces, pending_proposals, stuck_workspaces};
-pub use entries::{EntrySource, OrchestrationTab, entries, orchestration_card, with_receipt};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
-pub use statefile::{StateDoc, try_read_state};
-pub use staterec::workspace_fault;
-pub use topcache::{FileText, read_top_cache, top_cache_fault};
 pub use cache::{Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry};
-pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
-pub use entry::{Badge, Checks, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
-pub use limits::{Hours, Limit, Limits, limit_rows};
-pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
+pub use card::{
+    CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane,
+};
+pub use cleanmark::{
+    HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review,
+    ref_sha,
+};
+pub use decor::{
+    Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor,
+};
+pub use entries::{EntrySource, OrchestrationTab, entries, orchestration_card, with_receipt};
+pub use entry::{
+    Badge, BarCell, Checks, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack,
+};
 pub use finished::{Finished, finished_rows};
+pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use footer::{BusyVerb, Footer, Prompt, footer_rows};
 pub use frame::{Frame, render_sidebar, workspaces_title};
-pub use help::{HelpEntry, HelpGroup, border_label, help_lines, panel_rows, render_help, scroll_help};
-pub use focus::{Arranged, arrange_entries, focus_entries};
-pub use input::{HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step, hits_help_hint, step_for, target_for};
-pub use decor::{Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
+pub use gather::{Decorated, Extras, Judge, Model, Readers, Source, StateRead, gather};
+pub use help::{
+    HelpEntry, HelpGroup, border_label, help_lines, panel_rows, render_help, scroll_help,
+};
 pub use help_keys::{BoundKeys, HelpOptions, help_groups};
-pub use reap::{HostError, Reaped};
-pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
-pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
+pub use hints::{
+    HeldCounts, IdleFacts, ReviewRecord, icebox_hint, idle_days_for, parse_held, review_line,
+};
+pub use input::{
+    HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step,
+    hits_help_hint, step_for, target_for,
+};
+pub use lane::{Lane, lane_of, wants_you};
+pub use limits::{Hours, Limit, Limits, limit_rows};
+pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
+pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
+pub use meters::{gauge_of, receipt_of, tooling_running};
 pub use order::{Record, workspace_order};
 pub use pane::{ActionHost, BindingHost, Chunk, Pane, PaneHost, Scene, TabHost, ViewHost};
+pub use plan::{KillStep, StartPlan, kill_step, parse_start};
+pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
 pub use progress::progress_of_card;
 pub use prompt::{PromptStep, prompt_chunk, prompt_input};
-pub use plan::{KillStep, StartPlan, kill_step, parse_start};
-pub use lane::{Lane, lane_of, wants_you};
-pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
-pub use gather::{Decorated, Extras, Judge, Model, Readers, Source, StateRead, gather};
+pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
+pub use reap::{HostError, Reaped};
 pub use screen::{Faults, Paint, Screen, footer_to_draw};
+pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
+pub use sidecars::{asleep_workspaces, pending_proposals, stuck_workspaces};
 pub use sort::{Grouping, SidebarSort, group_order, sort_entries};
-pub use views::{Layout, next_grouping, next_sort, offered_grouping, offered_sort};
+pub use statefile::{StateDoc, try_read_state};
+pub use staterec::workspace_fault;
 pub use text::{
     BadgedRow, StatusLine, Tint, badged_row, bar_text, duration_text, state_text, status_for,
     wrap_text,
 };
+pub use topcache::{FileText, read_top_cache, top_cache_fault};
+pub use views::{Layout, next_grouping, next_sort, offered_grouping, offered_sort};

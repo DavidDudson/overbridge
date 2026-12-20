@@ -160,7 +160,11 @@ pub fn group_order(configured: &[String], present: &[String]) -> Vec<String> {
         }
     }
 
-    let order = if rest.iter().all(|name| natural::judgeable(name)) { Names::Natural } else { Names::Bytes };
+    let order = if rest.iter().all(|name| natural::judgeable(name)) {
+        Names::Natural
+    } else {
+        Names::Bytes
+    };
 
     rest.sort_by(|left, right| order.compare(left, right));
     first.extend(rest);
@@ -174,16 +178,31 @@ fn grouped(list: &[Entry], mode: &SidebarSort, names: Names, grouping: &Grouping
         .iter()
         .filter(|entry| entry.section != Section::Orchestration)
         .map(|entry| {
-            let group = entry.decor.as_ref().and_then(|decor| decor.group.get(&grouping.id)).cloned().unwrap_or_else(|| NO_GROUP.to_owned());
+            let group = entry
+                .decor
+                .as_ref()
+                .and_then(|decor| decor.group.get(&grouping.id))
+                .cloned()
+                .unwrap_or_else(|| NO_GROUP.to_owned());
 
-            Entry { group: Some(group), ..entry.clone() }
+            Entry {
+                group: Some(group),
+                ..entry.clone()
+            }
         })
         .collect();
-    let headed: Vec<String> = workspaces.iter().filter_map(|entry| entry.group.clone()).collect();
+    let headed: Vec<String> = workspaces
+        .iter()
+        .filter_map(|entry| entry.group.clone())
+        .collect();
     let mut sorted: Vec<Entry> = Vec::new();
 
     for heading in group_order(&grouping.listed, &headed) {
-        let mut group: Vec<Entry> = workspaces.iter().filter(|entry| entry.group.as_deref() == Some(heading.as_str())).cloned().collect();
+        let mut group: Vec<Entry> = workspaces
+            .iter()
+            .filter(|entry| entry.group.as_deref() == Some(heading.as_str()))
+            .cloned()
+            .collect();
 
         order_by(&mut group, mode, names);
         sorted.extend(group);

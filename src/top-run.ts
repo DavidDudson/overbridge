@@ -4,14 +4,15 @@ import { readFileSync } from "node:fs";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
 import { reportError } from "./engine-error";
-import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from "./apps";
+import { AppStatus, logPath, openBrowser, readRecord, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
-import { mergePr, setReady } from "./pr-actions";
-import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
+import { forwardApp, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
+import { slugOfDir } from "./repo-slug";
+import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
 import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
@@ -113,8 +114,8 @@ class TopSession {
   stopPress = () => {};
   armedAt: number | undefined;
   readonly mergeArmed = new Map<number, number>();
-  /** Set when a press ran a PR action, so `act` refetches at once instead of waiting for the timer. */
-  ranPrAction = false;
+  /** Set when a press started a PR action, so `act` leaves the redraw to the answer. */
+  holdsReload = false;
   readonly mux = defaultMux();
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
@@ -155,15 +156,18 @@ class TopSession {
         }
       },
       start: (app: TopApp) => {
-        const record = startApp(ws, app.repo, app.spec, app.repoDir);
+        void forwardApp("start", ws, app.repo, app.spec.id).then((done) => {
+          this.finish(done, false);
+          const record = done.ok ? readRecord(ws, app.repo, app.spec.id) : undefined;
 
-        if (app.spec.ready) {
-          void waitReady(app.spec, record, READY_TIMEOUT_MS).then((ok) => {
-            if (ok && app.spec.open) openBrowser(snapUrl(app));
-          });
-        }
+          if (record && app.spec.ready) {
+            void waitReady(app.spec, record, READY_TIMEOUT_MS).then((ok) => {
+              if (ok && app.spec.open) openBrowser(snapUrl(app));
+            });
+          }
+        });
       },
-      stop: (app: TopApp) => void stopApp(ws, app.repo, app.spec, app.repoDir),
+      stop: (app: TopApp) => void forwardApp("stop", ws, app.repo, app.spec.id).then((done) => this.finish(done, false)),
       pane: (pane) => (this.panel ? this.panel.pane(pane) : togglePane(ws, pane)),
       back: () => {
         this.leave(PanelExit.Back);
@@ -171,9 +175,10 @@ class TopSession {
         return undefined;
       },
       ready: (pr, ready) => {
-        this.showNow({ kind: "ready", pr, ready });
+        // the daemon has no action that turns a PR back to draft
+        if (!ready) return "back to draft is not available from the panel yet";
 
-        return setReady(pr, ready);
+        return this.actOnPr("ready", pr);
       },
       merge: (pr) => this.pressMerge(pr),
       cleanup: () => {
@@ -186,19 +191,42 @@ class TopSession {
   }
 
   private pressMerge(pr: Parameters<ActDeps["merge"]>[0]) {
+    // the daemon merges one PR; a stack merges in order from its bottom, which a press on one layer must not start
+    if (pr.stack.length > 1) return "a stacked PR: merge it from gh stack, the panel merges single PRs only";
+
     const press = pressCleanup(this.mergeArmed.get(pr.number), Date.now());
 
     if (press.armedAt === undefined) this.mergeArmed.delete(pr.number);
     else this.mergeArmed.set(pr.number, press.armedAt);
 
-    if (press.confirmed) this.showNow({ kind: "merge", pr });
-
-    return press.confirmed ? mergePr(pr) : `press Merge again within ${CLEANUP_ARM_MS / 1000}s to merge ${pr.stack.length > 1 ? "the stack" : `PR #${pr.number}`}`;
+    return press.confirmed ? this.actOnPr("merge", pr) : `press Merge again within ${CLEANUP_ARM_MS / 1000}s to merge PR #${pr.number}`;
   }
 
-  /** Paint the expected result before the blocking `gh` call; the refetch that follows corrects it if the call failed. */
+  /** Ask the daemon to act on the PR; the message row shows the answer, and the refetch that follows corrects the optimistic paint. */
+  private actOnPr(verb: "ready" | "merge", pr: PrInfo): string {
+    const slug = slugOfDir(pr.dir);
+
+    if (!slug) return `PR #${pr.number}: no repo to act on`;
+
+    this.showNow(verb === "ready" ? { kind: "ready", pr, ready: true } : { kind: "merge", pr });
+    const done = verb === "ready" && pr.stack.length > 1 ? forwardReadyStack(slug, pr.stack, pr) : forwardPr(verb, `${slug}#${pr.number}`, pr.head);
+    void done.then((outcome) => this.finish(outcome, true));
+    this.holdsReload = true;
+
+    return verb === "ready" ? `marking PR #${pr.number} ready…` : `merging PR #${pr.number}…`;
+  }
+
+  /** An action ended: show what it said, and read the state it changed (a PR action is never answered from the cache). */
+  private finish(done: Outcome, prChanged: boolean) {
+    if (this.hasLeft) return;
+    this.note = done.message;
+
+    if (prChanged) this.forceRefresh(done.message);
+    else void this.reload();
+  }
+
+  /** Paint the expected result before the daemon answers; the refetch that follows corrects it if the action failed. */
   private showNow(change: PrChange) {
-    this.ranPrAction = true;
     this.snap = applyOptimistic(this.snap, change);
     this.draw();
   }
@@ -271,10 +299,11 @@ class TopSession {
 
   private async act(button: Button | undefined) {
     if (!button) return;
-    this.ranPrAction = false;
+    this.holdsReload = false;
     this.note = activate(button, this.deps) ?? this.note;
 
-    if (this.ranPrAction) return this.forceRefresh(this.note);
+    // a PR action in flight repaints when the daemon answers; a reload now would put the old state back over the optimistic paint
+    if (this.holdsReload) return;
     await Bun.sleep(150);
     await this.reload();
   }
@@ -382,6 +411,7 @@ class TopSession {
       onChange: (key) => {
         if (key === `top:${this.ws}`) void this.reload();
       },
+      onReload: () => void this.reload(),
       onConnection: (up) => {
         if (up) void this.reload();
       },

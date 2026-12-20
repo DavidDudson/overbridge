@@ -9,6 +9,8 @@ mod brief;
 mod claude_trust;
 mod file_links;
 mod git_env;
+mod git_hook;
+mod git_hook_main;
 mod handoff;
 mod hooks;
 mod item;
@@ -25,7 +27,7 @@ pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
 };
-pub use agent_state::{agent_state, agent_state_path, at_rest};
+pub use agent_state::{AgentDetail, agent_detail, agent_state, agent_state_path, at_rest};
 pub use agy::{
     AgyScaffold, AgySkill, REQUIRED_SKILLS, TrustError, agy_args, agy_hooks, agy_skills, agy_trust,
     agy_untrust, copy_agy_skills, scaffold_agy,
@@ -37,6 +39,7 @@ pub use brief::{
 pub use claude_trust::{ClaudeTrustError, claude_trust, claude_untrust};
 pub use file_links::{Ide, file_link_section};
 pub use git_env::{Env, GitIn, GitSite, PreCommit, agent_git_env, scratch_env};
+pub use git_hook_main::git_hook_main;
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
 pub use item::{is_jira_key, is_owner_repo, item_id_of, template_fits};

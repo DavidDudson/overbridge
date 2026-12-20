@@ -4618,9 +4618,11 @@ dependencies = [
  "ob-propose-ui",
  "ob-request-cmd",
  "ob-sidebar-run",
+ "ob-stack",
  "ob-state",
  "ob-testkit",
  "ob-work",
+ "ob-ws",
  "obd-client",
  "obd-cmd",
  "predicates",
@@ -4639,6 +4641,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -4646,8 +4649,10 @@ name = "ob-apps"
 version = "2.0.0"
 dependencies = [
  "ob-fs",
+ "pretty_assertions",
  "rustix",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -4837,6 +4842,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-feed"
+version = "2.0.0"
+dependencies = [
+ "ob-proto",
+ "obd",
+ "pretty_assertions",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ob-findings"
 version = "2.0.0"
 dependencies = [
@@ -4845,6 +4861,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-frame"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4920,6 +4944,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
 ]
 
@@ -4930,8 +4955,10 @@ dependencies = [
  "async-channel",
  "gpui",
  "gpui_platform",
+ "ob-action",
  "ob-browser",
  "ob-diff",
+ "ob-feed",
  "ob-gui-api",
  "ob-gui-diff",
  "ob-gui-diff-gpui",
@@ -4999,6 +5026,7 @@ dependencies = [
 name = "ob-gui-views"
 version = "2.0.0"
 dependencies = [
+ "ob-action",
  "ob-gui-api",
  "ob-proto",
  "ob-section",
@@ -5095,6 +5123,7 @@ dependencies = [
 name = "ob-life"
 version = "2.0.0"
 dependencies = [
+ "ob-action",
  "ob-apps",
  "ob-check",
  "ob-checkq",
@@ -5103,6 +5132,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-guard",
  "ob-history-native",
  "ob-mux",
  "ob-proc",
@@ -5112,6 +5142,7 @@ dependencies = [
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
+ "ob-sweep",
  "ob-units",
  "ob-watch",
  "ob-work",
@@ -5229,6 +5260,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-perf"
+version = "2.0.0"
+dependencies = [
+ "ob-history",
+ "ob-table",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-prlist"
 version = "2.0.0"
 dependencies = [
@@ -5297,6 +5340,7 @@ name = "ob-pty"
 version = "2.0.0"
 dependencies = [
  "ob-config",
+ "ob-frame",
  "ob-fs",
  "portable-pty",
  "pretty_assertions",
@@ -5460,6 +5504,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-stack"
+version = "2.0.0"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-stacks"
 version = "2.0.0"
 dependencies = [
@@ -5501,10 +5557,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-table"
+version = "2.0.0"
+
+[[package]]
 name = "ob-terminal"
 version = "2.0.0"
 dependencies = [
  "alacritty_terminal",
+ "ob-frame",
  "pretty_assertions",
  "serde_json",
  "thiserror 2.0.21",
@@ -5615,6 +5676,7 @@ dependencies = [
  "ob-proc",
  "ob-shellview",
  "ob-spawn",
+ "ob-stack",
  "ob-stacks",
  "ob-turn",
  "ob-view",
@@ -5640,6 +5702,7 @@ version = "2.0.0"
 dependencies = [
  "jiff",
  "ob-proto",
+ "ob-table",
  "ob-termtext",
  "pretty_assertions",
  "serde_json",

@@ -92,6 +92,8 @@ fn launched(case: &Value) -> Res<Value> {
             mux: &mux,
             var: &|key| lookup.get(key).cloned(),
             host: None,
+            obd: None,
+            stdin: &String::new,
         },
         tab,
         &words(case, "extra"),

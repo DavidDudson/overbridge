@@ -230,6 +230,7 @@ fn on_workspace(ctx: &mut Ctx<'_>, ws: &str, on: &str) -> Result<(), Failure> {
             blocked: Some(json!({"on": blocker})),
             next: &next,
             reclaim: Reclaim::default(),
+            keeps_commits: false,
         },
     )?;
 
@@ -276,15 +277,17 @@ enum Read {
     Item(Box<GhItem>),
 }
 
-/// Read PR `number` of `slug` once, with `gh api graphql`.
-fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
-    let Some((owner, name)) = slug.split_once('/') else {
-        return Read::Unread;
-    };
+/// Read the PRs `numbers` of `slug` in one `gh api graphql` call: `None` for a number GitHub has none of, and `None` overall when the read failed.
+pub(crate) fn read_prs(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    numbers: &[u64],
+) -> Option<Vec<(u64, Option<GhItem>)>> {
+    let (owner, name) = slug.split_once('/')?;
     let mut gh = Command::new("gh");
 
     gh.args(["api", "graphql", "-f"])
-        .arg(format!("query={}", build_items_query(&[number])))
+        .arg(format!("query={}", build_items_query(numbers)))
         .arg("-f")
         .arg(format!("owner={owner}"))
         .arg("-f")
@@ -294,20 +297,18 @@ fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
     if let Some(path) = (ctx.var)("PATH") {
         gh.env("PATH", path);
     }
-    let Ok(done) = ob_spawn::capture(&mut gh, root_limits(&ctx.env.root).gh) else {
-        return Read::Unread;
-    };
-    let Ok(reply) = serde_json::from_str::<Value>(&done.stdout) else {
-        return Read::Unread;
-    };
-    let Ok(parsed) = parse_items(&reply, slug, &[number]) else {
-        return Read::Unread;
-    };
+    let done = ob_spawn::capture(&mut gh, root_limits(&ctx.env.root).gh).ok()?;
+    let reply = serde_json::from_str::<Value>(&done.stdout).ok()?;
 
-    match parsed
-        .value
-        .into_iter()
-        .find(|(asked, _item)| *asked == number)
+    parse_items(&reply, slug, numbers)
+        .ok()
+        .map(|parsed| parsed.value)
+}
+
+/// Read PR `number` of `slug` once, with `gh api graphql`.
+fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
+    match read_prs(ctx, slug, &[number])
+        .and_then(|read| read.into_iter().find(|(asked, _item)| *asked == number))
     {
         Some((_asked, Some(item))) => Read::Item(Box::new(item)),
         Some((_asked, None)) => Read::Missing,
@@ -316,7 +317,7 @@ fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
 }
 
 /// Whether the root config leaves the watch on, which is what reads a PR block and thaws it.
-fn watch_enabled(ctx: &Ctx<'_>) -> Result<bool, Failure> {
+pub(crate) fn watch_enabled(ctx: &Ctx<'_>) -> Result<bool, Failure> {
     let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
         .map_err(|error| Failure::say(error.to_string()))?;
     let settings = layers.to_json();
@@ -384,6 +385,7 @@ fn on_pr(ctx: &mut Ctx<'_>, ws: &str, reference: &str) -> Result<(), Failure> {
             blocked: Some(blocked),
             next: &pr_blocked_next(&on),
             reclaim: Reclaim::default(),
+            keeps_commits: false,
         },
     )?;
 

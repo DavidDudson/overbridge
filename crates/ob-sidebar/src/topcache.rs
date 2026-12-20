@@ -72,11 +72,15 @@ pub fn top_cache_fault(raw: &Value) -> Option<String> {
     let Some(map) = raw.as_object() else {
         return Some(format!("expected a mapping, got {}", describe(Some(raw))));
     };
-    let wrong = |field: &str, ok: bool| (!ok).then(|| format!("{field} is {}", describe(map.get(field))));
+    let wrong =
+        |field: &str, ok: bool| (!ok).then(|| format!("{field} is {}", describe(map.get(field))));
 
     OPTIONAL
         .iter()
-        .find_map(|(field, kind)| map.get(*field).and_then(|value| wrong(field, kind.holds(value))))
+        .find_map(|(field, kind)| {
+            map.get(*field)
+                .and_then(|value| wrong(field, kind.holds(value)))
+        })
         .or_else(|| wrong("links", map.get("links").is_some_and(Value::is_array)))
         .or_else(|| wrong("at", map.get("at").is_some_and(Value::is_number)))
 }
@@ -100,5 +104,8 @@ pub fn read_top_cache(file: &FileText) -> (TopCache, Option<String>) {
         return empty(Some(format!("top cache: {fault}")));
     }
 
-    serde_json::from_value(raw).map_or_else(|why| empty(Some(format!("top cache: {why}"))), |cache| (cache, None))
+    serde_json::from_value(raw).map_or_else(
+        |why| empty(Some(format!("top cache: {why}"))),
+        |cache| (cache, None),
+    )
 }

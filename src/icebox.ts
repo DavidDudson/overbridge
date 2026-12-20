@@ -28,7 +28,7 @@ const defaultIceboxDeps = (): IceboxDeps => {
 };
 
 /** Repos of `ws` holding uncommitted changes or unpushed commits. */
-export function unsavedRepos(ws: string): string[] {
+function unsavedRepos(ws: string): string[] {
   return Object.keys(getWorkspace(readState(), ws).repos).filter((repo) => {
     const wt = worktreePath(ws, repo);
 

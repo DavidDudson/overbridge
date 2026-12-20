@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        ActionHost, BindingHost, CardView, Entry, Faults, Footer, HelpGroup, Hours, Input, ListLayout, Pane, Paint,
-        Scene, Screen, TabHost, Travel, ViewHost,
+        ActionHost, BindingHost, CardView, Entry, Faults, Footer, HelpGroup, Hours, Input,
+        ListLayout, Paint, Pane, Scene, Screen, TabHost, Travel, ViewHost,
     };
     use pretty_assertions::assert_eq;
     use serde_json::Value;
@@ -65,23 +65,47 @@ mod cases {
 
     #[test]
     fn draws_match_across_a_session_of_resizes() {
-        let golden: Value = serde_json::from_str(include_str!("golden/screen.json")).expect("golden json");
-        let groups: Vec<HelpGroup> = serde_json::from_value(golden["groups"].clone()).expect("groups");
+        let golden: Value =
+            serde_json::from_str(include_str!("golden/screen.json")).expect("golden json");
+        let groups: Vec<HelpGroup> =
+            serde_json::from_value(golden["groups"].clone()).expect("groups");
 
         for session in golden["sessions"].as_array().expect("sessions") {
             let list: Vec<Entry> = serde_json::from_value(session["list"].clone()).expect("list");
             let own = session["own"].as_str().expect("own");
             let heights = vec![1; list.len()];
-            let scene = Scene { list: &list, own, height: 24, layout: ListLayout { offset: 0, heights: &heights, rows: 20, pinned: 0 }, holds: &[], now_ms: 0.0 };
+            let scene = Scene {
+                list: &list,
+                own,
+                height: 24,
+                layout: ListLayout {
+                    offset: 0,
+                    heights: &heights,
+                    rows: 20,
+                    pinned: 0,
+                },
+                holds: &[],
+                now_ms: 0.0,
+            };
             let (mut pane, mut screen) = (Pane::default(), Screen::default());
 
             if session["helpOpen"].as_bool().expect("open") {
-                pane.on_chunk(&[Input::Key { key: "?".to_owned() }], &scene, &mut Idle);
+                pane.on_chunk(
+                    &[Input::Key {
+                        key: "?".to_owned(),
+                    }],
+                    &scene,
+                    &mut Idle,
+                );
             }
 
             for draw in session["draws"].as_array().expect("draws") {
-                let footer: Footer = serde_json::from_value(draw["footer"].clone()).expect("footer");
-                let view = CardView { now: 1_800_000_000_000.0, ..CardView::default() };
+                let footer: Footer =
+                    serde_json::from_value(draw["footer"].clone()).expect("footer");
+                let view = CardView {
+                    now: 1_800_000_000_000.0,
+                    ..CardView::default()
+                };
                 let paint = Paint {
                     list: &list,
                     own,
@@ -89,14 +113,20 @@ mod cases {
                     width: count(&draw["width"]),
                     now_ms: 1_800_000_000_000.0,
                     limits: None,
-                    hours: Hours { working: None, offset_min: 300.0 },
+                    hours: Hours {
+                        working: None,
+                        offset_min: 300.0,
+                    },
                     finished: &[],
                     version: "v1",
                     view: &view,
                     sort: None,
                     grouping: None,
                     hidden: None,
-                    faults: Faults { input: draw["inputFault"].as_str(), poll: draw["pollFault"].as_str() },
+                    faults: Faults {
+                        input: draw["inputFault"].as_str(),
+                        poll: draw["pollFault"].as_str(),
+                    },
                     help: &groups,
                 };
 
@@ -104,7 +134,11 @@ mod cases {
 
                 let rows = screen.paint(&mut pane, &paint);
 
-                assert_eq!(serde_json::to_value(&rows).expect("rows"), draw["rows"], "draw of {draw}");
+                assert_eq!(
+                    serde_json::to_value(&rows).expect("rows"),
+                    draw["rows"],
+                    "draw of {draw}"
+                );
             }
         }
     }

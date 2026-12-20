@@ -1,0 +1,283 @@
+{
+ "now": 1700000000000,
+ "rows": [
+  {
+   "fp": "a1",
+   "component": "sidebar",
+   "message": "cannot read state",
+   "count": 12,
+   "firstAt": 1699740800000,
+   "lastAt": 1699999700000,
+   "workspaces": [
+    "ws1",
+    "ws2"
+   ],
+   "stack": "Error: x\n  at foo (a.ts:1)\n  at bar (b.ts:2)\n  at baz",
+   "build": "abc123",
+   "fatal": true,
+   "op": {
+    "cmd": "git",
+    "argv": "git status",
+    "exit": 128,
+    "timeout": true
+   }
+  },
+  {
+   "fp": "b2",
+   "component": "a-very-long-component-name",
+   "message": "boom",
+   "count": 3,
+   "firstAt": 1699992800000,
+   "lastAt": 1699996400000,
+   "workspaces": [],
+   "fatal": false,
+   "op": {
+    "cmd": "gh",
+    "exit": 1
+   }
+  },
+  {
+   "fp": "c3",
+   "component": "watch",
+   "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+   "count": 1,
+   "firstAt": 1699999940000,
+   "lastAt": 1699999940000,
+   "workspaces": [
+    "ws3"
+   ],
+   "frame": "at x (y.ts:3)",
+   "fatal": false
+  },
+  {
+   "fp": "d4",
+   "component": "日本語",
+   "message": "日本語のエラーメッセージ",
+   "count": 5,
+   "firstAt": 1699910000000,
+   "lastAt": 1699999970000,
+   "workspaces": [
+    "a"
+   ],
+   "stack": "only one line",
+   "fatal": false
+  }
+ ],
+ "cases": [
+  {
+   "name": "default",
+   "sort": {
+    "column": "count",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · by count ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent         ▼count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7msidebar              12x   2 ws  last  5m  cannot read state                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m 日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-very-long-comp      3x   0 ws  last  1h  boom                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m watch                 1x   1 ws  last  1m  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    first 3d ago, last 5m ago, took a process down; build abc123                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      ws1, ws2; failed op git status exit 128 (timeout)                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stack   at foo (a.ts:1) | at bar (b.ts:2)                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "component-asc",
+   "sort": {
+    "column": "component",
+    "desc": false
+   },
+   "selected": 1,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · by component ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent▲         count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-very-long-comp      3x   0 ws  last  1h  boom                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7msidebar              12x   2 ws  last  5m  cannot read state                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m watch                 1x   1 ws  last  1m  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m 日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    first 3d ago, last 5m ago, took a process down; build abc123                             \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      ws1, ws2; failed op git status exit 128 (timeout)                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stack   at foo (a.ts:1) | at bar (b.ts:2)                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "no-sort-message",
+   "sort": null,
+   "selected": 2,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": "reloaded",
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · default order \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent          count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m sidebar              12x   2 ws  last  5m  cannot read state                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m 日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7ma-very-long-comp      3x   0 ws  last  1h  boom                                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m watch                 1x   1 ws  last  1m  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    first 2h ago, last 1h ago; build ?                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      no workspace named; failed op gh exit 1                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stack   none recorded                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "last-desc-cjk",
+   "sort": {
+    "column": "last",
+    "desc": true
+   },
+   "selected": 3,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · by last seen ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent          count     ws  last see▼  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m 日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m watch                 1x   1 ws  last  1m  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m sidebar              12x   2 ws  last  5m  cannot read state                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7ma-very-long-comp      3x   0 ws  last  1h  boom                                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    first 2h ago, last 1h ago; build ?                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      no workspace named; failed op gh exit 1                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stack   none recorded                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "wide",
+   "sort": {
+    "column": "count",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 12,
+   "width": 170,
+   "windowLabel": "7d",
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · by count ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent         ▼count     ws  last seen  message                                                                                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7msidebar              12x   2 ws  last  5m  cannot read state                                                                                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m 日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-very-long-comp      3x   0 ws  last  1h  boom                                                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m watch                 1x   1 ws  last  1m  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    first 3d ago, last 5m ago, took a process down; build abc123                                                                                                   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      ws1, ws2; failed op git status exit 128 (timeout)                                                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stack   at foo (a.ts:1) | at bar (b.ts:2)                                                                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window; overbridge logs tail for the lines                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "scrolled",
+   "sort": {
+    "column": "first",
+    "desc": false
+   },
+   "selected": 1,
+   "offset": 1,
+   "height": 9,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · by first seen ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent          count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7m日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m seen    first 1d ago, last 0m ago; build ?                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      a                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m stack   none recorded                                                                            \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "out-of-range",
+   "sort": {
+    "column": "count",
+    "desc": true
+   },
+   "selected": 9,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 7d · by count ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent         ▼count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m sidebar              12x   2 ws  last  5m  cannot read state                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m 日本語                   5x   1 ws  last  0m  日本語のエラーメッセージ                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m a-very-long-comp      3x   0 ws  last  1h  boom                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m watch                 1x   1 ws  last  1m  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 causes, 21 errors \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty",
+   "sort": {
+    "column": "count",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "1h",
+   "message": null,
+   "rows": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 1h · by count ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent         ▼count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno internal errors recorded: the engine reports what it catches and what crashes                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 causes, 0 errors \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}

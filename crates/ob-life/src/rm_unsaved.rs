@@ -58,7 +58,7 @@ fn merged_clean(site: &Site<'_>, git: &Git, heads: &Record) -> bool {
 }
 
 /// `gitClean`: no repo holds uncommitted changes, unpushed commits or a stash.
-fn git_clean(site: &Site<'_>, git: &Git) -> bool {
+pub(crate) fn git_clean(site: &Site<'_>, git: &Git) -> bool {
     site.claims.iter().all(|claim| {
         let wt = tree(&site.env.root, site.ws, &claim.repo);
 

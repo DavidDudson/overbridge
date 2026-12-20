@@ -31,7 +31,7 @@ use crate::{Exit, Io};
 /// The most a `git diff` may take.
 const DIFF_LIMIT: Duration = Duration::from_secs(60);
 
-/// The most difftastic may take (`TIMEOUT_MS` of `src/difft-facts.ts`).
+/// The most difftastic may take.
 const FACTS_LIMIT: Duration = Duration::from_secs(30);
 
 const BOLD: &str = "\x1b[1m";

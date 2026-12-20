@@ -298,7 +298,7 @@ const errorAlias = (e: JsonObject): JsonValue | undefined => (Array.isArray(e.pa
 /** Runs `gh` with these args; resolves its stdout whatever the exit code, rejects when it cannot run. */
 export type GhRun = (args: string[]) => Promise<{ stdout: string; stderr: string; code: number }>;
 
-export const ghRun: GhRun = async (args) => {
+const ghRun: GhRun = async (args) => {
   const p = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   let timedOut = false;
 

@@ -47,6 +47,8 @@ pub enum ViewKey {
     Requests,
     /// `review`.
     Review,
+    /// `diff/<ws>`: the diff of a workspace's repo folders.
+    Diff(String),
 }
 
 /// A workspace name that is one path segment of letters, digits, `.`, `_` and `-`, so it cannot reach another view
@@ -103,6 +105,7 @@ impl ViewKey {
             ("agent", Some(ws)) => workspace(ws).map(Self::Agent),
             ("top", Some(ws)) => workspace(ws).map(Self::Top),
             ("turns", Some(ws)) => workspace(ws).map(Self::Turns),
+            ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
             _unknown => None,
         }
     }
@@ -120,6 +123,7 @@ impl ViewKey {
             Self::Turns(ws) => format!("/view/turns/{ws}"),
             Self::Requests => "/view/requests".to_owned(),
             Self::Review => "/view/review".to_owned(),
+            Self::Diff(ws) => format!("/view/diff/{ws}"),
         }
     }
 }
@@ -136,6 +140,8 @@ mod tests {
     #[case::top("top:w1", Some(ViewKey::Top("w1".to_owned())))]
     #[case::turns("turns:w1", Some(ViewKey::Turns("w1".to_owned())))]
     #[case::agent("agent:w1", Some(ViewKey::Agent("w1".to_owned())))]
+    #[case::diff("diff:w1", Some(ViewKey::Diff("w1".to_owned())))]
+    #[case::diff_ws_with_path("diff:../x", None)]
     #[case::prs_new("prs:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::prs_old("prlist:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::perf("perf", Some(ViewKey::Stats))]

@@ -6,11 +6,13 @@ use serde::Deserialize;
 
 use crate::entry::{Entry, Section, Stack};
 use crate::lane::{Lane, lane_of};
+use crate::look::{
+    Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, receipt_text, status_icon, title_tone,
+};
 use crate::num::whole;
-use crate::look::{badge_of_statuses, badge_text, ci_rank, gauge_text, receipt_text, status_icon, title_tone, Tone};
 use crate::text::{
-    BadgedRow, MIN_STATUS_COLS, StatusLine, badged_row, bar_text, is_js_space, non_empty, state_text,
-    status_for, wrap_text,
+    BadgedRow, MIN_STATUS_COLS, StatusLine, badged_row, bar_text, is_js_space, non_empty,
+    state_text, status_for, wrap_text,
 };
 
 /// Longest a title may wrap to.
@@ -88,7 +90,11 @@ fn lead_of(entry: &Entry, index: i64) -> String {
     }
 
     let number = index.saturating_add(1);
-    let hint = if index < 9 { format!("⌥{number}") } else { format!("{number:>2}") };
+    let hint = if index < 9 {
+        format!("⌥{number}")
+    } else {
+        format!("{number:>2}")
+    };
 
     format!("{hint} {} ", entry.glyph)
 }
@@ -102,7 +108,14 @@ fn title_rows(entry: &Entry, index: i64, inner: usize, max_rows: usize) -> Vec<S
         let keep = max_rows.saturating_sub(1);
         let mut head: Vec<String> = lines.iter().take(keep).cloned().collect();
 
-        head.push(lines.iter().skip(keep).cloned().collect::<Vec<_>>().join(" "));
+        head.push(
+            lines
+                .iter()
+                .skip(keep)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
         head
     } else {
         lines
@@ -161,7 +174,12 @@ fn pr_chips(entry: &Entry) -> Option<String> {
         return None;
     }
 
-    Some(badge_text(&badge, CHIP_COLS, entry.at.unwrap_or(0.0), entry.at.is_some()))
+    Some(badge_text(
+        &badge,
+        CHIP_COLS,
+        entry.at.unwrap_or(0.0),
+        entry.at.is_some(),
+    ))
 }
 
 /// What shares the right edge of the status row: the gauge while working, else the PR chips when the bar does not already show the one PR.
@@ -178,7 +196,13 @@ fn edge_for(entry: &Entry) -> Option<String> {
 fn status_row(text: &str, gauge: Option<&str>, inner: usize) -> String {
     match gauge {
         Some(edge) if inner > text_width(edge).saturating_add(MIN_STATUS_COLS) => {
-            format!("{} {edge}", fit(text, inner.saturating_sub(text_width(edge)).saturating_sub(1)))
+            format!(
+                "{} {edge}",
+                fit(
+                    text,
+                    inner.saturating_sub(text_width(edge)).saturating_sub(1)
+                )
+            )
         }
         Some(_) | None => fit(text, inner),
     }
@@ -198,7 +222,14 @@ fn badged_plain(row: &BadgedRow) -> String {
     let badges = if row.badges.is_empty() {
         String::new()
     } else {
-        format!(" {}", row.badges.iter().map(|badge| badge.text.as_str()).collect::<Vec<_>>().join(" "))
+        format!(
+            " {}",
+            row.badges
+                .iter()
+                .map(|badge| badge.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
     };
 
     format!("{}{badges}{}{}", row.status, row.pad, row.edge)
@@ -212,18 +243,26 @@ fn badged_painted(row: &BadgedRow, status: Option<&StatusLine>) -> String {
             .badges
             .iter()
             .map(|badge| {
-                badge
-                    .color
-                    .as_ref()
-                    .map_or_else(|| badge.text.clone(), |name| colorize(&badge.text, color_named(name)))
+                badge.color.as_ref().map_or_else(
+                    || badge.text.clone(),
+                    |name| colorize(&badge.text, color_named(name)),
+                )
             })
             .collect();
 
         format!(" {}", painted.join(" "))
     };
-    let edge = if row.edge.is_empty() { String::new() } else { paint_part(&row.edge, status) };
+    let edge = if row.edge.is_empty() {
+        String::new()
+    } else {
+        paint_part(&row.edge, status)
+    };
 
-    format!("{}{badges}{}{edge}", paint_part(&row.status, status), row.pad)
+    format!(
+        "{}{badges}{}{edge}",
+        paint_part(&row.status, status),
+        row.pad
+    )
 }
 
 /// The status row, with its decorator badges after the text when it has any.
@@ -235,7 +274,10 @@ fn decorated_status(
     inner: usize,
 ) -> StatusRows {
     let text = format!("{indent}{}", status.map_or("", |line| line.text.as_str()));
-    let badges = entry.decor.as_ref().map_or_default(|decor| decor.badges.as_slice());
+    let badges = entry
+        .decor
+        .as_ref()
+        .map_or_default(|decor| decor.badges.as_slice());
 
     if badges.is_empty() {
         let plain = status_row(&text, edge, inner);
@@ -269,14 +311,17 @@ fn paint_status(line: &str, status: &StatusLine) -> String {
     let glyphs: Vec<char> = bar.map_or_default(bar_text).chars().collect();
     // the bar leads the text; fitting may have cut it, so look for the longest part of it still on the line
     let bar_from = (0..glyphs.len()).find_map(|cut| {
-        let prefix: String = glyphs.iter().take(glyphs.len().saturating_sub(cut)).collect();
+        let prefix: String = glyphs
+            .iter()
+            .take(glyphs.len().saturating_sub(cut))
+            .collect();
 
         start_of(line, Some(&prefix))
     });
     let color_at = |index: usize| -> Color {
-        let cell = bar.zip(bar_from).and_then(|(cells, from)| {
-            index.checked_sub(from).and_then(|offset| cells.get(offset))
-        });
+        let cell = bar
+            .zip(bar_from)
+            .and_then(|(cells, from)| index.checked_sub(from).and_then(|offset| cells.get(offset)));
 
         if let Some(found) = cell {
             let here = chars.get(index).map(char::to_string);
@@ -286,9 +331,9 @@ fn paint_status(line: &str, status: &StatusLine) -> String {
             }
         }
 
-        let inside = tint
-            .zip(tint_from)
-            .filter(|(found, from)| index >= *from && index < from.saturating_add(found.text.chars().count()));
+        let inside = tint.zip(tint_from).filter(|(found, from)| {
+            index >= *from && index < from.saturating_add(found.text.chars().count())
+        });
 
         if let Some((found, _)) = inside {
             return found.color;
@@ -324,7 +369,10 @@ fn tone_row(row: &str, entry: &Entry) -> String {
     let tone = if has_problem(entry) {
         Some(Tone::Color(Color::Red))
     } else {
-        title_tone(entry.state.as_ref(), non_empty(entry.task.as_ref()).is_some())
+        title_tone(
+            entry.state.as_ref(),
+            non_empty(entry.task.as_ref()).is_some(),
+        )
     };
 
     match tone {
@@ -339,10 +387,19 @@ fn tone_row(row: &str, entry: &Entry) -> String {
 
 /// The one row of a compact card, `inner` columns wide: digit, glyph, the item id (the label when it has none) in the card's title tone, then the progress bar in its cell colours when it fits.
 fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> String {
-    let head = format!("{}{}", lead_of(entry, index), entry.item_id.as_ref().unwrap_or(&entry.label));
-    let cells = entry.progress.as_ref().map_or_default(|progress| progress.bar.as_slice());
+    let head = format!(
+        "{}{}",
+        lead_of(entry, index),
+        entry.item_id.as_ref().unwrap_or(&entry.label)
+    );
+    let cells = entry
+        .progress
+        .as_ref()
+        .map_or_default(|progress| progress.bar.as_slice());
     let glyphs = bar_text(cells);
-    let used = text_width(&head).saturating_add(1).saturating_add(text_width(&glyphs));
+    let used = text_width(&head)
+        .saturating_add(1)
+        .saturating_add(text_width(&glyphs));
     let faded = |row: String| if entry.stale { dim(&row) } else { row };
 
     if cells.is_empty() || used > inner {
@@ -362,7 +419,11 @@ fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> Strin
         .map(|cell| colorize(&cell.glyph, color_named(&cell.color)))
         .collect();
 
-    faded(format!("{} {bar}{}", tone_row(&head, entry), spaces(inner.saturating_sub(used))))
+    faded(format!(
+        "{} {bar}{}",
+        tone_row(&head, entry),
+        spaces(inner.saturating_sub(used))
+    ))
 }
 
 struct Segment {
@@ -371,7 +432,11 @@ struct Segment {
 }
 
 fn short_fault(fault: &str) -> String {
-    let first = fault.split('\n').next().unwrap_or("").trim_matches(is_js_space);
+    let first = fault
+        .split('\n')
+        .next()
+        .unwrap_or("")
+        .trim_matches(is_js_space);
 
     trim_end(&fit(&format!("✗ {first}"), FAULT_SHORT_COLS))
 }
@@ -400,7 +465,10 @@ fn counts_text(counts: &crate::entry::Counts) -> Option<String> {
 /// An orchestration card's inline status, highest priority first: the fault, the agent's state with its elapsed time, the tab's badge, the counters, the last turn.
 fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
     if let Some(fault) = non_empty(entry.fault.as_ref()) {
-        return vec![Segment { text: short_fault(fault), color: Color::Red }];
+        return vec![Segment {
+            text: short_fault(fault),
+            color: Color::Red,
+        }];
     }
 
     let mut segments = Vec::new();
@@ -410,23 +478,41 @@ fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
         let plain = status.plain_text();
 
         if !plain.is_empty() {
-            segments.push(Segment { text: plain, color: status.color });
+            segments.push(Segment {
+                text: plain,
+                color: status.color,
+            });
         }
     }
 
     if let Some(badge) = &entry.badge {
         segments.push(Segment {
-            text: badge_text(badge, BADGE_INLINE_COLS, badge.at.unwrap_or(0.0), badge.at.is_some()),
+            text: badge_text(
+                badge,
+                BADGE_INLINE_COLS,
+                badge.at.unwrap_or(0.0),
+                badge.at.is_some(),
+            ),
             color: badge.color(),
         });
     }
 
     if let Some(text) = entry.counts.as_ref().and_then(counts_text) {
-        segments.push(Segment { text, color: Color::Cyan });
+        segments.push(Segment {
+            text,
+            color: Color::Cyan,
+        });
     }
 
-    if let Some(receipt) = entry.receipt.as_ref().filter(|_| entry.state != Some(AgentState::Busy)) {
-        segments.push(Segment { text: receipt_text(receipt), color: Color::Grey });
+    if let Some(receipt) = entry
+        .receipt
+        .as_ref()
+        .filter(|_| entry.state != Some(AgentState::Busy))
+    {
+        segments.push(Segment {
+            text: receipt_text(receipt),
+            color: Color::Grey,
+        });
     }
 
     segments
@@ -438,8 +524,14 @@ fn fit_segments(segments: Vec<Segment>, room: usize) -> Vec<Segment> {
     let mut used = 0_usize;
 
     for segment in segments {
-        let gap = if kept.is_empty() { 0 } else { text_width(SEGMENT_GAP) };
-        let total = used.saturating_add(gap).saturating_add(text_width(&segment.text));
+        let gap = if kept.is_empty() {
+            0
+        } else {
+            text_width(SEGMENT_GAP)
+        };
+        let total = used
+            .saturating_add(gap)
+            .saturating_add(text_width(&segment.text));
 
         if total <= room {
             used = total;
@@ -448,7 +540,10 @@ fn fit_segments(segments: Vec<Segment>, room: usize) -> Vec<Segment> {
         }
 
         if kept.is_empty() && room >= MIN_CUT_COLS {
-            kept.push(Segment { text: trim_end(&fit(&segment.text, room)), color: segment.color });
+            kept.push(Segment {
+                text: trim_end(&fit(&segment.text, room)),
+                color: segment.color,
+            });
             break;
         }
     }
@@ -462,11 +557,26 @@ fn one_line(entry: &Entry, selected: bool, inner: usize, now: f64) -> String {
     let head = format!("{name}  ");
     let room = inner.saturating_sub(text_width(&head));
     let roomy = inner > text_width(&head) && text_width(&entry.label) < inner;
-    let kept = if roomy { fit_segments(inline_segments(entry, now), room) } else { Vec::new() };
-    let joined = kept.iter().map(|segment| segment.text.as_str()).collect::<Vec<_>>().join(SEGMENT_GAP);
+    let kept = if roomy {
+        fit_segments(inline_segments(entry, now), room)
+    } else {
+        Vec::new()
+    };
+    let joined = kept
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect::<Vec<_>>()
+        .join(SEGMENT_GAP);
 
     if selected {
-        return inverse(&fit(&if kept.is_empty() { name } else { format!("{head}{joined}") }, inner));
+        return inverse(&fit(
+            &if kept.is_empty() {
+                name
+            } else {
+                format!("{head}{joined}")
+            },
+            inner,
+        ));
     }
 
     if kept.is_empty() {
@@ -479,7 +589,10 @@ fn one_line(entry: &Entry, selected: bool, inner: usize, now: f64) -> String {
         .collect::<Vec<_>>()
         .join(SEGMENT_GAP);
 
-    format!("{head}{detail}{}", spaces(room.saturating_sub(text_width(&joined))))
+    format!(
+        "{head}{detail}{}",
+        spaces(room.saturating_sub(text_width(&joined)))
+    )
 }
 
 /// `stack 12·[13]·14`: the claimed layer in brackets, layers in order bottom to top.
@@ -488,8 +601,15 @@ fn stack_text(stack: &Stack) -> String {
         .prs
         .iter()
         .map(|number| {
-            let name = if *number == stack.current { format!("[{number}]") } else { number.to_string() };
-            let reached = stack.reached.get(&number.to_string()).map_or("", String::as_str);
+            let name = if *number == stack.current {
+                format!("[{number}]")
+            } else {
+                number.to_string()
+            };
+            let reached = stack
+                .reached
+                .get(&number.to_string())
+                .map_or("", String::as_str);
 
             format!("{name}{reached}")
         })
@@ -529,7 +649,8 @@ fn detail_rows(entry: &Entry, tool_calls: &[ToolCall], now: f64) -> Vec<String> 
         .prs
         .iter()
         .map(|pr| {
-            let icon = status_icon(&pr.status).map_or_else(String::new, |glyph| format!(" {glyph}"));
+            let icon =
+                status_icon(&pr.status).map_or_else(String::new, |glyph| format!(" {glyph}"));
 
             format!("PR #{} · {}{icon}", pr.number, pr.status)
         })
@@ -545,23 +666,40 @@ fn detail_rows(entry: &Entry, tool_calls: &[ToolCall], now: f64) -> Vec<String> 
         rows.push("no tool calls yet".to_owned());
     } else {
         rows.push("last tools:".to_owned());
-        rows.extend(tool_calls.iter().map(|call| format!("  {} {}", call.label, ago(now - call.at))));
+        rows.extend(
+            tool_calls
+                .iter()
+                .map(|call| format!("  {} {}", call.label, ago(now - call.at))),
+        );
     }
 
     rows
 }
 
 /// The expanded card: the whole title, the state, the PR and CI rows and the last tool calls.
-fn expanded_lines(entry: &Entry, index: i64, selected: bool, inner: usize, view: &CardView) -> Vec<String> {
+fn expanded_lines(
+    entry: &Entry,
+    index: i64,
+    selected: bool,
+    inner: usize,
+    view: &CardView,
+) -> Vec<String> {
     let now = view.now;
-    let tool_calls = view.expanded.as_ref().and_then(|expanded| expanded.tool_calls.as_deref()).unwrap_or_default();
+    let tool_calls = view
+        .expanded
+        .as_ref()
+        .and_then(|expanded| expanded.tool_calls.as_deref())
+        .unwrap_or_default();
     let detail_now = view.expanded.as_ref().map_or(0.0, |expanded| expanded.now);
     let indent = status_indent(entry);
     let status = status_for(entry, now);
     let titles = title_rows(entry, index, inner, usize::MAX)
         .into_iter()
         .map(|row| fit(&row, inner));
-    let has_badges = entry.decor.as_ref().is_some_and(|decor| !decor.badges.is_empty());
+    let has_badges = entry
+        .decor
+        .as_ref()
+        .is_some_and(|decor| !decor.badges.is_empty());
     let row = (status.is_some() || has_badges)
         .then(|| decorated_status(entry, &indent, status.as_ref(), None, inner));
     let pad = spaces(text_width(&indent));
@@ -571,7 +709,11 @@ fn expanded_lines(entry: &Entry, index: i64, selected: bool, inner: usize, view:
     let middle = row.map(|rows| if selected { rows.plain } else { rows.painted });
     let all: Vec<String> = titles.chain(middle).chain(details).collect();
 
-    if selected { all.iter().map(|line| inverse(line)).collect() } else { all }
+    if selected {
+        all.iter().map(|line| inverse(line)).collect()
+    } else {
+        all
+    }
 }
 
 /// Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt; a compact card is one row.
@@ -598,7 +740,13 @@ pub fn entry_height(entry: &Entry, index: i64, inner: usize, view: &CardView) ->
 
 /// The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card.
 #[must_use]
-pub fn entry_lines(entry: &Entry, index: i64, selected: bool, inner: usize, view: &CardView) -> Vec<String> {
+pub fn entry_lines(
+    entry: &Entry,
+    index: i64,
+    selected: bool,
+    inner: usize,
+    view: &CardView,
+) -> Vec<String> {
     let now = view.now;
     if entry.section == Section::Orchestration {
         return vec![one_line(entry, selected, inner, now)];
@@ -663,7 +811,11 @@ pub fn entry_lines(entry: &Entry, index: i64, selected: bool, inner: usize, view
         .chain(receipt.iter().map(|line| dim(line)))
         .collect();
 
-    if entry.stale { lines.iter().map(|line| dim(line)).collect() } else { lines }
+    if entry.stale {
+        lines.iter().map(|line| dim(line)).collect()
+    } else {
+        lines
+    }
 }
 
 /// What heads an entry: its decorator group while the sidebar groups by one, else its lane; an orchestration tab has none.
@@ -678,10 +830,10 @@ fn heading_of(entry: &Entry) -> Option<Heading> {
         return None;
     }
 
-    entry
-        .group
-        .as_ref()
-        .map_or_else(|| lane_of(entry).map(Heading::Lane), |group| Some(Heading::Group(group.clone())))
+    entry.group.as_ref().map_or_else(
+        || lane_of(entry).map(Heading::Lane),
+        |group| Some(Heading::Group(group.clone())),
+    )
 }
 
 /// Whether entry `index` is the first of its lane (or decorator group), which the header row sits above.
@@ -691,7 +843,12 @@ pub fn starts_lane(list: &[Entry], index: usize) -> bool {
         return false;
     };
 
-    index == 0 || list.get(index.saturating_sub(1)).and_then(heading_of).as_ref() != Some(&current)
+    index == 0
+        || list
+            .get(index.saturating_sub(1))
+            .and_then(heading_of)
+            .as_ref()
+            != Some(&current)
 }
 
 const fn lane_glyph(lane: Lane) -> &'static str {
@@ -723,7 +880,10 @@ pub(crate) fn group_header(glyph: &str, name: &str, inner: usize) -> String {
 #[must_use]
 pub fn header_for(entry: &Entry, inner: usize) -> String {
     entry.group.as_ref().map_or_else(
-        || lane_of(entry).map_or_default(|lane| group_header(lane_glyph(lane), lane.label(), inner)),
+        || {
+            lane_of(entry)
+                .map_or_default(|lane| group_header(lane_glyph(lane), lane.label(), inner))
+        },
         |group| group_header(GROUP_GLYPH, group, inner),
     )
 }
@@ -737,7 +897,9 @@ pub fn entry_heights(list: &[Entry], width: usize, view: &CardView) -> Vec<usize
     list.iter()
         .enumerate()
         .map(|(position, entry)| {
-            let index = i64::try_from(position).unwrap_or(0).saturating_sub(pinned_rows);
+            let index = i64::try_from(position)
+                .unwrap_or(0)
+                .saturating_sub(pinned_rows);
             let height = entry_height(entry, index, width.saturating_sub(4).max(1), view);
 
             height.saturating_add(usize::from(starts_lane(list, position)))

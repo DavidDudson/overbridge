@@ -60,14 +60,29 @@ pub fn workspaces_title(
     } else {
         "Workspaces".to_owned()
     };
-    let sorted = mode.map_or_else(|| base.clone(), |found| format!("{base} · {}", found.label()));
-    let grouped = grouping.map_or_else(|| sorted.clone(), |name| format!("{sorted} · {name} groups"));
+    let sorted = mode.map_or_else(
+        || base.clone(),
+        |found| format!("{base} · {}", found.label()),
+    );
+    let grouped = grouping.map_or_else(
+        || sorted.clone(),
+        |name| format!("{sorted} · {name} groups"),
+    );
 
-    hidden.map_or_else(|| grouped.clone(), |count| format!("{grouped} · focus, {count} hidden"))
+    hidden.map_or_else(
+        || grouped.clone(),
+        |count| format!("{grouped} · focus, {count} hidden"),
+    )
 }
 
 /// The rows of `list[from..to]`, each lane's header above its first card.
-fn cards(list: &[Entry], range: (usize, usize), current: i64, inner: usize, view: &CardView) -> Vec<String> {
+fn cards(
+    list: &[Entry],
+    range: (usize, usize),
+    current: i64,
+    inner: usize,
+    view: &CardView,
+) -> Vec<String> {
     let pinned = pinned_count(list);
     let (from, to) = range;
 
@@ -77,10 +92,14 @@ fn cards(list: &[Entry], range: (usize, usize), current: i64, inner: usize, view
         .take(to.saturating_sub(from))
         .flat_map(|(position, entry)| {
             let header = starts_lane(list, position).then(|| header_for(entry, inner));
-            let index = i64::try_from(position).unwrap_or(0).saturating_sub(i64::try_from(pinned).unwrap_or(0));
+            let index = i64::try_from(position)
+                .unwrap_or(0)
+                .saturating_sub(i64::try_from(pinned).unwrap_or(0));
             let selected = i64::try_from(position).unwrap_or(-1) == current;
 
-            header.into_iter().chain(entry_lines(entry, index, selected, inner, view))
+            header
+                .into_iter()
+                .chain(entry_lines(entry, index, selected, inner, view))
         })
         .collect()
 }
@@ -93,7 +112,11 @@ pub fn render_sidebar(list: &[Entry], current: i64, frame: &Frame<'_>) -> Vec<St
     let pinned = pinned_count(list);
     let pinned_frame: Vec<String> = if pinned > 0 {
         std::iter::once(box_top(PINNED_TITLE, frame.width))
-            .chain(cards(list, (0, pinned), current, inner, frame.view).iter().map(|row| box_row(row)))
+            .chain(
+                cards(list, (0, pinned), current, inner, frame.view)
+                    .iter()
+                    .map(|row| box_row(row)),
+            )
             .chain(std::iter::once(box_bottom(frame.width, "", Color::Yellow)))
             .collect()
     } else {
@@ -106,12 +129,25 @@ pub fn render_sidebar(list: &[Entry], current: i64, frame: &Frame<'_>) -> Vec<St
         .saturating_sub(CHROME_BOTTOM)
         .saturating_sub(footer.len())
         .saturating_sub(frame.help.len());
-    let visible: Vec<String> = cards(list, (pinned.saturating_add(frame.offset), list.len()), current, inner, frame.view)
-        .into_iter()
-        .take(body_rows)
-        .collect();
-    let tail = finished_rows(frame.finished, inner, frame.now, body_rows.saturating_sub(visible.len()));
-    let filler = body_rows.saturating_sub(visible.len()).saturating_sub(tail.len());
+    let visible: Vec<String> = cards(
+        list,
+        (pinned.saturating_add(frame.offset), list.len()),
+        current,
+        inner,
+        frame.view,
+    )
+    .into_iter()
+    .take(body_rows)
+    .collect();
+    let tail = finished_rows(
+        frame.finished,
+        inner,
+        frame.now,
+        body_rows.saturating_sub(visible.len()),
+    );
+    let filler = body_rows
+        .saturating_sub(visible.len())
+        .saturating_sub(tail.len());
     let body = visible
         .into_iter()
         .chain(tail)
@@ -126,9 +162,17 @@ pub fn render_sidebar(list: &[Entry], current: i64, frame: &Frame<'_>) -> Vec<St
         )))
         .chain(body.map(|row| box_row(&row)))
         .chain(std::iter::once(box_divider(frame.width)))
-        .chain(limit_rows(frame.limits, inner, frame.now, frame.hours).iter().map(|row| box_row(row)))
+        .chain(
+            limit_rows(frame.limits, inner, frame.now, frame.hours)
+                .iter()
+                .map(|row| box_row(row)),
+        )
         .chain(footer.iter().map(|row| box_row(row)))
         .chain(frame.help.iter().cloned())
-        .chain(std::iter::once(box_bottom(frame.width, &border_label(frame.version), Color::Grey)))
+        .chain(std::iter::once(box_bottom(
+            frame.width,
+            &border_label(frame.version),
+            Color::Grey,
+        )))
         .collect()
 }

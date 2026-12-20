@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { Severity, type RankedFinding } from "../src/review-aggregate";
+import { Severity, type RankedFinding } from "../src/review-types";
 import { openChecklist, renderChecklist, ChecklistStep, stepChecklist, type Checklist } from "../src/review-checklist";
-import { holdFindings } from "../src/review-held";
+import type { Held } from "../src/review-held";
 import { ReviewEvent } from "../src/review-post";
 
 const f = (severity: Severity, file: string): RankedFinding => ({ severity, persona: "p", category: "c", file, line: 1, summary: `${file} problem`, detail: "d", suggestion: "" });
-const held = () => holdFindings([f(Severity.ChangeRequested, "a.ts"), f(Severity.Nit, "b.ts"), f(Severity.Future, "c.ts")], { slug: "acme/app", pr: 7, head: "h", at: "t", summary: "Fine." });
+/** The held review for `findings` as `review hold` writes it: ids by position, everything but ideas for later kept. */
+
+const hold = (findings: readonly RankedFinding[], ctx: { slug: string; pr: number; head: string; at: string; summary: string }): Held => ({
+  ...ctx,
+  findings: findings.map((x, id) => ({ id, severity: x.severity, persona: x.persona, file: x.file, line: x.line, summary: x.summary, detail: x.detail, suggestion: x.suggestion, keep: x.severity !== Severity.Future })),
+});
+
+const held = () => hold([f(Severity.ChangeRequested, "a.ts"), f(Severity.Nit, "b.ts"), f(Severity.Future, "c.ts")], { slug: "acme/app", pr: 7, head: "h", at: "t", summary: "Fine." });
 const keys = (c: Checklist, ...ks: string[]) => ks.reduce((s, k) => stepChecklist(s, k).state, c);
 const flags = (c: Checklist) => c.held.findings.map((x) => x.keep);
 

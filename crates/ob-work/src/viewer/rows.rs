@@ -1,5 +1,4 @@
-//! The diff as lines: side-by-side rows for the overlay, one column for the tab's diff column, as `pairRows` and `inlineRows` of
-//! `src/diff-viewer.ts`.
+//! The diff as lines: side-by-side rows for the overlay, one column for the tab's diff column.
 
 use ob_diff::{SideRow, SideText};
 

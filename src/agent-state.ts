@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { metaDir } from "./paths";
@@ -29,9 +29,6 @@ export type EndReason = (typeof EndReason)[keyof typeof EndReason];
  * rebooting also ends every session (reason `other`), and those workspaces resume when the session is relaunched.
  */
 const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;
-
-/** Agent states with no turn in progress: removing the workspace cannot cut off work. */
-export const AT_REST: ReadonlySet<AgentState | undefined> = new Set<AgentState | undefined>([undefined, "empty", "idle", "done", "end"]);
 
 /** Shown when no state has been recorded, or it has gone stale. */
 export const UNKNOWN_GLYPH = "·";
@@ -84,17 +81,6 @@ const TOOLING_MAX_MS = 30 * 60_000;
 /** `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check, named by its tool call id. */
 const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
 
-/** Marks Bash call `id` as running for `ws`; overlapping calls each keep their own mark. */
-export function markTooling(meta: string, ws: string, id = ""): void {
-  mkdirSync(toolingDir(meta, ws), { recursive: true });
-  writeFileSync(join(toolingDir(meta, ws), markerName(id)), "");
-}
-
-/** Clears the mark of call `id`, or every mark of `ws` when no id is given. */
-export function clearTooling(meta: string, ws: string, id?: string): void {
-  rmSync(id === undefined ? toolingDir(meta, ws) : join(toolingDir(meta, ws), markerName(id)), { recursive: true, force: true });
-}
-
 /** Whether `ws` has a non-check Bash call running right now. */
 export function readTooling(ws: string, now = Date.now()): boolean {
   try {
@@ -106,22 +92,11 @@ export function readTooling(ws: string, now = Date.now()): boolean {
   }
 }
 
-/** Whether a Bash `command` is a check run through the queue. */
-export const isCheckCommand = (command: string): boolean => /^\s*(?:\w+=\S*\s+)*overbridge\s+check\b/.test(command);
-
 /** A subagent marker older than this is a leak (its Stop never came) and no longer counts as running. */
 export const SUBAGENT_MAX_MS = 6 * 3600_000;
 
 /** `<meta>/agent/<ws>.sub/`: one empty file per running subagent, written by the SubagentStart/Stop hooks. */
 const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.sub`);
-
-const markerName = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100) || "_";
-
-/** Note that subagent `id` started running for `ws`; the marker holds its type, for the usage view's tree. */
-export function markSubagent(meta: string, ws: string, id: string, type = "") {
-  mkdirSync(subagentDir(meta, ws), { recursive: true });
-  writeFileSync(join(subagentDir(meta, ws), markerName(id)), TOOL_NAME.test(type) ? type : "");
-}
 
 /** One running subagent: its marker id, type (empty when unknown) and start time. */
 export interface RunningSubagent {
@@ -152,9 +127,6 @@ export function listSubagents(meta: string, ws: string, now = Date.now()): Runni
     return [];
   }
 }
-
-/** Note that subagent `id` finished. */
-export const clearSubagent = (meta: string, ws: string, id: string) => rmSync(join(subagentDir(meta, ws), markerName(id)), { force: true });
 
 /** Forget every subagent of `ws` (a session started or ended). */
 export const clearSubagents = (meta: string, ws: string) => rmSync(subagentDir(meta, ws), { recursive: true, force: true });
@@ -293,89 +265,4 @@ export interface TurnSummary {
   compactedAt?: number;
 }
 
-const TURN_KEYS = ["startedAt", "endedAt", "edits", "errors", "compactedAt"] as const;
-
-/** The turn summary a file holds: its numeric fields, and nothing for anything else. */
-function turnFrom(raw: JsonValue): TurnSummary {
-  const turn: TurnSummary = {};
-
-  if (!isJsonObject(raw)) return turn;
-
-  for (const key of TURN_KEYS) {
-    const value = numberField(raw, key);
-
-    if (value !== undefined) turn[key] = value;
-  }
-
-  return turn;
-}
-
 export const turnPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.turn.json`);
-
-/** Tools whose successful call counts as an edit. */
-const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
-
-/** What `event` does to the turn summary: undefined for the many events (most tool calls) that leave it alone, so they cost no I/O. */
-function turnChange(event: string, tool: string | undefined, source: string | undefined, now: number): ((t: TurnSummary) => TurnSummary) | "reset" | undefined {
-  switch (event) {
-    case "SessionStart":
-      return source === "resume" || source === "compact" ? undefined : "reset";
-    case "UserPromptSubmit":
-      return (t) => {
-        const next: TurnSummary = {};
-
-        if (t.compactedAt !== undefined) next.compactedAt = t.compactedAt;
-        next.startedAt = now;
-        next.edits = 0;
-        next.errors = 0;
-
-        return next;
-      };
-
-    case "PostToolUse":
-      return tool !== undefined && EDIT_TOOLS.includes(tool) ? (t) => ({ ...t, edits: (t.edits ?? 0) + 1 }) : undefined;
-    case "PostToolUseFailure":
-      return (t) => ({ ...t, errors: (t.errors ?? 0) + 1 });
-    case "Stop":
-      return (t) => ({ ...t, endedAt: now });
-    case "PreCompact":
-      return (t) => ({ ...t, compactedAt: now });
-    default:
-      return undefined;
-  }
-}
-
-/** The hook event a turn summary reacts to, with the tool and session source it carried. */
-interface TurnHook {
-  event: string;
-  tool?: string;
-  source?: string;
-}
-
-/** Apply `event` to `ws`'s turn summary. Best effort: a parallel hook may lose a count. */
-export function recordTurn(meta: string, ws: string, hook: TurnHook, now = Date.now()) {
-  const change = turnChange(hook.event, hook.tool, hook.source, now);
-
-  if (!change) return;
-  const file = turnPath(meta, ws);
-
-  if (change === "reset") return rmSync(file, { force: true });
-  let old: TurnSummary = {};
-
-  try {
-    old = turnFrom(parseJson(readFileSync(file, "utf8")));
-  } catch {
-    // none yet, or unreadable: start fresh
-  }
-
-  mkdirSync(join(meta, "agent"), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-
-  try {
-    writeFileSync(tmp, JSON.stringify(change(old)));
-    renameSync(tmp, file);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
-  }
-}

@@ -81,11 +81,35 @@ pub struct Hello {
     pub schema_version: u32,
 }
 
-/// The data of an `event: changed` frame: the view `key` to read again. Keys are `sidebar`, `worklist`,
+/// The data of an `event: changed` frame: the view `key` to read again.
+///
+/// Keys are `sidebar`, `worklist`,
 /// `prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.
+/// `seq` is the change's sequence number, also the frame's SSE `id`; absent from a daemon that predates it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Changed {
     pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+}
+
+/// The data of an `event: snapshot` frame: where the stream stands.
+///
+/// Sent first to a client with nothing to resume from, and after a `resync`: the
+/// newest `seq` and the `seq` each key last changed at. A client reads again every view whose key it holds at an older seq.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Snapshot {
+    pub seq: u64,
+    pub keys: BTreeMap<String, u64>,
+}
+
+/// The data of an `event: resync` frame: the client's view of the stream has a gap.
+///
+/// It missed changes the daemon no longer holds (or was dropped for being
+/// slow, or met a daemon that restarted), so what it holds is suspect; a `snapshot` follows at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Resync {
+    pub seq: u64,
 }
 
 /// One repo a workspace has claimed.

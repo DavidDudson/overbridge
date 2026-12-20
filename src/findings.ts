@@ -9,9 +9,9 @@
 /** `coderabbit-cli` is CodeRabbit's CLI run as a panel reviewer; `coderabbit` is its PR bot. */
 const SOURCES = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"] as const;
 
-export type Source = (typeof SOURCES)[number];
+type Source = (typeof SOURCES)[number];
 
-export const FINDING_SEVERITIES = ["change-requested", "nit", "future", "unrated"] as const;
+const FINDING_SEVERITIES = ["change-requested", "nit", "future", "unrated"] as const;
 
 type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
@@ -111,9 +111,6 @@ export type FindingsRecord = StoredFinding | Disposition | FindingLink;
 export interface Resolved extends StoredFinding {
   disposition?: Disposition;
 }
-
-/** The source of a panel reviewer: CodeRabbit's CLI is its own source, every persona and `code-review` is `panel`. */
-export const sourceOfReviewer = (name: string): Source => (name === "coderabbit-cli" ? "coderabbit-cli" : "panel");
 
 // reading the store
 
@@ -391,45 +388,9 @@ export function findingsStats(findings: readonly Resolved[], links: readonly Fin
   };
 }
 
-// text
-
-const pc = (n: number | undefined) => (n === undefined ? "—" : `${n}%`);
-
-function table(head: string[], rows: string[][]): string[] {
-  const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]?.length ?? 0)));
-  const line = (cells: string[]) => cells.map((c, i) => (i === 0 ? c.padEnd(widths[i] ?? 0) : c.padStart(widths[i] ?? 0))).join("  ");
-
-  return [line(head), ...rows.map(line)];
-}
-
 export const topReasons = (r: StatsRow, n = 3) =>
   Object.entries(r.byReason)
     .toSorted((a, b) => b[1] - a[1])
     .slice(0, n)
     .map(([k, v]) => `${k} ${v}`)
     .join(", ");
-
-const rowCells = (r: StatsRow) => [r.key, String(r.findings), pc(actionedRate(r)), pc(noiseRate(r)), String(r.pending), pc(overlapRate(r)), pc(uniqueRate(r)), topReasons(r)];
-
-const ROW_HEAD = ["", "found", "actioned", "noise", "open", "overlap", "unique", "top reasons"];
-
-/** The stats as text: per source, per reviewer, the overlap matrix, and why findings were not acted on. */
-export function renderFindingsStats(s: FindingsStats, days: number): string {
-  if (s.total === 0) return `No review findings recorded in the last ${days} days. Panels record theirs at review aggregate; bots' with overbridge findings ingest.`;
-  const out = [`${s.total} findings in the last ${days} days; ${s.crossSource} (${pc(percent(s.crossSource, s.total))}) were raised by more than one source.`, "", "By source (actioned and noise are shares of decided findings; open = no decision yet):", ...table(ROW_HEAD, s.sources.map(rowCells))];
-
-  out.push("", "By reviewer:", ...table(ROW_HEAD, s.reviewers.map(rowCells)));
-  const { sources, cells } = s.matrix;
-
-  if (sources.length > 1) {
-    out.push("", "Overlap (row: findings of the source; column: how many of them the other source also raised):", ...table(["", ...sources], sources.map((a, i) => [a, ...sources.map((_, j) => String(cells[i]?.[j] ?? 0))])));
-  }
-
-  const shared = s.sets.filter((x) => x.key.includes("+"));
-
-  if (shared.length) out.push("", `Issues raised by several sources: ${shared.map((x) => `${x.key} ${x.issues}`).join(", ")}.`);
-
-  if (s.reasons.length) out.push("", `Why findings were not acted on: ${s.reasons.map((r) => `${r.reason} ${r.n}`).join(", ")}.`);
-
-  return out.join("\n");
-}

@@ -137,8 +137,10 @@ gui-views:
   reconnect-delay: "1s"
   # The longest wait between two attempts to open the change stream while the server is away.
   reconnect-max: "30s"
-  # How long `overbridge config show` may run when the shell reads the settings and a button's command.
+  # How long a button press may take: the server reads the repo's config before it answers.
   config-timeout: "10s"
+  # Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.
+  agent-attach: false
 
 # How the GUI shell offers the chat pane.
 gui-chat:
@@ -150,3 +152,28 @@ gui-chat:
   history-size: 100
   # How many matches the composer offers while a `/command` or an `@file` is typed.
   suggestions: 5
+
+# The `stack:` section.
+stack:
+  # How a stack is built.
+  style: "gh-stack"
+  # The most layers one stack may have; `0` is unlimited. Sibling PRs on the default branch do not count.
+  max-depth: 4
+  # What to do with a stack past `max-depth`.
+  on-depth: "squash"
+  # How hard to push work into small PRs and stacks.
+  intensity: "medium"
+  # Overrides of single numbers of the intensity preset.
+  thresholds:
+    # A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack.
+    single-pr-lines: null
+    # The size a layer aims for, in changed lines.
+    target-lines: null
+    # A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own.
+    min-lines: null
+    # A layer with more changed lines than this must be split.
+    max-lines: null
+    # A layer touching more files than this must be split.
+    max-files: null
+    # Independent changes become sibling PRs on the default branch instead of layers of one stack.
+    siblings: null

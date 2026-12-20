@@ -22,7 +22,9 @@ fn number_in(raw: &Value, key: &str) -> Option<f64> {
 fn percent(pct: f64) -> u64 {
     let rounded = (pct + 0.5).floor().clamp(0.0, 100.0);
 
-    (0..=100_u32).find(|candidate| (f64::from(*candidate) - rounded).abs() < 0.5).map_or(0, u64::from)
+    (0..=100_u32)
+        .find(|candidate| (f64::from(*candidate) - rounded).abs() < 0.5)
+        .map_or(0, u64::from)
 }
 
 /// The gauge of a context file and the turn file beside it, or none without a reading fresh at `now`.
@@ -35,9 +37,14 @@ pub fn gauge_of(context: &Value, turn: Option<&Value>, now: f64) -> Option<Gauge
         return None;
     }
 
-    let compacted = turn.and_then(|summary| number_in(summary, "compactedAt")).is_some_and(|when| now - when < COMPACT_SHOWN_MS);
+    let compacted = turn
+        .and_then(|summary| number_in(summary, "compactedAt"))
+        .is_some_and(|when| now - when < COMPACT_SHOWN_MS);
 
-    Some(Gauge { pct: percent(pct), compacted })
+    Some(Gauge {
+        pct: percent(pct),
+        compacted,
+    })
 }
 
 /// What the last finished turn did, or none while no turn has finished since the last prompt.
@@ -52,7 +59,11 @@ pub fn receipt_of(turn: &Value) -> Option<Receipt> {
 
     let count = |key: &str| turn.get(key).and_then(Value::as_u64).unwrap_or(0);
 
-    Some(Receipt { ms: ended - started, edits: count("edits"), errors: count("errors") })
+    Some(Receipt {
+        ms: ended - started,
+        edits: count("edits"),
+        errors: count("errors"),
+    })
 }
 
 /// Whether any tooling marker, given as its age in ms, is young enough to count as running.

@@ -10,7 +10,6 @@ use ob::{
     SERVER, SIDEBAR, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
-
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
 
@@ -45,6 +44,18 @@ fn main() -> Result<()> {
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::from);
+    }
+
+    // git runs this on every hook of an agent's commit: before any other lookup
+    if let Some((_, rest)) = args.split_first().filter(|(first, _)| *first == "git-hook") {
+        let words: Vec<String> = rest
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+
+        let root = Env::from_process().map_or_default(|env| env.root);
+
+        std::process::exit(ob_ws::git_hook_main(&words, root, self_command()));
     }
 
     if let Some(code) = rust_command(&args) {
@@ -197,7 +208,10 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         Some(&env.meta().join("tmux.conf")),
     );
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
-    let host = session_host();
+    let obd = obd_api();
+    let host = obd
+        .as_ref()
+        .filter(|_| ob_life::enabled(&|key| std::env::var(key).ok()));
     let code = ob_life::run(
         &env,
         &words,
@@ -207,7 +221,14 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
             mux: &mux,
             var: &|key| std::env::var(key).ok(),
-            host: host.as_ref(),
+            host,
+            obd: obd.as_ref(),
+            stdin: &|| {
+                let mut text = String::new();
+                std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_default();
+
+                text
+            },
         },
     );
     std::io::stdout().flush().unwrap_or_default();
@@ -270,9 +291,9 @@ fn forward(words: &[String]) -> Option<i32> {
     }
 }
 
-/// obd's agent session host, when it is asked for (`OVERBRIDGE_SESSION_HOST`, and the server not disabled): where `claude` runs the agent.
-fn session_host() -> Option<ob_life::SocketApi> {
-    if !ob_life::enabled(&|key| std::env::var(key).ok()) {
+/// obd's session host, unless the server is disabled (`OVERBRIDGE_NO_SERVER`): where `claude` runs the agent when asked, and `rm` ends sessions.
+fn obd_api() -> Option<ob_life::SocketApi> {
+    if std::env::var("OVERBRIDGE_NO_SERVER").is_ok_and(|value| !value.is_empty()) {
         return None;
     }
     let client = obd_client::Client::from_env(
@@ -289,6 +310,58 @@ fn session_host() -> Option<ob_life::SocketApi> {
         .collect();
 
     Some(ob_life::SocketApi::new(client.sock(), headers))
+}
+
+/// Asks the daemon to decide the request a person was shown, as the holder of its human token; Unreachable when it cannot, and the pane decides itself.
+///
+/// The key names the decision, so two frontends confirming the same request at the same digest run it once.
+fn forward_request(
+    client: &obd_client::Client,
+    id: &str,
+    digest: &str,
+    verdict: ob_request_cmd::Verdict,
+) -> ob_request_cmd::Forwarded {
+    use ob_request_cmd::{Forwarded, Verdict};
+
+    let Some(token) = obd_client::human_token(client) else {
+        return Forwarded::Unreachable;
+    };
+    let (action, word) = match verdict {
+        Verdict::Once => (ob_action::Action::RequestApprove, "once"),
+        Verdict::Workspace => (ob_action::Action::RequestApprove, "workspace"),
+        Verdict::Deny => (ob_action::Action::RequestDeny, "deny"),
+    };
+    let mut args = serde_json::Map::new();
+
+    args.insert("id".to_owned(), id.into());
+    args.insert("digest".to_owned(), digest.into());
+
+    if verdict == Verdict::Workspace {
+        args.insert("workspace".to_owned(), true.into());
+    }
+
+    let key = format!("{id}:{digest}:{word}");
+
+    match obd_client::send_human_action(
+        client,
+        &format!("tui-{}", std::process::id()),
+        action,
+        args,
+        &key,
+        &token,
+    ) {
+        obd_client::Sent::Unreachable => Forwarded::Unreachable,
+        obd_client::Sent::Done(done) => Forwarded::Answered(match done.status {
+            ob_action::Status::Failed => Err(if done.error.is_empty() {
+                done.output
+            } else {
+                done.error
+            }),
+            ob_action::Status::Ok | ob_action::Status::Running => Ok(()),
+        }),
+        obd_client::Sent::Refused(refusal) => Forwarded::Answered(Err(refusal.error)),
+        obd_client::Sent::Indeterminate(reason) => Forwarded::Answered(Err(reason)),
+    }
 }
 
 /// Run `request` in Rust: its exit code, or None when the command is not `request`.
@@ -312,7 +385,17 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
         err: &mut stderr,
     };
     let code = if words.first().is_some_and(|word| word == "requests") {
-        ob_request_cmd::requests_pane(&env, &mut io)
+        let client = obd_client::Client::from_env(
+            |key| std::env::var(key).ok(),
+            rustix::process::getuid().as_raw(),
+            &std::env::temp_dir(),
+            Vec::new(),
+            std::time::SystemTime::now(),
+        );
+        let forward =
+            |id: &str, digest: &str, verdict| forward_request(&client, id, digest, verdict);
+
+        ob_request_cmd::requests_pane(&env, &forward, &mut io)
     } else {
         ob_request_cmd::run(&env, &words, &mut io)
     };
@@ -547,6 +630,51 @@ fn own_command() -> Vec<String> {
         )
 }
 
+/// Asks the daemon to decide a proposal, as the person who holds its human token; true when it ran, false with no daemon, no token or a refusal, and the proposal stays pending.
+///
+/// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
+fn decide_remote(
+    client: &obd_client::Client,
+    ws: &str,
+    id: u64,
+    rev: u64,
+    action: &ob_propose_ui::Action,
+) -> bool {
+    let (verdict, note) = match action {
+        ob_propose_ui::Action::Approve => ("approve", None),
+        ob_propose_ui::Action::Deny => ("deny", None),
+        ob_propose_ui::Action::Edit => ("edit", None),
+        ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
+        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return false,
+    };
+    let Some(token) = obd_client::human_token(client) else {
+        return false;
+    };
+    let mut args = serde_json::Map::new();
+
+    args.insert("workspace".to_owned(), ws.into());
+    args.insert("id".to_owned(), id.into());
+    args.insert("rev".to_owned(), rev.into());
+    args.insert("verdict".to_owned(), verdict.into());
+
+    if let Some(text) = note {
+        args.insert("note".to_owned(), text.into());
+    }
+
+    // the key is what every frontend sees: the same decision of the same revision is one action
+    let key = format!("{ws}:{id}:{rev}:{verdict}");
+    let sent = obd_client::send_human_action(
+        client,
+        &format!("tui-{}", std::process::id()),
+        ob_action::Action::ProposalDecide,
+        args,
+        &key,
+        &token,
+    );
+
+    matches!(sent, obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok)
+}
+
 /// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
 fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let env = Env::from_process()?;
@@ -559,14 +687,17 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+    let deciding = words.first().is_some_and(|word| word == "decide");
     let mut named: Option<String> = None;
     let mut pane = false;
-    let mut rest = words.iter();
+    let mut decision: Vec<String> = Vec::new();
+    let mut rest = words.iter().skip(usize::from(deciding));
 
     while let Some(word) = rest.next() {
         match word.as_str() {
-            "--pane" => pane = true,
+            "--pane" if !deciding => pane = true,
             "--ws" => named = Some(rest.next()?.clone()),
+            other if deciding && !other.starts_with("--ws=") => decision.push(other.to_owned()),
             other => named = Some(other.strip_prefix("--ws=")?.to_owned()),
         }
     }
@@ -587,12 +718,42 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let type_text = |text: &str| ob_propose::type_into(&ws, &mux, text);
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
 
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let remote = |id: u64, rev: u64, action: &ob_propose_ui::Action| {
+        decide_remote(&client, &ws, id, rev, action)
+    };
+
+    if deciding {
+        let edit = |_file: &std::path::Path, _line: u64| None;
+        let deps = ob_propose_ui::ActDeps {
+            meta: &meta,
+            ws: &ws,
+            apply: &apply,
+            edit: &edit,
+            alive: &alive,
+            type_text: &type_text,
+        };
+        let (text, code) = match ob_propose_ui::decide(&deps, &decision) {
+            Ok(status) => (status, 0),
+            Err(why) => (why, 1),
+        };
+
+        // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+        writeln!(std::io::stdout(), "{text}").unwrap_or_default();
+
+        return Some(code);
+    }
+
     ob_propose_ui::review_pane(&ob_propose_ui::Pane {
         meta: &meta,
         ws: &ws,
-        apply: &apply,
-        alive: &alive,
-        type_text: &type_text,
+        remote: &remote,
     });
 
     if pane {

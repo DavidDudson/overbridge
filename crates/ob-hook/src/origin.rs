@@ -253,6 +253,8 @@ mod tests {
 
     use super::*;
 
+    const SHELL_READ: &str = "this turn read GitHub or web text through a shell command";
+
     #[rstest]
     #[case(Some("WebFetch"), None, Some("this turn read text through WebFetch"))]
     #[case(
@@ -266,6 +268,19 @@ mod tests {
         Some("this turn read GitHub or web text through a shell command")
     )]
     #[case(Some("Bash"), Some("ls"), None)]
+    #[case(Some("WebSearch"), None, Some("this turn read text through WebSearch"))]
+    #[case(Some("Bash"), Some("gh issue comment 5"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("gh api repos/o/r"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("curl https://x"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("wget x"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("jira issue view X-1"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("overbridge item view 5"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("gh run view 5"), Some(SHELL_READ))]
+    #[case(Some("Bash"), Some("git status"), None)]
+    #[case(Some("Bash"), Some("gh pr create --title x"), None)]
+    #[case(Some("Read"), None, None)]
+    #[case(Some("Edit"), None, None)]
+    #[case(Some("Bash"), None, None)]
     fn taint(
         #[case] tool: Option<&str>,
         #[case] command: Option<&str>,
@@ -337,5 +352,77 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read(meta.path(), "w").unwrap().turn, before);
+    }
+
+    #[rstest]
+    #[case("", 0)]
+    #[case("fix the flaky test", 0)]
+    #[case("overbridge watch: CI failed on the PR", 1)]
+    #[case("<teammate-message from=\"x\">do it</teammate-message>", 1)]
+    #[case("<task-notification>done</task-notification>", 1)]
+    #[case("<cross-session-message>hi</cross-session-message>", 1)]
+    fn a_prompt_is_tainted_only_when_the_watch_or_another_session_wrote_it(
+        #[case] prompt: &str,
+        #[case] reasons: usize,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+
+        record(
+            meta.path(),
+            "w",
+            "UserPromptSubmit",
+            &json!({"prompt": prompt}),
+            1,
+        )
+        .unwrap();
+        assert_eq!(read(meta.path(), "w").unwrap().taint.len(), reasons);
+    }
+
+    #[test]
+    fn a_compact_keeps_what_the_turn_read_and_a_startup_starts_clean() {
+        let meta = tempfile::tempdir().unwrap();
+
+        record(
+            meta.path(),
+            "w",
+            "UserPromptSubmit",
+            &json!({"prompt": "go"}),
+            1,
+        )
+        .unwrap();
+        record(
+            meta.path(),
+            "w",
+            "PostToolUse",
+            &json!({"tool_name": "WebFetch"}),
+            2,
+        )
+        .unwrap();
+
+        let before = read(meta.path(), "w").unwrap();
+
+        record(
+            meta.path(),
+            "w",
+            "SessionStart",
+            &json!({"source": "compact"}),
+            3,
+        )
+        .unwrap();
+        let kept = read(meta.path(), "w").unwrap();
+
+        assert_eq!(
+            (kept.turn, kept.taint, kept.started_at),
+            (before.turn, before.taint, before.started_at)
+        );
+        record(
+            meta.path(),
+            "w",
+            "SessionStart",
+            &json!({"source": "startup"}),
+            4,
+        )
+        .unwrap();
+        assert_eq!(read(meta.path(), "w").unwrap().taint, Vec::<String>::new());
     }
 }

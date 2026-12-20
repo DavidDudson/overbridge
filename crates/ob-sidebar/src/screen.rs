@@ -6,8 +6,8 @@ use crate::entry::{Entry, Section};
 use crate::finished::Finished;
 use crate::footer::{Footer, footer_rows};
 use crate::frame::{Frame, render_sidebar};
-use crate::input::ListLayout;
 use crate::help::{HelpGroup, help_lines, panel_rows, render_help};
+use crate::input::ListLayout;
 use crate::limits::{Hours, Limits};
 use crate::pane::Pane;
 use crate::scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
@@ -51,7 +51,9 @@ pub fn footer_to_draw(footer: &Footer, faults: Faults<'_>, selected: Option<&str
     let fault = faults.input.or(faults.poll).or(selected);
 
     match (footer, fault) {
-        (Footer::Idle, Some(message)) => Footer::Error { message: message.to_owned() },
+        (Footer::Idle, Some(message)) => Footer::Error {
+            message: message.to_owned(),
+        },
         _ => footer.clone(),
     }
 }
@@ -69,13 +71,22 @@ impl Screen {
     /// The list as the last draw laid it out, which the next input is read against.
     #[must_use]
     pub fn layout(&self) -> ListLayout<'_> {
-        ListLayout { offset: self.offset, heights: &self.heights, rows: self.rows, pinned: self.pinned }
+        ListLayout {
+            offset: self.offset,
+            heights: &self.heights,
+            rows: self.rows,
+            pinned: self.pinned,
+        }
     }
 
     /// The rows of the whole frame, `paint.height` of them. Records the help panel's extent on `pane`.
     pub fn paint(&mut self, pane: &mut Pane, paint: &Paint<'_>) -> Vec<String> {
         let inner = paint.width.saturating_sub(4);
-        let current = paint.list.iter().position(|entry| entry.tab == paint.own).unwrap_or(0);
+        let current = paint
+            .list
+            .iter()
+            .position(|entry| entry.tab == paint.own)
+            .unwrap_or(0);
         let heights = entry_heights(paint.list, paint.width, paint.view);
         let pinned = pinned_count(paint.list);
         let selected = paint
@@ -85,14 +96,28 @@ impl Screen {
             .and_then(|entry| entry.fault.as_deref());
         let drawn = footer_to_draw(pane.footer(), paint.faults, selected);
         let footer_count = footer_rows(&drawn, inner).len();
-        let text = if pane.help().0 { help_lines(paint.help, inner) } else { Vec::new() };
+        let text = if pane.help().0 {
+            help_lines(paint.help, inner)
+        } else {
+            Vec::new()
+        };
         let help_count = panel_rows(pane.help().0, paint.height, text.len());
 
         pane.set_help_extent(text.len(), help_count);
 
-        let rows = body_rows_for(paint.height, pinned_rows_for(&heights, pinned), footer_count, help_count);
+        let rows = body_rows_for(
+            paint.height,
+            pinned_rows_for(&heights, pinned),
+            footer_count,
+            help_count,
+        );
         let scrolled = if current >= pinned {
-            scroll_for(current.saturating_sub(pinned), self.offset, heights.get(pinned..).unwrap_or_default(), rows)
+            scroll_for(
+                current.saturating_sub(pinned),
+                self.offset,
+                heights.get(pinned..).unwrap_or_default(),
+                rows,
+            )
         } else {
             self.offset
         };

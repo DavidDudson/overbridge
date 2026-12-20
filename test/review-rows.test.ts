@@ -1,14 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import type { PrRow } from "../src/pr-rows";
-import { Severity } from "../src/review-aggregate";
-import { holdFindings } from "../src/review-held";
+import { Severity, type RankedFinding } from "../src/review-types";
+import type { Held } from "../src/review-held";
 import { decorateRows, reviewWsFor } from "../src/review-rows";
 import { envCell } from "../src/reviews-view";
 import { ReviewStatus, type State } from "../src/state";
 
 const row = (n: number): PrRow => ({ repo: "Acme/App", number: n, title: "t", url: "u", author: "a", draft: false, updatedAt: "2026-01-01T00:00:00Z" });
 const state: Pick<State, "workspaces"> = { workspaces: { "review-app-1": { created: "x", repos: {}, review: { slug: "acme/app", pr: 1, status: ReviewStatus.Ready, since: "x" } }, other: { created: "x", repos: {} } } };
-const held = holdFindings([{ severity: Severity.ChangeRequested, persona: "p", category: "c", file: "a.ts", line: 4, summary: "bad", detail: "", suggestion: "" }, { severity: Severity.Future, persona: "p", category: "c", file: "a.ts", line: 9, summary: "idea", detail: "", suggestion: "" }], { slug: "acme/app", pr: 1, head: "h", at: "t", summary: "" });
+/** The held review for `findings` as `review hold` writes it: ids by position, everything but ideas for later kept. */
+
+const hold = (findings: readonly RankedFinding[], ctx: { slug: string; pr: number; head: string; at: string; summary: string }): Held => ({
+  ...ctx,
+  findings: findings.map((x, id) => ({ id, severity: x.severity, persona: x.persona, file: x.file, line: x.line, summary: x.summary, detail: x.detail, suggestion: x.suggestion, keep: x.severity !== Severity.Future })),
+});
+
+const held = hold([{ severity: Severity.ChangeRequested, persona: "p", category: "c", file: "a.ts", line: 4, summary: "bad", detail: "", suggestion: "" }, { severity: Severity.Future, persona: "p", category: "c", file: "a.ts", line: 9, summary: "idea", detail: "", suggestion: "" }], { slug: "acme/app", pr: 1, head: "h", at: "t", summary: "" });
 
 describe("review rows", () => {
   test("matches a request to its environment, ignoring case", () => {

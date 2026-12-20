@@ -20,6 +20,8 @@ Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict 
 BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
 ```
 
+**Policy.** `overbridge stack policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `gh pr create --base <layer below>` replace `gh stack`. Style `none`: base every PR on the default branch.
+
 ## Pick the shape
 
 - **A. The work already has its own branch and usually a PR** ("stack my PR on X", "restack onto X"). Do not create a branch; adopt what exists.

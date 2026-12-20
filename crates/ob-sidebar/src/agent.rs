@@ -53,12 +53,22 @@ fn stale_ms(state: &str) -> f64 {
 
 /// Whether `text` is a name the card may draw: 1 to 64 of letters, digits, `_`, `.`, `:` and `-`.
 fn is_tool_name(text: &str) -> bool {
-    (1..=TOOL_NAME_MAX).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(&byte))
+    (1..=TOOL_NAME_MAX).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(&byte))
 }
 
 /// Whether `text` is a goal as the hook writes it: a letter, then letters and spaces, 32 at most.
 fn is_goal(text: &str) -> bool {
-    text.len() <= GOAL_MAX && text.bytes().next().is_some_and(|byte| byte.is_ascii_alphabetic()) && text.bytes().all(|byte| byte.is_ascii_alphabetic() || byte == b' ')
+    text.len() <= GOAL_MAX
+        && text
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphabetic())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphabetic() || byte == b' ')
 }
 
 fn text_of(map: &Map<String, Value>, key: &str) -> Option<String> {
@@ -72,7 +82,9 @@ fn number_of(map: &Map<String, Value>, key: &str) -> Option<f64> {
 /// The optional fields of a record, each kept only when it is well formed and not stale.
 fn detail_of(map: &Map<String, Value>, known: &str, agents: u64, now: f64) -> AgentDetail {
     let action_since = number_of(map, "actionSince");
-    let action = text_of(map, "action").filter(|text| is_tool_name(text) && action_since.is_none_or(|began| now - began < ACTION_MAX_MS));
+    let action = text_of(map, "action").filter(|text| {
+        is_tool_name(text) && action_since.is_none_or(|began| now - began < ACTION_MAX_MS)
+    });
 
     AgentDetail {
         state: AgentState::Unrecognized(known.to_owned()),
@@ -90,16 +102,27 @@ fn detail_of(map: &Map<String, Value>, known: &str, agents: u64, now: f64) -> Ag
 ///
 /// `done` reads as `bg` while subagents or recorded background shells run. A subagent keeps a quiet `busy` alive.
 #[must_use]
-pub fn parse_agent_detail<Alive: Fn(f64) -> bool>(raw: &Value, world: &AgentWorld<Alive>) -> Option<AgentDetail> {
+pub fn parse_agent_detail<Alive: Fn(f64) -> bool>(
+    raw: &Value,
+    world: &AgentWorld<Alive>,
+) -> Option<AgentDetail> {
     let map = raw.as_object()?;
-    let known = ["empty", "idle", "busy", "done", "bg", "waiting", "end"].into_iter().find(|name| map.get("state").and_then(Value::as_str) == Some(name))?;
+    let known = ["empty", "idle", "busy", "done", "bg", "waiting", "end"]
+        .into_iter()
+        .find(|name| map.get("state").and_then(Value::as_str) == Some(name))?;
     let running = world.subagents > 0;
 
-    if number_of(map, "at").is_some_and(|at| world.now - at > stale_ms(known) && !(known == "busy" && running)) {
+    if number_of(map, "at")
+        .is_some_and(|at| world.now - at > stale_ms(known) && !(known == "busy" && running))
+    {
         return None;
     }
 
-    let live = map.get("bg").and_then(Value::as_array).map_or(0, |pids| pids.iter().filter(|pid| pid.as_f64().is_some_and(&world.alive)).count());
+    let live = map.get("bg").and_then(Value::as_array).map_or(0, |pids| {
+        pids.iter()
+            .filter(|pid| pid.as_f64().is_some_and(&world.alive))
+            .count()
+    });
     let live = u64::try_from(live).unwrap_or(0);
     let mut detail = detail_of(map, known, world.subagents.saturating_add(live), world.now);
 
@@ -140,9 +163,30 @@ pub struct CardInputs<'a> {
 #[must_use]
 pub fn entry_for(tab: &str, section: Section, label: &str, inputs: &CardInputs<'_>) -> Entry {
     let waiting = inputs.proposals > 0;
-    let state = if waiting { Some(AgentState::Waiting) } else { inputs.detail.map(|found| found.state.clone()) };
-    let titled = inputs.badge.map_or_else(|| label.to_owned(), |badge| if badge.count > 0 { format!("{label} {}", badge.count) } else { label.to_owned() });
-    let mut entry = Entry { tab: tab.to_owned(), section, glyph: glyph_for(state.as_ref()).to_owned(), state, label: titled, badge: inputs.badge.cloned(), ..Entry::default() };
+    let state = if waiting {
+        Some(AgentState::Waiting)
+    } else {
+        inputs.detail.map(|found| found.state.clone())
+    };
+    let titled = inputs.badge.map_or_else(
+        || label.to_owned(),
+        |badge| {
+            if badge.count > 0 {
+                format!("{label} {}", badge.count)
+            } else {
+                label.to_owned()
+            }
+        },
+    );
+    let mut entry = Entry {
+        tab: tab.to_owned(),
+        section,
+        glyph: glyph_for(state.as_ref()).to_owned(),
+        state,
+        label: titled,
+        badge: inputs.badge.cloned(),
+        ..Entry::default()
+    };
 
     entry.proposals = u32::try_from(inputs.proposals).unwrap_or(u32::MAX);
 

@@ -4,8 +4,6 @@ import { isAbsolute, join, resolve } from "node:path";
 import { isJsonObject, isJsonString } from "./json";
 import { packageRoot, root } from "./paths";
 import type { PluginSettings } from "./plugins";
-import { listProcs } from "./proc";
-import { ancestry } from "./agent-supervisor";
 import { loadRootLayers } from "./config-read";
 import { errorMessage, OverbridgeError } from "./util";
 
@@ -37,13 +35,6 @@ export function agentModsRefusal(env: Record<string, string | undefined>, ancest
   return env.CLAUDECODE || ancestors.includes("claude")
     ? "mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude"
     : undefined;
-}
-
-/** The executable names of this process's ancestors. */
-export function ancestorNames(): string[] {
-  const procs = new Map(listProcs().map((p) => [p.pid, p]));
-
-  return ancestry(process.pid, (pid) => procs.get(pid)?.ppid).flatMap((pid) => procs.get(pid)?.comm ?? []);
 }
 
 /** The mods folder: the root config's `mods-dir` (absolute, `~/` or root-relative), else `mods` in Claude's config folder. */

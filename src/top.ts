@@ -429,7 +429,7 @@ export interface TopSnapshot {
 /** An ide that names an editor to launch: every one but `none`. */
 export type EditorIde = Exclude<IdeName, typeof IdeName.None>;
 
-export const IDE_COMMANDS: Record<EditorIde, string> = { vscode: "code", zed: "zed", webstorm: "webstorm" };
+const IDE_COMMANDS: Record<EditorIde, string> = { vscode: "code", zed: "zed", webstorm: "webstorm" };
 
 /** The editor `ide` names, or undefined for `none` or no ide, which leaves the button to the env. */
 export const editorIde = (ide: IdeConfig | undefined): EditorIde | undefined => (ide === undefined || ide.name === IdeName.None ? undefined : ide.name);
@@ -1111,7 +1111,7 @@ function mergedClean(ws: string, heads: Record<string, string>): boolean {
 }
 
 /** No repo in `ws` holds uncommitted changes, unpushed commits or a stash. Local and fast, so it can run before the tab closes. */
-export function gitClean(ws: string): boolean {
+function gitClean(ws: string): boolean {
   return Object.entries(getWorkspace(readState(), ws).repos).every(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 

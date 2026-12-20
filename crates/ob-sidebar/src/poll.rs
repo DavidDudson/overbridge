@@ -45,7 +45,8 @@ pub struct Facts<'a> {
 #[must_use]
 pub fn with_finish(mut judged: Entry, finish: Option<Finish>) -> Entry {
     let watching = judged.section == Section::Watching;
-    let stalled = finish == Some(Finish::Stalled) && judged.state == Some(ob_proto::agent::AgentState::Done);
+    let stalled =
+        finish == Some(Finish::Stalled) && judged.state == Some(ob_proto::agent::AgentState::Done);
 
     if finish.is_some() {
         judged.finish = finish;
@@ -130,7 +131,10 @@ fn ask_kinds(wanting: &[&Entry]) -> Vec<(String, u64)> {
     let mut kinds: Vec<(String, u64)> = Vec::new();
 
     for entry in wanting {
-        let key = entry.card.as_ref().map_or("", |card| card.headline.key.as_str());
+        let key = entry
+            .card
+            .as_ref()
+            .map_or("", |card| card.headline.key.as_str());
         let kind = ASKS
             .iter()
             .find_map(|(asked, word)| (*asked == key).then_some(*word))
@@ -150,7 +154,10 @@ fn ask_kinds(wanting: &[&Entry]) -> Vec<(String, u64)> {
 /// orchestration tab with an agent and no pane.
 #[must_use]
 pub fn with_counts(list: &[Entry], orchestrator: impl Fn(&str) -> bool) -> Vec<Entry> {
-    let watching = list.iter().filter(|entry| entry.section == Section::Watching).count();
+    let watching = list
+        .iter()
+        .filter(|entry| entry.section == Section::Watching)
+        .count();
     let wanting: Vec<&Entry> = list
         .iter()
         .filter(|entry| entry.section != Section::Orchestration && wants_you(entry))

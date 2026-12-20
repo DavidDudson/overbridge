@@ -82,7 +82,7 @@ fn every_recorded_hold_prints_and_writes_what_typescript_did() {
         let (exit, printed, _dir, env) = hold(case, head);
 
         if case["ok"] != true || left_to_typescript.contains(&name) {
-            assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""), "{name}");
+            assert_eq!((exit, printed.as_str()), (Exit::Code(1), ""), "{name}");
 
             continue;
         }
@@ -127,5 +127,5 @@ fn a_repository_with_no_readable_head_leaves_hold_to_typescript() {
         &|_: &Path| None,
     );
 
-    assert_eq!(exit, Exit::Fallback);
+    assert_eq!(exit, Exit::Code(1));
 }

@@ -21,7 +21,10 @@ fn is_priority(value: &Value) -> bool {
             && map.get("background").is_some_and(Value::is_boolean)
             && has_number(map, "procs")
             && has_number(map, "stuck")
-            && map.get("backgroundPids").and_then(Value::as_array).is_some_and(|pids| pids.iter().all(Value::is_number))
+            && map
+                .get("backgroundPids")
+                .and_then(Value::as_array)
+                .is_some_and(|pids| pids.iter().all(Value::is_number))
     })
 }
 
@@ -35,29 +38,58 @@ pub fn stuck_workspaces(report: &Value) -> BTreeSet<String> {
         return BTreeSet::new();
     };
 
-    workspaces.iter().filter(|(_, found)| is_priority(found) && found.get("stuck").and_then(Value::as_f64).is_some_and(|stuck| stuck != 0.0)).map(|(name, _)| name.clone()).collect()
+    workspaces
+        .iter()
+        .filter(|(_, found)| {
+            is_priority(found)
+                && found
+                    .get("stuck")
+                    .and_then(Value::as_f64)
+                    .is_some_and(|stuck| stuck != 0.0)
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 /// The workspaces with something asleep, from the pressure state; a malformed file names none.
 #[must_use]
 pub fn asleep_workspaces(state: &Value) -> BTreeSet<String> {
-    let sleepers = state.as_object().and_then(|map| map.get("asleep")).and_then(Value::as_array);
+    let sleepers = state
+        .as_object()
+        .and_then(|map| map.get("asleep"))
+        .and_then(Value::as_array);
 
-    sleepers.into_iter().flatten().filter(|sleeper| sleeper.get("pids").is_some_and(Value::is_array)).filter_map(|sleeper| sleeper.get("ws").and_then(Value::as_str)).map(str::to_owned).collect()
+    sleepers
+        .into_iter()
+        .flatten()
+        .filter(|sleeper| sleeper.get("pids").is_some_and(Value::is_array))
+        .filter_map(|sleeper| sleeper.get("ws").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether `value` is a stored proposal: every field present and of the right kind.
 fn is_proposal(value: &Value) -> bool {
     value.as_object().is_some_and(|map| {
-        let word = |key: &str, words: &[&str]| map.get(key).and_then(Value::as_str).is_some_and(|text| words.contains(&text));
+        let word = |key: &str, words: &[&str]| {
+            map.get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|text| words.contains(&text))
+        };
 
         has_number(map, "id")
             && has_text(map, "dir")
             && has_text(map, "file")
-            && word("kind", &["rules", "docs", "markdown", "comments", "code", "other"])
+            && word(
+                "kind",
+                &["rules", "docs", "markdown", "comments", "code", "other"],
+            )
             && has_text(map, "why")
             && has_text(map, "diff")
-            && word("status", &["pending", "approved", "denied", "changed", "edited"])
+            && word(
+                "status",
+                &["pending", "approved", "denied", "changed", "edited"],
+            )
             && has_number(map, "rev")
     })
 }
@@ -65,9 +97,21 @@ fn is_proposal(value: &Value) -> bool {
 /// How many proposals of a workspace's batch wait for the user's decision.
 #[must_use]
 pub fn pending_proposals(batch: &Value) -> usize {
-    let Some(map) = batch.as_object().filter(|map| map.get("v").and_then(Value::as_f64) == Some(1.0)) else {
+    let Some(map) = batch
+        .as_object()
+        .filter(|map| map.get("v").and_then(Value::as_f64) == Some(1.0))
+    else {
         return 0;
     };
 
-    map.get("proposals").and_then(Value::as_array).map_or(0, |all| all.iter().filter(|proposal| is_proposal(proposal) && proposal.get("status").and_then(Value::as_str) == Some("pending")).count())
+    map.get("proposals")
+        .and_then(Value::as_array)
+        .map_or(0, |all| {
+            all.iter()
+                .filter(|proposal| {
+                    is_proposal(proposal)
+                        && proposal.get("status").and_then(Value::as_str) == Some("pending")
+                })
+                .count()
+        })
 }

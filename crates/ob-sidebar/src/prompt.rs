@@ -61,7 +61,10 @@ pub fn prompt_chunk(prompt: &Prompt, inputs: &[Input]) -> PromptStep {
 
     for (at, input) in inputs.iter().enumerate() {
         if is_enter(input) {
-            let more = inputs.iter().skip(at.saturating_add(1)).any(|next| !is_enter(next));
+            let more = inputs
+                .iter()
+                .skip(at.saturating_add(1))
+                .any(|next| !is_enter(next));
 
             if !more {
                 return PromptStep::Submit(current);

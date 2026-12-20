@@ -12,10 +12,20 @@ pub fn progress_of_card(card: &StateCard) -> Option<Progress> {
     let bar = sent
         .bar
         .iter()
-        .map(|cell| BarCell { glyph: cell.glyph.clone(), color: Color::from_name(&cell.color).map_or("grey", |_| cell.color.as_str()).to_owned() })
+        .map(|cell| BarCell {
+            glyph: cell.glyph.clone(),
+            color: Color::from_name(&cell.color)
+                .map_or("grey", |_| cell.color.as_str())
+                .to_owned(),
+        })
         .collect();
 
-    Some(Progress { current: sent.current.clone(), text: sent.text.clone(), mergeable: sent.mergeable, bar })
+    Some(Progress {
+        current: sent.current.clone(),
+        text: sent.text.clone(),
+        mergeable: sent.mergeable,
+        bar,
+    })
 }
 
 #[cfg(test)]
@@ -34,6 +44,23 @@ mod tests {
         let sent = json!({ "cells": [], "current": "check-fix", "mergeable": false, "closed": false, "text": "check fixes", "bar": [{ "glyph": "a", "color": "green" }, { "glyph": "b", "color": "mauve" }] });
         let got = progress_of_card(&card(&sent)).expect("progress");
 
-        assert_eq!(got, Progress { current: "check-fix".to_owned(), text: "check fixes".to_owned(), mergeable: false, bar: vec![BarCell { glyph: "a".to_owned(), color: "green".to_owned() }, BarCell { glyph: "b".to_owned(), color: "grey".to_owned() }] });
+        assert_eq!(
+            got,
+            Progress {
+                current: "check-fix".to_owned(),
+                text: "check fixes".to_owned(),
+                mergeable: false,
+                bar: vec![
+                    BarCell {
+                        glyph: "a".to_owned(),
+                        color: "green".to_owned()
+                    },
+                    BarCell {
+                        glyph: "b".to_owned(),
+                        color: "grey".to_owned()
+                    }
+                ]
+            }
+        );
     }
 }

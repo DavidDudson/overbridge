@@ -8,8 +8,8 @@ mod cases {
 
     use ob_proto::gui::StateCard;
     use ob_sidebar::{
-        Decorated, Entry, Extras, Finish, Finished, HostError, Judge, Limits, Model, Progress, Reaped, Readers, Section,
-        Source, StateRead, gather, recently_finished,
+        Decorated, Entry, Extras, Finish, Finished, HostError, Judge, Limits, Model, Progress,
+        Readers, Reaped, Section, Source, StateRead, gather, recently_finished,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -44,7 +44,10 @@ mod cases {
         fn read_state(&mut self, _last: &Value) -> Result<StateRead<Value>, HostError> {
             self.step("readState", "state")?;
 
-            Ok(StateRead { state: self.case["stateIn"].clone(), fault: self.case["stateFault"].as_str().map(str::to_owned) })
+            Ok(StateRead {
+                state: self.case["stateIn"].clone(),
+                fault: self.case["stateFault"].as_str().map(str::to_owned),
+            })
         }
 
         fn tab_order(&mut self) -> Result<Vec<String>, HostError> {
@@ -59,7 +62,12 @@ mod cases {
             Ok(None)
         }
 
-        fn entries(&mut self, _order: &[String], _state: &Value, _queue: Option<&()>) -> Result<Vec<Entry>, HostError> {
+        fn entries(
+            &mut self,
+            _order: &[String],
+            _state: &Value,
+            _queue: Option<&()>,
+        ) -> Result<Vec<Entry>, HostError> {
             self.step("entries", "workspace list")?;
 
             Ok(self.entries_of("listed"))
@@ -67,7 +75,12 @@ mod cases {
 
         fn finished_log(&mut self, state: &Value) -> Result<Vec<Finished>, HostError> {
             let log: Vec<Finished> = typed(state.get("cleanups").unwrap_or(&json!([])));
-            let live: HashSet<String> = state["workspaces"].as_object().expect("workspaces").keys().cloned().collect();
+            let live: HashSet<String> = state["workspaces"]
+                .as_object()
+                .expect("workspaces")
+                .keys()
+                .cloned()
+                .collect();
 
             Ok(recently_finished(&log, &live))
         }
@@ -105,12 +118,19 @@ mod cases {
     }
 
     impl Extras<Value> for Fake {
-        fn decorate(&mut self, _list: &[Entry], _state: &Value) -> Result<Option<Decorated>, HostError> {
+        fn decorate(
+            &mut self,
+            _list: &[Entry],
+            _state: &Value,
+        ) -> Result<Option<Decorated>, HostError> {
             self.step("decorate", "decorators")?;
 
             Ok(self.case["decorated"].as_object().map(|found| Decorated {
                 list: typed(&found["list"]),
-                error: found.get("error").and_then(Value::as_str).map(str::to_owned),
+                error: found
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             }))
         }
 
@@ -148,7 +168,13 @@ mod cases {
     }
 
     fn view(entry: &Entry) -> Value {
-        let finish = entry.finish.map_or(Value::Null, |finish| json!(if finish == Finish::Stalled { "stalled" } else { "finished" }));
+        let finish = entry.finish.map_or(Value::Null, |finish| {
+            json!(if finish == Finish::Stalled {
+                "stalled"
+            } else {
+                "finished"
+            })
+        });
         let counts = entry.counts.as_ref().map_or(Value::Null, |counts| {
             json!({ "watching": counts.watching, "needsYou": counts.needs_you, "kinds": counts.kinds })
         });
@@ -170,7 +196,8 @@ mod cases {
 
     #[test]
     fn polls_match_with_readers_that_throw() {
-        let golden: Value = serde_json::from_str(include_str!("golden/gather.json")).expect("golden json");
+        let golden: Value =
+            serde_json::from_str(include_str!("golden/gather.json")).expect("golden json");
         let cases = golden["cases"].as_array().expect("cases");
 
         for case in cases {
@@ -186,17 +213,51 @@ mod cases {
                 decor_error: None,
             };
             let calls = Rc::new(RefCell::new(Vec::new()));
-            let readers = || Fake { case: case.clone(), calls: Rc::clone(&calls) };
+            let readers = || Fake {
+                case: case.clone(),
+                calls: Rc::clone(&calls),
+            };
             let (mut source, mut judge, mut extras) = (readers(), readers(), readers());
-            let model = gather(&mut Readers { source: &mut source, judge: &mut judge, extras: &mut extras }, &last);
-            let wanted: Vec<Value> = case["model"]["list"].as_array().expect("model list").iter().map(expected).collect();
+            let model = gather(
+                &mut Readers {
+                    source: &mut source,
+                    judge: &mut judge,
+                    extras: &mut extras,
+                },
+                &last,
+            );
+            let wanted: Vec<Value> = case["model"]["list"]
+                .as_array()
+                .expect("model list")
+                .iter()
+                .map(expected)
+                .collect();
 
             assert_eq!(views(&model.list), Value::Array(wanted), "list of {case}");
             assert_eq!(json!(*calls.borrow()), case["calls"], "calls of {case}");
-            assert_eq!(model.fault.as_deref(), case["model"]["fault"].as_str(), "fault of {case}");
-            assert_eq!(model.decor_error.as_deref(), case["model"]["decorError"].as_str(), "decor error of {case}");
-            assert_eq!(model.error_hint.as_deref(), case["model"]["errorHint"].as_str(), "hint of {case}");
-            assert_eq!(model.finished.len(), case["model"]["finished"].as_array().expect("finished").len(), "finished of {case}");
+            assert_eq!(
+                model.fault.as_deref(),
+                case["model"]["fault"].as_str(),
+                "fault of {case}"
+            );
+            assert_eq!(
+                model.decor_error.as_deref(),
+                case["model"]["decorError"].as_str(),
+                "decor error of {case}"
+            );
+            assert_eq!(
+                model.error_hint.as_deref(),
+                case["model"]["errorHint"].as_str(),
+                "hint of {case}"
+            );
+            assert_eq!(
+                model.finished.len(),
+                case["model"]["finished"]
+                    .as_array()
+                    .expect("finished")
+                    .len(),
+                "finished of {case}"
+            );
             assert_eq!(model.state, case["model"]["state"], "state of {case}");
         }
     }

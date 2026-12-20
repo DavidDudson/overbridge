@@ -10,9 +10,9 @@ import { isRunning } from "./ci-gate";
  * clock and the rate-limit pause are injected.
  */
 
-export const ItemKind = { Issue: "issue", Pr: "pr" } as const;
+const ItemKind = { Issue: "issue", Pr: "pr" } as const;
 
-export type ItemKind = (typeof ItemKind)[keyof typeof ItemKind];
+type ItemKind = (typeof ItemKind)[keyof typeof ItemKind];
 
 interface ItemComment {
   author?: string;

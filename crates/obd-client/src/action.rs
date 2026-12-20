@@ -87,6 +87,17 @@ fn post(
         idempotency_key: key.to_owned(),
         client_id: client_id.to_owned(),
         human_token,
+        cwd: std::env::current_dir()
+            .ok()
+            .and_then(|dir| dir.to_str().map(str::to_owned)),
+        env: ob_action::CARRIED_ENV
+            .iter()
+            .filter_map(|name| {
+                std::env::var(name)
+                    .ok()
+                    .map(|value| ((*name).to_owned(), value))
+            })
+            .collect(),
     };
     let Ok(body) = serde_json::to_string(&request) else {
         return Sent::Unreachable;
@@ -159,7 +170,7 @@ mod tests {
         std::fs::create_dir_all(sock.parent().unwrap()).unwrap();
         let listener = UnixListener::bind(sock).unwrap();
         let count = Arc::clone(runs);
-        let runner: Runner = Arc::new(move |_words| {
+        let runner: Runner = Arc::new(move |_words, _scene| {
             count.fetch_add(1, Ordering::SeqCst);
             Ran {
                 ok: true,
@@ -167,7 +178,7 @@ mod tests {
                 error: String::new(),
             }
         });
-        let handle = ActionHandle::new(runner);
+        let handle = ActionHandle::new(runner).with_human(Arc::new(|given| given == "secret"));
         std::thread::spawn(move || {
             for _ in 0..connections {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -234,6 +245,39 @@ mod tests {
             panic!("not done: {first:?}")
         };
         assert_eq!(done.output, "iceboxed\n");
+    }
+
+    #[test]
+    fn two_frontends_approving_one_request_run_it_once() {
+        let tmp = short_tmp();
+        let (gui, tui) = (client(tmp.path()), client(tmp.path()));
+        let runs = Arc::new(AtomicUsize::new(0));
+        let server = daemon(&gui.sock(), 2, &runs);
+        let shown = json!({ "id": "ab12", "digest": "d1" })
+            .as_object()
+            .cloned()
+            .unwrap();
+
+        let first = send_human_action(
+            &gui,
+            "gui-1",
+            Action::RequestApprove,
+            shown.clone(),
+            "ab12:d1:once",
+            "secret",
+        );
+        let second = send_human_action(
+            &tui,
+            "tui-1",
+            Action::RequestApprove,
+            shown,
+            "ab12:d1:once",
+            "secret",
+        );
+        server.join().unwrap();
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(first, second);
     }
 
     #[test]

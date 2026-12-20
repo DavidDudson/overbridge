@@ -75,22 +75,6 @@ export function priorityOf(labels: string[]): number {
   return best;
 }
 
-/** Map a board column or issue state to a status. Unknown columns count as todo. */
-export function statusFromColumn(column: string | undefined, columns: Record<string, WorkStatus> = {}): WorkStatus {
-  if (!column) return "todo";
-  const key = column.trim().toLowerCase();
-
-  if (columns[key]) return columns[key];
-
-  if (/^(done|closed|complete|completed|released)$/.test(key)) return "done";
-
-  if (/(progress|doing|review|started)/.test(key)) return "in-progress";
-
-  if (/blocked/.test(key)) return "blocked";
-
-  return "todo";
-}
-
 /** Connected components over blocker and parent edges. Numbered by smallest member key, so stable. */
 export function streams(rows: WorkRow[]): Map<string, number> {
   const keys = rows.map(keyOf).sort();

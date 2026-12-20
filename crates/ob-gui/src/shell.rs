@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -11,20 +11,22 @@ use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
 use ob_gui_diff_gpui::Effect;
-use ob_gui_views::TopView;
+use ob_gui_views::{GuiViewsSection, TopView, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
-use crate::diffs::{Diffs, Loaded, load};
+use crate::diffs::{Diffs, Loaded, Loader};
 use crate::frame_stats::FrameStats;
+use crate::lines_view;
 use crate::options::Options;
+use crate::requests_host::{Job, RequestsHost};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
-use ob_gui_views::{ViewKey, std_duration};
+use ob_gui_views::ViewKey;
 
 const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
@@ -38,10 +40,10 @@ const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 
-/// Loads the diff of `folder` on a background thread; `None` when the shell is gone and there is no folder.
-fn load_task(folder: Option<PathBuf>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
+/// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
+fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
     cx.background_executor()
-        .spawn(async move { folder.map(|folder| load(&folder)) })
+        .spawn(async move { loader.map(|loader| loader.load()) })
 }
 
 /// Hands a loaded diff to the shell; false once the shell is gone.
@@ -125,6 +127,9 @@ pub(crate) struct Shell {
     /// The editor session each workspace's tab shows over its pane, until the editor exits.
     editors: HashMap<String, Vec<String>>,
     diffs: Diffs,
+    /// The requests pane, drawn over the tab while it is open.
+    requests: RequestsHost,
+    requests_open: bool,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
     /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
@@ -156,6 +161,13 @@ impl Shell {
                     .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
             );
         }
+        let daemon = launch.settings.sock.clone().map(|sock| {
+            Daemon::new(
+                sock,
+                std_duration(GuiViewsSection::default().request_timeout),
+            )
+        });
+        let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -163,7 +175,9 @@ impl Shell {
         Self {
             _list: list,
             started: launch.started,
-            diffs: Diffs::new(root, launch.theme.clone()),
+            diffs: Diffs::new(root, launch.theme.clone(), daemon),
+            requests,
+            requests_open: false,
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -437,8 +451,8 @@ impl Shell {
             let mut alive = true;
             while alive {
                 cx.background_executor().timer(interval).await;
-                let folder = this.update(cx, |shell, _| shell.diffs.folder(&name)).ok();
-                let loaded = load_task(folder, cx).await;
+                let source = this.update(cx, |shell, _| shell.diffs.loader(&name)).ok();
+                let loaded = load_task(source, cx).await;
                 alive = show_loaded(&this, &name, loaded, cx);
             }
         });
@@ -498,8 +512,55 @@ impl Shell {
         }
     }
 
+    /// Alt-R: the requests pane over the tab, or back to the tab. Opening reads the requests.
+    fn toggle_requests(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.requests_open = !self.requests_open;
+        if self.requests_open {
+            window.focus(&self.focus, cx);
+            Self::run_job(self.requests.reader(), cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Runs a decision or read of the requests on a background thread, then shows what it came to.
+    fn run_job(job: Job, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.requests.finish(done);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Gives `key` to the requests pane while it is open; true when the pane used it.
+    fn requests_key(&mut self, key: &Key, window: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        let (outcome, job) = self.requests.key(key);
+        if let Some(job) = job {
+            Self::run_job(job, cx);
+        }
+        if outcome == KeyOutcome::Ignored && key.name == "q" {
+            self.toggle_requests(window, cx);
+            return true;
+        }
+
+        outcome == KeyOutcome::Consumed
+    }
+
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        if let Event::Read(ViewKey::Requests, body) = event {
+            if self.requests.apply(body) {
+                cx.notify();
+            }
+            return;
+        }
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             if let Ok(text) = body
                 && self.controller.apply_sidebar(text).is_ok()
@@ -541,6 +602,10 @@ impl Shell {
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
+        if self.requests_open {
+            let rows = self.requests.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
         if let Some(message) = &self.diff_error {
             return Some(
                 div()
@@ -583,6 +648,8 @@ impl Shell {
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
+        } else if is_toggle_requests(event) {
+            self.toggle_requests(window, cx);
         } else if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
@@ -639,6 +706,13 @@ impl Shell {
             name: keystroke.key.clone(),
             modifiers,
         };
+        if self.requests_open
+            && self.controller.palette().is_none()
+            && self.requests_key(&key, window, cx)
+        {
+            cx.notify();
+            return;
+        }
         if self.route_to_top(&key) {
             cx.notify();
             return;
@@ -825,6 +899,16 @@ fn is_leave(event: &KeyDownEvent) -> bool {
 /// Alt-T hands the keyboard to the top pane and back.
 fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
+}
+
+/// Alt-R shows or hides the requests that wait on the user.
+fn is_toggle_requests(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "r"
+}
+
+/// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.
+fn under_agent() -> bool {
+    std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty())
 }
 
 /// Alt-D shows or hides the diff of the tab.

@@ -121,7 +121,7 @@ or it has no commits to raise one for. Otherwise the card shows 󰹇 `stopped ·
 leaves CI to the watch. Nothing waits on CI. Only a PR on the @prs list is taken, and that list holds only your own PRs, so
 a PR someone else opened is never watched; a PR your work waits on is a blocker instead (**Block**, below). The card moves under a 󰛐 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
-workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
+workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute the server runs the watch tick. It
 refreshes the @prs list and fires a trigger for each watched PR where:
 
 - a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,
@@ -414,7 +414,7 @@ persona-dirs:
 ```
 
 Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
-`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `src/persona-guard.ts`).
+`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `crates/ob-work/src/review/persona.rs`).
 A local persona may use the same keys; with none it always runs and judges for itself.
 To keep the panel cheap, the built-in `tests` persona runs only when a test file changed (`guard-tests: "only"`) and `readability` only when a changed source line is a comment or doc line (`guard-lines`). A persona the guards leave out is not spawned and shows in the coverage table as `skipped (<reason>)`. Compare `overbridge history --by reviews` (useful findings per minute) before and after to check a guard.
 
@@ -743,6 +743,8 @@ ide: vscode           # vscode | zed | webstorm | none; or { name, link, github 
 `overbridge config check [path]` validates a repo's file together with the root `config.yml`, or the root
 `config.yml` alone when that is the path. Unknown keys get a suggestion.
 `overbridge config show [path]` prints the resolved config as JSON, and says on stderr which files went into it.
+
+The `stack:` section (root `config.yml` default, a repo's `overbridge.yml` or `repos.<name>` overrides; reference: `docs/config-sections-reference.md`) sets how stacks are built: `style` (`gh-stack`, `branch`, `none`), `max-depth` (4; 0 is unlimited), `on-depth` (`squash` or `refuse`), `intensity` (`off`, `low`, `medium`, `high`) and `thresholds` (`single-pr-lines`, `target-lines`, `min-lines`, `max-lines`, `max-files`, `siblings`), each replacing one number of the intensity preset.
 `overbridge config get <key> [path]` prints one resolved value (`commands.test`, `review.local-dir`) and exits
 non-zero when it is unset.
 `overbridge config set <key> <value> [--repo name]` writes one value to the root `config.yml`, such as
@@ -1483,7 +1485,7 @@ false, or the prompt cannot be stored, the hook prints nothing and Claude shows 
 **Removal without a prompt.** The orchestrator's guard allows `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with
 `--force`) outright, so Claude's auto-mode classifier never asks, only when the workspace has a live `overbridge cleanup mark` (no commit,
 push or PR since), nothing uncommitted or unpushed, and is not an admin workspace, a review environment or already being removed
-(`src/rm-allow.ts`). Every other `rm` is judged as before.
+(`crates/ob-guard/src/rm_allow.rs`). Every other `rm` is judged as before.
 
 **Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
 Claude or agy (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
@@ -1678,7 +1680,7 @@ outlive the workspace (a removal snapshots them, and the merge time comes from `
 documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
 `overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
 
-**PTY host daemon.** `ptyd` (built with the Rust crates) hosts terminal sessions outside any GUI: they keep running when the GUI closes, and the next GUI attaches and replays the screen. `ptyd [--root <dir>] [--socket <path>] [--idle-exit-secs <n>]` serves `<root>/.overbridge/ptyd.sock`, one instance per socket, and exits after 300 s (0: never) with no running session and no client. The root `config.yml`'s `pty: {scrollback-kib: 1024}` sets how much output each session keeps for a client that attaches later (default 1024 KiB; obd reads the same key for the sessions it hosts).
+**PTY host.** `obd` hosts terminal sessions outside any GUI: they keep running when the GUI closes, and the next GUI attaches and replays the screen. It serves them on `<root>/.overbridge/session.sock` and on `/session/*`; one `obd` per root owns that socket, and one session per workspace agent is named `agent-<ws>`. Only the client attached as controller sends input and size; others view. The root `config.yml`'s `pty: {scrollback-kib: 1024}` sets how much output each session keeps for a client that attaches later (default 1024 KiB, at most 8192).
 
 ### Artifacts
 

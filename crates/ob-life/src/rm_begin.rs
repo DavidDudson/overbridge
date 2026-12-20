@@ -34,6 +34,8 @@ pub enum Landing {
     /// Only when the removed workspace's tab has focus: right for a removal the user did not start, which must not pull them off the
     /// tab they are on.
     IfFocused,
+    /// Never: the caller moves the user itself (a frontend asking the daemon, which has no tab to leave).
+    Stay,
 }
 
 /// Who asks, and how the user is moved.
@@ -136,6 +138,8 @@ fn tabs_with_state(env: &Env, io: &BeginIo<'_>) -> Vec<(String, Attention)> {
         tabs: io.mux,
         var: &|_name| None,
         host: None,
+        obd: None,
+        stdin: &String::new,
     };
 
     attention_tabs(&ctx).unwrap_or_else(|_unordered| {
@@ -273,7 +277,7 @@ pub fn begin_removal(
 
     record_worker(env, ws, Some(pid))?;
 
-    if in_session {
+    if in_session && begin.landing != Landing::Stay {
         let switch_away =
             begin.landing != Landing::IfFocused || io.mux.current_tab().as_deref() == Some(ws);
         let landing = if switch_away {

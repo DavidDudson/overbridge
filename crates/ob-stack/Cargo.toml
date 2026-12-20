@@ -1,0 +1,26 @@
+[package]
+name = "ob-stack"
+description = "Stack behaviour: the `stack:` config section (style, depth cap, intensity thresholds) and the pure policy that turns changed-line counts into a PR plan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_stack"
+
+[dependencies]
+ob-section = { path = "../ob-section" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

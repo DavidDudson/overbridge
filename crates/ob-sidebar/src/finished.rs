@@ -62,7 +62,10 @@ impl Finished {
     fn finished_as(&self) -> FinishedAs {
         let stage = self.last_stage();
 
-        if self.cause == "merged" || self.pr.as_deref() == Some("merged") || stage == Some(Stage::Merged) {
+        if self.cause == "merged"
+            || self.pr.as_deref() == Some("merged")
+            || stage == Some(Stage::Merged)
+        {
             return FinishedAs::Merged;
         }
 
@@ -88,9 +91,17 @@ impl Finished {
     }
 
     fn row(&self, inner: usize, now: f64) -> String {
-        let shown = if self.label.is_empty() { &self.ws } else { &self.label };
+        let shown = if self.label.is_empty() {
+            &self.ws
+        } else {
+            &self.label
+        };
         let name = strip_control(shown);
-        let tail = format!(" {} · {}", self.text(), duration_text((now - self.at_ms).max(0.0), false));
+        let tail = format!(
+            " {} · {}",
+            self.text(),
+            duration_text((now - self.at_ms).max(0.0), false)
+        );
         let room = FINISHED_LABEL_MIN
             .min(text_width(&name))
             .max(inner.saturating_sub(text_width(&tail)));

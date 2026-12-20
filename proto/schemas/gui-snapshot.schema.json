@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The data of an `event: snapshot` frame: where the stream stands.\n\nSent first to a client with nothing to resume from, and after a `resync`: the\nnewest `seq` and the `seq` each key last changed at. A client reads again every view whose key it holds at an older seq.",
+  "properties": {
+    "keys": {
+      "additionalProperties": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "seq": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seq",
+    "keys"
+  ],
+  "title": "Snapshot",
+  "type": "object"
+}

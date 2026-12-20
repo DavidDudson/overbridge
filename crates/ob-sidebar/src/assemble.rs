@@ -101,7 +101,10 @@ fn cache_fields(entry: &mut Entry, facts: &CardFacts) {
 
     if !faulty {
         set(&mut entry.idle_hint, facts.idle_hint.as_deref());
-        set(&mut entry.priority_icon, facts.cache.priority_icon.as_deref());
+        set(
+            &mut entry.priority_icon,
+            facts.cache.priority_icon.as_deref(),
+        );
     }
 }
 
@@ -120,7 +123,13 @@ fn record_fields(entry: &mut Entry, facts: &CardFacts) {
 ///
 /// # Errors
 /// When the agent's record cannot be read; a failed gauge or tooling read costs only that field.
-pub fn workspace_entry<S: CardSource>(ws: &str, section: Section, record_fault: Option<&str>, facts: &CardFacts, source: &S) -> Result<Entry, HostError> {
+pub fn workspace_entry<S: CardSource>(
+    ws: &str,
+    section: Section,
+    record_fault: Option<&str>,
+    facts: &CardFacts,
+    source: &S,
+) -> Result<Entry, HostError> {
     if let Some(fault) = record_fault {
         return Ok(fault_entry(ws, section, fault, None));
     }
@@ -147,7 +156,12 @@ pub fn workspace_entry<S: CardSource>(ws: &str, section: Section, record_fault: 
 
 /// `built`'s card, or a fault card when it failed, so one bad tab never costs the whole list.
 #[must_use]
-pub fn guarded_entry(tab: &str, section: Section, label: Option<&str>, built: Result<Entry, HostError>) -> Entry {
+pub fn guarded_entry(
+    tab: &str,
+    section: Section,
+    label: Option<&str>,
+    built: Result<Entry, HostError>,
+) -> Entry {
     built.unwrap_or_else(|HostError(why)| fault_entry(tab, section, &why, label))
 }
 

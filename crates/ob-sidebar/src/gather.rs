@@ -61,7 +61,12 @@ pub trait Source {
     fn queue(&mut self) -> Read<Option<Self::Queue>>;
     /// # Errors
     /// When the list cannot be built.
-    fn entries(&mut self, order: &[String], state: &Self::State, queue: Option<&Self::Queue>) -> Read<Vec<Entry>>;
+    fn entries(
+        &mut self,
+        order: &[String],
+        state: &Self::State,
+        queue: Option<&Self::Queue>,
+    ) -> Read<Vec<Entry>>;
     /// The auto-remove records of the state, which the finished rows come from.
     ///
     /// # Errors
@@ -125,7 +130,13 @@ impl Attempts {
     }
 }
 
-fn settled(raw: &Entry, cards: &BTreeMap<String, StateCard>, finished: &BTreeMap<String, Finish>, reaped: &Reaped, judge: &mut impl Judge) -> Entry {
+fn settled(
+    raw: &Entry,
+    cards: &BTreeMap<String, StateCard>,
+    finished: &BTreeMap<String, Finish>,
+    reaped: &Reaped,
+    judge: &mut impl Judge,
+) -> Entry {
     let card = cards.get(&raw.tab);
     let progress = card
         .filter(|_| raw.fault.is_none())
@@ -144,33 +155,51 @@ fn settled(raw: &Entry, cards: &BTreeMap<String, StateCard>, finished: &BTreeMap
 }
 
 /// One poll. State is read first, so a bad state file is reported as itself; the cards are built from the state it kept.
-pub fn gather<So, Ju, Ex>(readers: &mut Readers<'_, So, Ju, Ex>, last: &Model<So::State>) -> Model<So::State>
+pub fn gather<So, Ju, Ex>(
+    readers: &mut Readers<'_, So, Ju, Ex>,
+    last: &Model<So::State>,
+) -> Model<So::State>
 where
     So: Source,
     Ju: Judge,
     Ex: Extras<So::State>,
 {
     let mut attempts = Attempts::default();
-    let fallback = StateRead { state: last.state.clone(), fault: None };
+    let fallback = StateRead {
+        state: last.state.clone(),
+        fault: None,
+    };
     let file = attempts.attempt("state", readers.source.read_state(&last.state), || fallback);
 
     attempts.faults.extend(file.fault);
 
     let readable = attempts.faults.is_empty();
-    let state = if readable { file.state } else { last.state.clone() };
+    let state = if readable {
+        file.state
+    } else {
+        last.state.clone()
+    };
     let order = attempts.attempt("tabs", readers.source.tab_order(), Vec::new);
 
     let queue = attempts.attempt("check queue", readers.source.queue(), || None);
     let entries = readers.source.entries(&order, &state, queue.as_ref());
     let found = attempts.attempt("workspace list", entries, || last.list.clone());
     let removal = attempts.attempt("auto-remove", readers.judge.reap(&found), Reaped::default);
-    let verdicts = attempts.attempt("finish", readers.judge.finish(&stopped_tabs(&found)), BTreeMap::new);
+    let verdicts = attempts.attempt(
+        "finish",
+        readers.judge.finish(&stopped_tabs(&found)),
+        BTreeMap::new,
+    );
     let cards = attempts.attempt("state cards", readers.judge.cards(), BTreeMap::new);
     let judged: Vec<Entry> = found
         .iter()
         .map(|raw| settled(raw, &cards, &verdicts, &removal, readers.judge))
         .collect();
-    let decorated = attempts.attempt("decorators", readers.extras.decorate(&judged, &state), || None);
+    let decorated = attempts.attempt(
+        "decorators",
+        readers.extras.decorate(&judged, &state),
+        || None,
+    );
     let limits = attempts.attempt("limits", readers.extras.limits(), || None);
     let working_hours = attempts.attempt("working hours", readers.extras.working_hours(), || None);
     let log = readers.source.finished_log(&state);

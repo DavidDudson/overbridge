@@ -1,15 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { Severity, type RankedFinding } from "../src/review-aggregate";
-import { commentBody, holdFindings, keptFindings, parseHeld, toggled } from "../src/review-held";
+import { Severity, type RankedFinding } from "../src/review-types";
+import { commentBody, type Held, keptFindings, parseHeld, toggled } from "../src/review-held";
 
 const f = (severity: Severity, file = "a.ts"): RankedFinding => ({ severity, persona: "security", category: "c", file, line: 3, summary: "s", detail: "d", suggestion: "fix it" });
-const held = () => holdFindings([f(Severity.ChangeRequested), f(Severity.Nit), f(Severity.Future)], { slug: "acme/app", pr: 1, head: "abc", at: "t", summary: "ok" });
+/** The held review for `findings` as `review hold` writes it: ids by position, everything but ideas for later kept. */
+
+const hold = (findings: readonly RankedFinding[], ctx: { slug: string; pr: number; head: string; at: string; summary: string }): Held => ({
+  ...ctx,
+  findings: findings.map((x, id) => ({ id, severity: x.severity, persona: x.persona, file: x.file, line: x.line, summary: x.summary, detail: x.detail, suggestion: x.suggestion, keep: x.severity !== Severity.Future })),
+});
+
+const held = () => hold([f(Severity.ChangeRequested), f(Severity.Nit), f(Severity.Future)], { slug: "acme/app", pr: 1, head: "abc", at: "t", summary: "ok" });
 
 describe("held feedback", () => {
-  test("keeps change-requested and nits by default, not ideas for later", () => {
-    expect(held().findings.map((x) => x.keep)).toEqual([true, true, false]);
-  });
-
   test("toggles one finding, or all", () => {
     expect(toggled(held(), [2]).findings.map((x) => x.keep)).toEqual([true, true, true]);
     expect(toggled(held(), "all").findings.every((x) => x.keep)).toBe(true);

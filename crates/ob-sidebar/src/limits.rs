@@ -60,14 +60,22 @@ fn time_left(secs: f64) -> String {
     let total = whole(secs);
 
     if total >= SECS_PER_DAY {
-        format!("{}d{}h", total / SECS_PER_DAY, total % SECS_PER_DAY / SECS_PER_HOUR)
+        format!(
+            "{}d{}h",
+            total / SECS_PER_DAY,
+            total % SECS_PER_DAY / SECS_PER_HOUR
+        )
     } else {
         working_time(total)
     }
 }
 
 fn working_time(total: u64) -> String {
-    format!("{}h{}m", total / SECS_PER_HOUR, total % SECS_PER_HOUR / SECS_PER_MIN)
+    format!(
+        "{}h{}m",
+        total / SECS_PER_HOUR,
+        total % SECS_PER_HOUR / SECS_PER_MIN
+    )
 }
 
 /// One row's window: its name, size and whether it is counted in working time.
@@ -81,7 +89,9 @@ struct Window<'a> {
 
 impl Window<'_> {
     fn progress(&self, limit: Limit, now_secs: f64) -> (f64, f64) {
-        let (working, offset_min) = self.hours.map_or((None, 0.0), |hours| (hours.working, hours.offset_min));
+        let (working, offset_min) = self
+            .hours
+            .map_or((None, 0.0), |hours| (hours.working, hours.offset_min));
 
         window_secs(limit.resets_at, self.secs, now_secs, working, offset_min)
     }
@@ -117,7 +127,13 @@ impl Window<'_> {
             return dim(&fit(&format!("{} {} –", self.icon, self.name), width));
         };
         let text = fit(
-            &format!("{} {} {}% {}", self.icon, self.name, found.pct, self.left_text(found, now_secs)),
+            &format!(
+                "{} {} {}% {}",
+                self.icon,
+                self.name,
+                found.pct,
+                self.left_text(found, now_secs)
+            ),
             width,
         );
 
@@ -127,11 +143,26 @@ impl Window<'_> {
 
 /// The two limit rows, each fitted to `width`; `now` is epoch milliseconds. The five-hour window always keeps wall time: it opens at the first message, so it falls inside use.
 #[must_use]
-pub fn limit_rows(limits: Option<&Limits>, width: usize, now: f64, hours: Hours<'_>) -> Vec<String> {
+pub fn limit_rows(
+    limits: Option<&Limits>,
+    width: usize,
+    now: f64,
+    hours: Hours<'_>,
+) -> Vec<String> {
     let fresh = limits.filter(|found| now - found.at < LIMITS_STALE_MS);
     let secs = now / 1000.0;
-    let five = Window { icon: HOURGLASS, name: "Hourly", secs: FIVE_HOUR_SECS, hours: None };
-    let week = Window { icon: CALENDAR, name: "Weekly", secs: WEEK_SECS, hours: Some(hours) };
+    let five = Window {
+        icon: HOURGLASS,
+        name: "Hourly",
+        secs: FIVE_HOUR_SECS,
+        hours: None,
+    };
+    let week = Window {
+        icon: CALENDAR,
+        name: "Weekly",
+        secs: WEEK_SECS,
+        hours: Some(hours),
+    };
 
     vec![
         five.row(fresh.and_then(|found| found.five_hour), secs, width),

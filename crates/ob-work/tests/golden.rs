@@ -503,6 +503,42 @@ fn stack_verify_prints_what_typescript_prints() -> Res<()> {
 }
 
 #[test]
+fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
+    let ws_w = stack_world()?;
+    let words: Vec<String> = ["stack", "verify", "--fix"].map(str::to_owned).to_vec();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    std::fs::write(
+        ws_w.root.join("w/app/overbridge.yml"),
+        "stack:\n  max-depth: 2\n",
+    )?;
+
+    let exit = run(
+        &ws_w.env,
+        &words,
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(exit, Exit::Code(1));
+    assert_eq!(
+        String::from_utf8(out)?,
+        concat!(
+            r#"{"ok":false,"layers":[{"branch":"l1","action":"keep","applied":false,"drops":0},"#,
+            r#"{"branch":"l2","action":"fast-forward","applied":true,"drops":0}],"#,
+            r#""depth":"the stack has 3 layers; max-depth is 2: squash the top 2 layers into layer 2 before pushing (stack.on-depth is squash)"}"#,
+            "\n"
+        )
+    );
+    assert_eq!(err, Vec::<u8>::new());
+
+    Ok(())
+}
+
+#[test]
 fn skills_lint_prints_what_typescript_printed() -> Res<()> {
     let cwd = golden().join("skills");
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -642,6 +678,8 @@ fn every_route_has_a_golden_case() {
             "gh",
             "stack",
             "verify",
+            // `stack policy` has no TypeScript command: its tests are in src/stack_policy.rs and the depth stop of `stack verify` below
+            "policy",
             "silence",
             "init",
             "repo",
@@ -695,6 +733,8 @@ fn every_route_has_a_golden_case() {
             "mark",
             "post",
             "approve",
+            // `review coderabbit` is replayed from tests/golden/review-coderabbit.json by the unit tests in src/review/coderabbit_tests.rs
+            "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
             // `lsp` has no TypeScript command: its queries are pinned by the unit tests in src/lsp.rs

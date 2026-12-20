@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { metaDir } from "./paths";
@@ -17,20 +17,6 @@ const hintsPath = () => join(metaDir(), "watch-hints.jsonl");
 
 /** A hint older than this is dropped: the reconcile poll has long since covered it. */
 export const HINT_MAX_AGE_MS = 15 * 60_000;
-
-export function appendHint(hint: WebhookHint): void {
-  mkdirSync(metaDir(), { recursive: true });
-  appendFileSync(hintsPath(), JSON.stringify(hint) + "\n", { mode: 0o600 });
-}
-
-/** Whether any hint waits, without taking it. */
-export function hintsPending(): boolean {
-  try {
-    return readFileSync(hintsPath(), "utf8").length > 0;
-  } catch {
-    return false;
-  }
-}
 
 const takenPath = () => `${hintsPath()}.taken`;
 

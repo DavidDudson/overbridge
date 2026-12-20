@@ -41,7 +41,6 @@ import { agentOf, type Claim, claimOwner, holderNote, getWorkspace, readState, w
 import { AgentKind } from "./agent-kind";
 import { agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, isString, log, must, run, shellQuote } from "./util";
-import { type AgentLaunch, layerLaunch } from "./agent-launch";
 import { ancestry, stopLauncherProcs } from "./agent-supervisor";
 import { listEnvProcs, pidAlive, readProc } from "./proc";
 import { stopWorkspaceProcs } from "./reap";
@@ -52,7 +51,7 @@ import { branchBase } from "./branch-base";
 import { splitCommand } from "./split-command";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
-export const holdings = (repo: string, stacks: Stack[]) => (ws: string, c: Claim) =>
+const holdings = (repo: string, stacks: Stack[]) => (ws: string, c: Claim) =>
   cover(stacks, [c.branch, git.currentBranch(worktreePath(ws, repo))], [c.pr]);
 
 export function requireWs(explicit?: string): string {
@@ -392,9 +391,6 @@ export function checkout(args: string[], wsOpt?: string) {
   if (claim?.pr) hookCtx.pr = claim.pr;
   runHooks("post-checkout", hookCtx);
 }
-
-/** Root config's `agent-launch` for the workspace's agent kind, then the workspace's own (set by `relaunch`). */
-export const agentLaunchOf = (w: WorkspaceState, layers = loadRootLayers()): AgentLaunch => layerLaunch(layers.agentLaunch[agentOf(w)], w.launch);
 
 /** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */
 /** `cmd` in `repo`'s dev shell, run from the cwd when it is inside the worktree, else from the worktree. */

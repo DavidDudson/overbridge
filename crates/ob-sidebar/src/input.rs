@@ -20,9 +20,14 @@ const PINNED_BORDERS: usize = 2;
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Input {
-    Key { key: String },
+    Key {
+        key: String,
+    },
     /// A left-button press at a 0-based cell.
-    Click { col: usize, row: usize },
+    Click {
+        col: usize,
+        row: usize,
+    },
 }
 
 /// Which way ← and → walk through the tabs visited from the sidebar.
@@ -55,7 +60,13 @@ pub struct Step {
 
 /// The entry index under screen row `row`, given each entry's row `heights` and a list drawn from row `top` for `rows` rows.
 #[must_use]
-pub fn entry_at(row: usize, offset: usize, heights: &[usize], rows: usize, top: usize) -> Option<usize> {
+pub fn entry_at(
+    row: usize,
+    offset: usize,
+    heights: &[usize],
+    rows: usize,
+    top: usize,
+) -> Option<usize> {
     let bottom = top.saturating_add(rows);
     let mut start = top;
 
@@ -81,15 +92,25 @@ fn click_target(row: usize, layout: &ListLayout<'_>) -> Option<usize> {
     let pinned_rows = pinned_rows_for(layout.heights, layout.pinned);
 
     if row < pinned_rows {
-        let pinned = layout.heights.get(..layout.pinned).unwrap_or(layout.heights);
+        let pinned = layout
+            .heights
+            .get(..layout.pinned)
+            .unwrap_or(layout.heights);
 
-        return entry_at(row, 0, pinned, pinned_rows.saturating_sub(PINNED_BORDERS), 1);
+        return entry_at(
+            row,
+            0,
+            pinned,
+            pinned_rows.saturating_sub(PINNED_BORDERS),
+            1,
+        );
     }
 
     let rest = layout.heights.get(layout.pinned..).unwrap_or_default();
     let top = pinned_rows.saturating_add(CHROME_TOP);
 
-    entry_at(row, layout.offset, rest, layout.rows, top).map(|hit| hit.saturating_add(layout.pinned))
+    entry_at(row, layout.offset, rest, layout.rows, top)
+        .map(|hit| hit.saturating_add(layout.pinned))
 }
 
 /// `target` when it is a real entry other than the current one.
@@ -135,14 +156,21 @@ fn digit_step(digit: u8, current: i64, layout: &ListLayout<'_>, pending: &str) -
     let pick = |number: usize| -> Option<usize> {
         let number = i64::try_from(number).ok()?;
 
-        in_range(Some(base.saturating_add(number).saturating_sub(1)), count, current)
+        in_range(
+            Some(base.saturating_add(number).saturating_sub(1)),
+            count,
+            current,
+        )
     };
 
     if let Ok(held) = pending.parse::<usize>() {
         let both = held.saturating_mul(10).saturating_add(usize::from(digit));
         let number = if both <= numbered { both } else { held };
 
-        return Step { target: pick(number), ..Step::default() };
+        return Step {
+            target: pick(number),
+            ..Step::default()
+        };
     }
 
     let held = usize::from(digit);
@@ -152,10 +180,16 @@ fn digit_step(digit: u8, current: i64, layout: &ListLayout<'_>, pending: &str) -
     }
 
     if numbered >= held.saturating_mul(10) {
-        return Step { pending: held.to_string(), ..Step::default() };
+        return Step {
+            pending: held.to_string(),
+            ..Step::default()
+        };
     }
 
-    Step { target: if held <= numbered { pick(held) } else { None }, ..Step::default() }
+    Step {
+        target: if held <= numbered { pick(held) } else { None },
+        ..Step::default()
+    }
 }
 
 /// Like `target_for`, plus ←/`h` and →/`l` for the history and one- or two-digit workspace numbers.
@@ -170,7 +204,10 @@ pub fn step_for(input: &Input, current: i64, layout: &ListLayout<'_>, pending: &
         }
 
         if let Some(way) = travel_of(key) {
-            return Step { travel: Some(way), ..Step::default() };
+            return Step {
+                travel: Some(way),
+                ..Step::default()
+            };
         }
     }
 
@@ -178,10 +215,17 @@ pub fn step_for(input: &Input, current: i64, layout: &ListLayout<'_>, pending: &
         let clicked = click_target(*row, layout);
         let hit = clicked.and_then(|index| i64::try_from(index).ok());
 
-        return Step { target: in_range(hit, layout.heights.len(), current), clicked, ..Step::default() };
+        return Step {
+            target: in_range(hit, layout.heights.len(), current),
+            clicked,
+            ..Step::default()
+        };
     }
 
-    Step { target: target_for(input, current, layout), ..Step::default() }
+    Step {
+        target: target_for(input, current, layout),
+        ..Step::default()
+    }
 }
 
 /// The tab a digit held by `own`'s sidebar goes to once the wait runs out.
@@ -189,8 +233,16 @@ pub fn step_for(input: &Input, current: i64, layout: &ListLayout<'_>, pending: &
 /// None when `focused` (the tab the multiplexer has focused
 /// now) is another one, so leaving the tab some other way drops the digit instead of pulling you back.
 #[must_use]
-pub fn commit_digit(pending: &str, list: &[Entry], own: &str, focused: Option<&str>) -> Option<usize> {
-    let number = pending.parse::<i64>().ok().filter(|_| focused == Some(own))?;
+pub fn commit_digit(
+    pending: &str,
+    list: &[Entry],
+    own: &str,
+    focused: Option<&str>,
+) -> Option<usize> {
+    let number = pending
+        .parse::<i64>()
+        .ok()
+        .filter(|_| focused == Some(own))?;
     let current = list
         .iter()
         .position(|entry| entry.tab == own)
@@ -198,7 +250,11 @@ pub fn commit_digit(pending: &str, list: &[Entry], own: &str, focused: Option<&s
         .unwrap_or(-1);
     let pinned = i64::try_from(pinned_count(list)).ok()?;
 
-    in_range(Some(pinned.saturating_add(number).saturating_sub(1)), list.len(), current)
+    in_range(
+        Some(pinned.saturating_add(number).saturating_sub(1)),
+        list.len(),
+        current,
+    )
 }
 
 /// What one input does to the help panel. `Pass` leaves it to the rest of the sidebar's keys.
@@ -225,7 +281,11 @@ pub fn hits_help_hint(col: usize, row: usize, height: usize) -> bool {
 pub fn help_key_step(open: bool, input: &Input, height: usize) -> HelpStep {
     let key = match input {
         Input::Click { col, row } => {
-            return if hits_help_hint(*col, *row, height) { HelpStep::Toggle } else { HelpStep::Pass };
+            return if hits_help_hint(*col, *row, height) {
+                HelpStep::Toggle
+            } else {
+                HelpStep::Pass
+            };
         }
         Input::Key { key } => key.as_str(),
     };

@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { stopLauncherProcs, writeLauncher } from "../src/agent-supervisor";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { stopLauncherProcs } from "../src/agent-supervisor";
+import { metaDir } from "../src/paths";
+
+const writeLauncher = (ws: string, l: { pid: number; child: number }) => {
+  mkdirSync(join(metaDir(), "agent"), { recursive: true });
+  writeFileSync(join(metaDir(), "agent", `${ws}.launcher.json`), JSON.stringify(l) + "\n");
+};
 
 describe("stopLauncherProcs", () => {
   test("signals the supervisor first, then the agent, skipping dead pids", () => {

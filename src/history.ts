@@ -361,14 +361,14 @@ export interface SeverityCounts {
 }
 
 /** What started a mob-review panel. */
-export const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
+const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
 
-export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
+type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
 /** How a panel or one of its reviewers ended. `skipped`: its guard or its own `inScope:false` left it out; `mark-reused`: the tree was already marked reviewed, so no panel ran. */
 const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
 
-export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
+type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
 
 /**
  * What became of a finding. `open` is what the aggregate kept; `duplicate`, `copilot-duplicate` and `style-dropped` are the aggregate's own
@@ -376,7 +376,7 @@ export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
  */
 const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
 
-export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
+type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
 /** One finding as history keeps it: where it is and the one-line summary already in the report, never the diff, the detail or the fix. */
 export interface FindingRecord {
@@ -456,7 +456,7 @@ export interface ReviewRecord {
  * What became of findings after the panel (`overbridge review outcome`): the apply step fixed or skipped them, or CI or a human review
  * later confirmed or contradicted them. Names them by `FindingRecord.id` within a run; the newest record for an id wins.
  */
-export interface ReviewOutcomeRecord {
+interface ReviewOutcomeRecord {
   kind: "review-outcome";
   at: number;
   /** The panel's `ReviewRecord.run`. */
@@ -556,10 +556,10 @@ interface AuditRecord {
 }
 
 /**
- * A request an agent made (`src/request-run.ts`): who decided it and how it ended. It names the program only, never the arguments or
+ * A request an agent made (written by `ob-request-cmd`): who decided it and how it ended. It names the program only, never the arguments or
  * the agent's reason, like the Claude records that keep a tool name and no command text.
  */
-export interface RequestHistoryRecord {
+interface RequestHistoryRecord {
   kind: "request";
   /** Epoch ms of the event. */
   at: number;
@@ -894,25 +894,6 @@ export interface RepoSummary {
   queuedMs: number;
   failed: number;
   groups: Record<string, GroupTally>;
-}
-
-/** Fold check records from every workspace into one summary per repo. Records need not be sorted. */
-export function summarizeRepos(records: readonly HistoryRecord[]): RepoSummary[] {
-  const repos = new Map<string, RepoSummary>();
-
-  for (const r of [...records].sort((a, b) => a.at - b.at)) {
-    if (r.kind !== "check") continue;
-    const t = repos.get(r.repo) ?? { repo: r.repo, count: 0, ms: 0, queuedMs: 0, failed: 0, groups: {} };
-    t.count++;
-    t.ms += r.runMs;
-    t.queuedMs += r.queuedMs;
-
-    if (checkFailed(r)) t.failed++;
-    addCheck(t.groups, r);
-    repos.set(r.repo, t);
-  }
-
-  return [...repos.values()];
 }
 
 /** Claude Bash calls of one command label: what it was (`cls`), how often, how long. */

@@ -9,15 +9,12 @@ use std::path::PathBuf;
 use bytes::Bytes;
 use hyper::Method;
 use ob_pty::{ExitInfo, Size, Spawn, error};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const PREFIX: &str = "/session";
 
-/// Frame tag: terminal output (the replay first, then live output).
-pub const TAG_OUTPUT: u8 = 0;
-/// Frame tag: the session ended; the payload is `{"code", "signal"}` and the stream ends after it.
-pub const TAG_EXIT: u8 = 1;
+pub use ob_pty::frame::{TAG_EXIT, TAG_OUTPUT};
 
 /// The largest request body: a spawn spec, or one paste of keystrokes.
 pub const BODY_MAX: usize = 1 << 20;
@@ -31,6 +28,8 @@ pub enum Call {
     Resize(String),
     Signal(String),
     Reap(String),
+    /// `POST /session/workspace/<ws>/reap`: end every session of a workspace.
+    ReapWorkspace(String),
 }
 
 /// Whether the path belongs to the session host.
@@ -67,6 +66,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
         ("POST", [id, "input"]) => owned(id).map(Call::Input),
         ("POST", [id, "resize"]) => owned(id).map(Call::Resize),
         ("POST", [id, "signal"]) => owned(id).map(Call::Signal),
+        ("POST", ["workspace", ws, "reap"]) => owned(ws).map(Call::ReapWorkspace),
         ("POST", [id, "reap"]) => owned(id).map(Call::Reap),
         _ => None,
     }
@@ -75,13 +75,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 /// One frame of the attach stream.
 #[must_use]
 pub fn frame(tag: u8, payload: &[u8]) -> Bytes {
-    let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(payload.len().saturating_add(5));
-    out.push(tag);
-    out.extend_from_slice(&len.to_be_bytes());
-    out.extend_from_slice(payload);
-
-    Bytes::from(out)
+    Bytes::from(ob_pty::frame::encode(tag, payload))
 }
 
 #[must_use]
@@ -93,7 +87,7 @@ pub fn exit_json(info: &ExitInfo) -> Value {
 ///
 /// The argv of a start is `head + extra + tail`: `extra` is the
 /// part the supervisor changes (`--continue`, a relaunch prompt), as in `agentInvocation` of `src/commands.ts`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Supervise {
     pub ws: String,
     pub meta: PathBuf,
@@ -119,7 +113,7 @@ impl Supervise {
 }
 
 /// `POST /session/spawn`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpawnBody {
     pub id: String,
     /// Used when the session is not supervised.
@@ -182,7 +176,7 @@ pub struct SignalBody {
 pub const fn status_of(err: &error::Failure) -> u16 {
     match err {
         error::Failure::Unknown(_) => 404,
-        error::Failure::Exists(_) | error::Failure::Ended => 409,
+        error::Failure::Exists(_) | error::Failure::Ended | error::Failure::Controlled(_) => 409,
         error::Failure::EmptyArgv => 400,
         error::Failure::Spawn { .. } | error::Failure::Io(_) => 500,
     }
@@ -203,6 +197,7 @@ mod tests {
     #[case::resize("POST", "/session/w/resize", Some(Call::Resize("w".into())))]
     #[case::signal("POST", "/session/w/signal", Some(Call::Signal("w".into())))]
     #[case::reap("POST", "/session/w/reap", Some(Call::Reap("w".into())))]
+    #[case::reap_workspace("POST", "/session/workspace/w1/reap", Some(Call::ReapWorkspace("w1".into())))]
     #[case::wrong_method("GET", "/session/w/input", None)]
     #[case::bad_id("GET", "/session/a%2Fb/attach", None)]
     #[case::unknown_verb("POST", "/session/w/dance", None)]
@@ -211,12 +206,6 @@ mod tests {
         let item = Method::from_bytes(method.as_bytes()).unwrap();
 
         assert_eq!(parse(&item, path), want);
-    }
-
-    #[test]
-    fn frames_are_tag_length_payload() {
-        assert_eq!(&*frame(TAG_OUTPUT, b"hi"), [0, 0, 0, 0, 2, b'h', b'i']);
-        assert_eq!(&*frame(TAG_EXIT, b""), [1, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -234,6 +223,7 @@ mod tests {
     #[case(error::Failure::Unknown("w".into()), 404)]
     #[case(error::Failure::Exists("w".into()), 409)]
     #[case(error::Failure::Ended, 409)]
+    #[case(error::Failure::Controlled("gui".into()), 409)]
     #[case(error::Failure::EmptyArgv, 400)]
     fn errors_map_to_statuses(#[case] err: error::Failure, #[case] status: u16) {
         assert_eq!(status_of(&err), status);

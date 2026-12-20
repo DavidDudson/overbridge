@@ -44,47 +44,10 @@ export interface Batch {
 
 export const emptyBatch = (): Batch => ({ v: 1, nextId: 1, proposals: [] });
 
-export interface NewProposal {
-  dir: string;
-  file: string;
-  kind: Kind;
-  why: string;
-  diff: string;
-  applied: boolean;
-}
-
 export const isOpen = (p: ChangeProposal): boolean => p.status === Status.Pending || p.status === Status.Changed;
 
 /** Whether nothing is left for the user or the agent to do. */
-export const proposalsText = (n: number): string => `${n} proposal${n === 1 ? "" : "s"}`;
-
 export const isDone = (b: Batch): boolean => !b.proposals.some(isOpen);
-
-/** An empty batch that still knows the open review pane and the waiting call. */
-function restarted(batch: Batch): Batch {
-  const fresh = emptyBatch();
-
-  if (batch.ui !== undefined) fresh.ui = batch.ui;
-
-  if (batch.waiter !== undefined) fresh.waiter = batch.waiter;
-
-  return fresh;
-}
-
-/** The new batch and the ids given to the proposals just added. */
-export interface Added {
-  batch: Batch;
-  ids: number[];
-}
-
-/** A batch whose proposals are all decided starts over when the next one is added, so the numbers restart and an old result never mixes in. The open review pane and waiting call stay known. */
-export function add(batch: Batch, items: readonly NewProposal[]): Added {
-  const base = batch.proposals.length && isDone(batch) ? restarted(batch) : batch;
-  let next = base.nextId;
-  const added = items.map((i): ChangeProposal => ({ ...i, id: next++, status: Status.Pending, rev: 0 }));
-
-  return { batch: { ...base, nextId: next, proposals: [...base.proposals, ...added] }, ids: added.map((p) => p.id) };
-}
 
 const mapOne = (b: Batch, id: number, f: (p: ChangeProposal) => ChangeProposal): Batch => {
   if (!b.proposals.some((p) => p.id === id)) throw new Error(`no proposal ${id} (have ${b.proposals.map((p) => p.id).join(", ") || "none"})`);
@@ -102,35 +65,6 @@ export function revise(batch: Batch, id: number, change: { diff: string; why?: s
     return { ...rest, diff: change.diff, why: change.why ?? p.why, applied: change.applied ?? p.applied, status: Status.Pending, rev: p.rev + 1 };
   });
 }
-
-export interface Decision {
-  status: Status;
-  note?: string;
-  error?: string;
-  applied?: boolean;
-  reported?: boolean;
-}
-
-/** Records what the user did. A failure (`error`) leaves the proposal pending. A proposal that is not pending is already settled and comes back as it is, so a second decision cannot undo the first. */
-export function decide(batch: Batch, id: number, d: Decision): Batch {
-  return mapOne(batch, id, (p) => {
-    if (p.status !== Status.Pending) return p;
-
-    const { error: _error, ...rest } = p;
-    const next: ChangeProposal = { ...rest, status: d.error ? Status.Pending : d.status, applied: d.applied ?? p.applied };
-
-    if (d.note !== undefined) next.note = d.note;
-
-    if (d.reported !== undefined) next.reported = d.reported;
-
-    if (d.error) next.error = d.error;
-
-    return next;
-  });
-}
-
-/** Marks the notes of the changed proposals as delivered. */
-export const markReported = (b: Batch): Batch => ({ ...b, proposals: b.proposals.map((p) => (p.status === Status.Changed ? { ...p, reported: true } : p)) });
 
 /** The proposal to show: the first pending one after `after`, wrapping round to the first. */
 export function nextPending(b: Batch, after = 0): ChangeProposal | undefined {

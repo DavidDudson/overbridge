@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Action, actionOf, allBindings, Keyset, keyOf, legendOf, moveSelection, resolve } from "../src/keys";
+import { Action, allBindings, Keyset, keyOf, legendOf, moveSelection, resolve } from "../src/keys";
 
 describe("the key table", () => {
   test("no key means two actions", () => {
@@ -14,13 +14,15 @@ describe("the key table", () => {
   });
 
   test("the standard letters", () => {
-    expect(actionOf("s")).toBe(Action.Sort);
-    expect(actionOf("n")).toBe(Action.New);
-    expect(actionOf("o")).toBe(Action.Open);
-    expect(actionOf("d")).toBe(Action.Delete);
-    expect(actionOf("z")).toBe(Action.Freeze);
-    expect(actionOf("g")).toBe(Action.Top);
-    expect(actionOf("G")).toBe(Action.Bottom);
+    const every = Object.values(Action);
+
+    expect(resolve(every, "s")).toBe(Action.Sort);
+    expect(resolve(every, "n")).toBe(Action.New);
+    expect(resolve(every, "o")).toBe(Action.Open);
+    expect(resolve(every, "d")).toBe(Action.Delete);
+    expect(resolve(every, "z")).toBe(Action.Freeze);
+    expect(resolve(every, "g")).toBe(Action.Top);
+    expect(resolve(every, "G")).toBe(Action.Bottom);
   });
 
   test("resolve answers only for a pane's own actions", () => {

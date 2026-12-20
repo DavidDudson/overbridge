@@ -21,7 +21,10 @@ mod cases {
                 .iter()
                 .map(|stack| json!({ "prs": stack.prs, "current": stack.current, "reached": stack.reached }))
                 .collect();
-            let prs: Vec<Value> = prs_of(&links(case)).iter().map(|pr| json!({ "number": pr.number, "status": pr.status })).collect();
+            let prs: Vec<Value> = prs_of(&links(case))
+                .iter()
+                .map(|pr| json!({ "number": pr.number, "status": pr.status }))
+                .collect();
 
             assert_eq!(Value::Array(stacks), case["stacks"], "stacks of {case}");
             assert_eq!(Value::Array(prs), case["prs"], "prs of {case}");
@@ -31,8 +34,12 @@ mod cases {
     #[test]
     fn checks_count_running_and_waiting_per_workspace() {
         for case in golden()["queues"].as_array().expect("queues") {
-            let queue: Option<QueueView> = serde_json::from_value(case["queue"].clone()).expect("queue");
-            let out = checks_of(queue.as_ref(), case["ws"].as_str().expect("ws")).map_or(Value::Null, |checks| json!({ "running": checks.running, "waiting": checks.waiting }));
+            let queue: Option<QueueView> =
+                serde_json::from_value(case["queue"].clone()).expect("queue");
+            let out = checks_of(queue.as_ref(), case["ws"].as_str().expect("ws")).map_or(
+                Value::Null,
+                |checks| json!({ "running": checks.running, "waiting": checks.waiting }),
+            );
 
             assert_eq!(out, case["out"], "checks of {case}");
         }

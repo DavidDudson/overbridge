@@ -11,7 +11,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ob_action::{Begin, Ledger, Outcome, Request, Response, Status};
+use ob_action::{Begin, Ledger, Outcome, Request, Response, Snapshot, Status};
 use serde_json::json;
 
 use crate::handler::Reply;
@@ -31,12 +31,32 @@ pub struct Ran {
 }
 
 /// Runs one command line (the words from the command name on); blocking.
-pub type Runner = Arc<dyn Fn(&[String]) -> Ran + Send + Sync>;
+pub type Runner = Arc<dyn Fn(&[String], &Scene) -> Ran + Send + Sync>;
+
+/// Where the caller stands: the folder and identity variables the command starts with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Scene {
+    pub cwd: Option<PathBuf>,
+    pub env: Vec<(String, String)>,
+}
+
+impl Scene {
+    fn of(request: &Request) -> Self {
+        Self {
+            cwd: request.cwd.as_ref().map(PathBuf::from),
+            env: request
+                .env
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect(),
+        }
+    }
+}
 
 /// The runner that starts `base` plus the action's words as a child with [`ob_action::LOCAL_VAR`] set.
 #[must_use]
 pub fn command_runner(base: Vec<String>) -> Runner {
-    Arc::new(move |words| {
+    Arc::new(move |words, scene| {
         let Some((program, lead)) = base.split_first() else {
             return Ran {
                 ok: false,
@@ -44,13 +64,16 @@ pub fn command_runner(base: Vec<String>) -> Runner {
                 error: "no command to run actions with".to_owned(),
             };
         };
-        match ob_spawn::capture(
-            Command::new(program)
-                .args(lead)
-                .args(words)
-                .env(ob_action::LOCAL_VAR, "1"),
-            RUN_LIMIT,
-        ) {
+        let mut command = Command::new(program);
+        command
+            .args(lead)
+            .args(words)
+            .envs(scene.env.iter().map(|(name, value)| (name, value)))
+            .env(ob_action::LOCAL_VAR, "1");
+        if let Some(cwd) = &scene.cwd {
+            command.current_dir(cwd);
+        }
+        match ob_spawn::capture(&mut command, RUN_LIMIT) {
             Ok(done) => Ran {
                 ok: done.success,
                 output: done.stdout,
@@ -74,6 +97,8 @@ pub struct ActionHandle {
     ledger: Arc<Mutex<Ledger>>,
     runner: Runner,
     human: Option<Verifier>,
+    /// Where the ledger is kept between daemon runs, when it is.
+    kept: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for ActionHandle {
@@ -89,6 +114,37 @@ impl ActionHandle {
             ledger: Arc::new(Mutex::new(Ledger::new(LEDGER_CAPACITY))),
             runner,
             human: None,
+            kept: None,
+        }
+    }
+
+    /// Keep the ledger in `path` (0600): what an earlier daemon recorded is loaded now, and every change is written back, so a
+    /// restart never runs a key again. A file that cannot be read starts an empty ledger.
+    #[must_use]
+    pub fn with_ledger_file(mut self, path: PathBuf) -> Self {
+        let snapshot = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Snapshot>(&bytes).ok())
+            .unwrap_or_default();
+
+        self.ledger = Arc::new(Mutex::new(Ledger::restore(LEDGER_CAPACITY, snapshot)));
+        self.kept = Some(path);
+        self
+    }
+
+    /// Write the ledger down, under the lock so an older state never lands after a newer one.
+    fn keep(&self, ledger: &Ledger) {
+        let Some(path) = &self.kept else {
+            return;
+        };
+        let written = serde_json::to_vec(&ledger.snapshot())
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| {
+                ob_fs::write_atomic_mode(path, &bytes, 0o600).map_err(|error| error.to_string())
+            });
+
+        if let Err(error) = written {
+            tracing::warn!(%error, "the action ledger could not be kept; a restart may run a key again");
         }
     }
 
@@ -181,7 +237,14 @@ fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
     handle
         .ledger
         .lock()
-        .map(|mut ledger| ledger.begin(key))
+        .map(|mut ledger| {
+            let begun = ledger.begin(key);
+
+            if matches!(begun, Begin::Fresh(_)) {
+                handle.keep(&ledger);
+            }
+            begun
+        })
         .map_err(|_poisoned| ())
 }
 
@@ -217,13 +280,15 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
             );
         }
     };
+    let scene = Scene::of(&request);
     // a runner that panics still answers, or its key would stay running for every retry
-    let ran =
-        catch_unwind(AssertUnwindSafe(|| (handle.runner)(&words))).unwrap_or_else(|_panic| Ran {
+    let ran = catch_unwind(AssertUnwindSafe(|| (handle.runner)(&words, &scene))).unwrap_or_else(
+        |_panic| Ran {
             ok: false,
             output: String::new(),
             error: "the action stopped unexpectedly".to_owned(),
-        });
+        },
+    );
     let response = Response {
         id: id.clone(),
         status: if ran.ok { Status::Ok } else { Status::Failed },
@@ -232,6 +297,7 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
     };
     if let Ok(mut ledger) = handle.ledger.lock() {
         ledger.finish(&request.idempotency_key, response.clone());
+        handle.keep(&ledger);
     }
     (response_reply(&response), Some(format!("action:{id}")))
 }
@@ -241,6 +307,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
+    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     type Seen = Arc<Mutex<Vec<Vec<String>>>>;
@@ -250,7 +317,7 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let (count, log) = (Arc::clone(&runs), Arc::clone(&seen));
-        let runner: Runner = Arc::new(move |words| {
+        let runner: Runner = Arc::new(move |words, _scene| {
             count.fetch_add(1, Ordering::SeqCst);
             log.lock().unwrap().push(words.to_vec());
             Ran {
@@ -292,6 +359,103 @@ mod tests {
     }
 
     #[test]
+    fn two_frontends_killing_one_workspace_begin_one_removal() {
+        let (handle, runs, seen) = counting();
+        let kill = |client: &str| {
+            serde_json::to_vec(&json!({
+                "version": 1,
+                "action": "rm",
+                "args": { "workspace": "w1", "begin": true, "cause": "kill" },
+                "idempotencyKey": "kill-w1",
+                "clientId": client,
+            }))
+            .unwrap()
+        };
+        let (gui, _key) = answer(&handle, &kill("gui"));
+        let (tui, again) = answer(&handle, &kill("tui"));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![vec!["rm", "w1", "--begin", "--cause", "kill"]]
+        );
+        assert_eq!((parsed(&gui), again), (parsed(&tui), None));
+    }
+
+    #[test]
+    fn a_restarted_daemon_never_runs_a_finished_key_again() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(ob_action::LEDGER_FILE);
+        let (before, runs, _seen) = counting();
+        let before = before.with_ledger_file(file.clone());
+        let (first, _key) = answer(&before, &body("gui", "k1", 1));
+
+        let (after, reruns, _seen) = counting();
+        let after = after.with_ledger_file(file.clone());
+        let (second, again) = answer(&after, &body("tui", "k1", 1));
+
+        assert_eq!(
+            (runs.load(Ordering::SeqCst), reruns.load(Ordering::SeqCst)),
+            (1, 0)
+        );
+        assert_eq!(parsed(&first), parsed(&second));
+        assert_eq!(again, None);
+        let (fresh, _key) = answer(&after, &body("tui", "k2", 1));
+        assert_eq!(parsed(&fresh)["id"], "act-2");
+        assert_eq!(
+            std::fs::metadata(&file)?.permissions().mode() & 0o777,
+            0o600
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_ledger_file_that_is_garbled_starts_empty() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(ob_action::LEDGER_FILE);
+        std::fs::write(&file, "{not json")?;
+        let (handle, runs, _seen) = counting();
+        let handle = handle.with_ledger_file(file);
+
+        drop(answer(&handle, &body("gui", "k1", 1)));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+
+        Ok(())
+    }
+
+    #[test]
+    fn the_command_runs_where_and_as_the_caller_stands() {
+        let stood: Arc<Mutex<Option<Scene>>> = Arc::new(Mutex::new(None));
+        let keep = Arc::clone(&stood);
+        let runner: Runner = Arc::new(move |_words, scene| {
+            *keep.lock().unwrap() = Some(scene.clone());
+            Ran {
+                ok: true,
+                output: String::new(),
+                error: String::new(),
+            }
+        });
+        let handle = ActionHandle::new(runner);
+        let mut sent: Value = serde_json::from_slice(&body("gui", "k1", 1)).unwrap();
+        sent["cwd"] = json!("/ws/app");
+        sent["env"] = json!({ "OVERBRIDGE_NAME": "w1" });
+
+        let (reply, _key) = answer(&handle, sent.to_string().as_bytes());
+
+        assert_eq!(reply.status, 200);
+        assert_eq!(
+            stood.lock().unwrap().clone(),
+            Some(Scene {
+                cwd: Some(PathBuf::from("/ws/app")),
+                env: vec![("OVERBRIDGE_NAME".to_owned(), "w1".to_owned())],
+            })
+        );
+    }
+
+    #[test]
     fn a_new_key_runs_again() {
         let (handle, runs, _seen) = counting();
         drop(answer(&handle, &body("gui", "k1", 1)));
@@ -313,7 +477,7 @@ mod tests {
 
     #[test]
     fn a_failed_run_is_reported_and_remembered() {
-        let runner: Runner = Arc::new(|_words| Ran {
+        let runner: Runner = Arc::new(|_words, _scene| Ran {
             ok: false,
             output: String::new(),
             error: "no such workspace".to_owned(),
@@ -328,7 +492,7 @@ mod tests {
 
     #[test]
     fn a_runner_that_panics_is_answered_failed_and_remembered() {
-        let runner: Runner = Arc::new(|_words| panic!("boom"));
+        let runner: Runner = Arc::new(|_words, _scene| panic!("boom"));
         let handle = ActionHandle::new(runner);
         let (first, _key) = answer(&handle, &body("gui", "k1", 1));
         let (second, _again) = answer(&handle, &body("tui", "k1", 1));
@@ -366,6 +530,36 @@ mod tests {
             seen.lock().unwrap().clone(),
             vec![vec!["request", "deny-shown", "ab12", "d1"]]
         );
+    }
+
+    fn decision_from(client: &str, token: &str) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "version": 1,
+            "action": "request-approve",
+            "args": { "id": "ab12", "digest": "d1", "workspace": true },
+            "idempotencyKey": "decide-ab12-d1",
+            "clientId": client,
+            "humanToken": token,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_gui_and_a_tui_deciding_one_request_run_it_once_and_both_see_the_answer() {
+        let (plain, runs, seen) = counting();
+        let handle = plain.with_human(Arc::new(|given| given == "s3cret"));
+
+        let (gui, _key) = answer(&handle, &decision_from("gui-1", "s3cret"));
+        let (tui, again) = answer(&handle, &decision_from("tui-7", "s3cret"));
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![vec!["request", "approve-shown", "ab12", "d1", "--workspace"]]
+        );
+        assert_eq!(parsed(&gui), parsed(&tui));
+        assert_eq!(parsed(&tui)["status"], "ok");
+        assert_eq!(again, None);
     }
 
     #[test]

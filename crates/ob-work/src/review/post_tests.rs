@@ -146,7 +146,7 @@ fn every_recorded_post_calls_gh_and_prints_what_typescript_did() {
             assert_eq!(played.err, format!("overbridge: {said}\n"), "{name} err");
             (Exit::Code(1), String::new())
         } else {
-            (Exit::Fallback, String::new())
+            (Exit::Code(1), String::new())
         };
 
         assert_eq!((played.exit, played.out), (exit, said_out), "{name}");
@@ -178,7 +178,7 @@ fn under_an_agent_post_and_approve_are_left_to_typescript_which_refuses_them() {
 
         assert_eq!(
             run_as(&env, &[word], &mut io, &|| true),
-            Exit::Fallback,
+            Exit::Code(1),
             "{word}"
         );
         assert_eq!(out, Vec::<u8>::new(), "{word}");

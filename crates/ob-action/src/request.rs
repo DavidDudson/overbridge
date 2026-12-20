@@ -1,5 +1,7 @@
 //! The wire types, the refusal rules and the command line each action stands for.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -18,23 +20,63 @@ pub enum Action {
     RequestApprove,
     /// Deny a pending request the user was shown (a human decision).
     RequestDeny,
+    /// Write the root config change a person was shown (a human decision).
+    ProposalApply,
+    /// Reject the root config change a person was shown (a human decision).
+    ProposalReject,
+    /// Start an app of a workspace's repo.
+    AppStart,
+    /// Stop an app of a workspace's repo.
+    AppStop,
+    /// Press one of the top pane's buttons by its key.
+    ButtonPress,
+    /// Pause or resume the watch of a pull request.
+    WatchToggle,
+    /// Turn a draft pull request ready for review.
+    PrReady,
+    /// Merge a pull request at the head commit the person was shown (a human decision).
+    PrMerge,
+    /// Approve, deny or ask for a change to a proposal at the revision the person was shown (a human decision).
+    ProposalDecide,
+    /// Rerun one failed check of a PR, within the flake budget.
+    CiRerun,
+    /// Choose the layout every sidebar draws, or clear the choice.
+    LayoutChoose,
+    /// Stage, unstage or revert one hunk of a workspace repo's diff.
+    DiffPatch,
+    /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
+    ReviewApprove,
 }
+
+/// Every action, in the order `parse` looks for a name.
+const ALL: [Action; 20] = [
+    Action::Start,
+    Action::Rm,
+    Action::Icebox,
+    Action::Thaw,
+    Action::Send,
+    Action::RequestApprove,
+    Action::RequestDeny,
+    Action::ProposalApply,
+    Action::ProposalReject,
+    Action::AppStart,
+    Action::AppStop,
+    Action::ButtonPress,
+    Action::WatchToggle,
+    Action::PrReady,
+    Action::PrMerge,
+    Action::ProposalDecide,
+    Action::CiRerun,
+    Action::LayoutChoose,
+    Action::DiffPatch,
+    Action::ReviewApprove,
+];
 
 impl Action {
     /// The action named `name`.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        [
-            Self::Start,
-            Self::Rm,
-            Self::Icebox,
-            Self::Thaw,
-            Self::Send,
-            Self::RequestApprove,
-            Self::RequestDeny,
-        ]
-        .into_iter()
-        .find(|action| action.name() == name)
+        ALL.into_iter().find(|action| action.name() == name)
     }
 
     /// The name on the wire, which is also the command it runs.
@@ -48,13 +90,35 @@ impl Action {
             Self::Send => "send",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
+            Self::ProposalApply => "proposal-apply",
+            Self::ProposalReject => "proposal-reject",
+            Self::AppStart => "app-start",
+            Self::AppStop => "app-stop",
+            Self::ButtonPress => "button-press",
+            Self::WatchToggle => "watch-toggle",
+            Self::PrReady => "pr-ready",
+            Self::PrMerge => "pr-merge",
+            Self::ProposalDecide => "proposal-decide",
+            Self::CiRerun => "ci-rerun",
+            Self::LayoutChoose => "layout-choose",
+            Self::DiffPatch => "diff-patch",
+            Self::ReviewApprove => "review-approve",
         }
     }
 
     /// Whether only a person may ask for it: the request must carry the human token, which no agent holds.
     #[must_use]
     pub const fn needs_human(self) -> bool {
-        matches!(self, Self::RequestApprove | Self::RequestDeny)
+        matches!(
+            self,
+            Self::RequestApprove
+                | Self::RequestDeny
+                | Self::ProposalApply
+                | Self::ProposalReject
+                | Self::PrMerge
+                | Self::ProposalDecide
+                | Self::ReviewApprove
+        )
     }
 }
 
@@ -71,6 +135,36 @@ pub struct Request {
     /// The secret a person's frontend reads from the daemon's folder; the daemon checks it for [`Action::needs_human`] actions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_token: Option<String>,
+    /// The folder the caller stands in: the command runs there, so it sees the workspace the caller is bound to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// The caller's identity variables (only [`CARRIED_ENV`] names): the command runs as the same workspace.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+}
+
+/// The environment variables a request may carry to the command it starts.
+pub const CARRIED_ENV: [&str; 2] = ["OVERBRIDGE_NAME", "OVERBRIDGE_TAB"];
+
+/// A path or value fit to hand to a child: bounded and free of control characters.
+fn plain_text(text: &str, limit: usize) -> bool {
+    !text.is_empty() && text.len() <= limit && !text.chars().any(char::is_control)
+}
+
+/// The caller's folder and variables, refused unless they are plain and named.
+fn refuse_scene(request: &Request) -> Result<(), Refusal> {
+    if let Some(cwd) = &request.cwd
+        && !(plain_text(cwd, 4096) && cwd.starts_with('/'))
+    {
+        return Err(refused(400, "cwd must be an absolute path"));
+    }
+    for (name, value) in &request.env {
+        if !CARRIED_ENV.contains(&name.as_str()) || !plain_text(value, 256) {
+            return Err(refused(400, format!("env {name} cannot be carried")));
+        }
+    }
+
+    Ok(())
 }
 
 /// Where an action stands.
@@ -133,6 +227,65 @@ fn flag(args: &Map<String, Value>, key: &str) -> Result<bool, Refusal> {
     }
 }
 
+/// One owner or repository name of a pull request reference: letters, digits, `.`, `_` and `-`, and never a flag.
+fn slug_part(part: &str) -> bool {
+    !part.is_empty()
+        && !part.starts_with('-')
+        && part
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+/// `owner/repo#number`: the reference `watch toggle` and `prs act` take.
+fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    let reference = args.get(key).and_then(Value::as_str);
+    reference
+        .filter(|text| {
+            text.split_once('#').is_some_and(|(repo, number)| {
+                !number.is_empty()
+                    && number.bytes().all(|byte| byte.is_ascii_digit())
+                    && repo
+                        .split_once('/')
+                        .is_some_and(|(owner, name)| slug_part(owner) && slug_part(name))
+            })
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must look like owner/repo#number")))
+}
+
+/// A whole number argument, as the digits it is written with.
+fn count(args: &Map<String, Value>, key: &str) -> Result<String, Refusal> {
+    args.get(key)
+        .and_then(Value::as_u64)
+        .map(|number| number.to_string())
+        .ok_or_else(|| refused(400, format!("args.{key} must be a whole number")))
+}
+
+/// One button key: a single visible character that is not a dash.
+fn button_key<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|text| {
+            let mut chars = text.chars();
+            chars
+                .next()
+                .is_some_and(|only| !only.is_whitespace() && !only.is_control() && only != '-')
+                && chars.next().is_none()
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must be one key")))
+}
+
+/// The head commit a merge or ready is pinned to: hexadecimal.
+fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|text| {
+            text.len() <= 64
+                && !text.is_empty()
+                && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .ok_or_else(|| refused(400, format!("args.{key} must be a commit hash")))
+}
+
 fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
         Some(value)
@@ -179,6 +332,7 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     let action = Action::parse(&request.action)
         .ok_or_else(|| refused(400, format!("unknown action {}", request.action)))?;
     argv(action, &request.args)?;
+    refuse_scene(request)?;
     if action.needs_human() && request.human_token.as_deref().is_none_or(str::is_empty) {
         return Err(refused(
             403,
@@ -186,6 +340,158 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
         ));
     }
     Ok(action)
+}
+
+/// The arguments of the top pane's actions, pushed after their command words.
+fn top_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    match action {
+        Action::AppStart | Action::AppStop => {
+            only(args, &["workspace", "id", "repo"])?;
+            line.push(word(args, "id")?.to_owned());
+            line.push(
+                if action == Action::AppStart {
+                    "start"
+                } else {
+                    "stop"
+                }
+                .to_owned(),
+            );
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+            if args.contains_key("repo") {
+                line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
+            }
+        }
+        Action::ButtonPress => {
+            only(args, &["workspace", "key"])?;
+            line.push(button_key(args, "key")?.to_owned());
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+        }
+        Action::WatchToggle => {
+            only(args, &["ref"])?;
+            line.push(pr_ref(args, "ref")?.to_owned());
+        }
+        Action::PrReady | Action::PrMerge => {
+            only(args, &["ref", "head"])?;
+            line.push(pr_ref(args, "ref")?.to_owned());
+            if args.contains_key("head") {
+                line.extend(["--head".to_owned(), head_sha(args, "head")?.to_owned()]);
+            }
+        }
+        Action::ProposalDecide => {
+            only(args, &["workspace", "id", "rev", "verdict", "note"])?;
+            line.push(count(args, "id")?);
+            line.push(count(args, "rev")?);
+            let verdict = word(args, "verdict")?;
+            if !matches!(verdict, "approve" | "deny" | "change" | "edit") {
+                return Err(refused(
+                    400,
+                    "args.verdict must be approve, deny, change or edit",
+                ));
+            }
+            line.push(verdict.to_owned());
+            if (verdict == "change") != args.contains_key("note") {
+                return Err(refused(
+                    400,
+                    "args.note goes with change and only with change",
+                ));
+            }
+            if args.contains_key("note") {
+                line.extend(["--note".to_owned(), text(args, "note")?.to_owned()]);
+            }
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+        }
+        Action::Start
+        | Action::Rm
+        | Action::Icebox
+        | Action::Thaw
+        | Action::Send
+        | Action::RequestApprove
+        | Action::RequestDeny
+        | Action::ProposalApply
+        | Action::ProposalReject
+        | Action::CiRerun
+        | Action::LayoutChoose
+        | Action::ReviewApprove
+        | Action::DiffPatch => {}
+    }
+    Ok(())
+}
+
+/// The hunk patch of `diff patch`: text for `git apply`, which starts with `diff` or `---`, so a dash is fine after its flag.
+fn patch_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    match args.get(key).and_then(Value::as_str) {
+        Some(value) if !value.is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
+        _ => Err(refused(
+            400,
+            format!(
+                "args.{key} must be a non-empty patch of at most {} bytes",
+                BODY_MAX / 2
+            ),
+        )),
+    }
+}
+
+/// `diff patch <workspace> <repo> <kind> --patch <text>`.
+fn diff_patch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "repo", "kind", "patch"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.push(word(args, "repo")?.to_owned());
+    let kind = word(args, "kind")?;
+    if !matches!(kind, "stage" | "unstage" | "revert") {
+        return Err(refused(400, "args.kind must be stage, unstage or revert"));
+    }
+    line.push(kind.to_owned());
+    line.extend(["--patch".to_owned(), patch_text(args, "patch")?.to_owned()]);
+    Ok(())
+}
+
+/// The word `layout choose` takes: a sidebar layout or `clear`.
+fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["layout"])?;
+    match args.get("layout").and_then(Value::as_str) {
+        Some(chosen @ ("auto" | "compact" | "wide" | "clear")) => {
+            line.push(chosen.to_owned());
+            Ok(())
+        }
+        _ => Err(refused(
+            400,
+            "args.layout must be auto, compact, wide or clear",
+        )),
+    }
+}
+
+/// The causes a frontend may credit a begun removal to.
+const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
+
+/// `rm <workspace> [--force]`, or `rm <workspace> --begin [--cause <cause>]`: mark and start the worker, the caller moves the user.
+fn rm_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "force", "begin", "cause"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    let (force, begin) = (flag(args, "force")?, flag(args, "begin")?);
+    if force && begin {
+        return Err(refused(400, "args.force and args.begin exclude each other"));
+    }
+    if force {
+        line.push("--force".to_owned());
+    }
+    if begin {
+        line.push("--begin".to_owned());
+    }
+    if args.contains_key("cause") {
+        let cause = word(args, "cause")?;
+        if !begin || !RM_CAUSES.contains(&cause) {
+            return Err(refused(
+                400,
+                "args.cause is cleanup, kill or watching, and goes with begin",
+            ));
+        }
+        line.extend(["--cause".to_owned(), cause.to_owned()]);
+    }
+    Ok(())
 }
 
 /// The command line an action stands for, from the words of the command on.
@@ -196,9 +502,21 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
     let mut line = match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
+        Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
+        Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
+        Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
+        Action::LayoutChoose => vec!["layout".to_owned(), "choose".to_owned()],
+        Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
+        Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
+        Action::AppStart | Action::AppStop => vec!["app".to_owned()],
+        Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
+        Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
+        Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
+        Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
+        Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
     };
     match action {
         Action::RequestApprove => {
@@ -209,10 +527,29 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.push("--workspace".to_owned());
             }
         }
-        Action::RequestDeny => {
+        Action::RequestDeny | Action::ProposalApply | Action::ProposalReject => {
             only(args, &["id", "digest"])?;
             line.push(word(args, "id")?.to_owned());
             line.push(word(args, "digest")?.to_owned());
+        }
+        Action::LayoutChoose => layout_arg(args, &mut line)?,
+        Action::DiffPatch => diff_patch_args(args, &mut line)?,
+        Action::ReviewApprove => {
+            only(args, &["workspace", "since"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            line.push(word(args, "since")?.to_owned());
+        }
+        Action::CiRerun => {
+            only(args, &["repo", "pr", "check"])?;
+            line.push(word(args, "repo")?.to_owned());
+            match args.get("pr") {
+                None | Some(Value::Null) => {}
+                Some(found) => match found.as_u64().filter(|number| *number > 0) {
+                    Some(number) => line.extend(["--pr".to_owned(), number.to_string()]),
+                    None => return Err(refused(400, "args.pr must be a positive number")),
+                },
+            }
+            line.extend(["--check".to_owned(), text(args, "check")?.to_owned()]);
         }
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
@@ -231,18 +568,19 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
             }
         }
-        Action::Rm => {
-            only(args, &["workspace", "force"])?;
-            line.push(word(args, "workspace")?.to_owned());
-            if flag(args, "force")? {
-                line.push("--force".to_owned());
-            }
-        }
+        Action::Rm => rm_args(args, &mut line)?,
         Action::Send => {
             only(args, &["workspace", "text"])?;
             line.push(word(args, "workspace")?.to_owned());
             line.push(text(args, "text")?.to_owned());
         }
+        Action::AppStart
+        | Action::AppStop
+        | Action::ButtonPress
+        | Action::WatchToggle
+        | Action::PrReady
+        | Action::PrMerge
+        | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => {
             only(args, &["repo", "id", "prompt"])?;
             line.push(word(args, "repo")?.to_owned());
@@ -261,6 +599,9 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
 /// reports its own usage error.
 #[must_use]
 pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
+    if let Some(found) = top_from_words(words) {
+        return Some(found);
+    }
     let (name, rest) = words.split_first()?;
     let action = Action::parse(name).filter(|found| !found.needs_human())?;
     let (mut args, mut tail) = (Map::new(), rest.iter());
@@ -285,6 +626,13 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         (Action::Rm, ["--force"]) => {
             args.insert("force".to_owned(), Value::Bool(true));
         }
+        (Action::Rm, ["--begin"]) => {
+            args.insert("begin".to_owned(), Value::Bool(true));
+        }
+        (Action::Rm, ["--begin", "--cause", cause] | ["--cause", cause, "--begin"]) => {
+            args.insert("begin".to_owned(), Value::Bool(true));
+            args.insert("cause".to_owned(), Value::String((*cause).to_owned()));
+        }
         (Action::Icebox, flags) => {
             for flag in flags {
                 let key = match *flag {
@@ -297,6 +645,59 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         }
         _ => return None,
     }
+    argv(action, &args).ok()?;
+    Some((action, args))
+}
+
+/// The top pane's commands, whose first words are not the action's name.
+fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
+    let line: Vec<&str> = words.iter().map(String::as_str).collect();
+    let mut args = Map::new();
+    let mut put = |key: &str, value: &str| {
+        args.insert(key.to_owned(), Value::String(value.to_owned()));
+    };
+    let action = match line.as_slice() {
+        [
+            "app",
+            id,
+            verb @ ("start" | "stop"),
+            "--ws",
+            workspace,
+            tail @ ..,
+        ] => {
+            put("id", id);
+            put("workspace", workspace);
+            match tail {
+                [] => {}
+                ["--repo", repo] => put("repo", repo),
+                _ => return None,
+            }
+            if *verb == "start" {
+                Action::AppStart
+            } else {
+                Action::AppStop
+            }
+        }
+        ["top", "press", key, "--ws", workspace] => {
+            put("key", key);
+            put("workspace", workspace);
+            Action::ButtonPress
+        }
+        ["watch", "toggle", reference] => {
+            put("ref", reference);
+            Action::WatchToggle
+        }
+        ["prs", "act", "ready", reference, tail @ ..] => {
+            put("ref", reference);
+            match tail {
+                [] => {}
+                ["--head", head] => put("head", head),
+                _ => return None,
+            }
+            Action::PrReady
+        }
+        _ => return None,
+    };
     argv(action, &args).ok()?;
     Some((action, args))
 }
@@ -324,10 +725,19 @@ mod tests {
         Request {
             version: SCHEMA_VERSION,
             action: action.to_owned(),
-            args: args.as_object().cloned().unwrap_or_default(),
+            args: match args {
+                Value::Object(map) => map,
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => Map::new(),
+            },
             idempotency_key: "key-1".to_owned(),
             client_id: "gui-1".to_owned(),
             human_token: None,
+            cwd: None,
+            env: BTreeMap::new(),
         }
     }
 
@@ -336,16 +746,36 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
+    #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
+    #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
+    #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
+    #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
+    #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
+    #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
+    #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
+    #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
+    #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
+    #[case("app-stop", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "stop", "--ws", "w1", "--repo", "app"])]
+    #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
+    #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
+    #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve"}), &["propose-ui", "decide", "3", "2", "approve", "--ws", "w1"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "w1"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
+    #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
         #[case] args: Value,
         #[case] want: &[&str],
     ) {
-        let action = refuse(&request(name, args.clone())).unwrap();
+        let mut item = request(name, args.clone());
+        item.human_token = Some("secret".to_owned());
+        let action = refuse(&item).unwrap();
         assert_eq!(argv(action, args.as_object().unwrap()).unwrap(), want);
     }
 
@@ -355,9 +785,32 @@ mod tests {
     #[case("icebox", json!({}), 400)]
     #[case("icebox", json!({"workspace": "w1", "prune": "yes"}), 400)]
     #[case("icebox", json!({"workspace": "w1", "frce": true}), 400)]
+    #[case("rm", json!({"workspace": "w1", "begin": true, "force": true}), 400)]
+    #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "merged"}), 400)]
+    #[case("rm", json!({"workspace": "w1", "cause": "kill"}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
     #[case("approve", json!({}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "merge"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve", "note": "x"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": "3", "rev": 2, "verdict": "deny"}), 400)]
+    #[case("button-press", json!({"workspace": "w1", "key": "rr"}), 400)]
+    #[case("button-press", json!({"workspace": "w1", "key": "-"}), 400)]
+    #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
+    #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
+    #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
+    #[case("app-start", json!({"workspace": "w1"}), 400)]
+    #[case("layout-choose", json!({"layout": "huge"}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
+    #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage"}), 400)]
+    #[case("layout-choose", json!({}), 400)]
+    #[case("ci-rerun", json!({"repo": "app"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]
+    #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": 0}), 400)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
         assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
     }
@@ -367,6 +820,11 @@ mod tests {
     #[case(&["icebox", "w1", "--prune", "--drop-worktree"], true)]
     #[case(&["thaw", "w1", "--prompt", "go on"], true)]
     #[case(&["rm", "w1", "--force"], true)]
+    #[case(&["rm", "w1", "--begin"], true)]
+    #[case(&["rm", "w1", "--begin", "--cause", "kill"], true)]
+    #[case(&["rm", "w1", "--cause", "kill", "--begin"], true)]
+    #[case(&["rm", "w1", "--begin", "--cause", "merged"], false)]
+    #[case(&["rm", "w1", "--cause", "kill"], false)]
     #[case(&["send", "w1", "hello there"], true)]
     #[case(&["start", "app", "ENG-1", "--prompt", "x"], true)]
     #[case(&["start", "app", "--task", "slug"], false)]
@@ -374,7 +832,16 @@ mod tests {
     #[case(&["icebox"], false)]
     #[case(&["rm", "--force"], false)]
     #[case(&["send", "w1"], false)]
+    #[case(&["app", "web", "start", "--ws", "w1"], true)]
+    #[case(&["app", "web", "stop", "--ws", "w1", "--repo", "app"], true)]
+    #[case(&["top", "press", "r", "--ws", "w1"], true)]
+    #[case(&["watch", "toggle", "acme/app#12"], true)]
+    #[case(&["prs", "act", "ready", "acme/app#12", "--head", "abc123"], true)]
+    #[case(&["prs", "act", "merge", "acme/app#12"], false)]
+    #[case(&["watch", "toggle", "acme/app"], false)]
+    #[case(&["app", "web", "start"], false)]
     #[case(&["status"], false)]
+    #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
         #[case] forwards: bool,
@@ -388,7 +855,7 @@ mod tests {
         let mut again = argv(action, &args).unwrap();
         // flag order is the wire order, so compare as sets of words
         again.sort();
-        let mut want = words.clone();
+        let mut want = words;
         want.sort();
         assert_eq!(again, want);
     }
@@ -423,6 +890,30 @@ mod tests {
     fn a_human_action_is_never_forwarded_from_words() {
         let words = ["request-deny", "ab12", "d1"].map(str::to_owned);
         assert_eq!(from_words(&words), None);
+    }
+
+    #[rstest]
+    #[case(Some("/ws/app"), &[("OVERBRIDGE_NAME", "w1")], 0)]
+    #[case(None, &[], 0)]
+    #[case(Some("app"), &[], 400)]
+    #[case(Some("/ws/a\nb"), &[], 400)]
+    #[case(None, &[("PATH", "/tmp/evil")], 400)]
+    #[case(None, &[("OVERBRIDGE_NAME", "")], 400)]
+    fn the_callers_folder_and_identity_are_plain_and_named(
+        #[case] cwd: Option<&str>,
+        #[case] env: &[(&str, &str)],
+        #[case] status: u16,
+    ) {
+        let mut item = request("thaw", json!({"workspace": "w1"}));
+        item.cwd = cwd.map(str::to_owned);
+        item.env = env
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        assert_eq!(
+            refuse(&item).map_or_else(|refusal| refusal.status, |_| 0),
+            status
+        );
     }
 
     #[test]

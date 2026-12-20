@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordTurn, turnPath } from "../src/agent-state";
+import { turnPath } from "../src/agent-state";
 import { COMPACT_SHOWN_MS, CONTEXT_STALE_MS, cachedRead, contextPath, gaugeText, readGauge, readReceipt, receiptText } from "../src/gauge";
 import { isNumber, type Json } from "../src/util";
 
@@ -18,60 +18,6 @@ afterEach(() => rmSync(meta, { recursive: true, force: true }));
 
 const writeContext = (ws: string, pct: number, at: number) => writeFileSync(contextPath(meta, ws), JSON.stringify({ at, pct }));
 
-describe("recordTurn", () => {
-  const turn = (ws: string, ...steps: [string, string?, string?][]) => {
-    let now = 1000;
-
-    for (const [event, tool, source] of steps) recordTurn(meta, ws, { event, tool, source }, (now += 1000));
-  };
-
-  const receipt = (ws: string) => readReceipt(ws, meta);
-
-  test("a turn's duration, edits and errors become its receipt", () => {
-    turn("w", ["UserPromptSubmit"], ["PostToolUse", "Bash"], ["PostToolUse", "Edit"], ["PostToolUse", "Write"], ["PostToolUseFailure", "Bash"], ["Stop"]);
-    expect(receipt("w")).toEqual({ ms: 5000, edits: 2, errors: 1 });
-  });
-
-  test("no receipt until the turn stops, and a new prompt clears the old one", () => {
-    turn("w", ["UserPromptSubmit"], ["PostToolUse", "Edit"]);
-    expect(receipt("w")).toBeUndefined();
-    turn("w", ["Stop"]);
-    expect(receipt("w")?.edits).toBe(1);
-    turn("w", ["UserPromptSubmit"]);
-    expect(receipt("w")).toBeUndefined();
-  });
-
-  test("an ordinary tool call writes nothing", () => {
-    recordTurn(meta, "w", { event: "PostToolUse", tool: "Bash" });
-    recordTurn(meta, "w", { event: "PreToolUse", tool: "Edit" });
-    expect(() => readFileSyncOrNull(turnPath(meta, "w"))).not.toThrow();
-    expect(readFileSyncOrNull(turnPath(meta, "w"))).toBeNull();
-  });
-
-  test("a fresh session resets, a resume or compact keeps", () => {
-    turn("w", ["UserPromptSubmit"], ["Stop"], ["SessionStart", undefined, "resume"]);
-    expect(receipt("w")).toBeDefined();
-    turn("w", ["SessionStart", undefined, "clear"]);
-    expect(receipt("w")).toBeUndefined();
-  });
-
-  test("a compaction survives the next prompt", () => {
-    writeContext("w", 40, Date.now());
-    recordTurn(meta, "w", { event: "PreCompact" }, Date.now());
-    recordTurn(meta, "w", { event: "UserPromptSubmit" }, Date.now());
-    expect(readGauge("w", Date.now(), meta)?.compacted).toBe(true);
-  });
-});
-
-function readFileSyncOrNull(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch (e) {
-    if (e instanceof Error && "code" in e && e.code === "ENOENT") return null;
-    throw e;
-  }
-}
-
 describe("readGauge", () => {
   test("reads the percent, clamped", () => {
     writeContext("w", 62, 5000);
@@ -82,7 +28,7 @@ describe("readGauge", () => {
 
   test("the compaction marker lapses after its window", () => {
     const at = 1_000_000;
-    recordTurn(meta, "w", { event: "PreCompact" }, at);
+    writeFileSync(turnPath(meta, "w"), JSON.stringify({ compactedAt: at }));
     writeContext("w", 40, at + COMPACT_SHOWN_MS);
     expect(readGauge("w", at + COMPACT_SHOWN_MS - 1, meta)?.compacted).toBe(true);
     expect(readGauge("w", at + COMPACT_SHOWN_MS + 1, meta)?.compacted).toBe(false);

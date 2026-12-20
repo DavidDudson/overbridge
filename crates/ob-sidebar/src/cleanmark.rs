@@ -16,19 +16,34 @@ pub struct MarkRepo {
 
 /// Whether a mark's `heads` still describe the workspace: every repo it names is still at that commit and has no PR.
 #[must_use]
-pub fn mark_live<Hasher: std::hash::BuildHasher>(heads: &BTreeMap<String, String>, repos: &std::collections::HashMap<String, MarkRepo, Hasher>) -> bool {
-    !heads.is_empty() && heads.iter().all(|(repo, sha)| repos.get(repo).is_some_and(|found| found.sha.as_deref() == Some(sha.as_str()) && !found.pr))
+pub fn mark_live<Hasher: std::hash::BuildHasher>(
+    heads: &BTreeMap<String, String>,
+    repos: &std::collections::HashMap<String, MarkRepo, Hasher>,
+) -> bool {
+    !heads.is_empty()
+        && heads.iter().all(|(repo, sha)| {
+            repos
+                .get(repo)
+                .is_some_and(|found| found.sha.as_deref() == Some(sha.as_str()) && !found.pr)
+        })
 }
 
 /// One line for status and the report: the reason, then the follow-up items.
 #[must_use]
 pub fn mark_text(reason: &str, items: &[String]) -> String {
-    if items.is_empty() { reason.to_owned() } else { format!("{reason} (filed {})", items.join(", ")) }
+    if items.is_empty() {
+        reason.to_owned()
+    } else {
+        format!("{reason} (filed {})", items.join(", "))
+    }
 }
 
 /// Whether `text` is a full commit id: 40 to 64 lowercase hex digits.
 fn is_sha(text: &str) -> bool {
-    (40..=64).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    (40..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Where a worktree's HEAD points.
@@ -49,7 +64,9 @@ pub fn head_target(head: &str) -> Option<HeadTarget> {
         return Some(HeadTarget::Sha(text.to_owned()));
     }
 
-    text.strip_prefix("ref: ").filter(|name| !name.is_empty()).map(|name| HeadTarget::Ref(name.to_owned()))
+    text.strip_prefix("ref: ")
+        .filter(|name| !name.is_empty())
+        .map(|name| HeadTarget::Ref(name.to_owned()))
 }
 
 /// The commit a ref names, from its loose file when there is one, else from `packed-refs`.
@@ -62,7 +79,9 @@ pub fn ref_sha(name: &str, loose: Option<&str>, packed: Option<&str>) -> Option<
     }
 
     let suffix = format!(" {name}");
-    let line = packed?.split('\n').find(|candidate| candidate.ends_with(&suffix))?;
+    let line = packed?
+        .split('\n')
+        .find(|candidate| candidate.ends_with(&suffix))?;
     let sha = line.split(' ').next()?;
 
     is_sha(sha).then(|| sha.to_owned())
@@ -81,5 +100,9 @@ pub struct LocalReview {
 pub fn parse_local_review(raw: &Value) -> Option<LocalReview> {
     let review = raw.as_object()?.get("review")?.as_object()?;
 
-    Some(LocalReview { at: review.get("at")?.as_f64()?, findings: review.get("findings")?.as_f64()?, fixed: review.get("fixed").and_then(Value::as_f64) })
+    Some(LocalReview {
+        at: review.get("at")?.as_f64()?,
+        findings: review.get("findings")?.as_f64()?,
+        fixed: review.get("fixed").and_then(Value::as_f64),
+    })
 }

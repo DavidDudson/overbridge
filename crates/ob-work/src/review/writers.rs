@@ -210,7 +210,12 @@ pub(super) fn panel_status(reviewers: &[Value]) -> String {
         .filter(|tally| status_of(tally) != "skipped")
         .collect();
     let Some(first) = ran.first() else {
-        return if reviewers.is_empty() { "skipped" } else { "ok" }.to_owned();
+        return if reviewers.is_empty() {
+            "skipped"
+        } else {
+            "ok"
+        }
+        .to_owned();
     };
 
     if ran.iter().any(|tally| status_of(tally) == "ok") {
@@ -265,12 +270,18 @@ fn non_empty(value: Option<&Value>) -> Option<Value> {
 
 /// The history record for one aggregated panel; `plan` is the saved `plan.json`.
 pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &RecordMeta<'_>) -> Value {
-    let scope = |key: &str| plan.and_then(|found| found.get("scope")).and_then(|found| found.get(key));
+    let scope = |key: &str| {
+        plan.and_then(|found| found.get("scope"))
+            .and_then(|found| found.get(key))
+    };
     let skipped = plan
         .and_then(|found| found.get("skipped"))
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
-    let names: Vec<Value> = skipped.iter().filter_map(|one| one.get("name").cloned()).collect();
+    let names: Vec<Value> = skipped
+        .iter()
+        .filter_map(|one| one.get("name").cloned())
+        .collect();
     let mut record = Map::new();
 
     record.insert("kind".to_owned(), json!("review"));
@@ -287,22 +298,39 @@ pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &Record
         ("branch", scope("branch").cloned()),
         ("head", scope("head").cloned()),
         ("tree", scope("tree").cloned()),
-        ("pr", plan.and_then(|found| found.get("pr")).and_then(|pr| pr.get("number")).cloned()),
-        ("lines", plan.and_then(|found| found.get("size")).and_then(|size| size.get("lines")).cloned()),
+        (
+            "pr",
+            plan.and_then(|found| found.get("pr"))
+                .and_then(|pr| pr.get("number"))
+                .cloned(),
+        ),
+        (
+            "lines",
+            plan.and_then(|found| found.get("size"))
+                .and_then(|size| size.get("lines"))
+                .cloned(),
+        ),
         ("base", scope("base").cloned()),
-        ("trigger", non_empty(plan.and_then(|found| found.get("trigger")))),
+        (
+            "trigger",
+            non_empty(plan.and_then(|found| found.get("trigger"))),
+        ),
         ("startedAt", started.map(|at| json!(at))),
-        ("wallMs", started.map(|at| json!(meta.at.saturating_sub(at)))),
+        (
+            "wallMs",
+            started.map(|at| json!(meta.at.saturating_sub(at))),
+        ),
         (
             "run",
-            started.and_then(|at| {
-                run_id(
-                    at,
-                    scope("branch").and_then(Value::as_str),
-                    scope("head").and_then(Value::as_str),
-                )
-            })
-            .map(|id| json!(id)),
+            started
+                .and_then(|at| {
+                    run_id(
+                        at,
+                        scope("branch").and_then(Value::as_str),
+                        scope("head").and_then(Value::as_str),
+                    )
+                })
+                .map(|id| json!(id)),
         ),
     ];
 
@@ -316,7 +344,10 @@ pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &Record
         let why: Vec<Value> = skipped
             .iter()
             .map(|one| {
-                let reason = one.get("reason").and_then(Value::as_str).unwrap_or_default();
+                let reason = one
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
 
                 json!({ "name": one.get("name"), "reason": utf16_prefix(reason, REASON_MAX_CHARS) })
             })
@@ -332,7 +363,9 @@ pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &Record
     if let Some(panel) = non_empty(plan.and_then(|found| found.get("panel"))) {
         record.insert("panel".to_owned(), panel);
     }
-    let status = meta.status.map_or_else(|| panel_status(tally), str::to_owned);
+    let status = meta
+        .status
+        .map_or_else(|| panel_status(tally), str::to_owned);
 
     record.insert("status".to_owned(), json!(status));
 
@@ -357,16 +390,29 @@ pub(super) struct PanelMeta<'meta> {
 
 fn auto_of(outcome: &str) -> Option<(&'static str, &'static str)> {
     match outcome {
-        "duplicate" => Some(("duplicate", "dropped by the aggregate: a persona already raised it nearby")),
-        "copilot-duplicate" => Some(("duplicate", "dropped by the aggregate: Copilot already commented on these lines")),
-        "style-dropped" => Some(("nitpick-style", "dropped by the aggregate: a style nit on someone else's code")),
+        "duplicate" => Some((
+            "duplicate",
+            "dropped by the aggregate: a persona already raised it nearby",
+        )),
+        "copilot-duplicate" => Some((
+            "duplicate",
+            "dropped by the aggregate: Copilot already commented on these lines",
+        )),
+        "style-dropped" => Some((
+            "nitpick-style",
+            "dropped by the aggregate: a style nit on someone else's code",
+        )),
         _ => None,
     }
 }
 
 /// `reviewer` is `coderabbit-cli` for the `CodeRabbit` CLI, a panel persona otherwise.
 fn source_of(reviewer: &str) -> &'static str {
-    if reviewer == "coderabbit-cli" { "coderabbit-cli" } else { "panel" }
+    if reviewer == "coderabbit-cli" {
+        "coderabbit-cli"
+    } else {
+        "panel"
+    }
 }
 
 fn recommendation(full: &Full<'_>) -> String {
@@ -381,16 +427,33 @@ fn recommendation(full: &Full<'_>) -> String {
         .collect::<Vec<_>>()
         .join("\n\n");
 
-    if joined.is_empty() { full.summary.to_owned() } else { joined }
+    if joined.is_empty() {
+        full.summary.to_owned()
+    } else {
+        joined
+    }
 }
 
 /// The repo, PR, branch and run a panel ran in, on a stored finding; each only when there is one.
 fn add_meta(stored: &mut Value, meta: &PanelMeta<'_>) {
     let fields = [
-        ("repo", meta.repo.filter(|repo| !repo.is_empty()).map(|repo| json!(repo))),
+        (
+            "repo",
+            meta.repo
+                .filter(|repo| !repo.is_empty())
+                .map(|repo| json!(repo)),
+        ),
         ("pr", meta.pr.map(|number| json!(number))),
-        ("branch", meta.branch.filter(|branch| !branch.is_empty()).map(|branch| json!(branch))),
-        ("run", meta.run.filter(|run| !run.is_empty()).map(|run| json!(run))),
+        (
+            "branch",
+            meta.branch
+                .filter(|branch| !branch.is_empty())
+                .map(|branch| json!(branch)),
+        ),
+        (
+            "run",
+            meta.run.filter(|run| !run.is_empty()).map(|run| json!(run)),
+        ),
     ];
 
     if let Some(object) = stored.as_object_mut() {
@@ -413,8 +476,14 @@ pub(super) fn panel_records<'text>(
     let mut out = Vec::new();
 
     for reviewer in tally {
-        let name = reviewer.get("name").and_then(Value::as_str).unwrap_or_default();
-        let found = reviewer.get("findings").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+        let name = reviewer
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let found = reviewer
+            .get("findings")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
 
         for one in found {
             let text = |key: &str| one.get(key).and_then(Value::as_str).unwrap_or_default();

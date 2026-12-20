@@ -21,7 +21,12 @@ pub struct IdleFacts {
 /// Whole days since the last known activity when `facts` call for a suggestion.
 #[must_use]
 pub fn idle_days_for(facts: &IdleFacts) -> Option<f64> {
-    let latest = facts.activity_ms.iter().flatten().copied().reduce(f64::max)?;
+    let latest = facts
+        .activity_ms
+        .iter()
+        .flatten()
+        .copied()
+        .reduce(f64::max)?;
     let threshold = facts.idle_days?;
 
     if facts.draft_only != Some(true) {
@@ -53,16 +58,36 @@ pub fn parse_held(raw: &str) -> Option<HeldCounts> {
     let map = json.as_object()?;
     let findings = map.get("findings")?.as_array()?;
 
-    let named = map.get("slug").and_then(Value::as_str).is_some_and(|slug| !slug.is_empty());
-    let numbered = map.get("pr").and_then(Value::as_f64).is_some_and(|pr| pr != 0.0);
+    let named = map
+        .get("slug")
+        .and_then(Value::as_str)
+        .is_some_and(|slug| !slug.is_empty());
+    let numbered = map
+        .get("pr")
+        .and_then(Value::as_f64)
+        .is_some_and(|pr| pr != 0.0);
 
     if !(named && numbered) {
         return None;
     }
 
-    let known: Vec<&Value> = findings.iter().filter(|finding| finding.get("severity").and_then(Value::as_str).is_some_and(|severity| ["change-requested", "nit", "future"].contains(&severity))).collect();
+    let known: Vec<&Value> = findings
+        .iter()
+        .filter(|finding| {
+            finding
+                .get("severity")
+                .and_then(Value::as_str)
+                .is_some_and(|severity| ["change-requested", "nit", "future"].contains(&severity))
+        })
+        .collect();
 
-    Some(HeldCounts { kept: known.iter().filter(|finding| finding.get("keep") == Some(&Value::Bool(true))).count(), total: known.len() })
+    Some(HeldCounts {
+        kept: known
+            .iter()
+            .filter(|finding| finding.get("keep") == Some(&Value::Bool(true)))
+            .count(),
+        total: known.len(),
+    })
 }
 
 /// A review environment's record: the PR it reviews and where its preparation stands.
@@ -81,6 +106,9 @@ pub fn review_line(review: &ReviewRecord, held: Option<HeldCounts>) -> String {
     match review.status.as_str() {
         "preparing" | "queued" => format!("{base} · preparing"),
         "approved" | "posted" => format!("{base} · {}", review.status),
-        _ => held.map_or_else(|| format!("{base} · ready"), |counts| format!("{base} · {}/{} held", counts.kept, counts.total)),
+        _ => held.map_or_else(
+            || format!("{base} · ready"),
+            |counts| format!("{base} · {}/{} held", counts.kept, counts.total),
+        ),
     }
 }

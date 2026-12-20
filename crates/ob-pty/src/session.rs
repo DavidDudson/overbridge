@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use crate::backend::{Backend, Control, ExitInfo, Signal, Waiter};
+use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 use crate::error::Failure;
 use crate::modes::Modes;
 use crate::scrollback::Scrollback;
@@ -36,6 +36,10 @@ struct Inner {
     modes: Modes,
     clients: Vec<SyncSender<Event>>,
     exit: Option<ExitInfo>,
+    /// The one client whose input and size count; the empty id is a client that names none (the HTTP routes).
+    controller: Option<(String, u64)>,
+    /// Counts claims, so a stream that ended after its client claimed again cannot release the newer claim.
+    claims: u64,
 }
 
 /// A running or ended terminal session.
@@ -72,7 +76,30 @@ impl Session {
         size: Size,
         scrollback_cap: usize,
     ) -> Result<Arc<Self>, Failure> {
-        let spawned = backend.spawn(spec, size)?;
+        Self::run(backend.spawn(spec, size)?, scrollback_cap)
+    }
+
+    /// As [`Session::start`], for session `id`: the backend may keep its terminal under that name.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure`] when the backend cannot start the child.
+    pub fn start_named(
+        backend: &dyn Backend,
+        id: &str,
+        spec: &Spawn,
+        size: Size,
+        scrollback_cap: usize,
+    ) -> Result<Arc<Self>, Failure> {
+        Self::run(backend.spawn_named(id, spec, size)?, scrollback_cap)
+    }
+
+    /// Host a terminal that is already running (a holder found again after a restart) and begin pumping its output.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure`] when a thread cannot be started.
+    pub fn run(spawned: Spawned, scrollback_cap: usize) -> Result<Arc<Self>, Failure> {
         let session = Arc::new(Self {
             pid: spawned.pid,
             inner: Mutex::new(Inner {
@@ -80,6 +107,8 @@ impl Session {
                 modes: Modes::default(),
                 clients: Vec::new(),
                 exit: None,
+                controller: None,
+                claims: 0,
             }),
             writer: Mutex::new(spawned.writer),
             control: Mutex::new(spawned.control),
@@ -169,12 +198,76 @@ impl Session {
         Attachment { replay, events }
     }
 
-    /// Send keystrokes to the child.
+    /// Make `client` the controller: the only one whose input and size reach the child. Claiming what it already holds is a
+    /// refreshed; another client's hold is refused unless `take`, which is the explicit way to take control over. The token it
+    /// returns is what [`Session::release`] needs.
     ///
     /// # Errors
     ///
-    /// [`Failure::Ended`] when the child has exited; [`Failure::Io`] when the write or flush fails.
+    /// [`Failure::Controlled`] when another client holds control and `take` is false.
+    pub fn claim(&self, client: &str, take: bool) -> Result<u64, Failure> {
+        let mut inner = lock(&self.inner);
+        if let Some((holder, _)) = inner.controller.as_ref()
+            && holder != client
+            && !take
+        {
+            return Err(Failure::Controlled(holder.clone()));
+        }
+        inner.claims = inner.claims.saturating_add(1);
+        let token = inner.claims;
+        inner.controller = Some((client.to_owned(), token));
+        drop(inner);
+
+        Ok(token)
+    }
+
+    /// Give control up, when `client` still holds the claim `token` named; the next claim or unowned write takes it.
+    pub fn release(&self, client: &str, token: u64) {
+        let mut inner = lock(&self.inner);
+        if inner
+            .controller
+            .as_ref()
+            .is_some_and(|(holder, held)| holder == client && *held == token)
+        {
+            inner.controller = None;
+        }
+    }
+
+    /// Who holds control, none while nobody does.
+    #[must_use]
+    pub fn controller(&self) -> Option<String> {
+        lock(&self.inner)
+            .controller
+            .as_ref()
+            .map(|(client, _)| client.clone())
+    }
+
+    /// Whether `client` may drive the child: always while nobody holds control, else only the holder.
+    fn allowed(&self, client: &str) -> Result<(), Failure> {
+        match lock(&self.inner).controller.as_ref() {
+            Some((holder, _)) if holder != client => Err(Failure::Controlled(holder.clone())),
+            _ => Ok(()),
+        }
+    }
+
+    /// Send keystrokes to the child as a client that names none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::write_as`].
     pub fn write(&self, data: &[u8]) -> Result<(), Failure> {
+        self.write_as("", data)
+    }
+
+    /// Send keystrokes to the child as `client`. A terminal's replies to the child's queries are input, so with two clients
+    /// attached only the controller's reply arrives.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Controlled`] when another client holds control; [`Failure::Ended`] when the child has exited;
+    /// [`Failure::Io`] when the write or flush fails.
+    pub fn write_as(&self, client: &str, data: &[u8]) -> Result<(), Failure> {
+        self.allowed(client)?;
         if !self.running() {
             return Err(Failure::Ended);
         }
@@ -186,12 +279,23 @@ impl Session {
         Ok(())
     }
 
-    /// Resize the terminal.
+    /// Resize the terminal as a client that names none.
     ///
     /// # Errors
     ///
-    /// [`Failure`] when the terminal rejects the new size.
+    /// As [`Session::resize_as`].
     pub fn resize(&self, size: Size) -> Result<(), Failure> {
+        self.resize_as("", size)
+    }
+
+    /// Resize the terminal as `client`; attaching never does, so a viewer never changes what the controller sees.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Controlled`] when another client holds control; [`Failure`] when the terminal rejects the size.
+    pub fn resize_as(&self, client: &str, size: Size) -> Result<(), Failure> {
+        self.allowed(client)?;
+
         lock(&self.control).resize(size)
     }
 

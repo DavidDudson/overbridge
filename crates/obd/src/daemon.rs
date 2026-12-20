@@ -411,8 +411,16 @@ fn reply(result: &Reply) -> Response<Body> {
         .unwrap_or_default()
 }
 
-/// `/events/publish` bodies are one key.
-const PUBLISH_BODY_MAX: usize = 4096;
+/// The `Last-Event-ID` a reconnecting client sends: the seq of the last frame it saw.
+fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
+    headers
+        .get("last-event-id")?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
 
 async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let now = Instant::now();
@@ -428,12 +436,11 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             .header("connection", "keep-alive")
             .body(
                 core.events()
-                    .subscribe(HEARTBEAT)
+                    .subscribe(HEARTBEAT, last_event_id(req.headers()))
                     .map_err(|never| match never {})
                     .boxed_unsync(),
             )
             .unwrap_or_default(),
-        Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
         item @ (Route::GhRead
@@ -445,6 +452,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::WatchExpire
         | Route::WatchWake
         | Route::Action
+        | Route::DiffView
         | Route::Lsp(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
@@ -628,6 +636,24 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
+/// The routes of the action host: the action itself and the diff view.
+async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    if matches!(route, Route::Action) {
+        action(core, req).await
+    } else {
+        diff_view(core, req.uri().path()).await
+    }
+}
+
+/// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
+async fn diff_view(core: &Arc<Core>, path: &str) -> Response<Body> {
+    let answered = match (core.diffs(), crate::diff_run::diff_of(path)) {
+        (Some(handle), Some(ws)) => crate::diff_run::answer(handle, ws).await,
+        _ => Reply::json(404, &serde_json::json!({ "error": "not found" })),
+    };
+    reply(&answered)
+}
+
 /// The item routes: the item store reads and the PR context.
 async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     match route {
@@ -647,12 +673,11 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
             |sweeper| reply(&sweeper.reply()),
         ),
         Route::GhRead => gh_read(core, req).await,
-        Route::Action => action(core, req).await,
+        Route::Action | Route::DiffView => actions(core, route, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status
         | Route::Events
-        | Route::Publish
         | Route::PrList
         | Route::Silence
         | Route::Worklist
@@ -872,34 +897,6 @@ async fn gh_invalidate(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Bo
     reply(&answered.unwrap_or_else(|| {
         Reply::json(500, &serde_json::json!({ "error": "invalidation aborted" }))
     }))
-}
-
-async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
-    let Ok(bytes) = Limited::new(req.into_body(), PUBLISH_BODY_MAX)
-        .collect()
-        .await
-        .map(http_body_util::Collected::to_bytes)
-    else {
-        return reply(&Reply::json(
-            400,
-            &serde_json::json!({ "error": "bad body" }),
-        ));
-    };
-    serde_json::from_slice::<serde_json::Value>(&bytes)
-        .ok()
-        .and_then(|value| value.get("key")?.as_str().map(str::to_owned))
-        .map_or_else(
-            || {
-                reply(&Reply::json(
-                    400,
-                    &serde_json::json!({ "error": "expected a key string" }),
-                ))
-            },
-            |key| {
-                core.events().publish(&key);
-                reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
-            },
-        )
 }
 
 async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Body> {

@@ -1,0 +1,543 @@
+{
+  "args": [
+    {
+      "mode": "branch",
+      "baseCommit": "abc123",
+      "flags": [],
+      "out": [
+        "review",
+        "--agent",
+        "--committed",
+        "--base-commit",
+        "abc123"
+      ]
+    },
+    {
+      "mode": "working-tree",
+      "baseCommit": "abc123",
+      "flags": [
+        "--type",
+        "all"
+      ],
+      "out": [
+        "review",
+        "--agent",
+        "--uncommitted",
+        "--include-untracked",
+        "--base-commit",
+        "abc123",
+        "--type",
+        "all"
+      ]
+    }
+  ],
+  "auth": [
+    {
+      "exit": 0,
+      "stdout": "",
+      "out": null
+    },
+    {
+      "exit": 0,
+      "stdout": "{\"authenticated\":true}\n",
+      "out": null
+    },
+    {
+      "exit": 0,
+      "stdout": "{\"authenticated\":false}\n",
+      "out": "not signed in; run `coderabbit auth login`"
+    },
+    {
+      "exit": 0,
+      "stdout": "{\"loggedIn\":false}",
+      "out": "not signed in; run `coderabbit auth login`"
+    },
+    {
+      "exit": 0,
+      "stdout": "{\"reviewCredentialStatus\":\"reauthentication_required\"}",
+      "out": "credentials need renewing (reauthentication_required); run `coderabbit auth login`"
+    },
+    {
+      "exit": 0,
+      "stdout": "{\"reviewCredentialStatus\":\"refresh_unavailable\"}",
+      "out": "credentials need renewing (refresh_unavailable); run `coderabbit auth login`"
+    },
+    {
+      "exit": 0,
+      "stdout": "not json\n[1]\n",
+      "out": null
+    },
+    {
+      "exit": 1,
+      "stdout": "",
+      "out": "`coderabbit auth status` exited 1; run `coderabbit auth login`"
+    },
+    {
+      "exit": 1,
+      "stdout": "\n  Please log in   now\n",
+      "out": "`coderabbit auth status` exited 1: Please log in now; run `coderabbit auth login`"
+    },
+    {
+      "exit": 2,
+      "stdout": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "out": "`coderabbit auth status` exited 2: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…; run `coderabbit auth login`"
+    }
+  ],
+  "severity": [
+    {
+      "word": "critical",
+      "out": "change-requested"
+    },
+    {
+      "word": "MAJOR",
+      "out": "change-requested"
+    },
+    {
+      "word": "minor",
+      "out": "nit"
+    },
+    {
+      "word": "trivial",
+      "out": "future"
+    },
+    {
+      "word": "info",
+      "out": "future"
+    },
+    {
+      "word": "none",
+      "out": "future"
+    },
+    {
+      "word": "odd",
+      "out": "nit"
+    },
+    {
+      "word": "",
+      "out": "nit"
+    }
+  ],
+  "outcomes": [
+    {
+      "name": "clean",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 12.3456,
+      "stdout": "{\"type\":\"complete\",\"outcome\":\"ok\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 12346,
+        "inScope": true,
+        "status": "ok",
+        "findings": []
+      }
+    },
+    {
+      "name": "findings",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 61,
+      "stdout": "{\"type\":\"finding\",\"severity\":\"major\",\"fileName\":\"src/a.ts\",\"startLine\":4,\"endLine\":9,\"title\":\"Leaks a handle\",\"comment\":\"The handle is never closed.\\nSecond line.\",\"codegenInstructions\":\"close it\",\"suggestions\":[\"use try/finally\",{\"code\":\"x\"}]}\n{\"type\":\"finding\",\"severity\":\"Minor\",\"fileName\":\"./src/b.ts\",\"startLine\":2,\"endLine\":2,\"title\":\"\",\"comment\":\"\",\"codegenInstructions\":\"Rename x\",\"suggestions\":[\"use try/finally\",{\"code\":\"x\"}]}\n{\"type\":\"finding\",\"severity\":\"weird\",\"fileName\":\"/repo/src/c.ts\",\"startLine\":\"no\",\"endLine\":9,\"title\":\"T\",\"comment\":\"C\",\"codegenInstructions\":\"close it\",\"suggestions\":\"one\"}\n{\"type\":\"complete\",\"outcome\":\"ok\"}\n",
+      "stderr": "",
+      "root": "/repo",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 61000,
+        "inScope": true,
+        "status": "ok",
+        "findings": [
+          {
+            "severity": "change-requested",
+            "category": "coderabbit",
+            "file": "src/a.ts",
+            "line": 4,
+            "summary": "Leaks a handle",
+            "detail": "The handle is never closed.\nSecond line. (lines 4-9)",
+            "suggestion": "close it\n\nuse try/finally\n\n{\"code\":\"x\"}"
+          },
+          {
+            "severity": "nit",
+            "category": "coderabbit",
+            "file": "src/b.ts",
+            "line": 2,
+            "summary": "Rename x",
+            "detail": "Rename x",
+            "suggestion": "use try/finally\n\n{\"code\":\"x\"}"
+          },
+          {
+            "severity": "nit",
+            "category": "coderabbit",
+            "file": "src/c.ts",
+            "line": 0,
+            "summary": "T",
+            "detail": "C (lines 0-9)",
+            "suggestion": "close it\n\none"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unreviewed",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 3,
+      "stdout": "{\"type\":\"complete\",\"outcome\":\"ok\",\"unreviewedFileCount\":4}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 3000,
+        "inScope": true,
+        "status": "ok",
+        "findings": [],
+        "reason": "4 files were not reviewed"
+      }
+    },
+    {
+      "name": "timed-out-with-findings",
+      "exit": 143,
+      "timedOut": true,
+      "seconds": 300,
+      "stdout": "{\"type\":\"finding\",\"severity\":\"major\",\"fileName\":\"src/a.ts\",\"startLine\":4,\"endLine\":9,\"title\":\"Leaks a handle\",\"comment\":\"The handle is never closed.\\nSecond line.\",\"codegenInstructions\":\"close it\",\"suggestions\":[\"use try/finally\",{\"code\":\"x\"}]}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 300000,
+        "inScope": true,
+        "status": "timed-out",
+        "reason": "no result after 5 min (review.coderabbit.timeout-seconds); 1 findings seen before then are kept",
+        "findings": [
+          {
+            "severity": "change-requested",
+            "category": "coderabbit",
+            "file": "src/a.ts",
+            "line": 4,
+            "summary": "Leaks a handle",
+            "detail": "The handle is never closed.\nSecond line. (lines 4-9)",
+            "suggestion": "close it\n\nuse try/finally\n\n{\"code\":\"x\"}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "timed-out-none",
+      "exit": 143,
+      "timedOut": true,
+      "seconds": 300,
+      "stdout": "",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 120,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 300000,
+        "inScope": true,
+        "status": "timed-out",
+        "reason": "no result after 2 min (review.coderabbit.timeout-seconds)",
+        "findings": []
+      }
+    },
+    {
+      "name": "auth-phase",
+      "exit": 1,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "{\"type\":\"error\",\"phase\":\"auth\",\"message\":\"token expired\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": false,
+        "status": "skipped",
+        "reason": "not authenticated: token expired",
+        "findings": []
+      }
+    },
+    {
+      "name": "auth-text",
+      "exit": 1,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "",
+      "stderr": "Error: not logged in",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": false,
+        "status": "skipped",
+        "reason": "not authenticated: Error: not logged in",
+        "findings": []
+      }
+    },
+    {
+      "name": "rate-limit",
+      "exit": 1,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "{\"type\":\"error\",\"message\":\"Rate limit exceeded, try again in 56 minutes\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": false,
+        "status": "skipped",
+        "reason": "rate limited, back in 56 minutes: Rate limit exceeded, try again in 56 minutes",
+        "findings": []
+      }
+    },
+    {
+      "name": "rate-limit-no-wait",
+      "exit": 1,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "",
+      "stderr": "too many requests",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": false,
+        "status": "skipped",
+        "reason": "rate limited: too many requests",
+        "findings": []
+      }
+    },
+    {
+      "name": "skipped-review",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "{\"type\":\"complete\",\"outcome\":\"ok\",\"status\":\"review_skipped\",\"message\":\"only docs changed\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": false,
+        "status": "skipped",
+        "reason": "CodeRabbit skipped the review: only docs changed",
+        "findings": []
+      }
+    },
+    {
+      "name": "skipped-review-bare",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "{\"type\":\"complete\",\"outcome\":\"ok\",\"status\":\"review_skipped\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": false,
+        "status": "skipped",
+        "reason": "CodeRabbit skipped the review: nothing to review",
+        "findings": []
+      }
+    },
+    {
+      "name": "failed-error-event",
+      "exit": 2,
+      "timedOut": false,
+      "seconds": 5,
+      "stdout": "{\"type\":\"finding\",\"severity\":\"major\",\"fileName\":\"src/a.ts\",\"startLine\":4,\"endLine\":9,\"title\":\"Leaks a handle\",\"comment\":\"The handle is never closed.\\nSecond line.\",\"codegenInstructions\":\"close it\",\"suggestions\":[\"use try/finally\",{\"code\":\"x\"}]}\n{\"type\":\"error\",\"message\":\"boom\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 5000,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 2: boom (incomplete: 1 findings kept)",
+        "findings": [
+          {
+            "severity": "change-requested",
+            "category": "coderabbit",
+            "file": "src/a.ts",
+            "line": 4,
+            "summary": "Leaks a handle",
+            "detail": "The handle is never closed.\nSecond line. (lines 4-9)",
+            "suggestion": "close it\n\nuse try/finally\n\n{\"code\":\"x\"}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed-outcome",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 5,
+      "stdout": "{\"type\":\"complete\",\"outcome\":\"failed\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 5000,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 0: the review did not finish",
+        "findings": []
+      }
+    },
+    {
+      "name": "no-complete",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 5,
+      "stdout": "{\"type\":\"finding\",\"severity\":\"major\",\"fileName\":\"src/a.ts\",\"startLine\":4,\"endLine\":9,\"title\":\"Leaks a handle\",\"comment\":\"The handle is never closed.\\nSecond line.\",\"codegenInstructions\":\"close it\",\"suggestions\":[\"use try/finally\",{\"code\":\"x\"}]}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 5000,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 0: the stream ended with no complete event (incomplete: 1 findings kept)",
+        "findings": [
+          {
+            "severity": "change-requested",
+            "category": "coderabbit",
+            "file": "src/a.ts",
+            "line": 4,
+            "summary": "Leaks a handle",
+            "detail": "The handle is never closed.\nSecond line. (lines 4-9)",
+            "suggestion": "close it\n\nuse try/finally\n\n{\"code\":\"x\"}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-exit-1",
+      "exit": 1,
+      "timedOut": false,
+      "seconds": 0.2,
+      "stdout": "",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 200,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 1: the stream ended with no complete event",
+        "findings": []
+      }
+    },
+    {
+      "name": "unreadable",
+      "exit": 1,
+      "timedOut": false,
+      "seconds": 0.2,
+      "stdout": "Segmentation \n fault   core dumped\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 200,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 1: unreadable output: Segmentation fault core dumped",
+        "findings": []
+      }
+    },
+    {
+      "name": "stderr-snippet",
+      "exit": 3,
+      "timedOut": false,
+      "seconds": 0.2,
+      "stdout": "",
+      "stderr": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 200,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 3: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "findings": []
+      }
+    },
+    {
+      "name": "stray-and-valid",
+      "exit": 0,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "hello\n{\"type\":\"complete\",\"outcome\":\"ok\"}\n{\"type\":1}\n[1]\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": true,
+        "status": "ok",
+        "findings": []
+      }
+    },
+    {
+      "name": "failed-with-complete-no-message",
+      "exit": 4,
+      "timedOut": false,
+      "seconds": 1,
+      "stdout": "{\"type\":\"complete\",\"outcome\":\"ok\"}\n",
+      "stderr": "",
+      "root": "",
+      "timeoutSeconds": 300,
+      "out": {
+        "persona": "coderabbit-cli",
+        "ms": 1000,
+        "inScope": true,
+        "status": "failed",
+        "reason": "exit 4: the review did not finish",
+        "findings": []
+      }
+    }
+  ],
+  "unavailable": [
+    {
+      "reason": "not on PATH",
+      "required": true,
+      "out": {
+        "persona": "coderabbit-cli",
+        "inScope": true,
+        "status": "failed",
+        "reason": "not on PATH",
+        "findings": []
+      }
+    },
+    {
+      "reason": "not on PATH",
+      "required": false,
+      "out": {
+        "persona": "coderabbit-cli",
+        "inScope": false,
+        "status": "skipped",
+        "reason": "not on PATH",
+        "findings": []
+      }
+    }
+  ]
+}

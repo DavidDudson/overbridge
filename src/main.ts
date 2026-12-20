@@ -2,8 +2,6 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { keepTickNow } from "./auto-remove";
-import { sweepWithServer } from "./merge-sweep";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -65,8 +63,7 @@ Setup
   overbridge keys                               the shared key table and the leader chord
   overbridge top press <key>                    press a top panel button from outside it (the leader chord runs this)
   overbridge top sweep                         remove every workspace whose PRs have all merged (sidebars run it every minute)
-  overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
-                                        triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
+  overbridge watch [ls|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces; rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
   overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh reads every board into its cache; show prints it
   overbridge prs [refresh]                      PRs you opened and, below them, PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
@@ -348,18 +345,10 @@ async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
   if (positionals[0] === "press") return await viaOb("top", rest);
+  else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
   else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-  else if (positionals[0] === "sweep") await sweepWithServer();
   else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
   else await topPanel(values.ws);
-
-  return 0;
-}
-
-/** `overbridge keep tick`: obd runs it every few seconds, so the tab and agent keepers and the reaper need no sidebar. */
-function runKeep({ rest }: Ctx): number {
-  if (rest[0] !== "tick" || rest.length > 1) throw new OverbridgeError("usage: overbridge keep tick");
-  keepTickNow();
 
   return 0;
 }
@@ -372,23 +361,19 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
+const SWEEP_MS = 10 * 60_000;
+
 /** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
-async function viaOb(command: string, rest: readonly string[]): Promise<number> {
+async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
   if (!bin) {
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 60_000 });
+  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout });
 
   return await child.exited;
-}
-
-async function runReview({ rest }: Ctx): Promise<number> {
-  const { reviewCommand } = await import("./review-cmd");
-
-  return reviewCommand(rest);
 }
 
 async function runWatch({ rest }: Ctx): Promise<number> {
@@ -556,9 +541,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
-  ["keep", runKeep],
   ["local-review-pane", runLocalReviewPane],
-  ["review", runReview],
   ["watch", runWatch],
   ["shell", runShell],
   ["check", runCheck],

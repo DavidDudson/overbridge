@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_life"
 
 [dependencies]
+ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
 ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
@@ -20,6 +21,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
+ob-guard = { path = "../ob-guard" }
 ob-git = { path = "../ob-git" }
 ob-history-native = { path = "../ob-history-native" }
 ob-mux = { path = "../ob-mux" }
@@ -28,6 +30,7 @@ ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
+ob-sweep = { path = "../ob-sweep" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-units = { path = "../ob-units" }

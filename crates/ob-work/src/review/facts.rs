@@ -133,7 +133,7 @@ const fn lock_policy() -> LockPolicy {
     )
 }
 
-/// Add `fixed` to the last panel's fixed count in `ws`'s facts under the writers' lock (`recordReviewFixed`); a workspace with no panel recorded is left as it is. False when the facts
+/// Add `fixed` to the last panel's fixed count in `ws`'s facts under the writers' lock; a workspace with no panel recorded is left as it is. False when the facts
 /// hold a number this port does not print as JavaScript does (nothing is written then, and TypeScript makes the write); a lock or a write that fails is best effort.
 pub(super) fn record_fixed(meta: &Path, ws: &str, fixed: u64) -> bool {
     let file = path(meta, ws);
@@ -209,7 +209,10 @@ pub(super) fn record_review(meta: &Path, ws: &str, findings: u64, at_ms: u64) ->
     let known = facts.is_some();
 
     if let Some(mut facts) = facts {
-        facts.insert("review".to_owned(), json!({ "at": at_ms, "findings": findings }));
+        facts.insert(
+            "review".to_owned(),
+            json!({ "at": at_ms, "findings": findings }),
+        );
         facts.insert("v".to_owned(), json!(VERSION));
 
         drop(ob_fs::write_atomic_mode(

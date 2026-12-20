@@ -1,13 +1,10 @@
 import { loadRootLayers } from "./config-read";
 import { reportError } from "./engine-error";
-import { runReviewTick, sendWatchTask } from "./watch-run";
+import { sendWatchTask } from "./watch-run";
 import { beginRemoval, Landing } from "./remove";
 import { CleanupCause } from "./cleanup-log";
 import { typeInto } from "./send";
 import { thaw } from "./icebox";
-import { runLocalReviewTick } from "./local-review-tick";
-import { serverRefreshPrList } from "./server-client";
-import { refreshPrList } from "./prlist-refresh";
 import type { WatchEntry } from "./state";
 
 /** What the Rust tick sends an effect on stdin: only the fields that effect reads are present. */
@@ -21,7 +18,6 @@ export interface WatchEffectInput {
 export type WatchEffectValue =
   | Awaited<ReturnType<typeof sendWatchTask>>
   | Awaited<ReturnType<typeof preTick>>
-  | Awaited<ReturnType<typeof postTick>>
   | NonNullable<ReturnType<typeof beginRemoval>>
   | boolean
   | null;
@@ -44,23 +40,15 @@ export async function watchEffect(kind: string, input: WatchEffectInput): Promis
       return true;
     case "pre":
       return preTick();
-    case "post":
-      return postTick();
     default:
       throw new Error(`unknown watch effect ${kind}`);
   }
 }
 
-/** What `runWatchTick` does before the PR tick: refresh the @prs list, run the local review tick and the check wake. Says which workspaces the wake just typed into. */
+/** What `runWatchTick` does before the PR tick: run the check wake. Says which workspaces the wake just typed into. */
 async function preTick(): Promise<{ woken: string[] }> {
   const layers = loadRootLayers();
   const woken = new Set<string>();
-
-  try {
-    await runLocalReviewTick();
-  } catch (e) {
-    reportError("watch", e, { what: "local review tick" });
-  }
 
   if (layers.checkWake.enabled) {
     try {
@@ -71,24 +59,5 @@ async function preTick(): Promise<{ woken: string[] }> {
     }
   }
 
-  if (layers.watch.enabled) {
-    try {
-      if (!(await serverRefreshPrList("prs"))) await refreshPrList("prs");
-    } catch (e) {
-      reportError("watch", e, { what: "@prs refresh" });
-    }
-  }
-
   return { woken: [...woken] };
-}
-
-/** What `runWatchTick` does after the PR tick: the PR blockers and the review environments. */
-async function postTick(): Promise<true> {
-  const layers = loadRootLayers();
-
-  if (layers.watch.enabled) await (await import("./block-pr-run")).runPrBlockers();
-
-  if (layers.reviewEnv.enabled) await runReviewTick();
-
-  return true;
 }

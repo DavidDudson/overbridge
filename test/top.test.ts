@@ -1,4 +1,4 @@
-import { RESERVED_KEYS } from "../src/keys";
+import { allBindings } from "../src/keys";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,8 +11,8 @@ import { IdeName } from "../src/ide";
 import { Decision } from "../src/pr-look";
 import { textWidth } from "../src/term";
 import { fakeProvider } from "./helpers/fake-provider";
-import { GroupKind } from "../src/proc-usage";
-import { USAGE_MAX_AGE_MS, usagePath, writeUsage } from "../src/usage-file";
+import { GroupKind, type UsageSnapshot } from "../src/proc-usage";
+import { USAGE_MAX_AGE_MS, usagePath } from "../src/usage-file";
 
 const prJson = (state = "OPEN", extra: Partial<PrView> = {}) =>
   JSON.stringify({ url: "https://host/o/r/pull/3", state, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [], ...extra });
@@ -685,6 +685,8 @@ describe("cleanable merged workspaces", () => {
 
   test("snapshotTop shows a fresh usage sample, says when it is stale, and shows none with the server off", async () => {
     const group = { name: "w1", kind: GroupKind.Workspace, cpuPercent: 12, rssKb: 2048, procs: 3, roots: [], subagents: [] };
+    const writeUsage = (snapshot: UsageSnapshot) => writeFileSync(usagePath(), JSON.stringify(snapshot) + "\n");
+
     writeUsage({ at: Date.now(), groups: [group], cpuSeconds: {} });
     expect((await snapshotTop("w1", {})).usage).toContain("cpu 12% · 2M · 3 procs");
 
@@ -804,7 +806,10 @@ describe("button keys", () => {
     const links = ["a #1", "b #2", "c #3"].map((label) => ({ label, url: label, status: "pending" as const }));
     const all = buttons(snap({ links: [...links, { label: "PR #7", url: "u7", status: "mergeable", pr: { repo: "api", number: 7, title: "t", draft: false, dir: "/w", stack: [] } }], ide: "zed", cleanup: true, apps: [app("web", AppStatus.Running, 3000)], panes: ["claude", "terminal", "diff"] }));
 
-    for (const b of all) if (b.key) expect(RESERVED_KEYS.has(b.key)).toBe(false);
+    // the table's single-character keys, plus the sidebar's next-tab `a` and the panel's log `L`
+    const reserved = new Set([...allBindings().flatMap(([, keys]) => keys).filter((k) => k.length === 1), "a", "L"]);
+
+    for (const b of all) if (b.key) expect(reserved.has(b.key)).toBe(false);
 
     const keys = buttons(snap({ links })).map((b) => b.key).slice(0, 3);
     expect(keys).toEqual(["p", "u", "w"]);

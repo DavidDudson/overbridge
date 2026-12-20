@@ -5,12 +5,11 @@ import { costLabel, formatUsd, type PriceTable } from "./prices";
 import { spanStats, stageLabel, type StageTally, stageTallies } from "./stage-stats";
 import { type CycleRow, type PrRow } from "./pr-stats";
 import { type ReclaimRow } from "./reclaim-stats";
-import { type DenialRow, denialRows } from "./denial";
-import { humanLines } from "./human-stats";
+import { type DenialRow } from "./denial";
 import { type ErrorRow } from "./engine-error-stats";
 import { type LimitsView, type MachineView, type UsageRow } from "./usage-stats";
 import { type WsReview } from "./review-metrics";
-import { type CommandClass, type HistoryRecord, historyStore, type HistoryStore, type RepoSummary, type Summary, summarize } from "./history";
+import { type CommandClass, type HistoryRecord, type RepoSummary, type Summary } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
 
@@ -37,17 +36,6 @@ export interface WorkspaceSummary {
   stages?: StageTally[];
   /** The tool calls refused in the window, one row per case. */
   denials?: DenialRow[];
-}
-
-/** Summaries for `only` (default: every workspace with history), over the last `windowMs` (default: all time). */
-export function summaries(store: HistoryStore = historyStore(), windowMs?: number, only?: string, now = Date.now(), prices?: PriceTable): WorkspaceSummary[] {
-  const since = windowMs === undefined ? 0 : now - windowMs;
-
-  return (only ? [only] : store.workspaces()).map((ws) => {
-    const all = store.read(ws);
-
-    return { ws, summary: summarize(all.filter((r) => r.at >= since), undefined, prices), stages: workspaceStages(all, now, since, prices), denials: denialRows([{ ws, records: all }], since) };
-  });
 }
 
 /** Repos with the most check time first, then by name. */
@@ -168,49 +156,6 @@ export function tokenLines(s: Summary): string[] {
     `  tokens   in ${formatTokens(t.input)}  out ${formatTokens(t.output)} (thinking ${formatTokens(t.thinking)})  cache write ${formatTokens(t.cacheCreate)}  cache read ${formatTokens(t.cacheRead)}  hit rate ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}`,
     `  context  mean ${formatTokens(t.turns ? t.contextSum / t.turns : 0)} per turn, peak ${formatTokens(t.peakContext)}; ${t.calls} API call${t.calls === 1 ? "" : "s"} in ${t.turns} turn${t.turns === 1 ? "" : "s"}${t.sidechainCalls ? `, ${t.sidechainCalls} by subagents` : ""}`,
   ];
-}
-
-/** The workspace's heading, its Claude time split and its turn counts. */
-function headLines(ws: string, s: Summary): string[] {
-  const active = activeMs(s);
-
-  return [
-    `${ws}: ${s.turns} turn${s.turns === 1 ? "" : "s"}, ${duration(s.turnMs)} in turns`,
-    `  claude   model ${duration(s.modelMs)} (${pct(s.modelMs, active)})  tools ${duration(s.toolMs)} (${pct(s.toolMs, active)})  ` +
-      `blocked ${duration(s.blockedMs)} (${pct(s.blockedMs, active)}: permission ${duration(s.permissionMs)} ${s.permissions}×, questions ${duration(s.questionMs)} ${s.questions}×)  ` +
-      `idle ${duration(s.idleMs)} (${pct(s.idleMs, active)})` +
-      (s.awayMs > 0 ? `  away ${duration(s.awayMs)}` : ""),
-    `  turns    ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn}${s.toolFailures ? `, ${s.toolFailures} failed` : ""}${s.interrupted ? `, ${s.interrupted} interrupted turn${s.interrupted === 1 ? "" : "s"}` : ""}`,
-  ];
-}
-
-/** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
-export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSummary): string[] {
-  const checkMs = checkTotals(s).ms;
-  const lines = headLines(ws, s);
-
-  for (const l of humanLines(s.human)) lines.push(`  ${l}`);
-
-  if (s.tokens.calls) lines.push(...tokenLines(s));
-  lines.push(...extraLines(s));
-
-  const tools = Object.entries(s.tools).sort(([, a], [, b]) => b.ms - a.ms);
-
-  if (tools.length) lines.push(`  tools    ${tools.slice(0, 5).map(([t, v]) => `${t} ${v.count}× ${duration(v.ms)}`).join("  ")}`);
-
-  for (const [group, c] of topGroups(s.groups)) {
-    lines.push(`  check    ${group} ${c.count}× ${duration(c.ms)} (${pct(c.ms, checkMs)})${c.failed ? ` (${c.failed} failed)` : ""}, queued ${duration(c.queuedMs)}`);
-  }
-
-  for (const line of stageTableLines(stages ?? [])) {
-    lines.push(`  stage    ${line}`);
-  }
-
-  for (const line of denialTableLines(denials ?? [])) {
-    lines.push(`  denied   ${line}`);
-  }
-
-  return lines;
 }
 
 /** Plain-text cost, compaction and subagent lines for a summary; empty when there is nothing to say. */

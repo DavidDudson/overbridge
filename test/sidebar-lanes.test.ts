@@ -1,9 +1,7 @@
 import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { type Entry, Lane, laneOf, Section, sortEntries } from "../src/sidebar";
-import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
 import { checksOf } from "../src/sidebar";
-import { metaDir } from "../src/paths";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
 
@@ -36,20 +34,6 @@ describe("lanes", () => {
     expect(sortEntries(list, "alpha").map((e) => e.tab)).toEqual(["a", "b", "c", "d", "e", "f"]);
   });
 
-  test("the tooling marker is set and cleared", () => {
-    markTooling(metaDir(), "tw");
-    expect(readTooling("tw")).toBe(true);
-    expect(readTooling("tw", Date.now() + 31 * 60_000)).toBe(false);
-    clearTooling(metaDir(), "tw");
-    expect(readTooling("tw")).toBe(false);
-  });
-
-  test("only a queued check is not tooling", () => {
-    expect(isCheckCommand("overbridge check app -- vitest run")).toBe(true);
-    expect(isCheckCommand("git status")).toBe(false);
-    expect(isCheckCommand("rg 'overbridge check' src")).toBe(false);
-    expect(isCheckCommand("CI=1 overbridge check app -- vitest")).toBe(true);
-  });
 });
 
 describe("checks per workspace", () => {

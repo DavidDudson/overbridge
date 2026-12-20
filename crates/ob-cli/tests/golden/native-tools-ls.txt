@@ -68,6 +68,7 @@ mcp__overbridge__comment_recommend_table [workspace]overbridge comment-recommend
 mcp__overbridge__comment_recommend_apply [workspace]overbridge comment-recommend apply
 mcp__overbridge__sync_main [workspace]          overbridge sync-main
 mcp__overbridge__stack_verify [workspace]       overbridge stack verify
+mcp__overbridge__stack_policy [any]             overbridge stack policy
 mcp__overbridge__ci_rerun [workspace]           overbridge ci rerun
 mcp__overbridge__history [any]                  overbridge history
 mcp__overbridge__logs_ls [any]                  overbridge logs ls

@@ -11,9 +11,9 @@ use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
 use crate::worker::{Command, Event};
 
 /// A read that already happened, answered to the pane as if it were the fetch.
-struct Prefetched {
-    path: String,
-    body: Result<String, FetchError>,
+pub(crate) struct Prefetched {
+    pub(crate) path: String,
+    pub(crate) body: Result<String, FetchError>,
 }
 
 impl Fetch for Prefetched {

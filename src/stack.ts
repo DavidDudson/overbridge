@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { barePath } from "./paths";
 import { errorMessage, log, run } from "./util";
 
-export type StackLayer = { branch: string; pr?: number };
+type StackLayer = { branch: string; pr?: number };
 
 export type Stack = { number?: number; trunk: string; layers: StackLayer[] };
 

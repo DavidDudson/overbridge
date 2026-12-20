@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defaultPreCommit, detectRun, type HookFacts, hookScript, hooksPathEnv, LINT_STAGED_RUN, PRE_COMMIT_RUN, preCommitPassed, preCommitPassesAfter, preCommitRunWith, preCommitStamp, replacementOf, versionAtLeast, withBase, withoutHooksPath } from "../src/pre-commit";
+import { defaultPreCommit, detectRun, type HookFacts, hookScript, hooksPathEnv, LINT_STAGED_RUN, preCommitPassed, preCommitPassesAfter, preCommitRunWith, preCommitStamp, replacementOf, versionAtLeast, withBase, withoutHooksPath } from "../src/pre-commit";
 
 const HUSKY_8 = '#!/usr/bin/env sh\n. "$(dirname -- "$0")/_/husky.sh"\n\n';
 const LINT_STAGED: HookFacts = { lintStagedVersion: "15.2.0" };
@@ -21,8 +21,7 @@ describe("detectRun", () => {
 
   test("a hook the pre-commit framework wrote runs pre-commit through the hook's own python", () => {
     expect(detectRun(FRAMEWORK, NO_LINT_STAGED)).toBe("/opt/py/bin/python3 -mpre_commit run --from-ref {base} --to-ref HEAD");
-    expect(detectRun(FRAMEWORK.replace("INSTALL_PYTHON=/opt/py/bin/python3\n", ""), NO_LINT_STAGED)).toBe(PRE_COMMIT_RUN);
-    expect(preCommitRunWith(undefined)).toBe(PRE_COMMIT_RUN);
+    expect(detectRun(FRAMEWORK.replace("INSTALL_PYTHON=/opt/py/bin/python3\n", ""), NO_LINT_STAGED)).toBe(preCommitRunWith(undefined));
   });
 
   test("a hook that runs anything else, or lint-staged with its own flags, is not replaced", () => {
@@ -61,7 +60,7 @@ describe("replacementOf", () => {
 
 test("withBase fills every {base}", () => {
   expect(withBase(LINT_STAGED_RUN, "origin/main")).toBe("lint-staged --diff=origin/main...HEAD");
-  expect(withBase(PRE_COMMIT_RUN, "feat/1-a")).toBe("pre-commit run --from-ref feat/1-a --to-ref HEAD");
+  expect(withBase(preCommitRunWith(undefined), "feat/1-a")).toBe("pre-commit run --from-ref feat/1-a --to-ref HEAD");
 });
 
 describe("hooksPathEnv and withoutHooksPath", () => {

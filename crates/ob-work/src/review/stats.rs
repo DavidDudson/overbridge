@@ -1,6 +1,6 @@
 //! `overbridge review stats`: every reviewer's panels over the last `--days`, then the findings the panels recorded (`reviewStatsText` of `src/review-run.ts`).
 //!
-//! An option this port does not read (an unknown flag, a missing value, a word) is `Exit::Fallback`: TypeScript words the error.
+//! An option this command does not take (an unknown flag, a missing value, a word) prints the usage.
 
 use ob_cli::Env;
 use ob_history::views::ReviewWindow;
@@ -63,7 +63,7 @@ fn days_of(text: Option<&str>) -> Result<f64, String> {
 
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ask) = parse(args) else {
-        return Exit::Fallback;
+        return super::usage(io);
     };
     let days = match days_of(ask.days) {
         Ok(days) => days,
@@ -78,7 +78,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         json: ask.json,
     };
     let Ok(report) = ob_history_native::review_stats(&env.root, &meta, &window) else {
-        return Exit::Fallback;
+        return super::fail(io, "could not read the review history");
     };
 
     if ask.json {

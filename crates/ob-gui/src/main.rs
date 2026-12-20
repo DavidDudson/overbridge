@@ -5,12 +5,15 @@
 //! frame on stderr, which is how CI and `just gui-bench` measure startup. `OB_GUI_IDLE_SECONDS` holds the window open that
 //! long once it has settled and then prints how many renders it did meanwhile and the p95 of its frame build time (`frame_stats`).
 
+mod actions;
 mod agent_attach;
 mod controller;
 mod daemon;
 mod diffs;
 mod frame_stats;
+mod lines_view;
 mod options;
+mod requests_host;
 mod shell;
 mod sidebar;
 mod terminals;

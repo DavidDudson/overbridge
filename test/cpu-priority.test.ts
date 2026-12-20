@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classTarget, classTargets, DEFAULT_CLASSES, defaultNice } from "../src/check-priority";
+import { classTargets, DEFAULT_CLASSES, defaultNice } from "../src/check-priority";
 import { readPriorityReport, readPriorityReportCached } from "../src/cpu-priority";
 
 describe("class targets", () => {
@@ -14,14 +14,6 @@ describe("class targets", () => {
       { name: "low", nice: 9, background: true },
     ]);
   });
-
-  test("a class's own nice wins, and an unknown name gets the default class's target", () => {
-    const classes = [{ name: "hot", icon: "a", nice: 2 }, { name: "cold", icon: "b", background: true }];
-    expect(classTarget(classes, "hot")).toEqual({ name: "hot", nice: 2, background: false });
-    expect(classTarget(classes, "gone")).toEqual({ name: "hot", nice: 2, background: false });
-    expect(classTarget(classes, "cold")).toEqual({ name: "cold", nice: 5, background: true });
-  });
-
 });
 
 describe("report file", () => {

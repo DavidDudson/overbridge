@@ -6,8 +6,8 @@ use serde_json::Value;
 use crate::assemble::guarded_entry;
 use crate::entry::{Entry, Section};
 use crate::links::{QueueView, checks_of};
-use crate::reap::HostError;
 use crate::look::Receipt;
+use crate::reap::HostError;
 
 /// An orchestration tab: it always stays open, ahead of the workspaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,12 +36,27 @@ pub trait EntrySource {
 
 /// The orchestration tabs, then every workspace in `ordered`, each built on its own: one whose readers fail gets a fault card.
 #[must_use]
-pub fn entries(tabs: &[OrchestrationTab], ordered: &[(String, Section)], queue: Option<&QueueView>, source: &impl EntrySource) -> Vec<Entry> {
-    let pinned = tabs.iter().map(|tab| guarded_entry(&tab.tab, Section::Orchestration, Some(&tab.label), source.orchestration(tab)));
+pub fn entries(
+    tabs: &[OrchestrationTab],
+    ordered: &[(String, Section)],
+    queue: Option<&QueueView>,
+    source: &impl EntrySource,
+) -> Vec<Entry> {
+    let pinned = tabs.iter().map(|tab| {
+        guarded_entry(
+            &tab.tab,
+            Section::Orchestration,
+            Some(&tab.label),
+            source.orchestration(tab),
+        )
+    });
     let workspaces = ordered.iter().map(|(ws, section)| {
         let card = guarded_entry(ws, *section, None, source.workspace(ws, *section));
 
-        Entry { checks: checks_of(queue, ws).or(card.checks), ..card }
+        Entry {
+            checks: checks_of(queue, ws).or(card.checks),
+            ..card
+        }
     });
 
     pinned.chain(workspaces).collect()
@@ -54,18 +69,30 @@ pub fn orchestration_card(tab: &OrchestrationTab, entry: Entry, receipt: Option<
         return entry;
     }
 
-    Entry { receipt: receipt.or(entry.receipt), ..entry }
+    Entry {
+        receipt: receipt.or(entry.receipt),
+        ..entry
+    }
 }
 
 /// `list` with the last-turn receipt on `selected`'s card, the one the pane shows; a working or unreadable card has none.
 #[must_use]
-pub fn with_receipt(list: Vec<Entry>, selected: &str, read: impl Fn(&str) -> Option<Receipt>) -> Vec<Entry> {
+pub fn with_receipt(
+    list: Vec<Entry>,
+    selected: &str,
+    read: impl Fn(&str) -> Option<Receipt>,
+) -> Vec<Entry> {
     list.into_iter()
         .map(|card| {
-            let wanted = card.tab == selected && card.fault.as_deref().is_none_or(str::is_empty) && card.state != Some(AgentState::Busy);
+            let wanted = card.tab == selected
+                && card.fault.as_deref().is_none_or(str::is_empty)
+                && card.state != Some(AgentState::Busy);
 
             match wanted.then(|| read(&card.tab)).flatten() {
-                Some(receipt) => Entry { receipt: Some(receipt), ..card },
+                Some(receipt) => Entry {
+                    receipt: Some(receipt),
+                    ..card
+                },
                 None => card,
             }
         })

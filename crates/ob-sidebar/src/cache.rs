@@ -21,22 +21,33 @@ pub struct Headline {
 
 /// A title without its conventional-commit prefix (`feat(scope): add x` is `add x`), or itself when nothing is left.
 fn strip_conventional(title: &str) -> String {
-    const TYPES: [&str; 11] = ["feat", "fix", "chore", "docs", "style", "refactor", "perf", "test", "build", "ci", "revert"];
+    const TYPES: [&str; 11] = [
+        "feat", "fix", "chore", "docs", "style", "refactor", "perf", "test", "build", "ci",
+        "revert",
+    ];
     let lower = title.to_ascii_lowercase();
-    let stripped = TYPES.iter().find(|word| lower.starts_with(**word)).and_then(|word| {
-        let mut rest = title.get(word.len()..)?;
+    let stripped = TYPES
+        .iter()
+        .find(|word| lower.starts_with(**word))
+        .and_then(|word| {
+            let mut rest = title.get(word.len()..)?;
 
-        if let Some(open) = rest.strip_prefix('(') {
-            rest = open.split_once(')')?.1;
-        }
+            if let Some(open) = rest.strip_prefix('(') {
+                rest = open.split_once(')')?.1;
+            }
 
-        rest = rest.strip_prefix('!').unwrap_or(rest);
+            rest = rest.strip_prefix('!').unwrap_or(rest);
 
-        rest.strip_prefix(':').map(|after| after.trim_start().to_owned())
-    });
+            rest.strip_prefix(':')
+                .map(|after| after.trim_start().to_owned())
+        });
     let trimmed = stripped.as_deref().unwrap_or(title).trim();
 
-    if trimmed.is_empty() { title.to_owned() } else { trimmed.to_owned() }
+    if trimmed.is_empty() {
+        title.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// The headline without its first word, when it has a second one; a headline that starts with a space is kept whole.
@@ -49,12 +60,20 @@ fn headline_title(headline: &str) -> Option<String> {
         return Some(headline.to_owned());
     }
 
-    Some(headline.trim_start_matches(|letter: char| !letter.is_whitespace()).trim_start().to_owned())
+    Some(
+        headline
+            .trim_start_matches(|letter: char| !letter.is_whitespace())
+            .trim_start()
+            .to_owned(),
+    )
 }
 
 /// The title a card shows: the item's title with no id and no conventional prefix, else the workspace name.
 fn sidebar_label(ws: &str, cache: &Headline) -> String {
-    let title = cache.title.clone().or_else(|| cache.headline.as_deref().and_then(headline_title));
+    let title = cache
+        .title
+        .clone()
+        .or_else(|| cache.headline.as_deref().and_then(headline_title));
 
     match title {
         Some(text) if !text.is_empty() => strip_conventional(&text),
@@ -65,9 +84,23 @@ fn sidebar_label(ws: &str, cache: &Headline) -> String {
 /// The work item id a card shows: `#12` for a numeric id, else the key as written; none with no headline.
 #[must_use]
 pub fn card_id(cache: &Headline) -> Option<String> {
-    let id = cache.headline.as_deref()?.split_whitespace().next().filter(|_| !cache.headline.as_deref().is_some_and(|text| text.starts_with(char::is_whitespace)))?;
+    let id = cache
+        .headline
+        .as_deref()?
+        .split_whitespace()
+        .next()
+        .filter(|_| {
+            !cache
+                .headline
+                .as_deref()
+                .is_some_and(|text| text.starts_with(char::is_whitespace))
+        })?;
 
-    Some(if id.chars().all(|digit| digit.is_ascii_digit()) { format!("#{id}") } else { id.to_owned() })
+    Some(if id.chars().all(|digit| digit.is_ascii_digit()) {
+        format!("#{id}")
+    } else {
+        id.to_owned()
+    })
 }
 
 /// The card's label: the item id, then the task name (`ENG-12: add dark mode`); the task name alone when no item is known.
@@ -87,5 +120,12 @@ pub fn cache_is_stale(at: Option<f64>, now: f64) -> bool {
 /// A card for an entry that could not be read: its label and why, no agent state.
 #[must_use]
 pub fn fault_entry(tab: &str, section: Section, fault: &str, label: Option<&str>) -> Entry {
-    Entry { tab: tab.to_owned(), section, glyph: UNKNOWN_GLYPH.to_owned(), label: label.unwrap_or(tab).to_owned(), fault: Some(fault.to_owned()), ..Entry::default() }
+    Entry {
+        tab: tab.to_owned(),
+        section,
+        glyph: UNKNOWN_GLYPH.to_owned(),
+        label: label.unwrap_or(tab).to_owned(),
+        fault: Some(fault.to_owned()),
+        ..Entry::default()
+    }
 }

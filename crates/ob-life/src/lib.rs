@@ -31,6 +31,7 @@ mod cleanup_rounds;
 mod cleanup_scan;
 mod cleanup_tracker;
 pub mod config;
+mod diff_patch;
 mod failure;
 mod go;
 mod gui;
@@ -39,8 +40,12 @@ mod host;
 mod hosted;
 mod hosted_net;
 mod icebox;
+mod keep;
+mod keep_fault;
+mod keep_tabs;
 mod keys;
 mod layout;
+mod layout_choice;
 mod lsp_optin;
 mod model;
 mod new;
@@ -52,15 +57,19 @@ mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod review_approve;
+mod review_dismiss;
 mod rm;
 mod rm_apps;
 mod rm_begin;
+mod rm_begin_cmd;
 mod rm_cache;
 mod rm_finish;
 mod rm_folder;
 mod rm_orphan;
 mod rm_recheck;
 mod rm_run;
+mod rm_sessions;
 mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
@@ -74,7 +83,16 @@ mod state;
 mod supervisor;
 mod tab;
 mod thaw;
+mod top_sweep;
 mod up;
+mod watch_blockers;
+mod watch_cmd;
+mod watch_deliver;
+mod watch_fault;
+mod watch_local_review;
+mod watch_prs;
+mod watch_review;
+mod watch_wake;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
@@ -83,7 +101,7 @@ pub use claude::{OrchestrationLaunch, orchestration_launch};
 pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
 pub use hosted::{
-    Hosted, POLL, Reply, SESSION_HOST_ENV, SessionApi, TermSize, Terminal, enabled, forward_input,
+    Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input,
     resize, run_hosted, terminate,
 };
 pub use hosted_net::SocketApi;
@@ -105,6 +123,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["cleanup"],
     &["send"],
     &["layout"],
+    &["diff", "patch"],
     &["go"],
     &["tab"],
     &["thaw"],
@@ -119,8 +138,14 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["review", "approve"],
+    &["review", "dismiss"],
     &["top", "press"],
+    &["top", "sweep"],
     &["agent-spawn-spec"],
+    &["keep", "tick"],
+    &["watch", "effect"],
+    &["watch", "wake"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -138,6 +163,10 @@ pub struct Io<'io> {
     pub var: &'io dyn Fn(&str) -> Option<String>,
     /// obd's agent session host, which `claude` asks to run the agent; none runs the agent in this process.
     pub host: Option<&'io SocketApi>,
+    /// obd, which `rm` asks to end the PTY sessions of the removed workspace; none when the server is disabled.
+    pub obd: Option<&'io SocketApi>,
+    /// What was piped to the command, read when a command asks.
+    pub stdin: &'io dyn Fn() -> String,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -158,6 +187,8 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
     pub(crate) host: Option<&'ctx SocketApi>,
+    pub(crate) obd: Option<&'ctx SocketApi>,
+    pub(crate) stdin: &'ctx dyn Fn() -> String,
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -171,14 +202,34 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         tabs: io.mux,
         var: io.var,
         host: io.host,
+        obd: io.obd,
+        stdin: io.stdin,
     }
 }
 
 /// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let session = io.mux;
+
+    if let ["review", "dismiss", rest @ ..] = words.as_slice() {
+        return Some(review_dismiss::run(env, rest, io));
+    }
+    if let ["review", "approve", rest @ ..] = words.as_slice() {
+        return Some(review_approve::run(env, rest, io));
+    }
     let mut ctx = ctx_of(env, io);
 
+    if let ["top", "sweep", rest @ ..] = words.as_slice() {
+        let done = top_sweep::run(&mut ctx, session, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["keep", rest @ ..] = words.as_slice() {
+        let done = keep::run(&ctx, session, rest);
+
+        return finish(&mut ctx, done);
+    }
     if let ["claude", rest @ ..] = words.as_slice() {
         // no TypeScript `claude` is left to fall back to: an unreadable state is said, and ends the pane with a message
         let done = claude::run(&mut ctx, rest).map_err(|fault| match fault {
@@ -187,6 +238,22 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
             }
             said @ (Failure::Message(_) | Failure::Reported) => said,
         });
+
+        return finish(&mut ctx, done);
+    }
+    if let ["rm", rest @ ..] = words.as_slice()
+        && rest.contains(&"--begin")
+    {
+        let done = rm_begin_cmd::run(&mut ctx, session, rest).map(|()| 0);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["watch", rest @ ..] = words.as_slice() {
+        let done = match rest {
+            ["wake", ..] => watch_wake::run(&mut ctx, rest),
+            _ => watch_cmd::run(&mut ctx, session, rest),
+        }
+        .map(|()| 0);
 
         return finish(&mut ctx, done);
     }
@@ -214,6 +281,8 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
+        ["diff", "patch", rest @ ..] => diff_patch::run(&mut ctx, rest),
+        ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),

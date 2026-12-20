@@ -8,14 +8,26 @@ mod cases {
 
     #[test]
     fn a_state_file_reads_as_the_typescript_does() {
-        let golden: Value = serde_json::from_str(include_str!("golden/statefile.json")).expect("golden json");
+        let golden: Value =
+            serde_json::from_str(include_str!("golden/statefile.json")).expect("golden json");
 
         for case in golden["cases"].as_array().expect("cases") {
-            let file = case["text"].as_str().map_or(FileText::Missing, |text| FileText::Text(text.to_owned()));
+            let file = case["text"]
+                .as_str()
+                .map_or(FileText::Missing, |text| FileText::Text(text.to_owned()));
             let read = try_read_state(&file);
-            let count = read.state["workspaces"].as_object().map_or(0, serde_json::Map::len);
+            let count = read.state["workspaces"]
+                .as_object()
+                .map_or(0, serde_json::Map::len);
 
-            assert_eq!((read.fault.map_or(Value::Null, Value::from), Value::from(count)), (case["fault"].clone(), case["workspaces"].clone()), "for {case}");
+            assert_eq!(
+                (
+                    read.fault.map_or(Value::Null, Value::from),
+                    Value::from(count)
+                ),
+                (case["fault"].clone(), case["workspaces"].clone()),
+                "for {case}"
+            );
         }
     }
 
@@ -25,7 +37,17 @@ mod cases {
         let broken = try_read_state(&FileText::Text("{".to_owned()));
 
         assert_eq!(unreadable.fault.as_deref(), Some("state.json: EACCES"));
-        assert_eq!(broken.fault.is_some_and(|why| why.starts_with("state.json: ")), true);
-        assert_eq!(broken.state["workspaces"].as_object().map(serde_json::Map::len), Some(0));
+        assert_eq!(
+            broken
+                .fault
+                .is_some_and(|why| why.starts_with("state.json: ")),
+            true
+        );
+        assert_eq!(
+            broken.state["workspaces"]
+                .as_object()
+                .map(serde_json::Map::len),
+            Some(0)
+        );
     }
 }
