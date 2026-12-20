@@ -1191,8 +1191,8 @@ impl Shell {
         })
     }
 
-    /// The element tree of one frame.
-    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+    /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
+    fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -1217,6 +1217,11 @@ impl Shell {
                 height: u32::from(window.viewport_size().height),
             });
         }
+    }
+
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        self.prepare_frame(window, cx);
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| top.turns.lines());
