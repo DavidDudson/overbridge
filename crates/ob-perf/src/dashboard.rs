@@ -236,7 +236,7 @@ fn counted(count: f64, word: &str) -> String {
 }
 
 /// `$1.23` plus a note when some turns had no price; `n/a` when none had.
-fn cost_label(cost: &Cost) -> String {
+pub(crate) fn cost_label(cost: &Cost) -> String {
     if cost.priced <= 0.0 {
         "n/a".to_owned()
     } else if cost.unpriced > 0.0 {
