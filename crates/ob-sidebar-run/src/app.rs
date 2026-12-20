@@ -4,8 +4,8 @@ use std::cell::RefCell;
 
 use ob_pane::{Flow, Input as TermInput, Pane as TermPane, Size};
 use ob_sidebar::{
-    CardView, Chunk, Faults, Footer, HelpGroup, Hours, Input, Model, Paint, Pane, PaneHost, Scene,
-    Screen, SidebarSort,
+    CardView, Chunk, Faults, Footer, HelpGroup, Hours, Input, Model, Pace, Paint, Pane, PaneHost,
+    Scene, Screen, SidebarSort, animate,
 };
 
 /// How the list is sorted, grouped and labelled on this draw.
@@ -17,6 +17,10 @@ pub struct Looks {
     pub version: String,
     /// The local zone's offset from UTC in minutes, for the limit rows.
     pub offset_min: f64,
+    /// How the cards move.
+    pub pace: Pace,
+    /// Why a setting was not taken, shown in an idle footer after the poll's own faults.
+    pub setting_fault: Option<String>,
 }
 
 /// What the pane polls.
@@ -111,13 +115,16 @@ impl<W: World> TermPane for App<W> {
             .fault
             .as_deref()
             .or(self.model.decor_error.as_deref())
-            .or(self.model.error_hint.as_deref());
+            .or(self.model.error_hint.as_deref())
+            .or(looks.setting_fault.as_deref());
+        let now_ms = self.world.now_ms();
+        let list = animate(&self.model.list, now_ms, looks.pace);
         let paint = Paint {
-            list: &self.model.list,
+            list: &list,
             own: &self.own,
             height: size.height,
             width: size.width,
-            now_ms: self.world.now_ms(),
+            now_ms,
             limits: self.model.limits.as_ref(),
             hours: Hours {
                 working: self.model.working_hours.as_ref(),
