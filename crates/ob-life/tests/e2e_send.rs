@@ -7,7 +7,7 @@ mod tmux;
 
 use std::path::Path;
 
-use common::{Ran, Res, drive, world};
+use common::{Ran, Res, drive, drive_with, world};
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -116,6 +116,79 @@ fn a_record_of_an_odd_shape_is_a_message_naming_the_fault() -> Res<()> {
 
     assert_eq!(got.code, 1);
     assert_eq!(got.err, "overbridge: state record has agent as false");
+
+    Ok(())
+}
+
+fn effect(server: &Server, kind: &str, input: &str) -> Res<Ran> {
+    let world = world("send")?;
+
+    drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", kind]),
+        &server.client("ob"),
+        &[],
+        input,
+    )
+}
+
+#[test]
+fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
+    let server = Server::start("nudge-effect");
+    let dir = tempfile::tempdir()?;
+    let out = dir.path().join("typed");
+    open_agent_pane(&server, "w3", &out)?;
+
+    let ran = effect(&server, "nudge", r#"{"ws":"w3","prompt":"CI is green"}"#)?;
+    let waited = server.tmux(&["wait-for", "done"]);
+
+    assert_eq!(
+        (ran.code, ran.out.as_str(), ran.err.as_str()),
+        (0, r#"{"ok":true,"value":true}"#, "")
+    );
+    assert!(waited.ok, "the pane never signalled: {}", waited.stderr);
+    assert_eq!(std::fs::read_to_string(out)?, "CI is green");
+
+    Ok(())
+}
+
+#[test]
+fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
+    let server = Server::start("nudge-fails");
+    let dir = tempfile::tempdir()?;
+    open_agent_pane(&server, "elsewhere", &dir.path().join("typed"))?;
+
+    let no_pane = effect(&server, "nudge", r#"{"ws":"w3","prompt":"hi"}"#)?;
+    let no_ws = effect(&server, "nudge", "{}")?;
+
+    assert_eq!(
+        (no_pane.code, no_pane.out.as_str()),
+        (
+            0,
+            r#"{"ok":false,"error":"w3 has no running agent pane in this tmux session; open its tab with `overbridge tab w3`"}"#
+        )
+    );
+    assert_eq!(
+        (no_ws.code, no_ws.out.as_str()),
+        (0, r#"{"ok":false,"error":"the effect needs `ws`"}"#)
+    );
+
+    Ok(())
+}
+
+#[test]
+fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
+    let server = Server::start("remove-refused");
+    let ran = effect(&server, "remove", r#"{"ws":"@prs"}"#)?;
+    let reply: serde_json::Value = serde_json::from_str(&ran.out)?;
+
+    assert_eq!(
+        (ran.code, reply["ok"].as_bool(), reply["value"].is_string()),
+        (0, Some(true), true),
+        "{}",
+        ran.out
+    );
 
     Ok(())
 }

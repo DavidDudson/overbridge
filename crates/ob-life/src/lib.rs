@@ -81,6 +81,7 @@ mod supervisor;
 mod tab;
 mod thaw;
 mod up;
+mod watch_cmd;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
@@ -129,6 +130,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["top", "press"],
     &["agent-spawn-spec"],
     &["keep", "tick"],
+    &["watch", "effect"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -148,6 +150,8 @@ pub struct Io<'io> {
     pub host: Option<&'io SocketApi>,
     /// obd, which `rm` asks to end the PTY sessions of the removed workspace; none when the server is disabled.
     pub obd: Option<&'io SocketApi>,
+    /// What was piped to the command, read when a command asks.
+    pub stdin: &'io dyn Fn() -> String,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -169,6 +173,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
     pub(crate) host: Option<&'ctx SocketApi>,
     pub(crate) obd: Option<&'ctx SocketApi>,
+    pub(crate) stdin: &'ctx dyn Fn() -> String,
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -183,6 +188,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         var: io.var,
         host: io.host,
         obd: io.obd,
+        stdin: io.stdin,
     }
 }
 
@@ -209,6 +215,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
             }
             said @ (Failure::Message(_) | Failure::Reported) => said,
         });
+
+        return finish(&mut ctx, done);
+    }
+    if let ["watch", rest @ ..] = words.as_slice() {
+        let done = watch_cmd::run(&mut ctx, session, rest).map(|()| 0);
 
         return finish(&mut ctx, done);
     }
