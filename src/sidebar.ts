@@ -44,7 +44,6 @@ import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
 import { stackBranches } from "./stack";
-import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
@@ -153,7 +152,7 @@ export interface Entry {
   card?: StateCard;
   /** A workspace's check queue class icon; it leads the status line, under the agent glyph. */
   priorityIcon?: string;
-  /** Its class rose, but processes started under the old class keep their nice until they restart. */
+  /** Its class rose, but processes started under the old class keep their nice until they restart. Set by the golden recorder only: the TS poll no longer reads the priority report. */
   priorityStuck?: boolean;
   /** The machine-pressure loop stopped one of its build trees; it resumes when the machine is calm. */
   asleep?: boolean;
@@ -319,7 +318,6 @@ function recordFields(ws: string, w: WorkspaceState): Partial<Entry> {
     ...when("blocked", w.removalBlocked),
     ...when("cleanup", cleanupText(ws, w)),
     ...when("localReview", localReviewText(ws, w)),
-    ...when("priorityStuck", Boolean(readPriorityReportCached().workspaces[ws]?.stuck)),
     ...when("asleep", readAsleepCached().has(ws)),
   };
 }
@@ -732,8 +730,8 @@ export function withFinish(e: Entry, finish: Finish | undefined): Entry {
   return e.state === "done" && finish === Finish.Stalled ? { ...judged, glyph: STALLED_GLYPH } : judged;
 }
 
-const ASLEEP_TEXT: StatusLine = { text: "asleep · machine busy", color: "yellow" };
 const PRIORITY_STUCK_TEXT: StatusLine = { text: "priority raised · restart to apply", color: "yellow" };
+const ASLEEP_TEXT: StatusLine = { text: "asleep · machine busy", color: "yellow" };
 const FAULT_COLOR: Color = "red";
 
 const isAttention = (e: Entry): boolean => e.state !== undefined && ATTENTION.includes(e.state);
