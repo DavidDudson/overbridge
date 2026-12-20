@@ -8,6 +8,7 @@
 pub mod backend;
 pub mod daemon;
 pub mod error;
+pub mod holder;
 pub mod host;
 pub mod modes;
 pub mod policy;

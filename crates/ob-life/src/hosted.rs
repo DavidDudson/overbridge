@@ -15,9 +15,6 @@ use serde_json::{Value, json};
 
 use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
 
-/// Set to run agents in obd's session host. Off by default: the agents are obd's children, so an obd restart ends them.
-pub const SESSION_HOST_ENV: &str = "OVERBRIDGE_SESSION_HOST";
-
 /// How long `await_restart` waits between two looks at the session list.
 pub const POLL: Duration = Duration::from_millis(250);
 
@@ -78,11 +75,10 @@ impl std::fmt::Debug for Hosted<'_> {
     }
 }
 
-/// Whether the host is asked at all: not with the server disabled, and only with `OVERBRIDGE_SESSION_HOST` set.
+/// Whether the host is asked at all: always, unless the server is disabled with `OVERBRIDGE_NO_SERVER`.
 #[must_use]
 pub fn enabled(var: &dyn Fn(&str) -> Option<String>) -> bool {
     var("OVERBRIDGE_NO_SERVER").is_none_or(|value| value.is_empty())
-        && var(SESSION_HOST_ENV).is_some_and(|value| !value.is_empty())
 }
 
 /// What comes before and after the part of an argv a restart changes, found by the marker; none when a wrapper hid it.
@@ -242,7 +238,7 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
 
 /// Run the workspace's agent in obd's session host and show it in `term` until it ends for good.
 ///
-/// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the host not enabled):
+/// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the server off):
 /// the caller then supervises it itself. `wait` pauses [`POLL`] between two looks at the session list.
 ///
 /// # Errors
@@ -443,8 +439,8 @@ mod tests {
         }
     }
 
-    fn host_enabled_env(name: &str) -> Option<String> {
-        (name == SESSION_HOST_ENV).then(|| "1".to_owned())
+    fn host_enabled_env(_name: &str) -> Option<String> {
+        None
     }
 
     fn run(fake: &Fake, wrapped: bool) -> (Option<i32>, String) {
@@ -606,12 +602,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::unset(&[], false)]
-    #[case::empty(&[(SESSION_HOST_ENV, "")], false)]
-    #[case::set(&[(SESSION_HOST_ENV, "1")], true)]
-    #[case::no_server(&[(SESSION_HOST_ENV, "1"), ("OVERBRIDGE_NO_SERVER", "1")], false)]
-    #[case::empty_no_server(&[(SESSION_HOST_ENV, "1"), ("OVERBRIDGE_NO_SERVER", "")], true)]
-    fn the_host_is_asked_only_when_enabled(#[case] vars: &[(&str, &str)], #[case] want: bool) {
+    #[case::unset(&[], true)]
+    #[case::no_server(&[("OVERBRIDGE_NO_SERVER", "1")], false)]
+    #[case::empty_no_server(&[("OVERBRIDGE_NO_SERVER", "")], true)]
+    fn the_host_is_asked_unless_the_server_is_off(
+        #[case] vars: &[(&str, &str)],
+        #[case] want: bool,
+    ) {
         let var = |name: &str| {
             vars.iter()
                 .find(|(key, _)| *key == name)

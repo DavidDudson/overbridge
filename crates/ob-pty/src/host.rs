@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::backend::{Backend, ExitInfo, Signal};
+use crate::backend::{Backend, ExitInfo, Signal, Spawned};
 use crate::error::Failure;
 use crate::session::Session;
 use crate::spec::{Size, Spawn};
@@ -133,7 +133,25 @@ impl Host {
         if map.get(id).is_some_and(|live| live.running()) {
             return Err(Failure::Exists(id.to_owned()));
         }
-        let session = Session::start(self.backend.as_ref(), spec, size, self.scrollback_cap)?;
+        let session =
+            Session::start_named(self.backend.as_ref(), id, spec, size, self.scrollback_cap)?;
+        map.insert(id.to_owned(), Arc::clone(&session));
+        drop(map);
+
+        Ok(session)
+    }
+
+    /// Take over a terminal that runs on its own (a holder that outlived the last host) as session `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Exists`] when a session of that name is running; [`Failure`] when its threads cannot start.
+    pub fn adopt(&self, id: &str, spawned: Spawned) -> Result<Arc<Session>, Failure> {
+        let mut map = self.map();
+        if map.get(id).is_some_and(|live| live.running()) {
+            return Err(Failure::Exists(id.to_owned()));
+        }
+        let session = Session::run(spawned, self.scrollback_cap)?;
         map.insert(id.to_owned(), Arc::clone(&session));
         drop(map);
 

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use crate::backend::{Backend, Control, ExitInfo, Signal, Waiter};
+use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 use crate::error::Failure;
 use crate::modes::Modes;
 use crate::scrollback::Scrollback;
@@ -76,7 +76,30 @@ impl Session {
         size: Size,
         scrollback_cap: usize,
     ) -> Result<Arc<Self>, Failure> {
-        let spawned = backend.spawn(spec, size)?;
+        Self::run(backend.spawn(spec, size)?, scrollback_cap)
+    }
+
+    /// As [`Session::start`], for session `id`: the backend may keep its terminal under that name.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure`] when the backend cannot start the child.
+    pub fn start_named(
+        backend: &dyn Backend,
+        id: &str,
+        spec: &Spawn,
+        size: Size,
+        scrollback_cap: usize,
+    ) -> Result<Arc<Self>, Failure> {
+        Self::run(backend.spawn_named(id, spec, size)?, scrollback_cap)
+    }
+
+    /// Host a terminal that is already running (a holder found again after a restart) and begin pumping its output.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure`] when a thread cannot be started.
+    pub fn run(spawned: Spawned, scrollback_cap: usize) -> Result<Arc<Self>, Failure> {
         let session = Arc::new(Self {
             pid: spawned.pid,
             inner: Mutex::new(Inner {

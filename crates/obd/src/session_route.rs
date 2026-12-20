@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use bytes::Bytes;
 use hyper::Method;
 use ob_pty::{ExitInfo, Size, Spawn, error};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const PREFIX: &str = "/session";
@@ -87,7 +87,7 @@ pub fn exit_json(info: &ExitInfo) -> Value {
 ///
 /// The argv of a start is `head + extra + tail`: `extra` is the
 /// part the supervisor changes (`--continue`, a relaunch prompt), as in `agentInvocation` of `src/commands.ts`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Supervise {
     pub ws: String,
     pub meta: PathBuf,
@@ -113,7 +113,7 @@ impl Supervise {
 }
 
 /// `POST /session/spawn`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpawnBody {
     pub id: String,
     /// Used when the session is not supervised.

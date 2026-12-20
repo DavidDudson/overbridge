@@ -179,7 +179,7 @@ ob-job = 5
 ob-localreview = 3
 ob-findings = 6       # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
 ob-lsp = 74           # +config::OnFull, the machine-wide cap policy; +policy::Folder, over_budget, Host::keys/changed for the worktree lifecycle, Client::kill for failed starts; +9: the diagnostics age (#1366) and the watch module (#1370)
-ob-life = 48          # +22 for the Rust `claude`, `up` and `admin`: hosted session client (Hosted, SessionApi, SocketApi and their words), agent_invocation, orchestration_launch; +Branches, the `life.branches` group of the regular branch cull; +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
+ob-life = 47          # +22 for the Rust `claude`, `up` and `admin`: hosted session client (Hosted, SessionApi, SocketApi and their words), agent_invocation, orchestration_launch; +Branches, the `life.branches` group of the regular branch cull; +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
 ob-ws = 139           # +1: `git_hook_main`, the `git-hook` command; +5: admin_name, admin_prompt, orchestrator_system_prompt, scaffold_orchestration and scaffold_plugins for the Rust `admin`, `up` and `claude`; main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
@@ -214,7 +214,7 @@ ob-proc = 87
 ob-propose = 48
 ob-propose-ui = 7   # +decide: `propose-ui decide`
 ob-proto = 128        # +state::LspOptIn, the per-workspace language server opt-in; +gui::BrowserCard; +gui::Snapshot and gui::Resync, the event stream frames
-ob-pty = 92   # +5 for control and view attach: the input and size owner of a session; +belongs_to, Host::restart and Host::reap_workspace: ending a workspace removes its sessions and no supervisor restarts them; +SPAWN_RETRY, RELAUNCH_KILL and ended_for_good, which the Rust `claude` supervisor reads
+ob-pty = 102  # +10 for holders: Holders, Holding, Launch, hold, adopt_all, LINGER, Backend::spawn_named, Session::start_named and run, Host::adopt; +5 for control and view attach: the input and size owner of a session; +belongs_to, Host::restart and Host::reap_workspace: ending a workspace removes its sessions and no supervisor restarts them; +SPAWN_RETRY, RELAUNCH_KILL and ended_for_good, which the Rust `claude` supervisor reads
 ob-shellview = 36
 ob-spawn = 3
 ob-stacks = 18
@@ -242,7 +242,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
-obd = 468             # +10 for diff_run: DiffHandle, new, diff_of, diff_key, answer, watch, Core::set_diffs and diffs, Route::DiffView; +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
+obd = 475             # +7 for holders: holder_run (ProcessLaunch, holders_dir, write_body, read_body, remove_body), SessionHandle::holding and adopt_held; +10 for diff_run: DiffHandle, new, diff_of, diff_key, answer, watch, Core::set_diffs and diffs, Route::DiffView; +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -263,14 +263,14 @@ ob-mcp = 9
 ob-mux = 7   # +conf
 ob-proc = 8
 ob-proto = 10
-ob-pty = 13
+ob-pty = 14
 ob-shellview = 2
 ob-testkit = 1
 ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 36         # +diff_run, which `obd` the binary installs; +lsp_life; +action_run, which obd-client's two-frontend test drives
+obd = 37         # +holder_run, which the holder test starts a real holder from; +diff_run, which `obd` the binary installs; +lsp_life; +action_run, which obd-client's two-frontend test drives
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
