@@ -539,26 +539,25 @@ fn own_command() -> Vec<String> {
         )
 }
 
-/// Asks the daemon to decide a proposal, as the person who holds its human token; with no daemon or token the proposal stays pending.
+/// Asks the daemon to decide a proposal, as the person who holds its human token; true when it ran, false with no daemon, no token or a refusal, and the proposal stays pending.
 ///
-/// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane does not repeat it here.
+/// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
 fn decide_remote(
     client: &obd_client::Client,
     ws: &str,
     id: u64,
     rev: u64,
     action: &ob_propose_ui::Action,
-) {
+) -> bool {
     let (verdict, note) = match action {
         ob_propose_ui::Action::Approve => ("approve", None),
         ob_propose_ui::Action::Deny => ("deny", None),
+        ob_propose_ui::Action::Edit => ("edit", None),
         ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
-        ob_propose_ui::Action::Edit | ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => {
-            return;
-        }
+        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return false,
     };
     let Some(token) = obd_client::human_token(client) else {
-        return;
+        return false;
     };
     let mut args = serde_json::Map::new();
 
@@ -573,14 +572,16 @@ fn decide_remote(
 
     // the key is what every frontend sees: the same decision of the same revision is one action
     let key = format!("{ws}:{id}:{rev}:{verdict}");
-    drop(obd_client::send_human_action(
+    let sent = obd_client::send_human_action(
         client,
         &format!("tui-{}", std::process::id()),
         ob_action::Action::ProposalDecide,
         args,
         &key,
         &token,
-    ));
+    );
+
+    matches!(sent, obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok)
 }
 
 /// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
@@ -634,7 +635,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         std::time::SystemTime::now(),
     );
     let remote = |id: u64, rev: u64, action: &ob_propose_ui::Action| {
-        decide_remote(&client, &ws, id, rev, action);
+        decide_remote(&client, &ws, id, rev, action)
     };
 
     if deciding {
@@ -661,9 +662,6 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     ob_propose_ui::review_pane(&ob_propose_ui::Pane {
         meta: &meta,
         ws: &ws,
-        apply: &apply,
-        alive: &alive,
-        type_text: &type_text,
         remote: &remote,
     });
 

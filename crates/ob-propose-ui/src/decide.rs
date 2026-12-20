@@ -1,4 +1,5 @@
-//! `propose-ui decide <id> <rev> <approve|deny|change> [--note text]`: one decision of the review pane, made without a terminal.
+//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one decision of the review pane, made without a terminal.
+//! `edit` applies the diff and marks the proposal edited; opening the editor on the file is the pane's, as it needs the terminal.
 //!
 //! The daemon runs this as the `proposal.decide` action, so the pane only sends the key it saw and the apply, the batch write and the
 //! typed revise message happen here, once, whichever frontend asked. A proposal the agent revised meanwhile, or one already decided, is
@@ -9,7 +10,7 @@ use ob_propose::Status;
 use crate::act::{ActDeps, act};
 use crate::ui::Action;
 
-const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change> [--note text]";
+const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]";
 
 fn number(word: &str) -> Result<u64, String> {
     word.parse()
@@ -23,6 +24,7 @@ fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
     let action = match (verdict.as_str(), rest) {
         ("approve", []) => Action::Approve,
         ("deny", []) => Action::Deny,
+        ("edit", []) => Action::Edit,
         ("change", [flag, note]) if flag == "--note" && !note.trim().is_empty() => {
             Action::Change(note.clone())
         }
@@ -74,7 +76,7 @@ mod tests {
             file: "a.md".to_owned(),
             kind: Kind::Docs,
             why: "why".to_owned(),
-            diff: "diff".to_owned(),
+            diff: "--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-a\n+b\n".to_owned(),
             applied: false,
         };
 
@@ -130,6 +132,25 @@ mod tests {
             (first, second, item.applies.borrow().len()),
             (
                 Ok("approved".to_owned()),
+                Err("proposal 1 changed or was already decided".to_owned()),
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn an_edit_applies_the_diff_once_and_marks_it_edited() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = world(false);
+
+        seeded(dir.path());
+        let first = run(&item, dir.path(), "1 0 edit");
+        let second = run(&item, dir.path(), "1 0 approve");
+
+        assert_eq!(
+            (first, second, item.applies.borrow().len()),
+            (
+                Ok("edited".to_owned()),
                 Err("proposal 1 changed or was already decided".to_owned()),
                 1
             )
