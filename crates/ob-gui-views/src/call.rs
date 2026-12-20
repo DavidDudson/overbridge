@@ -154,10 +154,12 @@ mod tests {
 
         let words: Vec<(Vec<String>, bool)> = calls
             .iter()
-            .filter_map(|call| {
-                let action = ob_action::Action::parse(call.action)?;
-                let line = ob_action::argv(action, &call.args).ok()?;
-                Some((line, action.needs_human()))
+            .map(|call| {
+                let action = ob_action::Action::parse(call.action)
+                    .unwrap_or_else(|| panic!("the daemon has no action {}", call.action));
+                let line = ob_action::argv(action, &call.args)
+                    .unwrap_or_else(|refused| panic!("{} refused: {refused:?}", call.action));
+                (line, action.needs_human())
             })
             .collect();
 

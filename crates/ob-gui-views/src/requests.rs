@@ -65,7 +65,7 @@ pub enum Refusal {
     Expired,
 }
 
-/// The `overbridge` arguments the shell runs for a command that is not a daemon action.
+/// The `overbridge` arguments the PRs pane asks the shell to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command(pub Vec<String>);
 
