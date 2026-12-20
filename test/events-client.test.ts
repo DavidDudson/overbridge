@@ -54,6 +54,15 @@ describe("event feed resume", () => {
     expect(gui.apply(changed("perf", 3))).toBeUndefined();
   });
 
+  test("a change without seq falls back to the frame id and drops a replay of it", () => {
+    const feed = new Feed();
+
+    expect(feed.apply({ event: "changed", data: '{"key":"a"}', id: 5 })).toEqual({ kind: "changed", key: "a" });
+    expect(feed.apply({ event: "changed", data: '{"key":"a"}', id: 5 })).toBeUndefined();
+    expect(feed.resumeId()).toBe(5);
+    expect(feed.apply({ event: "changed", data: "{}" })).toBeUndefined();
+  });
+
   test("garbage and unknown frames give nothing", () => {
     const feed = new Feed();
 

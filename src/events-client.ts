@@ -35,11 +35,13 @@ function parseSse(buffer: string): SseParse {
 
     for (const line of part.split("\n")) {
       if (line.startsWith("event:")) event = line.slice(6).trim();
-      else if (line.startsWith("id:")) id = Number(line.slice(3).trim());
+      else if (line.startsWith("id:")) id = line.slice(3).trim() === "" ? undefined : Number(line.slice(3));
       else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
     }
 
-    return data.length ? [{ event, data: data.join("\n"), id: id !== undefined && Number.isSafeInteger(id) ? id : undefined }] : [];
+    const frameId = Number.isSafeInteger(id) ? id : undefined;
+
+    return data.length ? [{ event, data: data.join("\n"), id: frameId }] : [];
   });
 
   return { frames, rest };
@@ -48,7 +50,7 @@ function parseSse(buffer: string): SseParse {
 /** What a frame asks of a pane: read one view again, or every view (a new client, or changes the daemon no longer holds). */
 export type FeedUpdate = { kind: "changed"; key: string } | { kind: "reload" };
 
-/** The resume state of one pane across reconnects; mirrors `ob_feed::Feed`. */
+/** The resume position of one pane: the last seq seen, set aside after a resync until its snapshot arrives. */
 export class Feed {
   private last: number | undefined;
   private awaitingSnapshot = false;
@@ -196,7 +198,7 @@ export function subscribeEvents(o: SubscribeOptions): Subscription {
               const update = feed.apply(f);
 
               if (update?.kind === "changed") o.onChange(update.key);
-              else if (update?.kind === "reload") (o.onReload ?? (() => undefined))();
+              else if (update?.kind === "reload") o.onReload?.();
             }
           });
           res.on("end", closeUp);
