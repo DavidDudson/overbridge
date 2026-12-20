@@ -4,6 +4,7 @@ mod actions;
 mod agent_cards;
 mod app;
 mod bindings;
+mod card_facts;
 mod cards;
 mod config;
 mod decorators;
@@ -22,6 +23,7 @@ mod views;
 
 pub use agent_cards::AgentCards;
 pub use actions::{MuxActions, Site};
+pub use card_facts::{CardFactsReader, Inputs as CardFactsInputs};
 pub use bindings::{Facts, MuxBindings};
 pub use app::{App, Look, Looks, Poll, Settled, World};
 pub use cards::{CardFeed, Change, cards_from, view_reader};
