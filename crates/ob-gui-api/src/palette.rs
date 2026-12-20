@@ -261,8 +261,10 @@ mod tests {
                 ("Jump to the first row (g)", &Target::Action(Action::Top)),
                 ("Jump to the last row (G)", &Target::Action(Action::Bottom)),
                 ("Open the selection (enter)", &Target::Action(Action::Enter)),
+                ("New (n)", &Target::Action(Action::New)),
                 ("Kill (d)", &Target::Action(Action::Delete)),
                 ("Freeze (z)", &Target::Action(Action::Freeze)),
+                ("Show more ( )", &Target::Action(Action::Expand)),
                 ("Quit (q)", &Target::Action(Action::Quit)),
             ]
         );

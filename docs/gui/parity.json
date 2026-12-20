@@ -3,7 +3,7 @@
     "id": "sidebar",
     "surface": "Workspace list, selection and tabs",
     "status": "partial",
-    "note": "The window lists workspaces, moves the selection and opens tabs; expanded cards, the new-item prompt and the live feed are missing.",
+    "note": "The window lists workspaces, moves the selection and opens tabs; the live feed is missing.",
     "blocking": true
   },
   {
