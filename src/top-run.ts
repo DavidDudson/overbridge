@@ -24,6 +24,7 @@ import { isFocused, readView, shouldPoll } from "./mux-view";
 const POLL_MS = 2_000;
 const REFRESH_MS = 60_000;
 const READY_TIMEOUT_MS = 60_000;
+const FIT_RETRY_MS = 5_000;
 
 const ESC = "\x1b";
 
@@ -116,6 +117,9 @@ class TopSession {
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
   wantedRows: number | undefined;
+  /** When the last height fit was sent (0 once it answered): a fit that failed waits `FIT_RETRY_MS` before the next draw sends it again. */
+  private fitSentAtMs = 0;
+  private fitInFlight = false;
   readonly painter = createPanePainter();
   lastReloadAtMs = 0;
   lastRefreshAtMs = 0;
@@ -237,8 +241,6 @@ class TopSession {
     this.draw();
   }
 
-  private fitting = false;
-
   /** Tell the multiplexer how many rows the panel needs; `fitHeights` sets the height, and the agent pane below keeps the rest. */
   private fitHeight(shown: TopSnapshot) {
     if (!this.ownPaneId) return;
@@ -246,13 +248,17 @@ class TopSession {
 
     if (needed === this.wantedRows) return;
 
-    if (this.fitting) return;
-    this.fitting = true;
+    if (this.fitInFlight || Date.now() - this.fitSentAtMs < FIT_RETRY_MS) return;
+    this.fitInFlight = true;
+    this.fitSentAtMs = Date.now();
 
     // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
     void forwardFitHeights(this.ownPaneId, needed).then((done) => {
-      this.fitting = false;
-      if (done.ok) this.wantedRows = needed;
+      this.fitInFlight = false;
+      if (done.ok) {
+        this.wantedRows = needed;
+        this.fitSentAtMs = 0;
+      }
     });
   }
 

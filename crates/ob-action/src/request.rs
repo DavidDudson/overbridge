@@ -550,7 +550,8 @@ fn ci_rerun_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<()
 }
 
 /// `%<digits>`, as tmux names a pane.
-fn is_pane_id(text: &str) -> bool {
+#[must_use]
+pub fn is_pane_id(text: &str) -> bool {
     text.strip_prefix('%')
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
 }
