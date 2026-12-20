@@ -1,0 +1,1829 @@
+{
+ "rows": [
+  {
+   "key": "coderabbit",
+   "findings": 40,
+   "actioned": 20,
+   "notActioned": 15,
+   "pending": 5,
+   "byReason": [
+    [
+     "false-positive",
+     6
+    ],
+    [
+     "style",
+     5
+    ],
+    [
+     "wontfix",
+     3
+    ],
+    [
+     "out-of-scope",
+     1
+    ]
+   ],
+   "overlapping": 12,
+   "unique": 28,
+   "ignored": 3,
+   "noise": 9,
+   "decided": 35,
+   "uniqueActioned": 6
+  },
+  {
+   "key": "copilot",
+   "findings": 12,
+   "actioned": 3,
+   "notActioned": 8,
+   "pending": 1,
+   "byReason": [
+    [
+     "duplicate",
+     4
+    ],
+    [
+     "false-positive",
+     4
+    ]
+   ],
+   "overlapping": 5,
+   "unique": 7,
+   "ignored": 0,
+   "noise": 7,
+   "decided": 11,
+   "uniqueActioned": 1
+  },
+  {
+   "key": "mob-review-with-a-very-long-name-that-gets-cut-at-thirty",
+   "findings": 0,
+   "actioned": 0,
+   "notActioned": 0,
+   "pending": 0,
+   "byReason": [],
+   "overlapping": 0,
+   "unique": 0,
+   "ignored": 0,
+   "noise": 0,
+   "decided": 0,
+   "uniqueActioned": 0
+  },
+  {
+   "key": "héllo ✓",
+   "findings": 7,
+   "actioned": 7,
+   "notActioned": 0,
+   "pending": 0,
+   "byReason": [],
+   "overlapping": 0,
+   "unique": 7,
+   "ignored": 1,
+   "noise": 0,
+   "decided": 7,
+   "uniqueActioned": 1
+  }
+ ],
+ "matrices": {
+  "multi": {
+   "sources": [
+    "coderabbit",
+    "copilot",
+    "mob"
+   ],
+   "cells": [
+    [
+     40,
+     5,
+     0
+    ],
+    [
+     5,
+     12,
+     2
+    ],
+    [
+     0,
+     2,
+     0
+    ]
+   ]
+  },
+  "single": {
+   "sources": [
+    "coderabbit"
+   ],
+   "cells": [
+    [
+     40
+    ]
+   ]
+  }
+ },
+ "totals": {
+  "total": 59,
+  "crossSource": 17
+ },
+ "cases": [
+  {
+   "name": "sourceundefined0",
+   "mode": "source",
+   "sort": null,
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · default order \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "sourceundefined1",
+   "mode": "source",
+   "sort": null,
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · default order \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "sourceundefined3",
+   "mode": "source",
+   "sort": null,
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · default order \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 dupli \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-name-that-gets-cut-at-thirty: 0 actioned, 0 not actioned … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"found\",\"desc\":true}0",
+   "mode": "source",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by found ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"found\",\"desc\":true}1",
+   "mode": "source",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "coderabbit",
+    "copilot",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by found ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"found\",\"desc\":true}3",
+   "mode": "source",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by found ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-name-that-gets-cut-at-thirty: 0 actioned, 0 not actioned … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"key\",\"desc\":false}0",
+   "mode": "source",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by name ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"key\",\"desc\":false}1",
+   "mode": "source",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "coderabbit",
+    "copilot",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by name ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"key\",\"desc\":false}3",
+   "mode": "source",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by name ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-name-that-gets-cut-at-thirty: 0 actioned, 0 not actioned … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"actioned\",\"desc\":false}0",
+   "mode": "source",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"actioned\",\"desc\":false}1",
+   "mode": "source",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"actioned\",\"desc\":false}3",
+   "mode": "source",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 dupli \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-name-that-gets-cut-at-thirty: 0 actioned, 0 not actioned … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"overlap\",\"desc\":true}0",
+   "mode": "source",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"overlap\",\"desc\":true}1",
+   "mode": "source",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"overlap\",\"desc\":true}3",
+   "mode": "source",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit",
+    "héllo ✓",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 dupli \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-name-that-gets-cut-at-thirty: 0 actioned, 0 not actioned … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"ignored\",\"desc\":true}0",
+   "mode": "source",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "héllo ✓",
+    "copilot",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓                            7     100%    0%     0      0%   100%       1                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"ignored\",\"desc\":true}1",
+   "mode": "source",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "coderabbit",
+    "héllo ✓",
+    "copilot",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mhéllo ✓                            7     100%    0%     0      0%   100%       1                                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-na     0        -     -     0       -      -       0                                               \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m héllo ✓: 7 actioned, 0 not actioned (no reasons), 1 actioned that no one else raised                                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "source{\"column\":\"ignored\",\"desc\":true}3",
+   "mode": "source",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "héllo ✓",
+    "copilot",
+    "mob-review-with-a-very-long-name-that-gets-cut-at-thirty"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by source · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m mob-review-with-a-very-long-name-that-gets-cut-at-thirty: 0 actioned, 0 not actioned … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewerundefined0",
+   "mode": "reviewer",
+   "sort": null,
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewerundefined1",
+   "mode": "reviewer",
+   "sort": null,
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewerundefined3",
+   "mode": "reviewer",
+   "sort": null,
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 dupli \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"found\",\"desc\":true}0",
+   "mode": "reviewer",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by found ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"found\",\"desc\":true}1",
+   "mode": "reviewer",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by found ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"found\",\"desc\":true}3",
+   "mode": "reviewer",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by found ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"key\",\"desc\":false}0",
+   "mode": "reviewer",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by name ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"key\",\"desc\":false}1",
+   "mode": "reviewer",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by name ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"key\",\"desc\":false}3",
+   "mode": "reviewer",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by name ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"actioned\",\"desc\":false}0",
+   "mode": "reviewer",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"actioned\",\"desc\":false}1",
+   "mode": "reviewer",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"actioned\",\"desc\":false}3",
+   "mode": "reviewer",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 dupli \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"overlap\",\"desc\":true}0",
+   "mode": "reviewer",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"overlap\",\"desc\":true}1",
+   "mode": "reviewer",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"overlap\",\"desc\":true}3",
+   "mode": "reviewer",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "copilot",
+    "coderabbit"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 dupli \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"ignored\",\"desc\":true}0",
+   "mode": "reviewer",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcoderabbit                        40      57%   26%     5     30%    70%       3 false-positive 6, style 5                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                 \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit: 20 actioned, 15 not actioned (false-positive 6, style 5, wontfix 3, out-of-scope 1), 6 actioned that no one else … \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"ignored\",\"desc\":true}1",
+   "mode": "reviewer",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mcopilot                           12      27%   64%     1     42%    58%       0 duplicate 4, false-positive 4                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m copilot: 3 actioned, 8 not actioned (duplicate 4, false-positive 4), 1 actioned that no one else raised                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "reviewer{\"column\":\"ignored\",\"desc\":true}3",
+   "mode": "reviewer",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [
+    "coderabbit",
+    "copilot"
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by reviewer · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m coderabbit                        40      57%   26%     5     30%    70%       3 false \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "categoryundefined0",
+   "mode": "category",
+   "sort": null,
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "categoryundefined1",
+   "mode": "category",
+   "sort": null,
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "categoryundefined3",
+   "mode": "category",
+   "sort": null,
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · default order \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"found\",\"desc\":true}0",
+   "mode": "category",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by found ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"found\",\"desc\":true}1",
+   "mode": "category",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by found ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"found\",\"desc\":true}3",
+   "mode": "category",
+   "sort": {
+    "column": "found",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by found ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           foun▼ actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"key\",\"desc\":false}0",
+   "mode": "category",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by name ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"key\",\"desc\":false}1",
+   "mode": "category",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by name ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"key\",\"desc\":false}3",
+   "mode": "category",
+   "sort": {
+    "column": "key",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by name ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname▲                          found actioned noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"actioned\",\"desc\":false}0",
+   "mode": "category",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"actioned\",\"desc\":false}1",
+   "mode": "category",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"actioned\",\"desc\":false}3",
+   "mode": "category",
+   "sort": {
+    "column": "actioned",
+    "desc": false
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by actioned ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actione▲ noise  open overlap unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"overlap\",\"desc\":true}0",
+   "mode": "category",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"overlap\",\"desc\":true}1",
+   "mode": "category",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"overlap\",\"desc\":true}3",
+   "mode": "category",
+   "sort": {
+    "column": "overlap",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by overlap ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overla▼ unique ignored top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"ignored\",\"desc\":true}0",
+   "mode": "category",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 0,
+   "offset": 0,
+   "height": 18,
+   "width": 130,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: coderabbit undefined%, copilot undefined%    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"ignored\",\"desc\":true}1",
+   "mode": "category",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "single",
+   "selected": 1,
+   "offset": 1,
+   "height": 18,
+   "width": 130,
+   "message": "hi",
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top reasons                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap: only one source has findings                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mhi                                                                                                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "category{\"column\":\"ignored\",\"desc\":true}3",
+   "mode": "category",
+   "sort": {
+    "column": "ignored",
+    "desc": true
+   },
+   "view": "multi",
+   "selected": 3,
+   "offset": 0,
+   "height": 9,
+   "width": 90,
+   "message": null,
+   "listed": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Review findings by category · 7d · by ignored ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mname                           found actioned noise  open overlap unique ignore▼ top …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno findings recorded in this window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m overlap coderabbit: copilot 13%, mob 0% | copilot: coderabbit 42%, mob 17% | mob: cod… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 59 findings, 17 raised by several sources \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}
