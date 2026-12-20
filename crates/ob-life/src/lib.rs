@@ -82,6 +82,8 @@ mod tab;
 mod thaw;
 mod up;
 mod watch_cmd;
+mod watch_deliver;
+mod watch_wake;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
@@ -131,6 +133,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["agent-spawn-spec"],
     &["keep", "tick"],
     &["watch", "effect"],
+    &["watch", "wake"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -219,7 +222,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         return finish(&mut ctx, done);
     }
     if let ["watch", rest @ ..] = words.as_slice() {
-        let done = watch_cmd::run(&mut ctx, session, rest).map(|()| 0);
+        let done = match rest {
+            ["wake", ..] => watch_wake::run(&mut ctx, rest),
+            _ => watch_cmd::run(&mut ctx, session, rest),
+        }
+        .map(|()| 0);
 
         return finish(&mut ctx, done);
     }

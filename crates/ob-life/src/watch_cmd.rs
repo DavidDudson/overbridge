@@ -9,7 +9,9 @@ use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::send::type_into;
 use crate::state::read_workspace;
 use crate::thaw::thaw;
+use crate::watch_deliver::deliver;
 use crate::{Ctx, Session};
+use ob_proto::state::WatchEntry;
 
 /// Why an effect did not run, in the words its caller gets as `error`.
 #[derive(Debug, thiserror::Error)]
@@ -17,7 +19,7 @@ use crate::{Ctx, Session};
 struct EffectError(String);
 
 /// The effects served here; any other kind is left to the next implementation.
-const KINDS: &[&str] = &["remove", "thaw", "nudge"];
+const KINDS: &[&str] = &["remove", "thaw", "nudge", "deliver"];
 
 /// The words of a failure, as the caller's `error`.
 fn said(failure: Failure) -> EffectError {
@@ -68,6 +70,15 @@ fn effect(
     kind: &str,
     input: &Value,
 ) -> Result<Value, EffectError> {
+    if kind == "deliver" {
+        let entry: WatchEntry =
+            serde_json::from_value(input.get("entry").cloned().unwrap_or(Value::Null))
+                .map_err(|fault| EffectError(format!("the effect needs a watch entry: {fault}")))?;
+
+        return deliver(ctx, &entry, field(input, "prompt")?)
+            .map(Value::String)
+            .map_err(said);
+    }
     let ws = field(input, "ws")?;
 
     match kind {
