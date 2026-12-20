@@ -82,9 +82,7 @@ fn pr_act(word: &str, args: Args<'_>) -> Result<Plan, ArgError> {
     if !watch_ref(reference) {
         return Err(ArgError::NotName("ref"));
     }
-    let mut command: Vec<String> = ["prs", "act", word, reference]
-        .map(str::to_owned)
-        .to_vec();
+    let mut command: Vec<String> = ["prs", "act", word, reference].map(str::to_owned).to_vec();
 
     if let Some(head) = args.maybe_text("head")? {
         if head.is_empty() || !head.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -173,12 +171,21 @@ mod tests {
                 argv(PR_MERGE, &json!({"ref": "me/repo#12", "head": "abc123"})),
             ],
             [
-                Ok(words(&["app", "web", "start", "--ws", "w1", "--repo", "app"])),
+                Ok(words(&[
+                    "app", "web", "start", "--ws", "w1", "--repo", "app"
+                ])),
                 Ok(words(&["app", "web", "stop", "--ws", "w1"])),
                 Ok(words(&["top", "press", "r", "--ws", "w1"])),
                 Ok(words(&["watch", "toggle", "me/repo#12"])),
                 Ok(words(&["prs", "act", "ready", "me/repo#12"])),
-                Ok(words(&["prs", "act", "merge", "me/repo#12", "--head", "abc123"])),
+                Ok(words(&[
+                    "prs",
+                    "act",
+                    "merge",
+                    "me/repo#12",
+                    "--head",
+                    "abc123"
+                ])),
             ]
         );
     }

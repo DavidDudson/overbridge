@@ -60,13 +60,22 @@ mod tests {
         assert_eq!(
             [
                 plan(APPROVE, &args),
-                plan(APPROVE, &json!({"id": "0e1b", "digest": "ab12", "workspace": true})),
+                plan(
+                    APPROVE,
+                    &json!({"id": "0e1b", "digest": "ab12", "workspace": true})
+                ),
                 plan(DENY, &args),
             ],
             [
-                Ok(["request", "decide", "approve", "0e1b", "ab12"].map(str::to_owned).to_vec()),
-                Ok(["request", "decide", "workspace", "0e1b", "ab12"].map(str::to_owned).to_vec()),
-                Ok(["request", "decide", "deny", "0e1b", "ab12"].map(str::to_owned).to_vec()),
+                Ok(["request", "decide", "approve", "0e1b", "ab12"]
+                    .map(str::to_owned)
+                    .to_vec()),
+                Ok(["request", "decide", "workspace", "0e1b", "ab12"]
+                    .map(str::to_owned)
+                    .to_vec()),
+                Ok(["request", "decide", "deny", "0e1b", "ab12"]
+                    .map(str::to_owned)
+                    .to_vec()),
             ]
         );
     }
@@ -78,7 +87,10 @@ mod tests {
                 plan(APPROVE, &json!({"id": "0e1b"})),
                 plan(DENY, &json!({"id": "--x", "digest": "ab12"})),
             ],
-            [Err(ArgError::Missing("digest")), Err(ArgError::NotName("id"))]
+            [
+                Err(ArgError::Missing("digest")),
+                Err(ArgError::NotName("id"))
+            ]
         );
     }
 }

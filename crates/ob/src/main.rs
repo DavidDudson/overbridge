@@ -498,8 +498,13 @@ fn decide_remote(
     }
 
     // the key is what both frontends see: the same decision of the same revision is one action
-    ob::action_call::call(client, "proposal.decide", args, &format!("{ws}:{id}:{rev}:{verdict}"))
-        .is_some()
+    ob::action_call::call(
+        client,
+        "proposal.decide",
+        args,
+        &format!("{ws}:{id}:{rev}:{verdict}"),
+    )
+    .is_some()
 }
 
 /// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.

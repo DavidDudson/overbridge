@@ -12,7 +12,8 @@ use crate::ui::Action;
 const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change> [--note text]";
 
 fn number(word: &str) -> Result<u64, String> {
-    word.parse().map_err(|_unreadable| format!("{word} is not a number; {USAGE}"))
+    word.parse()
+        .map_err(|_unreadable| format!("{word} is not a number; {USAGE}"))
 }
 
 fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
@@ -56,7 +57,7 @@ mod tests {
     use std::cell::RefCell;
     use std::path::Path;
 
-    use ob_propose::{ApplyMode, Kind, NewProposal, ModelError, add, read_batch, update_batch};
+    use ob_propose::{ApplyMode, Kind, ModelError, NewProposal, add, read_batch, update_batch};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -170,8 +171,18 @@ mod tests {
 
         seeded(dir.path());
 
-        for text in ["", "1 1", "x 1 approve", "1 1 maybe", "1 1 change", "1 1 approve now"] {
-            assert!(run(&item, dir.path(), text).is_err(), "{text:?} must be refused");
+        for text in [
+            "",
+            "1 1",
+            "x 1 approve",
+            "1 1 maybe",
+            "1 1 change",
+            "1 1 approve now",
+        ] {
+            assert!(
+                run(&item, dir.path(), text).is_err(),
+                "{text:?} must be refused"
+            );
         }
         assert_eq!(item.applies.borrow().len(), 0);
     }

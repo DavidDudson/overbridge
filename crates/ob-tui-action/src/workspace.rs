@@ -3,7 +3,14 @@
 use crate::verb::{ArgError, Args, Plan, Verb};
 
 /// What a removal may be credited to; `kill` is the one that skips the unsaved-work check.
-const CAUSES: &[&str] = &["cleanup", "merged", "session-ended", "kill", "watching", "paused"];
+const CAUSES: &[&str] = &[
+    "cleanup",
+    "merged",
+    "session-ended",
+    "kill",
+    "watching",
+    "paused",
+];
 
 fn rm(args: Args<'_>) -> Result<Plan, ArgError> {
     let mut command: Vec<String> = ["rm", args.name("ws")?, "--begin"]
@@ -59,9 +66,19 @@ mod tests {
     fn a_removal_names_the_workspace_its_cause_and_where_the_user_lands() {
         assert_eq!(
             plan(&json!({"ws": "w1", "cause": "kill", "ifFocused": true, "previous": "w2"})),
-            Ok(["rm", "w1", "--begin", "--cause", "kill", "--landing", "if-focused", "--previous", "w2"]
-                .map(str::to_owned)
-                .to_vec())
+            Ok([
+                "rm",
+                "w1",
+                "--begin",
+                "--cause",
+                "kill",
+                "--landing",
+                "if-focused",
+                "--previous",
+                "w2"
+            ]
+            .map(str::to_owned)
+            .to_vec())
         );
     }
 

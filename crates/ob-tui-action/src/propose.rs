@@ -55,9 +55,19 @@ mod tests {
     fn a_verdict_becomes_the_decide_command() {
         assert_eq!(
             plan(&json!({"ws": "w1", "id": 2, "rev": 3, "verdict": "change", "note": "-shorter"})),
-            Ok(["propose-ui", "decide", "2", "3", "change", "--note", "-shorter", "--ws", "w1"]
-                .map(str::to_owned)
-                .to_vec())
+            Ok([
+                "propose-ui",
+                "decide",
+                "2",
+                "3",
+                "change",
+                "--note",
+                "-shorter",
+                "--ws",
+                "w1"
+            ]
+            .map(str::to_owned)
+            .to_vec())
         );
     }
 

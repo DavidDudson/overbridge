@@ -13,6 +13,7 @@ use ob_mux::{Mux, TabLayout};
 use ob_proc::tree::is_orchestration_tab;
 use serde_json::{Value, json};
 
+use crate::Ctx;
 use crate::next::{Attention, attention_tabs, landing_tab};
 use crate::opening::sidebar_pane_in;
 use crate::order::is_removing;
@@ -21,7 +22,6 @@ use crate::rm_finish::KILL;
 use crate::rm_types::{RemoveError, failed, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use crate::state::update_state;
-use crate::Ctx;
 
 /// The cause a removal is credited to when the caller names none: the Cleanup button.
 const DEFAULT_CAUSE: &str = "cleanup";

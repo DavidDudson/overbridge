@@ -4,8 +4,8 @@
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::rm::{RemoveIo, remove_workspace};
 use crate::layout::own_command;
+use crate::rm::{RemoveIo, remove_workspace};
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_finish::finish_removal;
 use crate::rm_types::RemoveError;

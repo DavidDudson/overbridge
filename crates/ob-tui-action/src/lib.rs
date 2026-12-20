@@ -13,8 +13,8 @@ mod propose;
 mod request;
 mod top;
 mod verb;
-mod workspace;
 mod wire;
+mod workspace;
 
 pub use config::ActionSection;
 pub use verb::{ArgError, Args, Plan, Verb, find};
