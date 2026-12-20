@@ -178,7 +178,7 @@ mod tests {
                 error: String::new(),
             }
         });
-        let handle = ActionHandle::new(runner);
+        let handle = ActionHandle::new(runner).with_human(Arc::new(|given| given == "secret"));
         std::thread::spawn(move || {
             for _ in 0..connections {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -245,6 +245,39 @@ mod tests {
             panic!("not done: {first:?}")
         };
         assert_eq!(done.output, "iceboxed\n");
+    }
+
+    #[test]
+    fn two_frontends_approving_one_request_run_it_once() {
+        let tmp = short_tmp();
+        let (gui, tui) = (client(tmp.path()), client(tmp.path()));
+        let runs = Arc::new(AtomicUsize::new(0));
+        let server = daemon(&gui.sock(), 2, &runs);
+        let shown = json!({ "id": "ab12", "digest": "d1" })
+            .as_object()
+            .cloned()
+            .unwrap();
+
+        let first = send_human_action(
+            &gui,
+            "gui-1",
+            Action::RequestApprove,
+            shown.clone(),
+            "ab12:d1:once",
+            "secret",
+        );
+        let second = send_human_action(
+            &tui,
+            "tui-1",
+            Action::RequestApprove,
+            shown,
+            "ab12:d1:once",
+            "secret",
+        );
+        server.join().unwrap();
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(first, second);
     }
 
     #[test]
