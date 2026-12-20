@@ -2,26 +2,28 @@
 //!
 //! It watches the meta dir's folders and publishes the view keys a write changes (`changed` frames), so the GUI reads a view when
 //! it moves instead of polling. `keys_for_change` and `KeyBatch` are pure; on Linux a thread reads inotify (the `rustix` wrapper,
-//! no new crate), elsewhere nothing is watched and the GUI polls its views, as it does for a folder that cannot be watched.
+//! no new crate), elsewhere a thread scans the same folders every `POLL` and publishes the keys of the files that appeared, changed
+//! (modified time or size) or went, so a client on macOS gets events too, at most `POLL` late.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-#[cfg(any(target_os = "linux", test))]
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
 const WATCHED_DIRS: [&str; 4] = ["", "agent", "requests", "turn"];
 
-#[cfg(any(target_os = "linux", test))]
 /// A burst of writes publishes each key once, this long after the first.
 const BATCH: Duration = Duration::from_millis(50);
 
-#[cfg(any(target_os = "linux", test))]
+/// How often the scan fallback (every host but Linux) looks at the watched folders.
+#[cfg(not(target_os = "linux"))]
+const POLL: Duration = Duration::from_secs(1);
+
 /// How long the watch thread waits for a write before looking at its stop flag.
+#[cfg(target_os = "linux")]
 const STOP_CHECK: Duration = Duration::from_millis(500);
 
-#[cfg(any(target_os = "linux", test))]
 /// `<ws>.json` or `<ws>.turn.json` for a workspace name without a dot (a dotted name is a sidecar such as `<ws>.launcher.json`).
 fn agent_workspace(name: &str) -> Option<&str> {
     let stem = name.strip_suffix(".json")?;
@@ -34,7 +36,6 @@ fn agent_workspace(name: &str) -> Option<&str> {
     .then_some(ws)
 }
 
-#[cfg(any(target_os = "linux", test))]
 /// The view keys a change to `dir/name` makes stale; none for a file no view reads.
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
@@ -52,7 +53,6 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
 /// Keys waiting to publish: each once, `BATCH` after the first of a burst.
 #[derive(Debug, Default)]
 struct KeyBatch {
@@ -60,7 +60,6 @@ struct KeyBatch {
     due: Option<Instant>,
 }
 
-#[cfg(any(target_os = "linux", test))]
 impl KeyBatch {
     /// Hold `keys` (a key already held stays once).
     fn add(&mut self, keys: Vec<String>, now: Instant) {
@@ -122,10 +121,122 @@ pub fn start(meta: &Path, publish: Arc<dyn Fn(&str) + Send + Sync>) -> GuiWatch 
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _unused = (meta, publish);
+        let (meta, flag) = (meta.to_path_buf(), Arc::clone(&stop));
+
+        if let Err(err) = std::thread::Builder::new()
+            .name("obd-gui-scan".to_owned())
+            .spawn(move || scan::run(&meta, publish.as_ref(), &flag))
+        {
+            tracing::warn!("gui watch: could not start: {err}");
+        }
     }
 
     GuiWatch { stop }
+}
+
+/// The scan fallback: what `inotify` reports, found by looking at the folders again and again.
+#[cfg(any(not(target_os = "linux"), test))]
+mod scan {
+    use std::collections::HashMap;
+    use std::path::Path;
+    use std::time::SystemTime;
+
+    use super::{WATCHED_DIRS, keys_for_change};
+
+    /// What the scan keeps of a file: a write moves its modified time or its size.
+    type Stamp = (Option<SystemTime>, u64);
+
+    /// The files of `meta/dir` with their stamps.
+    fn stamps(meta: &Path, dir: &'static str) -> Vec<((&'static str, String), Stamp)> {
+        let Ok(entries) = std::fs::read_dir(meta.join(dir)) else {
+            return Vec::new();
+        };
+
+        entries
+            .flatten()
+            .filter_map(|entry| {
+                let meta = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
+                let name = entry.file_name().into_string().ok()?;
+
+                Some(((dir, name), (meta.modified().ok(), meta.len())))
+            })
+            .collect()
+    }
+
+    type Files = HashMap<(&'static str, String), Stamp>;
+
+    /// The files in `now` that are new or differ from `seen`, and those of `seen` that are not in `now`.
+    fn moved<'a>(
+        seen: &'a Files,
+        now: &'a Files,
+    ) -> impl Iterator<Item = &'a (&'static str, String)> {
+        let changed = now
+            .iter()
+            .filter(|(file, stamp)| seen.get(*file) != Some(*stamp));
+        let gone = seen.iter().filter(|(file, _)| !now.contains_key(*file));
+
+        changed.chain(gone).map(|(file, _)| file)
+    }
+
+    /// The view keys of the files that moved between `seen` and `now`.
+    fn keys_of_moved(seen: &Files, now: &Files) -> Vec<String> {
+        moved(seen, now)
+            .flat_map(|(dir, name)| keys_for_change(dir, name))
+            .collect()
+    }
+
+    /// The files seen by the last scan.
+    #[derive(Debug, Default)]
+    pub(super) struct Scanner {
+        seen: Files,
+        primed: bool,
+    }
+
+    impl Scanner {
+        /// The view keys, sorted and once each, of every file that appeared, changed or went since the last scan. The first scan only learns the
+        /// files, since nothing has changed yet.
+        pub(super) fn scan(&mut self, meta: &Path) -> Vec<String> {
+            let mut now = HashMap::new();
+            for dir in WATCHED_DIRS {
+                now.extend(stamps(meta, dir));
+            }
+
+            let mut keys = if self.primed {
+                keys_of_moved(&self.seen, &now)
+            } else {
+                Vec::new()
+            };
+            self.seen = now;
+            self.primed = true;
+            keys.sort();
+            keys.dedup();
+
+            keys
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn run(
+        meta: &Path,
+        publish: &(dyn Fn(&str) + Send + Sync),
+        stop: &std::sync::atomic::AtomicBool,
+    ) {
+        use std::sync::atomic::Ordering;
+        use std::time::Instant;
+
+        let mut scanner = Scanner::default();
+        let mut batch = super::KeyBatch::default();
+
+        while !stop.load(Ordering::Relaxed) {
+            batch.add(scanner.scan(meta), Instant::now());
+            // a burst published once, as the inotify watch does
+            std::thread::sleep(super::BATCH);
+            for key in batch.take_due(Instant::now()) {
+                publish(&key);
+            }
+            std::thread::sleep(super::POLL);
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -249,6 +360,47 @@ mod tests {
         #[case] keys: &[&str],
     ) {
         assert_eq!(keys_for_change(dir, name), keys);
+    }
+
+    #[test]
+    fn the_scan_names_the_keys_of_files_that_appear_change_and_go() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let agent = dir.path().join("agent");
+        std::fs::create_dir_all(&agent).expect("agent dir");
+        let mut scanner = scan::Scanner::default();
+        let ws1 = vec!["agent:ws1".to_owned(), "sidebar".to_owned()];
+
+        std::fs::write(agent.join("ws0.json"), "{}").expect("write");
+        assert_eq!(
+            scanner.scan(dir.path()),
+            Vec::<String>::new(),
+            "the first scan only learns"
+        );
+        assert_eq!(
+            scanner.scan(dir.path()),
+            Vec::<String>::new(),
+            "nothing moved"
+        );
+
+        std::fs::write(agent.join("ws1.json"), "{}").expect("write");
+        assert_eq!(scanner.scan(dir.path()), ws1, "a new file");
+
+        std::fs::write(agent.join("ws1.json"), "{\"n\":1}").expect("write");
+        assert_eq!(scanner.scan(dir.path()), ws1, "a file that grew");
+
+        std::fs::remove_file(agent.join("ws1.json")).expect("remove");
+        std::fs::write(dir.path().join("state.json"), "{}").expect("write");
+        assert_eq!(
+            scanner.scan(dir.path()),
+            ["agent:ws1", "review", "sidebar"],
+            "a file that went, and the state file that came"
+        );
+        std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");
+        assert_eq!(
+            scanner.scan(dir.path()),
+            Vec::<String>::new(),
+            "a file no view reads"
+        );
     }
 
     #[test]
