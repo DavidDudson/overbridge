@@ -111,7 +111,6 @@ export const withoutDelivered = (file: WakeFile, delivered: readonly WakeBatch[]
   }),
 });
 
-export const withoutBatches = (file: WakeFile, ids: readonly string[]): WakeFile => ({ batches: file.batches.filter((b) => !ids.includes(b.id)) });
 
 export function wakeOutcomeOf(exit: number): WakeOutcome {
   switch (exit) {

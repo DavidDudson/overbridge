@@ -8,7 +8,7 @@ export type LinkPlaceholder = (typeof LINK_PLACEHOLDERS)[number];
 const isPlaceholder = (name: string): name is LinkPlaceholder => LINK_PLACEHOLDERS.some((p) => p === name);
 
 /** The editor link each ide gets when `ide.link` is unset; `none` has no editor link. `{path}` already starts with `/`. */
-export const DEFAULT_LINKS: Record<IdeName, string | undefined> = {
+const DEFAULT_LINKS: Record<IdeName, string | undefined> = {
   [IdeName.Zed]: "zed://file{path}:{line}",
   [IdeName.VsCode]: "vscode://file{path}:{line}",
   [IdeName.WebStorm]: "webstorm://open?file={path}&line={line}",
@@ -24,15 +24,6 @@ export const defaultIde = (name: IdeName): IdeConfig => {
 
 /** A commit-pinned GitHub permalink to one line. */
 export const GITHUB_LINK = "https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}";
-
-/** Problems with an `ide.link` template: unknown placeholders, or no file in it. */
-export function linkTemplateProblems(template: string): string[] {
-  const used = [...template.matchAll(/\{([^}]*)\}/g)].map(([, name = ""]) => name);
-  const unknown = used.flatMap((p) => (isPlaceholder(p) ? [] : [`unknown placeholder {${p}} (allowed: ${LINK_PLACEHOLDERS.map((a) => `{${a}}`).join(", ")})`]));
-  const noFile = used.includes("path") || used.includes("relpath") ? [] : ["needs {path} or {relpath}, so the link names a file"];
-
-  return [...unknown, ...noFile];
-}
 
 /** `template` with every placeholder in `values` filled in; the rest stay as written. */
 export const fillLink = (template: string, values: Partial<Record<LinkPlaceholder, string>>): string =>

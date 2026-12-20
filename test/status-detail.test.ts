@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedState } from "./helpers/seed-state";
 import { Finish } from "../src/finish";
-import { agentStatePath, markSubagent, readAgentDetail } from "../src/agent-state";
+import { agentStatePath, readAgentDetail } from "../src/agent-state";
 import { cacheIsStale, durationText, type Entry, entryLines, Section, STALE_CACHE_MS, stateText, workspacesTitle } from "../src/sidebar";
 
 let tmp: string;
@@ -94,7 +94,8 @@ describe("hook record", () => {
   });
   test("agents counts subagents and live background shells", () => {
     seedState(meta, "w", { state: "done", at: Date.now(), since: Date.now(), bg: [111, 222] });
-    markSubagent(meta, "w", "a1");
+    mkdirSync(join(meta, "agent", "w.sub"), { recursive: true });
+    writeFileSync(join(meta, "agent", "w.sub", "a1"), "");
     expect(readAgentDetail("w", Date.now(), (p) => p === 111)).toMatchObject({ state: "bg", agents: 2 });
   });
   test("a tool name with control characters is dropped by the reader", () => {

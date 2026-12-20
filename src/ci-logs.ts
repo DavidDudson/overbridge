@@ -1,7 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { isRateLimited } from "./rate-limit";
-import { isNumber, isRecord, isString, type Json } from "./util";
 
 /**
  * `overbridge ci logs`: the failing step output of a CI run, trimmed. Pure parts (the trimmer, the render) plus `fetchLogs`,
@@ -15,9 +12,8 @@ import { isNumber, isRecord, isString, type Json } from "./util";
 /** Lines kept per step in the cache, so a later --tail up to this still has them. */
 const KEPT_LINES = 400;
 
-/** Steps shown in one reply, and logs kept in the store. */
+/** Steps shown in one reply. */
 const MAX_SECTIONS = 6;
-const KEPT_FILES = 300;
 
 export interface Section {
   job: string;
@@ -157,31 +153,6 @@ export type LogsReply =
   | { ok: true; sections: Section[]; cached: boolean; /** The run is still going: nothing was stored. */ live: boolean; conclusion?: string }
   | { ok: false; reason: string; paused?: boolean };
 
-export type ParsedLogsRequest = { request: LogsRequest } | { problem: string };
-
-/** A request body as a LogsRequest, or why it is not one this server can run. */
-export function parseLogsRequest(body: string): ParsedLogsRequest {
-  let v: unknown;
-
-  try {
-    v = JSON.parse(body);
-  } catch {
-    return { problem: "body must be a JSON request" };
-  }
-
-  if (!isRecord(v)) return { problem: "body must be a JSON object" };
-  const { slug, job, run } = v;
-
-  if (!isString(slug) || !/^[\w.-]+\/[\w.-]+$/.test(slug)) return { problem: "slug must be owner/name" };
-
-  if ((job === undefined) === (run === undefined)) return { problem: "give exactly one of job and run" };
-  const id = job ?? run;
-
-  if (!isString(id) || !/^\d+$/.test(id)) return { problem: "job and run are numeric ids" };
-
-  return { request: job === undefined ? { slug, run: id } : { slug, job: id } };
-}
-
 export interface LogStore {
   read(key: string): Section[] | undefined;
   write(key: string, sections: Section[]): void;
@@ -282,44 +253,4 @@ export async function fetchLogs(req: LogsRequest, deps: LogsDeps): Promise<LogsR
   if (plan.complete && sections.length > 0) deps.store.write(req.slug + "/" + plan.key, sections);
 
   return served(sections, false, !plan.complete, plan.conclusion);
-}
-
-/** A stored section, or nothing for one that does not have the shape (a hand-edited file reads as a shorter log). */
-function sectionOf(s: Json): Section[] {
-  if (!isRecord(s) || !isString(s.job) || !isString(s.step) || !isNumber(s.total) || !Array.isArray(s.lines) || !s.lines.every(isString)) return [];
-
-  return [{ job: s.job, step: s.step, lines: s.lines, total: s.total }];
-}
-
-const SAFE = (s: string) => s.replace(/[^\w.-]/g, "_");
-
-/** The cache as one small JSON file per log under dir; every failure is a miss, and the newest KEPT_FILES are kept. */
-export function fileStore(dir: string): LogStore {
-  const pathOf = (key: string) => join(dir, SAFE(key) + ".json");
-
-  return {
-    read(key) {
-      try {
-        const v: unknown = JSON.parse(readFileSync(pathOf(key), "utf8"));
-
-        // SAFETY: only this store writes the file, as { v: 1, sections }
-        return isRecord(v) && v.v === 1 && Array.isArray(v.sections) ? v.sections.flatMap(sectionOf) : undefined;
-      } catch {
-        return undefined;
-      }
-    },
-    write(key, sections) {
-      try {
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const tmp = pathOf(key) + "." + process.pid + ".tmp";
-        writeFileSync(tmp, JSON.stringify({ v: 1, sections }) + "\n", { mode: 0o600 });
-        renameSync(tmp, pathOf(key));
-        const files = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at);
-
-        for (const old of files.slice(KEPT_FILES)) unlinkSync(join(dir, old.f));
-      } catch {
-        // a cache that cannot write only costs the next read a fetch
-      }
-    },
-  };
 }

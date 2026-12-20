@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inWatchTurn, isWatchPrompt, recordWatchTurn } from "../src/watch-turn";
+import { inWatchTurn, isWatchPrompt } from "../src/watch-turn";
 import { promptFor, TriggerKind } from "../src/watch";
 
 test("every task the watch types is a watch prompt", () => {
@@ -16,14 +16,13 @@ test("a user prompt is not", () => {
   expect(isWatchPrompt(undefined)).toBe(false);
 });
 
-test("the marker follows the latest prompt", () => {
+test("the marker file is the watch turn", () => {
   const meta = mkdtempSync(join(tmpdir(), "wt-"));
 
-  recordWatchTurn(meta, "ws1", "/resolve-feedback u (overbridge watch: review)");
+  mkdirSync(join(meta, "agent"));
+  writeFileSync(join(meta, "agent", "ws1.watch-turn"), "");
   expect(inWatchTurn(meta, "ws1")).toBe(true);
   expect(inWatchTurn(meta, "ws2")).toBe(false);
-  recordWatchTurn(meta, "ws1", "thanks, now do X");
-  expect(inWatchTurn(meta, "ws1")).toBe(false);
-  recordWatchTurn(meta, "ws1", undefined);
+  rmSync(join(meta, "agent", "ws1.watch-turn"));
   expect(inWatchTurn(meta, "ws1")).toBe(false);
 });

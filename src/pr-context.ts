@@ -1,8 +1,7 @@
 import { isOlder } from "./stamp";
-import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
+import { isJsonObject, isJsonString, type JsonObject, type JsonValue, objectField, parseJson, stringField } from "./json";
 import { CheckBucket, newestPerName, rowOf } from "./pr-checks";
 import { runIds } from "./ci-checks";
-import { type Parsed } from "./gh-bulk";
 
 /**
  * The PR context bundle: everything an agent rebuilds by hand when it picks a PR up (unresolved review threads with their text and
@@ -126,23 +125,6 @@ const nodesOf = (v: JsonValue | undefined): JsonObject[] => {
 
 const hasMore = (v: JsonValue | undefined, flag: "hasNextPage" | "hasPreviousPage"): boolean => (isJsonObject(v) ? objectField(v, "pageInfo")?.[flag] === true : false);
 
-interface Author {
-  login: string;
-  bot: boolean;
-}
-
-const authorOf = (node: JsonObject): Author => {
-  const a = objectField(node, "author");
-
-  return { login: (a && stringField(a, "login")) || "ghost", bot: a !== undefined && stringField(a, "__typename") === "Bot" };
-};
-
-const commentOf = (node: JsonObject): ContextComment => {
-  const { login, bot } = authorOf(node);
-
-  return { id: stringField(node, "id") ?? "", author: login, bot, body: stringField(node, "body") ?? "", createdAt: stringField(node, "createdAt") ?? "", updatedAt: stringField(node, "updatedAt") ?? "" };
-};
-
 /** The check contexts of the last commit, as the rows `pr checks` shows (newest run per name). */
 function checkRows(pull: JsonObject, truncated: string[]) {
   const commit = objectField(nodesOf(pull.commits)[0] ?? {}, "commit");
@@ -164,15 +146,6 @@ function checkRows(pull: JsonObject, truncated: string[]) {
   return newestPerName(contexts).map(rowOf);
 }
 
-/** `SUCCESS`, `FAILURE`, `PENDING` or `NONE` for a set of rows. */
-function rollupOf(rows: readonly { bucket: CheckBucket }[]): string {
-  if (rows.length === 0) return "NONE";
-
-  if (rows.some((r) => r.bucket === CheckBucket.Fail || r.bucket === CheckBucket.Cancel)) return "FAILURE";
-
-  return rows.some((r) => r.bucket === CheckBucket.Pending) ? "PENDING" : "SUCCESS";
-}
-
 /** What the query reads, before the log tails and the conflict facts (which need more than GitHub's reply) are added. */
 export type RawContext = Omit<PrContext, "failing" | "conflict" | "builtAt" | "key" | "rows"> & { rows: ReturnType<typeof checkRows> };
 
@@ -182,113 +155,6 @@ const newest = (stamps: readonly string[]): string => stamps.reduce((a, b) => (a
 /** The cache key: head sha, then the newest thread, comment and review time. */
 export const contextKeyOf = (headSha: string, threads: readonly ContextThread[], reviews: readonly ContextReview[]): string =>
   headSha + ":" + newest([...threads.flatMap((t) => t.comments.map((c) => c.updatedAt)), ...reviews.map((r) => r.submittedAt)]);
-
-/** An unresolved review thread, or none for a resolved one; notes in `truncated` when its comments were cut short. */
-function threadOf(t: JsonObject, truncated: string[]): ContextThread[] {
-  if (t.isResolved === true) return [];
-
-  if (hasMore(t.comments, "hasNextPage") && !truncated.includes("comments")) truncated.push("comments");
-  const comments = nodesOf(t.comments);
-  const first = comments[0];
-  const { login, bot } = first ? authorOf(first) : { login: "ghost", bot: false };
-  const line = numberField(t, "line") ?? numberField(t, "originalLine");
-
-  const thread: ContextThread = {
-    id: stringField(t, "id") ?? "",
-    path: stringField(t, "path") ?? "",
-    outdated: t.isOutdated === true,
-    hunk: (first && stringField(first, "diffHunk")) || "",
-    author: login,
-    bot,
-    comments: comments.map(commentOf),
-  };
-
-  if (line !== undefined) thread.line = line;
-
-  return [thread];
-}
-
-/** A submitted review; a pending one is the user's own unsent draft and yields none. */
-function reviewOf(r: JsonObject): ContextReview[] {
-  const { login, bot } = authorOf(r);
-  const state = stringField(r, "state") ?? "";
-
-  return state === "PENDING" ? [] : [{ id: stringField(r, "id") ?? "", author: login, bot, state, body: stringField(r, "body") ?? "", submittedAt: stringField(r, "submittedAt") ?? "" }];
-}
-
-function requestedOf(n: JsonObject): ContextReviewer[] {
-  const who = objectField(n, "requestedReviewer");
-  const login = who && (stringField(who, "login") ?? stringField(who, "name"));
-
-  return login ? [{ login, bot: stringField(who, "__typename") === "Bot" }] : [];
-}
-
-/** One reply of `CONTEXT_QUERY`. A PR GitHub does not have throws, so it is never cached as empty. */
-export function parseContext(out: string, slug: string, pr: number): Parsed<RawContext> {
-  const body = parseJson(out);
-  const root = isJsonObject(body) ? body : {};
-  const data = objectField(root, "data");
-  const pull = objectField(objectField(data ?? {}, "repository") ?? {}, "pullRequest");
-
-  if (!data || !pull) {
-    const errors = Array.isArray(root.errors) ? root.errors.filter(isJsonObject) : [];
-
-    throw new Error((errors[0] && stringField(errors[0], "message")) || "GitHub has no PR " + slug + "#" + pr);
-  }
-
-  const truncated: string[] = [];
-
-  if (hasMore(pull.reviewThreads, "hasNextPage")) truncated.push("threads");
-
-  if (hasMore(pull.reviews, "hasPreviousPage")) truncated.push("reviews");
-
-  return withRate({ value: contextValue(pull, slug, pr, truncated) }, objectField(data, "rateLimit") ?? {});
-}
-
-/** The bundle's own fields from the pull request node; notes in `truncated` what GitHub cut short. */
-function contextValue(pull: JsonObject, slug: string, pr: number, truncated: string[]): RawContext {
-  const threads = nodesOf(pull.reviewThreads).flatMap((t) => threadOf(t, truncated));
-  const reviews = nodesOf(pull.reviews).flatMap(reviewOf);
-  const requested = nodesOf(pull.reviewRequests).flatMap(requestedOf);
-  const rows = checkRows(pull, truncated);
-  const headSha = stringField(pull, "headRefOid") ?? "";
-
-  return {
-    v: CONTEXT_VERSION,
-    slug,
-    pr,
-    title: stringField(pull, "title") ?? "",
-    state: stringField(pull, "state") ?? "",
-    url: stringField(pull, "url") ?? "",
-    headSha,
-    baseRef: stringField(pull, "baseRefName") ?? "",
-    baseSha: stringField(pull, "baseRefOid") ?? "",
-    mergeable: stringField(pull, "mergeable") ?? "",
-    mergeStateStatus: stringField(pull, "mergeStateStatus") ?? "",
-    checks: rollupOf(rows),
-    updatedAt: stringField(pull, "updatedAt") ?? "",
-    threads,
-    reviews,
-    requested,
-    truncated,
-    rows,
-  };
-}
-
-/** `parsed` with the rate-limit facts the reply carried. */
-function withRate(parsed: Parsed<RawContext>, rate: JsonObject): Parsed<RawContext> {
-  const cost = numberField(rate, "cost");
-  const remaining = numberField(rate, "remaining");
-  const resetAt = stringField(rate, "resetAt");
-
-  if (cost !== undefined) parsed.cost = cost;
-
-  if (remaining !== undefined) parsed.remaining = remaining;
-
-  if (resetAt !== undefined) parsed.resetAt = resetAt;
-
-  return parsed;
-}
 
 /** The failing rows (a cancelled run counts) that have a log to read. */
 export const failingRows = (rows: RawContext["rows"]) => rows.filter((r) => r.bucket === CheckBucket.Fail || r.bucket === CheckBucket.Cancel);
@@ -374,7 +240,7 @@ function probeAgrees(bundle: PrContext, probe: ContextProbe | undefined): boolea
 }
 
 /** Whether a parsed file has the shape of a bundle of this version. Only the store writes it, so the top level is what is checked. */
-export const isPrContext = (v: unknown): v is PrContext => isJsonObject(v) && v.v === CONTEXT_VERSION && isJsonString(v.slug) && Array.isArray(v.threads) && Array.isArray(v.failing) && Array.isArray(v.rows) && Array.isArray(v.requested) && isJsonObject(v.conflict);
+const isPrContext = (v: unknown): v is PrContext => isJsonObject(v) && v.v === CONTEXT_VERSION && isJsonString(v.slug) && Array.isArray(v.threads) && Array.isArray(v.failing) && Array.isArray(v.rows) && Array.isArray(v.requested) && isJsonObject(v.conflict);
 
 /** A stored bundle, or undefined for a file that does not have this shape (another version, hand-edited). */
 export function readBundle(text: string): PrContext | undefined {

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { carrySeenAt, isSilenced, parseMentions, parseStore, readMentions, readStore, type SilenceStore, silencedSince, toggled, watchedUrls } from "../src/silence";
-import { listedRows, listedUrls, MENTION_REFRESH_MS, mentionScanError, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
+import { carrySeenAt, isSilenced, parseMentions, parseStore, readMentions, readStoreForWrite, type SilenceStore, silencedSince, toggled } from "../src/silence";
+import { listedUrls, MENTION_REFRESH_MS, mentionScanError, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
 import { prBadgeFromCache, prListBadge, workBadgeFromCache } from "../src/my-badges";
-import { readPrList, refreshPrList, renderPrList } from "../src/prlist-run";
+import { readPrList, refreshPrList } from "../src/prlist-run";
 import { renderWorklist } from "../src/worklist-run";
 import { rank, type WorkRow } from "../src/pm/worklist";
 import { prsView } from "../src/prs-view";
@@ -108,13 +108,7 @@ describe("store parsing", () => {
   });
 });
 
-describe("watchedUrls and carrySeenAt", () => {
-  test("watches silenced entries and team reviews on GitHub only", () => {
-    const s = store([[URL_B, "silenced", T0], ["https://jira.example/browse/ENG-1", "silenced", T0], ["https://github.com/o/r/pull/5", "unsilenced", T0]]);
-    expect(watchedUrls([{ url: URL_A, group: "team" }, { url: "https://github.com/o/r/pull/6", group: "direct" }], s)).toEqual([URL_B, URL_A]);
-    expect(watchedUrls([{ url: "https://github.com/o/r/pull/5", group: "team" }], s)).toEqual([URL_B]);
-  });
-
+describe("carrySeenAt", () => {
   test("keeps the first sighting of a row already listed", () => {
     const rows = carrySeenAt([pr(), pr({ url: URL_B })], [pr({ seenAt: T0 })], T2);
     expect(rows.map((r) => r.seenAt)).toEqual([T0, T2]);
@@ -145,7 +139,7 @@ describe("views draw a silenced row dim with a bell", () => {
     expect(strip(prsView.render([pr()], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
     expect(strip(prsView.render([pr()], view))).not.toContain("󰂛");
     expect(strip(reviewsView.render([pr({ group: "team" })], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
-    expect(strip(renderPrList("reviews", [], { selected: 0, offset: 0, height: 12, width: 120 }))).toContain("x silence");
+    expect(strip(reviewsView.render([], { ...view, selected: 0 }))).toContain("x silence");
   });
 
   test("work", () => {
@@ -174,15 +168,14 @@ describe("on disk", () => {
   });
 
   test("toggle writes the store; a scan finds the mention that lifts it", () => {
-    expect(listedRows().map((r) => r.url)).toEqual([URL_A, URL_B]);
     expect(toggleSilence({ url: URL_B }, new Date(T1))).toBe("silenced");
-    expect(readStore().get(URL_B)).toEqual({ state: "silenced", at: new Date(T1).toISOString() });
+    expect(readStoreForWrite().get(URL_B)).toEqual({ state: "silenced", at: new Date(T1).toISOString() });
 
     // the scan (Rust: `silence refresh`) writes mentions.json; a mention newer than the silence lifts it
     writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 5, mentions: { [URL_B]: T2 } }));
     expect(readMentions().mentions.get(URL_B)).toBe(T2);
-    expect(isSilenced({ url: URL_B }, readStore(), readMentions().mentions)).toBe(false);
-    expect(isSilenced({ url: URL_A, group: "team", seenAt: T0 }, readStore(), readMentions().mentions)).toBe(true);
+    expect(isSilenced({ url: URL_B }, readStoreForWrite(), readMentions().mentions)).toBe(false);
+    expect(isSilenced({ url: URL_A, group: "team", seenAt: T0 }, readStoreForWrite(), readMentions().mentions)).toBe(true);
   });
 
   test("a failed scan's error is shown as a pane footer, and a good one clears it", () => {
@@ -200,7 +193,7 @@ describe("on disk", () => {
     writeFileSync(join(tmp, ".overbridge", "silenced.json"), JSON.stringify({ items: { "https://github.com/o/r/pull/9": { state: "silenced", at: T0 } } }));
     expect(listedUrls()).toBeUndefined();
     toggleSilence({ url: URL_B }, new Date(T1));
-    expect(readStore().has("https://github.com/o/r/pull/9")).toBe(true);
+    expect(readStoreForWrite().has("https://github.com/o/r/pull/9")).toBe(true);
   });
 
   test.each(["{ half", "[]", '{"item":{}}'])("a toggle refuses to overwrite a store it cannot read: %s", (body) => {
@@ -239,7 +232,7 @@ describe("on disk", () => {
     writeFileSync(join(tmp, ".overbridge", "silenced.json"), JSON.stringify({ items: { "https://github.com/o/r/pull/9": { state: "silenced", at: T0 } } }));
     expect(listedUrls()).toEqual(new Set([URL_A, URL_B]));
     toggleSilence({ url: "https://github.com/o/r/issues/77" }, new Date(T1));
-    expect([...readStore().keys()]).toEqual(["https://github.com/o/r/issues/77"]);
+    expect([...readStoreForWrite().keys()]).toEqual(["https://github.com/o/r/issues/77"]);
   });
 
 });

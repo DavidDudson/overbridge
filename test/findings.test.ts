@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clusters, type Disposition, findingsStats, noiseRate, REASONS, renderFindingsStats, type Resolved, resolve, sameIssue, type StoredFinding } from "../src/findings";
+import { clusters, type Disposition, findingsStats, noiseRate, REASONS, type Resolved, resolve, sameIssue, type StoredFinding } from "../src/findings";
 import { fileFindingsStore } from "../src/findings-store";
 
 const f = (o: Partial<StoredFinding> & { id: string }): StoredFinding => ({ kind: "finding", at: 1, ws: "w", source: "panel", reviewer: "security", file: "src/a.ts", line: 10, severity: "nit", category: "c", summary: "s", recommendation: "r", ...o });
@@ -139,21 +139,4 @@ describe("store", () => {
     expect(store.read("w").map((r) => (r.kind === "finding" ? r.id : `d:${r.kind === "disposition" ? r.id : ""}`))).toEqual(["a", "b", "d:a", "c"]);
     expect(resolve(store.read("w")).findings.find((x) => x.id === "a")?.disposition?.outcome).toBe("actioned");
   });
-});
-
-describe("renderFindingsStats", () => {
-  test("text shows sources, reviewers, matrix and reasons; empty says how to fill it", () => {
-    const rows: Resolved[] = [
-      { ...f({ id: "1", source: "coderabbit", reviewer: "c", summary: "null check missing", recommendation: "add a null check" }), disposition: dis("1") },
-      { ...f({ id: "2", source: "copilot", reviewer: "p", line: 11, summary: "null check missing", recommendation: "add a null check" }), disposition: dis("2", { outcome: "not-actioned", reason: "duplicate", note: "same as the other one" }) },
-    ];
-
-    const text = renderFindingsStats(findingsStats(rows), 30);
-    expect(text).toContain("By source");
-    expect(text).toContain("Overlap");
-    expect(text).toContain("coderabbit+copilot 1");
-    expect(text).toContain("duplicate 1");
-    expect(renderFindingsStats(findingsStats([]), 30)).toContain("No review findings");
-  });
-
 });

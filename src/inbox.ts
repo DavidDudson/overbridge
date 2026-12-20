@@ -48,9 +48,6 @@ export interface InboxFile {
 
 export const EMPTY_INBOX: InboxFile = { events: [] };
 
-/** A read event stays in the file this long before a read prunes it. */
-export const READ_KEPT_MS = 24 * 60 * 60_000;
-
 interface NewEvent {
   id: string;
   category: InboxCategory;
@@ -72,21 +69,8 @@ export function eventOf(n: NewEvent): InboxEvent {
   return event;
 }
 
-export function appendEvent(file: InboxFile, event: InboxEvent): InboxFile {
-  return file.events.some((e) => e.id === event.id) ? file : { events: [...file.events, event] };
-}
-
-const byUrgency = (a: InboxEvent, b: InboxEvent): number => a.priority - b.priority || a.atMs - b.atMs;
-
-/** What the agent has not read, most urgent first, then oldest first. */
-export const unread = (file: InboxFile): InboxEvent[] => file.events.filter((e) => e.readAtMs === undefined).sort(byUrgency);
-
 export const markRead = (file: InboxFile, ids: readonly string[], nowMs: number): InboxFile => ({
   events: file.events.map((e) => (ids.includes(e.id) && e.readAtMs === undefined ? { ...e, readAtMs: nowMs } : e)),
-});
-
-export const withoutOldRead = (file: InboxFile, nowMs: number): InboxFile => ({
-  events: file.events.filter((e) => e.readAtMs === undefined || nowMs - e.readAtMs < READ_KEPT_MS),
 });
 
 export const patchEvent = (file: InboxFile, id: string, patch: Partial<InboxEvent>): InboxFile => ({

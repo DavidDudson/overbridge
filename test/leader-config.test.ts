@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { leaderKey } from "../src/config";
-import { chooseLayout } from "../src/layout";
 import { reposFile } from "../src/paths";
 
 let tmp: string;
@@ -25,27 +24,18 @@ describe("[keys] leader", () => {
     expect(leaderKey()).toEqual({ mod: "ctrl", key: "space" });
   });
 
-  test("is read from repos.toml and reaches the tmux config", () => {
+  test("is read from repos.toml", () => {
     writeFileSync(reposFile(), '[keys]\nleader = "alt-x"\n');
     expect(leaderKey()).toEqual({ mod: "alt", key: "x" });
-    const choice = chooseLayout(["w1"], ["ob"], "s");
-
-    expect(choice.conf).toContain("bind -n M-x switch-client -T overbridge");
   });
 
-  test("a bad value is refused by leaderKey, but never stops the layout", () => {
+  test("a bad value is refused by leaderKey", () => {
     writeFileSync(reposFile(), '[keys]\nleader = "hyper-z"\n');
     expect(() => leaderKey()).toThrow("keys.leader");
-    const choice = chooseLayout(["w1"], ["ob"], "s");
-
-    expect(choice.conf).toContain("bind -n C-Space switch-client -T overbridge");
   });
 
   test("off binds no chord", () => {
     writeFileSync(reposFile(), '[keys]\nleader = "off"\n');
     expect(leaderKey()).toBeNull();
-    const choice = chooseLayout(["w1"], ["ob"], "s");
-
-    expect(choice.conf).not.toContain("switch-client -T overbridge");
   });
 });

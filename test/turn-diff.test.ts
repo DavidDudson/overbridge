@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withState } from "../src/state";
 import { tmuxConf } from "../src/tmux-layout";
-import { NO_SNAPSHOT_ENV, readTurnSnapshot, snapshotTurn } from "../src/turn-snapshot";
+import { NO_SNAPSHOT_ENV, snapshotTurn } from "../src/turn-snapshot";
 
 describe("tmux wheel", () => {
   test("the wheel goes to the app when it wants the mouse, else arrows for an alternate screen, else copy mode", () => {
@@ -22,6 +22,15 @@ describe("turn diff", () => {
   const git = (dir: string, ...args: string[]) => Bun.spawnSync({ cmd: ["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], stdout: "pipe", stderr: "pipe" });
   const dir = () => join(tmp, "w1", "r");
   const meta = () => join(tmp, ".overbridge");
+  /** The turn start the snapshot wrote: `{ at, trees }`, or undefined when none is recorded. */
+
+  const readTurnSnapshot = (metaDir: string, ws: string): { at: number; trees: Record<string, string> } | undefined => {
+    try {
+      return JSON.parse(readFileSync(join(metaDir, "turn", `${ws}.json`), "utf8"));
+    } catch {
+      return undefined;
+    }
+  };
 
   beforeEach(() => {
     tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-turn-")));

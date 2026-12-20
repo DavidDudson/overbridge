@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isJsonObject, isJsonString, numberField, objectField, parseJson, stringField, type JsonValue } from "./json";
+import { isJsonObject, isJsonString, numberField, parseJson, stringField, type JsonValue } from "./json";
 import { wsDir } from "./paths";
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -248,32 +248,5 @@ function writeTurnRing(meta: string, ws: string, ring: readonly RingTurn[]) {
   } catch (e) {
     rmSync(tmp, { force: true });
     throw e;
-  }
-}
-
-export interface TurnSnapshot {
-  at: number;
-  trees: Record<string, string>;
-}
-
-/** The recorded turn start, or undefined when none was taken (no prompt yet, or an unreadable file). */
-export function readTurnSnapshot(meta: string, ws: string): TurnSnapshot | undefined {
-  try {
-    const raw = parseJson(readFileSync(turnSnapshotPath(meta, ws), "utf8"));
-
-    if (!isJsonObject(raw)) return undefined;
-
-    const at = numberField(raw, "at");
-    const trees = objectField(raw, "trees");
-
-    if (at === undefined || !trees) return undefined;
-
-    const out: Record<string, string> = {};
-
-    for (const [repo, tree] of Object.entries(trees)) if (isJsonString(tree) && /^[0-9a-f]{40,64}$/.test(tree)) out[repo] = tree;
-
-    return { at, trees: out };
-  } catch {
-    return undefined;
   }
 }

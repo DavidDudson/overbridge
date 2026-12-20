@@ -1,111 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import type { JsonObject } from "../src/json";
-import { conflictOf, contextKeyOf, CONTEXT_VERSION, isFresh, parseContext, readBundle, UNPROBED_TTL_MS, type GitResult, type PrContext } from "../src/pr-context";
+import { conflictOf, contextKeyOf, CONTEXT_VERSION, isFresh, readBundle, UNPROBED_TTL_MS, type ContextReview, type ContextThread, type GitResult, type PrContext } from "../src/pr-context";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 
-const thread = (id: string, over: JsonObject = {}) => ({
-  id,
-  isResolved: false,
-  isOutdated: false,
-  path: "src/a.ts",
-  line: 12,
-  originalLine: 10,
-  comments: {
-    pageInfo: { hasNextPage: false },
-    nodes: [{ id: "c-" + id, body: "please rename", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-02T00:00:00Z", diffHunk: "@@ -1 +1 @@\n-a\n+b", author: { __typename: "Bot", login: "copilot" } }],
-  },
-  ...over,
-});
+const threads: ContextThread[] = [{ id: "T1", path: "src/a.ts", line: 12, outdated: false, hunk: "@@ -1 +1 @@\n-a\n+b", author: "copilot", bot: true, comments: [{ id: "c-T1", author: "copilot", bot: true, body: "please rename", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-02T00:00:00Z" }] }];
 
-const reply = (pull: JsonObject = {}) =>
-  JSON.stringify({
-    data: {
-      repository: {
-        pullRequest: {
-          title: "feat: x",
-          state: "OPEN",
-          url: "https://github.com/o/r/pull/7",
-          headRefOid: SHA_A,
-          baseRefName: "main",
-          baseRefOid: SHA_B,
-          mergeable: "MERGEABLE",
-          mergeStateStatus: "BLOCKED",
-          updatedAt: "2026-01-03T00:00:00Z",
-          reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [thread("T1"), thread("T2", { isResolved: true }), thread("T3", { isOutdated: true, line: null })] },
-          reviews: { pageInfo: { hasPreviousPage: false }, nodes: [{ id: "R1", state: "CHANGES_REQUESTED", body: "fix it", submittedAt: "2026-01-02T12:00:00Z", author: { __typename: "User", login: "dev" } }] },
-          reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [{ requestedReviewer: { __typename: "Bot", login: "copilot-pull-request-reviewer" } }, { requestedReviewer: { __typename: "Team", name: "core" } }, { requestedReviewer: null }] },
-          commits: {
-            nodes: [
-              {
-                commit: {
-                  statusCheckRollup: {
-                    contexts: {
-                      pageInfo: { hasNextPage: false },
-                      nodes: [
-                        { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/o/r/actions/runs/55/job/66", startedAt: "2026-01-03T00:00:00Z" },
-                        { __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://github.com/o/r/actions/runs/55/job/67", startedAt: "2026-01-03T00:00:00Z" },
-                      ],
-                    },
-                  },
-                },
-              },
-            ],
-          },
-          ...pull,
-        },
-      },
-      rateLimit: { cost: 1, remaining: 4000, resetAt: "2026-01-03T01:00:00Z" },
-    },
-  });
-
-describe("parseContext", () => {
-  const parsed = parseContext(reply(), "o/r", 7);
-  const v = parsed.value;
-
-  test("keeps unresolved threads with ids, bot flag, hunk, path and line", () => {
-    expect(v.threads.map((t) => t.id)).toEqual(["T1", "T3"]);
-    expect(v.threads[0]).toMatchObject({ path: "src/a.ts", line: 12, bot: true, author: "copilot", outdated: false });
-    expect(v.threads[0]!.hunk).toContain("+b");
-    expect(v.threads[0]!.comments[0]!.body).toBe("please rename");
-  });
-
-  test("an outdated thread with no line falls back to its original line", () => {
-    expect(v.threads[1]).toMatchObject({ outdated: true, line: 10 });
-  });
-
-  test("reads reviews, head, base and the rolled-up checks", () => {
-    expect(v.reviews).toEqual([{ id: "R1", author: "dev", bot: false, state: "CHANGES_REQUESTED", body: "fix it", submittedAt: "2026-01-02T12:00:00Z" }]);
-    expect(v).toMatchObject({ v: CONTEXT_VERSION, headSha: SHA_A, baseSha: SHA_B, baseRef: "main", mergeStateStatus: "BLOCKED", checks: "FAILURE", updatedAt: "2026-01-03T00:00:00Z" });
-    expect(v.rows.map((r) => [r.name, r.bucket])).toEqual([["build", "fail"], ["lint", "pass"]]);
-  });
-
-  test("reads the reviews still requested, bots flagged, teams by name", () => {
-    expect(v.requested).toEqual([{ login: "copilot-pull-request-reviewer", bot: true }, { login: "core", bot: false }]);
-  });
-
-  test("reports the rate limit figures", () => {
-    expect(parsed).toMatchObject({ cost: 1, remaining: 4000, resetAt: "2026-01-03T01:00:00Z" });
-  });
-
-  test("says what GitHub cut short", () => {
-    const cut = parseContext(reply({ reviewThreads: { pageInfo: { hasNextPage: true }, nodes: [thread("T1", { comments: { pageInfo: { hasNextPage: true }, nodes: [] } })] } }), "o/r", 7).value;
-    expect(cut.truncated.sort()).toEqual(["comments", "threads"]);
-  });
-
-  test("a PR GitHub does not have is an error, never an empty bundle", () => {
-    expect(() => parseContext(JSON.stringify({ data: { repository: { pullRequest: null } }, errors: [{ message: "Could not resolve to a PullRequest" }] }), "o/r", 9)).toThrow("Could not resolve");
-  });
-});
+const reviews: ContextReview[] = [{ id: "R1", author: "dev", bot: false, state: "CHANGES_REQUESTED", body: "fix it", submittedAt: "2026-01-02T12:00:00Z" }];
 
 describe("key", () => {
   test("moves with the head and with the newest comment or review", () => {
-    const v = parseContext(reply(), "o/r", 7).value;
-    const key = contextKeyOf(v.headSha, v.threads, v.reviews);
-    expect(key.startsWith(SHA_A + ":")).toBe(true);
-    expect(key.endsWith("2026-01-02T12:00:00Z")).toBe(true);
-    expect(contextKeyOf(SHA_B, v.threads, v.reviews)).not.toBe(key);
+    const key = contextKeyOf(SHA_A, threads, reviews);
+    expect(key).toBe(SHA_A + ":2026-01-02T12:00:00Z");
+    expect(contextKeyOf(SHA_B, threads, reviews)).not.toBe(key);
   });
 });
 
@@ -137,12 +44,31 @@ describe("conflictOf", () => {
   });
 });
 
-const bundle = (over: Partial<PrContext> = {}): PrContext => {
-  const raw = parseContext(reply(), "o/r", 7).value;
-  const { rows, ...rest } = raw;
-
-  return { ...rest, rows: rows.map((r) => ({ name: r.name, bucket: r.bucket, link: r.link })), builtAt: 1_000, key: "k", failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }], conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] }, ...over };
-};
+const bundle = (over: Partial<PrContext> = {}): PrContext => ({
+  v: CONTEXT_VERSION,
+  slug: "o/r",
+  pr: 7,
+  title: "feat: x",
+  state: "OPEN",
+  url: "https://github.com/o/r/pull/7",
+  headSha: SHA_A,
+  baseRef: "main",
+  baseSha: SHA_B,
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "BLOCKED",
+  checks: "FAILURE",
+  updatedAt: "2026-01-03T00:00:00Z",
+  builtAt: 1_000,
+  key: "k",
+  threads,
+  reviews,
+  requested: [{ login: "copilot-pull-request-reviewer", bot: true }],
+  rows: [{ name: "build", bucket: "fail", link: "https://github.com/o/r/actions/runs/55/job/66" }],
+  failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }],
+  conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] },
+  truncated: [],
+  ...over,
+});
 
 describe("isFresh", () => {
   const b = bundle();

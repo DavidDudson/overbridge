@@ -1,5 +1,5 @@
 import type { FindingRecord, ReviewerTally, ReviewRecord } from "./history";
-import { ranPanel, reviewStats } from "./review-stats";
+import { ranPanel } from "./review-stats";
 
 /** A review record with the workspace it was written in. */
 export interface WsReview {
@@ -174,53 +174,3 @@ export function reviewerMetrics(panels: readonly WsReview[]): ReviewerMetrics[] 
 
 /** The reviewers worth dropping from `review.personas` or adding to `review.exclude`. `code-review` is listed too: it is a reviewer like the rest. */
 export const dropCandidates = (rows: readonly ReviewerMetrics[]): ReviewerMetrics[] => rows.filter((r) => r.verdict !== undefined);
-
-const pct = (x: number | undefined) => (x === undefined ? "—" : `${Math.round(100 * x)}%`);
-
-const dur = (ms: number | undefined) => (ms === undefined ? "—" : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 60_000).toFixed(1)}m`);
-
-const num = (x: number | undefined, digits = 1) => (x === undefined ? "—" : x.toFixed(digits));
-
-/** The rows as a text table. */
-export function renderMetrics(rows: readonly ReviewerMetrics[]): string[] {
-  const head = ["Reviewer", "Runs", "Fail", "Skip", "Found", "/run", "CR", "Nit", "Fut", "Fixed", "Dup", "Median", "p95", "Total", "Useful/min", "Useful/$", "Cost"];
-
-  const body = rows.map((r) => [r.name, String(r.runs), String(r.failed), pct(r.skippedRate), String(r.foundTotal), num(r.perRun), String(r.found.changeRequested), String(r.found.nit), String(r.found.future), pct(r.fixedRate), pct(r.duplicateRate), dur(r.medianMs), dur(r.p95Ms), dur(r.totalMs), num(r.usefulPerMin), num(r.usefulPerUsd), r.costUsd === undefined ? "—" : `$${r.costUsd.toFixed(2)}`]);
-  const widths = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i]?.length ?? 0)));
-  const line = (cells: string[]) => cells.map((c, i) => (i === 0 ? c.padEnd(widths[i] ?? 0) : c.padStart(widths[i] ?? 0))).join("  ");
-  const out = [line(head), ...body.map(line)];
-  const drop = dropCandidates(rows);
-
-  if (drop.length) {
-    out.push("", "Candidates to drop (review.exclude):", ...drop.map((r) => `  ${r.name}: ${r.verdict === "never-finds" ? `found nothing in ${r.runs} runs` : `only duplicates in ${r.runs} runs`}`));
-  }
-
-  return out;
-}
-
-interface StatsReport {
-  days: number;
-  panels: number;
-  reused: number;
-  failedPanels: number;
-  meanPanelSize: number;
-  reviewers: ReviewerMetrics[];
-  drop: string[];
-}
-
-/** `review stats` and `history --by reviews`: the report for the records in the filter, as JSON or text. */
-export function statsReport(all: readonly WsReview[], days: number, filter: ReviewFilter = {}, json = false): string {
-  const panels = latestPanels(all, filter);
-  const inScope = all.filter((r) => r.record.at >= (filter.since ?? 0) && (filter.repo === undefined || r.record.repo === filter.repo) && (filter.ws === undefined || r.ws === filter.ws));
-  const base = reviewStats(inScope.map((r) => r.record));
-  const reviewers = reviewerMetrics(panels);
-  const report: StatsReport = { days, panels: base.panels, reused: base.reused, failedPanels: base.failedPanels, meanPanelSize: base.meanPanelSize, reviewers, drop: dropCandidates(reviewers).map((r) => r.name) };
-
-  if (json) return JSON.stringify(report, null, 2);
-
-  if (base.panels === 0) return `No mob-review panels recorded in the last ${days} days.`;
-
-  const head = `${base.panels} panels in the last ${days} days, ${base.meanPanelSize.toFixed(1)} reviewers per panel on average${base.reused ? `, ${base.reused} skipped as already reviewed` : ""}${base.failedPanels ? `, ${base.failedPanels} failed` : ""}.`;
-
-  return [head, "", ...renderMetrics(reviewers)].join("\n");
-}

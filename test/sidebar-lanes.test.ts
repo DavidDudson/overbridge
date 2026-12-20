@@ -1,8 +1,10 @@
 import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Finish } from "../src/finish";
 import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, wantsYou, withWaitingGlyph } from "../src/sidebar";
-import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
+import { readTooling } from "../src/agent-state";
 import { checksOf } from "../src/sidebar";
 import { metaDir } from "../src/paths";
 
@@ -65,20 +67,13 @@ describe("lanes", () => {
   });
 
   test("the tooling marker is set and cleared", () => {
-    markTooling(metaDir(), "tw");
+    mkdirSync(join(metaDir(), "agent", "tw.tooling"), { recursive: true });
+    writeFileSync(join(metaDir(), "agent", "tw.tooling", "_"), "");
     expect(readTooling("tw")).toBe(true);
     expect(readTooling("tw", Date.now() + 31 * 60_000)).toBe(false);
-    clearTooling(metaDir(), "tw");
+    rmSync(join(metaDir(), "agent", "tw.tooling"), { recursive: true, force: true });
     expect(readTooling("tw")).toBe(false);
-  });
-
-  test("only a queued check is not tooling", () => {
-    expect(isCheckCommand("overbridge check app -- vitest run")).toBe(true);
-    expect(isCheckCommand("git status")).toBe(false);
-    expect(isCheckCommand("rg 'overbridge check' src")).toBe(false);
-    expect(isCheckCommand("CI=1 overbridge check app -- vitest")).toBe(true);
-  });
-});
+  });});
 
 describe("checks per workspace", () => {
   const t = (ws: string) => ({ pid: 1, ws, repo: "r", command: "c", queuedAtMs: 0 });

@@ -1,6 +1,4 @@
-import { isJsonObject, parseJson, stringField } from "./json";
 import type { ReviewerView } from "./reviewers";
-import type { PrView } from "./top";
 
 /**
  * `overbridge pr checks`: a PR's checks as `gh pr checks --json name,state,bucket,link` prints them, read from the server's
@@ -58,57 +56,3 @@ export const newestPerName = (contexts: readonly Context[]): Context[] =>
       }, new Map<string, Context>())
       .values(),
   ];
-
-export interface ChecksReport {
-  rows: CheckRow[];
-  /** Why the rows may be out of date, for stderr. */
-  notes: string[];
-}
-
-/**
- * The rows to print for `view`. While GitHub's head for the PR is not `localHead` (a push not read yet, or commits not
- * pushed), a pending row says so, so a poll that waits for no pending rows keeps waiting instead of reading the old
- * commit's checks as this one's.
- */
-export function checksReport(view: PrView, localHead?: string): ChecksReport {
-  const rows = newestPerName(view.statusCheckRollup ?? []).map(rowOf);
-  const notes: string[] = [];
-
-  if (localHead !== undefined && view.headRefOid !== undefined && view.headRefOid !== localHead) {
-    const name = `GitHub's head ${view.headRefOid.slice(0, 7)} is not local HEAD ${localHead.slice(0, 7)}: push it, or wait for the next read`;
-    rows.push({ name, state: "PENDING", bucket: CheckBucket.Pending, link: view.url ?? "" });
-    notes.push(name);
-  }
-
-  return { rows, notes };
-}
-
-/** What the server's `GET /pr-checks` answers: the PR's view (null when GitHub has no such PR) and why it may be stale. */
-export interface ServedView {
-  view?: PrView | null;
-  error?: string;
-}
-
-/** The server's reply body, or undefined when it is not one. */
-export function parseServedView(body: string): ServedView | undefined {
-  try {
-    const reply = parseJson(body);
-
-    if (!isJsonObject(reply)) return undefined;
-    const out: ServedView = {};
-    const error = stringField(reply, "error");
-
-    if (error !== undefined) out.error = error;
-
-    if (isJsonObject(reply.view)) {
-      // SAFETY: the server sends the batch's `PrView` as it holds it; every field is optional
-      out.view = reply.view as PrView;
-    } else if (reply.view === null) {
-      out.view = null;
-    }
-
-    return out;
-  } catch {
-    return undefined;
-  }
-}

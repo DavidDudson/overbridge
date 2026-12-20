@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PrRow } from "../src/pr-rows";
-import { defaultReviewEnvConfig as defaults } from "../src/project-config";
 import { refreshPrompt, reviewKey, reviewPlan, reviewTick, reviewWsName, type ReviewDeps } from "../src/review-env";
 import { ReviewStatus, type State } from "../src/state";
 
-const defaultReviewEnvConfig = () => ({ ...defaults(), enabled: true });
+const defaultReviewEnvConfig = () => ({ enabled: true, maxActive: 3, includeTeams: false });
 
 const row = (n: number, over: Partial<PrRow> = {}): PrRow => ({ repo: "acme/app", number: n, title: `pr ${n}`, url: `https://github.com/acme/app/pull/${n}`, author: "bob", draft: false, updatedAt: "2026-01-01T00:00:00Z", head: `h${n}`, group: "direct", ...over });
 

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
-import { agyArgs, agyHooks, agyPluginProblems, agySettingsPath, agySkills, agyTrust, agyUntrust, copyAgySkills, scaffoldAgy } from "../src/agy";
+import { agyHooks, agySettingsPath, agySkills, agyTrust, agyUntrust, copyAgySkills, scaffoldAgy } from "../src/agy";
 import { agentDir } from "../src/layout";
 import { root, wsDir } from "../src/paths";
 import { agentOf, workspaceFault } from "../src/state";
@@ -26,13 +26,6 @@ describe("agent kind", () => {
     expect(agentOf({ created: "", repos: {} })).toBe(AgentKind.Claude);
     expect(workspaceFault({ created: "", repos: {}, agent: "codex" })).toBe('state record has agent as "codex"');
     expect(workspaceFault({ created: "", repos: {}, agent: AgentKind.Agy })).toBeUndefined();
-  });
-});
-
-describe("agyArgs", () => {
-  test("keeps --continue and turns the prompt after -- into -i", () => {
-    expect(agyArgs(["--continue", "--", "/loop-item 12"])).toEqual(["agy", "--continue", "-i", "/loop-item 12"]);
-    expect(agyArgs([])).toEqual(["agy"]);
   });
 });
 
@@ -193,17 +186,6 @@ describe("agySkills, copies and manifest", () => {
 
     expect(existsSync(join(agents, "skills.json"))).toBe(false);
     expect(existsSync(join(agents, "skills", "read-handoff", "SKILL.md"))).toBe(true);
-  });
-
-  test("agyPluginProblems names a missing agy and a missing skills folder", () => {
-    const { errors } = agyPluginProblems(join(tmp, "nowhere"), () => false);
-    expect(errors[0]).toContain("agy is not on PATH");
-    expect(errors.some((e) => e.includes("plugin-review/skills is missing"))).toBe(true);
-  });
-
-  test("agyPluginProblems names a missing required skill", () => {
-    const { errors } = agyPluginProblems(join(tmp, "nowhere"), () => true, () => ["the 'gh-stack' skill is not installed"]);
-    expect(errors).toContain("the 'gh-stack' skill is not installed");
   });
 });
 

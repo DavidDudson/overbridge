@@ -6,7 +6,7 @@ import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type Comman
 import { CheckExit, recordCheck, recordKilled } from "../src/check-queue";
 import { WaitCause } from "../src/wait-cause";
 import { readLocalFacts } from "../src/progress-facts";
-import { duration, summaries, summaryLines } from "../src/history-report";
+import { duration } from "../src/history-report";
 
 let dir: string;
 
@@ -248,16 +248,5 @@ describe("recordCheck", () => {
 describe("report", () => {
   test("duration", () => {
     expect([duration(120), duration(3400), duration(45_000), duration(252_000), duration(3_900_000)]).toEqual(["120ms", "3.4s", "45s", "4m12s", "1h05m"]);
-  });
-  test("summaries respect the window and name; lines mention the split", () => {
-    const store = fileStore(dir);
-    store.append("a", ev(0, "UserPromptSubmit"));
-    store.append("a", ev(1000, "Stop"));
-    store.append("b", ev(1, "Stop"));
-    expect(summaries(store, undefined, "a")).toHaveLength(1);
-    expect(summaries(store, 500, undefined, 2000).find((r) => r.ws === "a")?.summary.turns).toBe(0);
-    const text = summaryLines(summaries(store, undefined, "a")[0]!).join("\n");
-    expect(text).toContain("a: 1 turn");
-    expect(text).toContain("model");
   });
 });

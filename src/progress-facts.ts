@@ -173,18 +173,5 @@ export const withCheck = (f: LocalFacts, key: string, result: CheckResult, at: n
   checks: { ...f.checks, [key]: { ...f.checks?.[key], ...(result === CheckResult.Passed ? { okAt: at } : { failAt: at }) } },
 });
 
-/** A mob-review panel ran and kept `findings` to fix. */
-const withReview = (f: LocalFacts, findings: number, at: number): LocalFacts => ({ ...f, review: { at, findings } });
-
-/** The panel's fixes are in (`review mark`). */
-const withMarked = (f: LocalFacts, at: number): LocalFacts => ({ ...f, markedAt: at });
-
 export const recordCheckOutcome = (ws: string, group: string, result: CheckResult, at = Date.now(), meta = metaDir()) =>
   updateLocalFacts(ws, (f) => withCheck(f, group, result, at), meta);
-
-export const recordReviewFindings = (ws: string, findings: number, at = Date.now(), meta = metaDir()) => updateLocalFacts(ws, (f) => withReview(f, findings, at), meta);
-
-export const recordReviewMarked = (ws: string, at = Date.now(), meta = metaDir()) => updateLocalFacts(ws, (f) => withMarked(f, at), meta);
-
-/** Forget `ws`'s facts under the writers' lock, so new work on the workspace does not inherit the last item's checks and reviews. */
-export const clearLocalFacts = (ws: string, meta = metaDir()) => updateLocalFacts(ws, () => ({}), meta);

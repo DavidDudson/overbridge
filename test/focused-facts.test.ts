@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze, type FileFacts, focusedDiff, Noise, parseDiff, renderStats, statsOf } from "../src/focused-diff";
-
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+import { analyze, type FileFacts, Noise, parseDiff } from "../src/focused-diff";
 
 /** A one-hunk diff for `path` from raw body lines (each starting with ` `, `-` or `+`). */
 function hunkDiff(path: string, body: string[], mode = ""): string {
@@ -91,45 +89,6 @@ describe("new test files and generated files", () => {
   });
 });
 
-describe("an added file's outline", () => {
-  const added = (path: string, lines: string[]) =>
-    [`diff --git a/${path} b/${path}`, "new file mode 100644", "--- /dev/null", `+++ b/${path}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`), ""].join("\n");
-
-  test("a long file shows its declarations and members, not its imports, bodies or closers", () => {
-    const body = [
-      "import { a } from 'a';",
-      "import {",
-      "  b,",
-      "} from 'b';",
-      "",
-      "// note",
-      "export class Table {",
-      "  rows() {",
-      "    const deep = 1;",
-      "    return deep;",
-      "  }",
-      "}",
-      ...Array.from({ length: 30 }, (_, i) => `    body${i}();`),
-    ];
-
-    const out = strip(focusedDiff(added("src/t.ts", body)));
-
-    expect(out).toContain("+export class Table {");
-    expect(out).toContain("+  rows() {");
-    expect(out).not.toContain("import");
-    expect(out).not.toContain("deep");
-    expect(out).not.toContain("body1()");
-    expect(out).toMatch(/⋯ \d+ more lines \(outline\)/);
-  });
-
-  test("a short file prints whole", () => {
-    const out = strip(focusedDiff(added("src/t.ts", ["const a = 1;", "    nested();"])));
-
-    expect(out).toContain("+    nested();");
-    expect(out).not.toContain("more lines");
-  });
-});
-
 describe("layout-only lines inside a real change", () => {
   test("lines difftastic did not report are dropped and counted", () => {
     const diff = hunkDiff("a.ts", ["-foo(a,", "-  b)", "-const x = 1", "+foo(a, b)", "+const x = 2"]);
@@ -137,7 +96,6 @@ describe("layout-only lines inside a real change", () => {
     const change = file!.hunks[0]!.parts[0]!;
 
     expect(change).toMatchObject({ removed: ["const x = 1"], added: ["const x = 2"], layout: 3 });
-    expect(strip(focusedDiff(diff, { facts: new Map([["a.ts", facts({ oldChanged: [3], newChanged: [2] })]]) }))).toContain("format 3 more lines re-indented or reflowed");
   });
 });
 
@@ -152,12 +110,6 @@ describe("the same change in many files", () => {
     expect(files.map((f) => f.noise)).toEqual([undefined, Noise.Repeated, Noise.Repeated, undefined]);
     expect(files[0]!.repeats).toEqual(["b.ts", "c.ts"]);
     expect(files[1]!.sameAs).toBe("a.ts");
-
-    const out = strip(focusedDiff(text));
-
-    expect(out).toContain("focused diff 2 of 4 files");
-    expect(out).toContain("(the same change in 2 more files, listed below)");
-    expect(out).toContain("b.ts  repeated of a.ts +1 −1");
   });
 
   test("two files are not a group, a different edit is not the same, and keep shows every file", () => {
@@ -170,22 +122,5 @@ describe("the same change in many files", () => {
     const three = [file("a.ts", edit), file("b.ts", edit), file("c.ts", edit)].join("");
 
     expect(analyze(parseDiff(three), { keep: new Set([Noise.Repeated]) }).map((f) => f.noise)).toEqual([undefined, undefined, undefined]);
-  });
-});
-
-describe("stats", () => {
-  test("files and lines before and after, and what hid the rest", () => {
-    const text = [
-      hunkDiff("src/real.ts", ["-const a = 1", "+const a = 2"]),
-      hunkDiff("src/fmt.ts", ["-foo(1)", "+foo(1);"]),
-      hunkDiff("bun.lock", ["-a", "+b"]),
-    ].join("");
-
-    const stats = statsOf(analyze(parseDiff(text)));
-
-    expect(stats).toMatchObject({ files: 3, review: 1, lines: 6, reviewLines: 2 });
-    expect(stats.hidden.get(Noise.Format)).toMatchObject({ blocks: 1, lines: 2 });
-    expect(stats.hidden.get(Noise.Generated)).toMatchObject({ files: 1, lines: 2 });
-    expect(renderStats(stats)).toContain("files  3 → 1  (-67%)");
   });
 });

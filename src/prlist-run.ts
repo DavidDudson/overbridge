@@ -182,46 +182,6 @@ export function actionForKey(key: string, row: PrRow | undefined): PrAction | un
   return allowed.find((a) => ACTION_KEY[a].key === key);
 }
 
-const SEARCH_FIELDS = "number,title,url,repository,author,isDraft,updatedAt";
-
-/** The `gh search prs` command for a list. No orgs means every owner `gh` can see. */
-export function searchCommand(kind: PrListKind, orgs: readonly string[]): string[] {
-  return [
-    "gh", "search", "prs",
-    kind === "prs" ? "--author=@me" : "--review-requested=@me",
-    "--state=open",
-    ...orgs.map((o) => `--owner=${o}`),
-    "--sort=updated",
-    "--limit=100",
-    "--json", SEARCH_FIELDS,
-  ];
-}
-
-interface SearchHit {
-  number: number;
-  title: string;
-  url: string;
-  repository: { nameWithOwner: string };
-  author: { login: string };
-  isDraft: boolean;
-  updatedAt: string;
-}
-
-/** Rows from `gh search prs --json` output. */
-export function rowsFromSearch(json: string): PrRow[] {
-  const hits: SearchHit[] = JSON.parse(json);
-
-  return hits.map((h) => ({
-    repo: h.repository.nameWithOwner,
-    number: h.number,
-    title: h.title,
-    url: h.url,
-    author: h.author?.login ?? "",
-    draft: h.isDraft,
-    updatedAt: h.updatedAt,
-  }));
-}
-
 /** Runs `overbridge <kind> refresh` in a child, so the pane keeps drawing while `gh` runs. */
 async function refreshPrListInChild(kind: PrListKind, o: { force?: boolean } = {}): Promise<{ ok: boolean; error: string }> {
   const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
@@ -241,21 +201,6 @@ const VIEWS = { prs: prsView, reviews: reviewsView } as const;
 
 /** The panel's tables, top to bottom: my PRs, then the reviews asked of me. */
 const KINDS: readonly PrListKind[] = ["prs", "reviews"];
-
-/** The panel as screen rows for one list. Pure, so it is snapshot-tested. */
-export function renderPrList(kind: PrListKind, rows: readonly PrRow[], frame: PrListFrame): string[] {
-  return VIEWS[kind].render(rows, { message: "", now: Date.now(), ...frame });
-}
-
-/** Where a table is drawn: the cursor, the scroll and the size, with an optional footer message and clock. */
-interface PrListFrame {
-  selected: number;
-  offset: number;
-  height: number;
-  width: number;
-  message?: string;
-  now?: number;
-}
 
 /** The fewest lines a table keeps: its frame and one row. */
 const minHeight = (kind: PrListKind): number => (VIEWS[kind].chrome ?? CHROME) + 1;

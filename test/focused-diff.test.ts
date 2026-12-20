@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze, focusedDiff, importTarget, Noise, parseDiff, sideRows } from "../src/focused-diff";
-
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+import { analyze, importTarget, Noise, parseDiff } from "../src/focused-diff";
 
 /** A one-hunk diff for `path` from raw body lines (each starting with ` `, `-` or `+`). */
 function hunkDiff(path: string, body: string[]): string {
@@ -146,8 +144,8 @@ describe("noise classification, languages and joined lines", () => {
     expect(noises(hunkDiff("a.ts", [...run, "-}", ...FILLER, ...back]))[0]).toBeUndefined();
   });
 
-  test("bidi and zero-width characters never reach the output", () => {
-    expect(focusedDiff(hunkDiff("a.ts", ["+const ok = 1; // \u202e\u200b"]))).not.toMatch(/[\u202e\u200b]/);
+  test("bidi and zero-width characters never reach the parsed text", () => {
+    expect(parseDiff(hunkDiff("a.ts", ["+const ok = 1; // \u202e\u200b"]))[0]!.hunks[0]!.lines[0]!.text).not.toMatch(/[\u202e\u200b]/);
   });
 
   test("a rename with a mode change is not collapsed as a plain rename", () => {
@@ -159,10 +157,8 @@ describe("noise classification, languages and joined lines", () => {
     expect(noises(hunkDiff("a.go", [" want := []string{", '-\t"alpha",', '+\t"beta",', " }"]))).toEqual([undefined]);
   });
 
-  test("control characters and CRs in file text never reach the output", () => {
-    const out = focusedDiff(hunkDiff("a.ts", ["+run(\u001b[8m1);\r"]));
-    expect(out).not.toContain("\u001b[8m");
-    expect(out).not.toContain("\r");
+  test("control characters in file text never reach the parsed text", () => {
+    expect(parseDiff(hunkDiff("a.ts", ["+run(\u001b[8m1);"]))[0]!.hunks[0]!.lines[0]!.text).not.toContain("\u001b");
   });
 
   test("comments", () => {
@@ -192,120 +188,5 @@ describe("importTarget", () => {
     expect(importTarget("use std::io;")).toBe("std::io");
     expect(importTarget("#include <stdio.h>")).toBe("stdio.h");
     expect(importTarget("  useState,")).toBe("useState");
-  });
-});
-
-describe("renderFocused", () => {
-  const text = [
-    hunkDiff("src/a.ts", ['-import { a } from "lodash";', '+import { a } from "zod";', " ", "-const x = 1", "+const x = 2", " keep", "+// note"]),
-    hunkDiff("bun.lock", ["-a", "+b"]),
-    hunkDiff("src/fmt.ts", ["-foo(1)", "+foo(1);"]),
-  ].join("");
-
-  test("shows the signal, marks hidden blocks in place, and summarises the rest", () => {
-    const out = strip(focusedDiff(text));
-    expect(out).toContain("focused diff 1 of 3 files, 1 change");
-    expect(out).toContain("hidden: imports 1 · comments 1 · generated 1 · format 1");
-    expect(out).toContain("── src/a.ts +1 −1");
-    expect(out).toContain("-const x = 1");
-    expect(out).toContain("+const x = 2");
-    expect(out).toContain("⋯ imports +zod −lodash");
-    expect(out).toContain("⋯ comments +1 −0");
-    expect(out).toMatch(/collapsed\n {2}bun\.lock {2}generated \+1 −1\n {2}src\/fmt\.ts {2}format 1/);
-    expect(out).not.toContain("+foo(1);");
-  });
-
-  test("a diff that is all noise still reports it", () => {
-    const out = strip(focusedDiff(hunkDiff("a.ts", ["-foo(1)", "+foo(1);"])));
-    expect(out).toContain("focused diff 0 of 1 file, 0 changes · hidden: format 1");
-  });
-
-  test("a file with signal in one hunk and noise in another notes the hidden hunk", () => {
-    const body = (n: number) => ["@@ -" + n + ",1 +" + n + ",1 @@", "-foo(1)", "+foo(1);"];
-    const two = ["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", "@@ -1,1 +1,1 @@", "-real()", "+changed()", ...body(40), ""].join("\n");
-    expect(strip(focusedDiff(two))).toContain("⋯ also hidden: format 1");
-  });
-
-  test("added files are truncated", () => {
-    const lines = Array.from({ length: 30 }, (_, i) => `+line ${i}`);
-    const diff = ["diff --git a/n.ts b/n.ts", "new file mode 100644", "--- /dev/null", "+++ b/n.ts", "@@ -0,0 +1,30 @@", ...lines, ""].join("\n");
-    const out = strip(focusedDiff(diff));
-    expect(out).toContain("── n.ts (added) +30 −0");
-    expect(out).toContain("+line 19");
-    expect(out).not.toContain("+line 20");
-    expect(out).toContain("⋯ 10 more lines");
-  });
-
-  test("renamed with edits shows the rename and the edit", () => {
-    const diff = ["diff --git a/o.ts b/n.ts", "similarity index 80%", "rename from o.ts", "rename to n.ts", "--- a/o.ts", "+++ b/n.ts", "@@ -1 +1 @@", "-a()", "+b()", ""].join("\n");
-    expect(strip(focusedDiff(diff))).toContain("── n.ts (renamed from o.ts, 80%) +1 −1");
-  });
-
-  test("--keep renamed shows a pure rename; an all-noise rename collapses under both names", () => {
-    const rename = ["diff --git a/o.ts b/n.ts", "similarity index 100%", "rename from o.ts", "rename to n.ts", ""].join("\n");
-    expect(strip(focusedDiff(rename, { keep: new Set([Noise.Renamed]) }))).toContain("── n.ts (renamed from o.ts, 100%)");
-
-    const noisy = ["diff --git a/o.ts b/n.ts", "similarity index 90%", "rename from o.ts", "rename to n.ts", "--- a/o.ts", "+++ b/n.ts", "@@ -1 +1 @@", "-foo(1)", "+foo(1);", ""].join("\n");
-    expect(strip(focusedDiff(noisy))).toContain("o.ts → n.ts  format 1");
-  });
-
-  test("empty input renders nothing", () => {
-    expect(focusedDiff("")).toBe("");
-  });
-
-  test("is deterministic", () => {
-    expect(focusedDiff(text)).toBe(focusedDiff(text));
-  });
-});
-
-describe("hideImports", () => {
-  const opts = { hideImports: true };
-
-  test("an imports-only file vanishes: no marker, no collapsed line, no hidden count", () => {
-    const d = hunkDiff("a.ts", ['-import { a } from "a";', '+import { a, b } from "a";', '+import c from "c";', " export const x = 1;"]);
-    const out = strip(focusedDiff(d, opts));
-
-    expect(out).not.toContain("imports");
-    expect(out).not.toContain("a.ts");
-    expect(out).not.toContain("hidden");
-  });
-
-  test("import lines are dropped from a block that also changes code", () => {
-    const d = hunkDiff("a.ts", [" const k = 1;", '+import z from "z";', "-const y = 1;", "+const y = 2;", " end();"]);
-    const out = strip(focusedDiff(d, opts));
-
-    expect(out).toContain("+const y = 2;");
-    expect(out).not.toContain("import z");
-    expect(strip(focusedDiff(d))).toContain("import z");
-  });
-
-  test("members inside an import's braces count, and other files still show", () => {
-    const d = [
-      hunkDiff("a.ts", ["import {", "   a,", "+  b,", '} from "m";']),
-      hunkDiff("b.ts", ["-const q = 1;", "+const q = 2;"]),
-    ].join("");
-
-    const out = strip(focusedDiff(d, opts));
-
-    expect(out).not.toContain("a.ts");
-    expect(out).toContain("b.ts");
-    expect(out).toContain("1 of 2 files");
-  });
-
-  test("stats still count the hidden import lines", () => {
-    const files = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), opts);
-
-    expect(files[0]!.hunks[0]!.parts.some((p) => !p.context && p.silent && p.noise === Noise.Imports)).toBe(true);
-  });
-});
-
-describe("hideImports in the side-by-side rows", () => {
-  test("an imports-only file has no rows and a mixed block shows no import row", () => {
-    const only = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), { hideImports: true });
-    const mixed = analyze(parseDiff(hunkDiff("a.ts", [" k();", '+import z from "z";', "-const y = 1;", "+const y = 2;", " end();"])), { hideImports: true });
-
-    expect(sideRows(only[0]!)).toEqual([]);
-    expect(JSON.stringify(sideRows(mixed[0]!))).not.toContain("import z");
-    expect(JSON.stringify(sideRows(mixed[0]!))).toContain("const y = 2;");
   });
 });

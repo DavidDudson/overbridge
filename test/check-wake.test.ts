@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CheckExit } from "../src/check-queue";
-import { addWake, EMPTY_WAKE, LOST_AFTER_MS, pendingCount, readyBatches, settleWake, sweepLost, type WakeCheck, type WakeFacts, WakeOutcome, wakeOutcomeOf, wakePrompt, wakeReport, WakeStep, wakeStep, withoutBatches, withoutDelivered } from "../src/check-wake";
+import { addWake, EMPTY_WAKE, LOST_AFTER_MS, pendingCount, readyBatches, settleWake, sweepLost, type WakeCheck, type WakeFacts, WakeOutcome, wakeOutcomeOf, wakePrompt, wakeReport, WakeStep, wakeStep, withoutDelivered } from "../src/check-wake";
 import { WATCH_MARKER } from "../src/watch-turn";
 
 const lint: WakeCheck = { repo: "app", command: "nx run a:lint", stamp: "t1", passDir: "" };
@@ -20,7 +20,6 @@ describe("the wake file", () => {
     const done = settleWake(half, testCheck, failed());
     expect(readyBatches(done).map((b) => b.id)).toEqual(["b1"]);
     expect(pendingCount(done)).toBe(0);
-    expect(withoutBatches(done, ["b1"]).batches).toEqual([]);
   });
 
   test("a check is added once per batch, and a later call that also queues it waits for it too", () => {

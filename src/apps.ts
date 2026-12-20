@@ -219,17 +219,6 @@ export function closeBrowsers(ws: string): string[] {
   return repos.filter((repo) => killApp(ws, repo, BROWSER_RECORD_ID));
 }
 
-/** Ids of `repo`'s apps in `ws` that have a record, whether or not the config still lists them. */
-export function recordIds(ws: string, repo: string): string[] {
-  try {
-    return readdirSync(appsDir(ws, repo))
-      .filter((f) => f.endsWith(".json"))
-      .map((f) => f.slice(0, -".json".length));
-  } catch {
-    return [];
-  }
-}
-
 /** Stop an app from its record alone, for one whose spec is gone: no `stop` command, only its process group. */
 export function killApp(ws: string, repo: string, id: string): boolean {
   const record = readRecord(ws, repo, id);

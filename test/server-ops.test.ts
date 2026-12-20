@@ -1,7 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { PrBatcher } from "../src/pr-batch";
-import { budgetOf, DEFAULT_PAUSE_MS, ghResetLookup, isRateLimited, MAX_PAUSE_MS, MIN_PAUSE_MS, RateBudget, RateGate } from "../src/rate-limit";
+import { isRateLimited } from "../src/rate-limit";
 import { Cache } from "../src/server-cache";
+
+const PAUSE_MS = 5 * 60_000;
+
+/** The pause a limited reply starts, as the server's gate sets it: `message` while it lasts, `observe` on a failure's text. */
+function pauseOnLimit(now: () => number) {
+  let until = 0;
+
+  return {
+    message: () => (now() < until ? "GitHub rate limit reached: gh calls paused, showing cached data" : undefined),
+    observe: (text: string) => {
+      if (isRateLimited(text) && now() >= until) until = now() + PAUSE_MS;
+    },
+  };
+}
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -13,154 +27,6 @@ describe("rate limit gate", () => {
 
     for (const t of ["could not resolve to a PullRequest", "rateLimit{cost remaining}", "timed out"]) expect(isRateLimited(t)).toBe(false);
   });
-
-  test("a limit pauses gh until the default, then until the reset GitHub reports", async () => {
-    let t = 1_000_000;
-    const gate = new RateGate({ now: () => t, lookupReset: async () => t + 20 * 60_000 });
-    expect(gate.message()).toBeUndefined();
-    expect(gate.observe("gh: API rate limit exceeded")).toBe(true);
-    expect(gate.message()).toContain("gh calls paused until");
-    expect(gate.stats()).toMatchObject({ paused: true, trips: 1, untilMs: t + DEFAULT_PAUSE_MS });
-    await settle();
-    expect(gate.stats().untilMs).toBe(t + 20 * 60_000);
-    t += 20 * 60_000 - 1;
-    expect(gate.message()).toBeDefined();
-    t += 1;
-    expect(gate.message()).toBeUndefined();
-    expect(gate.stats().paused).toBe(false);
-  });
-
-  test("a forced refresh is let through once per pause, and always outside one", () => {
-    let t = 0;
-    const gate = new RateGate({ now: () => t });
-    expect(gate.allowForced()).toBe(true);
-    expect(gate.allowForced()).toBe(true);
-    gate.observe("API rate limit exceeded");
-    expect(gate.allowForced()).toBe(true);
-    expect(gate.allowForced()).toBe(false);
-    expect(gate.allowForced()).toBe(false);
-    t += DEFAULT_PAUSE_MS;
-    expect(gate.allowForced()).toBe(true);
-    gate.observe("API rate limit exceeded");
-    expect(gate.allowForced()).toBe(true);
-    expect(gate.allowForced()).toBe(false);
-  });
-});
-
-describe("rate limit gate, reset lookup", () => {
-  test("a reset that is too near is stretched, one too far is cut, an unreadable one keeps the default", async () => {
-    const at = async (reset: number | undefined) => {
-      const gate = new RateGate({ now: () => 0, lookupReset: async () => reset });
-      gate.observe("rate limit exceeded");
-      await settle();
-
-      return gate.stats().untilMs;
-    };
-
-    expect(await at(1_000)).toBe(MIN_PAUSE_MS);
-    expect(await at(10 * 3_600_000)).toBe(MAX_PAUSE_MS);
-    expect(await at(undefined)).toBe(DEFAULT_PAUSE_MS);
-  });
-
-  describe("reset lookup", () => {
-    const GRAPHQL_RESET = "2026-11-17T05:00:00Z";
-    const CORE_RESET_SECONDS = 1763355600;
-
-    /** A `gh` that answers the GraphQL `rateLimit` read with `graphql` and the REST `rate_limit` read with `rest`. */
-    const fakeGh = (graphql: string, rest: string) => {
-      const calls: string[][] = [];
-
-      const gh = async (args: string[]) => {
-        calls.push(args);
-
-        return args[1] === "graphql" ? graphql : rest;
-      };
-
-      return { gh, calls };
-    };
-
-    test("a used-up GraphQL budget pauses until the reset GraphQL's own rateLimit field reports", async () => {
-      const { gh, calls } = fakeGh(`0 ${GRAPHQL_RESET}`, "");
-      expect(await ghResetLookup(gh)).toBe(Date.parse(GRAPHQL_RESET));
-      expect(calls.find((c) => c[1] === "graphql")).toContain("query=query{rateLimit{remaining resetAt}}");
-    });
-
-    test("GraphQL points left mean the reset comes from the used-up REST resources", async () => {
-      expect(await ghResetLookup(fakeGh(`4000 ${GRAPHQL_RESET}`, String(CORE_RESET_SECONDS)).gh)).toBe(CORE_RESET_SECONDS * 1000);
-    });
-
-    test.each([
-      ["REST", 600, CORE_RESET_SECONDS * 1000],
-      ["GraphQL", -600, (CORE_RESET_SECONDS - 600) * 1000],
-    ])("both budgets used up: the earlier reset (%s) wins", async (_, graphqlOffsetSeconds, expected) => {
-      const graphqlAt = new Date((CORE_RESET_SECONDS + graphqlOffsetSeconds) * 1000).toISOString();
-      expect(await ghResetLookup(fakeGh(`0 ${graphqlAt}`, String(CORE_RESET_SECONDS)).gh)).toBe(expected);
-    });
-
-    test("the REST read leaves out its own graphql resource, which can disagree with GraphQL", async () => {
-      const { gh, calls } = fakeGh("", "");
-      await ghResetLookup(gh);
-      expect(calls.find((c) => c[1] === "rate_limit")?.at(-1)).toContain('.key != "graphql"');
-    });
-
-    test("nothing readable keeps the default pause", async () => {
-      expect(await ghResetLookup(fakeGh("", "").gh)).toBeUndefined();
-      expect(await ghResetLookup(fakeGh("null null", "0").gh)).toBeUndefined();
-    });
-  });
-});
-
-describe("rate limit gate, scopes", () => {
-  test("another failure during a pause does not count as a new trip", () => {
-    const gate = new RateGate({ now: () => 0 });
-    gate.observe("API rate limit exceeded");
-    gate.observe("API rate limit exceeded");
-    expect(gate.stats().trips).toBe(1);
-  });
-
-  test("a primary GraphQL limit leaves REST open; a REST, secondary or unknown limit pauses it too", () => {
-    const rest = (text: string, budget?: RateBudget) => {
-      const gate = new RateGate({ now: () => 0 });
-      gate.observe(text, budget);
-
-      return gate.restMessage();
-    };
-
-    expect(rest("API rate limit exceeded", RateBudget.GraphQl)).toBeUndefined();
-    expect(rest("API rate limit exceeded", RateBudget.Core)).toContain("gh calls paused until");
-    expect(rest("You have exceeded a secondary rate limit", RateBudget.GraphQl)).toContain("gh calls paused until");
-    expect(rest("API rate limit exceeded")).toContain("gh calls paused until");
-  });
-
-  test("a REST limit during a GraphQL pause closes REST too, and the next pause starts afresh", () => {
-    let t = 0;
-    const gate = new RateGate({ now: () => t });
-    gate.observe("API rate limit exceeded", RateBudget.GraphQl);
-    expect(gate.restMessage()).toBeUndefined();
-    gate.observe("API rate limit exceeded", RateBudget.Core);
-    expect(gate.restMessage()).toBeDefined();
-    t += DEFAULT_PAUSE_MS;
-    expect(gate.restMessage()).toBeUndefined();
-    gate.observe("API rate limit exceeded", RateBudget.GraphQl);
-    expect(gate.restMessage()).toBeUndefined();
-  });
-
-  test.each([
-    [["gh", "api", "graphql", "-f", "query=x"], RateBudget.GraphQl],
-    [["gh", "pr", "view", "3"], RateBudget.GraphQl],
-    [["gh", "api", "repos/{owner}/{repo}/pulls/3"], RateBudget.Core],
-    [["gh", "api", "rate_limit"], RateBudget.Unknown],
-    [["sh", "-c", "gh pr view"], RateBudget.Unknown],
-  ])("%p spends the %p budget", (cmd, budget) => {
-    expect(budgetOf(cmd)).toBe(budget);
-  });
-
-  test("a failure that is not a limit changes nothing", () => {
-    const gate = new RateGate();
-    expect(gate.observe("network is unreachable")).toBe(false);
-    expect(gate.message()).toBeUndefined();
-  });
-
 });
 
 describe("rate limit gate, simulated reply", () => {
@@ -168,7 +34,7 @@ describe("rate limit gate, simulated reply", () => {
     let t = 0;
     let calls = 0;
     let limited = false;
-    const gate = new RateGate({ now: () => t });
+    const gate = pauseOnLimit(() => t);
     const pr = { number: 1, url: "u", title: "t", isDraft: false, updatedAt: "2026-01-01T00:00:00Z", state: "OPEN", headRefOid: "a", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ __typename: "CheckRun", name: "ci", status: "IN_PROGRESS" }] } } } }] }, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] } };
     const reply = JSON.stringify({ data: { rateLimit: { cost: 1 }, repository: { p1: pr } } });
 
@@ -210,7 +76,7 @@ describe("rate limit gate, simulated reply", () => {
 
     // past the reset gh is called again
     limited = false;
-    t += DEFAULT_PAUSE_MS + 1;
+    t += PAUSE_MS + 1;
     t += 60_000;
     const after = await batcher.get("o/r", [1]);
     expect(calls).toBe(3);
@@ -219,7 +85,7 @@ describe("rate limit gate, simulated reply", () => {
 
   test("a forced read (the user's r) goes past the pause", async () => {
     let calls = 0;
-    const gate = new RateGate({ now: () => 0 });
+    const gate = pauseOnLimit(() => 0);
     gate.observe("API rate limit exceeded");
     const batcher = new PrBatcher({ sleep: async () => undefined, paused: () => gate.message(), run: async () => (calls++, { stdout: "", stderr: "boom", code: 1 }) });
     await expect(batcher.get("o/r", [1])).rejects.toThrow("GitHub rate limit reached");

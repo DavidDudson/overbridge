@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
 import { metaDir, NAME_RE, root, wsDir } from "./paths";
@@ -7,7 +7,6 @@ import { tryReadState } from "./state";
 import { holdsGenerated } from "./orphan";
 import { errorMessage } from "./util";
 import { isJsonString, parseJson } from "./json";
-import { loadRootLayers } from "./config-read";
 
 /** How long a folder reap moved aside stays in `<meta>/reaped` before a pass deletes it. */
 export const REAPED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -220,106 +219,4 @@ function defaultReapDeps(o: { dryRun?: boolean; procs?: () => ProcInfo[] | undef
     self: process.pid,
     dryRun: o.dryRun ?? false,
   };
-}
-
-/** One line per thing a pass stopped, in `reap.log`, so a process that vanished shows who ended it. */
-function record(report: ReapReport) {
-  const lines = [
-    ...report.orphans.map((o) => `gone workspace ${o.ws} pids=${o.pids.join(",")}`),
-    ...report.husks.map((ws) => `moved the folder of gone workspace ${ws} to ${reapedDir()}`),
-    ...report.failed.map((f) => `could not move the folder of gone workspace ${f.ws}: ${f.error}`),
-  ];
-
-  try {
-    lines.forEach((l) => appendFileSync(join(metaDir(), "reap.log"), `${new Date().toISOString()} ${l}\n`));
-  } catch {
-    // diagnostics only
-  }
-}
-
-export function formatReap(report: ReapReport, dryRun: boolean): string {
-  const verb = dryRun ? "would kill" : "killed";
-
-  const lines = [
-    ...report.orphans.map((o) => `${verb} ${o.pids.length} process${o.pids.length === 1 ? "" : "es"} of gone workspace ${o.ws} (${o.pids.join(", ")})`),
-    ...report.husks.map((ws) => `${dryRun ? "would move" : "moved"} the folder of gone workspace ${ws}, which held no workspace, to ${reapedDir()}`),
-    ...report.failed.map((f) => `could not move the folder of gone workspace ${f.ws}: ${f.error}`),
-  ];
-
-  return lines.length ? lines.join("\n") : "nothing to reap";
-}
-
-/** `overbridge reap [--dry-run]`: kill processes of gone workspaces. `procs` is a list the caller already read, so a tick of passes scans once. */
-export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | undefined): number {
-  const unknown = args.filter((a) => a !== "--dry-run");
-
-  // this command kills processes, so a typo or --help must not run it
-  if (unknown.length) {
-    console.error(`overbridge reap: unknown argument ${unknown.join(" ")}. Usage: overbridge reap [--dry-run]`);
-
-    return 2;
-  }
-
-  const dryRun = args.includes("--dry-run");
-
-  if (!dryRun && !loadRootLayers().reap) {
-    console.log("reap is off (reap: false in the root config.yml)");
-
-    return 0;
-  }
-
-  const report = reap(defaultReapDeps({ dryRun, procs }));
-
-  if (!report) {
-    throw new Error("overbridge reap: could not list processes (ps failed or timed out); nothing was stopped");
-  }
-
-  if (!dryRun) {
-    record(report);
-    // a hook killed at its timeout between write and rename leaves its temp file behind
-    sweepDeadTmp(join(metaDir(), "agent"));
-  }
-
-  console.log(formatReap(report, dryRun));
-
-  return 0;
-}
-
-
-const TMP_PID_RE = /\.(\d+)\.tmp$/;
-
-export const TMP_GRACE_MS = 60_000;
-
-export interface TmpFile {
-  name: string;
-  mtimeMs: number;
-}
-
-export const deadTmpFiles = (files: readonly TmpFile[], alive: (pid: number) => boolean, nowMs: number): string[] =>
-  files.flatMap((f) => {
-    const m = TMP_PID_RE.exec(f.name);
-
-    return m !== null && nowMs - f.mtimeMs >= TMP_GRACE_MS && !alive(Number(m[1])) ? [f.name] : [];
-  });
-
-const tmpFilesIn = (dir: string): TmpFile[] =>
-  readdirSync(dir)
-    .filter((name) => TMP_PID_RE.test(name))
-    .flatMap((name) => {
-      try {
-        return [{ name, mtimeMs: statSync(join(dir, name)).mtimeMs }];
-      } catch {
-        return [];
-      }
-    });
-
-export function sweepDeadTmp(dir: string, alive: (pid: number) => boolean = pidAlive, nowMs = Date.now()): string[] {
-  try {
-    const dead = deadTmpFiles(tmpFilesIn(dir), alive, nowMs);
-    dead.forEach((name) => rmSync(join(dir, name), { force: true }));
-
-    return dead;
-  } catch {
-    return [];
-  }
 }

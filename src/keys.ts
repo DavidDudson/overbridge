@@ -71,9 +71,6 @@ const KEYS: ReadonlyArray<readonly [Action, readonly string[]]> = [
 
 const BY_KEY = new Map<string, Action>(KEYS.flatMap(([action, keys]) => keys.map((k) => [k, action] as const)));
 
-/** The action a key means everywhere, or undefined. */
-export const actionOf = (key: string): Action | undefined => BY_KEY.get(key);
-
 /** `key`'s action when the pane supports it. */
 export function resolve(keyset: readonly Action[], key: string): Action | undefined {
   const action = BY_KEY.get(key);
@@ -230,9 +227,3 @@ export const Keyset = {
  * plus the panel's `r` refresh and `o` open.
  */
 export const PRESS_KEYS: readonly string[] = [..."123456789", ..."ipuwcetDCbymro"];
-
-/**
- * Keys a button of the top panel may not take: every key of the table, `a` (the sidebar's next-tab) and the
- * panel's own `r` refresh, `o` open, `L` log, `q` quit. Buttons use what is left (`i p u w c e t D C b m y`, digits).
- */
-export const RESERVED_KEYS: ReadonlySet<string> = new Set([...KEYS.flatMap(([, keys]) => keys.filter((k) => k.length === 1)), "a", "L"]);

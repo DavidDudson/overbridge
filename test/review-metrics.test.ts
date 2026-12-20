@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { FindingRecord, ReviewerTally, ReviewRecord } from "../src/history";
-import { dropCandidates, latestPanels, NEVER_MIN_RUNS, percentile, renderMetrics, reviewerMetrics, statsReport, type WsReview } from "../src/review-metrics";
+import { dropCandidates, latestPanels, NEVER_MIN_RUNS, percentile, reviewerMetrics, type WsReview } from "../src/review-metrics";
 
 const sev = (cr = 0, nit = 0, future = 0) => ({ changeRequested: cr, nit, future });
 const finding = (outcome: FindingRecord["outcome"], id = "x"): FindingRecord => ({ id, severity: "nit", category: "c", file: "f", line: 1, summary: "s", outcome });
@@ -73,27 +73,5 @@ describe("reviewerMetrics", () => {
     expect(rows.find((r) => r.name === "code-review")?.verdict).toBeUndefined();
     expect(dropCandidates(rows).map((r) => r.name).toSorted()).toEqual(["echo", "quiet"]);
     expect(reviewerMetrics(panels.slice(1)).every((r) => r.verdict === undefined)).toBe(true);
-  });
-});
-
-describe("statsReport", () => {
-  const all = [1, 2, 3, 4, 5].map((i) => rec(i * 10, [tally("quiet", { ms: 1000 }), tally("code-review", { effort: "medium", found: sev(1), kept: sev(1), ms: 90_000 })]));
-
-  test("json has the reviewers, the drop list and the panel counts", () => {
-    const j = JSON.parse(statsReport(all, 30, {}, true));
-    expect(j).toMatchObject({ days: 30, panels: 5, drop: ["quiet"] });
-    expect(j.reviewers.map((r: { name: string }) => r.name)).toContain("code-review");
-  });
-
-  test("text has a header, a table and the drop candidates", () => {
-    const text = statsReport(all, 30);
-    expect(text).toContain("5 panels in the last 30 days");
-    expect(text).toContain("Useful/min");
-    expect(text).toContain("quiet: found nothing in 5 runs");
-    expect(renderMetrics([]).length).toBe(1);
-  });
-
-  test("says so with nothing in the filter", () => {
-    expect(statsReport(all, 7, { repo: "nope" })).toBe("No mob-review panels recorded in the last 7 days.");
   });
 });

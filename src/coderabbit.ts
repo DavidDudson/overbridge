@@ -14,8 +14,3 @@ export interface CodeRabbitConfig {
 }
 
 /** The local CLI is advisory: a panel does not wait past this for it, however long its own docs say a review can take. */
-const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 300;
-
-const DEFAULT_CODERABBIT_PENDING_SECONDS = 300;
-
-export const DEFAULT_CODERABBIT: CodeRabbitConfig = { enabled: "auto", flags: [], timeoutSeconds: DEFAULT_CODERABBIT_TIMEOUT_SECONDS, pendingSeconds: DEFAULT_CODERABBIT_PENDING_SECONDS };

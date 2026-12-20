@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isReady, keyOf, priorityOf, rank, statusFromColumn, streams, type WorkRow } from "../src/pm/worklist";
+import { isReady, keyOf, priorityOf, rank, streams, type WorkRow } from "../src/pm/worklist";
 
 const row = (id: string, o: Partial<WorkRow> = {}): WorkRow => ({
   repo: "r",
@@ -42,14 +42,6 @@ describe("worklist", () => {
       ["2", ["ready", "priority p1"]],
       ["1", ["ready", "priority p3"]],
     ]);
-  });
-
-  test("status from column", () => {
-    expect(statusFromColumn("In Progress")).toBe("in-progress");
-    expect(statusFromColumn("Done")).toBe("done");
-    expect(statusFromColumn("Backlog")).toBe("todo");
-    expect(statusFromColumn("Icebox", { icebox: "blocked" })).toBe("blocked");
-    expect(statusFromColumn(undefined)).toBe("todo");
   });
 
   test("ready needs todo and every blocker done; unknown blocker is not done", () => {
