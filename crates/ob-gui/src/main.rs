@@ -7,6 +7,7 @@
 
 mod actions;
 mod agent_attach;
+mod chords;
 mod composer_host;
 mod controller;
 mod daemon;
@@ -14,6 +15,7 @@ mod diffs;
 mod frame_stats;
 mod lines_view;
 mod options;
+mod palette_view;
 mod proposals_host;
 mod requests_host;
 mod review_host;
@@ -25,6 +27,7 @@ mod terminals;
 mod test_obd;
 mod theme_file;
 mod top_host;
+mod top_state;
 mod top_view;
 mod turns_host;
 mod worker;

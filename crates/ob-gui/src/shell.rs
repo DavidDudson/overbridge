@@ -9,13 +9,18 @@ use gpui::{
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
-use ob_gui_views::{FetchError, GuiViewsSection, TopView, std_duration};
+use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
+use crate::chords::{
+    TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume, is_toggle_diff,
+    is_toggle_perf, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
+    under_agent,
+};
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
@@ -23,22 +28,20 @@ use crate::diffs::{Diffs, Loaded, Loader};
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
+use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
 use ob_gui_views::ViewKey;
 
-const PALETTE_WIDTH: f32 = 520.0;
-const PALETTE_TOP: f32 = 60.0;
-const PALETTE_ROWS: usize = 8;
-const PALETTE_PAD: f32 = 8.0;
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
 /// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
@@ -66,19 +69,6 @@ fn show_loaded(
     })
 }
 
-/// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
-struct TopState {
-    host: TopHost,
-    /// The turns of the same workspace, beside the top pane.
-    turns: TurnsHost,
-    /// Whether the keyboard is with the turns panel.
-    turns_focused: bool,
-    scroll: ScrollHandle,
-    shown: Option<usize>,
-    _link: Option<Link>,
-    _listen: Option<Task<()>>,
-}
-
 /// Hands each event of the pane's threads to the shell, until the shell is gone or the threads end.
 fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Task<()> {
     cx.spawn(async move |this, cx| {
@@ -89,22 +79,6 @@ fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Ta
             }
         }
     })
-}
-
-impl TopState {
-    /// What to draw now; the list scrolls to the cursor's row when the cursor moved.
-    fn prepare(&mut self) -> (TopView, Option<String>, ScrollHandle) {
-        let (view, note) = self.host.view();
-        let note = note.map(str::to_owned);
-        if view.selected != self.shown {
-            if let Some(index) = view.selected {
-                self.scroll.scroll_to_item(index);
-            }
-            self.shown = view.selected;
-        }
-
-        (view, note, self.scroll.clone())
-    }
 }
 
 /// What the window starts with.
@@ -521,7 +495,6 @@ impl Shell {
         self.follows.insert(workspace.to_owned(), task);
     }
 
-    /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     /// The orchestration tab shown over the pane, if any.
     const fn open_tab(&self) -> Option<Tab> {
         match self.overlay {
@@ -531,6 +504,7 @@ impl Shell {
         }
     }
 
+    /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -557,6 +531,7 @@ impl Shell {
             turns: TurnsHost::new(&ws),
             turns_focused: false,
             scroll: ScrollHandle::new(),
+            turns_scroll: ScrollHandle::new(),
             shown: None,
             _link: link,
             _listen: listen,
@@ -1019,7 +994,7 @@ impl Shell {
         if let Some(message) = &self.diff_error {
             return Some(
                 div()
-                    .p(px(PALETTE_PAD))
+                    .p(px(PAD))
                     .text_color(rgb(self.theme.color(Token::Danger).hex()))
                     .child(format!("{workspace}: {message}"))
                     .into_any_element(),
@@ -1039,7 +1014,7 @@ impl Shell {
         Some(match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => div()
-                .p(px(PALETTE_PAD))
+                .p(px(PAD))
                 .text_color(rgb(self.theme.color(Token::Danger).hex()))
                 .child(format!("{workspace}: {message}"))
                 .into_any_element(),
@@ -1220,43 +1195,6 @@ impl Shell {
         cx.notify();
     }
 
-    fn palette_view(&self, palette: &Palette) -> impl IntoElement {
-        let colour = |token: Token| rgb(self.theme.color(token).hex());
-        let rows: Vec<_> = palette
-            .matches()
-            .take(PALETTE_ROWS)
-            .enumerate()
-            .map(|(index, command)| {
-                let background = if index == palette.highlighted() {
-                    Token::Selection
-                } else {
-                    Token::Panel
-                };
-                div()
-                    .px(px(PALETTE_PAD))
-                    .bg(colour(background))
-                    .child(command.title.clone())
-            })
-            .collect();
-        div()
-            .absolute()
-            .top(px(PALETTE_TOP))
-            .left(px(PALETTE_PAD))
-            .w(px(PALETTE_WIDTH))
-            .flex()
-            .flex_col()
-            .border_1()
-            .border_color(colour(Token::Border))
-            .bg(colour(Token::Panel))
-            .child(
-                div()
-                    .px(px(PALETTE_PAD))
-                    .text_color(colour(Token::Accent))
-                    .child(format!("> {}", palette.query())),
-            )
-            .children(rows)
-    }
-
     /// Runs the bench timeline: after `SETTLE` the renders are counted for `hold`, then the counts print and the window quits.
     fn bench_timeline(hold: Duration, cx: &Context<'_, Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
@@ -1310,7 +1248,13 @@ impl Shell {
         self.prepare_frame(window, cx);
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let turns = self.top.as_mut().map(|top| top.turns.lines());
+        let turns = self.top.as_mut().map(|top| {
+            let rows = top.turns.lines();
+            if let Some(index) = rows.iter().position(|row| row.selected) {
+                top.turns_scroll.scroll_to_item(index);
+            }
+            (rows, top.turns_scroll.clone())
+        });
         let turns_edge = if self.turns_focused() {
             Token::Accent
         } else {
@@ -1327,7 +1271,7 @@ impl Shell {
         let palette = self
             .controller
             .palette()
-            .map(|palette| self.palette_view(palette));
+            .map(|palette| palette_view::view(palette, &self.theme));
         div()
             .size_full()
             .flex()
@@ -1365,7 +1309,7 @@ impl Shell {
                     )
                     .children(self.notice.as_ref().map(|message| {
                         div()
-                            .px(px(PALETTE_PAD))
+                            .px(px(PAD))
                             .text_color(rgb(self.theme.color(Token::Danger).hex()))
                             .child(message.clone())
                     })),
@@ -1385,15 +1329,8 @@ impl Shell {
                             .border_b_1()
                             .border_color(rgb(self.theme.color(edge).hex()))
                             .child(div().flex_1().h_full().overflow_hidden().child(element))
-                            .children(turns.map(|rows| {
-                                div()
-                                    .w(px(TURNS_WIDTH))
-                                    .h_full()
-                                    .flex_none()
-                                    .overflow_hidden()
-                                    .border_l_1()
-                                    .border_color(rgb(self.theme.color(turns_edge).hex()))
-                                    .child(lines_view::lines(&rows, &self.theme))
+                            .children(turns.map(|(rows, scroll)| {
+                                turns_column(&self.theme, &rows, &scroll, turns_edge)
                             }))
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
@@ -1420,26 +1357,6 @@ fn key_of(keystroke: &gpui::Keystroke) -> Key {
     }
 }
 
-/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
-fn is_leave(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
-}
-
-/// Alt-T hands the keyboard to the top pane and back.
-fn is_toggle_top(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "t"
-}
-
-/// Alt-N hands the keyboard to the turns panel and back.
-fn is_toggle_turns(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "n"
-}
-
-/// Alt-M shows or hides the review statistics.
-fn is_toggle_perf(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "m"
-}
-
 /// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
 /// proposals and R the requests that wait on the user.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
@@ -1456,71 +1373,21 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-/// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.
-fn under_agent() -> bool {
-    std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty())
-}
-
-/// Alt-D shows or hides the diff of the tab.
-fn is_toggle_diff(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "d"
-}
-
-/// Alt-S switches the tab between the agent and the shell.
-fn is_toggle_shell(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "s"
-}
-
-/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
-fn is_open_editor(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "e"
-}
-
-/// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
-fn is_next_waiting(event: &KeyDownEvent) -> bool {
-    plain_alt(event) && event.keystroke.key == "w"
-}
-
-/// Alt-X closes the focused tab.
-fn is_close_tab(event: &KeyDownEvent) -> bool {
-    plain_alt(event) && event.keystroke.key == "x"
-}
-
-/// Alt held with no Ctrl, Shift or platform key, so a wider chord reaches the terminal.
-const fn plain_alt(event: &KeyDownEvent) -> bool {
-    let modifiers = &event.keystroke.modifiers;
-    modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.platform
-}
-
-/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
-fn is_resume(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
-}
-
-/// A tab move an Alt chord asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TabMove {
-    Step(bool),
-    Goto(usize),
-}
-
-/// Alt-] and Alt-. move to the next tab, Alt-[ and Alt-, to the previous, and Alt-1 to Alt-9 to the tab of that
-/// number, as the tmux bindings do.
-fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
-    if !alt {
-        return None;
-    }
-    match key {
-        "]" | "." => Some(TabMove::Step(true)),
-        "[" | "," => Some(TabMove::Step(false)),
-        digit => {
-            let number = digit
-                .parse::<usize>()
-                .ok()
-                .filter(|number| (1..=9).contains(number))?;
-            Some(TabMove::Goto(number.saturating_sub(1)))
-        }
-    }
+/// The turns panel beside the top pane, its border on `edge`.
+fn turns_column(
+    theme: &Theme,
+    rows: &[ViewLine],
+    scroll: &ScrollHandle,
+    edge: Token,
+) -> impl IntoElement + use<> {
+    div()
+        .w(px(TURNS_WIDTH))
+        .h_full()
+        .flex_none()
+        .overflow_hidden()
+        .border_l_1()
+        .border_color(rgb(theme.color(edge).hex()))
+        .child(lines_view::scrolled(rows, theme, scroll))
 }
 
 fn on_first_frame(options: Options, started: Instant, cx: &App) {
@@ -1544,31 +1411,5 @@ impl Render for Shell {
         self.stats.record(begun.elapsed());
 
         element
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use pretty_assertions::assert_eq;
-
-    use super::{TabMove, tab_move};
-
-    #[test]
-    fn alt_chords_move_between_tabs_like_tmux() {
-        let cases = [
-            (true, "]", Some(TabMove::Step(true))),
-            (true, ".", Some(TabMove::Step(true))),
-            (true, "[", Some(TabMove::Step(false))),
-            (true, ",", Some(TabMove::Step(false))),
-            (true, "1", Some(TabMove::Goto(0))),
-            (true, "9", Some(TabMove::Goto(8))),
-            (true, "0", None),
-            (true, "x", None),
-            (false, "1", None),
-            (false, "]", None),
-        ];
-        for (alt, key, expect) in cases {
-            assert_eq!(tab_move(alt, key), expect, "{key}");
-        }
     }
 }

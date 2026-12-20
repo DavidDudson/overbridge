@@ -1,10 +1,10 @@
-//! The list panes of the orchestration tabs: tickets, pull requests and the workspaces ready for local review.
+//! The list panes of the orchestration tabs: tickets and pull requests.
 //!
 //! Each holds the last model that read well and a cursor over its rows, and builds [`ViewLine`]s for the shell to draw. The shell
 //! calls `refresh` when a `changed` frame names the view.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{Prs, Review, Worklist};
+use ob_proto::gui::{Prs, Worklist};
 
 use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
@@ -249,86 +249,6 @@ impl Pane<Vec<ViewLine>> for PrsPane {
     }
 }
 
-/// The workspaces whose work is ready for the user's review.
-#[derive(Debug, Default)]
-pub struct ReviewPane {
-    slot: Slot<Review>,
-    cursor: usize,
-}
-
-impl ReviewPane {
-    /// An empty pane; nothing shows until the first [`refresh`](Self::refresh).
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Reads the list again. Returns whether anything to draw changed.
-    pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
-        let changed = self.slot.refresh(fetch, &ViewKey::Review);
-        let len = self.slot.model().map_or(0, |list| list.rows.len());
-        self.cursor = step(self.cursor, 0, len);
-
-        changed
-    }
-
-    /// The lines: a workspace each, with its summary and how many risky chunks it marked.
-    #[must_use]
-    pub fn lines(&self) -> Vec<ViewLine> {
-        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
-        let Some(list) = self.slot.model() else {
-            return out;
-        };
-        if list.rows.is_empty() {
-            out.push(ViewLine::plain(
-                "nothing waits on review",
-                Token::MutedForeground,
-            ));
-        }
-        for (index, row) in list.rows.iter().enumerate() {
-            let mut spans = vec![
-                Span::new(row.ws.as_str(), Token::Accent),
-                Span::new(format!("  {}", row.summary), Token::Foreground),
-            ];
-            if !row.risks.is_empty() {
-                spans.push(Span::new(
-                    format!("  {} risky", row.risks.len()),
-                    Token::Warning,
-                ));
-            }
-            out.push(selected_at(
-                ViewLine {
-                    spans,
-                    selected: false,
-                },
-                index == self.cursor,
-            ));
-        }
-
-        out
-    }
-}
-
-impl Pane<Vec<ViewLine>> for ReviewPane {
-    fn title(&self) -> String {
-        "local review".to_owned()
-    }
-
-    fn key(&mut self, key: &Key) -> KeyOutcome {
-        let Some(by) = delta(&key_name(key)) else {
-            return KeyOutcome::Ignored;
-        };
-        let len = self.slot.model().map_or(0, |list| list.rows.len());
-        self.cursor = step(self.cursor, by, len);
-
-        KeyOutcome::Consumed
-    }
-
-    fn view(&mut self) -> Vec<ViewLine> {
-        self.lines()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use ob_gui_api::Modifiers;
@@ -340,7 +260,6 @@ mod tests {
 
     const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
     const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
-    const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
 
     struct Served(Result<String, FetchError>);
 
@@ -433,26 +352,15 @@ mod tests {
     }
 
     #[test]
-    fn review_rows_count_their_risks_and_an_empty_list_says_so() {
-        let mut pane = ReviewPane::new();
-        pane.refresh(&served(REVIEW));
-        assert_eq!(texts(&pane.lines()), ["ws1  ready  1 risky"]);
-        assert_eq!(selected(&pane.lines()), [0]);
-
-        pane.refresh(&served(r#"{"rows":[]}"#));
-        assert_eq!(texts(&pane.lines()), ["nothing waits on review"]);
-    }
-
-    #[test]
     fn a_failed_read_keeps_the_rows_under_an_error_line() {
-        let mut pane = ReviewPane::new();
-        pane.refresh(&served(REVIEW));
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+        let shown = texts(&pane.lines());
 
         pane.refresh(&Served(Err(FetchError::Unavailable("gone".to_owned()))));
 
-        assert_eq!(
-            texts(&pane.lines()),
-            ["! server unavailable: gone", "ws1  ready  1 risky"]
-        );
+        let mut expected = vec!["! server unavailable: gone".to_owned()];
+        expected.extend(shown);
+        assert_eq!(texts(&pane.lines()), expected);
     }
 }
