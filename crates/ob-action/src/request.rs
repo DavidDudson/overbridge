@@ -44,10 +44,12 @@ pub enum Action {
     LayoutChoose,
     /// Stage, unstage or revert one hunk of a workspace repo's diff.
     DiffPatch,
+    /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
+    ReviewApprove,
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 19] = [
+const ALL: [Action; 20] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -67,6 +69,7 @@ const ALL: [Action; 19] = [
     Action::CiRerun,
     Action::LayoutChoose,
     Action::DiffPatch,
+    Action::ReviewApprove,
 ];
 
 impl Action {
@@ -99,6 +102,7 @@ impl Action {
             Self::CiRerun => "ci-rerun",
             Self::LayoutChoose => "layout-choose",
             Self::DiffPatch => "diff-patch",
+            Self::ReviewApprove => "review-approve",
         }
     }
 
@@ -113,6 +117,7 @@ impl Action {
                 | Self::ProposalReject
                 | Self::PrMerge
                 | Self::ProposalDecide
+                | Self::ReviewApprove
         )
     }
 }
@@ -407,6 +412,7 @@ fn top_args(
         | Action::ProposalReject
         | Action::CiRerun
         | Action::LayoutChoose
+        | Action::ReviewApprove
         | Action::DiffPatch => {}
     }
     Ok(())
@@ -468,6 +474,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
         Action::LayoutChoose => vec!["layout".to_owned(), "choose".to_owned()],
         Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
+        Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
             vec![action.name().to_owned()]
         }
@@ -494,6 +501,11 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
+        Action::ReviewApprove => {
+            only(args, &["workspace", "since"])?;
+            line.push(word(args, "workspace")?.to_owned());
+            line.push(word(args, "since")?.to_owned());
+        }
         Action::CiRerun => {
             only(args, &["repo", "pr", "check"])?;
             line.push(word(args, "repo")?.to_owned());
@@ -708,6 +720,7 @@ mod tests {
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
     #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
+    #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]

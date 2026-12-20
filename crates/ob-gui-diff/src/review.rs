@@ -230,6 +230,8 @@ pub enum Outbound {
     Thaw { ws: String, prompt: String },
     /// `local-review clear` for the workspace.
     Clear { ws: String },
+    /// `review-approve` to obd: the row of `ws` leaves every frontend's list until its mark is made again.
+    Approve { ws: String, since: String },
 }
 
 fn deliver(row: &ReviewRow, text: String) -> Outbound {
@@ -251,8 +253,6 @@ fn deliver(row: &ReviewRow, text: String) -> Outbound {
 pub struct ReviewList {
     rows: Vec<ReviewRow>,
     selected: usize,
-    /// Workspace to the `since` of the mark that was approved: the row stays hidden until it is marked again.
-    approved: HashMap<String, String>,
     kept: HashMap<String, BTreeMap<String, String>>,
 }
 
@@ -271,13 +271,10 @@ impl ReviewList {
         self.selected = shifted(self.selected, step, self.rows.len().saturating_sub(1));
     }
 
-    /// Takes a fresh list from the server: the selection stays on its workspace, and an approved mark stays hidden.
+    /// Takes a fresh list from the server: the selection stays on its workspace. An approved mark is already gone from it.
     pub fn replace(&mut self, rows: Vec<ReviewRow>) {
         let selected_ws = self.current().map(|row| row.ws.clone());
-        self.rows = rows
-            .into_iter()
-            .filter(|row| self.approved.get(&row.ws) != Some(&row.since))
-            .collect();
+        self.rows = rows;
         let moved = selected_ws.and_then(|ws| self.rows.iter().position(|row| row.ws == ws));
         self.selected = moved
             .unwrap_or(self.selected)
@@ -303,19 +300,6 @@ impl ReviewList {
         Some(Outbound::Clear {
             ws: self.current()?.ws.clone(),
         })
-    }
-
-    /// Approves the selected row once the send worked: `approved` hides it until it is marked again.
-    pub fn approved(&mut self) {
-        if let Some(row) = self.current() {
-            let (ws, since) = (row.ws.clone(), row.since.clone());
-            self.approved.insert(ws, since);
-        }
-    }
-
-    /// Hides a workspace's mark until it is marked again, whichever row is selected.
-    pub fn mark_approved(&mut self, ws: &str, since: &str) {
-        self.approved.insert(ws.to_owned(), since.to_owned());
     }
 
     /// Puts the selection on a workspace; false when it is not in the list.
@@ -619,7 +603,7 @@ deleted file mode 100644
     }
 
     #[test]
-    fn approved_row_stays_hidden_until_marked_again() {
+    fn approving_an_iceboxed_row_thaws_it_with_the_ship_prompt() {
         let mut list = ReviewList::default();
         list.replace(vec![row("a", "t1", false), row("b", "t1", true)]);
         list.select(Move::Down(1));
@@ -630,11 +614,6 @@ deleted file mode 100644
                 prompt: "/ship-pr".to_owned()
             })
         );
-        list.approved();
-        list.replace(vec![row("a", "t1", false), row("b", "t1", true)]);
-        assert_eq!(list.rows().len(), 1);
-        list.replace(vec![row("a", "t1", false), row("b", "t2", true)]);
-        assert_eq!(list.rows().len(), 2);
     }
 
     #[test]

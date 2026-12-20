@@ -100,6 +100,7 @@ pub struct ChunkView {
 #[derive(Debug)]
 enum Pending {
     Approve { ws: String, since: String },
+    Hide,
     Notes(Vec<String>),
 }
 
@@ -199,22 +200,30 @@ impl ReviewPane {
         }
     }
 
-    /// The result of the last [`Effect::Run`] of an approval or a change request.
+    /// The result of the last [`Effect::Run`] of an approval or a change request. An approval is two runs: the prompt to the
+    /// workspace, then `Outbound::Approve` to obd, which hides the row for every frontend; the list drops it on the next read.
     pub fn delivered(&mut self, result: Result<(), String>) {
         let Some(pending) = self.pending.take() else {
             return;
         };
         if let Err(why) = result {
-            self.notice = why;
+            if matches!(pending, Pending::Hide) {
+                self.open = None;
+                self.notice = format!("approved, but obd did not hide the row: {why}");
+            } else {
+                self.notice = why;
+            }
             return;
         }
         match pending {
             Pending::Approve { ws, since } => {
-                self.list.mark_approved(&ws, &since);
-                let rows = self.list.rows().to_vec();
-                self.list.replace(rows);
-                self.open = None;
                 self.notice = format!("approved: {ws} runs {}", crate::review::SHIP_PROMPT);
+                self.pending = Some(Pending::Hide);
+                self.effects
+                    .push(Effect::Run(Outbound::Approve { ws, since }));
+            }
+            Pending::Hide => {
+                self.open = None;
             }
             Pending::Notes(keys) => {
                 if let Some(open) = self.open.as_mut() {
@@ -722,11 +731,43 @@ mod tests {
         );
         pane.delivered(Ok(()));
         assert_eq!(
+            pane.take_effects(),
+            vec![Effect::Run(Outbound::Approve {
+                ws: "w1".to_owned(),
+                since: "t1".to_owned(),
+            })]
+        );
+        pane.delivered(Ok(()));
+        pane.set_rows(Vec::new());
+        assert_eq!(
             pane.view(),
             ReviewView::List {
                 lines: Vec::new(),
                 selected: 0,
                 notice: "approved: w1 runs /ship-pr".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_refused_hide_still_closes_the_review_once_the_prompt_went() {
+        let mut pane = opened(vec![row("w1", "t1", false, Vec::new())]);
+        press(&mut pane, &["y"]);
+        pane.delivered(Ok(()));
+        drop(pane.take_effects());
+        pane.delivered(Err("actions are off".to_owned()));
+        assert_eq!(
+            pane.view(),
+            ReviewView::List {
+                lines: vec![ListLine {
+                    ws: "w1".to_owned(),
+                    summary: "did it".to_owned(),
+                    since: "t1".to_owned(),
+                    iceboxed: false,
+                    risks: 0,
+                }],
+                selected: 0,
+                notice: "approved, but obd did not hide the row: actions are off".to_owned(),
             }
         );
     }
@@ -820,10 +861,15 @@ mod tests {
 
         pane.set_rows(vec![row("w2", "t1", false, Vec::new())]);
         pane.delivered(Ok(()));
-        pane.set_rows(vec![
-            row("w1", "t1", false, Vec::new()),
-            row("w2", "t1", false, Vec::new()),
-        ]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::Run(Outbound::Approve {
+                ws: "w1".to_owned(),
+                since: "t1".to_owned(),
+            })]
+        );
+        pane.delivered(Ok(()));
+        pane.set_rows(vec![row("w2", "t1", false, Vec::new())]);
         let ReviewView::List { lines, .. } = pane.view() else {
             panic!("the review stayed open");
         };

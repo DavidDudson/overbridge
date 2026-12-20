@@ -57,6 +57,7 @@ mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod review_approve;
 mod review_dismiss;
 mod rm;
 mod rm_apps;
@@ -132,6 +133,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["review", "approve"],
     &["review", "dismiss"],
     &["top", "press"],
     &["top", "sweep"],
@@ -207,6 +209,9 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
 
     if let ["review", "dismiss", rest @ ..] = words.as_slice() {
         return Some(review_dismiss::run(env, rest, io));
+    }
+    if let ["review", "approve", rest @ ..] = words.as_slice() {
+        return Some(review_approve::run(env, rest, io));
     }
     let mut ctx = ctx_of(env, io);
 
