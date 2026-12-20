@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::Shutdown;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -141,18 +142,23 @@ fn serve_owner(session: &Arc<Session>, stream: UnixStream, told: &Sender<()>) ->
     thread::Builder::new()
         .name("ob-holder-in".into())
         .spawn(move || drive(&driven, stream))?;
-    while let Ok(event) = attached.events.recv() {
-        match event {
-            Event::Output(bytes) => out.write_all(&encode(TAG_OUTPUT, &bytes))?,
-            Event::Exit(info) => {
-                out.write_all(&encode(TAG_EXIT, &exit_payload(&info)))?;
-                told.send(()).unwrap_or(());
-                break;
+    let served = (|| {
+        while let Ok(event) = attached.events.recv() {
+            match event {
+                Event::Output(bytes) => out.write_all(&encode(TAG_OUTPUT, &bytes))?,
+                Event::Exit(info) => {
+                    out.write_all(&encode(TAG_EXIT, &exit_payload(&info)))?;
+                    told.send(()).unwrap_or(());
+                    break;
+                }
             }
         }
-    }
+        io::Result::Ok(())
+    })();
+    // a dropped attachment ends without an exit: close the socket so the owner reads the end instead of waiting on it
+    drop(out.shutdown(Shutdown::Both));
 
-    Ok(())
+    served
 }
 
 /// Carry the owner's frames to the child until it goes.
@@ -208,18 +214,21 @@ pub fn hold(backend: &dyn Backend, hold: &Holding<'_>) -> io::Result<()> {
         scrollback,
         linger,
     } = *hold;
-    let spec: Spawn =
-        serde_json::from_slice(&fs::read(spec_path(dir, stem))?).map_err(io::Error::other)?;
+    let refuse = |reason: String| drop(fs::write(err_path(dir, stem), reason));
+    let spec: Spawn = fs::read(spec_path(dir, stem))
+        .map_err(io::Error::other)
+        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(io::Error::other))
+        .inspect_err(|err| refuse(err.to_string()))?;
     drop(fs::remove_file(spec_path(dir, stem)));
-    let session = match Session::start(backend, &spec, size, scrollback) {
-        Ok(session) => session,
-        Err(err) => {
-            fs::write(err_path(dir, stem), err.to_string())?;
-            return Err(io::Error::other(err));
-        }
-    };
+    let session = Session::start(backend, &spec, size, scrollback).map_err(|err| {
+        refuse(err.to_string());
+        io::Error::other(err)
+    })?;
     let sock = sock_path(dir, stem);
-    let listener = bind(&sock)?;
+    let listener = bind(&sock).inspect_err(|err| {
+        refuse(err.to_string());
+        drop(session.signal(Signal::Kill));
+    })?;
     let (told, was_told) = channel();
     let watching = session.attach();
     let serving = Arc::clone(&session);
@@ -307,24 +316,47 @@ impl Backend for Holders {
         let body = serde_json::to_vec(spec).map_err(io::Error::other)?;
         write_private(&spec_path(&self.dir, &stem), &body)?;
         fs::write(id_path(&self.dir, &stem), id)?;
-        self.launch
-            .launch(&self.dir, &stem, size, self.scrollback)
-            .map_err(|err| fail(err.to_string()))?;
-        let sock = sock_path(&self.dir, &stem);
-        let began = Instant::now();
-        loop {
-            if let Ok(reason) = fs::read_to_string(err_path(&self.dir, &stem)) {
-                drop(fs::remove_file(err_path(&self.dir, &stem)));
-                return Err(fail(reason));
+        let started = start_holder(self, &stem, size, &fail);
+        if started.is_err() {
+            // nothing may adopt a holder that came too late, or find its spec
+            for gone in [
+                spec_path(&self.dir, &stem),
+                id_path(&self.dir, &stem),
+                sock_path(&self.dir, &stem),
+                err_path(&self.dir, &stem),
+            ] {
+                drop(fs::remove_file(gone));
             }
-            if let Ok(spawned) = connect(&sock) {
-                return Ok(spawned);
-            }
-            if began.elapsed() >= START_WAIT {
-                return Err(fail("the holder did not answer".to_owned()));
-            }
-            thread::park_timeout(POLL);
         }
+
+        started
+    }
+}
+
+fn start_holder(
+    holders: &Holders,
+    stem: &str,
+    size: Size,
+    fail: &dyn Fn(String) -> Failure,
+) -> Result<Spawned, Failure> {
+    holders
+        .launch
+        .launch(&holders.dir, stem, size, holders.scrollback)
+        .map_err(|err| fail(err.to_string()))?;
+    let sock = sock_path(&holders.dir, stem);
+    let began = Instant::now();
+    loop {
+        if let Ok(reason) = fs::read_to_string(err_path(&holders.dir, stem)) {
+            drop(fs::remove_file(err_path(&holders.dir, stem)));
+            return Err(fail(reason));
+        }
+        if let Ok(spawned) = connect(&sock) {
+            return Ok(spawned);
+        }
+        if began.elapsed() >= START_WAIT {
+            return Err(fail("the holder did not answer".to_owned()));
+        }
+        thread::park_timeout(POLL);
     }
 }
 
