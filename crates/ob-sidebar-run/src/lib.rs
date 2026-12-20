@@ -3,6 +3,7 @@
 mod actions;
 mod app;
 mod bindings;
+mod cards;
 mod config;
 mod decorators;
 mod errors;
@@ -17,6 +18,7 @@ mod views;
 pub use actions::{MuxActions, Site};
 pub use bindings::{Facts, MuxBindings};
 pub use app::{App, Look, Looks, Poll, Settled, World};
+pub use cards::{CardFeed, Change, cards_from, view_reader};
 pub use config::RootConfig;
 pub use decorators::{Decorators, Spec as DecoratorSpec, Wiring as DecoratorWiring, input_key};
 pub use errors::ErrorHint;
