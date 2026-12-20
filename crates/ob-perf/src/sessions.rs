@@ -14,7 +14,7 @@ use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, footer_row, 
 use crate::text::{head, pad_end, pad_start};
 
 /// Rows of the sessions view's frame besides its table: the repos view's chrome and three more detail rows.
-const SESSIONS_CHROME: usize = VIEW_CHROME + 3;
+pub const SESSIONS_CHROME: usize = VIEW_CHROME + 3;
 
 /// One workspace's folded history of the window.
 #[derive(Debug, Clone, Default, Deserialize)]
