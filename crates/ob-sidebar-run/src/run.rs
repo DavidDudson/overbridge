@@ -8,9 +8,9 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_git::CliGit;
+use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
-use ob_sidebar::{BoundKeys, Layout, OrchestrationTab, QueueView};
+use ob_sidebar::{Layout, OrchestrationTab, QueueView};
 use ob_view::read::pid_alive;
 use ob_ws::find_pane;
 use serde_json::Value;
@@ -19,6 +19,7 @@ use crate::actions::{MuxActions, Site};
 use crate::agent_cards::AgentCards;
 use crate::app::App;
 use crate::bindings::{Facts, MuxBindings};
+use crate::bound_keys::{BindingSource, Reads as BoundReads, bound_keys, has_bindings_block};
 use crate::card_facts::{CardFactsReader, Inputs as CardFactsInputs, head_sha};
 use crate::cards::{CardFeed, view_reader};
 use crate::config::RootConfig;
@@ -27,6 +28,7 @@ use crate::drawing::{Drawing, Reads as DrawReads};
 use crate::errors::ErrorHint;
 use crate::extras::{Around, RootExtras};
 use crate::facts::{Claim, GitFacts};
+use crate::git_reads::{base_branch, head_time, registered_branch, stack_layers};
 use crate::judge::{Reads as JudgeReads, RootJudge};
 use crate::listing::{Inputs as ListingInputs, Listing};
 use crate::polling::Polling;
@@ -35,8 +37,10 @@ use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
 use crate::silence::Silence;
 use crate::source::{Reach as SourceReach, StateSource};
+use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
 use crate::tabs::MuxTabs;
+use crate::tool_calls::recent_tool_calls;
 use crate::views::{Reach as ViewReach, Views};
 use crate::world::{Parts, Sidebar};
 
@@ -124,6 +128,21 @@ fn read_state_file(file: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// The repos a workspace holds, each with its worktree folder.
+fn repo_trees(state: &Value, root: &Path, ws: &str) -> Vec<(String, PathBuf)> {
+    state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .and_then(|record| record.get("repos"))
+        .and_then(Value::as_object)
+        .map_or_default(|repos| {
+            repos
+                .keys()
+                .map(|repo| (repo.clone(), root.join(ws).join(repo)))
+                .collect()
+        })
+}
+
 fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
     let repos = state
         .get("workspaces")?
@@ -197,6 +216,39 @@ fn register_pane(env: &Env, mux: &dyn Mux, own: &str) {
 
 type Source<'a> = StateSource<'a, RootCards<'a>>;
 
+/// How long the bare clone's HEAD may take to read.
+const BASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// A repo's default branch: the registered one, else the bare clone's HEAD.
+fn default_base(root: &Path, repo: &str) -> Option<String> {
+    let text = std::fs::read_to_string(root.join("repos.toml")).unwrap_or_default();
+
+    base_branch(registered_branch(&text, repo), || {
+        let spec = RepoSpec {
+            name: repo.to_owned(),
+            url: String::new(),
+            default_branch: None,
+        };
+
+        ob_git::default_branch(root, &spec, BASE_LIMIT).ok()
+    })
+}
+
+/// The workspace listing over the files under `root`.
+fn listing(root: &Path) -> Listing<'static> {
+    let stacks = root.to_path_buf();
+
+    Listing::new(
+        root.to_path_buf(),
+        ListingInputs {
+            now_ms: Box::new(whole_ms),
+            alive: Box::new(|pid| u32::try_from(pid).is_ok_and(pid_alive)),
+            head_of: Box::new(head_sha),
+            layers: Box::new(move |repo, branch| stack_layers(&stacks, repo, branch)),
+        },
+    )
+}
+
 /// The readers of one poll, wired to the files under `meta`.
 fn polling<'a>(
     env: &Env,
@@ -224,15 +276,7 @@ fn polling<'a>(
             now_ms: Box::new(now_ms),
         },
     )));
-    let listing = Rc::new(Listing::new(
-        env.root.clone(),
-        ListingInputs {
-            now_ms: Box::new(whole_ms),
-            alive: Box::new(|pid| u32::try_from(pid).is_ok_and(pid_alive)),
-            head_of: Box::new(head_sha),
-            layers: Box::new(|_repo, _branch| Vec::new()),
-        },
-    ));
+    let listing = Rc::new(listing(&env.root));
     let reach = reach(&meta, &listing);
     let agent = AgentCards::new(
         meta.clone(),
@@ -244,8 +288,17 @@ fn polling<'a>(
         env.root.clone(),
         CardFactsInputs {
             now_ms: Box::new(now_ms),
-            head_time: Box::new(|_tree| None),
-            idle_days: Box::new(|_ws| None),
+            head_time: Box::new(|tree| head_time(|wt| CliGit::default().head_time_ms(wt), tree)),
+            idle_days: Box::new({
+                let config = Rc::clone(&config);
+                let (state_file, root) = (state_file.clone(), env.root.clone());
+
+                move |ws| {
+                    config
+                        .borrow_mut()
+                        .idle_days(ws, || repo_trees(&read_state_file(&state_file), &root, ws))
+                }
+            }),
         },
     );
     let badges = badges(&meta, Rc::clone(&listing));
@@ -261,7 +314,11 @@ fn polling<'a>(
         meta.clone(),
         env.root.clone(),
         Box::new(move |ws| claims_of(&read_state_file(&state_file), ws)),
-        Box::new(|_repo| None),
+        Box::new({
+            let root = env.root.clone();
+
+            move |repo| default_base(&root, repo)
+        }),
     );
     let judge = RootJudge::new(JudgeReads {
         reaped: Box::new({
@@ -276,7 +333,11 @@ fn polling<'a>(
         }),
         facts: Box::new(move |ws| git_facts.facts(ws)),
         now_ms: Box::new(now_ms),
-        noted: Box::new(|_tab, _progress| {}),
+        noted: Box::new({
+            let mut notes = StageNotes::new(meta.clone(), Box::new(whole_ms));
+
+            move |tab, progress| notes.note(tab, progress)
+        }),
         orchestrator: Box::new(|tab| tab == "@root"),
     });
     let hint = RefCell::new(ErrorHint::new(&meta, Box::new(now_ms)));
@@ -430,11 +491,12 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         program: &program,
         remove: &remove,
     };
+    let source = binding_source(env.root.join("config.yml"));
     let bindings = MuxBindings::new(
         own,
         &meta,
         &program,
-        binding_facts(env, mux, &meta, &state_file),
+        binding_facts(env, mux, &meta, &state_file, Rc::clone(&source)),
     );
     let layout_file: PathBuf = meta.join("layout-choice");
     let views = Views::new(
@@ -442,10 +504,17 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         layout_file,
         ViewReach {
             listed: Box::new(|_id| Vec::new()),
-            reload: Box::new(|| {}),
+            reload: Box::new({
+                let source = Rc::clone(&source);
+
+                move || {
+                    source.borrow_mut().reload();
+                }
+            }),
         },
     );
     let offset = zone_offset_min();
+    let history_dir = meta.join("history");
     let drawing = Drawing::new(
         own,
         None,
@@ -453,8 +522,14 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         DrawReads {
             now_ms: Box::new(now_ms),
             offset_min: Box::new(move || offset),
-            tool_calls: Box::new(|_tab| None),
-            bound: Box::new(|| (BoundKeys::default(), None)),
+            tool_calls: Box::new(move |tab| {
+                recent_tool_calls(&ob_history::store::file_for(&history_dir, tab), 3)
+            }),
+            bound: Box::new(move || {
+                let read = source.borrow();
+
+                (bound_keys(read.bindings()), read.fault().map(str::to_owned))
+            }),
         },
     );
     let world = Sidebar::new(Parts {
@@ -484,11 +559,41 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     }
 }
 
-fn binding_facts<'a>(env: &Env, mux: &'a dyn Mux, meta: &Path, state_file: &Path) -> Facts<'a> {
+/// The root config's bindings, read from `file` when it changed.
+fn binding_source(file: PathBuf) -> Rc<RefCell<BindingSource<'static>>> {
+    Rc::new(RefCell::new(BindingSource::new(
+        file,
+        BoundReads {
+            load: Box::new(|path| {
+                ob_config::load_root_layers(path)
+                    .map(|layers| layers.to_json().get("bindings").cloned())
+                    .map_err(|why| why.to_string())
+            }),
+            mtime: Box::new(|path| {
+                let modified = std::fs::metadata(path)
+                    .and_then(|meta| meta.modified())
+                    .ok()?;
+
+                Some(modified.duration_since(UNIX_EPOCH).ok()?.as_secs_f64())
+            }),
+            has_block: Box::new(|path| {
+                std::fs::read_to_string(path).is_ok_and(|text| has_bindings_block(&text))
+            }),
+        },
+    )))
+}
+
+fn binding_facts<'a>(
+    env: &Env,
+    mux: &'a dyn Mux,
+    meta: &Path,
+    state_file: &Path,
+    source: Rc<RefCell<BindingSource<'static>>>,
+) -> Facts<'a> {
     let (agent_dir, state) = (meta.join("agent"), state_file.to_owned());
 
     Facts {
-        reload: Box::new(|| (Vec::new(), None)),
+        reload: Box::new(move || source.borrow_mut().sidebar_after_reload()),
         item: Box::new(|| None),
         iceboxed: Box::new(move |ws| {
             read_state_file(&state)

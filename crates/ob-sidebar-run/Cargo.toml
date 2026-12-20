@@ -24,12 +24,14 @@ ob-request = { path = "../ob-request" }
 ob-pane = { path = "../ob-pane" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
+ob-stacks = { path = "../ob-stacks" }
 ob-watch = { path = "../ob-watch" }
 ob-view = { path = "../ob-view" }
 ob-ws = { path = "../ob-ws" }
 serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

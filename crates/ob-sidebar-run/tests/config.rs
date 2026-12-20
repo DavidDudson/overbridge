@@ -84,4 +84,35 @@ working-hours:
         now.set(70_000.0);
         assert_eq!(config.decorators().len(), 0);
     }
+
+    #[test]
+    fn the_idle_days_are_the_smallest_a_repo_sets_and_are_kept_for_thirty_seconds() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("config.yml");
+        let tree = |name: &str, text: &str| {
+            let folder = dir.path().join(name);
+
+            std::fs::create_dir_all(&folder).expect("folder");
+            std::fs::write(folder.join("overbridge.yml"), text).expect("write");
+
+            (name.to_owned(), folder)
+        };
+        let repos = vec![
+            tree("slow", "icebox:\n  idle-days: 5\n"),
+            tree("quick", "icebox:\n  idle-days: 3\n"),
+            tree("broken", "icebox: ["),
+            tree("silent", "{}\n"),
+        ];
+        let now = Rc::new(Cell::new(1_000.0));
+        let mut config = RootConfig::new(file.clone(), clock(&now));
+
+        std::fs::write(&file, "").expect("write");
+        assert_eq!(config.idle_days("ws", || repos.clone()), Some(3.0));
+        std::fs::remove_file(repos[1].1.join("overbridge.yml")).expect("remove");
+        now.set(20_000.0);
+        assert_eq!(config.idle_days("ws", Vec::new), Some(3.0));
+        now.set(31_001.0);
+        assert_eq!(config.idle_days("ws", || repos.clone()), Some(5.0));
+        assert_eq!(config.idle_days("other", Vec::new), None);
+    }
 }

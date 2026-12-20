@@ -95,7 +95,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob-sidebar-run = 17  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); the card readers add more
+ob-sidebar-run = 18  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); the card readers add more
 ob = 24              # +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
 ob-gui-diff = 4
 ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
@@ -163,7 +163,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
-ob-sidebar-run = 121 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
+ob-sidebar-run = 146 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
 ob-action = 22          # +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate
 ob-argv = 7
 ob-gui-api = 90
