@@ -5410,6 +5410,7 @@ dependencies = [
  "ob-decor",
  "ob-fs",
  "ob-gh",
+ "ob-git",
  "ob-history",
  "ob-mux",
  "ob-pane",
