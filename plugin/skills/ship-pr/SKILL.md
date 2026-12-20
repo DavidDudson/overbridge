@@ -35,6 +35,8 @@ One JSON blob for steps 1 and 2: `branch`, `detached`, `onDefault`, `defaultBran
 
 Confirm `claimed` is true (a branch, not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR that must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
+**Stack policy.** `overbridge stack policy` prints the repo's `stack` rules. Add `--layers <branch>:<lines>:<files>[:independent],...` (sizes from `overbridge review plan`) for the `plan` and `steps` to build: they say what stays one PR with commits, what merges into a neighbour, what must split and which layers are siblings on the default branch. Never pick sizes or depth yourself. Style `branch`: plain branches, each PR based on the layer below, no `gh stack`. Style `none`: one PR per branch on the default branch, merging it in on conflict. A `plan.refused` or exit 1 is a stop: say why.
+
 ## 2. Gather context
 
 Read what changed (`ship prepare` gave the branch, `ahead` and `item`):

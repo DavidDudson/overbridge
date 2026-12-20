@@ -34,7 +34,7 @@ Check each against the body and quote the line that decides it:
 - **Checkable done.** Every acceptance criterion is something a test, a command or a look at the
   running app can confirm. "Improve", "clean up" and "make better" with no measure are not.
 - **One reviewable PR.** Rough size: how many areas of the codebase change, and does anything need to
-  land before the rest (a migration, an API, a rename)?
+  land before the rest (a migration, an API, a rename)? Compare with `overbridge stack policy`: within `single-pr-lines` is one PR with commits; more layers than `max-depth` is a `SPLIT` into separate items.
 - **No hidden decision.** A choice the item leaves open (which library, which behaviour) that the
   author, not you, must make.
 
