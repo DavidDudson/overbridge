@@ -145,13 +145,15 @@ pub(crate) fn create_workspace(
         if workspaces_of(state)?.contains_key(name) {
             return Err(taken);
         }
-        std::fs::DirBuilder::new().create(&folder).map_err(|fault| {
-            if fault.kind() == std::io::ErrorKind::AlreadyExists {
-                taken
-            } else {
-                Failure::say(fault.to_string())
-            }
-        })?;
+        std::fs::DirBuilder::new()
+            .create(&folder)
+            .map_err(|fault| {
+                if fault.kind() == std::io::ErrorKind::AlreadyExists {
+                    taken
+                } else {
+                    Failure::say(fault.to_string())
+                }
+            })?;
         let mut record = Map::new();
         record.insert("created".to_owned(), json!(created));
         record.insert("repos".to_owned(), json!({}));
@@ -196,16 +198,12 @@ fn finish_claimed(
     agent: &str,
     (config, root, folder): (&Path, &Path, &Path),
 ) -> Result<(), Failure> {
-    trusted(ctx, |warn| {
-        ob_ws::claude_trust(config, root, folder, warn)
-    })?;
+    trusted(ctx, |warn| ob_ws::claude_trust(config, root, folder, warn))?;
 
     if agent == "agy" {
         let settings = agy_settings(ctx.var);
 
-        trusted(ctx, |warn| {
-            ob_ws::agy_trust(&settings, root, folder, warn)
-        })?;
+        trusted(ctx, |warn| ob_ws::agy_trust(&settings, root, folder, warn))?;
     }
     scaffold(ctx, name)?;
 
