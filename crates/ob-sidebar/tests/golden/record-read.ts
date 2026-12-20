@@ -1,11 +1,11 @@
-// Records tests/golden/read.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-read.ts`.
+// Records tests/golden/read.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-read.ts`.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recentlyFinished } from "../../../src/cleanup-log";
-import { createFinisher, type Finish, finishOf, type FinishFacts } from "../../../src/finish";
-import { readLimits } from "../../../src/limits";
-import { next, NOW, pick } from "./entries";
+import { recentlyFinished } from "../../../../src/cleanup-log";
+import { createFinisher, type Finish, finishOf, type FinishFacts } from "../../../../src/finish";
+import { readLimits } from "../../../../src/limits";
+import { next, NOW, pick } from "./record-entries";
 
 const WS = ["a", "b", "c", "d", "e", "f", "g"];
 const flag = () => next(2) === 0;
@@ -72,4 +72,4 @@ const limits = TEXTS.map((text, index) => {
   return { text, out: readLimits(path) ?? null };
 });
 
-writeFileSync(new URL("./golden/read.json", import.meta.url), `${JSON.stringify({ finishOfCases, finisher, finished, limits })}\n`);
+writeFileSync(new URL("./read.json", import.meta.url), `${JSON.stringify({ finishOfCases, finisher, finished, limits })}\n`);

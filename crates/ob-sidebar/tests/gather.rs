@@ -1,4 +1,4 @@
-//! One poll against what the TypeScript did with throwing readers (`tests/golden/gather.json`, made by `tests/record-gather.ts`).
+//! One poll against what the TypeScript did with throwing readers (`tests/golden/gather.json`, made by `tests/golden/record-gather.ts`).
 
 #[cfg(test)]
 mod cases {
@@ -9,7 +9,7 @@ mod cases {
     use ob_proto::gui::StateCard;
     use ob_sidebar::{
         Decorated, Entry, Extras, Finish, Finished, HostError, Judge, Limits, Model, Progress, Reaped, Readers, Section,
-        Source, StateRead, Upkeep, gather, recently_finished,
+        Source, StateRead, gather, recently_finished,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -70,24 +70,6 @@ mod cases {
             let live: HashSet<String> = state["workspaces"].as_object().expect("workspaces").keys().cloned().collect();
 
             Ok(recently_finished(&log, &live))
-        }
-    }
-
-    impl Upkeep<Value> for Fake {
-        fn keep_orchestration(&mut self, _order: &[String]) -> Result<(), HostError> {
-            self.step("keepOrchestration", "orchestration tabs")
-        }
-
-        fn keep_agent(&mut self, _state: &Value) -> Result<(), HostError> {
-            self.step("keepAgent", "agent pane")
-        }
-
-        fn sweep(&mut self) -> Result<(), HostError> {
-            self.step("sweep", "merge sweep")
-        }
-
-        fn watch(&mut self, _state: &Value) -> Result<(), HostError> {
-            self.step("watch", "watch")
         }
     }
 
@@ -205,8 +187,8 @@ mod cases {
             };
             let calls = Rc::new(RefCell::new(Vec::new()));
             let readers = || Fake { case: case.clone(), calls: Rc::clone(&calls) };
-            let (mut source, mut upkeep, mut judge, mut extras) = (readers(), readers(), readers(), readers());
-            let model = gather(&mut Readers { source: &mut source, upkeep: &mut upkeep, judge: &mut judge, extras: &mut extras }, &last);
+            let (mut source, mut judge, mut extras) = (readers(), readers(), readers());
+            let model = gather(&mut Readers { source: &mut source, judge: &mut judge, extras: &mut extras }, &last);
             let wanted: Vec<Value> = case["model"]["list"].as_array().expect("model list").iter().map(expected).collect();
 
             assert_eq!(views(&model.list), Value::Array(wanted), "list of {case}");

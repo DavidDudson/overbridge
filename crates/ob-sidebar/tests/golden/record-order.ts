@@ -1,7 +1,7 @@
-// Records tests/golden/order.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-order.ts`.
+// Records tests/golden/order.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-order.ts`.
 import { writeFileSync } from "node:fs";
-import { workspaceOrder } from "../../../src/sidebar";
-import { next, NOW, pick } from "./entries";
+import { workspaceOrder } from "../../../../src/sidebar";
+import { next, NOW, pick } from "./record-entries";
 
 const NAMES = ["ws1", "ws2", "ws10", "ws02", "alpha", "beta-3", "beta-20", "gamma", "a1b2", "a1b10", "Alpha", "ws1B", "ws1b"];
 const cases = Array.from({ length: 150 }, () => {
@@ -18,4 +18,4 @@ const cases = Array.from({ length: 150 }, () => {
   return { order, records: records.map((r) => ({ ws: r.ws, hidden: r.kind === "iced" || r.kind === "removing", review: r.kind === "review" })), out: workspaceOrder(order, state as never) };
 });
 
-writeFileSync(new URL("./golden/order.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+writeFileSync(new URL("./order.json", import.meta.url), `${JSON.stringify({ cases })}\n`);

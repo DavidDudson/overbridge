@@ -1,4 +1,4 @@
-//! The state file as a pane reads it, against the TypeScript (`tests/golden/statefile.json`, made by `tests/record-statefile.ts`).
+//! The state file as a pane reads it, against the TypeScript (`tests/golden/statefile.json`, made by `tests/golden/record-statefile.ts`).
 
 #[cfg(test)]
 mod cases {

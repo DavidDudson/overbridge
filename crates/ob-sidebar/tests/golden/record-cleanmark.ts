@@ -1,11 +1,11 @@
-// Records tests/golden/cleanmark.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-cleanmark.ts`.
+// Records tests/golden/cleanmark.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-cleanmark.ts`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { markLive, markText, readHeadSha } from "../../../src/cleanup-mark";
-import { metaDir } from "../../../src/paths";
-import { readLocalFacts } from "../../../src/progress-facts";
-import { next, pick } from "./entries";
+import { markLive, markText, readHeadSha } from "../../../../src/cleanup-mark";
+import { metaDir } from "../../../../src/paths";
+import { readLocalFacts } from "../../../../src/progress-facts";
+import { next, pick } from "./record-entries";
 
 const root = mkdtempSync(join(tmpdir(), "cleanmark-"));
 process.env.OVERBRIDGE_ROOT = root;
@@ -58,4 +58,4 @@ const reviews = REVIEWS.flatMap((review, index) => [{ review }, undefined].map((
 }));
 
 rmSync(root, { recursive: true, force: true });
-writeFileSync(new URL("./golden/cleanmark.json", import.meta.url), `${JSON.stringify({ heads, live, text, reviews })}\n`);
+writeFileSync(new URL("./cleanmark.json", import.meta.url), `${JSON.stringify({ heads, live, text, reviews })}\n`);

@@ -1,7 +1,7 @@
-// Records tests/golden/gather.json from the TypeScript sidebar's `gather`: run it from the repo root with `OVERBRIDGE_ROOT=$(mktemp -d) bun run crates/ob-sidebar/tests/record-gather.ts`.
+// Records tests/golden/gather.json from the TypeScript sidebar's `gather`: run it from the repo root with `OVERBRIDGE_ROOT=$(mktemp -d) bun run crates/ob-sidebar/tests/golden/record-gather.ts`.
 import { writeFileSync } from "node:fs";
-import { gather, type Model, type SidebarReaders } from "../../../src/sidebar";
-import { entry, next, NOW, pick } from "./entries";
+import { gather, type Model, type SidebarReaders } from "../../../../src/sidebar";
+import { entry, next, NOW, pick } from "./record-entries";
 
 const boom = (what: string) => new Error(`boom ${what}`);
 const maybeThrow = (what: string, plan: Record<string, unknown>) => {
@@ -35,22 +35,6 @@ const cases = Array.from({ length: 120 }, () => {
       maybeThrow("tabs", plan);
 
       return ["t0", "t1"];
-    },
-    keepOrchestration: () => {
-      calls.push("keepOrchestration");
-      maybeThrow("orchestration tabs", plan);
-    },
-    keepAgent: () => {
-      calls.push("keepAgent");
-      maybeThrow("agent pane", plan);
-    },
-    sweep: () => {
-      calls.push("sweep");
-      maybeThrow("merge sweep", plan);
-    },
-    watch: () => {
-      calls.push("watch");
-      maybeThrow("watch", plan);
     },
     finish: () => {
       calls.push("finish");
@@ -118,4 +102,4 @@ const cases = Array.from({ length: 120 }, () => {
   return { last, lastFinished, stateIn, stateFault: stateFault ?? null, listed, unsaved, reapFaults, verdicts, decorated: decorated ?? null, limits: limits ?? null, hours: hours ?? null, hint: hint ?? null, plan, calls, model };
 });
 
-writeFileSync(new URL("./golden/gather.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+writeFileSync(new URL("./gather.json", import.meta.url), `${JSON.stringify({ cases })}\n`);

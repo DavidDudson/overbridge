@@ -1,11 +1,11 @@
-// Records tests/golden/decor.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-decor.ts`.
+// Records tests/golden/decor.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-decor.ts`.
 import { writeFileSync } from "node:fs";
-import type { DecorRecord, DecorRow } from "../../../src/decorators";
-import { decorError } from "../../../src/decorators";
-import type { DecoratorSpec } from "../../../src/project-config";
-import { decorInput, type Entry, withDecor } from "../../../src/sidebar";
-import type { State } from "../../../src/state";
-import { entry, next, pick } from "./entries";
+import type { DecorRecord, DecorRow } from "../../../../src/decorators";
+import { decorError } from "../../../../src/decorators";
+import type { DecoratorSpec } from "../../../../src/project-config";
+import { decorInput, type Entry, withDecor } from "../../../../src/sidebar";
+import type { State } from "../../../../src/state";
+import { entry, next, pick } from "./record-entries";
 
 const IDS = ["rank", "oli", "zed"];
 const TABS = ["t0", "t1", "t2"];
@@ -40,4 +40,4 @@ const decor = Array.from({ length: 150 }, () => {
   return { list, claims, ids, records, input, decorated: withDecor(list, specs, map).map(viewOf), error: decorError(specs, map) ?? null };
 });
 
-writeFileSync(new URL("./golden/decor.json", import.meta.url), `${JSON.stringify({ decor })}\n`);
+writeFileSync(new URL("./decor.json", import.meta.url), `${JSON.stringify({ decor })}\n`);

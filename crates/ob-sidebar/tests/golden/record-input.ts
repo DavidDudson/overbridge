@@ -1,10 +1,10 @@
-// Records tests/golden/input.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-input.ts`.
+// Records tests/golden/input.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-input.ts`.
 import { writeFileSync } from "node:fs";
-import { hitsHelpHint, helpKeyStep } from "../../../src/help-panel";
-import { commitDigit, entryAt, killStep, parseStart, stepFor, targetFor } from "../../../src/sidebar";
-import { ORCHESTRATION_TABS, orchestrationTab } from "../../../src/orchestration";
-import type { Input } from "../../../src/term";
-import { entry, next, pick } from "./entries";
+import { hitsHelpHint, helpKeyStep } from "../../../../src/help-panel";
+import { commitDigit, entryAt, killStep, parseStart, stepFor, targetFor } from "../../../../src/sidebar";
+import { ORCHESTRATION_TABS, orchestrationTab } from "../../../../src/orchestration";
+import type { Input } from "../../../../src/term";
+import { entry, next, pick } from "./record-entries";
 
 const KEYS = ["up", "down", "left", "right", "h", "j", "k", "l", "0", "1", "2", "3", "5", "9", "x", "escape", "?", "enter"];
 const input = (maxRow: number) => (next(4) === 0 ? { kind: "click" as const, col: next(12), row: next(maxRow) } : { kind: "key" as const, key: pick(KEYS) });
@@ -48,4 +48,4 @@ const keyInput = (key: string): Input => ({ kind: "key", key });
 const helps = [true, false].flatMap((open) => [10, 24].flatMap((height) => [...KEYS, "j"].map((key) => ({ open, height, input: keyInput(key), out: helpKeyStep(open, keyInput(key), height) })).concat(Array.from({ length: 40 }, () => { const click: Input = { kind: "click", col: next(14), row: next(height + 1) }; return { open, height, input: click, out: helpKeyStep(open, click, height) }; }))));
 const hints = Array.from({ length: 60 }, () => { const a = { col: next(14), row: next(12), height: 10 + next(3) }; return { ...a, out: hitsHelpHint(a.col, a.row, a.height) }; });
 
-writeFileSync(new URL("./golden/input.json", import.meta.url), `${JSON.stringify({ layouts, entryAts, digits, starts, kills, helps, hints })}\n`);
+writeFileSync(new URL("./input.json", import.meta.url), `${JSON.stringify({ layouts, entryAts, digits, starts, kills, helps, hints })}\n`);

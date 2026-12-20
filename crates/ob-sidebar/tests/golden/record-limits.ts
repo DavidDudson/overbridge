@@ -1,7 +1,7 @@
-// Records tests/golden/limits.json from the TypeScript limits rows: run it from the repo root with `TZ=Etc/GMT-5 bun run crates/ob-sidebar/tests/record-limits.ts` (a zone five hours east of UTC, so the Rust side takes offsetMin 300).
+// Records tests/golden/limits.json from the TypeScript limits rows: run it from the repo root with `TZ=Etc/GMT-5 bun run crates/ob-sidebar/tests/golden/record-limits.ts` (a zone five hours east of UTC, so the Rust side takes offsetMin 300).
 import { writeFileSync } from "node:fs";
-import { limitRows } from "../../../src/limits";
-import type { WorkingHours } from "../../../src/working-hours";
+import { limitRows } from "../../../../src/limits";
+import type { WorkingHours } from "../../../../src/working-hours";
 
 if (new Date(0).getTimezoneOffset() !== -300) throw new Error("run with TZ=Etc/GMT-5");
 
@@ -28,4 +28,4 @@ const cases = LIMITS.flatMap((limits) =>
   ),
 );
 
-writeFileSync(new URL("./golden/limits.json", import.meta.url), `${JSON.stringify({ offsetMin: 300, cases })}\n`);
+writeFileSync(new URL("./limits.json", import.meta.url), `${JSON.stringify({ offsetMin: 300, cases })}\n`);

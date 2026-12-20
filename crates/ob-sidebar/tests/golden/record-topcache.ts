@@ -1,7 +1,7 @@
-// Records tests/golden/topcache.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-topcache.ts`.
+// Records tests/golden/topcache.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-topcache.ts`.
 import { writeFileSync } from "node:fs";
-import { topCacheFault } from "../../../src/top";
-import { NOW, pick } from "./entries";
+import { topCacheFault } from "../../../../src/top";
+import { NOW, pick } from "./record-entries";
 
 const FIELDS = ["headline", "title", "message", "prsOpen", "draftOnly", "prActiveAt", "merged", "restCheckedAt", "branches", "buttons", "priority", "priorityIcon", "buttonRuns", "links", "at"];
 const VALUES: unknown[] = [null, "s", 1, 1.5, true, false, [], {}, "", 0];
@@ -26,4 +26,4 @@ const cases = [
   }),
 ].map(({ raw }) => ({ raw, fault: topCacheFault(raw as never) ?? null }));
 
-writeFileSync(new URL("./golden/topcache.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+writeFileSync(new URL("./topcache.json", import.meta.url), `${JSON.stringify({ cases })}\n`);

@@ -1,4 +1,4 @@
-//! The card text against what the TypeScript printed (`tests/golden/text.json`, made by `tests/record-text.ts` from `src/sidebar.ts`).
+//! The card text against what the TypeScript printed (`tests/golden/text.json`, made by `tests/golden/record-text.ts` from `src/sidebar.ts`).
 
 #[cfg(test)]
 mod cases {

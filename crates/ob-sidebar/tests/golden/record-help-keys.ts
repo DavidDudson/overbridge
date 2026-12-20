@@ -1,7 +1,7 @@
-// Records tests/golden/help_keys.json from the TypeScript help groups: run it from the repo root with `bun run crates/ob-sidebar/tests/record-help-keys.ts`.
+// Records tests/golden/help_keys.json from the TypeScript help groups: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-help-keys.ts`.
 import { writeFileSync } from "node:fs";
-import { helpGroups } from "../../../src/help-keys";
-import { ORCHESTRATION_TABS } from "../../../src/orchestration";
+import { helpGroups } from "../../../../src/help-keys";
+import { ORCHESTRATION_TABS } from "../../../../src/orchestration";
 
 const panes = [undefined, ...ORCHESTRATION_TABS.flatMap((tab) => (tab.pane ? [tab.pane] : []))];
 const faults = [undefined, "bad binding"];
@@ -12,4 +12,4 @@ const cases = panes.flatMap((pane) =>
   ),
 );
 
-writeFileSync(new URL("./golden/help_keys.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+writeFileSync(new URL("./help_keys.json", import.meta.url), `${JSON.stringify({ cases })}\n`);

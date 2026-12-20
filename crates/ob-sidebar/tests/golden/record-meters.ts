@@ -1,11 +1,11 @@
-// Records tests/golden/meters.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-meters.ts`.
+// Records tests/golden/meters.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-meters.ts`.
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { markTooling, readTooling } from "../../../src/agent-state";
-import { readGauge, readReceipt } from "../../../src/gauge";
-import { metaDir } from "../../../src/paths";
-import { NOW, next, pick } from "./entries";
+import { markTooling, readTooling } from "../../../../src/agent-state";
+import { readGauge, readReceipt } from "../../../../src/gauge";
+import { metaDir } from "../../../../src/paths";
+import { NOW, next, pick } from "./record-entries";
 
 const root = mkdtempSync(join(tmpdir(), "meters-"));
 process.env.OVERBRIDGE_ROOT = root;
@@ -73,4 +73,4 @@ const tooling = Array.from({ length: 40 }, (_, index) => {
 });
 
 rmSync(root, { recursive: true, force: true });
-writeFileSync(new URL("./golden/meters.json", import.meta.url), `${JSON.stringify({ now: NOW, cases, tooling })}\n`);
+writeFileSync(new URL("./meters.json", import.meta.url), `${JSON.stringify({ now: NOW, cases, tooling })}\n`);

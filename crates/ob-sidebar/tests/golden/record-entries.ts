@@ -1,5 +1,5 @@
 // A seeded stream of sidebar cards the recorders share: every card field the rows read, in random mixes.
-import { type Entry, Section } from "../../../src/sidebar";
+import { type Entry, Section } from "../../../../src/sidebar";
 
 export const NOW = 1_800_000_000_000;
 Date.now = () => NOW;

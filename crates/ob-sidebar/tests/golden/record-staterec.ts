@@ -1,7 +1,7 @@
-// Records tests/golden/staterec.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-staterec.ts`.
+// Records tests/golden/staterec.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-staterec.ts`.
 import { writeFileSync } from "node:fs";
-import { workspaceFault } from "../../../src/state";
-import { pick } from "./entries";
+import { workspaceFault } from "../../../../src/state";
+import { pick } from "./record-entries";
 
 const ISO = "2026-12-20T01:02:03.456Z";
 const WHOLE: unknown[] = [undefined, null, "w", 1, true, [], {}, { repos: [] }, { repos: null }, { repos: "x" }];
@@ -31,4 +31,4 @@ const cases = [
   }),
 ].map(({ raw }) => ({ raw: raw ?? null, missing: raw === undefined, fault: workspaceFault(raw as never) ?? null }));
 
-writeFileSync(new URL("./golden/staterec.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+writeFileSync(new URL("./staterec.json", import.meta.url), `${JSON.stringify({ cases })}\n`);

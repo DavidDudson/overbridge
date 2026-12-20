@@ -1,7 +1,7 @@
-// Records tests/golden/text.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-text.ts`.
+// Records tests/golden/text.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-text.ts`.
 import { writeFileSync } from "node:fs";
-import { badgedRow, durationText, type Entry, Section, statusFor, wrapText } from "../../../src/sidebar";
-import type { StateCard } from "../../../src/state-card";
+import { badgedRow, durationText, type Entry, Section, statusFor, wrapText } from "../../../../src/sidebar";
+import type { StateCard } from "../../../../src/state-card";
 
 const NOW = 1_800_000_000_000;
 Date.now = () => NOW;
@@ -114,4 +114,4 @@ const badged = ["   idle", "   working:check:run 3m", "", "   a very long status
   ),
 );
 
-writeFileSync(new URL("./golden/text.json", import.meta.url), `${JSON.stringify({ status: status(), durations, wraps, badged })}\n`);
+writeFileSync(new URL("./text.json", import.meta.url), `${JSON.stringify({ status: status(), durations, wraps, badged })}\n`);

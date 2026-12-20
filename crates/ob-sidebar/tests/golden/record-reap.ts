@@ -1,8 +1,8 @@
-// Records tests/golden/reap.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-reap.ts`.
+// Records tests/golden/reap.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-reap.ts`.
 import { writeFileSync } from "node:fs";
-import { createReaper, type ReapCandidate } from "../../../src/auto-remove";
-import { ORCHESTRATION_TABS, isOrchestrationTab } from "../../../src/orchestration";
-import { next, NOW, pick } from "./entries";
+import { createReaper, type ReapCandidate } from "../../../../src/auto-remove";
+import { ORCHESTRATION_TABS, isOrchestrationTab } from "../../../../src/orchestration";
+import { next, NOW, pick } from "./record-entries";
 
 const WS = ["a", "b", "c", "d", "e", "f", ...ORCHESTRATION_TABS.map((t) => t.tab).slice(0, 2)];
 const OUTCOMES = [true, true, false, "throw"] as const;
@@ -59,4 +59,4 @@ const scenarios = Array.from({ length: 80 }, () => {
   return { steps: steps.map((step) => ({ ...step, candidates: step.candidates.map((c) => ({ ...c, orchestration: isOrchestrationTab(c.tab) })) })), outs };
 });
 
-writeFileSync(new URL("./golden/reap.json", import.meta.url), `${JSON.stringify({ scenarios })}\n`);
+writeFileSync(new URL("./reap.json", import.meta.url), `${JSON.stringify({ scenarios })}\n`);

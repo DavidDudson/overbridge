@@ -1,9 +1,9 @@
-// Records tests/golden/hints.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-hints.ts`.
+// Records tests/golden/hints.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-hints.ts`.
 import { writeFileSync } from "node:fs";
-import { idleDaysFor } from "../../../src/icebox-suggest";
-import { keptFindings, parseHeld } from "../../../src/review-held";
-import { reviewLine } from "../../../src/sidebar";
-import { NOW, next, pick } from "./entries";
+import { idleDaysFor } from "../../../../src/icebox-suggest";
+import { keptFindings, parseHeld } from "../../../../src/review-held";
+import { reviewLine } from "../../../../src/sidebar";
+import { NOW, next, pick } from "./record-entries";
 
 const DAY = 86_400_000;
 const idle = Array.from({ length: 200 }, () => {
@@ -31,4 +31,4 @@ const lines = Array.from({ length: 200 }, () => {
   return { text, status, counts: held ? { kept: keptFindings(held).length, total: held.findings.length } : null, line: reviewLine(review, held) };
 });
 
-writeFileSync(new URL("./golden/hints.json", import.meta.url), `${JSON.stringify({ now: NOW, idle, lines })}\n`);
+writeFileSync(new URL("./hints.json", import.meta.url), `${JSON.stringify({ now: NOW, idle, lines })}\n`);

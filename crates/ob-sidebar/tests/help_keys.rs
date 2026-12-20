@@ -1,4 +1,4 @@
-//! The help groups against what the TypeScript listed for each pane (`tests/golden/help_keys.json`, made by `tests/record-help-keys.ts`).
+//! The help groups against what the TypeScript listed for each pane (`tests/golden/help_keys.json`, made by `tests/golden/record-help-keys.ts`).
 
 #[cfg(test)]
 mod cases {

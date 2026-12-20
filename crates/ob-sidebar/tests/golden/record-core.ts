@@ -1,8 +1,8 @@
-// Records tests/golden/core.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record.ts`.
+// Records tests/golden/core.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-core.ts`.
 import { writeFileSync } from "node:fs";
-import { arrangeEntries, bodyRowsFor, clampScroll, type Entry, laneOf, pinnedRowsFor, scrollFor, Section, sortEntries, wantsYou } from "../../../src/sidebar";
-import type { SidebarSort } from "../../../src/decorators";
-import type { StateCard } from "../../../src/state-card";
+import { arrangeEntries, bodyRowsFor, clampScroll, type Entry, laneOf, pinnedRowsFor, scrollFor, Section, sortEntries, wantsYou } from "../../../../src/sidebar";
+import type { SidebarSort } from "../../../../src/decorators";
+import type { StateCard } from "../../../../src/state-card";
 
 const card = (key: string, kind: string): StateCard => ({ headline: { key, class: kind, glyph: "g", color: "grey", text: key }, chips: [], pending: [] });
 
@@ -89,4 +89,4 @@ for (const heights of HEIGHTS) {
 const rowsFor = [0, 1, 5, 10, 40].flatMap((height) => [0, 4].flatMap((pinned) => [0, 1].flatMap((footer) => [0, 6].map((help) => ({ height, pinned, footer, help, out: bodyRowsFor(height, pinned, footer, help) })))));
 const pinnedRows = [[[], 0], [[3, 2, 1], 0], [[3, 2, 1], 2], [[3, 2, 1], 3]].map(([heights, pinned]) => ({ heights, pinned, out: pinnedRowsFor(heights as number[], pinned as number) }));
 
-writeFileSync(new URL("./golden/core.json", import.meta.url), `${JSON.stringify({ lanes: laneRecords, list: LIST, sorts, arranged, scroll, rowsFor, pinnedRows })}\n`);
+writeFileSync(new URL("./core.json", import.meta.url), `${JSON.stringify({ lanes: laneRecords, list: LIST, sorts, arranged, scroll, rowsFor, pinnedRows })}\n`);

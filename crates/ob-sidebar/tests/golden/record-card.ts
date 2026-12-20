@@ -1,7 +1,7 @@
-// Records tests/golden/card.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-card.ts`.
+// Records tests/golden/card.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-card.ts`.
 import { writeFileSync } from "node:fs";
-import { entryHeight, entryLines, headerFor, Section, startsLane } from "../../../src/sidebar";
-import { entry, next, NOW, pick } from "./entries";
+import { entryHeight, entryLines, headerFor, Section, startsLane } from "../../../../src/sidebar";
+import { entry, next, NOW, pick } from "./record-entries";
 
 const CASES = 1200;
 const cases = Array.from({ length: CASES }, () => {
@@ -26,4 +26,4 @@ const lists = Array.from({ length: 200 }, () => {
   return { list, starts: list.map((_, i) => startsLane(list, i)), headers: list.map((e) => (e.section === Section.Orchestration ? null : headerFor(e, 30))) };
 });
 
-writeFileSync(new URL("./golden/card.json", import.meta.url), `${JSON.stringify({ cases, lists })}\n`);
+writeFileSync(new URL("./card.json", import.meta.url), `${JSON.stringify({ cases, lists })}\n`);

@@ -182,7 +182,7 @@ describe("expanded card PR and CI rows", () => {
 
 describe("workspaceOrder", () => {
   test("lists the main workspaces in tab order, then reviews, and leaves out iceboxed ones", () => {
-    const record = (extra: object) => ({ repos: {}, ...extra });
+    const record = (extra: { iceboxed?: { at: string }; review?: { slug: string; pr: number; status: string } }) => ({ repos: {}, ...extra });
     // SAFETY: the fixture records carry only the fields workspaceOrder reads.
     const state = { version: 1, workspaces: { b: record({}), a: record({}), c: record({ iceboxed: { at: "x" } }), r: record({ review: { slug: "s", pr: 1, status: "ready" } }) } } as never;
 

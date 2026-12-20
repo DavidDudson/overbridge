@@ -1,7 +1,7 @@
-// Records tests/golden/links.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/record-links.ts`.
+// Records tests/golden/links.json from the TypeScript sidebar: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-links.ts`.
 import { writeFileSync } from "node:fs";
-import { checksOf, prsOf, stacksOf } from "../../../src/sidebar";
-import { next, pick } from "./entries";
+import { checksOf, prsOf, stacksOf } from "../../../../src/sidebar";
+import { next, pick } from "./record-entries";
 
 const STATUSES = [undefined, "conflict", "failing", "pending", "blocked", "mergeable", "merged", "closed", "unknown"] as const;
 const link = () => {
@@ -23,4 +23,4 @@ const queues = Array.from({ length: 60 }, () => {
   return { queue: queue ?? null, ws, out: checksOf(queue as never, ws) ?? null };
 });
 
-writeFileSync(new URL("./golden/links.json", import.meta.url), `${JSON.stringify({ cases, queues })}\n`);
+writeFileSync(new URL("./links.json", import.meta.url), `${JSON.stringify({ cases, queues })}\n`);

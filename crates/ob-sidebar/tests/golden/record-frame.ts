@@ -1,9 +1,9 @@
-// Records tests/golden/frame.json from the TypeScript sidebar: run it from the repo root with `TZ=Etc/GMT-5 bun run crates/ob-sidebar/tests/record-frame.ts` (the weekly limit counts working hours in the local zone, five hours east of UTC).
+// Records tests/golden/frame.json from the TypeScript sidebar: run it from the repo root with `TZ=Etc/GMT-5 bun run crates/ob-sidebar/tests/golden/record-frame.ts` (the weekly limit counts working hours in the local zone, five hours east of UTC).
 import { writeFileSync } from "node:fs";
-import { borderLabel, helpLines, panelRows, renderHelp, scrollHelp } from "../../../src/help-panel";
-import { finishedRows, footerRows, renderSidebar, workspacesTitle } from "../../../src/sidebar";
-import type { WorkingHours } from "../../../src/working-hours";
-import { entry, next, NOW, pick } from "./entries";
+import { borderLabel, helpLines, panelRows, renderHelp, scrollHelp } from "../../../../src/help-panel";
+import { finishedRows, footerRows, renderSidebar, workspacesTitle } from "../../../../src/sidebar";
+import type { WorkingHours } from "../../../../src/working-hours";
+import { entry, next, NOW, pick } from "./record-entries";
 
 if (new Date(0).getTimezoneOffset() !== -300) throw new Error("run with TZ=Etc/GMT-5");
 
@@ -79,4 +79,4 @@ const finishedCases = Array.from({ length: 60 }, () => {
   return { records, inner, spare, rows: finishedRows(records as never, inner, NOW, spare) };
 });
 
-writeFileSync(new URL("./golden/frame.json", import.meta.url), `${JSON.stringify({ offsetMin: 300, frames, helps, titles, labels, footers, finishedCases })}\n`);
+writeFileSync(new URL("./frame.json", import.meta.url), `${JSON.stringify({ offsetMin: 300, frames, helps, titles, labels, footers, finishedCases })}\n`);

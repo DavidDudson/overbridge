@@ -69,22 +69,6 @@ pub trait Source {
     fn finished_log(&mut self, state: &Self::State) -> Read<Vec<Finished>>;
 }
 
-/// What the poll keeps running: the tabs, the sweep and the watch.
-pub trait Upkeep<S> {
-    /// # Errors
-    /// When a closed orchestration tab cannot be reopened.
-    fn keep_orchestration(&mut self, order: &[String]) -> Read<()>;
-    /// # Errors
-    /// When this tab's Claude pane cannot be reopened.
-    fn keep_agent(&mut self, state: &S) -> Read<()>;
-    /// # Errors
-    /// When the merged-PR sweep cannot start.
-    fn sweep(&mut self) -> Read<()>;
-    /// # Errors
-    /// When the watch tick cannot start.
-    fn watch(&mut self, state: &S) -> Read<()>;
-}
-
 /// What the poll judges of the cards.
 pub trait Judge {
     /// # Errors
@@ -120,9 +104,8 @@ pub trait Extras<S> {
 
 /// The readers of one poll.
 #[derive(Debug)]
-pub struct Readers<'a, So, Up, Ju, Ex> {
+pub struct Readers<'a, So, Ju, Ex> {
     pub source: &'a mut So,
-    pub upkeep: &'a mut Up,
     pub judge: &'a mut Ju,
     pub extras: &'a mut Ex,
 }
@@ -160,12 +143,10 @@ fn settled(raw: &Entry, cards: &BTreeMap<String, StateCard>, finished: &BTreeMap
     )
 }
 
-/// One poll. State is read first, so a bad state file is reported as itself; the upkeep that would only hit it again waits for the
-/// file to be readable.
-pub fn gather<So, Up, Ju, Ex>(readers: &mut Readers<'_, So, Up, Ju, Ex>, last: &Model<So::State>) -> Model<So::State>
+/// One poll. State is read first, so a bad state file is reported as itself; the cards are built from the state it kept.
+pub fn gather<So, Ju, Ex>(readers: &mut Readers<'_, So, Ju, Ex>, last: &Model<So::State>) -> Model<So::State>
 where
     So: Source,
-    Up: Upkeep<So::State>,
     Ju: Judge,
     Ex: Extras<So::State>,
 {
@@ -178,14 +159,6 @@ where
     let readable = attempts.faults.is_empty();
     let state = if readable { file.state } else { last.state.clone() };
     let order = attempts.attempt("tabs", readers.source.tab_order(), Vec::new);
-
-    attempts.attempt("orchestration tabs", readers.upkeep.keep_orchestration(&order), || ());
-
-    if readable {
-        attempts.attempt("agent pane", readers.upkeep.keep_agent(&state), || ());
-        attempts.attempt("merge sweep", readers.upkeep.sweep(), || ());
-        attempts.attempt("watch", readers.upkeep.watch(&state), || ());
-    }
 
     let queue = attempts.attempt("check queue", readers.source.queue(), || None);
     let entries = readers.source.entries(&order, &state, queue.as_ref());

@@ -1,12 +1,12 @@
-// Records tests/golden/sidecars.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-sidecars.ts`.
+// Records tests/golden/sidecars.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-sidecars.ts`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readBatch } from "../../../src/change-proposal-store";
-import { isOpen, Status } from "../../../src/change-proposal";
-import { readPriorityReportCached } from "../../../src/cpu-priority";
-import { readAsleepCached } from "../../../src/pressure-state";
-import { next, pick } from "./entries";
+import { readBatch } from "../../../../src/change-proposal-store";
+import { isOpen, Status } from "../../../../src/change-proposal";
+import { readPriorityReportCached } from "../../../../src/cpu-priority";
+import { readAsleepCached } from "../../../../src/pressure-state";
+import { next, pick } from "./record-entries";
 
 const root = mkdtempSync(join(tmpdir(), "sidecars-"));
 const file = (name: string) => join(root, name);
@@ -38,4 +38,4 @@ const batches = Array.from({ length: 100 }, (_, index) => {
 });
 
 rmSync(root, { recursive: true, force: true });
-writeFileSync(new URL("./golden/sidecars.json", import.meta.url), `${JSON.stringify({ reports, sleeping, batches })}\n`);
+writeFileSync(new URL("./sidecars.json", import.meta.url), `${JSON.stringify({ reports, sleeping, batches })}\n`);

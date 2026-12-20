@@ -1,8 +1,8 @@
-// Records tests/golden/screen.json from the TypeScript sidebar's `paintFrame`: run it from the repo root with `TZ=Etc/GMT-5 bun run crates/ob-sidebar/tests/record-screen.ts`.
+// Records tests/golden/screen.json from the TypeScript sidebar's `paintFrame`: run it from the repo root with `TZ=Etc/GMT-5 bun run crates/ob-sidebar/tests/golden/record-screen.ts`.
 import { writeFileSync } from "node:fs";
-import { helpLines, panelRows, renderHelp, scrollHelp } from "../../../src/help-panel";
-import { bodyRowsFor, clampScroll, entryHeights, footerRows, footerToDraw, pinnedCount, pinnedRowsFor, renderSidebar, scrollFor } from "../../../src/sidebar";
-import { entry, next, NOW, pick } from "./entries";
+import { helpLines, panelRows, renderHelp, scrollHelp } from "../../../../src/help-panel";
+import { bodyRowsFor, clampScroll, entryHeights, footerRows, footerToDraw, pinnedCount, pinnedRowsFor, renderSidebar, scrollFor } from "../../../../src/sidebar";
+import { entry, next, NOW, pick } from "./record-entries";
 
 if (new Date(0).getTimezoneOffset() !== -300) throw new Error("run with TZ=Etc/GMT-5");
 
@@ -48,4 +48,4 @@ const sessions = Array.from({ length: 60 }, () => {
   return { list, own, helpOpen, draws };
 });
 
-writeFileSync(new URL("./golden/screen.json", import.meta.url), `${JSON.stringify({ groups: GROUPS, sessions })}\n`);
+writeFileSync(new URL("./screen.json", import.meta.url), `${JSON.stringify({ groups: GROUPS, sessions })}\n`);

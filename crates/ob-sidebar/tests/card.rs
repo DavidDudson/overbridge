@@ -1,4 +1,4 @@
-//! The card rows against what the TypeScript printed (`tests/golden/card.json`, made by `tests/record-card.ts` from `src/sidebar.ts`).
+//! The card rows against what the TypeScript printed (`tests/golden/card.json`, made by `tests/golden/record-card.ts` from `src/sidebar.ts`).
 
 #[cfg(test)]
 mod cases {

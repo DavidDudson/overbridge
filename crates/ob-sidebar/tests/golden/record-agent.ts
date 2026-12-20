@@ -1,10 +1,10 @@
-// Records tests/golden/agent.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-agent.ts`.
+// Records tests/golden/agent.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-agent.ts`.
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { glyphFor, readAgentDetail } from "../../../src/agent-state";
-import { metaDir } from "../../../src/paths";
-import { NOW, next, pick } from "./entries";
+import { glyphFor, readAgentDetail } from "../../../../src/agent-state";
+import { metaDir } from "../../../../src/paths";
+import { NOW, next, pick } from "./record-entries";
 
 const root = mkdtempSync(join(tmpdir(), "agent-"));
 process.env.OVERBRIDGE_ROOT = root;
@@ -66,4 +66,4 @@ const cases = Array.from({ length: 400 }, (_, i) => {
 });
 
 rmSync(root, { recursive: true, force: true });
-writeFileSync(new URL("./golden/agent.json", import.meta.url), `${JSON.stringify({ now: NOW, cases })}\n`);
+writeFileSync(new URL("./agent.json", import.meta.url), `${JSON.stringify({ now: NOW, cases })}\n`);

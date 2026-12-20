@@ -1,9 +1,9 @@
-// Records tests/golden/statefile.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/record-statefile.ts`.
+// Records tests/golden/statefile.json from the TypeScript: run it from the repo root with `bun run crates/ob-sidebar/tests/golden/record-statefile.ts`.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { metaDir } from "../../../src/paths";
-import { tryReadState } from "../../../src/state";
+import { metaDir } from "../../../../src/paths";
+import { tryReadState } from "../../../../src/state";
 
 const root = mkdtempSync(join(tmpdir(), "statefile-"));
 process.env.OVERBRIDGE_ROOT = root;
@@ -20,4 +20,4 @@ const cases = TEXTS.map((text) => {
 });
 
 rmSync(root, { recursive: true, force: true });
-writeFileSync(new URL("./golden/statefile.json", import.meta.url), `${JSON.stringify({ cases })}\n`);
+writeFileSync(new URL("./statefile.json", import.meta.url), `${JSON.stringify({ cases })}\n`);

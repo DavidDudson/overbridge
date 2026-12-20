@@ -1,4 +1,4 @@
-//! The pane's readers against what the TypeScript did (`tests/golden/read.json`, made by `tests/record-read.ts`).
+//! The pane's readers against what the TypeScript did (`tests/golden/read.json`, made by `tests/golden/record-read.ts`).
 
 #[cfg(test)]
 mod cases {
