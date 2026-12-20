@@ -25,8 +25,8 @@ pub struct Pane<'pane> {
     pub apply: &'pane dyn Fn(&std::path::Path, &str, ApplyMode) -> Option<String>,
     pub alive: &'pane dyn Fn(u32) -> bool,
     pub type_text: &'pane dyn Fn(&str) -> bool,
-    /// Asks the daemon to decide the proposal at its revision; false when it cannot, and the pane decides itself.
-    pub remote: &'pane dyn Fn(u64, u64, &Action) -> bool,
+    /// Asks the daemon to decide the proposal at its revision; with no daemon the proposal stays pending.
+    pub remote: &'pane dyn Fn(u64, u64, &Action),
 }
 
 impl std::fmt::Debug for Pane<'_> {
@@ -182,11 +182,11 @@ fn handle(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, input: &Inpu
         Action::Quit => return Flow::Close,
         Action::None => {}
         Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
-            let sent = !matches!(next.action, Action::Edit)
-                && (pane.remote)(proposal.id, proposal.rev, &next.action);
-
-            if !sent {
+            // approve, deny and change are the daemon's alone; with no daemon the key does nothing and the proposal stays pending
+            if matches!(next.action, Action::Edit) {
                 drop(act(deps, proposal.id, proposal.rev, &next.action));
+            } else {
+                (pane.remote)(proposal.id, proposal.rev, &next.action);
             }
             *state = settle(state.clone(), &read_batch(pane.meta, pane.ws));
         }
@@ -265,4 +265,84 @@ pub fn review_pane(pane: &Pane<'_>) {
 
     write_out(LEAVE_SCREEN);
     set_ui(pane.meta, pane.ws, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::Path;
+
+    use ob_propose::{Kind, NewProposal, Status, add};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn seed(meta: &Path) {
+        let item = NewProposal {
+            dir: "/repo".to_owned(),
+            file: "a.md".to_owned(),
+            kind: Kind::Docs,
+            why: "why".to_owned(),
+            diff: "diff".to_owned(),
+            applied: false,
+        };
+
+        drop(update_batch::<ModelError>(meta, "w1", |batch| {
+            Ok(add(&batch, vec![item]).0)
+        }));
+    }
+
+    /// Presses `key`; what the pane asked the daemon, how often git ran and what the proposal is after.
+    fn press(key: &str) -> (Vec<String>, usize, Status) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let asked = RefCell::new(Vec::new());
+        let applies = RefCell::new(Vec::<ApplyMode>::new());
+        let apply = |_dir: &Path, _diff: &str, mode: ApplyMode| {
+            applies.borrow_mut().push(mode);
+            None
+        };
+        let remote = |id: u64, rev: u64, action: &Action| {
+            asked.borrow_mut().push(format!("{id} {rev} {action:?}"));
+        };
+        let pane = Pane {
+            meta: dir.path(),
+            ws: "w1",
+            apply: &apply,
+            alive: &|_pid| false,
+            type_text: &|_text| true,
+            remote: &remote,
+        };
+        let deps = ActDeps {
+            meta: dir.path(),
+            ws: "w1",
+            apply: &apply,
+            edit: &|_file, _line| None,
+            alive: &|_pid| false,
+            type_text: &|_text| true,
+        };
+
+        seed(dir.path());
+
+        let mut state = settle(UiState::initial(), &read_batch(dir.path(), "w1"));
+
+        assert!(matches!(
+            handle(&pane, &deps, &mut state, &Input::Key(key.to_owned())),
+            Flow::Stay
+        ));
+
+        let status = read_batch(dir.path(), "w1").proposals[0].status;
+
+        (asked.into_inner(), applies.into_inner().len(), status)
+    }
+
+    #[test]
+    fn approve_and_deny_go_to_the_daemon_and_the_pane_changes_nothing() {
+        assert_eq!(
+            [press("y"), press("n")],
+            [
+                (vec!["1 0 Approve".to_owned()], 0, Status::Pending),
+                (vec!["1 0 Deny".to_owned()], 0, Status::Pending),
+            ]
+        );
+    }
 }
