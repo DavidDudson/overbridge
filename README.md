@@ -1678,7 +1678,7 @@ outlive the workspace (a removal snapshots them, and the merge time comes from `
 documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
 `overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
 
-**PTY host.** `obd` hosts terminal sessions outside any GUI: they keep running when the GUI closes, and the next GUI attaches and replays the screen. It serves them over `<root>/.overbridge/session.sock`, and only one `obd` per root owns that socket. The root `config.yml`'s `pty: {scrollback-kib: 1024}` sets how much output each session keeps for a client that attaches later (default 1024 KiB, at most 8192).
+**PTY host.** `obd` hosts terminal sessions outside any GUI: they keep running when the GUI closes, and the next GUI attaches and replays the screen. It serves them on `<root>/.overbridge/session.sock` and on `/session/*`; one `obd` per root owns that socket, and one session per workspace agent is named `agent-<ws>`. Only the client attached as controller sends input and size; others view. The root `config.yml`'s `pty: {scrollback-kib: 1024}` sets how much output each session keeps for a client that attaches later (default 1024 KiB, at most 8192).
 
 ### Artifacts
 
