@@ -165,6 +165,15 @@ pub fn orchestration_launch(
     .map_err(InvocationError::of)
 }
 
+/// [`orchestration_launch`] over a command's context.
+pub(crate) fn orchestration_launch_in(
+    ctx: &mut Ctx<'_>,
+    tab: &str,
+    inherited: &Vars,
+) -> Result<OrchestrationLaunch, Failure> {
+    launch_of(ctx, tab, first_session_args(tab, &[]), inherited)
+}
+
 /// Whether the agent ended on a signal that closes its tab or workspace.
 fn stopped(signal: Option<&str>) -> bool {
     signal.is_some_and(|name| STOP_SIGNALS.contains(&name))
