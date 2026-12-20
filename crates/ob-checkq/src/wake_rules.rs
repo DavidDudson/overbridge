@@ -83,17 +83,22 @@ pub fn without_delivered(file: &Pending, delivered: &[Batch]) -> Pending {
             .batches
             .iter()
             .filter_map(|batch| {
-                let left: Vec<Entry> = delivered.iter().find(|sent| sent.id == batch.id).map_or_else(
-                    || batch.entries.clone(),
-                    |sent| {
-                        batch
-                            .entries
-                            .iter()
-                            .filter(|entry| !sent.entries.iter().any(|done| done.check == entry.check))
-                            .cloned()
-                            .collect()
-                    },
-                );
+                let left: Vec<Entry> = delivered
+                    .iter()
+                    .find(|sent| sent.id == batch.id)
+                    .map_or_else(
+                        || batch.entries.clone(),
+                        |sent| {
+                            batch
+                                .entries
+                                .iter()
+                                .filter(|entry| {
+                                    !sent.entries.iter().any(|done| done.check == entry.check)
+                                })
+                                .cloned()
+                                .collect()
+                        },
+                    );
 
                 (!left.is_empty()).then(|| Batch {
                     entries: left,
@@ -198,7 +203,9 @@ pub fn prompt(batches: &[Batch], report_path: &str) -> String {
         format!(". Every result is in {report_path}. Carry on from where you stopped.")
     };
 
-    format!("{head}{next} When a check says it is queued, end your turn again: the result is typed in here.")
+    format!(
+        "{head}{next} When a check says it is queued, end your turn again: the result is typed in here."
+    )
 }
 
 /// The line of a task list for the inbox event.
@@ -224,7 +231,9 @@ fn hash_of(text: &str) -> String {
     let mut hash: i32 = 5381;
 
     for ch in text.chars() {
-        hash = hash.wrapping_mul(33).wrapping_add(i32::try_from(u32::from(ch)).unwrap_or(0));
+        hash = hash
+            .wrapping_mul(33)
+            .wrapping_add(i32::try_from(u32::from(ch)).unwrap_or(0));
     }
     let mut rest = u32::from_le_bytes(hash.to_le_bytes());
 
@@ -261,7 +270,11 @@ pub fn event_id(batches: &[Batch]) -> String {
         })
         .collect();
 
-    format!("check-result:{}:{}", ids.join("+"), hash_of(&keyed.join("\n")))
+    format!(
+        "check-result:{}:{}",
+        ids.join("+"),
+        hash_of(&keyed.join("\n"))
+    )
 }
 
 /// The name of the report file of `batches`: 24 hex digits of the SHA-256 of their ids.
@@ -290,7 +303,10 @@ pub enum Step {
 
 /// What `step` reads.
 #[derive(Debug, Clone, Copy)]
-#[expect(clippy::struct_excessive_bools, reason = "one fact per flag, as `WakeFacts` has them")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one fact per flag, as `WakeFacts` has them"
+)]
 pub struct Facts {
     pub ready: bool,
     pub pending: bool,
@@ -429,10 +445,7 @@ mod tests {
         };
         let sent = [batch("b", vec![done("lint", 0)])];
 
-        assert_eq!(
-            without_delivered(&file, &sent).batches[0].entries.len(),
-            1
-        );
+        assert_eq!(without_delivered(&file, &sent).batches[0].entries.len(), 1);
         assert_eq!(without_delivered(&file, &file.batches).batches, vec![]);
     }
 

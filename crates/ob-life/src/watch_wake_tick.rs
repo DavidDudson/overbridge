@@ -154,7 +154,12 @@ fn step_for(
 
 /// `writeWakeReport`: the results of `batches` in a private file of the workspace's tmp folder; its path.
 fn write_report(ctx: &Ctx<'_>, ws: &str, batches: &[Batch]) -> Result<String, Failure> {
-    let dir = ctx.env.root.join(".overbridge/tmp").join(ws).join("check-wake");
+    let dir = ctx
+        .env
+        .root
+        .join(".overbridge/tmp")
+        .join(ws)
+        .join("check-wake");
     let plain = |fault: std::io::Error| Failure::say(fault.to_string());
 
     DirBuilder::new()
@@ -190,12 +195,7 @@ fn drop_delivered(meta: &Path, ws: &str, ready: &[Batch]) {
 }
 
 /// Writes the results out, stores the event and types it; fails when any of that does, the event kept either way.
-fn type_results(
-    ctx: &mut Ctx<'_>,
-    ws: &str,
-    ready: &[Batch],
-    id: &str,
-) -> Result<(), Failure> {
+fn type_results(ctx: &mut Ctx<'_>, ws: &str, ready: &[Batch], id: &str) -> Result<(), Failure> {
     let written = write_report(ctx, ws, ready);
     let body = report(ready);
     let line = ob_checkq::wake_rules::summary(ready);
@@ -228,13 +228,23 @@ struct Delivering<'a> {
 }
 
 /// A refused delivery: back off on disk, or stop typing past the give-up limits. The refusal count.
-fn note_refusal(ctx: &mut Ctx<'_>, delivering: &Delivering<'_>, known: Option<Delivery>, cause: &str) -> u64 {
+fn note_refusal(
+    ctx: &mut Ctx<'_>,
+    delivering: &Delivering<'_>,
+    known: Option<Delivery>,
+    cause: &str,
+) -> u64 {
     let Delivering { ws, ready, id } = *delivering;
     let now = ctx.now_ms;
-    let attempts = known.and_then(|each| each.attempts).unwrap_or(0).saturating_add(1);
+    let attempts = known
+        .and_then(|each| each.attempts)
+        .unwrap_or(0)
+        .saturating_add(1);
     let first = known.and_then(|each| each.at_ms).unwrap_or(now);
     let gave_up = attempts >= GIVE_UP_ATTEMPTS || now.saturating_sub(first) >= GIVE_UP_AFTER_MS;
-    let shift = u32::try_from(attempts.saturating_sub(1)).unwrap_or(u32::MAX).min(20);
+    let shift = u32::try_from(attempts.saturating_sub(1))
+        .unwrap_or(u32::MAX)
+        .min(20);
     let wait = REFUSED_RETRY_MS
         .saturating_mul(1_u64 << shift)
         .min(REFUSED_RETRY_MAX_MS);
@@ -259,7 +269,9 @@ fn note_refusal(ctx: &mut Ctx<'_>, delivering: &Delivering<'_>, known: Option<De
         drop_delivered(&meta, ws, ready);
         log(
             ctx,
-            &format!("check wake for {ws}: gave up typing the results after {attempts} refusals ({cause}); they wait in its inbox"),
+            &format!(
+                "check wake for {ws}: gave up typing the results after {attempts} refusals ({cause}); they wait in its inbox"
+            ),
         );
     }
 
@@ -333,7 +345,9 @@ fn wake_one(
 
         log(
             ctx,
-            &format!("check wake for {ws}: dropped {queued} queued checks and their results: it is no longer a workspace"),
+            &format!(
+                "check wake for {ws}: dropped {queued} queued checks and their results: it is no longer a workspace"
+            ),
         );
         wake::drop_file(&meta, ws);
 

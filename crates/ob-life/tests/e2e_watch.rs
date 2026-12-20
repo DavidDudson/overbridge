@@ -333,9 +333,24 @@ fn the_wake_of_a_workspace_that_is_gone_is_dropped() -> Res<()> {
     let world = wake_world("ghost")?;
     let ran = run_wake(&world)?;
 
-    assert_eq!(ran.out.trim(), r#"{"ok":true,"value":{"woken":[]}}"#, "{}", ran.err);
-    assert!(ran.err.contains("check wake for ghost: dropped 0 queued checks"), "{}", ran.err);
-    assert!(!world.root.join(".overbridge/check-wake/ghost.json").exists());
+    assert_eq!(
+        ran.out.trim(),
+        r#"{"ok":true,"value":{"woken":[]}}"#,
+        "{}",
+        ran.err
+    );
+    assert!(
+        ran.err
+            .contains("check wake for ghost: dropped 0 queued checks"),
+        "{}",
+        ran.err
+    );
+    assert!(
+        !world
+            .root
+            .join(".overbridge/check-wake/ghost.json")
+            .exists()
+    );
 
     Ok(())
 }
@@ -349,8 +364,18 @@ fn a_refused_delivery_keeps_its_event_and_backs_off() -> Res<()> {
         .next()
         .ok_or("no report file")??;
 
-    assert_eq!(ran.out.trim(), r#"{"ok":true,"value":{"woken":[]}}"#, "{}", ran.err);
-    assert!(ran.err.contains("check wake for w2: no tmux session to open w2 in"), "{}", ran.err);
+    assert_eq!(
+        ran.out.trim(),
+        r#"{"ok":true,"value":{"woken":[]}}"#,
+        "{}",
+        ran.err
+    );
+    assert!(
+        ran.err
+            .contains("check wake for w2: no tmux session to open w2 in"),
+        "{}",
+        ran.err
+    );
     assert_eq!(events[0]["id"], WAKE_ID);
     assert_eq!(events[0]["summary"], "queued checks finished: 1/1 passed");
     assert_eq!(events[0]["attempts"], 1);
@@ -381,7 +406,12 @@ fn typing_stops_at_the_eighth_refusal() -> Res<()> {
     let ran = run_wake(&world)?;
     let events = inbox_events(&world, "w2")?;
 
-    assert!(ran.err.contains("gave up typing the results after 8 refusals"), "{}", ran.err);
+    assert!(
+        ran.err
+            .contains("gave up typing the results after 8 refusals"),
+        "{}",
+        ran.err
+    );
     assert_eq!(events[0]["attempts"], 8);
     assert!(events[0]["gaveUpAtMs"].is_u64());
     assert!(events[0].get("readAtMs").is_none());
