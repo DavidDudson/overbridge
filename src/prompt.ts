@@ -31,7 +31,7 @@ const isPrintable = (key: string) => [...key].length === 1 && key >= " " && key 
  * One input applied to the open prompt. Every key goes here while the prompt is open, so `q`, `j` and
  * digits are typed rather than acting as pane keys. Esc and Ctrl-C cancel; clicks and arrows do nothing.
  */
-export function promptInput(p: Prompt, input: Input): PromptStep {
+function promptInput(p: Prompt, input: Input): PromptStep {
   if (input.kind !== "key") {
     return { kind: PromptStepKind.Edit, prompt: p };
   }

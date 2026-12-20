@@ -106,8 +106,8 @@ enum Wait {
 
 fn wait_input(tick_ms: i64) -> Wait {
     let timeout = Timespec {
-        tv_sec: 0,
-        tv_nsec: tick_ms.saturating_mul(1_000_000),
+        tv_sec: tick_ms.div_euclid(1_000),
+        tv_nsec: tick_ms.rem_euclid(1_000).saturating_mul(1_000_000),
     };
     let input = stdin();
     let mut fds = [PollFd::new(&input, PollFlags::IN)];

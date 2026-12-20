@@ -2,8 +2,7 @@ import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { sortPrRows } from "../src/pr-sort";
 import type { PrRow } from "../src/pr-rows";
-import { arrangeEntries, focusEntries, reviewLine, Section, sortEntries, workspacesTitle, type Entry } from "../src/sidebar";
-import { Finish } from "../src/finish";
+import { reviewLine, Section, sortEntries, type Entry } from "../src/sidebar";
 import { nextSort, sortBy, SORT_MODES } from "../src/sort-mode";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
@@ -26,43 +25,6 @@ describe("sort mode", () => {
   });
   test("names sort naturally", () => {
     expect(names(sortEntries([card("ws10"), card("ws2"), card("ws1")], "alpha"))).toEqual(["ws1", "ws2", "ws10"]);
-  });
-});
-
-describe("focused view", () => {
-  const list = [
-    card("@root", { section: Section.Orchestration }),
-    card("busy", { state: "busy" }),
-    card("tool", { state: "busy", tooling: true }),
-    card("watch", { section: Section.Watching, state: "done" }),
-    card("check", { checks: { running: 1, waiting: 0 } }),
-    card("ask", { state: "waiting" }),
-    card("err", { error: "x" }),
-    card("stop", { state: "done", finish: Finish.Finished }),
-    card("rev", { section: Section.Reviews }),
-  ];
-
-  test("hides working, tooling, checking and watched cards", () => {
-    expect(names(focusEntries(list))).toEqual(["@root", "ask", "err", "stop", "rev"]);
-  });
-  test("keeps the pane's own tab", () => {
-    expect(names(focusEntries(list, "busy"))).toContain("busy");
-  });
-  test("the title says how many are hidden", () => {
-    expect(workspacesTitle([], "alpha", 3)).toBe("Workspaces · a-z · focus, 3 hidden");
-    expect(workspacesTitle([], "alpha")).toBe("Workspaces · a-z");
-    expect(workspacesTitle([], undefined, 0)).toBe("Workspaces · focus, 0 hidden");
-    expect(workspacesTitle([card("ask", { state: "waiting" })], "alpha", 2)).toBe("Workspaces · 1 need you · a-z · focus, 2 hidden");
-  });
-  test("arrange sorts first, then trims, and counts what it hid", () => {
-    const some = [card("zed", { state: "waiting" }), card("busy", { state: "busy" }), card("amy", { error: "x" })];
-    const on = arrangeEntries(some, "alpha", true);
-    expect(names(on.list)).toEqual(["amy", "zed"]);
-    expect(on.hidden).toBe(1);
-    const off = arrangeEntries(some, "alpha", false);
-    expect(off.list).toHaveLength(3);
-    expect(off.hidden).toBe(0);
-    expect(names(arrangeEntries(some, "alpha", true, "busy").list)).toContain("busy");
   });
 });
 
@@ -102,10 +64,6 @@ describe("sidebar order", () => {
   });
   test("an entry with an error ranks with the faults", () => {
     expect(names(sortEntries([card("amy"), card("eve", { error: "x" })], "status"))).toEqual(["eve", "amy"]);
-  });
-  test("the title names a non-default mode, and is unchanged without one", () => {
-    expect(workspacesTitle(list)).toBe(workspacesTitle(list, undefined));
-    expect(workspacesTitle(list, "age")).toContain("by age");
   });
   test("input order does not matter and the input is not changed", () => {
     const before = names(list);

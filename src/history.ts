@@ -466,7 +466,7 @@ interface ReviewOutcomeRecord {
 }
 
 /**
- * The workspace's progress bar moved to another stage (`src/stage-track.ts`). A stage lasts until the next record, so
+ * The workspace's progress bar moved to another stage. A stage lasts until the next record, so
  * turns, checks and subagents are counted against the stage that was current when they started (`src/stage-stats.ts`).
  */
 export interface StageRecord {
@@ -739,7 +739,7 @@ export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore 
 const historyDir = () => join(metaDir(), "history");
 
 /** The file `fileStore` keeps `ws`'s records in. */
-export const historyFile = (ws: string, dir = historyDir()) => join(dir, `${safeName(ws)}.jsonl`);
+const historyFile = (ws: string, dir = historyDir()) => join(dir, `${safeName(ws)}.jsonl`);
 
 /** The store in use. The server, when it lands, is returned here. */
 export const historyStore = (): HistoryStore => fileStore(historyDir());

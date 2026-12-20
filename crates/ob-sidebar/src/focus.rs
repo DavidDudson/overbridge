@@ -2,7 +2,7 @@
 
 use crate::entry::Entry;
 use crate::lane::{Lane, lane_of};
-use crate::sort::{SidebarSort, sort_entries};
+use crate::sort::{Grouping, SidebarSort, sort_entries};
 
 /// The groups the focused view keeps: what wants you, what has stopped, and review environments.
 const FOCUS_LANES: [Lane; 4] = [
@@ -32,15 +32,16 @@ pub struct Arranged {
     pub hidden: usize,
 }
 
-/// `list` ordered by `mode`, trimmed by `focus_entries` when `focused`.
+/// `list` ordered by `mode`, under `grouping`'s groups when set, trimmed by `focus_entries` when `focused`.
 #[must_use]
 pub fn arrange_entries(
     list: &[Entry],
     mode: &SidebarSort,
     focused: bool,
     keep: Option<&str>,
+    grouping: Option<&Grouping>,
 ) -> Arranged {
-    let sorted = sort_entries(list, mode);
+    let sorted = sort_entries(list, mode, grouping);
     let shown = if focused {
         focus_entries(&sorted, keep)
     } else {

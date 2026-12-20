@@ -9,9 +9,6 @@ export { TabFocus };
 /** Workspace names in the multiplexer's tab order; empty outside a session. */
 export const tabOrder = (mux: Mux = defaultMux()): string[] => mux.tabs();
 
-/** The workspace whose tab is focused; undefined outside a session. */
-export const currentTab = (mux: Mux = defaultMux()): string | undefined => mux.currentTab();
-
 /** Pauses between attempts to open a tab; a transient session miss (a busy server) usually clears within a second. Tests zero it. */
 export const tabRetry = { delaysMs: [250, 500], sleep: (ms: number) => Bun.sleepSync(ms) };
 

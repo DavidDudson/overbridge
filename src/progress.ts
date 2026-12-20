@@ -111,7 +111,6 @@ export const Cell = {
 
 export type Cell = (typeof Cell)[keyof typeof Cell];
 
-
 /** The last outcome of one check command group: when it last passed and when it last failed. */
 export interface CheckOutcome {
   okAt?: number;
@@ -154,6 +153,3 @@ export interface BarCell {
   glyph: string;
   color: Color;
 }
-
-/** The bar's glyphs without colour. */
-export const barText = (cells: readonly BarCell[]): string => cells.map((c) => c.glyph).join("");

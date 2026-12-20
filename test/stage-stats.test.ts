@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, utimesSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CheckRecord, type ClaudeRecord, fileStore, type HistoryRecord, type HistoryStore, type StageRecord, type UsageRecord } from "../src/history";
+import { type CheckRecord, type ClaudeRecord, fileStore, type HistoryRecord, type StageRecord, type UsageRecord } from "../src/history";
 import { emptySummary, stageTableLines as reportLines, workspaceStages } from "../src/history-report";
 import { dashboardLines } from "../src/perf-views";
 import { stagesSummaryLine } from "../src/perf-run";
 import { Cell, Stage } from "../src/progress";
 import { spanStats, stageLabel, stageSpans, stageTallies, UNKNOWN_STAGE } from "../src/stage-stats";
-import { createStageTracker, stageFile, trackedStage } from "../src/stage-track";
 
 const S = 1000;
 
@@ -135,61 +134,17 @@ describe("spanStats and tallies", () => {
 
 describe("stage tracker", () => {
   let meta: string;
-  let appended: HistoryRecord[];
-  const store: HistoryStore = { append: (_ws, r) => appended.push(r), read: () => [], workspaces: () => [] };
-  const bar = (current: Stage, mergeable = false) => ({ current, mergeable, cells: { [current]: Cell.Running } });
 
   beforeEach(() => {
     meta = mkdtempSync(join(tmpdir(), "overbridge-stage-"));
-    appended = [];
   });
 
   afterEach(() => rmSync(meta, { recursive: true, force: true }));
 
-  test("records a move once, with where it came from; an unchanged bar records nothing", () => {
-    const t = createStageTracker(() => store, () => meta);
-    t.note("w", bar(Stage.Plan), 1);
-    t.note("w", bar(Stage.Plan), 2);
-    t.note("w", bar(Stage.Implement), 3);
-    expect(appended).toEqual([
-      { kind: "stage", at: 1, stage: Stage.Plan, cell: Cell.Running },
-      { kind: "stage", at: 3, stage: Stage.Implement, cell: Cell.Running, from: Stage.Plan },
-    ]);
-    expect(JSON.parse(readFileSync(stageFile("w", meta), "utf8"))).toEqual({ stage: Stage.Implement, at: 3 });
-  });
-  test("a second sidebar seeing the same move records nothing", () => {
-    createStageTracker(() => store, () => meta).note("w", bar(Stage.Ci), 1);
-    createStageTracker(() => store, () => meta).note("w", bar(Stage.Ci), 2);
-    expect(appended).toHaveLength(1);
-    expect(existsSync(`${stageFile("w", meta)}.lock`)).toBe(false);
-  });
-  test("a held lock records nothing and costs no wait, and the next poll records the move", () => {
-    const t = createStageTracker(() => store, () => meta);
-    const lock = `${stageFile("w", meta)}.lock`;
-    mkdirSync(lock, { recursive: true });
-    const started = Date.now();
-    t.note("w", bar(Stage.Ci), 1);
-    expect(Date.now() - started).toBeLessThan(500);
-    expect(appended).toHaveLength(0);
-    rmdirSync(lock);
-    t.note("w", bar(Stage.Ci), 2);
-    expect(appended).toEqual([{ kind: "stage", at: 2, stage: Stage.Ci, cell: Cell.Running }]);
-  });
-  test("a move another sidebar recorded makes this one look again", () => {
-    const a = createStageTracker(() => store, () => meta);
-    a.note("w", bar(Stage.Plan), 1);
-    createStageTracker(() => store, () => meta).note("w", bar(Stage.Implement), 2);
-    utimesSync(stageFile("w", meta), new Date(), new Date(Date.now() + 5000));
-    a.note("w", bar(Stage.Plan), 3);
-    expect(appended.map((r) => (r.kind === "stage" ? r.stage : r.kind))).toEqual([Stage.Plan, Stage.Implement, Stage.Plan]);
-  });
   test("a stage record survives the history file", () => {
     const files = fileStore(meta);
     const record: StageRecord = { kind: "stage", at: 5, stage: Stage.CiFix, cell: Cell.Failed, from: Stage.Ci };
     files.append("w", record);
     expect(files.read("w")).toEqual([record]);
-  });
-  test("a mergeable bar counts as the mergeable stage", () => {
-    expect(trackedStage({ current: Stage.Merged, mergeable: true })).toBe(Stage.Mergeable);
   });
 });

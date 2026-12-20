@@ -2,7 +2,6 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { sidebar } from "./sidebar";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -293,13 +292,6 @@ async function main(argv: string[]): Promise<number> {
   return timedPass(job, () => runCommand(argv));
 }
 
-async function runSidebar({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, ws);
-  await sidebar(values.ws);
-
-  return 0;
-}
-
 async function runPerf(): Promise<number> {
   await perfPane();
 
@@ -543,7 +535,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["sidebar", runSidebar],
   ["perf", runPerf],
   ["requests", runRequests],
   ["explore", runExplore],

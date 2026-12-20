@@ -1,0 +1,113 @@
+//! The stage-track writer: one `stage` history record per move of a workspace's bar.
+
+#[cfg(test)]
+mod cases {
+    use std::cell::Cell;
+    use std::fs;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    use ob_sidebar::Progress;
+    use ob_sidebar_run::{StageNotes, stage_record, tracked_stage};
+    use pretty_assertions::assert_eq;
+
+    fn bar(current: &str, mergeable: bool) -> Progress {
+        Progress {
+            current: current.to_owned(),
+            mergeable,
+            ..Progress::default()
+        }
+    }
+
+    fn notes(meta: &Path, clock: &Rc<Cell<u64>>) -> StageNotes {
+        let clock = Rc::clone(clock);
+
+        StageNotes::new(meta.to_path_buf(), Box::new(move || clock.get()))
+    }
+
+    fn history(meta: &Path, ws: &str) -> String {
+        fs::read_to_string(meta.join("history").join(format!("{ws}.jsonl"))).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_tracked_stage_is_mergeable_once_the_bar_is() {
+        let table = [
+            (bar("check", false), "check"),
+            (bar("ci-fix", true), "mergeable"),
+        ];
+
+        for (progress, want) in table {
+            assert_eq!(tracked_stage(&progress), want);
+        }
+    }
+
+    #[test]
+    fn a_record_is_made_only_for_a_new_stage() {
+        let table = [
+            ("check", None, true),
+            ("check", Some("plan"), true),
+            ("check", Some("check"), false),
+        ];
+
+        for (stage, recorded, made) in table {
+            assert_eq!(stage_record(stage, recorded, 5).is_some(), made, "{stage}");
+        }
+    }
+
+    #[test]
+    fn moves_are_appended_with_the_stage_they_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Rc::new(Cell::new(1_000));
+        let mut tracker = notes(dir.path(), &clock);
+
+        tracker.note("ws1", &bar("plan", false));
+        tracker.note("ws1", &bar("plan", false));
+        clock.set(2_000);
+        tracker.note("ws1", &bar("check", false));
+        clock.set(3_000);
+        tracker.note("ws1", &bar("check", true));
+
+        assert_eq!(
+            history(dir.path(), "ws1"),
+            concat!(
+                "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"plan\"}\n",
+                "{\"kind\":\"stage\",\"at\":2000,\"stage\":\"check\",\"from\":\"plan\"}\n",
+                "{\"kind\":\"stage\",\"at\":3000,\"stage\":\"mergeable\",\"from\":\"check\"}\n",
+            )
+        );
+    }
+
+    #[test]
+    fn a_second_sidebar_does_not_record_the_move_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Rc::new(Cell::new(1_000));
+
+        notes(dir.path(), &clock).note("ws1", &bar("plan", false));
+        clock.set(2_000);
+        notes(dir.path(), &clock).note("ws1", &bar("plan", false));
+
+        assert_eq!(
+            history(dir.path(), "ws1"),
+            "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"plan\"}\n"
+        );
+    }
+
+    #[test]
+    fn a_held_lock_defers_the_record_to_the_next_poll() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Rc::new(Cell::new(1_000));
+        let lock = dir.path().join("progress").join("ws1.stage.json.lock");
+        fs::create_dir_all(&lock).unwrap();
+        let mut tracker = notes(dir.path(), &clock);
+
+        tracker.note("ws1", &bar("plan", false));
+        assert_eq!(history(dir.path(), "ws1"), "");
+
+        fs::remove_dir(&lock).unwrap();
+        tracker.note("ws1", &bar("plan", false));
+        assert_eq!(
+            history(dir.path(), "ws1"),
+            "{\"kind\":\"stage\",\"at\":1000,\"stage\":\"plan\"}\n"
+        );
+    }
+}

@@ -1,4 +1,4 @@
-//! The frame, help panel, footer and finished rows against what the TypeScript printed (`tests/golden/frame.json`, made by `tests/record-frame.ts` under a zone five hours east of UTC).
+//! The frame, help panel, footer and finished rows against what the TypeScript printed (`tests/golden/frame.json`, made by `tests/golden/record-frame.ts` under a zone five hours east of UTC).
 
 #[cfg(test)]
 mod cases {

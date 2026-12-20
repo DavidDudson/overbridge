@@ -3,13 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { metaDir } from "../src/paths";
-import { Cell, Stage } from "../src/progress";
-import { progressStub } from "./helpers/progress";
-import { colorize } from "../src/term";
-import { entries, entryLines, type Entry, Section } from "../src/sidebar";
+import { entries } from "../src/sidebar";
 import { type State } from "../src/state";
-
-const stripAnsi = (s: string) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
 
 let tmp: string;
 const saved = { root: process.env.OVERBRIDGE_ROOT, name: process.env.OVERBRIDGE_NAME };
@@ -47,34 +42,6 @@ describe("sidebar card", () => {
     writeFileSync(join(metaDir(), "phase", "w.json"), JSON.stringify({ phase: "plan", at: 1 }));
     expect(card().fault).toBeDefined();
     expect(card().task).toBeUndefined();
-  });
-});
-
-describe("status line", () => {
-  const e = (over: Partial<Entry>): Entry => ({ tab: "a", section: Section.Workspaces, glyph: "○", label: "a", ...over });
-  const sub = (entry: Entry) => entryLines(entry, 0, false, 50)[1]!;
-  test("`claude status - task status`", () => {
-    expect(sub(e({ state: "busy", task: "implement (stack 2/3)" }))).toContain("working - implement (stack 2/3)");
-    expect(sub(e({ state: "bg", task: "draft PR" }))).toContain("background tasks - draft PR");
-    expect(sub(e({ state: "empty", task: "plan" }))).toContain("empty - plan");
-  });
-  test("a card with progress shows the bar, then the stage, each cell in its own colour", () => {
-    const progress = progressStub(Stage.CheckFix, [Cell.Done, Cell.Done, Cell.Done, Cell.Failed, Cell.Done], "check fixes");
-    const line = sub(e({ state: "busy", task: progress.text, progress }));
-    expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check:fix check fixes");
-    expect(line).toContain(colorize("■", "red"));
-  });
-  test("the bar replaces the PR chips for one PR; several PRs keep them", () => {
-    const progress = progressStub(Stage.Plan, [], "plan");
-    const one = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }] })));
-    const two = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }, { number: 2, status: "conflict" }] })));
-    expect(one).not.toContain("󰅙");
-    expect(two).toContain("󰅙");
-  });
-  test("no recorded session still shows the task; an orchestration tab shows no task", () => {
-    expect(sub(e({ task: "open PR" }))).toContain("no session - open PR");
-    expect(sub(e({ state: "idle" }))).toContain("idle");
-    expect(sub(e({ state: "idle" }))).not.toContain(" - ");
   });
 });
 

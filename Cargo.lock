@@ -4617,6 +4617,7 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-request-cmd",
+ "ob-sidebar-run",
  "ob-stack",
  "ob-state",
  "ob-testkit",
@@ -5434,6 +5435,7 @@ name = "ob-sidebar"
 version = "2.0.0"
 dependencies = [
  "ob-cli",
+ "ob-decor",
  "ob-history",
  "ob-proto",
  "ob-state",
@@ -5441,6 +5443,36 @@ dependencies = [
  "pretty_assertions",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-sidebar-run"
+version = "2.0.0"
+dependencies = [
+ "ob-bindings",
+ "ob-checkq",
+ "ob-cli",
+ "ob-config",
+ "ob-decor",
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "ob-history",
+ "ob-mux",
+ "ob-pane",
+ "ob-proto",
+ "ob-request",
+ "ob-sidebar",
+ "ob-stacks",
+ "ob-view",
+ "ob-watch",
+ "ob-ws",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

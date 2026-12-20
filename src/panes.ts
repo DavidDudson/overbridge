@@ -1,8 +1,7 @@
 import { loadRepoConfig } from "./config-read";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
-import { orchestrationTab } from "./orchestration";
 import { findPane, paneTitle } from "./pane-title";
-import { root, selfCommand, worktreePath, wsDir } from "./paths";
+import { selfCommand, worktreePath, wsDir } from "./paths";
 import { getWorkspace, readState } from "./state";
 import type { PaneKind } from "./top";
 
@@ -138,19 +137,3 @@ export function openDiffOverlay(ws: string, deps: PaneDeps = defaultDeps()): str
   return opened ? undefined : "could not open the diff viewer";
 }
 
-/** Opens the artifacts viewer over the tab: `ws`'s artifacts, or every workspace's when `ws` is an orchestration tab (it has none of its own). */
-export function openArtifactsOverlay(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
-  const orchestration = orchestrationTab(ws) !== undefined;
-
-  const opened = deps.mux.newPane({
-    anchor: deps.mux.ownPaneId() ?? findPane(deps.mux.listPanes(), ws, "claude")?.id ?? "",
-    direction: "right",
-    title: `${ws} · artifacts`,
-    cwd: orchestration ? root() : terminalDir(ws),
-    command: [...deps.self, "artifacts", "viewer", ...(orchestration ? ["--all"] : ["--ws", ws])],
-    closeOnExit: true,
-    floating: true,
-  });
-
-  return opened ? undefined : "could not open the artifacts viewer";
-}
