@@ -3,6 +3,7 @@
 mod actions;
 mod app;
 mod bindings;
+mod decorators;
 mod extras;
 mod history;
 mod judge;
@@ -14,6 +15,7 @@ mod views;
 pub use actions::{MuxActions, Site};
 pub use bindings::{Facts, MuxBindings};
 pub use app::{App, Look, Looks, Poll, Settled, World};
+pub use decorators::{Decorators, Spec as DecoratorSpec, Wiring as DecoratorWiring, input_key};
 pub use extras::{Around, RootExtras};
 pub use history::{History, Travelled, move_with_history, read_history, travel, visit};
 pub use judge::{Reads as JudgeReads, RootJudge};
