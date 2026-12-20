@@ -4,7 +4,10 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use ob_bindings::{BINDING_TIMEOUT_MS, BindingPane, BindingTarget, Controller, KeyBinding, Outcome, Step, binding_env, run_outcome, send_target_of, send_text_of};
+use ob_bindings::{
+    BINDING_TIMEOUT_MS, BindingPane, BindingTarget, Controller, KeyBinding, Outcome, Step,
+    binding_env, run_outcome, send_target_of, send_text_of,
+};
 use ob_pane::Input as PaneInput;
 use ob_sidebar::{BindingHost, BusyVerb, Footer, Input, Prompt};
 
@@ -55,7 +58,9 @@ pub struct MuxBindings<'a> {
 
 impl std::fmt::Debug for MuxBindings<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("MuxBindings").field("own", &self.own).finish_non_exhaustive()
+        out.debug_struct("MuxBindings")
+            .field("own", &self.own)
+            .finish_non_exhaustive()
     }
 }
 
@@ -74,13 +79,19 @@ fn outcome_footer(outcome: Outcome) -> Footer {
 }
 
 fn failed(label: &str, why: &str) -> Outcome {
-    Outcome { ok: false, message: format!("{label}: {why}") }
+    Outcome {
+        ok: false,
+        message: format!("{label}: {why}"),
+    }
 }
 
 fn pane_input(input: &Input) -> PaneInput {
     match input {
         Input::Key { key } => PaneInput::Key(key.clone()),
-        Input::Click { col, row } => PaneInput::Click { col: *col, row: *row },
+        Input::Click { col, row } => PaneInput::Click {
+            col: *col,
+            row: *row,
+        },
     }
 }
 
@@ -88,7 +99,16 @@ impl<'a> MuxBindings<'a> {
     /// The bindings of the sidebar of tab `own`; `program` runs `overbridge`, and a run's stderr is kept in `meta` while it goes.
     #[must_use]
     pub fn new(own: &'a str, meta: &'a Path, program: &[String], facts: Facts<'a>) -> Self {
-        Self { own, meta, controller: Controller::new(BindingPane::Sidebar, "tab"), facts, bindings: Vec::new(), job: None, starts: ChildRunner::new(program.to_vec()), fault: None }
+        Self {
+            own,
+            meta,
+            controller: Controller::new(BindingPane::Sidebar, "tab"),
+            facts,
+            bindings: Vec::new(),
+            job: None,
+            starts: ChildRunner::new(program.to_vec()),
+            fault: None,
+        }
     }
 
     /// The footer a run that has ended leaves, if one has.
@@ -130,14 +150,26 @@ impl<'a> MuxBindings<'a> {
     }
 
     fn target(&self) -> BindingTarget {
-        BindingTarget { name: Some(self.own.to_owned()), item: (self.facts.item)(), ..BindingTarget::default() }
+        BindingTarget {
+            name: Some(self.own.to_owned()),
+            item: (self.facts.item)(),
+            ..BindingTarget::default()
+        }
     }
 
     fn step_footer(&mut self, step: Step) -> Option<Footer> {
         match step {
             Step::Pass => None,
             Step::Note { message, error } => Some(note(message, error)),
-            Step::Prompt => self.controller.prompt().map(|open| Footer::Prompt { prompt: Prompt { text: open.text.clone(), id: None, binding: Some(open.binding.clone()), label: Some(open.label.clone()), row: Some(open.row.clone()) } }),
+            Step::Prompt => self.controller.prompt().map(|open| Footer::Prompt {
+                prompt: Prompt {
+                    text: open.text.clone(),
+                    id: None,
+                    binding: Some(open.binding.clone()),
+                    label: Some(open.label.clone()),
+                    row: Some(open.row.clone()),
+                },
+            }),
             Step::Start { binding, input, .. } => Some(self.begin(&binding, input.as_deref())),
         }
     }
@@ -150,7 +182,12 @@ impl<'a> MuxBindings<'a> {
             failed(&binding.label, "nothing typed, so nothing done")
         } else if let Some(command) = &binding.run {
             match self.spawn(binding, command, &target, text) {
-                Ok(()) => return Footer::Busy { id: binding.label.clone(), verb: Some(BusyVerb::Running) },
+                Ok(()) => {
+                    return Footer::Busy {
+                        id: binding.label.clone(),
+                        verb: Some(BusyVerb::Running),
+                    };
+                }
                 Err(why) => failed(&binding.label, &why.to_string()),
             }
         } else {
@@ -162,22 +199,44 @@ impl<'a> MuxBindings<'a> {
         outcome_footer(outcome)
     }
 
-    fn spawn(&mut self, binding: &KeyBinding, command: &str, target: &BindingTarget, text: Option<&str>) -> std::io::Result<()> {
+    fn spawn(
+        &mut self,
+        binding: &KeyBinding,
+        command: &str,
+        target: &BindingTarget,
+        text: Option<&str>,
+    ) -> std::io::Result<()> {
         std::fs::create_dir_all(self.meta)?;
 
         let errors = self.meta.join(format!("sidebar-binding-{}.err", self.own));
         let sink = File::create(&errors)?;
         // timeout(1) stops the whole group at the limit and exits 124
         let child = Command::new("timeout")
-            .args(["-k", "1", &BINDING_TIMEOUT_MS.div_euclid(1000).to_string(), "sh", "-c", command])
-            .envs(self.facts.env.iter().map(|(name, value)| (name.as_str(), value.as_str())))
+            .args([
+                "-k",
+                "1",
+                &BINDING_TIMEOUT_MS.div_euclid(1000).to_string(),
+                "sh",
+                "-c",
+                command,
+            ])
+            .envs(
+                self.facts
+                    .env
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str())),
+            )
             .envs(binding_env(target, text))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::from(sink))
             .spawn()?;
 
-        self.job = Some(Job { child, label: binding.label.clone(), errors });
+        self.job = Some(Job {
+            child,
+            label: binding.label.clone(),
+            errors,
+        });
 
         Ok(())
     }
@@ -192,24 +251,39 @@ impl<'a> MuxBindings<'a> {
 
         // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
         if typed.starts_with('!') {
-            return failed(label, "refused, text starting with '!' would run a shell command outside the guard");
+            return failed(
+                label,
+                "refused, text starting with '!' would run a shell command outside the guard",
+            );
         }
 
         let Some(to) = send_target_of(binding, target) else {
-            return failed(label, "no workspace holds this row; set `to` on the binding");
+            return failed(
+                label,
+                "no workspace holds this row; set `to` on the binding",
+            );
         };
 
         if (self.facts.iceboxed)(&to) {
-            return failed(label, &format!("{to} is iceboxed, so no agent is running; thaw it first"));
+            return failed(
+                label,
+                &format!("{to} is iceboxed, so no agent is running; thaw it first"),
+            );
         }
 
         // the Enter that submits the text would answer a dialog the user cannot see from here
         if (self.facts.waiting)(&to) {
-            return failed(label, &format!("{to} is asking you something; answer it there first"));
+            return failed(
+                label,
+                &format!("{to} is asking you something; answer it there first"),
+            );
         }
 
         match (self.facts.type_text)(&to, &typed) {
-            Ok(()) => Outcome { ok: true, message: format!("{label}: sent to {to}") },
+            Ok(()) => Outcome {
+                ok: true,
+                message: format!("{label}: sent to {to}"),
+            },
             Err(why) => failed(label, &why),
         }
     }
@@ -217,7 +291,11 @@ impl<'a> MuxBindings<'a> {
 
 impl BindingHost for MuxBindings<'_> {
     fn run_start(&mut self, repo: &str, id: &str) {
-        self.fault = self.starts.start(&format!("overbridge start {repo} {id}"), Ends::Footer, &["start", repo, id]);
+        self.fault = self.starts.start(
+            &format!("overbridge start {repo} {id}"),
+            Ends::Footer,
+            &["start", repo, id],
+        );
     }
 
     fn binding_press(&mut self, key: &str) -> Option<Footer> {
@@ -242,7 +320,9 @@ impl BindingHost for MuxBindings<'_> {
     fn binding_feed(&mut self, inputs: &[Input]) -> Footer {
         let typed: Vec<PaneInput> = inputs.iter().map(pane_input).collect();
         let own = self.own;
-        let step = self.controller.feed(&typed, &self.bindings, |row| row == own);
+        let step = self
+            .controller
+            .feed(&typed, &self.bindings, |row| row == own);
 
         self.step_footer(step).unwrap_or(Footer::Idle)
     }

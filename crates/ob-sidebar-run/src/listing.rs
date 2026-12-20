@@ -56,9 +56,14 @@ impl<'a> Listing<'a> {
 
         removing.get("pid").and_then(Value::as_u64).map_or_else(
             || {
-                let since = removing.get("since").and_then(Value::as_str).and_then(parse_utc);
+                let since = removing
+                    .get("since")
+                    .and_then(Value::as_str)
+                    .and_then(parse_utc);
 
-                since.is_some_and(|started| (self.inputs.now_ms)().saturating_sub(started) < REMOVING_GRACE_MS)
+                since.is_some_and(|started| {
+                    (self.inputs.now_ms)().saturating_sub(started) < REMOVING_GRACE_MS
+                })
             },
             |pid| (self.inputs.alive)(pid),
         )
@@ -66,14 +71,20 @@ impl<'a> Listing<'a> {
 
     /// Whether the local-review mark still describes the workspace: each repo it names is at the recorded commit and has no PR.
     fn awaits_local_review(&self, ws: &str, record: &Value) -> bool {
-        let Some(heads) = record.get("localReview").and_then(|mark| mark.get("heads")).and_then(Value::as_object) else {
+        let Some(heads) = record
+            .get("localReview")
+            .and_then(|mark| mark.get("heads"))
+            .and_then(Value::as_object)
+        else {
             return false;
         };
         let repos = record.get("repos").and_then(Value::as_object);
 
         !heads.is_empty()
             && heads.iter().all(|(repo, sha)| {
-                let unclaimed_pr = repos.and_then(|found| found.get(repo)).is_some_and(|claim| claim.get("pr").is_none_or(Value::is_null));
+                let unclaimed_pr = repos
+                    .and_then(|found| found.get(repo))
+                    .is_some_and(|claim| claim.get("pr").is_none_or(Value::is_null));
                 let at = (self.inputs.head_of)(&self.root.join(ws).join(repo));
 
                 unclaimed_pr && at.is_some_and(|found| sha.as_str() == Some(found.as_str()))
@@ -90,7 +101,8 @@ impl<'a> Listing<'a> {
         all.iter()
             .map(|(ws, record)| Record {
                 ws: ws.clone(),
-                hidden: record.get("iceboxed").is_some_and(|iced| !iced.is_null()) || self.is_removing(record),
+                hidden: record.get("iceboxed").is_some_and(|iced| !iced.is_null())
+                    || self.is_removing(record),
                 review: record.get("review").is_some_and(|review| !review.is_null()),
                 local_review: self.awaits_local_review(ws, record),
             })
@@ -100,6 +112,10 @@ impl<'a> Listing<'a> {
     /// The workspaces a watch entry names that still hold its branch; none when the state's watch entries cannot be read.
     #[must_use]
     pub fn watched(&self, state: &Value) -> HashSet<String> {
-        serde_json::from_value::<State>(state.clone()).map_or_default(|typed| watched_workspaces(&typed, &|repo, branch| (self.inputs.layers)(repo, branch)).into_iter().collect())
+        serde_json::from_value::<State>(state.clone()).map_or_default(|typed| {
+            watched_workspaces(&typed, &|repo, branch| (self.inputs.layers)(repo, branch))
+                .into_iter()
+                .collect()
+        })
     }
 }

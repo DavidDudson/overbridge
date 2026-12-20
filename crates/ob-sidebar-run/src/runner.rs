@@ -29,7 +29,12 @@ pub fn child_error(what: &str, stderr: &str, code: Option<i32>) -> String {
         .map(str::trim)
         .rfind(|line| !line.is_empty())
         .map_or_else(
-            || format!("{what} failed with exit code {}", code.map_or_else(|| "-1".to_owned(), |found| found.to_string())),
+            || {
+                format!(
+                    "{what} failed with exit code {}",
+                    code.map_or_else(|| "-1".to_owned(), |found| found.to_string())
+                )
+            },
             |last| last.strip_prefix("overbridge: ").unwrap_or(last).to_owned(),
         )
 }
@@ -45,23 +50,40 @@ impl ChildRunner {
     /// A runner of `program` (the command that runs `overbridge`) with the arguments each start gives.
     #[must_use]
     pub const fn new(program: Vec<String>) -> Self {
-        Self { program, running: Vec::new() }
+        Self {
+            program,
+            running: Vec::new(),
+        }
     }
 
     /// Starts `overbridge <args>`; `what` names it when it fails without a message. A command that cannot start is an error footer at once.
     pub fn start(&mut self, what: &str, ends: Ends, args: &[&str]) -> Option<Footer> {
         let Some((first, rest)) = self.program.split_first() else {
-            return Some(Footer::Error { message: format!("could not run {what}: no overbridge command") });
+            return Some(Footer::Error {
+                message: format!("could not run {what}: no overbridge command"),
+            });
         };
-        let spawned = Command::new(first).args(rest).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+        let spawned = Command::new(first)
+            .args(rest)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn();
 
         match spawned {
             Ok(child) => {
-                self.running.push(Running { child, what: what.to_owned(), ends });
+                self.running.push(Running {
+                    child,
+                    what: what.to_owned(),
+                    ends,
+                });
 
                 None
             }
-            Err(why) => Some(Footer::Error { message: format!("could not run {what}: {why}") }),
+            Err(why) => Some(Footer::Error {
+                message: format!("could not run {what}: {why}"),
+            }),
         }
     }
 
@@ -71,11 +93,19 @@ impl ChildRunner {
         let mut footer = None;
 
         for mut run in std::mem::take(&mut self.running) {
-            match run.child.try_wait() {
-                Ok(None) => left.push(run),
-                Ok(Some(status)) => footer = footer.or_else(|| Self::ended(&mut run, status.code(), status.success())),
-                Err(why) => footer = footer.or_else(|| Some(Footer::Error { message: format!("{}: {why}", run.what) })),
-            }
+            let ended = match run.child.try_wait() {
+                Ok(None) => {
+                    left.push(run);
+
+                    continue;
+                }
+                Ok(Some(status)) => Self::ended(&mut run, status.code(), status.success()),
+                Err(why) => Some(Footer::Error {
+                    message: format!("{}: {why}", run.what),
+                }),
+            };
+
+            footer = footer.or(ended);
         }
 
         self.running = left;
@@ -95,6 +125,8 @@ impl ChildRunner {
             let _read = pipe.read_to_string(&mut stderr);
         }
 
-        Some(Footer::Error { message: child_error(&run.what, &stderr, code) })
+        Some(Footer::Error {
+            message: child_error(&run.what, &stderr, code),
+        })
     }
 }

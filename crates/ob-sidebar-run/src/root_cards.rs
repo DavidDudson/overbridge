@@ -2,7 +2,10 @@
 
 use std::cell::RefCell;
 
-use ob_sidebar::{CardFacts, Entry, EntrySource, HostError, OrchestrationTab, QueueView, Section, TabBadge, orchestration_card, workspace_entry, workspace_fault};
+use ob_sidebar::{
+    CardFacts, Entry, EntrySource, HostError, OrchestrationTab, QueueView, Section, TabBadge,
+    orchestration_card, workspace_entry, workspace_fault,
+};
 use serde_json::Value;
 
 use crate::agent_cards::AgentCards;
@@ -29,7 +32,13 @@ impl std::fmt::Debug for RootCards<'_> {
 impl<'a> RootCards<'a> {
     #[must_use]
     pub fn new(agent: AgentCards<'a>, facts: CardFactsReader<'a>, badge: Box<Badges<'a>>) -> Self {
-        Self { agent, facts, badge, state: RefCell::new(Value::Null), queue: RefCell::new(None) }
+        Self {
+            agent,
+            facts,
+            badge,
+            state: RefCell::new(Value::Null),
+            queue: RefCell::new(None),
+        }
     }
 }
 
@@ -41,7 +50,9 @@ impl EntrySource for RootCards<'_> {
 
     fn orchestration(&self, tab: &OrchestrationTab) -> Result<Entry, HostError> {
         let badge = (self.badge)(&tab.tab, self.queue.borrow().as_ref());
-        let entry = self.agent.card(&tab.tab, Section::Orchestration, &tab.label, badge.as_ref());
+        let entry = self
+            .agent
+            .card(&tab.tab, Section::Orchestration, &tab.label, badge.as_ref());
         let receipt = (!tab.pane).then(|| self.agent.receipt(&tab.tab)).flatten();
 
         Ok(orchestration_card(tab, entry, receipt))

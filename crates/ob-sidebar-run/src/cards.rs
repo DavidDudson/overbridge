@@ -39,18 +39,23 @@ fn locked(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
 /// A progress block this build cannot read is dropped, so an unusable bar never costs a workspace its headline and chips.
 #[must_use]
 pub fn cards_from(body: &Value) -> BTreeMap<String, StateCard> {
-    let rows = body.get("workspaces").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let rows = body
+        .get("workspaces")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
 
     rows.iter()
         .filter_map(|row| {
             let name = row.get("ws")?.as_str()?;
             let state = row.get("state")?;
-            let card = serde_json::from_value::<StateCard>(state.clone()).ok().or_else(|| {
-                let mut bare = state.clone();
+            let card = serde_json::from_value::<StateCard>(state.clone())
+                .ok()
+                .or_else(|| {
+                    let mut bare = state.clone();
 
-                bare.as_object_mut()?.remove("progress");
-                serde_json::from_value::<StateCard>(bare).ok()
-            })?;
+                    bare.as_object_mut()?.remove("progress");
+                    serde_json::from_value::<StateCard>(bare).ok()
+                })?;
 
             Some((name.to_owned(), card))
         })
@@ -73,7 +78,10 @@ impl CardFeed {
     /// A feed over `read`.
     #[must_use]
     pub fn new(read: Box<Reader<'static>>) -> Self {
-        Self { read: Arc::from(read), inner: Arc::default() }
+        Self {
+            read: Arc::from(read),
+            inner: Arc::default(),
+        }
     }
 
     /// The cards read so far.
@@ -119,7 +127,10 @@ impl CardFeed {
                     state.cards = next;
                 }
 
-                Change { changed, fault: None }
+                Change {
+                    changed,
+                    fault: None,
+                }
             }
             Err(failure) => {
                 let message = failure.to_string();
@@ -127,7 +138,10 @@ impl CardFeed {
 
                 state.fault = Some(message.clone());
 
-                Change { changed: false, fault: fresh.then_some(message) }
+                Change {
+                    changed: false,
+                    fault: fresh.then_some(message),
+                }
             }
         };
 
@@ -155,7 +169,9 @@ pub fn view_reader(program: &[String], limit_secs: u64) -> Box<Reader<'static>> 
     let program = program.to_vec();
 
     Box::new(move || {
-        let (first, rest) = program.split_first().ok_or_else(|| Error::other("no overbridge command"))?;
+        let (first, rest) = program
+            .split_first()
+            .ok_or_else(|| Error::other("no overbridge command"))?;
         let ran = Command::new("timeout")
             .args(["-k", "1", &limit_secs.to_string(), first])
             .args(rest)
@@ -168,13 +184,24 @@ pub fn view_reader(program: &[String], limit_secs: u64) -> Box<Reader<'static>> 
             return serde_json::from_slice::<Value>(&ran.stdout)
                 .ok()
                 .filter(Value::is_object)
-                .ok_or_else(|| Error::new(ErrorKind::InvalidData, "ob view sidebar: the reply is not an object"));
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorKind::InvalidData,
+                        "ob view sidebar: the reply is not an object",
+                    )
+                });
         }
 
-        if stderr.lines().any(|line| line.starts_with("overbridge: no view ") || line.starts_with("overbridge: no workspace ")) {
+        if stderr.lines().any(|line| {
+            line.starts_with("overbridge: no view ")
+                || line.starts_with("overbridge: no workspace ")
+        }) {
             return Ok(Value::Null);
         }
 
-        Err(Error::other(format!("ob view sidebar: {}", stderr.lines().next().unwrap_or("failed"))))
+        Err(Error::other(format!(
+            "ob view sidebar: {}",
+            stderr.lines().next().unwrap_or("failed")
+        )))
     })
 }

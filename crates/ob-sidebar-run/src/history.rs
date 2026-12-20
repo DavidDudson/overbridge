@@ -36,29 +36,52 @@ fn capped(mut tabs: Vec<String>, add: &str) -> Vec<String> {
 /// Leaving `leaving` for a tab picked any way but ← and →, which drops the forward list.
 #[must_use]
 pub fn visit(history: &History, leaving: &str) -> History {
-    History { back: capped(history.back.clone(), leaving), forward: Vec::new() }
+    History {
+        back: capped(history.back.clone(), leaving),
+        forward: Vec::new(),
+    }
 }
 
 /// ← or → from `here`: the nearest tab that way that is still `open` and not `here`.
 ///
 /// Gives the history after moving to it. Closed tabs passed over are dropped. No target when none is left, with the history unchanged.
 #[must_use]
-pub fn travel<S: BuildHasher>(history: &History, way: Travel, here: &str, open: &HashSet<String, S>) -> Travelled {
+pub fn travel<S: BuildHasher>(
+    history: &History,
+    way: Travel,
+    here: &str,
+    open: &HashSet<String, S>,
+) -> Travelled {
     let (from, to) = match way {
         Travel::Back => (&history.back, &history.forward),
         Travel::Forward => (&history.forward, &history.back),
     };
-    let Some(index) = from.iter().rposition(|tab| tab != here && open.contains(tab)) else {
-        return Travelled { history: history.clone(), target: None };
+    let Some(index) = from
+        .iter()
+        .rposition(|tab| tab != here && open.contains(tab))
+    else {
+        return Travelled {
+            history: history.clone(),
+            target: None,
+        };
     };
     let rest: Vec<String> = from.iter().take(index).cloned().collect();
     let other = capped(to.clone(), here);
     let moved = match way {
-        Travel::Back => History { back: rest, forward: other },
-        Travel::Forward => History { back: other, forward: rest },
+        Travel::Back => History {
+            back: rest,
+            forward: other,
+        },
+        Travel::Forward => History {
+            back: other,
+            forward: rest,
+        },
     };
 
-    Travelled { history: moved, target: from.get(index).cloned() }
+    Travelled {
+        history: moved,
+        target: from.get(index).cloned(),
+    }
 }
 
 /// The session's file under the meta folder; a session name is escaped so it stays one path part.
@@ -80,12 +103,21 @@ fn file_of(meta: &Path, session: &str) -> PathBuf {
 /// The session's history; empty when there is none or the file is not a valid one.
 #[must_use]
 pub fn read_history(meta: &Path, session: &str) -> History {
-    read_json::<History>(&file_of(meta, session)).ok().flatten().unwrap_or_default()
+    read_json::<History>(&file_of(meta, session))
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 /// Save `after`, then `go`. The next tab's sidebar may take a key the moment it has focus, so the history is saved first;
 /// when `go` fails the history goes back to `before`.
-pub fn move_with_history(meta: &Path, session: &str, before: &History, after: &History, go: impl FnOnce() -> bool) -> bool {
+pub fn move_with_history(
+    meta: &Path,
+    session: &str,
+    before: &History,
+    after: &History,
+    go: impl FnOnce() -> bool,
+) -> bool {
     let file = file_of(meta, session);
 
     if let Some(folder) = file.parent() {

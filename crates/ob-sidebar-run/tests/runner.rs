@@ -9,7 +9,12 @@ mod cases {
     use pretty_assertions::assert_eq;
 
     fn sh(script: &str) -> ChildRunner {
-        ChildRunner::new(vec!["sh".to_owned(), "-c".to_owned(), script.to_owned(), "overbridge".to_owned()])
+        ChildRunner::new(vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            script.to_owned(),
+            "overbridge".to_owned(),
+        ])
     }
 
     fn settled(runner: &mut ChildRunner) -> Option<Footer> {
@@ -28,9 +33,19 @@ mod cases {
     #[test]
     fn errors_name_the_last_line_or_the_exit_code() {
         let table = [
-            ("start a b", "x\noverbridge: no such repo\n\n", Some(1), "no such repo"),
+            (
+                "start a b",
+                "x\noverbridge: no such repo\n\n",
+                Some(1),
+                "no such repo",
+            ),
             ("start a b", "plain\n", Some(2), "plain"),
-            ("start a b", "  \n", Some(3), "start a b failed with exit code 3"),
+            (
+                "start a b",
+                "  \n",
+                Some(3),
+                "start a b failed with exit code 3",
+            ),
             ("freeze w", "", None, "freeze w failed with exit code -1"),
         ];
 
@@ -55,7 +70,12 @@ mod cases {
         let mut bad = sh("echo 'overbridge: refused' >&2; exit 4");
 
         assert_eq!(bad.start("start", Ends::Footer, &[]), None);
-        assert_eq!(settled(&mut bad), Some(Footer::Error { message: "refused".to_owned() }));
+        assert_eq!(
+            settled(&mut bad),
+            Some(Footer::Error {
+                message: "refused".to_owned()
+            })
+        );
     }
 
     #[test]
@@ -64,6 +84,11 @@ mod cases {
         let footer = gone.start("start", Ends::Footer, &[]);
 
         assert!(matches!(footer, Some(Footer::Error { .. })), "{footer:?}");
-        assert_eq!(ChildRunner::new(Vec::new()).start("start", Ends::Footer, &[]), Some(Footer::Error { message: "could not run start: no overbridge command".to_owned() }));
+        assert_eq!(
+            ChildRunner::new(Vec::new()).start("start", Ends::Footer, &[]),
+            Some(Footer::Error {
+                message: "could not run start: no overbridge command".to_owned()
+            })
+        );
     }
 }

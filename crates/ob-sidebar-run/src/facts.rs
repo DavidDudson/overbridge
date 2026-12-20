@@ -72,8 +72,20 @@ struct Landing {
 
 impl<'a, P: Probe> GitFacts<'a, P> {
     #[must_use]
-    pub fn new(probe: P, meta: PathBuf, root: PathBuf, claims: Box<Claims<'a>>, base: Box<Base<'a>>) -> Self {
-        Self { probe, meta, root, claims, base }
+    pub fn new(
+        probe: P,
+        meta: PathBuf,
+        root: PathBuf,
+        claims: Box<Claims<'a>>,
+        base: Box<Base<'a>>,
+    ) -> Self {
+        Self {
+            probe,
+            meta,
+            root,
+            claims,
+            base,
+        }
     }
 
     /// The facts of `ws`; none when its claims cannot be read.
@@ -82,10 +94,18 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         let claims = (self.claims)(ws)?;
         let landing = self.landing(ws, &claims);
         let landed = landing.open || landing.merged.is_some();
-        let clean = landing.merged.as_ref().map_or_else(|| self.pushed(ws, &claims), |heads| self.merged_clean(ws, &claims, heads));
+        let clean = landing.merged.as_ref().map_or_else(
+            || self.pushed(ws, &claims),
+            |heads| self.merged_clean(ws, &claims, heads),
+        );
         let ahead = !landed && self.ahead(ws, &claims);
 
-        Some(FinishFacts { clean, landed, ahead, open_proposals: self.open_proposals(ws) })
+        Some(FinishFacts {
+            clean,
+            landed,
+            ahead,
+            open_proposals: self.open_proposals(ws),
+        })
     }
 
     fn tree(&self, ws: &str, repo: &str) -> PathBuf {
@@ -94,8 +114,14 @@ impl<'a, P: Probe> GitFacts<'a, P> {
 
     /// `claimedCache`: a merged or open PR counts only while every claim is still on the branch the cache was built for.
     fn landing(&self, ws: &str, claims: &[Claim]) -> Landing {
-        let none = Landing { open: false, merged: None };
-        let Some(raw) = std::fs::read_to_string(self.meta.join("top").join(format!("{ws}.json"))).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) else {
+        let none = Landing {
+            open: false,
+            merged: None,
+        };
+        let Some(raw) = std::fs::read_to_string(self.meta.join("top").join(format!("{ws}.json")))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
             return none;
         };
 
@@ -111,9 +137,20 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         }
 
         let branches = raw.get("branches").and_then(Value::as_object);
-        let moved = claims.iter().any(|claim| claim.branch.as_deref().is_some_and(|branch| branches.and_then(|known| known.get(&claim.repo)).and_then(Value::as_str) != Some(branch)));
+        let moved = claims.iter().any(|claim| {
+            claim.branch.as_deref().is_some_and(|branch| {
+                branches
+                    .and_then(|known| known.get(&claim.repo))
+                    .and_then(Value::as_str)
+                    != Some(branch)
+            })
+        });
 
-        if moved { none } else { Landing { open, merged } }
+        if moved {
+            none
+        } else {
+            Landing { open, merged }
+        }
     }
 
     /// `gitClean`: nothing uncommitted, unpushed or stashed.
@@ -121,7 +158,9 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         claims.iter().all(|claim| {
             let tree = self.tree(ws, &claim.repo);
 
-            !self.probe.is_dirty(&tree) && !self.probe.has_unpushed(&tree) && !self.probe.has_stash(&tree, claim.branch.as_deref())
+            !self.probe.is_dirty(&tree)
+                && !self.probe.has_unpushed(&tree)
+                && !self.probe.has_stash(&tree, claim.branch.as_deref())
         })
     }
 
@@ -138,7 +177,10 @@ impl<'a, P: Probe> GitFacts<'a, P> {
                 return false;
             }
 
-            heads.get(&claim.repo).and_then(Value::as_str).map_or_else(|| !self.probe.has_unpushed(&tree), |head| self.probe.contained_in_pr_head(&tree, head))
+            heads.get(&claim.repo).and_then(Value::as_str).map_or_else(
+                || !self.probe.has_unpushed(&tree),
+                |head| self.probe.contained_in_pr_head(&tree, head),
+            )
         })
     }
 
@@ -155,13 +197,19 @@ impl<'a, P: Probe> GitFacts<'a, P> {
                 return true;
             };
 
-            self.probe.commits_past(&tree, &format!("origin/{base}")).is_none_or(|past| past > 0)
+            self.probe
+                .commits_past(&tree, &format!("origin/{base}"))
+                .is_none_or(|past| past > 0)
         })
     }
 
     /// The stored proposals still `pending` or `changed`.
     fn open_proposals(&self, ws: &str) -> u32 {
-        let Some(raw) = std::fs::read_to_string(self.meta.join("propose").join(format!("{ws}.json"))).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) else {
+        let Some(raw) =
+            std::fs::read_to_string(self.meta.join("propose").join(format!("{ws}.json")))
+                .ok()
+                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
             return 0;
         };
 
@@ -169,7 +217,19 @@ impl<'a, P: Probe> GitFacts<'a, P> {
             return 0;
         }
 
-        let open = raw.get("proposals").and_then(Value::as_array).map_or(0, |list| list.iter().filter(|item| matches!(item.get("status").and_then(Value::as_str), Some("pending" | "changed"))).count());
+        let open = raw
+            .get("proposals")
+            .and_then(Value::as_array)
+            .map_or(0, |list| {
+                list.iter()
+                    .filter(|item| {
+                        matches!(
+                            item.get("status").and_then(Value::as_str),
+                            Some("pending" | "changed")
+                        )
+                    })
+                    .count()
+            });
 
         u32::try_from(open).unwrap_or(u32::MAX)
     }

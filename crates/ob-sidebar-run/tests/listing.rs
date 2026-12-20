@@ -16,14 +16,20 @@ mod cases {
             ListingInputs {
                 now_ms: Box::new(|| NOW),
                 alive: Box::new(|pid| pid == 7),
-                head_of: Box::new(|tree: &Path| (tree == Path::new("/ws/rev/app")).then(|| "abc".to_owned())),
+                head_of: Box::new(|tree: &Path| {
+                    (tree == Path::new("/ws/rev/app")).then(|| "abc".to_owned())
+                }),
                 layers: Box::new(|_repo, _branch| Vec::new()),
             },
         )
     }
 
     fn flags(listing: &Listing<'_>, state: &serde_json::Value) -> Vec<(String, bool, bool, bool)> {
-        listing.records(state).into_iter().map(|record| (record.ws, record.hidden, record.review, record.local_review)).collect()
+        listing
+            .records(state)
+            .into_iter()
+            .map(|record| (record.ws, record.hidden, record.review, record.local_review))
+            .collect()
     }
 
     #[test]
@@ -36,7 +42,11 @@ mod cases {
             "stale": { "removing": { "since": "2023-11-14T22:00:00Z" } },
             "plain": {},
         } });
-        let mut hidden: Vec<String> = flags(&listing(), &state).into_iter().filter(|row| row.1).map(|row| row.0).collect();
+        let mut hidden: Vec<String> = flags(&listing(), &state)
+            .into_iter()
+            .filter(|row| row.1)
+            .map(|row| row.0)
+            .collect();
 
         hidden.sort();
         assert_eq!(hidden, ["fresh", "iced", "live"]);
@@ -52,8 +62,20 @@ mod cases {
         } });
         let got = flags(&listing(), &state);
 
-        assert_eq!(got.iter().filter(|row| row.3).map(|row| row.0.as_str()).collect::<Vec<_>>(), ["rev"]);
-        assert_eq!(got.iter().filter(|row| row.2).map(|row| row.0.as_str()).collect::<Vec<_>>(), ["env"]);
+        assert_eq!(
+            got.iter()
+                .filter(|row| row.3)
+                .map(|row| row.0.as_str())
+                .collect::<Vec<_>>(),
+            ["rev"]
+        );
+        assert_eq!(
+            got.iter()
+                .filter(|row| row.2)
+                .map(|row| row.0.as_str())
+                .collect::<Vec<_>>(),
+            ["env"]
+        );
     }
 
     #[test]

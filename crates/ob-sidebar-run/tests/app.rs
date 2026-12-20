@@ -4,8 +4,8 @@
 mod cases {
     use ob_pane::{Flow, Input, Pane as _, Size};
     use ob_sidebar::{
-        ActionHost, BindingHost, CardView, Entry, Footer, HelpGroup, Input as SideInput, Model, Section, TabHost,
-        Travel, ViewHost,
+        ActionHost, BindingHost, CardView, Entry, Footer, HelpGroup, Input as SideInput, Model,
+        Section, TabHost, Travel, ViewHost,
     };
     use ob_sidebar_run::{App, Look, Looks, Poll, Settled};
     use pretty_assertions::assert_eq;
@@ -68,7 +68,12 @@ mod cases {
     }
 
     fn entry(tab: &str) -> Entry {
-        Entry { tab: tab.to_owned(), section: Section::Workspaces, label: tab.to_owned(), ..Entry::default() }
+        Entry {
+            tab: tab.to_owned(),
+            section: Section::Workspaces,
+            label: tab.to_owned(),
+            ..Entry::default()
+        }
     }
 
     impl Poll for Fake {
@@ -90,7 +95,12 @@ mod cases {
         fn poll(&mut self, last: &Model<()>) -> Model<()> {
             self.polls = self.polls.saturating_add(1);
 
-            Model { list: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"].map(entry).to_vec(), ..last.clone() }
+            Model {
+                list: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]
+                    .map(entry)
+                    .to_vec(),
+                ..last.clone()
+            }
         }
         fn holds(&self, _state: &()) -> Vec<String> {
             Vec::new()
@@ -103,10 +113,16 @@ mod cases {
             1_800_000_000_000.0
         }
         fn view(&self, _expanded: bool) -> CardView {
-            CardView { now: 1_800_000_000_000.0, ..CardView::default() }
+            CardView {
+                now: 1_800_000_000_000.0,
+                ..CardView::default()
+            }
         }
         fn looks(&self, _width: usize) -> Looks {
-            Looks { version: "v1".to_owned(), ..Looks::default() }
+            Looks {
+                version: "v1".to_owned(),
+                ..Looks::default()
+            }
         }
         fn help(&self) -> Vec<HelpGroup> {
             Vec::new()
@@ -122,7 +138,10 @@ mod cases {
         }
     }
 
-    const SIZE: Size = Size { height: 20, width: 40 };
+    const SIZE: Size = Size {
+        height: 20,
+        width: 40,
+    };
 
     fn key(name: &str) -> Input {
         Input::Key(name.to_owned())
@@ -143,7 +162,10 @@ mod cases {
         let rows = app.render(SIZE);
 
         assert_eq!(rows.len(), SIZE.height);
-        assert!(rows.iter().any(|row| row.contains('b')), "the second card is drawn");
+        assert!(
+            rows.iter().any(|row| row.contains('b')),
+            "the second card is drawn"
+        );
         assert_eq!(app.into_world().polls, 1);
     }
 
@@ -154,7 +176,10 @@ mod cases {
         assert_eq!(app.on_input(&key("q"), SIZE), Flow::Quit);
         assert_eq!(app.on_input(&key("j"), SIZE), Flow::Stay);
         assert_eq!(app.on_input(&key("n"), SIZE), Flow::Stay);
-        assert!(app.render(SIZE).iter().any(|row| row.contains("new ws: ")), "the prompt shows");
+        assert!(
+            app.render(SIZE).iter().any(|row| row.contains("new ws: ")),
+            "the prompt shows"
+        );
         assert_eq!(app.into_world().visited, ["c"]);
     }
 
@@ -164,7 +189,10 @@ mod cases {
 
         app.on_input(&key("1"), SIZE);
         app.tick();
-        assert!(app.into_world().visited.is_empty(), "a digit might be the first of two");
+        assert!(
+            app.into_world().visited.is_empty(),
+            "a digit might be the first of two"
+        );
 
         let mut app = drawn();
 

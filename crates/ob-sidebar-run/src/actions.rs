@@ -26,7 +26,9 @@ pub struct Site<'a> {
 
 impl std::fmt::Debug for Site<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("Site").field("own", &self.own).finish_non_exhaustive()
+        out.debug_struct("Site")
+            .field("own", &self.own)
+            .finish_non_exhaustive()
     }
 }
 
@@ -39,14 +41,20 @@ pub struct MuxActions<'a> {
 
 impl std::fmt::Debug for MuxActions<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("MuxActions").field("site", &self.site).finish_non_exhaustive()
+        out.debug_struct("MuxActions")
+            .field("site", &self.site)
+            .finish_non_exhaustive()
     }
 }
 
 impl<'a> MuxActions<'a> {
     #[must_use]
     pub fn new(site: Site<'a>) -> Self {
-        Self { runner: ChildRunner::new(site.program.to_vec()), site, fault: None }
+        Self {
+            runner: ChildRunner::new(site.program.to_vec()),
+            site,
+            fault: None,
+        }
     }
 
     /// The footer a command that was refused at start, or has since ended, leaves.
@@ -70,10 +78,25 @@ impl ActionHost for MuxActions<'_> {
             .mux
             .own_pane_id()
             .map(str::to_owned)
-            .or_else(|| find_pane(&self.site.mux.list_panes(), self.site.own, "claude").map(|pane| pane.id.clone()))
+            .or_else(|| {
+                find_pane(&self.site.mux.list_panes(), self.site.own, "claude")
+                    .map(|pane| pane.id.clone())
+            })
             .unwrap_or_default();
-        let scope: Vec<&str> = if self.orchestration() { vec!["--all"] } else { vec!["--ws", self.site.own] };
-        let command = self.site.program.iter().map(String::as_str).chain(["artifacts", "viewer"]).chain(scope).map(str::to_owned).collect();
+        let scope: Vec<&str> = if self.orchestration() {
+            vec!["--all"]
+        } else {
+            vec!["--ws", self.site.own]
+        };
+        let command = self
+            .site
+            .program
+            .iter()
+            .map(String::as_str)
+            .chain(["artifacts", "viewer"])
+            .chain(scope)
+            .map(str::to_owned)
+            .collect();
         let opened = self.site.mux.new_pane(&NewPane {
             anchor,
             direction: Direction::Right,
@@ -88,8 +111,15 @@ impl ActionHost for MuxActions<'_> {
     }
 
     fn proposals_waiting(&mut self) -> bool {
-        let file = self.site.meta.join("propose").join(format!("{}.json", self.site.own));
-        let batch = read_json::<Value>(&file).ok().flatten().unwrap_or(Value::Null);
+        let file = self
+            .site
+            .meta
+            .join("propose")
+            .join(format!("{}.json", self.site.own));
+        let batch = read_json::<Value>(&file)
+            .ok()
+            .flatten()
+            .unwrap_or(Value::Null);
 
         pending_proposals(&batch) > 0
     }
@@ -101,7 +131,11 @@ impl ActionHost for MuxActions<'_> {
 
         let own = self.site.own;
 
-        self.started("overbridge propose open", Ends::Quietly, &["propose", "open", "--ws", own]);
+        self.started(
+            "overbridge propose open",
+            Ends::Quietly,
+            &["propose", "open", "--ws", own],
+        );
 
         None
     }
@@ -109,7 +143,11 @@ impl ActionHost for MuxActions<'_> {
     fn freeze(&mut self) {
         let own = self.site.own;
 
-        self.started(&format!("overbridge icebox {own}"), Ends::Footer, &["icebox", own]);
+        self.started(
+            &format!("overbridge icebox {own}"),
+            Ends::Footer,
+            &["icebox", own],
+        );
     }
 
     fn kill(&mut self) -> Option<String> {

@@ -5,7 +5,10 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use ob_mux::tmux::Mux;
-use ob_sidebar::{EntrySource, Entry, FileText, Finished, HostError, OrchestrationTab, QueueView, Record, Source, StateRead, entries, recently_finished, try_read_state, workspace_order};
+use ob_sidebar::{
+    Entry, EntrySource, FileText, Finished, HostError, OrchestrationTab, QueueView, Record, Source,
+    StateRead, entries, recently_finished, try_read_state, workspace_order,
+};
 use serde_json::Value;
 
 /// Reads the check queue.
@@ -39,15 +42,29 @@ pub struct StateSource<'a, E: EntrySource> {
 
 impl<E: EntrySource> std::fmt::Debug for StateSource<'_, E> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("StateSource").field("file", &self.file).finish_non_exhaustive()
+        out.debug_struct("StateSource")
+            .field("file", &self.file)
+            .finish_non_exhaustive()
     }
 }
 
 impl<'a, E: EntrySource> StateSource<'a, E> {
     /// A source over the state file `file`; `tabs` are the orchestration tabs, which always stay open.
     #[must_use]
-    pub const fn new(file: PathBuf, mux: &'a dyn Mux, tabs: Vec<OrchestrationTab>, cards: E, reach: Reach<'a>) -> Self {
-        Self { file, mux, tabs, cards, reach }
+    pub const fn new(
+        file: PathBuf,
+        mux: &'a dyn Mux,
+        tabs: Vec<OrchestrationTab>,
+        cards: E,
+        reach: Reach<'a>,
+    ) -> Self {
+        Self {
+            file,
+            mux,
+            tabs,
+            cards,
+            reach,
+        }
     }
 }
 
@@ -66,7 +83,10 @@ impl<E: EntrySource> Source for StateSource<'_, E> {
     fn read_state(&mut self, _last: &Value) -> Result<StateRead<Value>, HostError> {
         let doc = try_read_state(&text_of(&self.file));
 
-        Ok(StateRead { state: doc.state, fault: doc.fault })
+        Ok(StateRead {
+            state: doc.state,
+            fault: doc.fault,
+        })
     }
 
     fn tab_order(&mut self) -> Result<Vec<String>, HostError> {
@@ -77,8 +97,17 @@ impl<E: EntrySource> Source for StateSource<'_, E> {
         (self.reach.queue)()
     }
 
-    fn entries(&mut self, order: &[String], state: &Value, queue: Option<&QueueView>) -> Result<Vec<Entry>, HostError> {
-        let ordered = workspace_order(order, &(self.reach.records)(state), &(self.reach.watched)(state));
+    fn entries(
+        &mut self,
+        order: &[String],
+        state: &Value,
+        queue: Option<&QueueView>,
+    ) -> Result<Vec<Entry>, HostError> {
+        let ordered = workspace_order(
+            order,
+            &(self.reach.records)(state),
+            &(self.reach.watched)(state),
+        );
 
         self.cards.begin(state, queue);
 
@@ -86,8 +115,18 @@ impl<E: EntrySource> Source for StateSource<'_, E> {
     }
 
     fn finished_log(&mut self, state: &Value) -> Result<Vec<Finished>, HostError> {
-        let log: Vec<Finished> = state.get("cleanups").and_then(Value::as_array).map_or_default(|rows| rows.iter().filter_map(|row| serde_json::from_value(row.clone()).ok()).collect());
-        let live: HashSet<String> = state.get("workspaces").and_then(Value::as_object).map_or_default(|all| all.keys().cloned().collect());
+        let log: Vec<Finished> = state
+            .get("cleanups")
+            .and_then(Value::as_array)
+            .map_or_default(|rows| {
+                rows.iter()
+                    .filter_map(|row| serde_json::from_value(row.clone()).ok())
+                    .collect()
+            });
+        let live: HashSet<String> = state
+            .get("workspaces")
+            .and_then(Value::as_object)
+            .map_or_default(|all| all.keys().cloned().collect());
 
         Ok(recently_finished(&log, &live))
     }

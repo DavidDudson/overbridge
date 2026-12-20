@@ -20,17 +20,30 @@ pub struct Polling<'a, So, Ju, Ex> {
 
 impl<So, Ju, Ex> std::fmt::Debug for Polling<'_, So, Ju, Ex> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("Polling").field("cards", &self.full.len()).finish_non_exhaustive()
+        out.debug_struct("Polling")
+            .field("cards", &self.full.len())
+            .finish_non_exhaustive()
     }
 }
 
 /// The ids of `configured` whose decorator gave a sort (`sorts`) or a group (`groups`) to any card.
 fn offered(configured: &[String], full: &[Entry]) -> Offered {
     let giving = |gives: fn(&ob_sidebar::Decor, &str) -> bool| -> Vec<String> {
-        configured.iter().filter(|id| full.iter().any(|card| card.decor.as_ref().is_some_and(|decor| gives(decor, id)))).cloned().collect()
+        configured
+            .iter()
+            .filter(|id| {
+                full.iter()
+                    .any(|card| card.decor.as_ref().is_some_and(|decor| gives(decor, id)))
+            })
+            .cloned()
+            .collect()
     };
 
-    Offered { sorts: giving(|decor, id| decor.sort.contains_key(id)), groups: giving(|decor, id| decor.group.contains_key(id)), configured: configured.to_vec() }
+    Offered {
+        sorts: giving(|decor, id| decor.sort.contains_key(id)),
+        groups: giving(|decor, id| decor.group.contains_key(id)),
+        configured: configured.to_vec(),
+    }
 }
 
 impl<'a, So, Ju, Ex> Polling<'a, So, Ju, Ex>
@@ -41,13 +54,29 @@ where
 {
     #[must_use]
     pub const fn new(source: So, judge: Ju, extras: Ex, configured: Box<Configured<'a>>) -> Self {
-        Self { source, judge, extras, configured, full: Vec::new() }
+        Self {
+            source,
+            judge,
+            extras,
+            configured,
+            full: Vec::new(),
+        }
     }
 
     /// One poll. A poll that fails keeps the full list on screen; the views then note what was offered and arrange the list for `own`.
     pub fn poll(&mut self, views: &mut Views, own: &str, last: &Model<Value>) -> Model<Value> {
-        let kept = Model { list: self.full.clone(), ..last.clone() };
-        let mut model = gather(&mut Readers { source: &mut self.source, judge: &mut self.judge, extras: &mut self.extras }, &kept);
+        let kept = Model {
+            list: self.full.clone(),
+            ..last.clone()
+        };
+        let mut model = gather(
+            &mut Readers {
+                source: &mut self.source,
+                judge: &mut self.judge,
+                extras: &mut self.extras,
+            },
+            &kept,
+        );
 
         self.full.clone_from(&model.list);
         views.offer(offered(&(self.configured)(), &self.full));

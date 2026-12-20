@@ -20,7 +20,15 @@ mod cases {
     fn cards(dir: &tempfile::TempDir) -> RootCards<'static> {
         let meta = dir.path().join("meta");
         let agent = AgentCards::new(meta.clone(), Box::new(|| NOW), Box::new(|_| false));
-        let facts = CardFactsReader::new(meta, dir.path().join("root"), CardFactsInputs { now_ms: Box::new(|| NOW), head_time: Box::new(|_| None), idle_days: Box::new(|_| None) });
+        let facts = CardFactsReader::new(
+            meta,
+            dir.path().join("root"),
+            CardFactsInputs {
+                now_ms: Box::new(|| NOW),
+                head_time: Box::new(|_| None),
+                idle_days: Box::new(|_| None),
+            },
+        );
 
         RootCards::new(agent, facts, Box::new(|_, _| None))
     }
@@ -30,13 +38,27 @@ mod cases {
         let dir = tempfile::tempdir().expect("tempdir");
         let source = cards(&dir);
 
-        put(&dir, "meta/agent/w.json", &json!({ "state": "idle", "at": NOW }));
-        put(&dir, "meta/top/w.json", &json!({ "title": "feat: add x", "links": [], "at": NOW }));
-        source.begin(&json!({ "workspaces": { "w": { "repos": {}, "removeError": "boom" } } }), None);
+        put(
+            &dir,
+            "meta/agent/w.json",
+            &json!({ "state": "idle", "at": NOW }),
+        );
+        put(
+            &dir,
+            "meta/top/w.json",
+            &json!({ "title": "feat: add x", "links": [], "at": NOW }),
+        );
+        source.begin(
+            &json!({ "workspaces": { "w": { "repos": {}, "removeError": "boom" } } }),
+            None,
+        );
 
         let entry = source.workspace("w", Section::Workspaces).expect("card");
 
-        assert_eq!((entry.state, entry.label.as_str(), entry.error.as_deref()), (Some(AgentState::Idle), "add x", Some("boom")));
+        assert_eq!(
+            (entry.state, entry.label.as_str(), entry.error.as_deref()),
+            (Some(AgentState::Idle), "add x", Some("boom"))
+        );
     }
 
     #[test]
@@ -46,19 +68,48 @@ mod cases {
 
         source.begin(&json!({ "workspaces": { "w": 5 } }), None);
 
-        assert_eq!(source.workspace("w", Section::Workspaces).expect("card").fault.as_deref(), Some("state record is a number, not a mapping"));
+        assert_eq!(
+            source
+                .workspace("w", Section::Workspaces)
+                .expect("card")
+                .fault
+                .as_deref(),
+            Some("state record is a number, not a mapping")
+        );
     }
 
     #[test]
     fn the_orchestrator_card_carries_the_last_turn_unless_it_has_a_pane() {
         let dir = tempfile::tempdir().expect("tempdir");
         let source = cards(&dir);
-        let tab = |pane| OrchestrationTab { tab: "@orch".to_owned(), label: "Orchestrator".to_owned(), pane };
+        let tab = |pane| OrchestrationTab {
+            tab: "@orch".to_owned(),
+            label: "Orchestrator".to_owned(),
+            pane,
+        };
 
-        put(&dir, "meta/agent/@orch.json", &json!({ "state": "idle", "at": NOW }));
-        put(&dir, "meta/agent/@orch.turn.json", &json!({ "startedAt": 0.0, "endedAt": 60_000.0 }));
+        put(
+            &dir,
+            "meta/agent/@orch.json",
+            &json!({ "state": "idle", "at": NOW }),
+        );
+        put(
+            &dir,
+            "meta/agent/@orch.turn.json",
+            &json!({ "startedAt": 0.0, "endedAt": 60_000.0 }),
+        );
 
-        assert_eq!(source.orchestration(&tab(false)).expect("card").receipt, Some(Receipt { ms: 60_000.0, edits: 0, errors: 0 }));
-        assert_eq!(source.orchestration(&tab(true)).expect("card").receipt, None);
+        assert_eq!(
+            source.orchestration(&tab(false)).expect("card").receipt,
+            Some(Receipt {
+                ms: 60_000.0,
+                edits: 0,
+                errors: 0
+            })
+        );
+        assert_eq!(
+            source.orchestration(&tab(true)).expect("card").receipt,
+            None
+        );
     }
 }

@@ -19,7 +19,17 @@ pub(crate) struct Fake {
 
 impl Fake {
     pub(crate) const fn new() -> Self {
-        Self { panes: Vec::new(), own: None, order: Vec::new(), front: None, opens: true, goes: true, opened: RefCell::new(Vec::new()), went: RefCell::new(Vec::new()), focused: RefCell::new(Vec::new()) }
+        Self {
+            panes: Vec::new(),
+            own: None,
+            order: Vec::new(),
+            front: None,
+            opens: true,
+            goes: true,
+            opened: RefCell::new(Vec::new()),
+            went: RefCell::new(Vec::new()),
+            focused: RefCell::new(Vec::new()),
+        }
     }
 }
 
@@ -43,9 +53,18 @@ impl Mux for Fake {
         (self.order.clone(), self.front.clone())
     }
     fn go_to_tab(&self, name: &str, pane: Option<&str>) -> MuxResult {
-        self.went.borrow_mut().push((name.to_owned(), pane.map(str::to_owned)));
+        self.went
+            .borrow_mut()
+            .push((name.to_owned(), pane.map(str::to_owned)));
 
-        if self.goes { MuxResult::OK } else { MuxResult { ok: false, error: None } }
+        if self.goes {
+            MuxResult::OK
+        } else {
+            MuxResult {
+                ok: false,
+                error: None,
+            }
+        }
     }
     fn close_tab(&self, _name: &str) -> bool {
         true

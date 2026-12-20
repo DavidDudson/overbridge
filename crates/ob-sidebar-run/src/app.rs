@@ -4,8 +4,8 @@ use std::cell::RefCell;
 
 use ob_pane::{Flow, Input as TermInput, Pane as TermPane, Size};
 use ob_sidebar::{
-    CardView, Chunk, Faults, Footer, HelpGroup, Hours, Input, Model, Paint, Pane, PaneHost, Scene, Screen,
-    SidebarSort,
+    CardView, Chunk, Faults, Footer, HelpGroup, Hours, Input, Model, Paint, Pane, PaneHost, Scene,
+    Screen, SidebarSort,
 };
 
 /// How the list is sorted, grouped and labelled on this draw.
@@ -71,7 +71,10 @@ pub struct App<W: World> {
 fn convert(input: &TermInput) -> Input {
     match input {
         TermInput::Key(key) => Input::Key { key: key.clone() },
-        TermInput::Click { col, row } => Input::Click { col: *col, row: *row },
+        TermInput::Click { col, row } => Input::Click {
+            col: *col,
+            row: *row,
+        },
     }
 }
 
@@ -81,7 +84,14 @@ impl<W: World> App<W> {
     pub fn new(world: W, own: &str) -> Self {
         let model = world.initial();
 
-        Self { world, own: own.to_owned(), model, pane: RefCell::default(), screen: RefCell::default(), held: String::new() }
+        Self {
+            world,
+            own: own.to_owned(),
+            model,
+            pane: RefCell::default(),
+            screen: RefCell::default(),
+            held: String::new(),
+        }
     }
 
     /// The world, for what runs after the pane closes.
@@ -96,7 +106,12 @@ impl<W: World> TermPane for App<W> {
         let looks = self.world.looks(size.width);
         let view = self.world.view(self.pane.borrow().expanded());
         let help = self.world.help();
-        let fault = self.model.fault.as_deref().or(self.model.decor_error.as_deref()).or(self.model.error_hint.as_deref());
+        let fault = self
+            .model
+            .fault
+            .as_deref()
+            .or(self.model.decor_error.as_deref())
+            .or(self.model.error_hint.as_deref());
         let paint = Paint {
             list: &self.model.list,
             own: &self.own,
@@ -104,18 +119,26 @@ impl<W: World> TermPane for App<W> {
             width: size.width,
             now_ms: self.world.now_ms(),
             limits: self.model.limits.as_ref(),
-            hours: Hours { working: self.model.working_hours.as_ref(), offset_min: looks.offset_min },
+            hours: Hours {
+                working: self.model.working_hours.as_ref(),
+                offset_min: looks.offset_min,
+            },
             finished: &self.model.finished,
             version: &looks.version,
             view: &view,
             sort: looks.sort.as_ref(),
             grouping: looks.grouping.as_deref(),
             hidden: looks.hidden,
-            faults: Faults { input: None, poll: fault },
+            faults: Faults {
+                input: None,
+                poll: fault,
+            },
             help: &help,
         };
 
-        self.screen.borrow_mut().paint(&mut self.pane.borrow_mut(), &paint)
+        self.screen
+            .borrow_mut()
+            .paint(&mut self.pane.borrow_mut(), &paint)
     }
 
     fn on_input(&mut self, input: &TermInput, size: Size) -> Flow {
@@ -129,7 +152,10 @@ impl<W: World> TermPane for App<W> {
             holds: &holds,
             now_ms: self.world.now_ms(),
         };
-        let chunk = self.pane.borrow_mut().on_chunk(&[convert(input)], &scene, &mut self.world);
+        let chunk = self
+            .pane
+            .borrow_mut()
+            .on_chunk(&[convert(input)], &scene, &mut self.world);
 
         drop(screen);
         self.world.rearrange(&mut self.model);
@@ -166,7 +192,9 @@ impl<W: World> TermPane for App<W> {
                 now_ms: self.world.now_ms(),
             };
 
-            self.pane.borrow_mut().commit(&scene, focused.as_deref(), &mut self.world);
+            self.pane
+                .borrow_mut()
+                .commit(&scene, focused.as_deref(), &mut self.world);
         }
 
         self.held = self.pane.borrow().pending().to_owned();

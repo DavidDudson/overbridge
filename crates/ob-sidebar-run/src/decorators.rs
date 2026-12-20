@@ -60,7 +60,11 @@ fn mkdir(path: &Path) -> std::io::Result<()> {
 fn json_of(repo: &InputRepo) -> String {
     let mut parts = vec![format!("\"repo\":{}", Value::from(repo.repo.as_str()))];
 
-    parts.extend(repo.branch.iter().map(|branch| format!("\"branch\":{}", Value::from(branch.as_str()))));
+    parts.extend(
+        repo.branch
+            .iter()
+            .map(|branch| format!("\"branch\":{}", Value::from(branch.as_str()))),
+    );
     parts.extend(repo.pr.iter().map(|pr| format!("\"pr\":{pr}")));
 
     format!("{{{}}}", parts.join(","))
@@ -82,10 +86,18 @@ pub fn input_key(rows: &[InputRow]) -> String {
     let each: Vec<String> = rows
         .iter()
         .map(|row| {
-            let item = row.item.as_ref().map_or_default(|item| format!(",\"item\":{}", Value::from(item.as_str())));
+            let item = row
+                .item
+                .as_ref()
+                .map_or_default(|item| format!(",\"item\":{}", Value::from(item.as_str())));
             let repos: Vec<String> = row.repos.iter().map(json_of).collect();
 
-            format!("{{\"name\":{}{item},\"title\":{},\"repos\":[{}]}}", Value::from(row.name.as_str()), Value::from(row.title.as_str()), repos.join(","))
+            format!(
+                "{{\"name\":{}{item},\"title\":{},\"repos\":[{}]}}",
+                Value::from(row.name.as_str()),
+                Value::from(row.title.as_str()),
+                repos.join(",")
+            )
         })
         .collect();
     hex(&Sha1::digest(format!("[{}]", each.join(",")).as_bytes()))
@@ -99,13 +111,21 @@ impl<'a> Decorators<'a> {
     /// The decorators whose files live in `<meta>/decorators`; `program` runs `overbridge`.
     #[must_use]
     pub fn new(meta: &Path, program: &[String], wiring: Wiring<'a>) -> Self {
-        Self { folder: meta.join("decorators"), program: program.to_vec(), wiring, runs: Vec::new() }
+        Self {
+            folder: meta.join("decorators"),
+            program: program.to_vec(),
+            wiring,
+            runs: Vec::new(),
+        }
     }
 
     /// The ids of the configured decorators, in order.
     #[must_use]
     pub fn ids(&self) -> Vec<String> {
-        (self.wiring.specs)().into_iter().map(|spec| spec.id).collect()
+        (self.wiring.specs)()
+            .into_iter()
+            .map(|spec| spec.id)
+            .collect()
     }
 
     fn file(&self, name: &str, kind: &str) -> PathBuf {
@@ -117,9 +137,17 @@ impl<'a> Decorators<'a> {
     }
 
     fn started(&self, name: &str, record: Option<&Value>) -> Option<Started> {
-        let stamp = |value: &Value| Some(Started { key: value.get("key")?.as_str()?.to_owned(), at: number(value, "at")? });
+        let stamp = |value: &Value| {
+            Some(Started {
+                key: value.get("key")?.as_str()?.to_owned(),
+                at: number(value, "at")?,
+            })
+        };
 
-        self.read(name, ".started.json").as_ref().and_then(stamp).or_else(|| record.and_then(stamp))
+        self.read(name, ".started.json")
+            .as_ref()
+            .and_then(stamp)
+            .or_else(|| record.and_then(stamp))
     }
 
     /// Whether the run holding `lock` died: its pid is gone, or the lock is older than the run could last (or stamped ahead of now).
@@ -127,12 +155,28 @@ impl<'a> Decorators<'a> {
         let Ok(meta) = std::fs::metadata(lock) else {
             return false;
         };
-        let modified = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0.0, |span| span.as_secs_f64() * 1000.0);
-        let owner = std::fs::read(lock.join(OWNER_FILE)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-        let gone = owner.as_ref().and_then(|found| found.get("pid")).and_then(Value::as_u64).and_then(|pid| u32::try_from(pid).ok()).is_some_and(|pid| !(self.wiring.alive)(pid));
-        let seconds = f64::from(u32::try_from(spec.timeout_seconds.saturating_add(RUN_MARGIN_SECS)).unwrap_or(u32::MAX));
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0.0, |span| span.as_secs_f64() * 1000.0);
+        let owner = std::fs::read(lock.join(OWNER_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let gone = owner
+            .as_ref()
+            .and_then(|found| found.get("pid"))
+            .and_then(Value::as_u64)
+            .and_then(|pid| u32::try_from(pid).ok())
+            .is_some_and(|pid| !(self.wiring.alive)(pid));
+        let seconds = f64::from(
+            u32::try_from(spec.timeout_seconds.saturating_add(RUN_MARGIN_SECS)).unwrap_or(u32::MAX),
+        );
         let limit = seconds.mul_add(1000.0, STALE_LOCK_MARGIN_MS);
-        let stamp = owner.as_ref().and_then(|found| number(found, "at")).unwrap_or(modified);
+        let stamp = owner
+            .as_ref()
+            .and_then(|found| number(found, "at"))
+            .unwrap_or(modified);
 
         gone || (now - stamp).abs() > limit
     }
@@ -158,17 +202,32 @@ impl<'a> Decorators<'a> {
 
         let token = (self.wiring.token)();
 
-        write_json(&lock.join(OWNER_FILE), &json!({ "token": token, "at": now })).map_err(std::io::Error::other)?;
-        write_json(&self.file(&spec.id, ".started.json"), &json!({ "key": key, "at": now })).map_err(std::io::Error::other)?;
+        write_json(
+            &lock.join(OWNER_FILE),
+            &json!({ "token": token, "at": now }),
+        )
+        .map_err(std::io::Error::other)?;
+        write_json(
+            &self.file(&spec.id, ".started.json"),
+            &json!({ "key": key, "at": now }),
+        )
+        .map_err(std::io::Error::other)?;
 
         Ok(Some(token))
     }
 
     fn release(&self, id: &str, token: &str) {
         let lock = self.file(id, ".lock");
-        let owner = std::fs::read(lock.join(OWNER_FILE)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let owner = std::fs::read(lock.join(OWNER_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
 
-        if owner.as_ref().and_then(|found| found.get("token")).and_then(Value::as_str).is_some_and(|held| held != token) {
+        if owner
+            .as_ref()
+            .and_then(|found| found.get("token"))
+            .and_then(Value::as_str)
+            .is_some_and(|held| held != token)
+        {
             return;
         }
 
@@ -176,7 +235,13 @@ impl<'a> Decorators<'a> {
         let _lock = std::fs::remove_dir(&lock);
     }
 
-    fn start(&mut self, spec: &Spec, key: &str, rows: &[InputRow], token: &str) -> std::io::Result<()> {
+    fn start(
+        &mut self,
+        spec: &Spec,
+        key: &str,
+        rows: &[InputRow],
+        token: &str,
+    ) -> std::io::Result<()> {
         let started = self.begin(spec, key, rows, token);
 
         if started.is_err() {
@@ -186,13 +251,30 @@ impl<'a> Decorators<'a> {
         started
     }
 
-    fn begin(&mut self, spec: &Spec, key: &str, rows: &[InputRow], token: &str) -> std::io::Result<()> {
+    fn begin(
+        &mut self,
+        spec: &Spec,
+        key: &str,
+        rows: &[InputRow],
+        token: &str,
+    ) -> std::io::Result<()> {
         write_json(&self.file(&spec.id, ".input.json"), &json!({ "key": key, "input": { "workspaces": rows.iter().map(|row| serde_json::to_value(row).unwrap_or(Value::Null)).collect::<Vec<_>>() } })).map_err(std::io::Error::other)?;
 
-        let (first, rest) = self.program.split_first().ok_or_else(|| std::io::Error::other("no overbridge command"))?;
+        let (first, rest) = self
+            .program
+            .split_first()
+            .ok_or_else(|| std::io::Error::other("no overbridge command"))?;
         // timeout(1) is the run's own limit, so a decorator that hangs never outlives it
         let child = Command::new("timeout")
-            .args(["-k", "5", &spec.timeout_seconds.saturating_add(RUN_MARGIN_SECS).to_string(), first])
+            .args([
+                "-k",
+                "5",
+                &spec
+                    .timeout_seconds
+                    .saturating_add(RUN_MARGIN_SECS)
+                    .to_string(),
+                first,
+            ])
             .args(rest)
             .args(["decorators", "run", &spec.id, "--token", token])
             .stdin(Stdio::null())
@@ -204,7 +286,10 @@ impl<'a> Decorators<'a> {
         self.runs.push(child);
 
         let owner = self.file(&spec.id, ".lock").join(OWNER_FILE);
-        let mut held = std::fs::read(&owner).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).unwrap_or_else(|| json!({}));
+        let mut held = std::fs::read(&owner)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .unwrap_or_else(|| json!({}));
 
         if held.get("token").and_then(Value::as_str) == Some(token)
             && let Some(map) = held.as_object_mut()
@@ -226,7 +311,10 @@ impl<'a> Decorators<'a> {
         });
 
         // the disk refusing even this leaves the footer to this poll's own copy
-        let _stamped = write_json(&self.file(id, ".started.json"), &json!({ "key": key, "at": now }));
+        let _stamped = write_json(
+            &self.file(id, ".started.json"),
+            &json!({ "key": key, "at": now }),
+        );
         let _recorded = write_json(&self.file(id, ".json"), &record);
 
         record
@@ -234,7 +322,8 @@ impl<'a> Decorators<'a> {
 
     /// One turn: starts each decorator of `ids` that is due on `rows` and returns every record as it is now. A run started now shows on a later turn.
     pub fn tick(&mut self, ids: &[String], rows: &[InputRow]) -> BTreeMap<String, DecorRecord> {
-        self.runs.retain_mut(|run| run.try_wait().is_ok_and(|status| status.is_none()));
+        self.runs
+            .retain_mut(|run| run.try_wait().is_ok_and(|status| status.is_none()));
 
         let key = input_key(rows);
         let now = (self.wiring.now_ms)();
@@ -244,7 +333,9 @@ impl<'a> Decorators<'a> {
         for spec in specs.iter().filter(|spec| ids.contains(&spec.id)) {
             let raw = self.turn(spec, rows, (&key, now));
 
-            if let Some(record) = raw.and_then(|found| serde_json::from_value::<DecorRecord>(found).ok()) {
+            if let Some(record) =
+                raw.and_then(|found| serde_json::from_value::<DecorRecord>(found).ok())
+            {
                 records.insert(spec.id.clone(), record);
             }
         }
@@ -255,15 +346,20 @@ impl<'a> Decorators<'a> {
     /// One decorator's turn: starts it when due and gives its record as it is now.
     fn turn(&mut self, spec: &Spec, rows: &[InputRow], (key, now): (&str, f64)) -> Option<Value> {
         let raw = self.read(&spec.id, ".json");
-        let refresh = self.read(&spec.id, ".refresh.json").and_then(|found| number(&found, "at"));
+        let refresh = self
+            .read(&spec.id, ".refresh.json")
+            .and_then(|found| number(&found, "at"));
         let last = self.started(&spec.id, raw.as_ref());
-        let refresh_ms = f64::from(u32::try_from(spec.refresh_seconds).unwrap_or(u32::MAX)) * 1000.0;
+        let refresh_ms =
+            f64::from(u32::try_from(spec.refresh_seconds).unwrap_or(u32::MAX)) * 1000.0;
 
         if !run_due(last.as_ref(), key, now, refresh_ms, refresh) {
             return raw;
         }
 
-        let outcome = self.claim(spec, now, key).and_then(|claimed| claimed.map_or(Ok(()), |token| self.start(spec, key, rows, &token)));
+        let outcome = self.claim(spec, now, key).and_then(|claimed| {
+            claimed.map_or(Ok(()), |token| self.start(spec, key, rows, &token))
+        });
 
         match outcome {
             Ok(()) => raw,

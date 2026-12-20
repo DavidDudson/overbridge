@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use ob_sidebar::{Claim, DecorRecord, Decorated, Entry, Extras, HostError, InputRow, Limits, decor_error, decor_input, parse_limits, with_decor};
+use ob_sidebar::{
+    Claim, DecorRecord, Decorated, Entry, Extras, HostError, InputRow, Limits, decor_error,
+    decor_input, parse_limits, with_decor,
+};
 use serde_json::Value;
 
 /// The decorators the root config names for the workspace cards, in order; none when none is configured.
@@ -58,7 +61,14 @@ fn claims_of(state: &Value) -> BTreeMap<String, Vec<Claim>> {
                 .map_or_default(|repos| {
                     repos
                         .iter()
-                        .map(|(repo, claim)| Claim { repo: repo.clone(), branch: claim.get("branch").and_then(Value::as_str).map(str::to_owned), pr: claim.get("pr").and_then(Value::as_u64) })
+                        .map(|(repo, claim)| Claim {
+                            repo: repo.clone(),
+                            branch: claim
+                                .get("branch")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned),
+                            pr: claim.get("pr").and_then(Value::as_u64),
+                        })
                         .collect()
                 });
 
@@ -77,11 +87,16 @@ impl Extras<Value> for RootExtras<'_> {
 
         let records = (self.around.tick)(&ids, &decor_input(list, &claims_of(state)));
 
-        Ok(Some(Decorated { list: with_decor(list, &ids, &records), error: decor_error(&ids, &records) }))
+        Ok(Some(Decorated {
+            list: with_decor(list, &ids, &records),
+            error: decor_error(&ids, &records),
+        }))
     }
 
     fn limits(&mut self) -> Result<Option<Limits>, HostError> {
-        Ok(std::fs::read_to_string(&self.limits).ok().and_then(|text| parse_limits(&text)))
+        Ok(std::fs::read_to_string(&self.limits)
+            .ok()
+            .and_then(|text| parse_limits(&text)))
     }
 
     fn working_hours(&mut self) -> Result<Option<Value>, HostError> {

@@ -16,7 +16,9 @@ mod cases {
 
     impl Rig {
         fn new() -> Self {
-            let rig = Self { dir: tempfile::tempdir().expect("tempdir") };
+            let rig = Self {
+                dir: tempfile::tempdir().expect("tempdir"),
+            };
 
             rig.file("root/ws/repo/.git", "gitdir: ../../../git/repo\n");
             rig.file("git/repo/HEAD", &format!("{SHA}\n"));
@@ -38,7 +40,11 @@ mod cases {
             CardFactsReader::new(
                 self.dir.path().join("meta"),
                 self.dir.path().join("root"),
-                CardFactsInputs { now_ms: Box::new(|| NOW), head_time: Box::new(|_| Some(NOW - 432_000_000.0)), idle_days: Box::new(|_| Some(3.0)) },
+                CardFactsInputs {
+                    now_ms: Box::new(|| NOW),
+                    head_time: Box::new(|_| Some(NOW - 432_000_000.0)),
+                    idle_days: Box::new(|_| Some(3.0)),
+                },
             )
         }
     }
@@ -48,7 +54,10 @@ mod cases {
         let rig = Rig::new();
         let record = json!({ "repos": { "repo": { "branch": "b" } }, "cleanup": { "heads": { "repo": SHA }, "reason": "spike done", "items": ["#4"] } });
 
-        assert_eq!(rig.reader().facts("ws", &record).cleanup.as_deref(), Some("spike done (filed #4)"));
+        assert_eq!(
+            rig.reader().facts("ws", &record).cleanup.as_deref(),
+            Some("spike done (filed #4)")
+        );
 
         let moved = json!({ "repos": { "repo": { "branch": "b" } }, "cleanup": { "heads": { "repo": "f".repeat(40) }, "reason": "spike done" } });
         let claimed = json!({ "repos": { "repo": { "branch": "b", "pr": 3 } }, "cleanup": { "heads": { "repo": SHA }, "reason": "spike done" } });
@@ -63,21 +72,34 @@ mod cases {
         let record = json!({ "repos": { "repo": {} }, "localReview": { "heads": { "repo": SHA }, "summary": "ready" } });
 
         rig.json("meta/top/ws.json", &json!({ "links": [], "at": 1 }));
-        rig.json("meta/progress/ws.json", &json!({ "review": { "at": NOW - 120_000.0, "findings": 3, "fixed": 2 } }));
+        rig.json(
+            "meta/progress/ws.json",
+            &json!({ "review": { "at": NOW - 120_000.0, "findings": 3, "fixed": 2 } }),
+        );
 
         let facts = rig.reader().facts("ws", &record);
 
-        assert_eq!((facts.local_review.as_deref(), facts.local_note.as_str()), (Some("ready"), "last review: 3 findings, 2 fixed, 2m ago"));
+        assert_eq!(
+            (facts.local_review.as_deref(), facts.local_note.as_str()),
+            (Some("ready"), "last review: 3 findings, 2 fixed, 2m ago")
+        );
     }
 
     #[test]
     fn a_review_environment_names_its_held_findings() {
         let rig = Rig::new();
-        let record = json!({ "repos": {}, "review": { "slug": "o/r", "pr": 9, "status": "ready" } });
+        let record =
+            json!({ "repos": {}, "review": { "slug": "o/r", "pr": 9, "status": "ready" } });
 
-        assert_eq!(rig.reader().facts("ws", &record).review_line.as_deref(), Some("review o/r#9 · ready"));
+        assert_eq!(
+            rig.reader().facts("ws", &record).review_line.as_deref(),
+            Some("review o/r#9 · ready")
+        );
         rig.json("meta/review-held/ws.json", &json!({ "slug": "o/r", "pr": 9, "findings": [{ "severity": "nit", "keep": true }, { "severity": "nit" }] }));
-        assert_eq!(rig.reader().facts("ws", &record).review_line.as_deref(), Some("review o/r#9 · 1/2 held"));
+        assert_eq!(
+            rig.reader().facts("ws", &record).review_line.as_deref(),
+            Some("review o/r#9 · 1/2 held")
+        );
     }
 
     #[test]
@@ -86,8 +108,14 @@ mod cases {
         let record = json!({ "repos": { "repo": {} } });
 
         rig.json("meta/top/ws.json", &json!({ "draftOnly": true, "prActiveAt": NOW - 345_600_000.0, "links": [], "at": NOW }));
-        assert_eq!(rig.reader().facts("ws", &record).idle_hint.as_deref(), Some("draft PRs idle 4d · icebox?"));
-        rig.json("meta/agent/ws.json", &json!({ "state": "idle", "at": NOW - DAY }));
+        assert_eq!(
+            rig.reader().facts("ws", &record).idle_hint.as_deref(),
+            Some("draft PRs idle 4d · icebox?")
+        );
+        rig.json(
+            "meta/agent/ws.json",
+            &json!({ "state": "idle", "at": NOW - DAY }),
+        );
         assert_eq!(rig.reader().facts("ws", &record).idle_hint, None);
     }
 
@@ -96,15 +124,35 @@ mod cases {
         let rig = Rig::new();
         let record = json!({ "repos": {}, "admin": { "at": 1 }, "removeError": "boom", "removalBlocked": "merged-unsaved" });
 
-        rig.json("meta/top/ws.json", &json!({ "prsOpen": "yes", "links": [], "at": 1 }));
+        rig.json(
+            "meta/top/ws.json",
+            &json!({ "prsOpen": "yes", "links": [], "at": 1 }),
+        );
         rig.json("meta/cpu-priority.json", &json!({ "at": 1, "workspaces": { "ws": { "class": "c", "nice": 1, "background": false, "procs": 1, "stuck": 2, "backgroundPids": [] } } }));
-        rig.json("meta/pressure.json", &json!({ "asleep": [{ "ws": "ws", "pids": [1] }] }));
+        rig.json(
+            "meta/pressure.json",
+            &json!({ "asleep": [{ "ws": "ws", "pids": [1] }] }),
+        );
 
         let facts = rig.reader().facts("ws", &record);
 
         assert_eq!(
-            (facts.cache_fault.as_deref(), facts.admin, facts.remove_error.as_deref(), facts.removal_blocked.as_deref(), facts.priority_stuck, facts.asleep),
-            (Some("top cache: prsOpen is a string"), true, Some("boom"), Some("merged-unsaved"), true, true)
+            (
+                facts.cache_fault.as_deref(),
+                facts.admin,
+                facts.remove_error.as_deref(),
+                facts.removal_blocked.as_deref(),
+                facts.priority_stuck,
+                facts.asleep
+            ),
+            (
+                Some("top cache: prsOpen is a string"),
+                true,
+                Some("boom"),
+                Some("merged-unsaved"),
+                true,
+                true
+            )
         );
     }
 }

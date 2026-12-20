@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::StateCard;
-use ob_sidebar::{Entry, Finish, FinishFacts, Finisher, HostError, Judge, Progress, Reaped, progress_of_card};
+use ob_sidebar::{
+    Entry, Finish, FinishFacts, Finisher, HostError, Judge, Progress, Reaped, progress_of_card,
+};
 
 /// Reads the server's cards, by workspace.
 type Cards<'a> = dyn FnMut() -> Result<BTreeMap<String, StateCard>, HostError> + 'a;
@@ -46,7 +48,10 @@ impl std::fmt::Debug for RootJudge<'_> {
 impl<'a> RootJudge<'a> {
     #[must_use]
     pub fn new(reads: Reads<'a>) -> Self {
-        Self { finisher: Finisher::default(), reads }
+        Self {
+            finisher: Finisher::default(),
+            reads,
+        }
     }
 }
 

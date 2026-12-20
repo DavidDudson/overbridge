@@ -5,7 +5,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use ob_sidebar::{CardFacts, FileText, HeadTarget, IdleFacts, MarkRepo, ReviewRecord, asleep_workspaces, head_target, icebox_hint, mark_live, mark_text, parse_held, parse_local_review, read_top_cache, ref_sha, review_line, review_note, stuck_workspaces};
+use ob_sidebar::{
+    CardFacts, FileText, HeadTarget, IdleFacts, MarkRepo, ReviewRecord, asleep_workspaces,
+    head_target, icebox_hint, mark_live, mark_text, parse_held, parse_local_review, read_top_cache,
+    ref_sha, review_line, review_note, stuck_workspaces,
+};
 use serde_json::Value;
 
 /// The clock, in epoch milliseconds.
@@ -37,7 +41,9 @@ pub struct CardFactsReader<'a> {
 
 impl std::fmt::Debug for CardFactsReader<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("CardFactsReader").field("meta", &self.meta).finish_non_exhaustive()
+        out.debug_struct("CardFactsReader")
+            .field("meta", &self.meta)
+            .finish_non_exhaustive()
     }
 }
 
@@ -59,7 +65,14 @@ fn whole(count: f64) -> Option<u64> {
 }
 
 fn strings_of(map: &Value, key: &str) -> Vec<String> {
-    map.get(key).and_then(Value::as_array).map_or_default(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+    map.get(key)
+        .and_then(Value::as_array)
+        .map_or_default(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect()
+        })
 }
 
 /// HEAD of the worktree at `tree` from its git files, with no process; none when anything is unreadable.
@@ -71,7 +84,8 @@ fn head_sha(tree: &Path) -> Option<String> {
     match head_target(&head)? {
         HeadTarget::Sha(sha) => Some(sha),
         HeadTarget::Ref(name) => {
-            let common = std::fs::read_to_string(gitdir.join("commondir")).map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim()));
+            let common = std::fs::read_to_string(gitdir.join("commondir"))
+                .map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim()));
             let loose = std::fs::read_to_string(common.join(&name)).ok();
             let packed = std::fs::read_to_string(common.join("packed-refs")).ok();
 
@@ -87,13 +101,45 @@ impl<'a> CardFactsReader<'a> {
     }
 
     fn repos_of(record: &Value) -> Vec<(String, bool)> {
-        record.get("repos").and_then(Value::as_object).map_or_default(|repos| repos.iter().map(|(repo, claim)| (repo.clone(), claim.get("pr").is_some_and(|pr| !pr.is_null()))).collect())
+        record
+            .get("repos")
+            .and_then(Value::as_object)
+            .map_or_default(|repos| {
+                repos
+                    .iter()
+                    .map(|(repo, claim)| {
+                        (
+                            repo.clone(),
+                            claim.get("pr").is_some_and(|pr| !pr.is_null()),
+                        )
+                    })
+                    .collect()
+            })
     }
 
     /// Whether a mark's heads still describe the workspace: every repo it names is still at that commit with no PR.
     fn live(&self, ws: &str, record: &Value, mark: &Value) -> bool {
-        let heads: BTreeMap<String, String> = mark.get("heads").and_then(Value::as_object).map_or_default(|named| named.iter().filter_map(|(repo, sha)| Some((repo.clone(), sha.as_str()?.to_owned()))).collect());
-        let repos: HashMap<String, MarkRepo> = Self::repos_of(record).into_iter().map(|(repo, pr)| (repo.clone(), MarkRepo { sha: head_sha(&self.root.join(ws).join(&repo)), pr })).collect();
+        let heads: BTreeMap<String, String> = mark
+            .get("heads")
+            .and_then(Value::as_object)
+            .map_or_default(|named| {
+                named
+                    .iter()
+                    .filter_map(|(repo, sha)| Some((repo.clone(), sha.as_str()?.to_owned())))
+                    .collect()
+            });
+        let repos: HashMap<String, MarkRepo> = Self::repos_of(record)
+            .into_iter()
+            .map(|(repo, pr)| {
+                (
+                    repo.clone(),
+                    MarkRepo {
+                        sha: head_sha(&self.root.join(ws).join(&repo)),
+                        pr,
+                    },
+                )
+            })
+            .collect();
 
         mark_live(&heads, &repos)
     }
@@ -101,19 +147,38 @@ impl<'a> CardFactsReader<'a> {
     fn cleanup(&self, ws: &str, record: &Value) -> Option<String> {
         let mark = record.get("cleanup")?;
 
-        self.live(ws, record, mark).then(|| mark_text(mark.get("reason").and_then(Value::as_str).unwrap_or_default(), &strings_of(mark, "items")))
+        self.live(ws, record, mark).then(|| {
+            mark_text(
+                mark.get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+                &strings_of(mark, "items"),
+            )
+        })
     }
 
     fn local_review(&self, ws: &str, record: &Value) -> Option<String> {
         let mark = record.get("localReview")?;
 
-        self.live(ws, record, mark).then(|| mark.get("summary").and_then(Value::as_str).unwrap_or_default().to_owned())
+        self.live(ws, record, mark).then(|| {
+            mark.get("summary")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
     }
 
     fn review_line(&self, ws: &str, record: &Value) -> Option<String> {
         let review = record.get("review")?;
-        let record = ReviewRecord { slug: review.get("slug")?.as_str()?.to_owned(), pr: review.get("pr")?.as_u64()?, status: review.get("status")?.as_str()?.to_owned() };
-        let held = std::fs::read_to_string(self.meta.join("review-held").join(format!("{ws}.json"))).ok().and_then(|raw| parse_held(&raw));
+        let record = ReviewRecord {
+            slug: review.get("slug")?.as_str()?.to_owned(),
+            pr: review.get("pr")?.as_u64()?,
+            status: review.get("status")?.as_str()?.to_owned(),
+        };
+        let held =
+            std::fs::read_to_string(self.meta.join("review-held").join(format!("{ws}.json")))
+                .ok()
+                .and_then(|raw| parse_held(&raw));
 
         Some(review_line(&record, held))
     }
@@ -124,12 +189,23 @@ impl<'a> CardFactsReader<'a> {
             return None;
         }
 
-        let mut activity: Vec<Option<f64>> = Self::repos_of(record).iter().map(|(repo, _)| (self.inputs.head_time)(&self.root.join(ws).join(repo))).collect();
+        let mut activity: Vec<Option<f64>> = Self::repos_of(record)
+            .iter()
+            .map(|(repo, _)| (self.inputs.head_time)(&self.root.join(ws).join(repo)))
+            .collect();
 
         activity.push(cache.get("prActiveAt").and_then(Value::as_f64));
-        activity.push(json_at(&self.meta.join("agent").join(format!("{ws}.json"))).and_then(|agent| agent.get("at").and_then(Value::as_f64)));
+        activity.push(
+            json_at(&self.meta.join("agent").join(format!("{ws}.json")))
+                .and_then(|agent| agent.get("at").and_then(Value::as_f64)),
+        );
 
-        icebox_hint(&IdleFacts { idle_days: (self.inputs.idle_days)(ws), draft_only: Some(true), activity_ms: activity, now })
+        icebox_hint(&IdleFacts {
+            idle_days: (self.inputs.idle_days)(ws),
+            draft_only: Some(true),
+            activity_ms: activity,
+            now,
+        })
     }
 
     /// The facts of `ws`, whose state record is `record`.
@@ -139,15 +215,38 @@ impl<'a> CardFactsReader<'a> {
         let file = text_in(&self.meta.join("top").join(format!("{ws}.json")));
         let (cache, cache_fault) = read_top_cache(&file);
         let raw = match &file {
-            FileText::Text(text) if cache_fault.is_none() => serde_json::from_str::<Value>(text).unwrap_or(Value::Null),
+            FileText::Text(text) if cache_fault.is_none() => {
+                serde_json::from_str::<Value>(text).unwrap_or(Value::Null)
+            }
             FileText::Text(_) | FileText::Missing | FileText::Unreadable(_) => Value::Null,
         };
-        let progress = (cache_fault.is_none()).then(|| json_at(&self.meta.join("progress").join(format!("{ws}.json")))).flatten();
-        let review = progress.as_ref().and_then(parse_local_review).and_then(|found| Some((found.at, whole(found.findings)?, found.fixed.and_then(whole))));
-        let text = |key: &str| record.get(key).and_then(Value::as_str).filter(|value| !value.is_empty()).map(str::to_owned);
+        let progress = (cache_fault.is_none())
+            .then(|| json_at(&self.meta.join("progress").join(format!("{ws}.json"))))
+            .flatten();
+        let review = progress
+            .as_ref()
+            .and_then(parse_local_review)
+            .and_then(|found| {
+                Some((
+                    found.at,
+                    whole(found.findings)?,
+                    found.fixed.and_then(whole),
+                ))
+            });
+        let text = |key: &str| {
+            record
+                .get(key)
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        };
 
         CardFacts {
-            idle_hint: if cache_fault.is_some() { None } else { self.idle_hint(ws, record, &raw, now) },
+            idle_hint: if cache_fault.is_some() {
+                None
+            } else {
+                self.idle_hint(ws, record, &raw, now)
+            },
             cache_fault,
             cache,
             admin: record.get("admin").is_some_and(|admin| !admin.is_null()),
@@ -158,8 +257,10 @@ impl<'a> CardFactsReader<'a> {
             removal_blocked: text("removalBlocked"),
             cleanup: self.cleanup(ws, record),
             local_review: self.local_review(ws, record),
-            priority_stuck: json_at(&self.meta.join("cpu-priority.json")).is_some_and(|report| stuck_workspaces(&report).contains(ws)),
-            asleep: json_at(&self.meta.join("pressure.json")).is_some_and(|state| asleep_workspaces(&state).contains(ws)),
+            priority_stuck: json_at(&self.meta.join("cpu-priority.json"))
+                .is_some_and(|report| stuck_workspaces(&report).contains(ws)),
+            asleep: json_at(&self.meta.join("pressure.json"))
+                .is_some_and(|state| asleep_workspaces(&state).contains(ws)),
         }
     }
 }

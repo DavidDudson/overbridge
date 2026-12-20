@@ -32,7 +32,9 @@ fn hint_text(count: f64) -> Option<String> {
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
 }
 
 /// Reads the engine-error file only when it, or the stamp of the errors view, changed.
@@ -44,7 +46,9 @@ pub struct ErrorHint<'a> {
 
 impl std::fmt::Debug for ErrorHint<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("ErrorHint").field("meta", &self.meta).finish_non_exhaustive()
+        out.debug_struct("ErrorHint")
+            .field("meta", &self.meta)
+            .finish_non_exhaustive()
     }
 }
 
@@ -52,7 +56,11 @@ impl<'a> ErrorHint<'a> {
     /// The hint over the errors in `meta`.
     #[must_use]
     pub fn new(meta: &Path, now_ms: Box<Clock<'a>>) -> Self {
-        Self { meta: meta.to_path_buf(), now_ms, last: None }
+        Self {
+            meta: meta.to_path_buf(),
+            now_ms,
+            last: None,
+        }
     }
 
     /// The hint for the errors recorded after the last look and in the last day; none when there are none.
@@ -72,17 +80,30 @@ impl<'a> ErrorHint<'a> {
         }
 
         let now = (self.now_ms)();
-        let seen = std::fs::read_to_string(self.meta.join("engine-errors.seen")).ok().and_then(|text| text.trim().parse::<f64>().ok()).unwrap_or(0.0);
+        let seen = std::fs::read_to_string(self.meta.join("engine-errors.seen"))
+            .ok()
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .unwrap_or(0.0);
         let since = seen.max(now - HINT_MAX_AGE_MS);
         let count: f64 = read_records(&folder, ENGINE_KEY, since)
             .iter()
-            .filter_map(|record| if let Record::EngineError(row) = record { Some(row) } else { None })
+            .filter_map(|record| {
+                if let Record::EngineError(row) = record {
+                    Some(row)
+                } else {
+                    None
+                }
+            })
             .filter(|row| row.at > since)
             .map(|row| row.count)
             .sum();
         let hint = hint_text(count);
 
-        self.last = Some(Seen { errors, marked, hint: hint.clone() });
+        self.last = Some(Seen {
+            errors,
+            marked,
+            hint: hint.clone(),
+        });
 
         hint
     }

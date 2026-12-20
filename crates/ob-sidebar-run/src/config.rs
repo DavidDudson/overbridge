@@ -29,7 +29,9 @@ pub struct RootConfig<'a> {
 
 impl std::fmt::Debug for RootConfig<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("RootConfig").field("file", &self.file).finish_non_exhaustive()
+        out.debug_struct("RootConfig")
+            .field("file", &self.file)
+            .finish_non_exhaustive()
     }
 }
 
@@ -37,15 +39,24 @@ impl<'a> RootConfig<'a> {
     /// The config at `file`.
     #[must_use]
     pub fn new(file: PathBuf, now_ms: Box<Clock<'a>>) -> Self {
-        Self { file, now_ms, cache: None }
+        Self {
+            file,
+            now_ms,
+            cache: None,
+        }
     }
 
     fn layers(&mut self) -> Option<&Value> {
         let now = (self.now_ms)();
-        let fresh = self.cache.as_ref().is_some_and(|(at, _)| now >= *at && now - *at <= CACHE_MS);
+        let fresh = self
+            .cache
+            .as_ref()
+            .is_some_and(|(at, _)| now >= *at && now - *at <= CACHE_MS);
 
         if !fresh {
-            let read = load_root_layers(&self.file).ok().map(|layers| layers.to_json().clone());
+            let read = load_root_layers(&self.file)
+                .ok()
+                .map(|layers| layers.to_json().clone());
 
             self.cache = Some((now, read));
         }
@@ -55,7 +66,8 @@ impl<'a> RootConfig<'a> {
 
     /// The decorators that decorate the workspaces list, in config order.
     pub fn decorators(&mut self) -> Vec<Spec> {
-        let Some(Value::Array(all)) = self.layers().and_then(|layers| layers.get("decorators")) else {
+        let Some(Value::Array(all)) = self.layers().and_then(|layers| layers.get("decorators"))
+        else {
             return Vec::new();
         };
 
@@ -64,12 +76,17 @@ impl<'a> RootConfig<'a> {
 
     /// The configured working hours, as the limits rows read them.
     pub fn working_hours(&mut self) -> Option<Value> {
-        self.layers().and_then(|layers| layers.get("workingHours")).cloned()
+        self.layers()
+            .and_then(|layers| layers.get("workingHours"))
+            .cloned()
     }
 }
 
 fn spec_of(raw: &Value) -> Option<Spec> {
-    let names_workspaces = raw.get("lists").and_then(Value::as_array).is_none_or(|lists| lists.iter().any(|name| name.as_str() == Some(WORKSPACES)));
+    let names_workspaces = raw
+        .get("lists")
+        .and_then(Value::as_array)
+        .is_none_or(|lists| lists.iter().any(|name| name.as_str() == Some(WORKSPACES)));
 
     names_workspaces.then_some(())?;
 

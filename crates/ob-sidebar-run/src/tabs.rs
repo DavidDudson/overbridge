@@ -21,7 +21,9 @@ pub struct MuxTabs<'a> {
 
 impl std::fmt::Debug for MuxTabs<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("MuxTabs").field("own", &self.own).finish_non_exhaustive()
+        out.debug_struct("MuxTabs")
+            .field("own", &self.own)
+            .finish_non_exhaustive()
     }
 }
 
@@ -35,11 +37,15 @@ impl MuxTabs<'_> {
     }
 
     fn switch(&self, tab: &str) -> bool {
-        self.mux.go_to_tab(tab, self.sidebar_pane(tab).as_deref()).ok
+        self.mux
+            .go_to_tab(tab, self.sidebar_pane(tab).as_deref())
+            .ok
     }
 
     fn moved(&self, before: &History, after: &History, tab: &str) -> bool {
-        move_with_history(self.meta, self.mux.session_name(), before, after, || self.switch(tab))
+        move_with_history(self.meta, self.mux.session_name(), before, after, || {
+            self.switch(tab)
+        })
     }
 
     fn visited(&self, tab: &str) -> bool {

@@ -4,7 +4,10 @@ use std::cell::Cell;
 use std::path::PathBuf;
 
 use ob_fs::{read_json, write_json};
-use ob_sidebar::{Arranged, Entry, Grouping, Layout, SidebarSort, ViewHost, arrange_entries, next_grouping, next_sort, offered_grouping, offered_sort};
+use ob_sidebar::{
+    Arranged, Entry, Grouping, Layout, SidebarSort, ViewHost, arrange_entries, next_grouping,
+    next_sort, offered_grouping, offered_sort,
+};
 
 impl std::fmt::Debug for Reach {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -47,7 +50,11 @@ pub struct Views {
 
 impl std::fmt::Debug for Views {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("Views").field("sort", &self.sort).field("grouping", &self.grouping).field("focused", &self.focused).finish_non_exhaustive()
+        out.debug_struct("Views")
+            .field("sort", &self.sort)
+            .field("grouping", &self.grouping)
+            .field("focused", &self.focused)
+            .finish_non_exhaustive()
     }
 }
 
@@ -55,7 +62,21 @@ impl Views {
     /// The views of a sidebar whose `[sidebar] layout` is `setting`, with the view key's choice kept in `choice`.
     #[must_use]
     pub const fn new(setting: Layout, choice: PathBuf, reach: Reach) -> Self {
-        Self { sort: SidebarSort::Alpha, grouping: None, focused: false, offered: Offered { configured: Vec::new(), sorts: Vec::new(), groups: Vec::new() }, setting, choice, width: Cell::new(0), hidden: Cell::new(None), reach }
+        Self {
+            sort: SidebarSort::Alpha,
+            grouping: None,
+            focused: false,
+            offered: Offered {
+                configured: Vec::new(),
+                sorts: Vec::new(),
+                groups: Vec::new(),
+            },
+            setting,
+            choice,
+            width: Cell::new(0),
+            hidden: Cell::new(None),
+            reach,
+        }
     }
 
     /// After a gather: what the decorators offered. A sort or group view stays while its decorator is configured.
@@ -68,8 +89,12 @@ impl Views {
     /// The list `full` as this sidebar draws it; `own` is the pane's own tab, which the focused view keeps.
     #[must_use]
     pub fn arrange(&self, full: &[Entry], own: &str) -> Arranged {
-        let grouping = self.grouping.as_ref().map(|id| Grouping { id: id.clone(), listed: (self.reach.listed)(id) });
-        let arranged = arrange_entries(full, &self.sort, self.focused, Some(own), grouping.as_ref());
+        let grouping = self.grouping.as_ref().map(|id| Grouping {
+            id: id.clone(),
+            listed: (self.reach.listed)(id),
+        });
+        let arranged =
+            arrange_entries(full, &self.sort, self.focused, Some(own), grouping.as_ref());
 
         self.hidden.set(self.focused.then_some(arranged.hidden));
 
@@ -111,7 +136,11 @@ impl Views {
     pub fn layout(&self, width: usize) -> Layout {
         self.width.set(width);
 
-        read_json::<String>(&self.choice).ok().flatten().and_then(|text| Layout::parse(&text)).unwrap_or(self.setting)
+        read_json::<String>(&self.choice)
+            .ok()
+            .flatten()
+            .and_then(|text| Layout::parse(&text))
+            .unwrap_or(self.setting)
     }
 }
 
@@ -127,7 +156,11 @@ impl ViewHost for Views {
             return;
         }
 
-        let word = if matches!(next, Layout::Compact) { "compact" } else { "wide" };
+        let word = if matches!(next, Layout::Compact) {
+            "compact"
+        } else {
+            "wide"
+        };
 
         // a choice that cannot be saved leaves the layout as it was
         let _saved = write_json(&self.choice, &word);

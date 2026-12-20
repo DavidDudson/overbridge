@@ -26,7 +26,13 @@ fn marks(meta: &Path, now_ms: f64) -> Option<Reaped> {
     let faults = raw.get("faults")?.as_object()?;
 
     Some(Reaped {
-        unsaved: unsaved.iter().filter_map(|name| name.as_str().map(str::to_owned)).collect(),
-        faults: faults.iter().filter_map(|(ws, why)| why.as_str().map(|text| (ws.clone(), text.to_owned()))).collect(),
+        unsaved: unsaved
+            .iter()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect(),
+        faults: faults
+            .iter()
+            .filter_map(|(ws, why)| why.as_str().map(|text| (ws.clone(), text.to_owned())))
+            .collect(),
     })
 }

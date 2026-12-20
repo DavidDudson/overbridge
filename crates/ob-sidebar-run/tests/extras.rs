@@ -24,7 +24,18 @@ mod cases {
     }
 
     fn list() -> Vec<Entry> {
-        vec![Entry { tab: "@orch".to_owned(), section: Section::Orchestration, ..Entry::default() }, Entry { tab: "w".to_owned(), section: Section::Workspaces, ..Entry::default() }]
+        vec![
+            Entry {
+                tab: "@orch".to_owned(),
+                section: Section::Orchestration,
+                ..Entry::default()
+            },
+            Entry {
+                tab: "w".to_owned(),
+                section: Section::Workspaces,
+                ..Entry::default()
+            },
+        ]
     }
 
     #[test]
@@ -32,19 +43,46 @@ mod cases {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut extras = RootExtras::new(dir.path().join("limits.json"), around(Vec::new()));
 
-        assert!(extras.decorate(&list(), &json!({})).expect("decorate").is_none());
+        assert!(
+            extras
+                .decorate(&list(), &json!({}))
+                .expect("decorate")
+                .is_none()
+        );
         assert_eq!(extras.errors().expect("errors"), Some("hint".to_owned()));
     }
 
     #[test]
     fn a_decorator_marks_the_workspace_cards_and_its_error_reaches_the_footer() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut extras = RootExtras::new(dir.path().join("limits.json"), around(vec!["rank".to_owned()]));
-        let done = extras.decorate(&list(), &json!({ "workspaces": { "w": {} } })).expect("decorate").expect("decorated");
-        let decor = done.list.iter().find(|card| card.tab == "w").and_then(|card| card.decor.clone()).expect("decor");
+        let mut extras = RootExtras::new(
+            dir.path().join("limits.json"),
+            around(vec!["rank".to_owned()]),
+        );
+        let done = extras
+            .decorate(&list(), &json!({ "workspaces": { "w": {} } }))
+            .expect("decorate")
+            .expect("decorated");
+        let decor = done
+            .list
+            .iter()
+            .find(|card| card.tab == "w")
+            .and_then(|card| card.decor.clone())
+            .expect("decor");
 
-        assert_eq!((decor.sort.get("rank").copied(), decor.group.get("rank").cloned()), (Some(2.0), Some("Team".to_owned())));
-        assert!(done.list.iter().find(|card| card.tab == "@orch").is_some_and(|card| card.decor.is_none()));
+        assert_eq!(
+            (
+                decor.sort.get("rank").copied(),
+                decor.group.get("rank").cloned()
+            ),
+            (Some(2.0), Some("Team".to_owned()))
+        );
+        assert!(
+            done.list
+                .iter()
+                .find(|card| card.tab == "@orch")
+                .is_some_and(|card| card.decor.is_none())
+        );
         assert_eq!(done.error, Some("decorator rank: saw w".to_owned()));
     }
 
@@ -55,11 +93,22 @@ mod cases {
         let mut extras = RootExtras::new(file.clone(), around(Vec::new()));
 
         assert!(extras.limits().expect("limits").is_none());
-        std::fs::write(&file, r#"{ "at": 5, "fiveHour": { "pct": 40, "resetsAt": 99 } }"#).expect("write");
+        std::fs::write(
+            &file,
+            r#"{ "at": 5, "fiveHour": { "pct": 40, "resetsAt": 99 } }"#,
+        )
+        .expect("write");
 
         let read = extras.limits().expect("limits").expect("some");
 
-        assert_eq!((read.at, read.five_hour.map(|limit| limit.pct), read.weekly.is_none()), (5.0, Some(40.0), true));
+        assert_eq!(
+            (
+                read.at,
+                read.five_hour.map(|limit| limit.pct),
+                read.weekly.is_none()
+            ),
+            (5.0, Some(40.0), true)
+        );
         std::fs::write(&file, "[]").expect("write");
         assert!(extras.limits().expect("limits").is_none());
     }

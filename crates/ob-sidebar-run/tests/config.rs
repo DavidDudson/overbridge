@@ -43,9 +43,25 @@ working-hours:
 
         assert_eq!(
             config.decorators(),
-            [DecoratorSpec { id: "rank".to_owned(), timeout_seconds: 20, refresh_seconds: 60 }, DecoratorSpec { id: "both".to_owned(), timeout_seconds: 10, refresh_seconds: 5 }]
+            [
+                DecoratorSpec {
+                    id: "rank".to_owned(),
+                    timeout_seconds: 20,
+                    refresh_seconds: 60
+                },
+                DecoratorSpec {
+                    id: "both".to_owned(),
+                    timeout_seconds: 10,
+                    refresh_seconds: 5
+                }
+            ]
         );
-        assert_eq!(config.working_hours().and_then(|hours| hours.get("startMin").cloned()), Some(json!(540)));
+        assert_eq!(
+            config
+                .working_hours()
+                .and_then(|hours| hours.get("startMin").cloned()),
+            Some(json!(540))
+        );
     }
 
     #[test]
@@ -55,7 +71,10 @@ working-hours:
         let now = Rc::new(Cell::new(1_000.0));
         let mut config = RootConfig::new(file.clone(), clock(&now));
 
-        assert_eq!((config.decorators().len(), config.working_hours()), (0, None));
+        assert_eq!(
+            (config.decorators().len(), config.working_hours()),
+            (0, None)
+        );
         std::fs::write(&file, CONFIG).expect("write");
         now.set(20_000.0);
         assert_eq!(config.decorators().len(), 0);

@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use ob_checkq::ticket::{Ticket as Queued, comparator_for, read_overrides, read_tickets, split_queue};
+use ob_checkq::ticket::{
+    Ticket as Queued, comparator_for, read_overrides, read_tickets, split_queue,
+};
 use ob_sidebar::{QueueView, Ticket};
 
 /// Whether the process with this pid is alive.
@@ -16,7 +18,9 @@ pub struct QueueRead<'a> {
 
 impl std::fmt::Debug for QueueRead<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.debug_struct("QueueRead").field("dir", &self.dir).finish_non_exhaustive()
+        out.debug_struct("QueueRead")
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
     }
 }
 
@@ -37,8 +41,18 @@ impl<'a> QueueRead<'a> {
         live.sort_by(|left, right| cmp.compare(left, right));
 
         let (running, waiting): (Vec<_>, Vec<_>) = live.iter().partition(|item| item.is_running());
-        let named = |tickets: Vec<&Queued>| tickets.into_iter().map(|item| Ticket { ws: item.ws.clone() }).collect();
+        let named = |tickets: Vec<&Queued>| {
+            tickets
+                .into_iter()
+                .map(|item| Ticket {
+                    ws: item.ws.clone(),
+                })
+                .collect()
+        };
 
-        QueueView { running: named(running), waiting: named(waiting) }
+        QueueView {
+            running: named(running),
+            waiting: named(waiting),
+        }
     }
 }

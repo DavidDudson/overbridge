@@ -6,7 +6,9 @@ mod common;
 mod cases {
     use std::collections::HashSet;
 
-    use ob_sidebar::{Entry, EntrySource, HostError, OrchestrationTab, Record, Section, Source as _};
+    use ob_sidebar::{
+        Entry, EntrySource, HostError, OrchestrationTab, Record, Section, Source as _,
+    };
     use ob_sidebar_run::{SourceReach, StateSource};
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -17,11 +19,19 @@ mod cases {
 
     impl EntrySource for Cards {
         fn orchestration(&self, tab: &OrchestrationTab) -> Result<Entry, HostError> {
-            Ok(Entry { tab: tab.tab.clone(), section: Section::Orchestration, ..Entry::default() })
+            Ok(Entry {
+                tab: tab.tab.clone(),
+                section: Section::Orchestration,
+                ..Entry::default()
+            })
         }
 
         fn workspace(&self, ws: &str, section: Section) -> Result<Entry, HostError> {
-            Ok(Entry { tab: ws.to_owned(), section, ..Entry::default() })
+            Ok(Entry {
+                tab: ws.to_owned(),
+                section,
+                ..Entry::default()
+            })
         }
     }
 
@@ -29,14 +39,33 @@ mod cases {
         SourceReach {
             queue: Box::new(|| Ok(None)),
             records: Box::new(|state| {
-                state["workspaces"].as_object().map_or_default(|all| all.keys().map(|ws| Record { ws: ws.clone(), hidden: ws == "gone", review: false, local_review: false }).collect())
+                state["workspaces"].as_object().map_or_default(|all| {
+                    all.keys()
+                        .map(|ws| Record {
+                            ws: ws.clone(),
+                            hidden: ws == "gone",
+                            review: false,
+                            local_review: false,
+                        })
+                        .collect()
+                })
             }),
             watched: Box::new(|_state| HashSet::new()),
         }
     }
 
     fn source(file: std::path::PathBuf, mux: &Fake) -> StateSource<'_, Cards> {
-        StateSource::new(file, mux, vec![OrchestrationTab { tab: "@orch".to_owned(), label: "Orchestrator".to_owned(), pane: false }], Cards, reach())
+        StateSource::new(
+            file,
+            mux,
+            vec![OrchestrationTab {
+                tab: "@orch".to_owned(),
+                label: "Orchestrator".to_owned(),
+                pane: false,
+            }],
+            Cards,
+            reach(),
+        )
     }
 
     #[test]
@@ -49,7 +78,10 @@ mod cases {
 
         assert_eq!(read.read_state(&last).expect("read").fault, None);
         std::fs::write(&file, "[1]").expect("write");
-        assert_eq!(read.read_state(&last).expect("read").fault, Some("state.json: expected a mapping, got an array".to_owned()));
+        assert_eq!(
+            read.read_state(&last).expect("read").fault,
+            Some("state.json: expected a mapping, got an array".to_owned())
+        );
     }
 
     #[test]
@@ -62,7 +94,12 @@ mod cases {
         let mut read = source(dir.path().join("state.json"), &mux);
         let state = json!({ "workspaces": { "a": {}, "b": {}, "gone": {} } });
         let order = read.tab_order().expect("order");
-        let tabs: Vec<String> = read.entries(&order, &state, None).expect("entries").into_iter().map(|each| each.tab).collect();
+        let tabs: Vec<String> = read
+            .entries(&order, &state, None)
+            .expect("entries")
+            .into_iter()
+            .map(|each| each.tab)
+            .collect();
 
         assert_eq!(tabs, ["@orch", "b", "a"]);
     }
@@ -77,7 +114,12 @@ mod cases {
             { "ws": "live", "label": "live", "atMs": 2.0, "outcome": "removed", "cause": "merged" },
             { "ws": "bad", "label": "bad", "atMs": 3.0, "outcome": "failed", "cause": "kill" }
         ] });
-        let done: Vec<String> = read.finished_log(&state).expect("log").into_iter().map(|each| each.ws).collect();
+        let done: Vec<String> = read
+            .finished_log(&state)
+            .expect("log")
+            .into_iter()
+            .map(|each| each.ws)
+            .collect();
 
         assert_eq!(done, ["old"]);
     }

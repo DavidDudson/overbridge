@@ -46,7 +46,8 @@ mod cases {
             let dir = tempfile::tempdir().expect("tempdir");
 
             for repo in repos {
-                std::fs::create_dir_all(dir.path().join("root").join("ws").join(repo)).expect("tree");
+                std::fs::create_dir_all(dir.path().join("root").join("ws").join(repo))
+                    .expect("tree");
             }
 
             Self { dir }
@@ -60,15 +61,30 @@ mod cases {
         }
 
         fn facts(&self, probe: Fake, repos: &[&str]) -> Option<FinishFacts> {
-            let claims: Vec<Claim> = repos.iter().map(|repo| Claim { repo: (*repo).to_owned(), branch: Some("feat".to_owned()) }).collect();
-            let reads = GitFacts::new(probe, self.dir.path().join("meta"), self.dir.path().join("root"), Box::new(move |ws| (ws == "ws").then(|| claims.clone())), Box::new(|_| Some("main".to_owned())));
+            let claims: Vec<Claim> = repos
+                .iter()
+                .map(|repo| Claim {
+                    repo: (*repo).to_owned(),
+                    branch: Some("feat".to_owned()),
+                })
+                .collect();
+            let reads = GitFacts::new(
+                probe,
+                self.dir.path().join("meta"),
+                self.dir.path().join("root"),
+                Box::new(move |ws| (ws == "ws").then(|| claims.clone())),
+                Box::new(|_| Some("main".to_owned())),
+            );
 
             reads.facts(if repos.is_empty() { "gone" } else { "ws" })
         }
     }
 
     fn fake(past: Option<u32>) -> Fake {
-        Fake { past, contained: BTreeSet::from(["abc".to_owned()]) }
+        Fake {
+            past,
+            contained: BTreeSet::from(["abc".to_owned()]),
+        }
     }
 
     fn summary(found: Option<FinishFacts>) -> (bool, bool, bool, u32) {
@@ -81,9 +97,18 @@ mod cases {
     fn a_workspace_with_no_cache_is_judged_on_git_alone() {
         let rig = Rig::new(&["tidy"]);
 
-        assert_eq!(summary(rig.facts(fake(Some(2)), &["tidy"])), (true, false, true, 0));
-        assert_eq!(summary(rig.facts(fake(Some(0)), &["tidy"])), (true, false, false, 0));
-        assert_eq!(summary(rig.facts(fake(None), &["tidy"])), (true, false, true, 0));
+        assert_eq!(
+            summary(rig.facts(fake(Some(2)), &["tidy"])),
+            (true, false, true, 0)
+        );
+        assert_eq!(
+            summary(rig.facts(fake(Some(0)), &["tidy"])),
+            (true, false, false, 0)
+        );
+        assert_eq!(
+            summary(rig.facts(fake(None), &["tidy"])),
+            (true, false, true, 0)
+        );
     }
 
     #[test]
@@ -99,9 +124,15 @@ mod cases {
     fn an_open_pr_lands_the_branch_and_ends_the_ahead_check() {
         let rig = Rig::new(&["tidy"]);
 
-        rig.write("top/ws.json", &json!({ "prsOpen": true, "branches": { "tidy": "feat" }, "links": [], "at": 1 }));
+        rig.write(
+            "top/ws.json",
+            &json!({ "prsOpen": true, "branches": { "tidy": "feat" }, "links": [], "at": 1 }),
+        );
 
-        assert_eq!(summary(rig.facts(fake(Some(5)), &["tidy"])), (true, true, false, 0));
+        assert_eq!(
+            summary(rig.facts(fake(Some(5)), &["tidy"])),
+            (true, true, false, 0)
+        );
     }
 
     #[test]
@@ -110,18 +141,36 @@ mod cases {
 
         rig.write("top/ws.json", &json!({ "merged": { "tidy": "abc", "unpushed": "zzz" }, "branches": { "tidy": "feat", "unpushed": "feat" }, "links": [], "at": 1 }));
 
-        assert_eq!(summary(rig.facts(fake(Some(0)), &["tidy"])), (true, true, false, 0));
-        assert_eq!(summary(rig.facts(fake(Some(0)), &["unpushed"])), (false, true, false, 0));
+        assert_eq!(
+            summary(rig.facts(fake(Some(0)), &["tidy"])),
+            (true, true, false, 0)
+        );
+        assert_eq!(
+            summary(rig.facts(fake(Some(0)), &["unpushed"])),
+            (false, true, false, 0)
+        );
     }
 
     #[test]
     fn a_cache_for_another_branch_or_with_a_wrong_shape_is_ignored() {
         let rig = Rig::new(&["tidy"]);
 
-        rig.write("top/ws.json", &json!({ "prsOpen": true, "branches": { "tidy": "old" }, "links": [], "at": 1 }));
-        assert_eq!(summary(rig.facts(fake(Some(1)), &["tidy"])), (true, false, true, 0));
-        rig.write("top/ws.json", &json!({ "prsOpen": "yes", "links": [], "at": 1 }));
-        assert_eq!(summary(rig.facts(fake(Some(1)), &["tidy"])), (true, false, true, 0));
+        rig.write(
+            "top/ws.json",
+            &json!({ "prsOpen": true, "branches": { "tidy": "old" }, "links": [], "at": 1 }),
+        );
+        assert_eq!(
+            summary(rig.facts(fake(Some(1)), &["tidy"])),
+            (true, false, true, 0)
+        );
+        rig.write(
+            "top/ws.json",
+            &json!({ "prsOpen": "yes", "links": [], "at": 1 }),
+        );
+        assert_eq!(
+            summary(rig.facts(fake(Some(1)), &["tidy"])),
+            (true, false, true, 0)
+        );
     }
 
     #[test]
@@ -130,7 +179,10 @@ mod cases {
 
         rig.write("propose/ws.json", &json!({ "v": 1, "proposals": [{ "status": "pending" }, { "status": "changed" }, { "status": "approved" }] }));
         assert_eq!(summary(rig.facts(fake(Some(0)), &["tidy"])).3, 2);
-        rig.write("propose/ws.json", &json!({ "v": 2, "proposals": [{ "status": "pending" }] }));
+        rig.write(
+            "propose/ws.json",
+            &json!({ "v": 2, "proposals": [{ "status": "pending" }] }),
+        );
         assert_eq!(summary(rig.facts(fake(Some(0)), &["tidy"])).3, 0);
     }
 

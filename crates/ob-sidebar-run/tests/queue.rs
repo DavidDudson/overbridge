@@ -17,11 +17,31 @@ mod cases {
     fn live_tickets_split_into_running_and_waiting_in_class_then_time_order() {
         let dir = tempfile::tempdir().expect("tempdir");
 
-        put(dir.path(), "001-1.json", r#"{ "pid": 1, "ws": "late", "queuedAtMs": 300, "rank": 0 }"#);
-        put(dir.path(), "002-2.json", r#"{ "pid": 2, "ws": "urgent", "queuedAtMs": 400, "rank": 0, "runPid": 20 }"#);
-        put(dir.path(), "003-3.json", r#"{ "pid": 3, "ws": "dead", "queuedAtMs": 100, "rank": 0 }"#);
-        put(dir.path(), "004-4.json", r#"{ "pid": 4, "ws": "early", "queuedAtMs": 200, "rank": 0 }"#);
-        put(dir.path(), "005-5.json", r#"{ "pid": 5, "ws": "low", "queuedAtMs": 50, "rank": 1 }"#);
+        put(
+            dir.path(),
+            "001-1.json",
+            r#"{ "pid": 1, "ws": "late", "queuedAtMs": 300, "rank": 0 }"#,
+        );
+        put(
+            dir.path(),
+            "002-2.json",
+            r#"{ "pid": 2, "ws": "urgent", "queuedAtMs": 400, "rank": 0, "runPid": 20 }"#,
+        );
+        put(
+            dir.path(),
+            "003-3.json",
+            r#"{ "pid": 3, "ws": "dead", "queuedAtMs": 100, "rank": 0 }"#,
+        );
+        put(
+            dir.path(),
+            "004-4.json",
+            r#"{ "pid": 4, "ws": "early", "queuedAtMs": 200, "rank": 0 }"#,
+        );
+        put(
+            dir.path(),
+            "005-5.json",
+            r#"{ "pid": 5, "ws": "low", "queuedAtMs": 50, "rank": 1 }"#,
+        );
         put(dir.path(), "junk.json", "not json");
         put(dir.path(), "order.state", "{}");
 

@@ -13,11 +13,22 @@ mod cases {
     fn views(dir: &std::path::Path, setting: Layout, reloads: &Rc<Cell<usize>>) -> Views {
         let counted = Rc::clone(reloads);
 
-        Views::new(setting, dir.join("sidebar-layout.json"), Reach { listed: Box::new(|_id| vec!["Team B".to_owned()]), reload: Box::new(move || counted.set(counted.get().saturating_add(1))) })
+        Views::new(
+            setting,
+            dir.join("sidebar-layout.json"),
+            Reach {
+                listed: Box::new(|_id| vec!["Team B".to_owned()]),
+                reload: Box::new(move || counted.set(counted.get().saturating_add(1))),
+            },
+        )
     }
 
     fn offered() -> Offered {
-        Offered { configured: vec!["rank".to_owned(), "team".to_owned()], sorts: vec!["rank".to_owned()], groups: vec!["team".to_owned()] }
+        Offered {
+            configured: vec!["rank".to_owned(), "team".to_owned()],
+            sorts: vec!["rank".to_owned()],
+            groups: vec!["team".to_owned()],
+        }
     }
 
     fn entry(tab: &str, state: &str, key: &str, class: &str) -> Entry {
@@ -38,7 +49,10 @@ mod cases {
             sorts.push(shown.sort().label());
         }
 
-        assert_eq!(sorts, ["by status", "by age", "by rank", "a-z", "by status"]);
+        assert_eq!(
+            sorts,
+            ["by status", "by age", "by rank", "a-z", "by status"]
+        );
 
         shown.cycle_group();
         assert_eq!(shown.grouping(), Some("team"));
@@ -46,24 +60,43 @@ mod cases {
         assert_eq!(shown.grouping(), None);
 
         shown.cycle_group();
-        shown.offer(Offered { configured: Vec::new(), sorts: Vec::new(), groups: Vec::new() });
-        assert_eq!((shown.grouping(), shown.sort().clone()), (None, SidebarSort::Status));
+        shown.offer(Offered {
+            configured: Vec::new(),
+            sorts: Vec::new(),
+            groups: Vec::new(),
+        });
+        assert_eq!(
+            (shown.grouping(), shown.sort().clone()),
+            (None, SidebarSort::Status)
+        );
     }
 
     #[test]
     fn the_focused_view_hides_what_is_working_and_keeps_the_own_tab() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut shown = views(dir.path(), Layout::Auto, &Rc::new(Cell::new(0)));
-        let list = vec![entry("a", "busy", "run.turn", "running"), entry("b", "busy", "run.turn", "running"), entry("c", "waiting", "pending.plan", "pending")];
+        let list = vec![
+            entry("a", "busy", "run.turn", "running"),
+            entry("b", "busy", "run.turn", "running"),
+            entry("c", "waiting", "pending.plan", "pending"),
+        ];
 
         assert_eq!(shown.arrange(&list, "b").hidden, 0);
         assert_eq!(shown.hidden(), None);
 
         shown.toggle_focus();
 
-        let tabs: Vec<String> = shown.arrange(&list, "b").list.into_iter().map(|each| each.tab).collect();
+        let tabs: Vec<String> = shown
+            .arrange(&list, "b")
+            .list
+            .into_iter()
+            .map(|each| each.tab)
+            .collect();
 
-        assert_eq!((tabs, shown.hidden()), (vec!["b".to_owned(), "c".to_owned()], Some(1)));
+        assert_eq!(
+            (tabs, shown.hidden()),
+            (vec!["b".to_owned(), "c".to_owned()], Some(1))
+        );
     }
 
     #[test]
@@ -74,7 +107,10 @@ mod cases {
 
         assert_eq!(shown.layout(30), Layout::Auto);
         shown.toggle_layout();
-        assert_eq!(std::fs::read_to_string(&file).expect("choice").trim_end(), "\"wide\"");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("choice").trim_end(),
+            "\"wide\""
+        );
         assert_eq!(shown.layout(30), Layout::Wide);
         shown.toggle_layout();
         assert!(!file.exists(), "back to what auto draws at 30 columns");
