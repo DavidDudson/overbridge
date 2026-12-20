@@ -3,6 +3,9 @@
 
 use std::collections::HashSet;
 
+use ob_bindings::{
+    BindingPane, BindingTarget, Controller, KeyBinding, Outcome, Step, binding_legend,
+};
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, FROZEN_CHROME, FrozenRow, FrozenView, Ranked, rank, render_frozen};
@@ -78,13 +81,34 @@ pub trait Actions {
     fn thaw(&mut self, ws: &str) -> Result<(), Failure>;
 }
 
-/// Everything the pane needs from the world.
-pub trait Host: Source + Refresher + Actions {}
+/// The root config's bindings and the runs they start.
+pub trait Bound {
+    /// The pane's bindings and why they did not load; `reload` re-reads the config when its file changed.
+    fn bindings(&mut self, reload: bool) -> (Vec<KeyBinding>, Option<String>);
+    /// What a binding acts on for `row`: the ticket, and the workspace holding it when one does.
+    fn target(&mut self, row: &WorkRow) -> BindingTarget;
+    /// Carry out `binding`: a `run` in the background, a `send` at once. `input` is the prompt's text.
+    fn begin(&mut self, binding: &KeyBinding, target: &BindingTarget, input: Option<&str>);
+    /// The outcome of the run `begin` started, once it has one.
+    fn poll_binding(&mut self) -> Option<Outcome>;
+}
 
-impl<All: Source + Refresher + Actions> Host for All {}
+/// Everything the pane needs from the world.
+pub trait Host: Source + Refresher + Actions + Bound {}
+
+impl<All: Source + Refresher + Actions + Bound> Host for All {}
 
 /// How often the frozen view reads the state again, so ages move and a missed change is caught.
 const FROZEN_REFRESH_MS: i64 = 30_000;
+
+/// A ticket as a binding names it: its link, else its key.
+fn row_id(item: &Ranked) -> String {
+    if item.row.url.is_empty() {
+        item.key.clone()
+    } else {
+        item.row.url.clone()
+    }
+}
 
 /// What waits for [`Pane::work`], which runs after the screen says why it waits.
 #[derive(Debug)]
@@ -119,6 +143,8 @@ pub struct Worklist<H: Host> {
     started_ms: i64,
     pending: Option<Pending>,
     frozen: Option<Frozen>,
+    keys: Controller,
+    bindings: Vec<KeyBinding>,
 }
 
 impl<H: Host> Worklist<H> {
@@ -134,7 +160,11 @@ impl<H: Host> Worklist<H> {
             started_ms: 0,
             pending: None,
             frozen: None,
+            keys: Controller::new(BindingPane::Tickets, "ticket"),
+            bindings: Vec::new(),
         };
+
+        pane.bindings = pane.host.bindings(false).0;
 
         pane.reload();
 
@@ -217,8 +247,76 @@ impl<H: Host> Worklist<H> {
 
                 Flow::Stay
             }
-            Effect::None | Effect::Bind { .. } => Flow::Stay,
+            Effect::Bind { key, chosen } => {
+                let row = chosen.and_then(|chosen| {
+                    self.ranked
+                        .iter()
+                        .find(|item| item.key == chosen)
+                        .map(row_id)
+                });
+                let host = &mut self.host;
+                let step = self
+                    .keys
+                    .press(&key, row.as_deref(), || host.bindings(true));
+
+                self.step(step);
+
+                Flow::Stay
+            }
+            Effect::None => Flow::Stay,
         }
+    }
+
+    /// Show what a binding key or prompt did; start the run a step asks for.
+    fn step(&mut self, step: Step) {
+        match step {
+            Step::Pass | Step::Prompt => {}
+            Step::Note { message, error } => {
+                self.state.message = if error && !message.is_empty() {
+                    format!("error: {message}")
+                } else {
+                    message
+                };
+            }
+            Step::Start {
+                binding,
+                row,
+                input,
+            } => {
+                let found = self
+                    .ranked
+                    .iter()
+                    .find(|item| row_id(item) == row)
+                    .map(|item| item.row.clone());
+
+                self.state.message = format!("{}…", binding.label);
+
+                match found {
+                    Some(work) => {
+                        let target = self.host.target(&work);
+
+                        self.host.begin(&binding, &target, input.as_deref());
+                    }
+                    None => self.keys.finish(),
+                }
+            }
+        }
+    }
+
+    fn finish_binding(&mut self) {
+        let Some(outcome) = self.host.poll_binding() else {
+            return;
+        };
+
+        self.keys.finish();
+        self.state.message = if outcome.ok {
+            outcome.message
+        } else {
+            format!("error: {}", outcome.message)
+        };
+        // re-read the list so a change the binding made shows
+        self.cache = self.host.read();
+        self.reload();
     }
 
     /// Read the state again, keeping the last good rows when it fails and the cursor on the same workspace.
@@ -335,7 +433,15 @@ impl<H: Host> Pane for Worklist<H> {
         }
 
         let typed = format!("/{}▏", state.filter);
-        let message = if state.typing { &typed } else { &state.message };
+        let prompt = self.keys.prompt_text().unwrap_or_default();
+        let bound = binding_legend(&self.bindings);
+        let message = if state.typing {
+            &typed
+        } else if prompt.is_empty() {
+            &state.message
+        } else {
+            &prompt
+        };
 
         render_list(
             &list,
@@ -349,7 +455,7 @@ impl<H: Host> Pane for Worklist<H> {
                 filter: &state.filter,
                 now_ms: self.cache.at,
                 silenced: &self.cache.silenced,
-                bound: "",
+                bound: &bound,
                 sort: state.sort,
             },
         )
@@ -361,6 +467,19 @@ impl<H: Host> Pane for Worklist<H> {
         };
         if self.frozen.is_some() {
             return self.frozen_key(key);
+        }
+
+        if self.keys.prompting() {
+            let ranked = &self.ranked;
+            let step = self
+                .keys
+                .feed(std::slice::from_ref(input), &self.bindings, |row| {
+                    ranked.iter().any(|item| row_id(item) == row)
+                });
+
+            self.step(step);
+
+            return Flow::Stay;
         }
 
         let effect = self.state.press(key, &self.ranked);
@@ -398,6 +517,7 @@ impl<H: Host> Pane for Worklist<H> {
 
     fn tick(&mut self) {
         self.finish_refresh();
+        self.finish_binding();
 
         let now = self.host.now_ms();
         let fresh = self.cache.at.max(self.started_ms);

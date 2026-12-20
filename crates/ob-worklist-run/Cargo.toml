@@ -10,11 +10,15 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-bindings = { path = "../ob-bindings" }
 ob-cli = { path = "../ob-cli" }
+ob-config = { path = "../ob-config" }
+ob-mux = { path = "../ob-mux" }
 ob-pane = { path = "../ob-pane" }
 ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
 ob-work = { path = "../ob-work" }
+ob-ws = { path = "../ob-ws" }
 ob-worklist = { path = "../ob-worklist" }
 ob-worklist-cmd = { path = "../ob-worklist-cmd" }
 serde_json.workspace = true
