@@ -1,6 +1,4 @@
 //! The check history record, the workspace's queue class, and the command redaction behind estimate keys.
-//!
-//! It mirrors (`recordCheck`, `recordKilled` of `src/check-queue.ts`, `src/check-priority.ts`, `src/workspace-class.ts`, `redactCommand` of `src/history.ts`).
 
 use std::collections::BTreeMap;
 use std::fs;

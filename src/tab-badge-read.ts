@@ -1,4 +1,4 @@
-import type { QueueView } from "./check-queue";
+import type { QueueView } from "./check-tickets";
 import { checksBadge } from "./checks";
 import { localReviewBadge, prListBadge, prPanelBadge, requestsBadge, workBadge } from "./my-badges";
 import { LOCAL_REVIEW_TAB } from "./orchestration";

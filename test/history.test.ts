@@ -3,9 +3,6 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
-import { CheckExit, recordCheck, recordKilled } from "../src/check-queue";
-import { WaitCause } from "../src/wait-cause";
-import { readLocalFacts } from "../src/progress-facts";
 import { duration } from "../src/history-report";
 
 let dir: string;
@@ -177,71 +174,6 @@ describe("summarize", () => {
     ]);
 
     expect(s.checks.test).toEqual({ count: 2, ms: 6000, failed: 1, queuedMs: 150 });
-  });
-});
-
-describe("recordCheck", () => {
-  const queued = { pid: 1, ws: "w", repo: "r", command: "bun test --token=x", queuedAtMs: 1000 };
-  test("a run records its queue time, run time, exit and class, with the full command and its secrets blanked", () => {
-    const store = fileStore(dir);
-    recordCheck(queued, 4000, 9000, 1, { store });
-    expect(store.read("w")).toEqual([{ kind: "check", at: 9000, repo: "r", command: "bun test", full: "bun test --token=***", group: "test", cls: "test", queuedMs: 3000, runMs: 5000, exit: 1, waitsMs: { overhead: 3000 } }]);
-  });
-  test("a run that read Nx output keeps its cache counts on the record", () => {
-    const store = fileStore(dir);
-    recordCheck(queued, 4000, 9000, 0, { store, nx: { hit: 2, miss: 1, replay: 0, startupMs: 700 } });
-    expect(store.read("w")[0]).toMatchObject({ exit: 0, nx: { hit: 2, miss: 1, replay: 0, startupMs: 700 } });
-  });
-  test("giving up records the wait and no run", () => {
-    const store = fileStore(dir);
-    recordCheck(queued, 7000, undefined, 75, { store });
-    expect(store.read("w")[0]).toMatchObject({ queuedMs: 6000, runMs: 0, exit: 75 });
-  });
-  test("a heavy run keeps its flag and its wait split by cause", () => {
-    const store = fileStore(dir);
-    recordCheck({ ...queued, heavy: true }, 4000, 9000, 0, { store, waitsMs: { [WaitCause.Heavy]: 2000, [WaitCause.HeadOfLine]: 1000 } });
-    expect(store.read("w")[0]).toMatchObject({ heavy: true, waitsMs: { heavy: 2000, headOfLine: 1000 } });
-  });
-  test("the wait no poll measured is queue bookkeeping, and a detached run's inherited wait is its own cause", () => {
-    const store = fileStore(dir);
-    recordCheck(queued, 4000, 9000, 0, { store, waitsMs: { [WaitCause.Load]: 2500 } });
-    recordCheck({ ...queued, hold: { stamp: "t", passDir: "" } }, 4000, 9000, 0, { store, waitsMs: { [WaitCause.Queue]: 1000 } });
-    expect(store.read("w").map((r) => r.kind === "check" && r.waitsMs)).toEqual([{ load: 2500, overhead: 500 }, { queue: 1000, detached: 2000 }]);
-  });
-  test("a run with no wait has no split or flag", () => {
-    const store = fileStore(dir);
-    recordKilled({ ...queued, queuedAtMs: 4000 }, 4000, 5000, 130, { store });
-    expect(store.read("w")[0]).not.toContainKey("waitsMs");
-    expect(store.read("w")[0]).not.toContainKey("heavy");
-  });
-  test("a run records its outcome for the progress bar; a run that never started, timed out or was stopped records none", () => {
-    const saved = process.env.OVERBRIDGE_ROOT;
-    process.env.OVERBRIDGE_ROOT = dir;
-
-    try {
-      checkOutcomes();
-    } finally {
-      saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
-    }
-  });
-
-  const checkOutcomes = () => {
-    const store = fileStore(dir);
-    expect(readLocalFacts("w")).toEqual({});
-    recordCheck(queued, 4000, 9000, 1, { store });
-    expect(readLocalFacts("w").checks).toEqual({ "r\tbun test --token=***": { failAt: 9000 } });
-    recordCheck(queued, 7000, undefined, 75, { store });
-    recordKilled(queued, 7000, 8000, 130, { store });
-    recordCheck(queued, 7000, 8000, CheckExit.TimedOut, { store });
-    recordCheck(queued, 7000, 8000, CheckExit.Stalled, { store });
-    expect(readLocalFacts("w").checks).toEqual({ "r\tbun test --token=***": { failAt: 9000 } });
-    recordCheck(queued, 9000, 9500, 0, { store });
-    expect(readLocalFacts("w").checks).toEqual({ "r\tbun test --token=***": { failAt: 9000, okAt: 9500 } });
-  };
-
-  test("a failing store never throws", () => {
-    const broken = { append: () => { throw new Error("full"); }, read: () => [], workspaces: () => [] };
-    expect(() => recordCheck(queued, 2000, 3000, 0, { store: broken })).not.toThrow();
   });
 });
 

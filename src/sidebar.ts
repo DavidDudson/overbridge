@@ -6,7 +6,7 @@ import { readLocalFacts } from "./progress-facts";
 import { type AgentState, glyphFor, readAgentDetail, readTooling, UNKNOWN_GLYPH } from "./agent-state";
 import { iceboxHint } from "./icebox-suggest";
 import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
-import type { QueueView } from "./check-queue";
+import type { QueueView } from "./check-tickets";
 import { sortBy } from "./sort-mode";
 import { compareByDecor, type Decor, decorSortId, groupOrder, isDecorSort, NO_GROUP, type SidebarSort } from "./decorators";
 import { badgeLabel, type TabBadge } from "./tab-badge";

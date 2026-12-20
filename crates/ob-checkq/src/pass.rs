@@ -1,4 +1,4 @@
-//! `src/check-pass.ts`: pass and failure stores, tree and input stamps, replay lines and output tails.
+//! Pass and failure stores, tree and input stamps, replay lines and output tails.
 //!
 //! `check-passes.json` and `check-failures.json` are byte-compatible with the TypeScript ones: the same keys in the same
 //! order, one compact JSON line, written to a temp file and renamed. Git reads sit behind [`Worktree`] so the stamps

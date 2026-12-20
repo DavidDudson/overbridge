@@ -1,4 +1,4 @@
-//! `ob check`: the Rust port of `overbridge check` (`src/commands.ts` `check`, `src/check-queue.ts` `runCheck`, `src/shell.ts`).
+//! `ob check`: `overbridge check`, queued, gated and recorded.
 
 pub mod args;
 pub mod flow;

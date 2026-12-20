@@ -1,7 +1,5 @@
 //! The guard's refusals that read the commands a line runs: waiting on CI, package runners, a wrapper around `overbridge`, a title over
-//! the limit, and waiting on a check. Ports of `waitsOnCi` in `src/guard.ts`, `src/runner-ban.ts`, `src/wrapper-refusal.ts`, `src/title-limit.ts`
-//! and `src/check-wait.ts`.
-
+//! the limit, and waiting on a check.
 use std::sync::LazyLock;
 
 use ob_shellview::js::{group, is_match, is_ws, re};

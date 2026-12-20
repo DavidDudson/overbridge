@@ -2,7 +2,7 @@ import { afterAll, beforeAll, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HELD_ENV } from "../../src/check-queue";
+import { HELD_ENV } from "../../src/check-tickets";
 import { initRoot, registerRepo } from "./register-repo";
 import { tsCli } from "./new-workspace";
 
@@ -23,13 +23,16 @@ export const inherited = () => Object.fromEntries(Object.entries(process.env).fi
  */
 export const cliCmd = (): string[] => (process.env.OVERBRIDGE_E2E_BIN ? [process.env.OVERBRIDGE_E2E_BIN] : [process.execPath, CLI]);
 
+/** `checkCmd` as one shell word list, for a check that runs a nested check. */
+export const checkShell = () => checkCmd().map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
+
 /** The same command as one shell word list, for a test that runs the CLI from inside a shell command. */
 export const cliShell = () => cliCmd().map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
 
-const rustEnv = (): Record<string, string> =>
-  process.env.OVERBRIDGE_E2E_BIN
-    ? { OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh") }
-    : {};
+/** `check` has no TypeScript arm: it runs through the `ob` the suite names (`OVERBRIDGE_E2E_BIN`, else `OVERBRIDGE_OB`). */
+export const checkCmd = (): string[] => [process.env.OVERBRIDGE_E2E_BIN || process.env.OVERBRIDGE_OB || "ob"];
+
+const rustEnv = (): Record<string, string> => ({ OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh") });
 
 export const env = () => ({
   ...inherited(),
@@ -48,7 +51,7 @@ export const env = () => ({
 });
 
 export function ws(args: string[], cwd = tmp) {
-  const cmd = process.env.OVERBRIDGE_E2E_BIN ? [...cliCmd(), ...args] : tsCli(args);
+  const cmd = process.env.OVERBRIDGE_E2E_BIN ? [...cliCmd(), ...args] : args[0] === "check" ? [...checkCmd(), ...args] : tsCli(args);
   const p = Bun.spawnSync({ cmd, cwd, env: env(), stdout: "pipe", stderr: "pipe" });
 
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };

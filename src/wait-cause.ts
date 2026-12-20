@@ -21,16 +21,5 @@ export const WAIT_CAUSES: readonly WaitCause[] = Object.values(WaitCause);
 /** Ms waited per cause; a cause with no wait is absent. */
 export type WaitsMs = Partial<Record<WaitCause, number>>;
 
-/** `a` plus `b`, cause by cause. */
-export const addWaits = (a: WaitsMs, b: WaitsMs): WaitsMs =>
-  Object.fromEntries(WAIT_CAUSES.flatMap((c) => {
-    const ms = (a[c] ?? 0) + (b[c] ?? 0);
-
-    return ms > 0 ? [[c, ms]] : [];
-  }));
-
 /** Wait the heavy slot caused: the heavy check's own wait for it, plus light checks queued behind a held heavy one. */
 export const heavyWaitMs = (w: WaitsMs) => (w[WaitCause.Heavy] ?? 0) + (w[WaitCause.HeadOfLine] ?? 0);
-
-/** Every ms in `w`. */
-export const totalWaitMs = (w: WaitsMs) => WAIT_CAUSES.reduce((sum, c) => sum + (w[c] ?? 0), 0);
