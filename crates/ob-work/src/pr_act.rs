@@ -22,6 +22,8 @@ const ACTIONS: [&str; 7] = [
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 /// Most layers one stack walk follows.
 const STACK_LIMIT: usize = 64;
+/// Most open PRs one stack lookup reads; a full page may have cut a layer off.
+const LIST_LIMIT: usize = 200;
 
 /// What one `gh` call said: its exit code and both streams, trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,7 +196,8 @@ fn merge_flag(settings: Option<String>) -> Option<&'static str> {
 }
 
 /// The open PRs of one stack in `gh pr list`'s reply, bottom first, as number and head commit. A layer's parent is the one
-/// PR whose head branch is its base; a layer's child is the one PR based on its head. Fewer than two when `number` sits in no stack.
+/// PR whose head branch is its base; a layer's child is the one PR based on its head. A PR from a fork never links, since its
+/// branch name belongs to another repo. Fewer than two when `number` sits in no stack.
 fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
     struct Found<'text> {
         number: u64,
@@ -207,6 +210,7 @@ fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
     };
     let prs: Vec<Found<'_>> = items
         .iter()
+        .filter(|item| !truthy(item.get("isCrossRepository")))
         .filter_map(|item| {
             Some(Found {
                 number: item.get("number")?.as_u64()?,
@@ -356,14 +360,26 @@ impl Act<'_> {
                 "--state",
                 "open",
                 "--json",
-                "number,baseRefName,headRefName,headRefOid",
+                "number,baseRefName,headRefName,headRefOid,isCrossRepository",
                 "--limit",
                 "200",
             ],
         );
 
         if !ok(&list) {
-            return None;
+            return Some(format!(
+                "PR #{}: could not read the open PRs to find its stack: {}",
+                target.number,
+                failure(&list)
+            ));
+        }
+
+        if serde_json::from_str::<Vec<Value>>(&list.stdout).is_ok_and(|all| all.len() >= LIST_LIMIT)
+        {
+            return Some(format!(
+                "PR #{}: too many open PRs to find its stack",
+                target.number
+            ));
         }
         let layers = layers_in(&list.stdout, target.number);
         let total = layers.len();
@@ -654,6 +670,42 @@ mod tests {
         }
     }
 
+    fn pr_json(number: u64, base: &str, head: &str, fork: bool) -> Value {
+        serde_json::json!({
+            "number": number,
+            "baseRefName": base,
+            "headRefName": head,
+            "headRefOid": format!("s{number}"),
+            "isCrossRepository": fork,
+        })
+    }
+
+    #[rstest::rstest]
+    #[case::chain(&[(1, "main", "a", false), (2, "a", "b", false), (3, "b", "c", false)], 2, &[1, 2, 3])]
+    #[case::lone_pr(&[(1, "main", "a", false), (2, "main", "b", false)], 1, &[1])]
+    #[case::two_parents(&[(1, "x", "a", false), (2, "x", "a", false), (3, "a", "b", false)], 3, &[3])]
+    #[case::two_children(&[(1, "main", "a", false), (2, "a", "b", false), (3, "a", "c", false)], 1, &[1])]
+    #[case::cycle(&[(1, "b", "a", false), (2, "a", "b", false)], 1, &[2, 1])]
+    #[case::fork_named_like_the_base(&[(1, "main", "a", false), (2, "z", "main", true)], 1, &[1])]
+    #[case::unlisted(&[(1, "main", "a", false)], 9, &[])]
+    fn layers_follow_one_unambiguous_chain(
+        #[case] prs: &[(u64, &str, &str, bool)],
+        #[case] pressed: u64,
+        #[case] want: &[u64],
+    ) {
+        let list = Value::Array(
+            prs.iter()
+                .map(|(number, base, head, fork)| pr_json(*number, base, head, *fork))
+                .collect(),
+        );
+        let got: Vec<u64> = layers_in(&list.to_string(), pressed)
+            .into_iter()
+            .map(|(number, _)| number)
+            .collect();
+
+        assert_eq!(got, want);
+    }
+
     fn text(value: &Value, key: &str) -> String {
         value.get(key).and_then(Value::as_str).unwrap().to_owned()
     }
@@ -665,7 +717,7 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prs-act/cases.json");
         let cases: Vec<Value> =
             serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-        assert_eq!(cases.len(), 20);
+        assert_eq!(cases.len(), 25);
 
         for case in cases {
             let name = text(&case, "name");
