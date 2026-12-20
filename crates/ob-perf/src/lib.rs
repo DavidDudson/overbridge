@@ -6,6 +6,7 @@ mod errors;
 mod fmt;
 mod frame;
 mod text;
+mod timeouts;
 mod usage;
 
 pub use commands::{
@@ -20,6 +21,9 @@ pub use errors::{
     render_errors,
 };
 pub use frame::{ListCursor, ViewFrame};
+pub use timeouts::{
+    TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, TimeoutRow, list_timeouts, render_timeouts,
+};
 pub use usage::{
     LimitLast, LimitStats, LimitsView, Stat, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS,
     UsageFrame, UsageRow, list_usage, render_usage,
