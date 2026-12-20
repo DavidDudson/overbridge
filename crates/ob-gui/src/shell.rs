@@ -1307,6 +1307,12 @@ impl Shell {
                                 &self.theme,
                             )),
                     )
+                    .children(self.controller.prompt().map(|line| {
+                        div()
+                            .px(px(PAD))
+                            .text_color(rgb(self.theme.color(Token::Accent).hex()))
+                            .child(format!("new workspace <repo> <id>: {line}_"))
+                    }))
                     .children(self.notice.as_ref().map(|message| {
                         div()
                             .px(px(PAD))
