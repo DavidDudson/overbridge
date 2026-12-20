@@ -1,0 +1,701 @@
+{
+ "now": 1700000000000,
+ "cases": [
+  {
+   "name": "default",
+   "sort": {
+    "column": "count",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "source": "permission",
+     "rule": "permission:net",
+     "reason": "refused a command",
+     "count": 4,
+     "workspaces": [
+      "alpha",
+      "beta"
+     ],
+     "tools": [
+      "Bash",
+      "Grep"
+     ],
+     "commandClasses": [
+      "test",
+      "git"
+     ],
+     "firstAt": 1699740800000,
+     "lastAt": 1699999400000
+    },
+    {
+     "source": "user",
+     "rule": "user:no-main",
+     "reason": "refused a command",
+     "count": 1,
+     "workspaces": [
+      "gamma"
+     ],
+     "tools": [
+      "REPL"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699992800000,
+     "lastAt": 1699992800000
+    },
+    {
+     "source": "guard",
+     "rule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+     "reason": "too long a rule",
+     "count": 4,
+     "workspaces": [],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [
+      "other"
+     ],
+     "firstAt": 1699913600000,
+     "lastAt": 1699996400000
+    },
+    {
+     "source": "user",
+     "rule": "user:Rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a",
+      "b",
+      "c"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    },
+    {
+     "source": "user",
+     "rule": "user:rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 7d · by count ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom       rule                                                     ▼count      ws  last seen   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mpermission permission:net                                               4×    2 ws  last 10m    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr     4×    0 ws  last 1h      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:rm                                                      2×    1 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:Rm                                                      2×    3 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:no-main                                                 1×    1 ws  last 2h      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m what    Bash, Grep (test, git), 30.8% of the listed denials, first seen 3d ago                   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      alpha, beta                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "from-asc",
+   "sort": {
+    "column": "from",
+    "desc": false
+   },
+   "selected": 1,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "source": "permission",
+     "rule": "permission:net",
+     "reason": "refused a command",
+     "count": 4,
+     "workspaces": [
+      "alpha",
+      "beta"
+     ],
+     "tools": [
+      "Bash",
+      "Grep"
+     ],
+     "commandClasses": [
+      "test",
+      "git"
+     ],
+     "firstAt": 1699740800000,
+     "lastAt": 1699999400000
+    },
+    {
+     "source": "user",
+     "rule": "user:no-main",
+     "reason": "refused a command",
+     "count": 1,
+     "workspaces": [
+      "gamma"
+     ],
+     "tools": [
+      "REPL"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699992800000,
+     "lastAt": 1699992800000
+    },
+    {
+     "source": "guard",
+     "rule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+     "reason": "too long a rule",
+     "count": 4,
+     "workspaces": [],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [
+      "other"
+     ],
+     "firstAt": 1699913600000,
+     "lastAt": 1699996400000
+    },
+    {
+     "source": "user",
+     "rule": "user:Rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a",
+      "b",
+      "c"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    },
+    {
+     "source": "user",
+     "rule": "user:rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 7d · by from ▲ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom▲      rule                                                      count      ws  last seen   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr     4×    0 ws  last 1h      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mpermission permission:net                                               4×    2 ws  last 10m    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:rm                                                      2×    1 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:Rm                                                      2×    3 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:no-main                                                 1×    1 ws  last 2h      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m what    Bash, Grep (test, git), 30.8% of the listed denials, first seen 3d ago                   \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      alpha, beta                                                                              \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "rule-desc-message",
+   "sort": {
+    "column": "rule",
+    "desc": true
+   },
+   "selected": 2,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": "reloaded",
+   "rows": [
+    {
+     "source": "permission",
+     "rule": "permission:net",
+     "reason": "refused a command",
+     "count": 4,
+     "workspaces": [
+      "alpha",
+      "beta"
+     ],
+     "tools": [
+      "Bash",
+      "Grep"
+     ],
+     "commandClasses": [
+      "test",
+      "git"
+     ],
+     "firstAt": 1699740800000,
+     "lastAt": 1699999400000
+    },
+    {
+     "source": "user",
+     "rule": "user:no-main",
+     "reason": "refused a command",
+     "count": 1,
+     "workspaces": [
+      "gamma"
+     ],
+     "tools": [
+      "REPL"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699992800000,
+     "lastAt": 1699992800000
+    },
+    {
+     "source": "guard",
+     "rule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+     "reason": "too long a rule",
+     "count": 4,
+     "workspaces": [],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [
+      "other"
+     ],
+     "firstAt": 1699913600000,
+     "lastAt": 1699996400000
+    },
+    {
+     "source": "user",
+     "rule": "user:Rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a",
+      "b",
+      "c"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    },
+    {
+     "source": "user",
+     "rule": "user:rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 7d · by rule ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom       rule▼                                                     count      ws  last seen   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:Rm                                                      2×    3 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:rm                                                      2×    1 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7muser       user:no-main                                                 1×    1 ws  last 2h     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr     4×    0 ws  last 1h      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m permission permission:net                                               4×    2 ws  last 10m     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m what    REPL, 7.7% of the listed denials, first seen 2h ago                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      gamma                                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mreloaded                                                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "ws-desc",
+   "sort": {
+    "column": "ws",
+    "desc": true
+   },
+   "selected": 3,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "source": "permission",
+     "rule": "permission:net",
+     "reason": "refused a command",
+     "count": 4,
+     "workspaces": [
+      "alpha",
+      "beta"
+     ],
+     "tools": [
+      "Bash",
+      "Grep"
+     ],
+     "commandClasses": [
+      "test",
+      "git"
+     ],
+     "firstAt": 1699740800000,
+     "lastAt": 1699999400000
+    },
+    {
+     "source": "user",
+     "rule": "user:no-main",
+     "reason": "refused a command",
+     "count": 1,
+     "workspaces": [
+      "gamma"
+     ],
+     "tools": [
+      "REPL"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699992800000,
+     "lastAt": 1699992800000
+    },
+    {
+     "source": "guard",
+     "rule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+     "reason": "too long a rule",
+     "count": 4,
+     "workspaces": [],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [
+      "other"
+     ],
+     "firstAt": 1699913600000,
+     "lastAt": 1699996400000
+    },
+    {
+     "source": "user",
+     "rule": "user:Rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a",
+      "b",
+      "c"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    },
+    {
+     "source": "user",
+     "rule": "user:rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 7d · by ws ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom       rule                                                      count     ▼ws  last seen   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:Rm                                                      2×    3 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m permission permission:net                                               4×    2 ws  last 10m     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:rm                                                      2×    1 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7muser       user:no-main                                                 1×    1 ws  last 2h     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr     4×    0 ws  last 1h      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m what    REPL, 7.7% of the listed denials, first seen 2h ago                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      gamma                                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "last-asc-wide",
+   "sort": {
+    "column": "last",
+    "desc": false
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 10,
+   "width": 150,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "source": "permission",
+     "rule": "permission:net",
+     "reason": "refused a command",
+     "count": 4,
+     "workspaces": [
+      "alpha",
+      "beta"
+     ],
+     "tools": [
+      "Bash",
+      "Grep"
+     ],
+     "commandClasses": [
+      "test",
+      "git"
+     ],
+     "firstAt": 1699740800000,
+     "lastAt": 1699999400000
+    },
+    {
+     "source": "user",
+     "rule": "user:no-main",
+     "reason": "refused a command",
+     "count": 1,
+     "workspaces": [
+      "gamma"
+     ],
+     "tools": [
+      "REPL"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699992800000,
+     "lastAt": 1699992800000
+    },
+    {
+     "source": "guard",
+     "rule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+     "reason": "too long a rule",
+     "count": 4,
+     "workspaces": [],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [
+      "other"
+     ],
+     "firstAt": 1699913600000,
+     "lastAt": 1699996400000
+    },
+    {
+     "source": "user",
+     "rule": "user:Rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a",
+      "b",
+      "c"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    },
+    {
+     "source": "user",
+     "rule": "user:rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 7d · by last seen ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom       rule                                                      count      ws  last seen▲                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7muser       user:no-main                                                 1×    1 ws  last 2h                                                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m guard      rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr     4×    0 ws  last 1h                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m permission permission:net                                               4×    2 ws  last 10m                                                       \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                                                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m what    REPL, 7.7% of the listed denials, first seen 2h ago                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      gamma                                                                                                                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "scrolled",
+   "sort": null,
+   "selected": 3,
+   "offset": 2,
+   "height": 9,
+   "width": 100,
+   "windowLabel": "7d",
+   "message": null,
+   "rows": [
+    {
+     "source": "permission",
+     "rule": "permission:net",
+     "reason": "refused a command",
+     "count": 4,
+     "workspaces": [
+      "alpha",
+      "beta"
+     ],
+     "tools": [
+      "Bash",
+      "Grep"
+     ],
+     "commandClasses": [
+      "test",
+      "git"
+     ],
+     "firstAt": 1699740800000,
+     "lastAt": 1699999400000
+    },
+    {
+     "source": "user",
+     "rule": "user:no-main",
+     "reason": "refused a command",
+     "count": 1,
+     "workspaces": [
+      "gamma"
+     ],
+     "tools": [
+      "REPL"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699992800000,
+     "lastAt": 1699992800000
+    },
+    {
+     "source": "guard",
+     "rule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+     "reason": "too long a rule",
+     "count": 4,
+     "workspaces": [],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [
+      "other"
+     ],
+     "firstAt": 1699913600000,
+     "lastAt": 1699996400000
+    },
+    {
+     "source": "user",
+     "rule": "user:Rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a",
+      "b",
+      "c"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    },
+    {
+     "source": "user",
+     "rule": "user:rm",
+     "reason": "refused a path",
+     "count": 2,
+     "workspaces": [
+      "a"
+     ],
+     "tools": [
+      "Bash"
+     ],
+     "commandClasses": [],
+     "firstAt": 1699999940000,
+     "lastAt": 1699999970000
+    }
+   ],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 7d · default order \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom       rule                                                      count      ws  last seen   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m user       user:rm                                                      2×    1 ws  last 0m      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7muser       user:Rm                                                      2×    3 ws  last 0m     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m why     refused a path                                                                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m what    Bash, 15.4% of the listed denials, first seen 1m ago                                     \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m in      a, b, c                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "empty",
+   "sort": {
+    "column": "count",
+    "desc": true
+   },
+   "selected": 0,
+   "offset": 0,
+   "height": 14,
+   "width": 100,
+   "windowLabel": "1h",
+   "message": null,
+   "rows": [],
+   "out": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Tool denials · 1h · by count ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mfrom       rule                                                     ▼count      ws  last seen   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno denials: the guard, the permission classifier and your rejections are recorded as they happen\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 cases, 0 denials \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  }
+ ]
+}
