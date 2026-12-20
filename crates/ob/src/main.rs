@@ -733,7 +733,11 @@ fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
             obd_client::Sent::Unreachable
         };
 
-        if matches!(sent, obd_client::Sent::Unreachable)
+        // a refusal means the daemon ran nothing (an older build does not know the action), so running it here cannot run it twice
+        if matches!(
+            sent,
+            obd_client::Sent::Unreachable | obd_client::Sent::Refused(_)
+        )
             && let Some(env) = Env::from_process()
         {
             let _ran = life_local(
