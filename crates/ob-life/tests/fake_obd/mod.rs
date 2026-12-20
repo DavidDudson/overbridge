@@ -24,7 +24,10 @@ impl FakeObd {
         drop(std::fs::remove_file(&sock));
         let listener = UnixListener::bind(&sock).expect("bind the fake obd");
         let typed = Arc::new(Mutex::new(Vec::new()));
-        let known: Vec<String> = sessions.iter().map(|id| format!("/session/{id}/input")).collect();
+        let known: Vec<String> = sessions
+            .iter()
+            .map(|id| format!("/session/{id}/input"))
+            .collect();
         let log = Arc::clone(&typed);
 
         std::thread::spawn(move || {
@@ -48,18 +51,27 @@ impl FakeObd {
                 let mut body = vec![0_u8; length];
                 reader.read_exact(&mut body).ok();
                 let status = if known.contains(&path) {
-                    log.lock().expect("lock").push((path, String::from_utf8_lossy(&body).into_owned()));
+                    log.lock()
+                        .expect("lock")
+                        .push((path, String::from_utf8_lossy(&body).into_owned()));
                     "200 OK"
                 } else {
                     "404 Not Found"
                 };
                 let answer = "{}";
-                let reply = format!("HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
                 reader.get_mut().write_all(reply.as_bytes()).ok();
             }
         });
 
-        Self { api: SocketApi::new(sock.clone(), Vec::new()), typed, sock }
+        Self {
+            api: SocketApi::new(sock.clone(), Vec::new()),
+            typed,
+            sock,
+        }
     }
 
     /// Every (path, body) written to a known session, in order.

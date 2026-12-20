@@ -3,8 +3,8 @@
 //! Only for agy, which has no `SendMessage`. The message waits behind a turn that is running, like anything typed there.
 
 use crate::Ctx;
-use crate::hosted::SessionApi;
 use crate::failure::Failure;
+use crate::hosted::SessionApi;
 use crate::state::{agent_of, read_workspace};
 
 const USAGE: &str = "usage: overbridge send <workspace> <text>";
@@ -172,10 +172,15 @@ mod tests {
     impl SessionApi for Fake {
         fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply> {
             let sent = String::from_utf8_lossy(body.unwrap_or_default()).into_owned();
-            self.calls.borrow_mut().push((format!("{method} {path}"), sent));
+            self.calls
+                .borrow_mut()
+                .push((format!("{method} {path}"), sent));
             let status = self.statuses.borrow_mut().pop().flatten()?;
 
-            Some(Reply { status, body: String::new() })
+            Some(Reply {
+                status,
+                body: String::new(),
+            })
         }
 
         fn attach(&self, _ws: &str) -> Option<Box<dyn std::io::Read>> {
@@ -191,7 +196,10 @@ mod tests {
         assert_eq!(
             *fake.calls.borrow(),
             vec![
-                ("POST /session/agent-w1/input".to_owned(), "go now".to_owned()),
+                (
+                    "POST /session/agent-w1/input".to_owned(),
+                    "go now".to_owned()
+                ),
                 ("POST /session/agent-w1/input".to_owned(), "\r".to_owned()),
             ]
         );
@@ -210,7 +218,11 @@ mod tests {
         let fake = answers.map(|list| Fake::answering(&list));
 
         assert_eq!(
-            type_through(fake.as_ref().map(|api| -> &dyn SessionApi { api }), "w1", "x"),
+            type_through(
+                fake.as_ref().map(|api| -> &dyn SessionApi { api }),
+                "w1",
+                "x"
+            ),
             Err(want)
         );
     }

@@ -30,9 +30,7 @@ use tokio::runtime::Handle;
 use crate::files::pid_alive;
 use crate::reclaim_run::iso;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
-use crate::watch_host::{
-    claims_from_state, git_clean, live_mux_facts, system_git,
-};
+use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{

@@ -108,7 +108,15 @@ fn no_obd_is_refused_and_no_tmux_is_touched() -> Res<()> {
     let world = world("send")?;
     let mux = Client::new(System::default(), Options::default());
 
-    let ran = drive_obd(&world, None, &args(&["send", "w3", "hi"]), &mux, &[], "", None)?;
+    let ran = drive_obd(
+        &world,
+        None,
+        &args(&["send", "w3", "hi"]),
+        &mux,
+        &[],
+        "",
+        None,
+    )?;
 
     assert_eq!(ran.code, 1);
     assert_eq!(
@@ -155,7 +163,12 @@ fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
     let server = Server::start("nudge-effect");
     let obd = FakeObd::start(&["agent-w3"]);
 
-    let ran = effect(&server, &obd, "nudge", r#"{"ws":"w3","prompt":"CI is green"}"#)?;
+    let ran = effect(
+        &server,
+        &obd,
+        "nudge",
+        r#"{"ws":"w3","prompt":"CI is green"}"#,
+    )?;
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
@@ -279,7 +292,9 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
     assert_eq!(typed.len(), 2, "{typed:?}");
     assert!(
         typed[0].1.starts_with("/merge-main (")
-            && typed[0].1.contains("merge conflict on https://github.com/o/r/pull/7"),
+            && typed[0]
+                .1
+                .contains("merge conflict on https://github.com/o/r/pull/7"),
         "{typed:?}"
     );
     assert_eq!(typed[1].1, "\r");
