@@ -29,6 +29,7 @@ use crate::review_host::{self, ReviewHost};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
+use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
 use ob_gui_views::ViewKey;
@@ -37,6 +38,8 @@ const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
 const PALETTE_ROWS: usize = 8;
 const PALETTE_PAD: f32 = 8.0;
+/// How wide the turns panel is beside the top pane.
+const TURNS_WIDTH: f32 = 420.0;
 /// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -65,6 +68,10 @@ fn show_loaded(
 /// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
 struct TopState {
     host: TopHost,
+    /// The turns of the same workspace, beside the top pane.
+    turns: TurnsHost,
+    /// Whether the keyboard is with the turns panel.
+    turns_focused: bool,
     scroll: ScrollHandle,
     shown: Option<usize>,
     _link: Option<Link>,
@@ -532,6 +539,8 @@ impl Shell {
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
         self.top = Some(TopState {
             host,
+            turns: TurnsHost::new(&ws),
+            turns_focused: false,
             scroll: ScrollHandle::new(),
             shown: None,
             _link: link,
@@ -542,6 +551,9 @@ impl Shell {
 
     fn focus_top(&mut self, focused: bool) {
         self.top_focused = focused;
+        if focused {
+            self.focus_turns(false);
+        }
         if let Some(top) = self.top.as_mut() {
             top.host.focus_changed(focused);
         }
@@ -559,6 +571,55 @@ impl Shell {
             self.focus_top(true);
             window.focus(&self.focus, cx);
         }
+    }
+
+    fn turns_focused(&self) -> bool {
+        self.top.as_ref().is_some_and(|top| top.turns_focused)
+    }
+
+    const fn focus_turns(&mut self, focused: bool) {
+        if let Some(top) = self.top.as_mut() {
+            top.turns_focused = focused;
+        }
+    }
+
+    /// Alt-N: the keyboard goes to the turns panel, or back to the tab's terminal.
+    fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.top.is_none() {
+            return;
+        }
+        self.focus_top(false);
+        self.focus_turns(!self.turns_focused());
+        if self.turns_focused() {
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Whether the turns panel used `key`; a file it opened shows its workspace's diff.
+    fn route_to_turns(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !self.turns_focused() || self.controller.palette().is_some() {
+            return false;
+        }
+        let Some(top) = self.top.as_mut() else {
+            return false;
+        };
+        let (outcome, target) = top.turns.key(key);
+        if target.is_some() {
+            top.turns_focused = false;
+            if self.diff_workspace().is_none() {
+                self.flip_diff();
+            }
+            window.focus(&self.focus, cx);
+        }
+
+        outcome == KeyOutcome::Consumed
     }
 
     /// Alt-R: the requests pane over the tab, or back to the tab. Opening reads the requests.
@@ -791,22 +852,29 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
+    /// Shows a read of an overlay's view and returns None, or gives back any other event.
+    fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
+        let changed = match event {
+            Event::Read(ViewKey::Review, body) => self.review.apply(body),
+            Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
+            Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
+        };
+        if changed {
+            cx.notify();
+        }
+
+        None
+    }
+
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
-        if let Event::Read(ViewKey::Review, body) = event {
-            if self.review.apply(body) {
-                cx.notify();
-            }
+        let Some(event) = self.on_overlay_read(event, cx) else {
             return;
-        }
-        if let Event::Read(ViewKey::Proposals, body) = event {
-            if self.proposals.apply(body) {
-                cx.notify();
-            }
-            return;
-        }
-        if let Event::Read(ViewKey::Requests, body) = event {
-            if self.requests.apply(body) {
+        };
+        if let Event::Read(ViewKey::Turns(ws), body) = event {
+            let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
+            if shown.is_some_and(|top| top.turns.apply(body)) {
                 cx.notify();
             }
             return;
@@ -914,7 +982,22 @@ impl Shell {
             self.toggle_top(window, cx);
         } else if let Some(overlay) = overlay_chord(event) {
             self.toggle_overlay(overlay, window, cx);
-        } else if is_toggle_diff(event) {
+        } else if is_toggle_turns(event) {
+            self.toggle_turns(window, cx);
+        } else {
+            return self.on_view_chord(event, window, cx);
+        }
+        true
+    }
+
+    /// The Alt chords of the tab's own panes (diff, shell, editor, resume); true when one matched.
+    fn on_view_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
             self.toggle_shell();
@@ -1022,6 +1105,10 @@ impl Shell {
             cx.notify();
             return;
         }
+        if self.route_to_turns(&key, window, cx) {
+            cx.notify();
+            return;
+        }
         if self.route_to_top(&key) {
             cx.notify();
             return;
@@ -1039,6 +1126,7 @@ impl Shell {
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
+            && !self.turns_focused()
             && self.diff_workspace().is_none()
         {
             self.focus_tab(window, cx);
@@ -1103,8 +1191,8 @@ impl Shell {
         })
     }
 
-    /// The element tree of one frame.
-    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+    /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
+    fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -1129,8 +1217,19 @@ impl Shell {
                 height: u32::from(window.viewport_size().height),
             });
         }
+    }
+
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        self.prepare_frame(window, cx);
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
+        let turns = self.top.as_mut().map(|top| top.turns.lines());
+        let turns_edge = if self.turns_focused() {
+            Token::Accent
+        } else {
+            Token::Border
+        };
         let top = prepared
             .as_ref()
             .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
@@ -1195,10 +1294,21 @@ impl Shell {
                         div()
                             .h(px(f32::from(self.section.top_height)))
                             .flex_none()
+                            .flex()
                             .overflow_hidden()
                             .border_b_1()
                             .border_color(rgb(self.theme.color(edge).hex()))
-                            .child(element)
+                            .child(div().flex_1().h_full().overflow_hidden().child(element))
+                            .children(turns.map(|rows| {
+                                div()
+                                    .w(px(TURNS_WIDTH))
+                                    .h_full()
+                                    .flex_none()
+                                    .overflow_hidden()
+                                    .border_l_1()
+                                    .border_color(rgb(self.theme.color(turns_edge).hex()))
+                                    .child(lines_view::lines(&rows, &self.theme))
+                            }))
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
@@ -1232,6 +1342,11 @@ fn is_leave(event: &KeyDownEvent) -> bool {
 /// Alt-T hands the keyboard to the top pane and back.
 fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
+}
+
+/// Alt-N hands the keyboard to the turns panel and back.
+fn is_toggle_turns(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "n"
 }
 
 /// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
