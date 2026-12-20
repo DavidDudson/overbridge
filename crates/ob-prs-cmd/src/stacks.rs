@@ -272,7 +272,7 @@ pub fn fold_stacks(rows: &[PrRow], expanded: &BTreeSet<String>) -> Vec<PrRow> {
         {
             None => out.push(row.clone()),
             Some((found, stack)) if first_at.get(&found) == Some(&at) => {
-                out.extend(drawn(stack, expanded))
+                out.extend(drawn(stack, expanded));
             }
             Some(_) => {}
         }
