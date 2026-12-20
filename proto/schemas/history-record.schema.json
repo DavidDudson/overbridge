@@ -43,6 +43,126 @@
       ],
       "type": "object"
     },
+    "CallCaller": {
+      "examples": [
+        "agent",
+        "human",
+        "tui",
+        "gui",
+        "daemon",
+        "script"
+      ],
+      "type": "string"
+    },
+    "CallOutcome": {
+      "examples": [
+        "ok",
+        "error",
+        "timeout"
+      ],
+      "type": "string"
+    },
+    "CallRecord": {
+      "additionalProperties": true,
+      "description": "One call of an overbridge command: its shape (command words and flag names, never a value), who made it and how it ended.",
+      "properties": {
+        "argc": {
+          "description": "How many words the call had.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "at": {
+          "description": "Epoch ms when the call finished.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "caller": {
+          "$ref": "#/$defs/CallCaller"
+        },
+        "cmd": {
+          "description": "The command words that name a command or tool (`[\"pr\", \"context\"]`), never a value.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "exit": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "flags": {
+          "description": "The names of the flags given, without a value.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ms": {
+          "description": "Start to finish.",
+          "type": "number"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallRoute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "surface": {
+          "$ref": "#/$defs/CallSurface"
+        },
+        "ws": {
+          "description": "The workspace the caller is bound to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "ms",
+        "surface",
+        "caller",
+        "cmd",
+        "flags",
+        "argc"
+      ],
+      "type": "object"
+    },
+    "CallRoute": {
+      "examples": [
+        "rust",
+        "ts"
+      ],
+      "type": "string"
+    },
+    "CallSurface": {
+      "examples": [
+        "cli",
+        "mcp",
+        "action"
+      ],
+      "type": "string"
+    },
     "CheckRecord": {
       "additionalProperties": true,
       "description": "One `overbridge check` run.",
@@ -2197,6 +2317,23 @@
           "properties": {
             "kind": {
               "const": "job"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/CallRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "call"
             }
           },
           "required": [

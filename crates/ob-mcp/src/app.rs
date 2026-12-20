@@ -150,7 +150,10 @@ pub fn run_child() -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
-    run_stdio(Box::new(InProcess::new(meta_dir(), commands, child)))
+    let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
+    let inner = Box::new(InProcess::new(meta_dir(), commands, child));
+
+    run_stdio(Box::new(crate::record::Recorded::new(inner, meta_dir(), ws)))
 }
 
 #[cfg(test)]
