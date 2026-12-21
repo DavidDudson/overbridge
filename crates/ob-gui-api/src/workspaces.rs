@@ -297,10 +297,7 @@ mod tests {
     fn space_expands_the_selected_card_until_it_is_toggled_moved_or_gone() {
         let mut list = list(&["a", "b"]);
         list.toggle_expand();
-        assert_eq!(
-            (list.is_expanded("a"), list.is_expanded("b")),
-            (true, false)
-        );
+        assert_eq!((list.is_expanded("a"), list.is_expanded("b")), (true, false));
         list.replace(vec![card("b"), card("a")]);
         assert_eq!(list.is_expanded("a"), true);
         list.toggle_expand();

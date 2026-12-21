@@ -559,8 +559,9 @@ async fn agent_ensure(core: &Arc<Core>, path: &str) -> Response<Body> {
     .flatten();
 
     reply(
-        &answered
-            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "ensure aborted" }))),
+        &answered.unwrap_or_else(|| {
+            Reply::json(500, &serde_json::json!({ "error": "ensure aborted" }))
+        }),
     )
 }
 

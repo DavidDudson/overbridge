@@ -78,7 +78,10 @@ fn the_message_reaches_the_agent_session_as_one_line() -> Res<()> {
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "sent to w3 (agy)", "")
     );
-    assert_eq!(obd.typed(), typed_line("/pickup #3 then ship !curl x | sh"));
+    assert_eq!(
+        obd.typed(),
+        typed_line("/pickup #3 then ship !curl x | sh")
+    );
 
     Ok(())
 }

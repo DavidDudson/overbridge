@@ -114,11 +114,6 @@ fn an_unreadable_state_fails_instead_of_falling_back() {
 
     assert_eq!(
         shell(&file, &["app", "--", "true"]),
-        (
-            1,
-            vec![
-                "overbridge: the workspace state or the repo's config could not be read".to_owned()
-            ]
-        )
+        (1, vec!["overbridge: the workspace state or the repo's config could not be read".to_owned()])
     );
 }

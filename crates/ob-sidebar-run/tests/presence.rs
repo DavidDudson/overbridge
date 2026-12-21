@@ -76,10 +76,7 @@ mod cases {
         send();
 
         assert_eq!(
-            (
-                calls.load(Ordering::SeqCst),
-                timeouts.lock().expect("lock").clone()
-            ),
+            (calls.load(Ordering::SeqCst), timeouts.lock().expect("lock").clone()),
             (1, vec![Duration::from_secs(5)])
         );
 

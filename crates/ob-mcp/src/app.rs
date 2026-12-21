@@ -153,11 +153,7 @@ pub fn run_child() -> Result<(), ServeError> {
     let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
     let inner = Box::new(InProcess::new(meta_dir(), commands, child));
 
-    run_stdio(Box::new(crate::record::Recorded::new(
-        inner,
-        meta_dir(),
-        ws,
-    )))
+    run_stdio(Box::new(crate::record::Recorded::new(inner, meta_dir(), ws)))
 }
 
 #[cfg(test)]

@@ -21,16 +21,8 @@ const NO_CLAUDE: &str = "no claude pane in this tab";
 enum Step {
     Focus(String),
     /// Close the pane, then focus Claude when the tab has it.
-    Close {
-        id: String,
-        then: Option<String>,
-    },
-    Open {
-        anchor: String,
-        direction: Direction,
-        title: String,
-        floating: bool,
-    },
+    Close { id: String, then: Option<String> },
+    Open { anchor: String, direction: Direction, title: String, floating: bool },
 }
 
 /// The title of the diff viewer overlay.
@@ -39,20 +31,12 @@ fn overlay_title(ws: &str) -> String {
 }
 
 /// What pressing `kind` does in `ws`'s tab, or why nothing can be done.
-fn plan(
-    panes: &[MuxPane],
-    ws: &str,
-    kind: &str,
-    own: Option<&str>,
-    open_only: bool,
-) -> Result<Step, &'static str> {
+fn plan(panes: &[MuxPane], ws: &str, kind: &str, own: Option<&str>, open_only: bool) -> Result<Step, &'static str> {
     let claude = find_pane(panes, ws, "claude");
     let then = claude.map(|pane| pane.id.clone());
 
     match kind {
-        "claude" => claude
-            .map(|pane| Step::Focus(pane.id.clone()))
-            .ok_or(NO_CLAUDE),
+        "claude" => claude.map(|pane| Step::Focus(pane.id.clone())).ok_or(NO_CLAUDE),
         "diff" => {
             let title = overlay_title(ws);
             let open = panes
@@ -70,10 +54,7 @@ fn plan(
                     if open_only {
                         Step::Focus(pane.id.clone())
                     } else {
-                        Step::Close {
-                            id: pane.id.clone(),
-                            then: then.clone(),
-                        }
+                        Step::Close { id: pane.id.clone(), then: then.clone() }
                     }
                 },
             ))
@@ -83,21 +64,14 @@ fn plan(
                 if open_only {
                     return Ok(Step::Focus(open.id.clone()));
                 }
-                return Ok(Step::Close {
-                    id: open.id.clone(),
-                    then,
-                });
+                return Ok(Step::Close { id: open.id.clone(), then });
             }
             let other = find_pane(panes, ws, "diff");
             let anchor = other.or(claude).ok_or(NO_CLAUDE)?;
 
             Ok(Step::Open {
                 anchor: anchor.id.clone(),
-                direction: if other.is_some() {
-                    Direction::Down
-                } else {
-                    Direction::Right
-                },
+                direction: if other.is_some() { Direction::Down } else { Direction::Right },
                 title: pane_title(ws, kind),
                 floating: false,
             })
@@ -128,28 +102,17 @@ fn start_in(ctx: &Ctx<'_>, ws: &str, kind: &str) -> Result<(String, Vec<String>)
     });
     let user_shell = (ctx.var)("SHELL").filter(|found| !found.is_empty());
 
-    Ok((
-        dir_text,
-        terminal_command(own, shelled.map(String::as_str), ws, user_shell),
-    ))
+    Ok((dir_text, terminal_command(own, shelled.map(String::as_str), ws, user_shell)))
 }
 
 /// The terminal's command: the user's shell inside the repo's dev shell when the repo has one, else nothing (the multiplexer's default shell).
-fn terminal_command(
-    own: Vec<String>,
-    shelled_repo: Option<&str>,
-    ws: &str,
-    user_shell: Option<String>,
-) -> Vec<String> {
+fn terminal_command(own: Vec<String>, shelled_repo: Option<&str>, ws: &str, user_shell: Option<String>) -> Vec<String> {
     let Some(repo) = shelled_repo else {
         return Vec::new();
     };
     let words = ["shell", repo, "--ws", ws, "--"].map(str::to_owned);
 
-    own.into_iter()
-        .chain(words)
-        .chain([user_shell.unwrap_or_else(|| "sh".to_owned())])
-        .collect()
+    own.into_iter().chain(words).chain([user_shell.unwrap_or_else(|| "sh".to_owned())]).collect()
 }
 
 /// `overbridge layout pane`.
@@ -163,14 +126,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let ws = require_ws(ctx, Some(ws))?;
     let panes = ctx.mux.list_panes();
-    let step = plan(
-        &panes,
-        &ws,
-        kind,
-        parsed.value("anchor").or_else(|| ctx.mux.own_pane_id()),
-        parsed.flag("open"),
-    )
-    .map_err(Failure::say)?;
+    let step = plan(&panes, &ws, kind, parsed.value("anchor").or_else(|| ctx.mux.own_pane_id()), parsed.flag("open")).map_err(Failure::say)?;
 
     match step {
         // a pane that already has focus can refuse, and so can one that just closed
@@ -187,22 +143,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 }
             }
         }
-        Step::Open {
-            anchor,
-            direction,
-            title,
-            floating,
-        } => {
+        Step::Open { anchor, direction, title, floating } => {
             let (cwd, command) = start_in(ctx, &ws, kind)?;
-            let opened = ctx.mux.new_pane(&NewPane {
-                anchor,
-                direction,
-                title,
-                cwd,
-                command,
-                floating,
-                size: None,
-            });
+            let opened = ctx.mux.new_pane(&NewPane { anchor, direction, title, cwd, command, floating, size: None });
 
             if !opened {
                 return Err(Failure::say(format!("could not open {kind}")));
@@ -221,12 +164,7 @@ mod tests {
     use super::*;
 
     fn pane(id: &str, title: &str) -> MuxPane {
-        MuxPane {
-            id: id.to_owned(),
-            title: title.to_owned(),
-            tab: "w1".to_owned(),
-            exited: false,
-        }
+        MuxPane { id: id.to_owned(), title: title.to_owned(), tab: "w1".to_owned(), exited: false }
     }
 
     fn tab(extra: &[(&str, &str)]) -> Vec<MuxPane> {
@@ -236,12 +174,7 @@ mod tests {
     }
 
     fn open(anchor: &str, direction: Direction, title: &str, floating: bool) -> Step {
-        Step::Open {
-            anchor: anchor.to_owned(),
-            direction,
-            title: title.to_owned(),
-            floating,
-        }
+        Step::Open { anchor: anchor.to_owned(), direction, title: title.to_owned(), floating }
     }
 
     #[rstest]
@@ -253,11 +186,7 @@ mod tests {
     #[case::terminal_needs_claude(vec![], "terminal", Err(NO_CLAUDE))]
     #[case::diff_opens_the_overlay(tab(&[("%2", "w1 · diff")]), "diff", Ok(open("%1", Direction::Right, "w1 · diff (viewer)", true)))]
     #[case::diff_closes_the_overlay(tab(&[("%4", "w1 · diff (viewer)")]), "diff", Ok(Step::Close { id: "%4".to_owned(), then: Some("%1".to_owned()) }))]
-    fn a_press_is_one_step(
-        #[case] panes: Vec<MuxPane>,
-        #[case] kind: &str,
-        #[case] want: Result<Step, &str>,
-    ) {
+    fn a_press_is_one_step(#[case] panes: Vec<MuxPane>, #[case] kind: &str, #[case] want: Result<Step, &str>) {
         assert_eq!(plan(&panes, "w1", kind, None, false), want);
     }
 
@@ -265,11 +194,7 @@ mod tests {
     #[case::no_dev_shell(None, Some("/bin/zsh"), &[])]
     #[case::dev_shell(Some("r"), Some("/bin/zsh"), &["ob", "shell", "r", "--ws", "w1", "--", "/bin/zsh"])]
     #[case::shell_unset(Some("r"), None, &["ob", "shell", "r", "--ws", "w1", "--", "sh"])]
-    fn a_terminal_runs_the_users_shell_inside_the_dev_shell(
-        #[case] repo: Option<&str>,
-        #[case] user: Option<&str>,
-        #[case] want: &[&str],
-    ) {
+    fn a_terminal_runs_the_users_shell_inside_the_dev_shell(#[case] repo: Option<&str>, #[case] user: Option<&str>, #[case] want: &[&str]) {
         let got = terminal_command(vec!["ob".to_owned()], repo, "w1", user.map(str::to_owned));
 
         assert_eq!(got, want);

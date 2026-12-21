@@ -236,9 +236,7 @@ mod tests {
         let live = [low.clone(), high.clone()];
         let none = QueueOverrides::new();
         let moved = QueueOverrides::from([(crate::ticket::file_name(&high), 5e14)]);
-        let at = |me: &Ticket, overrides: &QueueOverrides| {
-            decide(me, &live, &settings(), &IDLE, overrides)
-        };
+        let at = |me: &Ticket, overrides: &QueueOverrides| decide(me, &live, &settings(), &IDLE, overrides);
 
         assert_eq!(
             (at(&high, &none), at(&low, &none)),
@@ -273,7 +271,10 @@ mod tests {
             max_parallel: Some(1),
             ..settings()
         };
-        let loaded = Machine { load1: 5.5, ..IDLE };
+        let loaded = Machine {
+            load1: 5.5,
+            ..IDLE
+        };
         let none = QueueOverrides::new();
 
         assert_eq!(
