@@ -225,7 +225,11 @@ fn review_traces_match_typescript() {
 fn diffs_become_the_chunks_typescript_made() {
     let golden = golden();
 
-    for case in golden["diffs"].as_array().cloned().unwrap_or_default() {
+    let cases = golden["diffs"].as_array().cloned().unwrap_or_default();
+
+    assert_eq!(cases.len(), 3);
+
+    for case in cases {
         let files = ob_diff::parse_diff(&text(&case["text"])).unwrap_or_default();
         let made = chunks_of("app", &files);
         let wanted: Vec<Chunk> = case["chunks"]
@@ -243,7 +247,11 @@ fn diffs_become_the_chunks_typescript_made() {
 fn change_requests_match_typescript() {
     let golden = golden();
 
-    for case in golden["requests"].as_array().cloned().unwrap_or_default() {
+    let cases = golden["requests"].as_array().cloned().unwrap_or_default();
+
+    assert_eq!(cases.len(), 3);
+
+    for case in cases {
         let notes: Vec<ChunkNote> = case["notes"]
             .as_array()
             .into_iter()

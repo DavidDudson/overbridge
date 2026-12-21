@@ -158,3 +158,90 @@ fn q_quits_the_list_but_only_goes_back_from_a_review() {
 
     assert_eq!(pane.quits(&Input::Key("q".to_owned())), true);
 }
+
+fn screen(pane: &mut Pane<&Fake>) -> String {
+    pane.lines(10, 100).join("\n")
+}
+
+#[test]
+fn a_sent_note_thaws_once_then_types_and_leaves_the_review() {
+    let world = fake(true, "");
+    let mut pane = Pane::new(&world);
+
+    pane.reload();
+    press(&mut pane, &["enter", "c", "x", "enter", "s"]);
+
+    assert_eq!(screen(&mut pane).contains("sent 1 note to w1"), true);
+    assert_eq!(screen(&mut pane).contains("1 note\u{a0}"), false);
+
+    press(&mut pane, &["c", "y", "enter", "s"]);
+
+    let ran = world.ran.borrow();
+
+    assert_eq!(ran.len(), 2);
+    assert_eq!(matches!(ran[0], Job::Deliver { iceboxed: true, .. }), true);
+    assert_eq!(
+        matches!(
+            ran[1],
+            Job::Deliver {
+                iceboxed: false,
+                ..
+            }
+        ),
+        true
+    );
+}
+
+#[test]
+fn a_key_while_a_job_runs_is_ignored() {
+    let world = fake(false, "");
+    let mut pane = Pane::new(&world);
+
+    pane.reload();
+    press(&mut pane, &["enter"]);
+
+    for key in ["y", "y"] {
+        pane.input(&Input::Key(key.to_owned()));
+    }
+
+    pane.settle();
+
+    assert_eq!(world.ran.borrow().len(), 1);
+}
+
+#[test]
+fn list_keys_thaw_an_iceboxed_row_and_drop_a_mark() {
+    let live = fake(false, "");
+    let mut pane = Pane::new(&live);
+
+    pane.reload();
+    press(&mut pane, &["z"]);
+
+    assert_eq!(live.ran.borrow().len(), 0);
+    assert_eq!(
+        screen(&mut pane).contains("w1 is not iceboxed: its tab is open"),
+        true
+    );
+
+    let iced = fake(true, "");
+    let mut pane = Pane::new(&iced);
+
+    pane.reload();
+    press(&mut pane, &["z", "d"]);
+
+    assert_eq!(
+        *iced.ran.borrow(),
+        [Job::Thaw("w1".to_owned()), Job::Clear("w1".to_owned())]
+    );
+}
+
+#[test]
+fn notes_survive_leaving_the_review_and_coming_back() {
+    let world = fake(false, "");
+    let mut pane = Pane::new(&world);
+
+    pane.reload();
+    press(&mut pane, &["enter", "c", "x", "enter", "q", "enter"]);
+
+    assert_eq!(screen(&mut pane).contains("1 note"), true);
+}

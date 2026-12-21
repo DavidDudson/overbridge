@@ -1,5 +1,5 @@
-//! The list of workspaces awaiting review: which they are (`localReviewRows`) and how the list is drawn (`renderLocalReview`).
-//! The rows are the same rule as obd's `GET /view/review` (`obd::view_extra`); the pane reads `state.json` itself, as the TypeScript pane did.
+//! The list of workspaces awaiting review: which they are and how the list is drawn. A workspace is listed when its mark names heads and
+//! every named repo is still at that commit with no PR, or when it is iceboxed for local review. The pane reads `state.json` itself.
 
 use std::cmp::Ordering;
 use std::path::Path;
@@ -17,7 +17,7 @@ use serde_json::Value;
 const EMPTY: &str =
     "nothing awaits local review; a workspace lands here once its agent marks the work ready";
 const LEGEND: &str = "j/k move   g/G ends   ⏎ review chunk by chunk   z thaw   d drop from this list   r refresh   q quit";
-/// `REMOVING_GRACE_MS`: a removal with no pid counts as running this long.
+/// A removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;
 const LOCAL_REVIEW: &str = "local review";
 const WS_COLUMNS: usize = 24;
@@ -68,7 +68,7 @@ fn is_removing(removing: &RemovingIn, now_ms: u64, alive: &dyn Fn(u32) -> bool) 
         .is_some_and(|since| now_ms.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
-/// `awaitsLocalReview`: the mark names heads, and every repo it names is still at that commit with no PR.
+/// The mark names heads, and every repo it names is still at that commit with no PR.
 fn mark_holds(
     mark: &MarkIn,
     repos: &serde_json::Map<String, Value>,
@@ -93,7 +93,7 @@ fn order(left: &ReviewRow, right: &ReviewRow) -> Ordering {
     })
 }
 
-/// `localReviewRows` over `state`, with `head_of(ws, repo)` the commit a worktree is at.
+/// The rows of `state`, with `head_of(ws, repo)` the commit a worktree is at.
 pub(super) fn review_rows(
     state: &Value,
     now_ms: u64,

@@ -14,7 +14,7 @@ mod pane_tests;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ob_cli::Env;
 use ob_gui_diff::chunks_of;
@@ -139,19 +139,35 @@ fn child(args: &[&str]) -> String {
 
     match ob_spawn::capture(Command::new(exe).args(args), CHILD_LIMIT) {
         Ok(done) if done.success => String::new(),
-        Ok(done) => format!("error: {what} failed: {}", done.stderr),
+        Ok(done) => {
+            let why = done.stderr.split_whitespace().collect::<Vec<_>>().join(" ");
+
+            format!(
+                "error: {what} failed: {}",
+                if why.is_empty() { "no output" } else { &why }
+            )
+        }
         Err(fault) => format!("error: could not run {what}: {fault}"),
     }
 }
 
 struct Real<'a> {
     env: &'a Env,
-    now_ms: u64,
+    start_ms: u64,
+    started: Instant,
+}
+
+impl Real<'_> {
+    /// The launch time plus the time the pane has run.
+    fn now(&self) -> u64 {
+        self.start_ms
+            .saturating_add(u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX))
+    }
 }
 
 impl Host for Real<'_> {
     fn rows(&self) -> Result<Vec<ReviewRow>, list::Fault> {
-        list::read_rows(&self.env.meta(), self.now_ms).map(|(rows, _)| rows)
+        list::read_rows(&self.env.meta(), self.now()).map(|(rows, _)| rows)
     }
 
     fn mark(&self, ws: &str) -> Option<(BTreeMap<String, String>, String)> {
@@ -185,7 +201,7 @@ impl Host for Real<'_> {
                     root: &self.env.root,
                     meta: &self.env.meta(),
                     name: self.env.name.as_deref(),
-                    now_ms: self.now_ms,
+                    now_ms: self.now(),
                 };
                 let argv: Vec<String> = ["local-review", "clear", "--ws", ws]
                     .iter()
@@ -215,7 +231,7 @@ impl Host for Real<'_> {
     }
 
     fn now_ms(&self) -> i64 {
-        i64::try_from(self.now_ms).unwrap_or(i64::MAX)
+        i64::try_from(self.now()).unwrap_or(i64::MAX)
     }
 }
 
@@ -242,7 +258,8 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     session::run(
         &mut Pane::new(Real {
             env,
-            now_ms: io.now_ms,
+            start_ms: io.now_ms,
+            started: Instant::now(),
         }),
         &mut screen,
     );

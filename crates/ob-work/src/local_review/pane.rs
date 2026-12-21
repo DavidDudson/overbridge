@@ -243,6 +243,10 @@ impl<H: Host> Pane<H> {
     }
 
     fn list_key(&mut self, key: &str) {
+        if self.job.is_some() {
+            return;
+        }
+
         self.notice.clear();
 
         let last = self.rows.len().saturating_sub(1);
