@@ -102,7 +102,14 @@ impl Diffs {
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
         let files = self.files_of(workspace)?;
         let pane = self.panes.entry(workspace.to_owned()).or_insert_with(|| {
-            DiffPane::new(Vec::new(), self.theme.clone(), DiffConfig::default())
+            DiffPane::new(
+                Vec::new(),
+                self.theme.clone(),
+                DiffConfig {
+                    font_family: crate::fonts::MONO.into(),
+                    ..DiffConfig::default()
+                },
+            )
         });
         pane.set_files(files);
         Ok(pane)

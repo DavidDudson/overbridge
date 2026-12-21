@@ -5978,6 +5978,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-gui-views",
  "ob-history",
  "ob-history-native",
  "ob-job",

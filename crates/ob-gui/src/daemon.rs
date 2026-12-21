@@ -65,6 +65,17 @@ struct ErrorBody {
     error: String,
 }
 
+/// obd answers a path it has no service for with the bare router 404, `not found` (an older build, or one that is still
+/// starting); a view's own 404 says what is missing. Say what the bare one means.
+fn explain(status: u16, message: String) -> String {
+    if status == 404 && message == "not found" {
+        "the running obd has no such route (an older build, or still starting); restart it"
+            .to_owned()
+    } else {
+        message
+    }
+}
+
 /// The `error` text of a failure body, else the body.
 fn failure(reply: Reply) -> FetchError {
     let message =
@@ -72,7 +83,7 @@ fn failure(reply: Reply) -> FetchError {
 
     FetchError::Status {
         status: reply.status,
-        message,
+        message: explain(reply.status, message),
     }
 }
 
@@ -232,6 +243,27 @@ mod tests {
         assert_eq!(
             seen.first().map(String::as_str),
             Some("GET /view/worklist HTTP/1.0\r\nhost: overbridge\r\n\r\n")
+        );
+    }
+
+    #[test]
+    fn the_bare_router_404_says_the_route_is_missing() {
+        let bare = failure(Reply {
+            status: 404,
+            body: r#"{"error":"not found"}"#.to_owned(),
+        });
+        let own = failure(Reply {
+            status: 404,
+            body: r#"{"error":"no workspace w9"}"#.to_owned(),
+        });
+
+        assert_eq!(
+            (bare.to_string(), own.to_string()),
+            (
+                "server answered 404: the running obd has no such route (an older build, or still starting); restart it"
+                    .to_owned(),
+                "server answered 404: no workspace w9".to_owned()
+            )
         );
     }
 
