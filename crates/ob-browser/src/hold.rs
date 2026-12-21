@@ -16,6 +16,7 @@ use crate::cdp::MAX_MESSAGE_BYTES;
 use crate::launch::{BROWSER_TMPDIR, NameError, plain};
 
 const READ_BYTES: usize = 64 * 1024;
+const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The folder of the sockets: short, because a unix socket's path is capped near 100 bytes, and private to `uid`.
 #[must_use]
@@ -115,8 +116,12 @@ where
             continue;
         };
 
+        // a client that stops reading must not stall the browser's output for the next one
+        writer
+            .set_write_timeout(Some(WRITE_TIMEOUT))
+            .unwrap_or_default();
         *client.lock().unwrap_or_else(PoisonError::into_inner) = Some(writer);
-        relay_in(stream, &mut input);
+        guard_requests(stream, &mut input, ToClient(Arc::clone(&client)));
         *client.lock().unwrap_or_else(PoisonError::into_inner) = None;
 
         if done.load(Ordering::SeqCst) {
@@ -146,17 +151,21 @@ fn relay_out<R: Read>(output: &mut R, client: &Client) {
     }
 }
 
-fn relay_in<W: Write>(mut stream: UnixStream, input: &mut W) {
-    let mut buffer = vec![0_u8; READ_BYTES];
+/// Writes to whichever client is connected now.
+struct ToClient(Client);
 
-    while let Ok(read) = stream.read(&mut buffer) {
-        let Some(bytes) = buffer.get(..read).filter(|bytes| !bytes.is_empty()) else {
-            return;
-        };
+impl Write for ToClient {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
 
-        if input.write_all(bytes).and_then(|()| input.flush()).is_err() {
-            return;
-        }
+        slot.as_mut()
+            .map_or(Ok(bytes.len()), |stream| stream.write(bytes))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+
+        slot.as_mut().map_or(Ok(()), Write::flush)
     }
 }
 
@@ -196,22 +205,33 @@ impl<W: Write> Write for Shared<W> {
     }
 }
 
-/// The empty answer to a refused request, or `None` for a request that may go on.
-fn refusal(frame: &[u8]) -> Option<Vec<u8>> {
-    let request: serde_json::Value = serde_json::from_slice(frame).ok()?;
-    let method = request.get("method")?.as_str()?;
+/// What to do with one request.
+enum Verdict {
+    Pass,
+    Answer(Vec<u8>),
+    Drop,
+}
+
+/// A request that is not a JSON object with a string `method` is dropped: the holder does not forward what it cannot read.
+fn judge(frame: &[u8]) -> Verdict {
+    let Ok(request) = serde_json::from_slice::<serde_json::Value>(frame) else {
+        return Verdict::Drop;
+    };
+    let Some(method) = request.get("method").and_then(serde_json::Value::as_str) else {
+        return Verdict::Drop;
+    };
 
     if !REFUSED.contains(&method) {
-        return None;
+        return Verdict::Pass;
     }
 
-    let mut answer = serde_json::json!({ "id": request.get("id")?, "result": {} })
+    let mut answer = serde_json::json!({ "id": request.get("id"), "result": {} })
         .to_string()
         .into_bytes();
 
     answer.push(0);
 
-    Some(answer)
+    Verdict::Answer(answer)
 }
 
 /// Cuts a byte stream into NUL-framed messages, dropping one that grows past [`MAX_MESSAGE_BYTES`].
@@ -260,15 +280,16 @@ pub fn guard_requests<R: Read, W: Write, A: Write>(mut from: R, mut to_browser: 
         };
 
         for frame in bytes.iter().filter_map(|byte| framer.push(*byte)) {
-            let sent = refusal(&frame).map_or_else(
-                || {
-                    to_browser
-                        .write_all(&frame)
-                        .and_then(|()| to_browser.write_all(&[0]))
-                        .and_then(|()| to_browser.flush())
-                },
-                |answer| answers.write_all(&answer).and_then(|()| answers.flush()),
-            );
+            let sent = match judge(&frame) {
+                Verdict::Drop => Ok(()),
+                Verdict::Answer(answer) => {
+                    answers.write_all(&answer).and_then(|()| answers.flush())
+                }
+                Verdict::Pass => to_browser
+                    .write_all(&frame)
+                    .and_then(|()| to_browser.write_all(&[0]))
+                    .and_then(|()| to_browser.flush()),
+            };
 
             if sent.is_err() {
                 return;
@@ -357,7 +378,10 @@ mod tests {
         let mut reads = browser_reads;
         let mut writes = from_browser;
 
-        for round in [b"{\"id\":1}\0".as_slice(), b"{\"id\":2}\0".as_slice()] {
+        for round in [
+            b"{\"id\":1,\"method\":\"a\"}\0".as_slice(),
+            b"{\"id\":2,\"method\":\"a\"}\0".as_slice(),
+        ] {
             let mut client = UnixStream::connect(&path).unwrap();
             let mut got = vec![0_u8; round.len()];
 
@@ -374,5 +398,16 @@ mod tests {
         // the browser exits: its output ends, and the relay returns
         drop(writes);
         relay.join().unwrap();
+    }
+
+    #[test]
+    fn a_request_the_holder_cannot_read_goes_nowhere() {
+        let requests = b"not json\0{\"id\":3}\0{\"id\":4,\"method\":\"Page.enable\"}\0".to_vec();
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(requests.as_slice(), &mut sent, &mut answered);
+
+        assert_eq!(sent, b"{\"id\":4,\"method\":\"Page.enable\"}\0".to_vec());
+        assert_eq!(answered, Vec::<u8>::new());
     }
 }

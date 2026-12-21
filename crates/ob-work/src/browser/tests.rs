@@ -86,6 +86,7 @@ fn go(
             repo: "app",
             config,
             program: "chromium",
+            drive: true,
         },
         action,
         headless,
@@ -378,6 +379,7 @@ fn target<'a>(world: &'a World, program: &'a str) -> Target<'a> {
         repo: "app",
         config: BrowserConfig::default(),
         program,
+        drive: true,
     }
 }
 
@@ -469,10 +471,67 @@ fn hold_serves_the_browsers_pipe_on_the_socket_until_it_exits() {
     };
     let mut answer = [0_u8; 9];
 
-    client.write_all(b"{").unwrap();
+    client.write_all(b"{\"method\":\"x\"}\0").unwrap();
     client.read_exact(&mut answer).unwrap();
 
     assert_eq!(&answer, b"{\"id\":1}\0");
     assert_eq!(code(holder.join().unwrap()), Some(0));
     assert_eq!(socket.exists(), false);
+}
+
+#[test]
+fn open_without_the_guard_rule_starts_the_browser_with_no_debugging_pipe() {
+    let world = world();
+    let machine = Fake::default();
+    let mut target = target(&world, "chromium");
+    target.drive = false;
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    let exit = exec(
+        &machine,
+        &target,
+        &Action::Open("about:blank"),
+        true,
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    let spawned = machine.spawned.borrow();
+
+    assert_eq!(code(exit), Some(0));
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0].0, "chromium");
+    assert_eq!(
+        spawned[0]
+            .1
+            .iter()
+            .any(|word| word.contains("remote-debugging")),
+        false
+    );
+}
+
+#[test]
+fn mcp_is_refused_while_the_guard_rule_is_off() {
+    let world = world();
+    let mut target = target(&world, "chromium");
+    target.drive = false;
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    let exit = hold_cmd::mcp(
+        &Fake::default(),
+        &target,
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(code(exit), Some(1));
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "overbridge: driving the browser panel is off: the root config.yml needs `guard.browser-mcp: true`\n"
+    );
 }

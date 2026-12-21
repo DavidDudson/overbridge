@@ -1,7 +1,9 @@
-//! `overbridge browser [open [<url>] | close | status] [--repo name] [--ws name] [--headless]`: the repo's browser panel.
+//! `overbridge browser [open [<url>] | close | status | mcp] [--repo name] [--ws name] [--headless]`: the repo's browser panel.
 //!
 //! `open` starts Chromium as `ob-browser` specifies (own process group, per-workspace profile, sandbox on, no debugging port)
-//! and records its pid beside the apps' records; `close` ends the group; `status` says which. Everything that touches the
+//! and records its pid beside the apps' records; `close` ends the group; `status` says which. With the root config's
+//! `guard.browser-mcp` on, `open` runs Chromium under `ob browser hold`, which serves its debugging pipe on the workspace's
+//! own socket, and `mcp` starts the `DevTools` server against it (see `hold_cmd`). Everything that touches the
 //! machine goes through [`Machine`], so the command's rules are tested with a fake.
 
 use std::path::{Path, PathBuf};
@@ -136,6 +138,8 @@ pub(crate) struct Target<'a> {
     pub repo: &'a str,
     pub config: BrowserConfig,
     pub program: &'a str,
+    /// The root config's `guard.browser-mcp`: only then is the debugging pipe opened and served.
+    pub drive: bool,
 }
 
 fn note(io: &mut Io<'_>, line: &str) {
@@ -187,14 +191,20 @@ fn open(
         profile_dir: &profile,
         class: &class,
         headless,
-        cdp: Cdp::Pipe,
+        cdp: if target.drive { Cdp::Pipe } else { Cdp::Off },
     });
-    let socket = socket_path(&machine.socket_dir(), target.repo, target.ws)
-        .map_err(|error| Fail(error.to_string()))?;
-    let held = held_command(target.program, &socket, &list);
-    let pid = machine
-        .spawn(&machine.exe(), &held)
-        .map_err(|error| Fail(error.to_string()))?;
+    let pid = if target.drive {
+        let socket = socket_path(&machine.socket_dir(), target.repo, target.ws)
+            .map_err(|error| Fail(error.to_string()))?;
+
+        machine.spawn(
+            &machine.exe(),
+            &held_command(target.program, &socket, &list),
+        )
+    } else {
+        machine.spawn(target.program, &list)
+    }
+    .map_err(|error| Fail(error.to_string()))?;
 
     std::fs::create_dir_all(apps_dir(&target.env.root, target.ws, target.repo))
         .map_err(|error| Fail(format!("cannot write the browser's record: {error}")))?;
@@ -343,6 +353,17 @@ fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
     Some(repos.keys().cloned().collect())
 }
 
+/// Whether the root config's `guard.browser-mcp` lets an agent drive the panel.
+fn browser_mcp_on(env: &Env) -> bool {
+    load_root_layers(&env.root.join("config.yml")).is_ok_and(|layers| {
+        layers
+            .to_json()
+            .pointer("/guard/browserMcp")
+            .and_then(Value::as_bool)
+            == Some(true)
+    })
+}
+
 /// The holder's command line: it starts `program` with `list` and serves its debugging pipe on `socket`.
 fn held_command(program: &str, socket: &Path, list: &[String]) -> Vec<String> {
     let mut held = vec![
@@ -402,6 +423,7 @@ pub(crate) fn run(env: &Env, machine: &dyn Machine, args: &[&str], io: &mut Io<'
         repo,
         config,
         program: &program,
+        drive: browser_mcp_on(env),
     };
 
     if first.action == Action::Mcp {

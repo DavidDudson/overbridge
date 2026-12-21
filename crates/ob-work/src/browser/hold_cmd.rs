@@ -134,6 +134,13 @@ pub(super) fn wrapper(machine: &dyn Machine, socket: &Path) -> Result<PathBuf, F
 
 /// `browser mcp`: replaces this process with `chrome-devtools-mcp`, pointed at this workspace's panel and no other.
 pub(crate) fn mcp(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) -> Exit {
+    if !target.drive {
+        return say(
+            io,
+            "driving the browser panel is off: the root config.yml needs `guard.browser-mcp: true`",
+        );
+    }
+
     let socket = match socket_path(&machine.socket_dir(), target.repo, target.ws) {
         Ok(path) if path.exists() => path,
         Ok(path) => {
