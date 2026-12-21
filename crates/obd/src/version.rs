@@ -107,49 +107,36 @@ mod tests {
         Some("3870b2a"),
         Some("1763200000"),
         None,
-        None,
-        "3870b2a",
-        Some(1_763_200_000.0)
-    )]
+        None, ("3870b2a", Some(1_763_200_000.0)))]
     #[case(
         Some("3870b2a"),
         None,
         Some("v1.2.3"),
-        Some("1700000000"),
-        "3870b2a",
-        None
-    )]
+        Some("1700000000"), ("3870b2a", None))]
     #[case(
         Some(""),
         Some("1763200000"),
         Some("v1.2.3"),
-        Some("1700000000"),
-        "v1.2.3",
-        Some(1_700_000_000.0)
-    )]
+        Some("1700000000"), ("v1.2.3", Some(1_700_000_000.0)))]
     #[case(
         None,
         None,
         Some("v1.2.3"),
-        Some("1700000000"),
-        "v1.2.3",
-        Some(1_700_000_000.0)
-    )]
-    #[case(None, None, Some("v1.2.3"), None, "v1.2.3", None)]
-    #[case(None, Some("1763200000"), None, None, "dev", Some(1_763_200_000.0))]
-    #[case(None, None, Some(""), Some("1700000000"), "dev", None)]
-    #[case(None, None, None, None, "dev", None)]
+        Some("1700000000"), ("v1.2.3", Some(1_700_000_000.0)))]
+    #[case(None, None, Some("v1.2.3"), None, ("v1.2.3", None))]
+    #[case(None, Some("1763200000"), None, None, ("dev", Some(1_763_200_000.0)))]
+    #[case(None, None, Some(""), Some("1700000000"), ("dev", None))]
+    #[case(None, None, None, None, ("dev", None))]
     fn an_identity_never_mixes_sources(
         #[case] env_version: Option<&str>,
         #[case] env_time: Option<&str>,
         #[case] baked_version: Option<&str>,
         #[case] baked_time: Option<&str>,
-        #[case] version: &str,
-        #[case] build_time: Option<f64>,
+        #[case] want: (&str, Option<f64>),
     ) {
         assert_eq!(
             pick_id(env_version, env_time, baked_version, baked_time),
-            id(version, build_time)
+            id(want.0, want.1)
         );
     }
 

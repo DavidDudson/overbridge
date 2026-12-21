@@ -487,6 +487,6 @@ mod tests {
 
         install(cfg, Arc::clone(&core)).await;
 
-        assert!((core.perf().is_some(), core.view().is_some()) == (true, true));
+        assert_eq!((core.perf().is_some(), core.view().is_some()), (true, true));
     }
 }
