@@ -1,5 +1,5 @@
 exit 1
-overbridge: w1 runs claude; message it with SendMessage, not overbridge send
+overbridge: w1 has no running agent session: obd is not running
 --- state
 {
   "version": 1,

@@ -38,7 +38,7 @@ pub(crate) fn goal_of(prompt: Option<&str>) -> Option<&'static str> {
         .or_else(|| COMMAND_TAG.find(prompt))
         .and_then(|found| group(&found, prompt, 1));
     let by_command = command.and_then(|text| match text {
-        "resolve-feedback" => Some("resolving feedback"),
+        "pickup" => Some("resolving feedback"),
         "merge-main" => Some("resolving conflicts"),
         "ship-pr" => Some("shipping"),
         "mob-review" | "review-pr" => Some("reviewing"),
@@ -184,7 +184,7 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case("/resolve-feedback 12", Some("resolving feedback"))]
+    #[case("/pickup 12", Some("resolving feedback"))]
     #[case("  /overbridge:merge-main", Some("resolving conflicts"))]
     #[case("<command-name>/ship-pr</command-name>", Some("shipping"))]
     #[case("/review-pr", Some("reviewing"))]
@@ -193,7 +193,7 @@ mod tests {
     #[case("fix the bug", None)]
     #[case("", None)]
     #[case(
-        "/resolve-feedback u (overbridge watch: CI failed on u)",
+        "/pickup u (overbridge watch: CI failed on u)",
         Some("resolving feedback")
     )]
     #[case("/overbridge-review:mob-review", Some("reviewing"))]

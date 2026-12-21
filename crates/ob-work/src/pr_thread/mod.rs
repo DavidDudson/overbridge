@@ -1,5 +1,5 @@
 //! `overbridge pr reply|resolve <thread-id>`: answer or resolve a review thread that a bot opened, on a PR this workspace claims. Thread ids come from the
-//! GraphQL listing in the resolve-feedback skill. A thread any other person wrote in is refused, and so is a review environment's
+//! GraphQL listing in the pickup skill. A thread any other person wrote in is refused, and so is a review environment's
 //! workspace, which posts nothing. Every run is in the workspace's history (refusals too); the reply text is not.
 
 mod facts;
@@ -146,8 +146,7 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
         return Err(refused(
             record,
             id,
-            "expected a review thread id (the `threadId` of the resolve-feedback listing)"
-                .to_owned(),
+            "expected a review thread id (the `threadId` of the pickup listing)".to_owned(),
         ));
     }
     if host.is_review(req.ws) {

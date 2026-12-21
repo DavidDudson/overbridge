@@ -91,7 +91,7 @@ The mob-review report is the output. Add a one-line header naming the handle giv
 ## Anti-patterns to avoid
 
 - **Don't** hard-reset or merge main: leave the branch exactly as checked out. (Applying `mob-review`'s small findings on your own branch is fine; rewriting or moving history is not.)
-- **Don't** resolve or reply to PR feedback: that is the `resolve-feedback` skill's job, not this one.
+- **Don't** resolve or reply to PR feedback: that is the `pickup` skill's job, not this one.
 - **Don't** re-implement the panel: Steps 1 to 7 of `SKILL.md` run it; this stage only adds handle resolution and the claim.
 - **Don't** switch branches over a dirty tree without asking.
 - **Don't** bypass the claim with `gh pr checkout` or `git switch`.

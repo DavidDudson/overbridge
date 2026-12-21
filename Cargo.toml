@@ -77,7 +77,7 @@ regex = { version = "1.12", default-features = false, features = [
   "perf",
 ] }
 # repos.toml: the repo registry, read in file order.
-toml = { version = "0.9", default-features = false, features = [
+toml = { version = "1.2", default-features = false, features = [
   "parse",
   "serde",
   "preserve_order",
@@ -123,7 +123,7 @@ gix = { version = "0.83", default-features = false, features = ["revision", "sha
 portable-pty = { version = "0.9", default-features = false }
 
 # Rust source parser for the xtask architecture checker. No proc-macro feature: it runs outside a macro.
-syn = { version = "2.0", default-features = false, features = [
+syn = { version = "3.0", default-features = false, features = [
   "full",
   "parsing",
   "printing",

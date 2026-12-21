@@ -4,7 +4,6 @@ paths:
   - "crates/ob-guard/src/gh_nudge.rs"
   - "crates/ob-work/src/gh.rs"
   - "crates/ob-gh/**"
-  - "src/pr-context*.ts"
   - "crates/ob-work/src/pr_context.rs"
   - "crates/ob-work/src/pr_status.rs"
   - "crates/ob-gh/src/context.rs"

@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
       - run: rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:
@@ -36,7 +36,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@v23
       - uses: DeterminateSystems/magic-nix-cache-action@v15
       - run: nix build .#checks.aarch64-darwin.rust-fmt .#checks.aarch64-darwin.rust-clippy .#checks.aarch64-darwin.rust-test .#packages.aarch64-darwin.rust --print-build-logs

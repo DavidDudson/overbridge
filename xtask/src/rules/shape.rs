@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
 use syn::{
-    Fields, FnArg, ImplItem, ImplItemFn, ItemImpl, ItemMod, ItemStruct, ItemTrait, TraitItem, Type,
-    TypeTraitObject,
+    Fields, FnArg, ImplItem, ImplItemFn, ItemImpl, ItemMod, ItemStruct, ItemTrait, ReceiverKind,
+    TraitItem, Type, TypeTraitObject,
 };
 
 use crate::Violation;
@@ -40,7 +40,7 @@ pub fn deref_newtype(files: &[source::File]) -> Vec<Violation> {
             let tr = i
                 .trait_
                 .as_ref()
-                .and_then(|(_, path, _)| path.segments.last())
+                .and_then(|(path, _)| path.segments.last())
                 .map(|segment| segment.ident.to_string());
             let name = type_name(&i.self_ty);
             if let (Some(tr), Some(name)) = (tr, name)
@@ -79,8 +79,13 @@ pub fn mut_self(file: &source::File) -> Vec<Violation> {
             let Some(FnArg::Receiver(receiver)) = method.sig.inputs.first() else {
                 return;
             };
-            let by_mut_ref = receiver.reference.is_some() && receiver.mutability.is_some()
-                || matches!(&*receiver.ty, Type::Reference(reference) if receiver.colon_token.is_some() && reference.mutability.is_some());
+            let by_mut_ref = match &receiver.kind {
+                ReceiverKind::Reference(.., mutability) => mutability.is_some(),
+                ReceiverKind::Typed(_, ty) => {
+                    matches!(&**ty, Type::Reference(reference) if reference.mutability.is_some())
+                }
+                ReceiverKind::Value | _ => false,
+            };
             if by_mut_ref && !self.0.allowed(MUT_SELF, line_of(method)) {
                 self.1.push(Violation::new(
                     self.0.path(),

@@ -13,7 +13,7 @@ overbridge findings ls --days 30 --full --json # every finding with its full tex
 overbridge findings taxonomy                   # what each reason means and which count as noise
 ```
 
-No findings: say so and stop. Panels record theirs at `review aggregate`, bots' at `findings ingest` (resolve-feedback runs it), and decisions at `findings dispose`.
+No findings: say so and stop. Panels record theirs at `review aggregate`, bots' at `findings ingest` (pickup runs it), and decisions at `findings dispose`.
 
 How to read the numbers:
 

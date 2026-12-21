@@ -358,7 +358,7 @@
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ],
       "kept": [
@@ -370,7 +370,7 @@
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ]
     },
@@ -394,14 +394,14 @@
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ]
     },
@@ -436,7 +436,7 @@
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ],
       "kept": [
@@ -448,7 +448,7 @@
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ]
     },
@@ -478,14 +478,14 @@
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:2",
-          "text": "2 unresolved bot review threads: run /resolve-feedback"
+          "text": "2 unresolved bot review threads: run /pickup"
         }
       ]
     },
@@ -641,7 +641,7 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ],
       "kept": [
@@ -653,7 +653,7 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ]
     },
@@ -680,14 +680,14 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ]
     },
@@ -725,14 +725,14 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ]
     },
@@ -765,14 +765,14 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ]
     },
@@ -1028,7 +1028,7 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         },
         {
           "kind": "behind",
@@ -1040,7 +1040,7 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         },
         {
           "kind": "behind",
@@ -1069,14 +1069,14 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ]
     },
@@ -1106,7 +1106,7 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         },
         {
           "kind": "behind",
@@ -1118,7 +1118,7 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         },
         {
           "kind": "behind",
@@ -1153,14 +1153,14 @@
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:1",
-          "text": "1 unresolved bot review thread: run /resolve-feedback"
+          "text": "1 unresolved bot review thread: run /pickup"
         }
       ]
     },
@@ -1586,7 +1586,7 @@
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         },
         {
           "kind": "behind",
@@ -1608,7 +1608,7 @@
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         },
         {
           "kind": "behind",
@@ -1645,14 +1645,14 @@
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         }
       ]
     },
@@ -1700,7 +1700,7 @@
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         },
         {
           "kind": "behind",
@@ -1722,7 +1722,7 @@
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         },
         {
           "kind": "behind",
@@ -1765,14 +1765,14 @@
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         }
       ],
       "kept": [
         {
           "kind": "threads",
           "key": "threads:4",
-          "text": "4 unresolved bot review threads: run /resolve-feedback"
+          "text": "4 unresolved bot review threads: run /pickup"
         }
       ]
     }
@@ -7289,7 +7289,7 @@
         ],
         "url": "https://github.com/o/r/pull/7"
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Then push and stop."
     },
     {
       "input": {
@@ -7308,7 +7308,7 @@
         "url": "https://github.com/o/r/pull/7",
         "digest": ""
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Then push and stop."
     },
     {
       "input": {
@@ -7327,7 +7327,7 @@
         "url": "https://github.com/o/r/pull/7",
         "digest": "Facts."
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Facts. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Facts. Then push and stop."
     },
     {
       "input": {
@@ -7349,7 +7349,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
     },
     {
       "input": {
@@ -7372,7 +7372,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
     },
     {
       "input": {
@@ -7639,7 +7639,7 @@
         ],
         "url": "https://github.com/o/r/pull/7"
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Then push and stop."
     },
     {
       "input": {
@@ -7654,7 +7654,7 @@
         "url": "https://github.com/o/r/pull/7",
         "digest": ""
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Then push and stop."
     },
     {
       "input": {
@@ -7669,7 +7669,7 @@
         "url": "https://github.com/o/r/pull/7",
         "digest": "Facts."
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Facts. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Facts. Then push and stop."
     },
     {
       "input": {
@@ -7687,7 +7687,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
     },
     {
       "input": {
@@ -7706,7 +7706,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
     }
   ],
   "verdict": [

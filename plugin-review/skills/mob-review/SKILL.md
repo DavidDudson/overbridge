@@ -64,4 +64,4 @@ A review environment (a workspace named `review-<repo>-<n>`, started with a prom
 - Personas are independently invocable too (e.g. just `persona-security`). This skill is for the full sweep.
 - `overbridge review aggregate` records each run in the workspace history; `overbridge review stats` shows each reviewer's runs, hit rate and findings, the evidence for trimming or merging a persona.
 - `coderabbit-cli` is a reviewer like the personas (`review.coderabbit` in overbridge.yml; `review.exclude: [coderabbit-cli]` or `enabled: false` leaves it out). It is the CodeRabbit CLI, not a subagent: Step 3 runs it through `overbridge review coderabbit`.
-- Skills this one calls: `code-review` (built in). Optional: `merge-main` and `resolve-feedback` from the `overbridge` plugin, when installed.
+- Skills this one calls: `code-review` (built in). Optional: `merge-main` and `pickup` from the `overbridge` plugin, when installed.

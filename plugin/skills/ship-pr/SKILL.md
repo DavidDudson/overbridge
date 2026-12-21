@@ -109,9 +109,9 @@ Read `body.md` now. Every run.
 
 Read `feedback.md` and do only its **Copilot** and **CodeRabbit** requests, then do step 12 and end the turn, for a single PR, every layer of a stack and every PR of a split. Do not wait for CI or reviews, start `/steward` or run the feedback loop.
 
-When `watch` from step 1 is true, overbridge watches every PR this workspace owns: it removes the workspace once it idles and brings it back with a task (`/resolve-feedback`, `/merge-main`, or a CI fix, naming the stack layer) when a review bot comments, a conflict appears or CI fails. Say in the summary that CI and reviews are left to the watch.
+When `watch` from step 1 is true, overbridge watches every PR this workspace owns: it removes the workspace once it idles and brings it back with a task (`/pickup`, `/merge-main`, or a CI fix, naming the stack layer) when a review bot comments, a conflict appears or CI fails. Say in the summary that CI and reviews are left to the watch.
 
-When `watch` is false (the watch is off, the repo's owner is outside `github-orgs`, or the PR is not yours), nothing follows the PR: say so in the summary, and name `/resolve-feedback` as the next step once the reviews and checks land (its `ci.md` says how to fix a failed build).
+When `watch` is false (the watch is off, the repo's owner is outside `github-orgs`, or the PR is not yours), nothing follows the PR: say so in the summary, and name `/pickup` as the next step once the reviews and checks land (its `ci.md` says how to fix a failed build).
 
 ## 12. Link the item
 

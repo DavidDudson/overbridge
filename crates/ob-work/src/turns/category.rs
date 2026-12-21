@@ -88,7 +88,7 @@ const REVIEW_WORDS: [&str; 2] = ["review", "panel"];
 /// A slash command's goal: the command words the watch's tasks are (`COMMAND_GOAL`).
 fn command_category(command: &str) -> Option<Category> {
     match command {
-        "resolve-feedback" => Some(Category::Feedback),
+        "pickup" => Some(Category::Feedback),
         "merge-main" => Some(Category::Sync),
         "ship-pr" => Some(Category::Ship),
         "mob-review" | "review-pr" => Some(Category::Review),

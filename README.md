@@ -36,10 +36,10 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   `overbridge layout` prints the generated tmux command script.
 - **Hotkey help.** The sidebar's bottom border reads `? keys`. Press `?` or click it to open a panel above the border
   that lists every key, grouped (Navigate, Workspace, List, Other, then each pane's keys, the current tab's pane first).
-  It is built from the one key table (`src/keys.ts`), the sidebar's keys and the panes' own key
+  It is built from the one key table (`crates/ob-life/src/keys.rs`), the sidebar's keys and the panes' own key
   constants, so it follows a rebind. The panel takes at most a third of the pane, scrolls with `j`/`k`, wraps to one key per
   line in a narrow pane, and closes with `?` or Esc; the workspace list shrinks to make room and keeps the selected card in view.
-- **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`src/mux.ts`). `overbridge up` starts the server with a generated config
+- **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`crates/ob-mux`). `overbridge up` starts the server with a generated config
   (`.overbridge/tmux.conf`): no prefix key, no status bar, mouse on, extended keys on so Shift+Enter and Ctrl+Enter
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
@@ -132,7 +132,7 @@ refreshes the @prs list and fires a trigger for each watched PR where:
   between two ticks is not seen.
 
 Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
-trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
+trigger sends the agent a task: `/pickup` for review feedback, `/merge-main` for a conflict, or a request to
 fix the failing checks. Every task ends "Then push and stop.". A task for a stack layer other than the one the workspace
 has checked out names that layer and says to move to it first (`gh stack up` or `down`, then `overbridge pr`). When the server holds a PR context bundle of the head that fired (`overbridge pr context`), the task
 ends with a one-line digest of it: unresolved thread ids with path:line (a bot's first sentence only, never a human's words),
@@ -151,7 +151,7 @@ watched again.
 tick therefore also reads every claimed PR's needs from the same @prs list (no per-PR `gh` call): a merge conflict, failing
 checks (named), unresolved bot review threads, behind the base branch, and a block a reviewer set (changes requested, open
 threads from people). When the owning workspace's agent is at rest, the watch types it one message listing them:
-`/merge-main` for conflicts and being behind, `/resolve-feedback` for bot threads, and the standing steps: check whether a
+`/merge-main` for conflicts and being behind, `/pickup` for bot threads, and the standing steps: check whether a
 failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), merge
 the default branch, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
 message for the workspace that holds it, its layers listed bottom to top. The message goes to the live agent pane (Claude or agy);
@@ -203,7 +203,7 @@ and the others are told who has it and to leave it alone.
 
 The @prs tab marks a watched PR with 👁 and a paused one with 💤. Its bottom border counts the watched PRs and says when a
 sidebar last ran the watch tick. On a selected PR, `W` (`overbridge watch wake <owner/repo#n>`) sends its workspace a task
-now: `/merge-main` for a conflict, a request to fix failed CI, or `/resolve-feedback` when the PR has neither. It recreates
+now: `/merge-main` for a conflict, a request to fix failed CI, or `/pickup` when the PR has neither. It recreates
 a removed workspace the same way a trigger does and marks the triggers it sent as fired. It refuses while a watch tick
 runs, while the agent is busy, and when the watch is off. With `watch.enabled: false`, @prs shows no watch marks or keys.
 The guard keeps `watch wake` and `watch toggle` for the user, so a workspace agent cannot run them.
@@ -371,7 +371,7 @@ Run `overbridge help` for every command.
 
 `plugin/` ships skills: `workspace`, `ship-pr` (commit, mob-review panel and fixes before the push, PR, stacked PRs and splitting a branch into a stack,
 green build, Copilot and CodeRabbit feedback (CodeRabbit is asked for a first review at most once, on a draft with none yet, and never again after a push: incremental review covers that); a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, the one entry point for a work item: scope gate, plan approval, implement, self-review, then PR and green build; `--no-pr` or `loop.pr: false` stops before the PR,
-`scope-item`, `propose-changes` (its comments mode, zero-comments mode only, replaces `comment-recommend`), `resolve-feedback` (also picks a PR up from a URL, number, item id or branch, as the retired `pickup` skill did), `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `audit-history` (reads the recorded findings and history in three modes, replacing `audit-reviews`, `optimize-usage` and `perf-recommend`: review noise, where time and context went, and which repo tools to speed up), `whip --revisit` (replacing `revisit`; from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
+`scope-item`, `propose-changes` (its comments mode, zero-comments mode only, replaces `comment-recommend`), `pickup` (also picks a PR up from a URL, number, item id or branch), `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `audit-history` (reads the recorded findings and history in three modes, replacing `audit-reviews`, `optimize-usage` and `perf-recommend`: review noise, where time and context went, and which repo tools to speed up), `whip --revisit` (replacing `revisit`; from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
 orchestration tab: find every workspace with work still outstanding, such as a draft PR, a conflict with main,
 review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, and message its Claude a
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes
@@ -395,8 +395,8 @@ performance, security, production-protector, ac-check, skills, github-actions, d
 It reads `review.*` from `overbridge.yml` (see below). It is enabled in the same way as the first.
 
 `mob-review` uses only the built-in `code-review` skill. Reviewing by handle claims the PR with `overbridge checkout`.
-`ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `resolve-feedback`; `merge-main` and
-`resolve-feedback` from `overbridge` are optional extras.
+`ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `pickup`; `merge-main` and
+`pickup` from `overbridge` are optional extras.
 
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`,
 in the same format as a built-in. A local persona with a built-in's name replaces it. The root `config.yml`'s
@@ -488,7 +488,7 @@ skill-extensions:
 | `ship-pr` | `commit`, `screenshots`, `pr-body`, `post-pr`, `prose` |
 | `loop-item` | `read-item`, `plan`, `create-item` (`--tech-debt` only; extension files kept under the retired item-start or loop-tech-debt skill's folder must move to `ext/loop-item/`) |
 | `scope-item` | `verdict` |
-| `resolve-feedback` | `fix`, `prose` |
+| `pickup` | `fix`, `prose` |
 | `update-library` | `create-item`, `prose` |
 | `audit-vulns` | `create-item`, `prose` |
 | `mob-review` | `panel` |
@@ -610,13 +610,13 @@ Switch it on in any of three places; the narrowest wins:
 
 A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
 on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
-`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it.
+`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `pickup` skills follow it.
 
-The last step before shipping is the comments mode of the `propose-changes` skill (the retired `comment-recommend`): it lists the few comments that would earn their place (three per file at most) and submits them with `overbridge propose add-comments`, so the user approves, denies, changes or edits each one in the review pane (see Propose changes below). Approved comments are an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `resolve-feedback` and `merge-main` run it too, which is how watch tasks reach it. The `comment_recommend_table` and `comment_recommend_apply` tools (no CLI subcommand) refuse while the mode is off.
+The last step before shipping is the comments mode of the `propose-changes` skill (the retired `comment-recommend`): it lists the few comments that would earn their place (three per file at most) and submits them with `overbridge propose add-comments`, so the user approves, denies, changes or edits each one in the review pane (see Propose changes below). Approved comments are an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `pickup` and `merge-main` run it too, which is how watch tasks reach it. The `comment_recommend_table` and `comment_recommend_apply` tools (no CLI subcommand) refuse while the mode is off.
 
 ### Propose changes
 
-`overbridge propose` is the approval gate for changes that are the user's to accept: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and comment-only changes. Inside a workspace code is not proposed: `propose add` classifies the diff (`src/change-proposal-classify.ts`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code. Any agent can propose a change anywhere, since the user approves each one: outside a workspace's folders (a dotfile, another repo, a plain folder; `--dir` names the folder) every change is a proposal (kind `other`), and with no workspace the proposals are kept under the orchestration tab's name or `adhoc`, shown in a floating pane or by `overbridge propose-ui --ws <key>`.
+`overbridge propose` is the approval gate for changes that are the user's to accept: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and comment-only changes. Inside a workspace code is not proposed: `propose add` classifies the diff (`crates/ob-propose/src/classify.rs`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code. Any agent can propose a change anywhere, since the user approves each one: outside a workspace's folders (a dotfile, another repo, a plain folder; `--dir` names the folder) every change is a proposal (kind `other`), and with no workspace the proposals are kept under the orchestration tab's name or `adhoc`, shown in a floating pane or by `overbridge propose-ui --ws <key>`.
 
 | Command (tool) | Does |
 | -------------- | ---- |
@@ -626,9 +626,9 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 | `propose review [--timeout-seconds n]` (`propose_review`) | open the review and wait; returns `{done, approved, denied, changed, edited, pending, commit}` |
 | `propose status` / `propose clear` | the same result without waiting; forget decided proposals |
 
-`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
+`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json`. `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
-A nudge backs the rule up (`crates/ob-comments`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+A nudge backs the rule up (`crates/ob-comments`, `crates/ob-hook/src/zero_comments.rs`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
 `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
 and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
@@ -636,44 +636,22 @@ while the mode is on, and the hook only checks that file, so a change to the mod
 
 ## Install
 
-overbridge needs `git`, `gh`, and `tmux` on PATH.
+overbridge needs `git`, `gh` and `tmux` on PATH.
 
-The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs (`src/icons.ts`), so the
+The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs, so the
 terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, keeps each glyph one column wide.
 
-### npm, from GitHub Packages
+### Release binaries
 
-Releases are published as `@daviddudson/overbridge`. GitHub Packages needs a token with `read:packages`, even for a
-public package. `gh auth refresh -s read:packages` adds that scope to the `gh` token. The single quotes below keep
-the token out of `~/.npmrc`: npm reads `GITHUB_TOKEN` from the environment at install time.
-
-```sh
-export GITHUB_TOKEN="$(gh auth token)"
-npm config set '//npm.pkg.github.com/:_authToken' '${GITHUB_TOKEN}'
-npm install -g @daviddudson/overbridge --@daviddudson:registry=https://npm.pkg.github.com
-```
-
-Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Generated hooks and layouts then call `overbridge` on PATH,
-not the installed script's path, which changes on upgrade.
+Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for
+`x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and put `ob`, `obd` and
+`ob-hook` in one folder on `PATH`, so each finds the others, and link `ob` as `overbridge`, the name the rest of this
+README and the generated hooks use. Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Each archive carries a build provenance attestation:
+`gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
 ### Upgrading
 
-`overbridge upgrade` installs the latest release with `pnpm add -g`, or the version you name (`overbridge upgrade 1.2.3`).
-pnpm installs each version in its own folder. The command points Claude's `overbridge` plugin marketplace at that
-folder, then installs and updates each plugin in it.
-
-A mod you installed with `overbridge mods` stops a bundled mod with the same plugin name from loading. The command
-takes such a mod out of the mods marketplace when its folder or `plugin.json` is gone, or its version is not newer than
-the bundled one. It deletes nothing: a folder moves to `<mods>/.shadowed/`, and a linked mod loses only its link. A
-newer mod stays, with a warning. Under Claude, and with `bundled-mods: false`, the command leaves mods alone, like
-`overbridge mods rm`.
-
-Last, the new CLI runs `overbridge mods ls` and checks the root `config.yml`. The command exits 1 when that check fails.
-
-When pnpm cannot reach a registry (`ERR_SOCKET_TIMEOUT`, `FetchError`), the command stops before it changes any
-plugin. A private registry needs its VPN, so connect it and run the command again. When adding the new marketplace
-fails, the command adds the previous one back. Restart running Claude sessions afterwards, since they still load the
-plugins from the previous folder.
+Unpack the new release's archive over the previous `ob`, `obd` and `ob-hook`, and restart running Claude sessions.
 
 ### Nix
 
@@ -690,7 +668,7 @@ with a `.sha256` file each.
 ## Platforms
 
 Linux (x86_64, aarch64) and macOS (Apple silicon; the flake builds `aarch64-darwin`). Process lookups use `/proc`
-where it exists and `ps` elsewhere (`src/proc.ts`); the browser opener is `open` on macOS and `xdg-open` elsewhere.
+where it exists and `ps` elsewhere (`crates/ob-proc`); the browser opener is `open` on macOS and `xdg-open` elsewhere.
 CI runs the checks on both. On macOS the default filesystem ignores case, which the guard's path checks do not:
 treat it as a guardrail there too, not a sandbox.
 
@@ -702,6 +680,8 @@ treat it as a guardrail there too, not a sandbox.
 | `OVERBRIDGE_NAME`    | –              | binds the process to a workspace (Claude)  |
 | `OVERBRIDGE_SESSION` | `workspaces`   | session name (tmux)                        |
 | `OVERBRIDGE_SELF`    | script path    | how generated hooks/layouts invoke `overbridge` |
+| `OVERBRIDGE_PACKAGE` | found from `PATH` | the installed package folder (the one holding `.claude-plugin/marketplace.json`, `share/overbridge` in the Nix build). Set it when `overbridge` on `PATH` is a wrapper that does not sit under that folder, such as the Nix `overbridge` package in a home-manager profile; without it a workspace loads no plugins |
+| `OVERBRIDGE_GUI_BIN` | `ob-gui` on `PATH` | the program `overbridge gui` opens, once `[gui] enabled = true` in `repos.toml` |
 
 ## Limits
 
@@ -896,7 +876,7 @@ defaults:
 
    **Everything changed, one summary.** `overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]` lists the projects changed since `--base` (default `origin/<default branch>`; `nx show projects --affected`), then runs each target of each changed project that has it as its own check (`nx run <project>:<target>`, one queue turn, time limit, pass cache and history record each, so a timeout names the project; `nx show projects --withTarget`), and a `test` target gets `--changed <base>` added. `check-changed` in `overbridge.yml` sets `split` (default `true`; `false` is one `nx run-many` over all of them) and `test-args` (default `["--changed", "{base}"]`, for a runner that scopes another way). Only the targets you list run (default lint, typecheck, test), so a CI-only job such as a cycle check never runs here. A repo without `nx.json` runs each of its `commands.lint`, `commands.typecheck` and `commands.test` as its own check. Every target runs to the end, even after a failure. It prints a table (project:target, result, Nx cache hit or miss when Nx's output says, time, queue wait), the failures grouped by file with their first lines, and the exact `overbridge check` command that reruns only what failed, and exits non-zero if anything failed: 124 when a step hit the time limit, 137 when it was killed, else 1. A refused step (scope, time limit) is a failed row with the refusal text, and the other targets still run. Each step is a normal `overbridge check`, so the queue, `check-scope` and the time limit apply unchanged. Per-target times are not in Nx's output, so an Nx run shows the whole run's time.
 
-   **Pre-commit hook.** An agent's commits skip the repo's pre-commit hook when something replaces it, and the replacement runs once before the push. The command is `overbridge check [repo] --pre-commit [--base ref] [--force]`, and it covers every file the branch changed since `--base`. The base defaults to the stack base, else `origin/<default branch>`. `ship-pr` runs it before its push, and the forwarded `pre-push` hook runs it before every agent push, so a push from `merge-main`, `resolve-feedback` or a watch task gets it too. A pass on the same commit and base, with a clean tree, is not run again. The push stops when the tools fail or change files. overbridge replaces the hook only when it has something to run in its place, which is `pre-commit.run` in `overbridge.yml` or a hook it recognises. A hook that only runs lint-staged (12.5.0 or later, read from `node_modules`) becomes `lint-staged --diff={base}...HEAD`. A hook the pre-commit framework wrote becomes `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD`, through the interpreter the hook names. Any other hook runs on every commit, and so does every hook when `pre-commit.skip` is `false`. When no claimed repo has a hook to replace, the agent's git is left alone, so `pre-commit.skip: false` under the root `defaults` turns the whole feature off after a relaunch. Otherwise the agent's env sets `core.hooksPath` to `<meta>/tmp/<ws>/git-hooks` through `GIT_CONFIG_COUNT`, so no git config file changes. Each script in that folder runs `overbridge git-hook --dir <folder> <name>`, which forwards the hook to the repo's own hooks folder: its `core.hooksPath`, such as husky's `.husky/_`, else `.git/hooks`. When the overbridge that wrote a script is gone, the script runs the repo's hook itself. The folder holds the client-side hooks husky installs, so an agent's git does not run a repo's `reference-transaction` or `post-index-change` hook. `commit-msg` and every other hook still run, and a commit from your terminal or editor runs every hook. A hook installer that writes to `git rev-parse --git-path hooks` (`lefthook install`, `simple-git-hooks`) writes into the agent's folder while this is on, and `pre-commit install` refuses. CI runs as before. `ship prepare` reports the command as `preCommit`.
+   **Pre-commit hook.** An agent's commits skip the repo's pre-commit hook when something replaces it, and the replacement runs once before the push. The command is `overbridge check [repo] --pre-commit [--base ref] [--force]`, and it covers every file the branch changed since `--base`. The base defaults to the stack base, else `origin/<default branch>`. `ship-pr` runs it before its push, and the forwarded `pre-push` hook runs it before every agent push, so a push from `merge-main`, `pickup` or a watch task gets it too. A pass on the same commit and base, with a clean tree, is not run again. The push stops when the tools fail or change files. overbridge replaces the hook only when it has something to run in its place, which is `pre-commit.run` in `overbridge.yml` or a hook it recognises. A hook that only runs lint-staged (12.5.0 or later, read from `node_modules`) becomes `lint-staged --diff={base}...HEAD`. A hook the pre-commit framework wrote becomes `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD`, through the interpreter the hook names. Any other hook runs on every commit, and so does every hook when `pre-commit.skip` is `false`. When no claimed repo has a hook to replace, the agent's git is left alone, so `pre-commit.skip: false` under the root `defaults` turns the whole feature off after a relaunch. Otherwise the agent's env sets `core.hooksPath` to `<meta>/tmp/<ws>/git-hooks` through `GIT_CONFIG_COUNT`, so no git config file changes. Each script in that folder runs `overbridge git-hook --dir <folder> <name>`, which forwards the hook to the repo's own hooks folder: its `core.hooksPath`, such as husky's `.husky/_`, else `.git/hooks`. When the overbridge that wrote a script is gone, the script runs the repo's hook itself. The folder holds the client-side hooks husky installs, so an agent's git does not run a repo's `reference-transaction` or `post-index-change` hook. `commit-msg` and every other hook still run, and a commit from your terminal or editor runs every hook. A hook installer that writes to `git rev-parse --git-path hooks` (`lefthook install`, `simple-git-hooks`) writes into the agent's folder while this is on, and `pre-commit install` refuses. CI runs as before. `ship prepare` reports the command as `preCommit`.
 7. **One command.** A check is one command. `overbridge check` refuses a `sh -c` script that chains several with `;`,
    `&&`, `||`, `&` or a newline (quotes, `$(...)`, backticks, `[[ ]]` and comments do not count), so queue each as
    its own check, `--dir <path>` (relative to the repo's worktree) instead of a `cd`. Never pipe or wrap a check (`set -o pipefail`, `bash -c`, `| tail`: the guard refuses them): `--quiet` prints one line on a pass and the last 40 lines of a failure, `--tail <n>` only the last `n` lines, `--grep <regex>` only the matching lines, and the exit code is always the command's (flags go before `--`: `overbridge check --quiet -- vitest run a.ts`). A bare
@@ -1477,7 +1457,7 @@ default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and
 Approval runs it in your process, not the agent's, and judges it again then: a deny list that changed, a folder swapped for a
 symlink, a workspace that went away, or a file changed after you read it (the digest you were shown no longer matches) refuse it.
 
-**What can never be requested** (the hard deny list in `src/request-policy.ts`; `request.allow` cannot override it, and a root
+**What can never be requested** (the hard deny list in `crates/ob-request-policy`; `request.allow` cannot override it, and a root
 config that lists one is rejected):
 
 - shells and interpreters (`bash`, `python`, `node`, `perl`, `awk`, `sed`, editors, pagers), and wrappers that launch another program
@@ -1693,7 +1673,7 @@ The call views read what the hook records about each Bash call, never its text: 
 **Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it (a killed guard lets the call through, and its `PreToolUse` goes unrecorded: the `--by hooks` view counts those). So the work is kept small and bounded:
 - PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. It is `ob-hook guard --record`, a Rust binary. A workspace whose Claude started before the TypeScript hooks were removed still calls `overbridge guard` and `overbridge hook`: the guard blocks every call and says to relaunch, the recorder lets calls through. No `ob-hook` on `PATH` writes no hooks (a warning says so).
 - The guard entry has a 30 s timeout, the recorder after a tool call 15 s and the turn and session state hooks 60 s, instead of Claude's long default. The guard answers by itself after 20 s (`GUARD_DEADLINE_MS`). A call it had already decided keeps that decision. An undecided one goes ahead only when the tool just reads (`Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `TodoWrite`), with a note; Bash, a write and any other tool are blocked. The check itself is synchronous and cannot be cut short, so the deadline covers a payload that never arrives; the record is bounded separately (3 s) and abandoned when slow, since the decision is already made.
-- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `src/server-net.ts`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
+- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `crates/obd-client/src/lib.rs`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
 - A subagent held by the agent gate for 3 s or more gets a message when it starts (`waited 12s for a free slot`), so a deliberate wait does not look like a hang. The gate's own timeout stays `wait-seconds` + 30 s.
 
 #### Stats export
@@ -1713,7 +1693,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 
 ### Artifacts
 
-`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `src/artifacts.ts` scans the places the agent already writes, per workspace.
+`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `crates/ob-work/src/artifacts/scan.rs` scans the places the agent already writes, per workspace.
 
 | kind | found in |
 | --- | --- |
@@ -1734,7 +1714,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 an agent state emoji (󰎔 empty: just started or cleared, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done but background shells or subagents still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown)
 and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace. Each tab runs its own copy and marks its own tab.
 Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `working`, `needs input`,
-`finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`src/progress.ts`), one cell per stage in four groups:
+`finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`crates/ob-state/src/progress.rs`), one cell per stage in four groups:
 local (plan, implement, local check, check fixes, mob review, review fixes), remote (PR, CI, CI fixes), people (AI review, AI fixes, human review,
 human fixes) and land (sync main, mergeable, merged). Each gate that can find problems is followed by a fix cell. A green `■` is done, a green `▪` is a fix
 cell whose gate found nothing, yellow is running (or being fixed while the agent works), red has failed, a grey `□` is not reached and a grey `▪` was skipped or
@@ -1808,11 +1788,11 @@ commands, check status, and start or remove workspaces. It blocks file edits, br
 pushes, and changes to PRs and issues, and its message tells Claude to start a workspace instead. The one file
 write it allows is a plan-mode plan: `plansDirectory` in its settings is `<meta>/orchestration/plans`. When you
 ask it for a task, it runs `overbridge start` with your request as `--prompt`, and the new workspace's
-Claude does the work. When you ask it to pick up, fix or resolve a PR (`/resolve-feedback #127`, "there's a conflict
+Claude does the work. When you ask it to pick up, fix or resolve a PR (`/pickup #127`, "there's a conflict
 on PR 127"), it first checks `overbridge status --all` for a workspace that already claims the PR's head
-branch. If one exists, it sends that workspace's Claude `/resolve-feedback #<pr> <the rest of your request>` with
+branch. If one exists, it sends that workspace's Claude `/pickup #<pr> <the rest of your request>` with
 `SendMessage` (asking to be told when it goes idle) rather than opening a duplicate workspace; only when no
-workspace holds the branch does it run `overbridge start ... --prompt '/resolve-feedback #<pr> ...'`. `/whip` there
+workspace holds the branch does it run `overbridge start ... --prompt '/pickup #<pr> ...'`. `/whip` there
 messages every workspace whose work is still outstanding to continue, `/whip --revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
 that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Up, down, clicks, and `overbridge next` treat both frames as one list. Digits count
 the workspaces only, so `1` goes to the first workspace.
@@ -1832,7 +1812,7 @@ a few seconds waits a little longer each time (up to 30s). When the tab is close
 opens it again at the front and returns focus to the tab you were on. A lock in
 `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
-**Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
+**Keys.** Every list pane shares one key table (`crates/ob-life/src/keys.rs`), so a key means the same thing in the sidebar, `@prs`,
 `@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
@@ -1849,7 +1829,7 @@ and its footer legend is built from the same table.
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
-**Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
+**Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator, so a new column is one row in its view's list.
 The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item,
 then back to that ranked list with its plain title. By epic, tickets group under their epic's title (A to Z, those with none
 last) and keep their rank inside each group; the epic step is skipped when no ticket has an epic. By priority, tickets order by
@@ -2311,7 +2291,7 @@ The bundle also keeps every check of the newest run (name, bucket, link) and the
 - `checks`: `rollup`; `failed` (name, class `fail`|`infra`|`cancel`, link, a 12-line `logTail`, `rerunsLeft` of the 2-rerun budget); `gates` (checks matching `ci.gates`); `pending`; `passed`.
 - `threads`: unresolved, split `bot` and `human`, each with id, path, line, `outdated` and the first line of the text.
 - `reviews`: `inFlight` (requested, not given) and the `latest` per author; `watch`: `watching`, `paused` or `none`.
-- `next`: `{action, command, why}` from the first rule that matches: not open, conflicts or merge state `DIRTY`, or `BEHIND` (`/merge-main`; being behind alone is not a step), unpushed, infra failure with reruns left (`ci rerun`), failing check (`ci logs`), bot threads (`/resolve-feedback`), human threads or requested changes, pending checks, pending gates, reviews in flight or an unknown merge state (wait), a stale bundle (`refresh`: read again with `--fresh`), a bundle still cut short or stale after a fresh read (`verify`: check by hand), blocked on a rule (wait), ready. Nothing is called ready on a read it could not trust.
+- `next`: `{action, command, why}` from the first rule that matches: not open, conflicts or merge state `DIRTY`, or `BEHIND` (`/merge-main`; being behind alone is not a step), unpushed, infra failure with reruns left (`ci rerun`), failing check (`ci logs`), bot threads (`/pickup`), human threads or requested changes, pending checks, pending gates, reviews in flight or an unknown merge state (wait), a stale bundle (`refresh`: read again with `--fresh`), a bundle still cut short or stale after a fresh read (`verify`: check by hand), blocked on a rule (wait), ready. Nothing is called ready on a read it could not trust.
 
 A failure is `{ok:false, step, error, done, next}` with the exact command to run next, and the exit code stays 0.
 
@@ -2374,8 +2354,8 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
 
 Every review finding is kept with its source, reviewer, file and line, severity and the reviewer's **full recommendation text**, in `<meta>/findings/<ws>.jsonl` (0600). It is a store of its own, apart from `history`, because history never keeps a reviewer's text. Sources: `panel` (each persona and the built-in `code-review`), `coderabbit-cli` (CodeRabbit's CLI as a panel reviewer), `coderabbit` and `copilot` (their PR bots) and `other-bot`.
 
-- **Capture.** `review aggregate` stores every finding of the panel, the ones its own filters dropped too (those get a `not-actioned` / `duplicate` or `nitpick-style` decision by `aggregate`). `findings ingest` stores a PR's bot-opened review threads; `resolve-feedback` runs it before it replies or resolves. The agent tool `findings_add` takes a finding the threads do not hold; `findings_dispose`, `findings_add`, `findings_link` and `findings_taxonomy` are MCP tools served by the Rust `ob-findings` crate and have no CLI form.
-- **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup` and `needs-human` do not count as noise; `needs-human` stays undecided. `mob-review`'s apply step and `resolve-feedback` call it.
+- **Capture.** `review aggregate` stores every finding of the panel, the ones its own filters dropped too (those get a `not-actioned` / `duplicate` or `nitpick-style` decision by `aggregate`). `findings ingest` stores a PR's bot-opened review threads; `pickup` runs it before it replies or resolves. The agent tool `findings_add` takes a finding the threads do not hold; `findings_dispose`, `findings_add`, `findings_link` and `findings_taxonomy` are MCP tools served by the Rust `ob-findings` crate and have no CLI form.
+- **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup` and `needs-human` do not count as noise; `needs-human` stays undecided. `mob-review`'s apply step and `pickup` call it.
 - **Overlap.** Findings of different reviewers in one workspace are one issue when they are on the same file and spot (within 3 lines, then 10, then anywhere in the file) and share enough wording (Jaccard over the summary and the start of the text: 0.1, 0.25, 0.4; 0.5 with no file), or when an agent links them (`findings link`) or gives them a `dedupeKey`.
 - **Stats.** `findings stats` (also appended to `review stats`, and the Stats tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the source-by-source overlap matrix and the issues several sources raised. `findings ls --full` lists each with its text and decision.
 - **Skill.** `audit-history` (reviews mode) reads these and recommends which personas and bots to trim or retune, which rules to change, the repeated false positives and the coverage two sources duplicate.

@@ -9,7 +9,7 @@ use std::ffi::OsString;
 /// Who runs a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
-    TypeScript,
+    External,
     Rust,
 }
 
@@ -29,13 +29,13 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     })
 }
 
-/// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else `TypeScript` (an external subcommand or an unknown one).
+/// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else `External` (an external subcommand or an unknown one).
 #[must_use]
 pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
     if is_ported(ported, args) {
         Route::Rust
     } else {
-        Route::TypeScript
+        Route::External
     }
 }
 
@@ -117,12 +117,12 @@ mod tests {
     const STATUS: &[Ported] = &[&["status"], &["item", "view"]];
 
     #[rstest]
-    #[case::nothing_ported(&[], &["status"], Route::TypeScript)]
+    #[case::nothing_ported(&[], &["status"], Route::External)]
     #[case::ported(STATUS, &["status", "--all"], Route::Rust)]
     #[case::two_word_command(STATUS, &["item", "view", "5"], Route::Rust)]
-    #[case::prefix_only(STATUS, &["item"], Route::TypeScript)]
-    #[case::not_ported(STATUS, &["phase"], Route::TypeScript)]
-    #[case::no_args(STATUS, &[], Route::TypeScript)]
+    #[case::prefix_only(STATUS, &["item"], Route::External)]
+    #[case::not_ported(STATUS, &["phase"], Route::External)]
+    #[case::no_args(STATUS, &[], Route::External)]
     #[case::worklist_pane(WORKLIST, &["worklist"], Route::Rust)]
     #[case::local_review_pane(WORK, &["local-review-pane"], Route::Rust)]
     #[case::prs_pane(PRS, &["prs"], Route::Rust)]
@@ -131,10 +131,10 @@ mod tests {
     #[case::top_pane_of_a_workspace(TOP, &["top", "--ws", "w1"], Route::Rust)]
     #[case::top_run(TOP, &["top", "run", "deploy", "--repo", "api"], Route::Rust)]
     #[case::explore_panel(TOP, &["explore", "panel", "api"], Route::Rust)]
-    #[case::bare_explore_is_not_the_panel(TOP, &["explore"], Route::TypeScript)]
-    #[case::explore_shell_is_not_the_panel(TOP, &["explore", "shell", "api"], Route::TypeScript)]
-    #[case::sync_is_not_the_panel(TOP, &["explore", "sync", "api"], Route::TypeScript)]
-    #[case::no_command(TOP, &[], Route::TypeScript)]
+    #[case::bare_explore_is_not_the_panel(TOP, &["explore"], Route::External)]
+    #[case::explore_shell_is_not_the_panel(TOP, &["explore", "shell", "api"], Route::External)]
+    #[case::sync_is_not_the_panel(TOP, &["explore", "sync", "api"], Route::External)]
+    #[case::no_command(TOP, &[], Route::External)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(ported, &args(words)), want);
     }
@@ -147,25 +147,25 @@ mod tests {
 
         assert_eq!(
             [&status, &config, &other].map(|arg| route(PORTED, arg)),
-            [Route::Rust, Route::Rust, Route::TypeScript]
+            [Route::Rust, Route::Rust, Route::External]
         );
     }
 
     #[rstest]
     #[case(CLIENTS, &["check", "--", "true"], Route::Rust)]
     #[case(CLIENTS, &["shell", "app", "--", "true"], Route::Rust)]
-    #[case(CLIENTS, &["checkout"], Route::TypeScript)]
-    #[case(PORTED, &["check"], Route::TypeScript)]
+    #[case(CLIENTS, &["checkout"], Route::External)]
+    #[case(PORTED, &["check"], Route::External)]
     #[case(CLIENTS, &["prs", "refresh", "--force"], Route::Rust)]
     #[case(CLIENTS, &["reviews", "refresh"], Route::Rust)]
-    #[case(CLIENTS, &["prs", "act", "1"], Route::TypeScript)]
+    #[case(CLIENTS, &["prs", "act", "1"], Route::External)]
     #[case(WORK, &["prs", "act", "merge"], Route::Rust)]
     #[case(WORK, &["prs", "triage", "--cached"], Route::Rust)]
-    #[case(CLIENTS, &["prs"], Route::TypeScript)]
-    #[case(CLIENTS, &["reviews"], Route::TypeScript)]
+    #[case(CLIENTS, &["prs"], Route::External)]
+    #[case(CLIENTS, &["reviews"], Route::External)]
     #[case(SANDBOX, &["sandbox", "events"], Route::Rust)]
     #[case(PERF, &["perf"], Route::Rust)]
-    #[case(PERF, &["sidebar"], Route::TypeScript)]
+    #[case(PERF, &["sidebar"], Route::External)]
     fn check_is_a_client_not_a_text_command(
         #[case] table: &[Ported],
         #[case] words: &[&str],
@@ -197,49 +197,49 @@ mod tests {
     #[case(&["thaw", "w1"], Route::Rust)]
     #[case(&["next"], Route::Rust)]
     #[case(&["keys"], Route::Rust)]
-    #[case(&["keyss"], Route::TypeScript)]
-    #[case(&["nexts"], Route::TypeScript)]
+    #[case(&["keyss"], Route::External)]
+    #[case(&["nexts"], Route::External)]
     #[case(&["icebox", "w1"], Route::Rust)]
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]
     #[case(&["relaunch", "w1"], Route::Rust)]
     #[case(&["model", "w1", "opus"], Route::Rust)]
     #[case(&["add", "lib", "--ws", "w1"], Route::Rust)]
     #[case(&["new", "fresh", "-r", "app"], Route::Rust)]
-    #[case(&["newer"], Route::TypeScript)]
+    #[case(&["newer"], Route::External)]
     #[case(&["checkout", "app", "feat/x"], Route::Rust)]
     #[case(&["start", "app", "5"], Route::Rust)]
     #[case(&["start", "app", "--task", "spike", "--prompt", "x"], Route::Rust)]
-    #[case(&["checkouts"], Route::TypeScript)]
+    #[case(&["checkouts"], Route::External)]
     #[case(&["pr"], Route::Rust)]
     #[case(&["pr", "app", "--ws", "w1"], Route::Rust)]
-    #[case(&["tabs"], Route::TypeScript)]
+    #[case(&["tabs"], Route::External)]
     #[case(&["layout"], Route::Rust)]
-    #[case(&["layouts"], Route::TypeScript)]
+    #[case(&["layouts"], Route::External)]
     #[case(&["release"], Route::Rust)]
     #[case(&["rm", "w1"], Route::Rust)]
     #[case(&["rm", "w1", "--force"], Route::Rust)]
     #[case(&["rm"], Route::Rust)]
-    #[case(&["rms"], Route::TypeScript)]
+    #[case(&["rms"], Route::External)]
     #[case(&["cleanup", "mark"], Route::Rust)]
     #[case(&["cleanup"], Route::Rust)]
     #[case(&["cleanup", "--json", "--no-fetch"], Route::Rust)]
-    #[case(&["sender"], Route::TypeScript)]
+    #[case(&["sender"], Route::External)]
     #[case(&["claude", "w1"], Route::Rust)]
     #[case(&["claude", "@root", "--", "--model", "opus"], Route::Rust)]
     #[case(&["claude"], Route::Rust)]
-    #[case(&["claudes"], Route::TypeScript)]
+    #[case(&["claudes"], Route::External)]
     #[case(&["gui"], Route::Rust)]
     #[case(&["gui", "--help"], Route::Rust)]
-    #[case(&["guis"], Route::TypeScript)]
+    #[case(&["guis"], Route::External)]
     #[case(&["up"], Route::Rust)]
     #[case(&["up", "--fresh"], Route::Rust)]
     #[case(&["up", "w1"], Route::Rust)]
-    #[case(&["upgrade"], Route::TypeScript)]
+    #[case(&["upgrade"], Route::External)]
     #[case(&["admin", "start"], Route::Rust)]
     #[case(&["admin", "start", "home", "-r", "app"], Route::Rust)]
-    #[case(&["administer"], Route::TypeScript)]
+    #[case(&["administer"], Route::External)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], Route::Rust)]
-    #[case(&["diff"], Route::TypeScript)]
+    #[case(&["diff"], Route::External)]
     fn the_lifecycle_commands_are_served_by_ob_life(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(LIFE, &args(words)), want);
     }
@@ -249,7 +249,7 @@ mod tests {
     #[case(&["request", "ls", "--all"], Route::Rust)]
     #[case(&["request", "status", "abcdef"], Route::Rust)]
     #[case(&["requests"], Route::Rust)]
-    #[case(&["requested"], Route::TypeScript)]
+    #[case(&["requested"], Route::External)]
     fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(REQUEST, &args(words)), want);
     }
@@ -258,7 +258,7 @@ mod tests {
     #[case(&["mods"], Route::Rust)]
     #[case(&["mods", "install", "x"], Route::Rust)]
     #[case(&["upgrade", "1.2.3"], Route::Rust)]
-    #[case(&["upgraded"], Route::TypeScript)]
+    #[case(&["upgraded"], Route::External)]
     fn mods_and_upgrade_are_served_by_ob_mods(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(MODS, &args(words)), want);
     }
@@ -269,7 +269,7 @@ mod tests {
     #[case(&["guard", "apply", "abc"], Route::Rust)]
     #[case(&["guard", "reject", "abc"], Route::Rust)]
     #[case(&["guard", "propose", "--why", "x"], Route::Rust)]
-    #[case(&["guard"], Route::TypeScript)]
+    #[case(&["guard"], Route::External)]
     fn the_guard_words_are_served_by_ob_guardprop(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(GUARD, &args(words)), want);
     }

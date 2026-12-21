@@ -121,6 +121,8 @@ pub(crate) struct Shell {
     bench: Option<Task<()>>,
     top: Option<TopState>,
     /// The thread that follows the workspace list on the server; dropping it stops it.
+    /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
+    link_error: Option<String>,
     _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -199,6 +201,10 @@ impl Shell {
             (link, listening)
         });
         Self {
+            link_error: Some(launch.settings.sock.as_ref().map_or_else(
+                || "no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned(),
+                |sock| format!("connecting to {}", sock.display()),
+            )),
             _list: list,
             started: launch.started,
             requests,
@@ -929,13 +935,24 @@ impl Shell {
             return;
         }
         if let Event::Read(ViewKey::Sidebar, body) = &event {
-            if let Ok(text) = body
-                && self.controller.apply_sidebar(text).is_ok()
-            {
+            let failure = match body {
+                Ok(text) => self
+                    .controller
+                    .apply_sidebar(text)
+                    .err()
+                    .map(|error| format!("bad workspace list: {error}")),
+                Err(error) => Some(format!("server: {error}")),
+            };
+            if failure.is_none() {
                 self.sync_top(cx);
-                cx.notify();
             }
+            self.set_link_error(failure, cx);
             return;
+        }
+        if let Event::Read(ViewKey::Worklist, Err(error)) = &event
+            && self.top.is_none()
+        {
+            self.set_link_error(Some(format!("server: {error}")), cx);
         }
         if let Event::Read(ViewKey::Top(ws), Ok(text)) = &event
             && self.controller.workspaces().focused() == Some(ws.as_str())
@@ -945,6 +962,18 @@ impl Shell {
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
+    }
+
+    /// Shows why the workspace list is empty (or clears it), and logs a new reason on stderr.
+    fn set_link_error(&mut self, error: Option<String>, cx: &mut Context<'_, Self>) {
+        if self.link_error == error {
+            return;
+        }
+        if let Some(text) = &error {
+            writeln!(std::io::stderr(), "ob-gui: {text}").unwrap_or_default();
+        }
+        self.link_error = error;
+        cx.notify();
     }
 
     /// Whether the top pane used `key`: the pane's keys go to it while it has the keyboard.
@@ -1243,6 +1272,21 @@ impl Shell {
         }
     }
 
+    /// The line above the workspace list that says why it is empty: connecting, the server's error, or no workspaces.
+    fn list_status(&self) -> Option<impl IntoElement + use<>> {
+        let text = workspace_list::status(
+            self.link_error.as_deref(),
+            self.controller.workspaces().cards().is_empty(),
+        )?;
+
+        Some(
+            div()
+                .p(px(PAD))
+                .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                .child(text),
+        )
+    }
+
     /// The element tree of one frame.
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
@@ -1297,6 +1341,7 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .flex_none()
+                    .children(self.list_status())
                     .child(
                         div()
                             .flex_1()

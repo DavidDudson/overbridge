@@ -1,8 +1,6 @@
 ---
 paths:
   - "crates/ob-config/**"
-  - "src/config.ts"
-  - "src/hooks.ts"
   - "config.schema.json"
   - "overbridge.schema.json"
   - "overbridge.example.yml"

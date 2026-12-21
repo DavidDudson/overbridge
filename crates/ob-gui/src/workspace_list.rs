@@ -101,6 +101,15 @@ fn row(card: &Card, look: Look, theme: &Theme) -> impl IntoElement {
         )
 }
 
+/// The line that explains an empty or unreachable list: the server's error, else "no workspaces" while there are none.
+pub(crate) fn status(error: Option<&str>, empty: bool) -> Option<String> {
+    match (error, empty) {
+        (Some(error), _) => Some(error.to_owned()),
+        (None, true) => Some("no workspaces".to_owned()),
+        (None, false) => None,
+    }
+}
+
 /// A scrolling column of the cards of `workspaces`.
 pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
     let marked = workspaces.selected().map(|card| card.ws.as_str());
@@ -122,4 +131,17 @@ pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
         .size_full()
         .overflow_y_scroll()
         .children(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::status;
+
+    #[test]
+    fn an_error_or_an_empty_list_is_explained() {
+        assert_eq!(status(Some("down"), false).as_deref(), Some("down"));
+        assert_eq!(status(Some("down"), true).as_deref(), Some("down"));
+        assert_eq!(status(None, true).as_deref(), Some("no workspaces"));
+        assert_eq!(status(None, false), None);
+    }
 }

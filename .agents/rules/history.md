@@ -4,12 +4,9 @@ paths:
   - "crates/ob-history-native/**"
   - "crates/ob-turn/**"
   - "proto/fixtures/turn/**"
-  - "src/history*.ts"
   - "crates/ob-history/src/export/**"
   - "crates/ob-shellview/src/bash_pattern.rs"
   - "docs/stats-export.md"
-  - "src/human-*.ts"
-  - "src/usage-*.ts"
 ---
 
 - Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 1) reads config, state and the local UTC offset and calls `ob-history`; the `ob` shim and `ob-mcp` call `serve_cli`.
@@ -29,13 +26,13 @@ paths:
 - Skip snapshots when `OVERBRIDGE_NO_TURN_SNAPSHOT` is set (`Options::from_env`).
 
 - Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, redacted by `crates/ob-shellview/src/redact.rs`.
-- Keep `history.ts` importing node builtins, `paths.ts` and `json.ts` only, as the hook loads it.- Put a new history field in `ClaudeRecord` and the hook's enrichment.
+- Put a new history field in `ClaudeRecord` and the hook's enrichment.
 - Keep `bash_pattern.rs` storing the shape of a call, never its words.
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
 - Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
 - Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` (0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
-- Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it; `history.ts` takes only the record types.
+- Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it.
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
 - A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in `perf.json`.
 - The usage interval is the root-only `perf.usage-interval-seconds`.

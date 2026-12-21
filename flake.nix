@@ -49,7 +49,8 @@
             cargoArtifacts = r.craneLib.buildDepsOnly guiCommon;
             doCheck = false;
             postInstall = ''
-              wrapProgram $out/bin/ob-gui --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative}
+              # /run/opengl-driver/lib holds the host GPU driver (NVIDIA's libGLX_nvidia, the Vulkan ICD's library) on NixOS; a store binary finds it only from here.
+              wrapProgram $out/bin/ob-gui --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
             '';
             meta.mainProgram = "ob-gui";
           });
@@ -104,6 +105,13 @@
         default = pkgs.symlinkJoin {
           name = "overbridge-0.1.0";
           paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ];
+          # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
+          postBuild = ''
+            rm -rf $out/share/overbridge
+            mkdir -p $out/share
+            cp -r ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+            chmod -R u+w $out/share/overbridge
+          '';
           meta.mainProgram = "overbridge";
         };
       } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });

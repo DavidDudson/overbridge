@@ -21,6 +21,7 @@ mod requests_host;
 mod review_host;
 mod shell;
 mod sidebar;
+mod stderr_log;
 mod tabs;
 mod terminals;
 #[cfg(test)]
@@ -94,6 +95,7 @@ fn report_palette_open(controller: &mut Controller) {
 
 fn main() {
     let started = Instant::now();
+    stderr_log::init(std::env::var("OB_GUI_LOG").ok().as_deref());
     let options = Options::from_lookup(|name| std::env::var(name).ok());
     let theme_file = std::env::var_os("OB_GUI_THEME")
         .filter(|path| !path.is_empty())

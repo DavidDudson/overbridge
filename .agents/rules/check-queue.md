@@ -1,28 +1,17 @@
 ---
 paths:
-  - "src/check-tickets.ts"
-  - "src/workspace-class.ts"
   - "crates/ob-checkq/**"
   - "crates/ob-check/**"
   - "crates/ob-checks/**"
-  - "src/machine-load.ts"
-  - "src/pressure-state.ts"
   - "crates/ob-config/src/root/machine.rs"
   - "crates/obd/src/reclaim*.rs"
   - "crates/ob-meter/**"
   - "crates/ob-job/**"
   - "crates/ob-cli/src/refresh.rs"
   - "crates/ob/tests/job_rows.rs"
-  - "src/cpu-priority.ts"
-  - "src/proc.ts"
-  - "src/proc-tree.ts"
-  - "src/proc-usage.ts"
-  - "src/reap.ts"
-  - "src/usage-file.ts"
   - "crates/obd/src/priority_run.rs"
   - "crates/obd/src/reap_run.rs"
   - "crates/ob-proc/**"
-  - "test/bounded-spawns.test.ts"
   - "crates/ob-config/src/root/limits.rs"
 ---
 
@@ -37,7 +26,7 @@ paths:
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
-- Test queue logic as pure functions; `test/e2e-check-queue.test.ts` drives the real queue.
+- Test queue logic as pure functions; `crates/ob-check/tests` drive the real queue.
 - Never weaken `crates/ob-checks/tests/golden`: they are frozen from the TypeScript output that is gone.
 
 - Renice only build trees, never a workspace (a non-root user cannot lower a nice again).
@@ -46,22 +35,19 @@ paths:
 - Record each pressure step as a `reclaim` history record with `action`.
 - Keep `config.schema.json` and the README in step with `MACHINE_KEYS`.
 
-- Call `countGh()` on every new direct `gh` spawn path. Keep `job-meter.ts` free of imports.
-- Add a new periodic child command to `jobOfCommand` (`main.ts`) and `ob_cli::refresh::job_of`.
+- Add a new periodic child command to `ob_cli::refresh::job_of`.
 - Call `markJobFailed()`/`ob_meter::mark_failed()` where a job exits 0 but keeps cached rows after an error.
 - Keep `ob-meter` at layer 0 (rustix only) and `ob-job` at layer 1.
 - Tag Rust job rows `impl: "rust"`.
 - Cover a new job row in `crates/ob/tests/job_rows.rs`.
 
-- Read process data only through `src/proc.ts` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
+- Read process data only through `crates/ob-proc` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
 - Attribute a process to the workspace whose `OVERBRIDGE_NAME` it set, not an inherited one. Never touch the multiplexer, its ancestors or the server.
 - Leave a workspace with no class in its top cache without a target.
 - Treat unreadable state as "leave orphans alone" in `reap`. Move a gone workspace's folder aside only when it holds no workspace, and stop its processes first.
 - Keep `ob-proc` free of `unsafe`; ask `/proc` or `ps` for liveness instead of signalling.
-- Keep `src/usage-file.ts` light; the top panel imports it.
 - Compare `ob-proc` output against the frozen `crates/ob-proc/tests/fixtures/golden.json` and edit that file only on purpose.
 
 - Run every periodic child, `gh` and `git` call through `bounded`/`watchdog`/`timeoutMs(kind)`.
 - Never add a spawn without a `timeout`, `bounded` or `watchdog` nearby; `test/bounded-spawns.test.ts` fails. Let its `ALLOWED` map shrink only (interactive and detached launchers).
-- Keep `bounded.ts` free of imports other than `job-meter.ts`.
 - Keep `config.schema.json` and the README's Time limits paragraph in step with `TIMEOUT_KEYS`.
