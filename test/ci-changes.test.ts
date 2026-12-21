@@ -29,7 +29,6 @@ describe("changes.sh", () => {
     ["gui crate", ["crates/ob-gui/src/shell.rs"], { ...off, rust: "true", gui: "true" }],
     ["a crate the gui links", ["crates/ob-proto/src/lib.rs"], { ...off, rust: "true", gui: "true" }],
     ["other crates leave the gui alone", ["crates/ob-work/src/lib.rs"], { ...off, rust: "true" }],
-    ["gui bench harness", ["tools/gui-bench.ts"], { ...off, ts: "true", gui: "true" }],
     ["ts tests run the ts jobs", ["test/a.test.ts"], { ...off, ts: "true" }],
     ["skills are ts, not rust", ["plugin/skills/whip/SKILL.md"], { ...off, ts: "true" }],
     ["proto feeds both", ["proto/native-tools.json"], { ...off, rust: "true", ts: "true" }],

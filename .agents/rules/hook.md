@@ -17,8 +17,6 @@ paths:
   - "crates/ob-hook/src/stop.rs"
   - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"
-  - "docs/bench/**"
-  - "tools/mcp-rss.ts"
 ---
 
 - Dispatch `git-hook` first in `crates/ob/src/main.rs`, before any other command loads, so a git hook starts fast.

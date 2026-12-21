@@ -1086,6 +1086,10 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
     commands:
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
+working-hours:            # when you use Claude, local time: the weekly projection counts only these hours
+  days: [mon, tue, wed, thu, fri]
+  start: "09:00"
+  end: "17:00"
 bundled-mods: true         # false stops workspace Claudes loading the mods that ship with overbridge
 tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux); base-index stays 0
 review-env:           # a workspace per review request, feedback held (see Review environments)

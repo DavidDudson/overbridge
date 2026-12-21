@@ -282,5 +282,4 @@ mod tests {
     fn mcp_is_the_bare_word(#[case] words: &[&str], #[case] want: bool) {
         assert_eq!(is_mcp(&args(words)), want);
     }
-
 }
