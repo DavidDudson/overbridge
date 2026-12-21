@@ -77,7 +77,7 @@ regex = { version = "1.12", default-features = false, features = [
   "perf",
 ] }
 # repos.toml: the repo registry, read in file order.
-toml = { version = "0.9", default-features = false, features = [
+toml = { version = "1.2", default-features = false, features = [
   "parse",
   "serde",
   "preserve_order",
