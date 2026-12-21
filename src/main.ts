@@ -63,7 +63,6 @@ Setup
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
-  overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces awaiting review (enter reviews chunk by chunk, z thaws, d drops)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
@@ -264,7 +263,7 @@ Extending
 
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
@@ -316,14 +315,6 @@ async function runTop({ rest }: Ctx): Promise<number> {
   const [sub] = rest;
 
   return await viaOb("top", rest, sub === undefined ? null : (TOP_TIMEOUT_MS.get(sub) ?? null));
-}
-
-async function runLocalReviewPane(): Promise<number> {
-  const { localReviewPane } = await import("./local-review-pane");
-
-  await localReviewPane();
-
-  return 0;
 }
 
 /** The limit `viaOb` puts on a short command. */
@@ -380,7 +371,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
-  ["local-review-pane", runLocalReviewPane],
   ["watch", runWatch],
 ]);
 

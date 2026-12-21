@@ -37,6 +37,7 @@ mod gh;
 mod git;
 mod inbox;
 mod item;
+mod local_review;
 mod lsp;
 mod node_args;
 mod phase;
@@ -87,6 +88,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "pane"],
     &["diff", "viewer"],
     &["widths"],
+    &["local-review-pane"],
     &["pr", "checks"],
     &["pr", "context"],
     &["pr", "status"],
@@ -228,6 +230,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, &diff_overlay::Tmux, rest, io),
         ["turns", rest @ ..] => turns::host::run(env, rest, io),
+        ["local-review-pane", rest @ ..] => local_review::run(env, rest, io),
         ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
@@ -315,6 +318,7 @@ mod tests {
                 "silence",
                 "app",
                 "widths",
+                "local-review-pane",
                 "whoami",
                 "init",
                 "repo",

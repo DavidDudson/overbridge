@@ -1,4 +1,4 @@
-//! The review pane, pure: the keys and the screen (`src/change-proposal-ui.ts`).
+//! The review pane, pure: the keys and the screen.
 
 use ob_propose::{Batch, ChangeProposal, Status, result_of};
 

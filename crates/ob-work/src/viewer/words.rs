@@ -1,4 +1,4 @@
-//! Word-level marks inside a changed line, as `src/word-diff.ts`: a removed line and the added line that replaced it are split
+//! Word-level marks inside a changed line: a removed line and the added line that replaced it are split
 //! into words, and the words they share are told from the words that changed.
 
 use super::term::{BOLD, DIM, RESET};
