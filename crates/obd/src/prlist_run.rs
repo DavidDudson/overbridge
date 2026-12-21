@@ -393,6 +393,8 @@ pub async fn answer(
 pub async fn install(cfg: Config, core: Arc<Core>) {
     // needs no upstream and no gh: a missing token or TS server must not leave `POST /refresh/perf` a 404
     core.set_perf(PerfHandle::new(&cfg.root));
+    // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
+    core.set_view(ViewHandle::new(&cfg.root));
     let Some(up) = core.upstream().map(|unit| unit.sock().to_path_buf()) else {
         return;
     };
@@ -429,7 +431,6 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
     core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
-    core.set_view(ViewHandle::new(&cfg.root));
     core.set_sweep(SweepHandle::live(&cfg.root));
     core.set_keep(KeepHandle::live(&cfg.root));
     core.set_wake(WakeHandle::new(&cfg.root));
@@ -464,7 +465,7 @@ mod tests {
     use crate::version::BuildId;
 
     #[tokio::test]
-    async fn perf_is_served_when_there_is_no_upstream_to_front() {
+    async fn perf_and_views_are_served_when_there_is_no_upstream_to_front() {
         let dir = tempfile::tempdir().expect("tempdir");
         let id = BuildId {
             version: "v1".to_owned(),
@@ -486,6 +487,6 @@ mod tests {
 
         install(cfg, Arc::clone(&core)).await;
 
-        assert!(core.perf().is_some());
+        assert!((core.perf().is_some(), core.view().is_some()) == (true, true));
     }
 }
