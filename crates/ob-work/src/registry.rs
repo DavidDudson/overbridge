@@ -110,6 +110,32 @@ fn parse_add<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, Option<&'a str>)
     Ok((name, url, branch))
 }
 
+/// Whether `url` names a remote: `ssh://`, `https://`, `git://` or scp-style `user@host:path`.
+/// A local path, `file:` or a transport helper (`ext::`) is not, so an agent cannot clone a repo it may not read.
+fn remote_url(url: &str) -> bool {
+    if url.contains("::") || url.chars().any(char::is_whitespace) {
+        return false;
+    }
+    if ["ssh://", "https://", "git://"]
+        .iter()
+        .any(|scheme| url.starts_with(scheme))
+    {
+        return true;
+    }
+    url.split_once(':').is_some_and(|(host, path)| {
+        let (user, name) = host.split_once('@').unwrap_or(("", host));
+
+        !path.is_empty()
+            && !path.starts_with("//")
+            && !name.eq_ignore_ascii_case("file")
+            && !name.is_empty()
+            && !name.contains('/')
+            && !user.contains('/')
+            && !user.starts_with('-')
+            && !name.starts_with('-')
+    })
+}
+
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
@@ -307,6 +333,13 @@ pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             &format!("invalid repo name '{name}' (letters, digits, - and _)"),
         );
     }
+    // a caller bound to a workspace or standing in one is an agent's shell
+    if (env.name.is_some() || env.cwd.starts_with(&env.root)) && !remote_url(url) {
+        return said_failure(
+            io,
+            "a workspace can register only a remote url (ssh://, https://, git:// or user@host:path)",
+        );
+    }
     let file = env.root.join("repos.toml");
     let text = match std::fs::read_to_string(&file) {
         Ok(ticket) => ticket,
@@ -331,5 +364,32 @@ pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     match (added, said) {
         (Ok(_), Ok(())) => Exit::Code(0),
         _ => Exit::Code(1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::remote_url;
+
+    #[test]
+    fn remote_url_takes_remotes_only() {
+        for (url, remote) in [
+            ("git@github.com:o/r.git", true),
+            ("ssh://git@host/o/r.git", true),
+            ("https://github.com/o/r", true),
+            ("git://host/o/r", true),
+            ("/home/u/workspaces/ws2/app", false),
+            ("./app", false),
+            ("../app", false),
+            ("~/app", false),
+            ("app", false),
+            ("file:///home/u/app", false),
+            ("ext::sh -c id", false),
+            ("fd::3", false),
+            ("-oProxyCommand=x:y", false),
+            ("a/b@c:d", false),
+        ] {
+            assert_eq!(remote_url(url), remote, "{url}");
+        }
     }
 }
