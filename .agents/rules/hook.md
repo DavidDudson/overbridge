@@ -1,9 +1,7 @@
 ---
 paths:
-  - "src/cli.ts"
-  - "src/git-hook.ts"
-  - "src/pre-commit.ts"
-  - "test/pre-commit.test.ts"
+  - "crates/ob-ws/src/precommit.rs"
+  - "crates/ob-ws/src/git_hook*.rs"
   - "crates/ob-hook/src/timing.rs"
   - "crates/ob-hook/**"
   - "crates/ob-guard/**"
@@ -23,10 +21,9 @@ paths:
   - "tools/mcp-rss.ts"
 ---
 
-- Keep `src/cli.ts` free of static imports; load `main.ts` and `git-hook.ts` with dynamic `import()` so a git hook starts fast.
-- Dispatch `git-hook` before `main.ts` loads. Import only `paths.ts`, `pre-commit.ts`, `util.ts` and node builtins at the top of `git-hook.ts`; load `config-read.ts` lazily and only for `pre-commit` and `pre-push`.
+- Dispatch `git-hook` first in `crates/ob/src/main.rs`, before any other command loads, so a git hook starts fast.
+- Add a newly recognised hook to `detect_run` in `crates/ob-ws/src/precommit.rs` with a test case.
 - Make a hook script run the repo's own hook when overbridge is gone, and give each script its own folder so a hook under another root never loops.
-- Add a newly recognised hook to `detectRun` in `src/pre-commit.ts` with a case in `test/pre-commit.test.ts`.
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.

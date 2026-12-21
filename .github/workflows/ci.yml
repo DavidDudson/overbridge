@@ -31,7 +31,6 @@ jobs:
       ts: ${{ steps.c.outputs.ts }}
       nix: ${{ steps.c.outputs.nix }}
       gui: ${{ steps.c.outputs.gui }}
-      macos: ${{ steps.c.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,19 +114,6 @@ jobs:
           just: "true"
       - run: just typecheck
 
-  build:
-    name: build
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: just build
-
   test-unit-1:
     name: test / unit-1
     needs: changes
@@ -193,26 +179,6 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-test
-
-  # Only what must be proven on macOS: `ps` lookups (src/proc.ts), taskpolicy/nice
-  # (src/cpu-priority*.ts), process-group kills (src/bounded.ts), path/temp-dir semantics and
-  # the real check queue. Pull requests that touch TypeScript only; the gate is `changes.outputs.macos`.
-  test-macos:
-    name: test / macos
-    needs: changes
-    if: ${{ needs.changes.outputs.macos == 'true' }}
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-macos
 
   gui:
     name: rust / gui
@@ -482,7 +448,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, no-new-ts, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, build, test-unit-1, test-unit-2, test-macos, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, no-new-ts, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, test-unit-1, test-unit-2, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -492,6 +458,5 @@ jobs:
           RUST: ${{ needs.changes.outputs.rust }}
           TS: ${{ needs.changes.outputs.ts }}
           NIX: ${{ needs.changes.outputs.nix }}
-          MACOS: ${{ needs.changes.outputs.macos }}
           NEEDS: ${{ toJSON(needs) }}
         run: .github/scripts/ci-ok.sh <<<"$NEEDS"

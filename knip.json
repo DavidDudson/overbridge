@@ -1,8 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "src/*-run.ts",
-    "src/*-cmd.ts",
     "test/**/*.test.ts",
     "tools/*.ts",
     "mods/**/*.ts",
@@ -10,7 +8,6 @@
     "crates/*/examples/*.ts"
   ],
   "project": [
-    "src/**/*.ts",
     "tools/**/*.ts"
   ]
 }
