@@ -15,7 +15,7 @@ export interface IdeConfig {
 }
 
 /** `$OVERBRIDGE_IDE` when it names a known ide, so file links follow the same editor as the top panel's button. */
-export function ideFromEnv(value: string | undefined): IdeName | undefined {
+function ideFromEnv(value: string | undefined): IdeName | undefined {
   const name = value?.trim();
 
   return IDES.find((ide) => ide === name);

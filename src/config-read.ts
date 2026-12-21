@@ -66,7 +66,7 @@ export function resolveCommitted(text: string | undefined, repo: string | undefi
 }
 
 /** The config the root layers alone give `repo` under `owner`: what a branch's own file can never change. */
-export function resolveRootOnly(repo: string | undefined, owner?: string): ProjectConfig {
+function resolveRootOnly(repo: string | undefined, owner?: string): ProjectConfig {
   return configJson<ProjectConfig>(["resolve", ...(repo === undefined ? [] : ["--repo", repo]), ...(owner === undefined ? [] : ["--owner", owner])]);
 }
 

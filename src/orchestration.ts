@@ -18,7 +18,7 @@ export interface OrchestrationTab {
 /** The tab that runs a repo's apps and editor on its default branch (`src/explore.ts`). */
 export const EXPLORE_TAB = "@explore";
 
-export const LOCAL_REVIEW_TAB = "@local-review";
+const LOCAL_REVIEW_TAB = "@local-review";
 
 /** The orchestrator: the one orchestration tab that runs Claude. */
 const ROOT_TAB = "@root";
@@ -39,5 +39,5 @@ const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTR
 export const isOrchestrationTab = (name: string): boolean => orchestrationTab(name) !== undefined;
 
 /** Why `name` can't be removed, for every removal path to report the same way. */
-export const orchestrationRemoveMessage = (name: string) =>
+const orchestrationRemoveMessage = (name: string) =>
   `${name} is an orchestration tab, which always stays open; it can't be removed or cleaned up`;

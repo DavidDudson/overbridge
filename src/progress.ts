@@ -53,7 +53,7 @@ export const GROUP_OF: Record<Stage, StageGroup> = {
 };
 
 /** The section and step the status line names for each stage: `check:fix`, `ai:review`. Fix cells share their gate's section. */
-export const SECTION_STEP: Record<Stage, readonly [section: string, step: string]> = {
+const SECTION_STEP: Record<Stage, readonly [section: string, step: string]> = {
   [Stage.Plan]: ["plan", "design"],
   [Stage.Implement]: ["implement", "code"],
   [Stage.Check]: ["check", "run"],
@@ -73,14 +73,14 @@ export const SECTION_STEP: Record<Stage, readonly [section: string, step: string
 };
 
 /** The section and step a card in this progress is at; a mergeable bar is at `land:ready`. */
-export function sectionStep(p: Pick<Progress, "current" | "mergeable">) {
+function sectionStep(p: Pick<Progress, "current" | "mergeable">) {
   const [section, step] = SECTION_STEP[p.mergeable ? Stage.Mergeable : p.current];
 
   return { section, step };
 }
 
 /** One cell's state. `Clean` is a fix cell whose gate found nothing; `Skipped` is a cell passed over on the way to a later one. */
-export const Cell = {
+const Cell = {
   Pending: "pending",
   Running: "running",
   Failed: "failed",
@@ -90,16 +90,16 @@ export const Cell = {
   NotApplicable: "n/a",
 } as const;
 
-export type Cell = (typeof Cell)[keyof typeof Cell];
+type Cell = (typeof Cell)[keyof typeof Cell];
 
 /** The last outcome of one check command group: when it last passed and when it last failed. */
-export interface CheckOutcome {
+interface CheckOutcome {
   okAt?: number;
   failAt?: number;
 }
 
 /** `last review: 3 findings, 2 fixed, 4m ago` for the card; empty with no review. */
-export function reviewNote(review: LocalFacts["review"], now: number): string {
+function reviewNote(review: LocalFacts["review"], now: number): string {
   if (!review) return "";
   const mins = Math.max(0, Math.round((now - review.at) / 60_000));
   const age = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
@@ -109,14 +109,14 @@ export function reviewNote(review: LocalFacts["review"], now: number): string {
 }
 
 /** What the workspace's own tools recorded: check outcomes by command group, the last mob-review panel, and when its fixes were marked done. */
-export interface LocalFacts {
+interface LocalFacts {
   checks?: Record<string, CheckOutcome>;
   review?: { at: number; findings: number; fixed?: number };
   markedAt?: number;
 }
 
 /** The progress of one PR's work, as the server's state machine draws it. */
-export interface Progress {
+interface Progress {
   cells: Record<Stage, Cell>;
   current: Stage;
   /** Every cell up to mergeable is done: the bar turns cyan. */
@@ -130,7 +130,7 @@ export interface Progress {
 }
 
 /** One drawn cell of the bar: its glyph and colour. */
-export interface BarCell {
+interface BarCell {
   glyph: string;
   color: Color;
 }
