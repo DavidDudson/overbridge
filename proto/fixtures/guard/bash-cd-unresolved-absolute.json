@@ -1,0 +1,19 @@
+{
+  "name": "bash-cd-unresolved-absolute",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd \"$(pwd)/..\" && cat /w/ws1/app/x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

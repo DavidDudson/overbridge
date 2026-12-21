@@ -1,0 +1,20 @@
+{
+  "name": "bash-embedded-parent-other-ws",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cat app/../../ws2/.env"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/.env is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}

@@ -8,7 +8,9 @@ use std::sync::LazyLock;
 
 use ob_proto::hook;
 use ob_shellview::js::{group, is_match, re, replace_with};
-use ob_shellview::{backticked_data, cd_target, command_invocations, path_view, shell_view};
+use ob_shellview::{
+    backticked_data, cd_target, cd_unresolved, command_invocations, path_view, shell_view,
+};
 use regress::Regex;
 
 use crate::deny;
@@ -21,9 +23,13 @@ use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{Agent, GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
-/// Absolute, home-relative or parent-relative path tokens in a shell command.
-static PATH_TOKEN: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"(?:^|[\s=:'"(<>])((?:~|\.\.|/)[^\s'";|&()<>]*)"#, "g"));
+/// Path tokens in a shell command: absolute, home-relative, parent-relative, or any word with a `/` (`app/../../ws2`).
+static PATH_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"(?:^|[\s=:'"(<>])((?:~|\.\.)[^\s'";|&()<>]*|/[^\s'";|&()<>]*|[^\s'";|&()<>=:]+/[^\s'";|&()<>]*)"#,
+        "g",
+    )
+});
 static HOME_VAR: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?HOME\}?", "g"));
 static OTHER_WS: LazyLock<Regex> = LazyLock::new(|| re(r"--ws[=\s]+(\S+)", ""));
 static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|\n", "g"));
@@ -261,6 +267,8 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     let shown = path_view(view);
     let mut dirs: Vec<PathBuf> = vec![cwd.to_path_buf()];
     let mut from = 0;
+    // a `cd` the guard could not resolve ran: a relative path after it means a folder it cannot name
+    let mut lost = false;
     let mut pieces: Vec<(&str, Option<&str>)> = Vec::new();
 
     for sep in SEPARATOR.find_iter(&shown) {
@@ -278,6 +286,12 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             .find_iter(piece)
             .filter_map(|matched| group(&matched, piece, 1))
             .collect();
+        if lost && let Some(token) = tokens.iter().find(|token| !token.starts_with(['/', '~'])) {
+            return Some(format!(
+                "{token} follows a cd to a folder the guard cannot resolve; use absolute paths or `git -C`"
+            ));
+        }
+
         let named = dirs
             .iter()
             .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
@@ -296,7 +310,12 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             return Some(format!("{}{hint}", outside(scope, &abs)));
         }
 
-        if let Some(target) = cd_target(piece) {
+        lost |= cd_unresolved(piece);
+
+        // a bare `cd` goes home
+        let target = cd_target(piece).or_else(|| (piece.trim() == "cd").then(|| "~".to_owned()));
+
+        if let Some(target) = target {
             let moved: Vec<PathBuf> = dirs
                 .iter()
                 .map(|dep| scope.expand_in(dep, &target))
