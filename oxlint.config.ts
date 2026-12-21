@@ -14,8 +14,6 @@ export default defineConfig({
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
-    // one-shot scripts that record a golden from the TypeScript CLI; the Rust tests replay what they wrote
-    "crates/*/tests/golden/record-*.ts",
     // Claude Code mods are their own codebase against the `claude-code` plugin API; `claude plugin validate` checks them
     "mods/**",
     // spike harnesses run by hand with their own dependencies, kept as the record of a measurement

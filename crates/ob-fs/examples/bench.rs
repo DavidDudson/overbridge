@@ -1,4 +1,4 @@
-//! The "after" numbers: three jobs through ob-fs.
+//! Three jobs through ob-fs: locked state updates, jsonl appends and cached reads.
 //! Usage: `cargo run --release -p ob-fs --example bench -- [updates] [appends] [reads]`
 
 use std::error::Error;

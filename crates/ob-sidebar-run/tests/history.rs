@@ -1,4 +1,4 @@
-//! The tab history against what the TypeScript did (`tests/golden/history.json`, made by `tests/golden/record-history.ts`), and its file.
+//! The tab history against what the TypeScript did (`tests/golden/history.json`), and its file.
 
 #[cfg(test)]
 mod cases {

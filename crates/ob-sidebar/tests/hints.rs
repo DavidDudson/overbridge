@@ -1,4 +1,4 @@
-//! The icebox hint and the review line against the TypeScript (`tests/golden/hints.json`, made by `tests/golden/record-hints.ts`).
+//! The icebox hint and the review line against the TypeScript (`tests/golden/hints.json`).
 
 #[cfg(test)]
 mod cases {

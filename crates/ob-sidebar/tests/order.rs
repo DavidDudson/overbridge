@@ -1,4 +1,4 @@
-//! Which workspaces get a card and in what order, against the TypeScript (`tests/golden/order.json`, made by `tests/golden/record-order.ts`).
+//! Which workspaces get a card and in what order, against the TypeScript (`tests/golden/order.json`).
 
 #[cfg(test)]
 mod cases {
