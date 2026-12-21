@@ -735,8 +735,7 @@ fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
         if matches!(
             sent,
             obd_client::Sent::Unreachable | obd_client::Sent::Refused(_)
-        )
-            && let Some(env) = Env::from_process()
+        ) && let Some(env) = Env::from_process()
         {
             let _ran = life_local(
                 &env,

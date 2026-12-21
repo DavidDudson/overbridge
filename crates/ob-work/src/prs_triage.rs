@@ -82,7 +82,12 @@ fn is_removing(workspace: &Value, now_ms: u64) -> bool {
 
 /// Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR.
 #[must_use]
-pub fn claims_of(env: &Env, state: &Value, watching: &Map<String, Value>, now_ms: u64) -> Vec<Claim> {
+pub fn claims_of(
+    env: &Env,
+    state: &Value,
+    watching: &Map<String, Value>,
+    now_ms: u64,
+) -> Vec<Claim> {
     let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
         return Vec::new();
     };
