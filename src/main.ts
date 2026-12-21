@@ -349,9 +349,12 @@ async function viaOb(command: string, rest: readonly string[], timeout: number |
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", ...(timeout === null ? {} : { timeout }), env: { ...process.env, OVERBRIDGE_VIA_OB: "1" } });
+  const cmd = [bin, command, ...rest];
+  const env = { ...process.env, OVERBRIDGE_VIA_OB: "1" };
 
-  return await child.exited;
+  if (timeout === null) return await Bun.spawn({ cmd, stdin: "inherit", stdout: "inherit", stderr: "inherit", env }).exited;
+
+  return await Bun.spawn({ cmd, stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env }).exited;
 }
 
 async function runWatch({ rest }: Ctx): Promise<number> {
