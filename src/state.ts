@@ -1,4 +1,4 @@
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, launchFault } from "./agent-launch";
 import { AgentKind, isAgentKind } from "./agent-kind";
@@ -6,31 +6,23 @@ import type { CleanupCause, CleanupRecord } from "./cleanup-log";
 import { isJsonNumber } from "./json";
 import type { NudgeRecord } from "./nudge";
 import { metaDir } from "./paths";
-import { pidAlive } from "./proc";
-import { type Cover, overlaps } from "./stack";
-import { describeValue, errorMessage, fail, isRecord, isString, type Json, type JsonObject } from "./util";
+import { describeValue, fail, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /** What a claim was moved from by a re-bind (`overbridge start` inside a task workspace, or `--here`). */
 type ReboundFrom = { branch: string; pr?: number };
 
-export type Claim = { branch?: string; pr?: number; reboundFrom?: ReboundFrom };
-
-/** Branch prefix for a workspace started with no work item. */
-const TASK_BRANCH_PREFIX = "task/";
-
-/** A claim on a `task/` branch that has no PR yet: work with no item that can continue into one. */
-export const isTaskClaim = (c: Claim): boolean => c.branch?.startsWith(TASK_BRANCH_PREFIX) === true && c.pr === undefined;
+type Claim = { branch?: string; pr?: number; reboundFrom?: ReboundFrom };
 
 /** A background removal in flight: when it started, what started it and, once spawned, the worker's pid. */
-export type Removing = { since: string; cause?: CleanupCause; pid?: number };
+type Removing = { since: string; cause?: CleanupCause; pid?: number };
 
 /** Why a workspace that would be removed by itself is kept; shown on its sidebar card. */
-export const RemovalBlock = { MergedUnsaved: "merged-unsaved" } as const;
+const RemovalBlock = { MergedUnsaved: "merged-unsaved" } as const;
 
-export type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
+type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
 
 /** A repo whose worktree `icebox --drop-worktree` removed, and the branch it was on; `thaw` recreates it there. */
-export type DroppedRepo = { repo: string; branch?: string };
+type DroppedRepo = { repo: string; branch?: string };
 
 /** Why a workspace is iceboxed: the user froze it, it waits on another workspace, or overbridge paused it (machine pressure). */
 export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused", LocalReview: "local review", CheckWait: "check-wait" } as const;
@@ -88,9 +80,9 @@ export const blockedLabel = (b: Blocked): string =>
 export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));
 
 /** Where a review environment is: prepared feedback is held until the user posts or dismisses it. */
-export const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "ready", Approved: "approved", Posted: "posted" } as const;
+const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "ready", Approved: "approved", Posted: "posted" } as const;
 
-export type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
+type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
 
 /** A review environment (`src/review-env.ts`): a workspace opened to review someone else's PR. */
 type ReviewEnv = {
@@ -111,7 +103,7 @@ type AdminMark = { since: string };
  * The agent's recommendation to remove its workspace (`overbridge cleanup mark`, `release --cleanup`): it ended with no PR to ship.
  * `heads` is each repo's HEAD commit at the time; a later commit, push or PR makes the mark stale (`src/cleanup-mark.ts`).
  */
-export type CleanupMark = {
+type CleanupMark = {
   reason: string;
   /** Follow-up items the agent filed, for the report. */
   items?: string[];
@@ -120,7 +112,7 @@ export type CleanupMark = {
   heads: Record<string, string>;
 };
 
-export type RiskMark = {
+type RiskMark = {
   repo: string;
   file: string;
   lines?: [number, number];
@@ -134,7 +126,7 @@ type LocalReviewMark = {
   risks?: RiskMark[];
 };
 
-export type WorkspaceState = {
+type WorkspaceState = {
   created: string;
   localReview?: LocalReviewMark;
   /** Set by the agent when it finished with no PR; `overbridge cleanup` reads it, a commit, push or PR clears it. */
@@ -180,7 +172,7 @@ type WatchFired = {
  * A PR overbridge watches after its workspace finished (`src/watch.ts`). It outlives the workspace, which the watch removes
  * once idle and recreates under the same name, on the same branch, when a trigger fires.
  */
-export type WatchEntry = {
+type WatchEntry = {
   repo: string;
   /** The GitHub `owner/name` the PR is in, as the @prs list names it. */
   slug: string;
@@ -247,36 +239,13 @@ const lockPath = () => join(metaDir(), "state.lock");
 const LOCK_WAIT_MS = 15_000;
 const LOCK_STALE_MS = 60_000;
 
-export function readState(): State {
+function readState(): State {
   try {
     return JSON.parse(readFileSync(statePath(), "utf8"));
   } catch (e: any) {
     if (e.code === "ENOENT") return { version: 1, workspaces: {} };
     throw e;
   }
-}
-
-/** What `tryReadState` found: the state to use, and why the file could not be used when it fell back. */
-export interface StateRead {
-  state: State;
-  fault?: string;
-}
-
-/** `readState` for a pane that must keep running: `fallback` plus why when the file is unreadable; writers keep `readState` so `withState` never overwrites a file it cannot parse. */
-export function tryReadState(fallback: State = { version: 1, workspaces: {} }): StateRead {
-  let state: State;
-
-  try {
-    state = readState();
-  } catch (e) {
-    return { state: fallback, fault: `${STATE_FILE}: ${errorMessage(e)}` };
-  }
-
-  if (!isRecord(state)) return { state: fallback, fault: `${STATE_FILE}: expected a mapping, got ${describeValue(state)}` };
-
-  if (!isRecord(state.workspaces)) return { state: fallback, fault: `${STATE_FILE}: workspaces is ${describeValue(state.workspaces)}, not a mapping` };
-
-  return { state };
 }
 
 /** Why one workspace record in state cannot be trusted (a hand edit, a half-written file), or undefined when its shape is right. */
@@ -338,9 +307,6 @@ export function workspaceFault(w: Json | undefined): string | undefined {
   return launch === undefined ? undefined : `state record has a bad launch: ${launch}`;
 }
 
-/** `workspaceFault` as a type guard, for callers that need no message. */
-export const isWorkspaceState = (w: unknown): w is WorkspaceState => isRecord(w) && workspaceFault(w) === undefined;
-
 function writeState(s: State) {
   const tmp = `${statePath()}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n");
@@ -401,75 +367,11 @@ export function withState<T>(fn: (s: State) => T): T {
  * Call `onChange` soon after state is written, so every pane sees a change together instead of on its next poll.
  * `writeState` renames a temp file into place, so this watches the directory, not the file. Returns a stop function.
  */
-export function watchState(onChange: () => void, debounceMs = 50): () => void {
-  mkdirSync(metaDir(), { recursive: true });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const watcher = watch(metaDir(), (_event, filename) => {
-    if (filename !== STATE_FILE) {
-      return;
-    }
-
-    clearTimeout(timer);
-    timer = setTimeout(onChange, debounceMs);
-  });
-
-  return () => {
-    clearTimeout(timer);
-    watcher.close();
-  };
-}
-
-/** How long a removal mark hides the workspace before its worker has written its pid. */
-export const REMOVING_GRACE_MS = 30_000;
-
 /**
  * Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the
  * grace period is over) no longer counts, so a killed worker never hides a workspace for good.
  */
-export function isRemoving(w: WorkspaceState, now = Date.now(), alive: (pid: number) => boolean = pidAlive): boolean {
-  if (!w.removing) {
-    return false;
-  }
-
-  if (w.removing.pid !== undefined) {
-    return alive(w.removing.pid);
-  }
-
-  return now - Date.parse(w.removing.since) < REMOVING_GRACE_MS;
-}
-
-/** What a claim refusal adds about `owner`: one being removed lets the claim go once it is gone. */
-export function holderNote(s: State, owner: string): string {
-  const w = s.workspaces[owner];
-
-  return w && isRemoving(w) ? ` (${owner} is being removed: run the same command again once it is gone)` : "";
-}
-
-/** Whether `w` is paused by `overbridge icebox`. */
-export const isIceboxed = (w: WorkspaceState | undefined): boolean => w?.iceboxed !== undefined;
-
-/** The agent workspace `w` runs; Claude for a record with none. */
-export const agentOf = (w: WorkspaceState | undefined): AgentKind => w?.agent ?? AgentKind.Claude;
-
-export function getWorkspace(s: State, ws: string): WorkspaceState {
-  return s.workspaces[ws] ?? fail(`no workspace '${ws}'`);
-}
-
 /**
  * Another workspace whose claim on `repo` overlaps `want`. `coverOf` widens a
  * claim to everything it holds (worktree head, whole gh-stack stacks).
  */
-export function claimOwner(
-  s: State,
-  repo: string,
-  want: Cover,
-  coverOf: (ws: string, c: Claim) => Cover,
-  self: string,
-): string | undefined {
-  for (const [ws, w] of Object.entries(s.workspaces)) {
-    const c = w.repos[repo];
-
-    if (ws !== self && c && overlaps(coverOf(ws, c), want)) return ws;
-  }
-}

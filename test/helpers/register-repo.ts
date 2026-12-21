@@ -1,7 +1,19 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { barePath, reposFile } from "../../src/paths";
-import { must } from "../../src/util";
+import { root } from "../../src/paths";
+
+const reposFile = () => join(root(), "repos.toml");
+const barePath = (repo: string) => join(root(), ".bare", `${repo}.git`);
+
+/** Run a command, failing with its stderr on a non-zero exit; returns trimmed stdout. */
+function must(cmd: string[]): string {
+  const r = Bun.spawnSync({ cmd });
+  const out = r.stdout.toString().trim();
+
+  if (r.exitCode !== 0) throw new Error(`\`${cmd.join(" ")}\` failed:\n${r.stderr.toString() || out}`);
+
+  return out;
+}
 
 const HEADER = "# overbridge repo registry. Add with `overbridge repo add <name> <url>`.\n";
 

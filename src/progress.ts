@@ -80,7 +80,7 @@ export function sectionStep(p: Pick<Progress, "current" | "mergeable">) {
 }
 
 /** One cell's state. `Clean` is a fix cell whose gate found nothing; `Skipped` is a cell passed over on the way to a later one. */
-export const Cell = {
+const Cell = {
   Pending: "pending",
   Running: "running",
   Failed: "failed",
@@ -90,30 +90,7 @@ export const Cell = {
   NotApplicable: "n/a",
 } as const;
 
-export type Cell = (typeof Cell)[keyof typeof Cell];
-
-/** The last outcome of one check command group: when it last passed and when it last failed. */
-export interface CheckOutcome {
-  okAt?: number;
-  failAt?: number;
-}
-
-/** `last review: 3 findings, 2 fixed, 4m ago` for the card; empty with no review. */
-export function reviewNote(review: LocalFacts["review"], now: number): string {
-  if (!review) return "";
-  const mins = Math.max(0, Math.round((now - review.at) / 60_000));
-  const age = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
-  const fixed = review.fixed === undefined ? "" : `, ${review.fixed} fixed`;
-
-  return `last review: ${review.findings} finding${review.findings === 1 ? "" : "s"}${fixed}, ${age} ago`;
-}
-
-/** What the workspace's own tools recorded: check outcomes by command group, the last mob-review panel, and when its fixes were marked done. */
-export interface LocalFacts {
-  checks?: Record<string, CheckOutcome>;
-  review?: { at: number; findings: number; fixed?: number };
-  markedAt?: number;
-}
+type Cell = (typeof Cell)[keyof typeof Cell];
 
 /** The progress of one PR's work, as the server's state machine draws it. */
 export interface Progress {
@@ -130,7 +107,7 @@ export interface Progress {
 }
 
 /** One drawn cell of the bar: its glyph and colour. */
-export interface BarCell {
+interface BarCell {
   glyph: string;
   color: Color;
 }

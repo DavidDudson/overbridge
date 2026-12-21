@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonBoolean, isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "../src/json";
+import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "../src/json";
 
 const SCHEMAS = join(import.meta.dir, "..", "proto", "schemas");
 
@@ -13,7 +13,7 @@ const typeOf = (v: JsonValue | undefined): string => {
 
   if (isJsonString(v)) return "string";
 
-  if (isJsonBoolean(v)) return "boolean";
+  if (v === true || v === false) return "boolean";
 
   return isJsonObject(v) ? "object" : "undefined";
 };

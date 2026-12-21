@@ -5,8 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { barePath } from "./paths";
-import { errorMessage, log, run } from "./util";
+import { errorMessage, log } from "./util";
 
 type StackLayer = { branch: string; pr?: number };
 
@@ -107,27 +106,6 @@ export function stacksIn(bare: string, readWorktree: CatalogReader = readCatalog
   return all.filter((s, i) => firstAt.get(key(s)) === i);
 }
 
-/** Stacks tracked locally by gh-stack for `repo`, for claim checks: any catalog that cannot be read throws, so a claim never fails open. */
-export const localStacks = (repo: string): Stack[] => stacksIn(barePath(repo));
-
-/** Stacks for `repo` to show: a worktree catalog that cannot be read is skipped and logged. */
-export const displayStacks = (repo: string): Stack[] => stacksIn(barePath(repo), readWorktreeCatalog);
-
-/** Stack with `branch` as one of its layers (the trunk is not a layer). */
-export const stackOf = (stacks: Stack[], branch?: string) =>
-  branch ? stacks.find((s) => s.layers.some((l) => l.branch === branch)) : undefined;
-
-/** The branches of the multi-layer stack `branch` sits in for `repo`; none when it is in no stack or the catalogs cannot be read. */
-export function stackBranches(repo: string, branch: string): string[] {
-  try {
-    const layers = stackOf(displayStacks(repo), branch)?.layers ?? [];
-
-    return layers.length > 1 ? layers.map((l) => l.branch) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Branches, PRs and issues covered by `branches`/`prs`, widened to every layer of any stack they touch. */
 export function cover(stacks: Stack[], branches: (string | undefined)[], prs: (number | undefined)[] = []): Cover {
   const c: Cover = { branches: new Set(), prs: new Set(), issues: new Set() };
@@ -156,41 +134,3 @@ export function cover(stacks: Stack[], branches: (string | undefined)[], prs: (n
 
   return c;
 }
-
-export const overlaps = (a: Cover, b: Cover) =>
-  [...a.branches].some((x) => b.branches.has(x)) ||
-  [...a.prs].some((x) => b.prs.has(x)) ||
-  [...a.issues].some((x) => b.issues.has(x));
-
-/** One-line chain, gh-stack style: `(main) <- a <- b`. */
-export const chain = (s: Stack) => [`(${s.trunk})`, ...s.layers.map((l) => l.branch)].join(" <- ");
-
-const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      stack { number baseRefName entries(first: 100) { nodes { position pullRequest { number headRefName } } } }
-    }
-  }
-}`;
-
-/** The GitHub stack PR `pr` belongs to, if any. Errors (no access, no stack API) read as "not stacked". */
-export function remoteStack(wt: string, pr: number): Stack | undefined {
-  const r = run(
-    ["gh", "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `number=${pr}`, "-f", `query=${STACK_QUERY}`],
-    { cwd: wt },
-  );
-
-  if (!r.ok) return;
-  const s = JSON.parse(r.stdout)?.data?.repository?.pullRequest?.stack;
-
-  if (!s) return;
-  const nodes = [...s.entries.nodes].sort((a: any, b: any) => a.position - b.position);
-
-  return {
-    number: s.number,
-    trunk: s.baseRefName,
-    layers: nodes.map((n: any) => ({ branch: n.pullRequest.headRefName, pr: n.pullRequest.number })),
-  };
-}
-
-export const hasGhStack = () => run(["gh", "stack", "--version"]).ok;

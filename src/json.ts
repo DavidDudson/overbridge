@@ -17,8 +17,6 @@ export const isJsonString = (value: unknown): value is string => value === Strin
 
 export const isJsonNumber = (value: unknown): value is number => Number.isFinite(value);
 
-export const isJsonBoolean = (value: unknown): value is boolean => value === true || value === false;
-
 /** The field when it is a string, else undefined. */
 export function stringField(object: JsonObject, key: string): string | undefined {
   const value = object[key];

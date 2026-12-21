@@ -6,7 +6,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonValue } from "../../src/json";
-import type { LocalReviewRow } from "../../src/local-review";
 import type { State } from "../../src/state";
 
 export const GUI_FIXTURES_DIR = join(import.meta.dir, "..", "..", "proto", "fixtures", "gui");
@@ -21,7 +20,7 @@ const state: State = {
   },
 };
 
-const reviewRows: LocalReviewRow[] = [{ ws: "ws1", summary: "ready", since: "2026-01-04T00:00:00.000Z", claims: ["app:feat/1-x"], iceboxed: false, risks: [{ repo: "app", file: "src/a.ts", lines: [3, 9], why: "locking" }] }];
+const reviewRows: { ws: string; summary: string; since: string; claims: string[]; iceboxed: boolean; risks: { repo: string; file: string; lines: [number, number]; why: string }[] }[] = [{ ws: "ws1", summary: "ready", since: "2026-01-04T00:00:00.000Z", claims: ["app:feat/1-x"], iceboxed: false, risks: [{ repo: "app", file: "src/a.ts", lines: [3, 9], why: "locking" }] }];
 
 /** What the fixtures were built from, so a test can serve the same data through the server's readers. */
 export const GUI_SAMPLES = { at: AT, state, reviewRows, idle: [{ ws: "ws9", idleDays: 20 }], idleDays: 14 };

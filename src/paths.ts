@@ -1,9 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-
-export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** A `bun build --compile` binary keeps its bundled code in a virtual `/$bunfs/` file system, which shows in `import.meta.url`. */
 const isCompiled = (url: string): boolean => url.includes("/$bunfs/");
@@ -68,42 +66,6 @@ export const metaDir = (): string => join(root(), ".overbridge");
 
 /** Workspace `ws`'s scratch folder in the meta dir: the agent's `TMPDIR`, which the guard lets it read and write. */
 export const wsTmpPath = (ws: string): string => join(root(), ".overbridge", "tmp", ws);
-
-/** `wsTmpPath`, made private (0700) when it is missing. */
-function ensureWsTmp(ws: string): string {
-  const dir = wsTmpPath(ws);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-
-  return dir;
-}
-
-export function scratchEnv(ws: string) {
-  const dir = ensureWsTmp(ws);
-
-  return { TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
-}
-
-/** Where a workspace agent's plan-mode plans go, relative to its start folder: Claude ignores a `plansDirectory` outside it. */
-export const PLANS_DIR = ".overbridge-plans";
-
-/** Where an orchestration tab's plan-mode plans go: it has no workspace folder, so they live in the meta dir. */
-export const reposFile = () => join(root(), "repos.toml");
-export const barePath = (repo: string) => join(root(), ".bare", `${repo}.git`);
-
-/** `gh repo list` cache; outside OVERBRIDGE_ROOT so workspace Claudes may read it. */
-export const ghReposCache = () =>
-  join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "overbridge", "github-repos.json");
-
-/** Set on an orchestration Claude (`src/orchestration.ts`) so the agent-state hook records its state under the tab name. */
-export const ORCHESTRATION_ENV = "OVERBRIDGE_TAB";
-export const wsDir =(ws: string) => join(root(), ws);
-export const worktreePath = (ws: string, repo: string) => join(wsDir(ws), repo);
-
-export function isInside(child: string, parent: string): boolean {
-  const rel = relative(parent, child);
-
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
 
 /** What `realPath` returns for a path it cannot resolve: inside no folder, so no containment check passes it. */
 export const UNRESOLVABLE = "/dev/null/unresolvable";

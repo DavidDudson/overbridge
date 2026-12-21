@@ -2,9 +2,10 @@ import { afterAll, beforeAll, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HELD_ENV } from "../../src/check-tickets";
 import { initRoot, registerRepo } from "./register-repo";
 import { tsCli } from "./new-workspace";
+
+const HELD_ENV = "OVERBRIDGE_CHECK_HELD";
 
 /** The CLI the end-to-end suites drive; each suite runs it against its own temp `OVERBRIDGE_ROOT` and a local bare "remote". */
 export const CLI = join(import.meta.dir, "..", "..", "src", "cli.ts");

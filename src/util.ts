@@ -85,15 +85,6 @@ export type AnyRunner = (cmd: string[]) => RunResult | Promise<RunResult>;
 /** The runner to use where calls should overlap: `runAsync` for the blocking `run`, any other runner (a test's fake) as it is. */
 export const overlapping = (runner: AnyRunner): AnyRunner => (runner === run ? runAsync : runner);
 
-/** Run a command, failing with its stderr if it exits non-zero. Returns trimmed stdout. */
-export function must(cmd: string[], opts: { cwd?: string } = {}): string {
-  const r = run(cmd, opts);
-
-  if (!r.ok) fail(`\`${cmd.join(" ")}\` failed:\n${r.stderr || r.stdout}`);
-
-  return r.stdout;
-}
-
 /** Run a command attached to the terminal and return its exit code. */
 export function exec(cmd: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): number {
   const p = Bun.spawnSync({
@@ -111,8 +102,6 @@ export function exec(cmd: string[], opts: { cwd?: string; env?: Record<string, s
 export function shellQuote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`;
 }
-
-export const naturalSort = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 /** A value a JSON or YAML document can hold. */
 export type Json = string | number | boolean | null | Json[] | JsonObject;
