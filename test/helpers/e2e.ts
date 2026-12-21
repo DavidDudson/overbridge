@@ -32,7 +32,7 @@ export const cliShell = () => cliCmd().map((word) => `'${word.replaceAll("'", "'
 /** `check` has no TypeScript arm: it runs through the `ob` the suite names (`OVERBRIDGE_E2E_BIN`, else `OVERBRIDGE_OB`). */
 export const checkCmd = (): string[] => [process.env.OVERBRIDGE_E2E_BIN || process.env.OVERBRIDGE_OB || "ob"];
 
-const rustEnv = (): Record<string, string> => ({ OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh") });
+const rustEnv = () => ({ OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh") });
 
 export const env = () => ({
   ...inherited(),

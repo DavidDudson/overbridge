@@ -2,8 +2,6 @@ import type { EventEmitter } from "node:events";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { metaDir } from "./paths";
-import { createPainter, type PainterOptions } from "./painter";
-import { recordRender } from "./render-stats";
 import { LEAVE_SCREEN } from "./term";
 
 /**
@@ -117,20 +115,4 @@ export function guardPane(name: string, deps: PaneGuardDeps = {}): void {
   });
 
   proc.on("unhandledRejection", (reason: PaneFault) => survive(reason instanceof Error ? reason : String(reason)));
-}
-
-/** The painter a pane draws through: stdout, no throw out of `paint`, frames recorded when render stats are on. */
-export function createPanePainter(opts: PainterOptions = {}) {
-  const sync = process.env.OVERBRIDGE_NO_SYNC_OUTPUT ? false : (opts.sync ?? true);
-  const rowDiff = process.env.OVERBRIDGE_NO_ROW_DIFF ? false : (opts.rowDiff ?? true);
-
-  return createPainter((text) => void process.stdout.write(text), {
-    ...opts,
-    sync,
-    rowDiff,
-    onFrame: (f) => {
-      recordRender({ kind: "frame", ...f });
-      opts.onFrame?.(f);
-    },
-  });
 }

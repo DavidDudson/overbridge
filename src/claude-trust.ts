@@ -77,18 +77,3 @@ export const trustFolder = (dir: string) =>
   updateProjects(dir, (projects, path) =>
     objectField(projects, path)?.[TRUST_KEY] === true ? projects : { ...projects, [path]: { ...objectField(projects, path), [TRUST_KEY]: true } },
   );
-
-/** Drop the trust overbridge recorded for workspace folder `dir`, and the folder's entry once nothing else is in it. */
-export const untrustFolder = (dir: string) =>
-  updateProjects(dir, (projects, path) => {
-    const entry = objectField(projects, path);
-
-    if (!entry || !(TRUST_KEY in entry)) {
-      return projects;
-    }
-
-    const { [TRUST_KEY]: _dropped, ...rest } = entry;
-    const { [path]: _old, ...others } = projects;
-
-    return Object.keys(rest).length ? { ...others, [path]: rest } : others;
-  });

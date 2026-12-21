@@ -101,7 +101,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
 }
 
 /// Type `prompt` into the live agent of `ws`, or bring its tab or agent pane back; what was done.
-fn deliver_to(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<String, Failure> {
+pub(crate) fn deliver_to(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<String, Failure> {
     if !ctx.mux.in_session() {
         return Err(Failure::say(format!("no tmux session to open {ws} in")));
     }

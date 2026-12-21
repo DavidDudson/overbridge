@@ -17,7 +17,7 @@ const NEXT: &str =
 type Record = Map<String, Value>;
 
 /// The `at` of the agent's state file, in epoch ms.
-fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
+pub(crate) fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
     let text = std::fs::read_to_string(ob_ws::agent_state_path(&ctx.env.meta(), ws)).ok()?;
     let raw: Value = serde_json::from_str(&text).ok()?;
 

@@ -71,17 +71,3 @@ interface PrReview {
   commit?: string;
 }
 
-/** Age as `5m`, `3h`, `2d`; empty for an unreadable date. */
-export function age(iso: string, now = Date.now()): string {
-  const ms = now - Date.parse(iso);
-
-  if (!Number.isFinite(ms) || ms < 0) return "";
-  const m = Math.floor(ms / 60_000);
-
-  if (m < 60) return `${m}m`;
-
-  if (m < 60 * 24) return `${Math.floor(m / 60)}h`;
-
-  return `${Math.floor(m / 60 / 24)}d`;
-}
-
