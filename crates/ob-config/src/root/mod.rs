@@ -214,7 +214,7 @@ fn default_watch() -> Value {
         "enabled": true, "idleMinutes": 10, "localReview": true, "localReviewIdleMinutes": 30,
         "bots": DEFAULT_WATCH_BOTS.iter().map(|second| regex_value(second, "i")).collect::<Vec<_>>(),
         "nudge": true, "nudgeCooldownMinutes": 30, "nudgeMax": 3, "nudgeThaw": false, "draftHoldHours": 24,
-        "skipMainRed": true, "conditionalPoll": true, "reconcileMinutes": 5, "webhooks": default_webhooks(),
+        "skipMainRed": true, "conditionalPoll": true, "landedRefresh": true, "reconcileMinutes": 5, "webhooks": default_webhooks(),
     })
 }
 

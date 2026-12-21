@@ -78,6 +78,18 @@ impl TopHandle {
         }
     }
 
+    /// The root this refresher serves.
+    #[must_use]
+    pub(crate) fn root(&self) -> &Path {
+        &self.inner.root
+    }
+
+    /// Age of the workspace's top cache file in ms (`i64::MAX` when there is none).
+    #[must_use]
+    pub(crate) fn age_ms(&self, ws: &str) -> i64 {
+        file_age_ms(&self.inner.root, ws)
+    }
+
     /// The refresher with the `ob` binary the daemon finds.
     #[must_use]
     pub(crate) fn live(root: &Path, gate: Arc<RateGate>) -> Self {

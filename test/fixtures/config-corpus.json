@@ -8148,6 +8148,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -8391,6 +8392,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -8635,6 +8637,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -8868,6 +8871,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -9080,6 +9084,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -9311,6 +9316,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -9547,6 +9553,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -9789,6 +9796,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -10028,6 +10036,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -10279,6 +10288,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -10494,6 +10504,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -10710,6 +10721,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -10942,6 +10954,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -11157,6 +11170,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -11388,6 +11402,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -11603,6 +11618,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -11833,6 +11849,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -12064,6 +12081,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -12295,6 +12313,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -12396,7 +12415,7 @@
   {
     "name": "watch",
     "kind": "root",
-    "yaml": "watch:\n  enabled: false\n  idle-minutes: 5\n  local-review: false\n  local-review-idle-minutes: 6\n  bots: ['^bot$']\n  nudge: false\n  nudge-cooldown-minutes: 7\n  nudge-max: 8\n  nudge-thaw: true\n  draft-hold-hours: 0\n  skip-main-red: false\n  conditional-poll: false\n  reconcile-minutes: 9\n",
+    "yaml": "watch:\n  enabled: false\n  idle-minutes: 5\n  local-review: false\n  local-review-idle-minutes: 6\n  bots: ['^bot$']\n  nudge: false\n  nudge-cooldown-minutes: 7\n  nudge-max: 8\n  nudge-thaw: true\n  draft-hold-hours: 0\n  skip-main-red: false\n  conditional-poll: false\n  landed-refresh: false\n  reconcile-minutes: 9\n",
     "expect": {
       "ok": {
         "file": "config.yml",
@@ -12518,6 +12537,7 @@
           "draftHoldHours": 0,
           "skipMainRed": false,
           "conditionalPoll": false,
+          "landedRefresh": false,
           "reconcileMinutes": 9,
           "webhooks": {
             "enabled": false,
@@ -12605,7 +12625,7 @@
     "kind": "root",
     "yaml": "watch:\n  enabled: 1\n  nudge: 1\n  idle-minutes: 0\n  reconcile-minutes: 2000\n  bots: ['(']\n  wat: 1\n",
     "expect": {
-      "err": "config.yml:\n  watch.wat: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, reconcile-minutes, webhooks)\n  watch.enabled: expected true or false\n  watch.nudge: expected true or false\n  watch.bots[0]: not a valid regular expression: Invalid regular expression: missing )\n  watch.idle-minutes: expected a whole number from 1 up (got 0)\n  watch.reconcile-minutes: expected a whole number from 1 to 1440 (got 2000)"
+      "err": "config.yml:\n  watch.wat: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, reconcile-minutes, webhooks)\n  watch.enabled: expected true or false\n  watch.nudge: expected true or false\n  watch.bots[0]: not a valid regular expression: Invalid regular expression: missing )\n  watch.idle-minutes: expected a whole number from 1 up (got 0)\n  watch.reconcile-minutes: expected a whole number from 1 to 1440 (got 2000)"
     }
   },
   {
@@ -12613,7 +12633,7 @@
     "kind": "root",
     "yaml": "watch: x\n",
     "expect": {
-      "err": "config.yml:\n  watch: expected a mapping with enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, reconcile-minutes, webhooks"
+      "err": "config.yml:\n  watch: expected a mapping with enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, reconcile-minutes, webhooks"
     }
   },
   {
@@ -12749,6 +12769,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": true,
@@ -12978,6 +12999,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -13209,6 +13231,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -13426,6 +13449,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -13641,6 +13665,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -13880,6 +13905,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -14095,6 +14121,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -14326,6 +14353,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -14543,6 +14571,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -14782,6 +14811,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -15023,6 +15053,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -15246,6 +15277,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -15469,6 +15501,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -15719,6 +15752,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -15934,6 +15968,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -16203,6 +16238,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -16442,6 +16478,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -16665,6 +16702,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -16880,6 +16918,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -17121,6 +17160,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -17344,6 +17384,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -17559,6 +17600,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -21989,6 +22031,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -22226,6 +22269,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -22585,6 +22629,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -23943,6 +23988,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -24176,6 +24222,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -24391,6 +24438,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -24654,6 +24702,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -25951,6 +26000,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -26630,6 +26680,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -31618,6 +31669,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -31833,6 +31885,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -38283,6 +38336,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -38490,6 +38544,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -38705,6 +38760,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": false,
+          "landedRefresh": true,
           "reconcileMinutes": 15,
           "webhooks": {
             "enabled": false,
@@ -38920,6 +38976,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": true,
@@ -39134,6 +39191,7 @@
           "draftHoldHours": 0,
           "skipMainRed": false,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -39349,6 +39407,7 @@
           "draftHoldHours": 48,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -39452,7 +39511,7 @@
     "kind": "root",
     "yaml": "{\"watch\":{\"nap\":1}}",
     "expect": {
-      "err": "config.yml:\n  watch.nap: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, reconcile-minutes, webhooks)"
+      "err": "config.yml:\n  watch.nap: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, reconcile-minutes, webhooks)"
     }
   },
   {
@@ -39620,6 +39679,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -39871,6 +39931,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -40110,6 +40171,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -40333,6 +40395,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -40548,6 +40611,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -40763,6 +40827,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -40978,6 +41043,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -43420,6 +43486,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -43636,6 +43703,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -44780,6 +44848,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -45668,6 +45737,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -47961,6 +48031,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -48850,6 +48921,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,
@@ -49409,6 +49481,7 @@
           "draftHoldHours": 24,
           "skipMainRed": true,
           "conditionalPoll": true,
+          "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
             "enabled": false,

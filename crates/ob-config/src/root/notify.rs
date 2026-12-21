@@ -18,8 +18,17 @@ const WATCH_KEYS: &[&str] = &[
     "draft-hold-hours",
     "skip-main-red",
     "conditional-poll",
+    "landed-refresh",
     "reconcile-minutes",
     "webhooks",
+];
+
+const WATCH_BOOLS: [&str; 5] = [
+    "nudge",
+    "nudge-thaw",
+    "conditional-poll",
+    "landed-refresh",
+    "local-review",
 ];
 
 const WEBHOOK_KEYS: &[&str] = &[
@@ -139,7 +148,7 @@ pub(super) fn parse_watch(
     pred.unknown_keys(raw, WATCH_KEYS, "watch");
     check_bool(pred, raw, "enabled", "watch");
 
-    for key in ["nudge", "nudge-thaw", "conditional-poll", "local-review"] {
+    for key in WATCH_BOOLS {
         check_bool(pred, raw, key, "watch");
     }
 
@@ -213,6 +222,11 @@ pub(super) fn parse_watch(
         &mut out,
         "conditionalPoll",
         not_false(raw, "conditional-poll").into(),
+    );
+    put(
+        &mut out,
+        "landedRefresh",
+        not_false(raw, "landed-refresh").into(),
     );
     put(
         &mut out,

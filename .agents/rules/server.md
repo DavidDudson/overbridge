@@ -42,6 +42,7 @@ paths:
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated day (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
 - Send `gh` mentions, PR list and item reads through the shared client and rate gate. A rate-limit failure feeds the gate; a paused gate serves cache and runs no unforced read.
+- Refresh `top:<ws>` with `force=1` (`landed.rs`) when a fresh @prs read no longer holds a workspace's PR open or a gh write names the workspace (at most once per 5 s); `watch.landed-refresh: false` turns it off. Never add a poll for it.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
 - Watch the GUI files with inotify through `rustix` and add no crate for it; batch each key once 50 ms after the first change of a burst.
 
