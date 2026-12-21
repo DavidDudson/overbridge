@@ -1,0 +1,63 @@
+// Theme tokens. scripts/contrast.sh reads every `--name: #hex;` line under a /*theme:NAME*/ tag and fails the build on a pair under AA.
+:root,
+[data-theme="phosphor"] { /*theme:phosphor*/
+  --bg: #05070a;
+  --surface: #0b1016;
+  --raised: #121a23;
+  --text: #dce7ee;
+  --muted: #92a6b5;
+  --accent: #ffb52e;
+  --accent-ink: #05070a;
+  --cyan: #55d6e8;
+  --alert: #ff7a6b;
+  --line: #6b8092;
+  --hair: #26323d;
+  color-scheme: dark;
+}
+
+[data-theme="daylight"] { /*theme:daylight*/
+  --bg: #f5f2e9;
+  --surface: #ece8dc;
+  --raised: #e2ddce;
+  --text: #12171c;
+  --muted: #4a5560;
+  --accent: #7a4300;
+  --accent-ink: #fffaf0;
+  --cyan: #005e6c;
+  --alert: #a52a1b;
+  --line: #6a665b;
+  --hair: #cbc5b3;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) { /*theme:daylight-auto*/
+    --bg: #f5f2e9;
+    --surface: #ece8dc;
+    --raised: #e2ddce;
+    --text: #12171c;
+    --muted: #4a5560;
+    --accent: #7a4300;
+    --accent-ink: #fffaf0;
+    --cyan: #005e6c;
+    --alert: #a52a1b;
+    --line: #6a665b;
+    --hair: #cbc5b3;
+    color-scheme: light;
+  }
+}
+
+[data-theme="contrast"] { /*theme:contrast*/
+  --bg: #000000;
+  --surface: #000000;
+  --raised: #0a0a0a;
+  --text: #ffffff;
+  --muted: #e6e6e6;
+  --accent: #ffd400;
+  --accent-ink: #000000;
+  --cyan: #00ffff;
+  --alert: #ff9a90;
+  --line: #ffffff;
+  --hair: #ffffff;
+  color-scheme: dark;
+}

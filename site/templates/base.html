@@ -4,15 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ config.title }}{% endblock %}</title>
-  <meta name="description" content="{{ config.description }}">
+  <meta name="description" content="{% block desc %}{{ config.description }}{% endblock %}">
   <meta name="color-scheme" content="dark light">
+  {% if page and page.extra.noindex %}<meta name="robots" content="noindex">{% endif %}
+  <link rel="preload" href="{{ get_url(path='fonts/oxanium-600.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ get_url(path='fonts/ibm-plex-sans-400.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ get_url(path='main.css') }}">
+  <script src="{{ get_url(path='ui.js') }}"></script>
 </head>
 <body>
-  <a href="#main">Skip to content</a>
-  <nav aria-label="Primary">
-    <a href="{{ get_url(path='/') }}">Bridge</a>
-    <a href="{{ get_url(path='docs/') }}">Manual</a>
-  </nav>
+  <a class="skip" href="#main">Skip to content</a>
+  {% set meta = load_data(path="data/version.toml", required=false) %}
+  <header class="bar">
+    <a class="brand" href="{{ get_url(path='/') }}">overbridge</a>
+    <nav class="tabs-nav" aria-label="Primary">
+      <a href="{{ get_url(path='/') }}"{% block nav_bridge %}{% endblock %}>Bridge</a>
+      <a href="{{ get_url(path='docs/') }}"{% block nav_manual %}{% endblock %}>Manual</a>
+      <a href="{{ get_url(path='docs/install/') }}">Hangar</a>
+      <a href="{{ get_url(path='changelog/') }}"{% block nav_holonet %}{% endblock %}>Holonet</a>
+    </nav>
+    {% if meta %}<span class="ver">v{{ meta.version }}</span>{% endif %}
+    <form class="js-only" role="search" id="search-form" onsubmit="return false">
+      <label class="skip" for="q">Search the docs</label>
+      <input class="ctl" id="q" type="search" placeholder="Search ( / )" autocomplete="off" aria-controls="results">
+      <ul id="results" aria-live="polite"></ul>
+    </form>
+    <button class="ctl js-only" id="theme" type="button" aria-label="Theme">Theme: auto</button>
+  </header>
   <main id="main">{% block content %}{% endblock %}</main>
+  <footer class="foot">
+    <span>MIT or Apache-2.0 per LICENSE</span>
+    <a href="https://github.com/DavidDudson/overbridge">GitHub</a>
+    <a href="{{ get_url(path='docs/') }}">Manual</a>
+  </footer>
+  <script src="{{ get_url(path='elasticlunr.min.js') }}" defer></script>
+  <script src="{{ get_url(path='search_index.en.js') }}" defer></script>
+  <script src="{{ get_url(path='ui-late.js') }}" defer></script>
 </body>
 </html>

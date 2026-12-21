@@ -1,2 +1,11 @@
 {% extends "base.html" %}
-{% block content %}<h1>{{ config.title }}</h1>{{ section.content | safe }}{% endblock %}
+{% block nav_bridge %} aria-current="page"{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="hud"><div class="in">
+    <h1>{{ config.title }}</h1>
+    {{ section.content | safe }}
+    <p><a class="btn" href="{{ get_url(path='docs/install/') }}">Install</a> <a class="btn ghost" href="{{ get_url(path='docs/') }}">Read the manual</a></p>
+  </div></div>
+</div>
+{% endblock %}
