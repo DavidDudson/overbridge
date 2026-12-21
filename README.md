@@ -644,14 +644,14 @@ terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, kee
 ### Release binaries
 
 Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for
-`x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and put `ob`, `obd` and
-`ob-hook` in one folder on `PATH`, so each finds the others, and link `ob` as `overbridge`, the name the rest of this
+`x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and keep its folder whole: `ob`, `obd` and
+`ob-hook` sit beside `share/overbridge`, which holds the plugins and the bundled mods every workspace Claude loads, so a binary copied out of the folder loads none. Put the folder on `PATH`, or link `ob` as `overbridge` from a `PATH` folder (the link is followed to the archive's folder, so each binary finds the others and `share/overbridge`), the name the rest of this
 README and the generated hooks use. Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Each archive carries a build provenance attestation:
 `gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
 ### Upgrading
 
-Unpack the new release's archive over the previous `ob`, `obd` and `ob-hook`, and restart running Claude sessions.
+Unpack the new release's archive over the previous one, `share/overbridge` included, and restart running Claude sessions.
 
 ### Nix
 
@@ -662,7 +662,7 @@ Unpack the new release's archive over the previous `ob`, `obd` and `ob-hook`, an
 Each merge to `main` can release. `cargo xtask release-next` reads the conventional commits since the last `v*`
 tag: `fix:` and `perf:` release a patch, `feat:` a minor, and a `!` after the type or a `BREAKING CHANGE:` line a
 major. PRs are squash-merged, so the PR title is the commit it reads. A release tags the commit and attaches
-`overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`)
+`overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`)
 with a `.sha256` file each.
 
 ## Platforms
