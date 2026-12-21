@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use hmac::{Hmac, Mac as _};
+use hmac::{Hmac, KeyInit as _, Mac as _};
 use num_traits::ToPrimitive as _;
 use serde::Serialize;
 use serde_json::{Number, Value};

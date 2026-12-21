@@ -3,6 +3,16 @@ use rstest::rstest;
 
 use super::*;
 
+/// Trace and span ids are a prefix of the lowercase SHA-256 hex (FIPS 180-2 vector for `abc`).
+#[test]
+fn hex_is_a_sha256_prefix() {
+    assert_eq!(hex("abc", 16), "ba7816bf8f01cfea");
+    assert_eq!(
+        hex("abc", 64),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
 /// The records of one workspace, read the way the command reads them.
 fn load(lines: &[&str]) -> Vec<Record> {
     let dir = tempfile::tempdir().unwrap();

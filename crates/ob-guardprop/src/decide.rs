@@ -332,6 +332,15 @@ mod tests {
 
     use super::*;
 
+    /// The digest a user approves is bound to the diff they saw: FIPS 180-2 SHA-256 of `abc`.
+    #[test]
+    fn digest_is_lowercase_sha256_hex() {
+        assert_eq!(
+            digest_of("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
     const ID: &str = "0123456789abcdef0123456789abcdef";
 
     thread_local! {

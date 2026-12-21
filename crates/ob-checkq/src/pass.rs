@@ -173,10 +173,16 @@ fn write_atomic(file: &Path, text: &str, private: bool) -> std::io::Result<()> {
 /// The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated).
 #[must_use]
 pub fn entry_key(repo: &str, dir: &str, command: &str) -> String {
-    format!(
-        "{:x}",
-        Sha256::digest(json(&[repo, dir, command]).as_bytes())
-    )
+    hex(&Sha256::digest(json(&[repo, dir, command]).as_bytes()))
+}
+
+/// The lowercase hex of `bytes`.
+fn hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .flat_map(|byte| [byte >> 4, byte & 0x0f])
+        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+        .collect()
 }
 
 /// Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it.
@@ -470,8 +476,8 @@ pub fn ref_stamp(
         .collect::<Option<Vec<_>>>()?;
 
     Some(format!(
-        "{tree}+refs:{:x}",
-        Sha256::digest(json(&shas).as_bytes())
+        "{tree}+refs:{}",
+        hex(&Sha256::digest(json(&shas).as_bytes()))
     ))
 }
 
@@ -524,7 +530,7 @@ pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Opti
         hash.update(Sha256::digest(&bytes));
     }
 
-    (found > 0).then(|| format!("inputs:{:x}", hash.finalize()))
+    (found > 0).then(|| format!("inputs:{}", hex(&hash.finalize())))
 }
 
 /// A leading `./` (repeated) never matches a git path.

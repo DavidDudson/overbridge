@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::sync::Arc;
 use std::time::Instant;
 
-use hmac::{Hmac, Mac as _};
+use hmac::{Hmac, KeyInit as _, Mac as _};
 use num_traits::ToPrimitive as _;
 use obd::webhook_run::{Effects, Receiver, WebhookConfig, Wiring};
 use serde_json::Number;

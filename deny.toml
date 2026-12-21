@@ -31,6 +31,10 @@ wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
   { crate = "base64@0.22.1", reason = "reqwest 0.12 (via ob-gh) pins base64 0.22" },
+  { crate = "block-buffer@0.10.4", reason = "sha1 0.10 (gix, ob crates) pins digest 0.10; sha2 0.11 uses digest 0.11" },
+  { crate = "cpufeatures@0.2.17", reason = "sha1 0.10 pins cpufeatures 0.2; sha2 0.11 uses 0.3" },
+  { crate = "crypto-common@0.1.7", reason = "the digest 0.10 half of sha1 0.10 above" },
+  { crate = "digest@0.10.7", reason = "sha1 0.10 (gix) stays on digest 0.10 beside sha2 0.11 and hmac 0.13" },
   { crate = "getrandom@0.2.17", reason = "ring 0.17 (via rustls) pins getrandom 0.2" },
   { crate = "hashbrown@0.16.1", reason = "gix (clru, gix-index) pins hashbrown 0.16" },
   { crate = "syn@2.0.119", reason = "maybe-async (gix-protocol) and thiserror-impl 1 stay on syn 2" },
