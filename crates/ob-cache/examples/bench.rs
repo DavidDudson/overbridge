@@ -1,5 +1,4 @@
 //! Cost of one `get` on a warm key (a hit) and on a key that always refetches (a miss with an instant fetch).
-//! `bun crates/ob-cache/examples/bench.ts` times the TypeScript original the same way.
 //! Run: `cargo run --release -p ob-cache --example bench`.
 
 use std::io::Write as _;

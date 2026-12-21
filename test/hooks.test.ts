@@ -63,41 +63,12 @@ beforeAll(() => {
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 describe("lifecycle", () => {
-  test("post-add and post-checkout run in the worktree, with stdout kept off the command's own output", () => {
-    writeRoot(`defaults:\n  hooks:\n    post-add: ['${record}', 'echo noisy']\nrepos:\n  app:\n    hooks:\n      post-checkout: '${record}'\n`);
-    const created = ob(["new", "w1", "-r", "app"]);
-    expect(created.code).toBe(0);
-    expect(created.out).toBe("w1\n");
-    expect(created.err).toContain("noisy");
-    expect(checkoutTs(["app", "topic"], join(root, "w1", "app")).code).toBe(0);
-    const wt = join(root, "w1", "app");
-    expect(hookLog()).toBe(`post-add w1 app branch= pr= pwd=${wt}\npost-checkout w1 app branch=topic pr= pwd=${wt}\n`);
-  });
-
   test("a failing post hook warns but the command succeeds", () => {
     writeRoot("defaults:\n  hooks:\n    post-add: 'exit 4'\n");
     const r = ob(["new", "w2", "-r", "app"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain("post-add hook failed with exit code 4: exit 4");
     expect(existsSync(join(root, "w2", "app", ".git"))).toBe(true);
-  });
-
-  test("a failing pre-remove stops rm, and --force removes anyway", () => {
-    writeRoot("defaults:\n  hooks:\n    pre-remove: ['exit 1', 'echo never >> \"$HOOK_LOG\"']\n");
-    const refused = ob(["rm", "w2"]);
-    expect(refused.code).toBe(1);
-    expect(refused.err).toContain("a pre-remove hook for w2/app failed; nothing was removed");
-    expect(existsSync(join(root, "w2"))).toBe(true);
-    expect(hookLog()).not.toContain("never");
-    expect(ob(["rm", "w2", "--force"]).code).toBe(0);
-    expect(existsSync(join(root, "w2"))).toBe(false);
-  });
-
-  test("pre-remove is told the claimed branch", () => {
-    rmSync(logFile, { force: true });
-    writeRoot(`defaults:\n  hooks:\n    pre-remove: '${record}'\n`);
-    expect(ob(["rm", "w1"]).code).toBe(0);
-    expect(hookLog()).toBe(`pre-remove w1 app branch=topic pr= pwd=${join(root, "w1", "app")}\n`);
   });
 
   test("a config that can't be read skips the hooks with a warning", () => {

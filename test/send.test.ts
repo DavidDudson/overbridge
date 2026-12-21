@@ -51,6 +51,7 @@ describe("sendInto", () => {
 describe("typeIntoSession", () => {
   const session = (statuses: (number | undefined)[]) => {
     const posts: [string, string][] = [];
+
     const post = async (_method: string, path: string, o: { body: string }) => {
       posts.push([path, o.body]);
       const status = statuses[posts.length - 1];

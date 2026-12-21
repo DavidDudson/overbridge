@@ -3,7 +3,7 @@
 mod common;
 mod tmux;
 
-use common::{Res, drive, drive_with, world};
+use common::{Opts, Res, drive, drive_with, world};
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -83,8 +83,11 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
         None,
         &args(&["watch", "effect", "local-review"]),
         &server.client("ob"),
-        &[],
-        "{}",
+        Opts {
+            extra: &[],
+            stdin: "{}",
+            ..Opts::default()
+        },
     )?;
     let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
 
@@ -104,7 +107,7 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
 
 /// A `gh` that answers every call with `reply`, put first on `PATH`.
 fn fake_gh(dir: &std::path::Path, reply: &str) -> Res<String> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
 
     let bin = dir.join("bin");
 
@@ -136,8 +139,11 @@ fn a_blocker_pr_that_does_not_exist_is_marked_gone() -> Res<()> {
         None,
         &args(&["watch", "effect", "blockers"]),
         &mux,
-        &[("PATH", &path)],
-        "{}",
+        Opts {
+            extra: &[("PATH", &path)],
+            stdin: "{}",
+            ..Opts::default()
+        },
     )?;
     let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
 
@@ -173,8 +179,11 @@ fn a_blocker_pr_that_cannot_be_read_is_left_alone() -> Res<()> {
         None,
         &args(&["watch", "effect", "blockers"]),
         &mux,
-        &[("PATH", &path)],
-        "{}",
+        Opts {
+            extra: &[("PATH", &path)],
+            stdin: "{}",
+            ..Opts::default()
+        },
     )?;
     let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
 
@@ -229,8 +238,11 @@ fn a_stale_reviews_list_finishes_nothing() -> Res<()> {
         None,
         &args(&["watch", "effect", "reviews"]),
         &mux,
-        &[],
-        "{}",
+        Opts {
+            extra: &[],
+            stdin: "{}",
+            ..Opts::default()
+        },
     )?;
 
     assert_eq!(
@@ -252,8 +264,11 @@ fn review_env_off_does_nothing() -> Res<()> {
         None,
         &args(&["watch", "effect", "reviews"]),
         &mux,
-        &[],
-        "{}",
+        Opts {
+            extra: &[],
+            stdin: "{}",
+            ..Opts::default()
+        },
     )?;
 
     assert_eq!(ran.out, r#"{"ok":true,"value":null}"#, "{}", ran.err);
@@ -278,8 +293,11 @@ fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Re
         None,
         &args(&["watch", "effect", "reviews"]),
         &mux,
-        &[],
-        "{}",
+        Opts {
+            extra: &[],
+            stdin: "{}",
+            ..Opts::default()
+        },
     )?;
     let value: serde_json::Value = serde_json::from_str(&ran.out)?;
 

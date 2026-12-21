@@ -1,5 +1,4 @@
 import type { ProcInfo } from "./proc";
-import { WORKSPACE_ENV } from "./cpu-priority";
 
 /**
  * Pure reads over a process list: which multiplexer session hosts a process, which workspace it belongs to, and which
@@ -9,6 +8,8 @@ import { WORKSPACE_ENV } from "./cpu-priority";
 /** The variable every overbridge pane and agent starts with. */
 const ROOT_ENV = "OVERBRIDGE_ROOT";
 
+/** The variable a workspace's agent and apps start with. */
+const WORKSPACE_ENV = "OVERBRIDGE_NAME";
 
 /** A multiplexer server: the process every pane of its session descends from. */
 export interface MuxHost {

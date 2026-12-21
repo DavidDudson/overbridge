@@ -673,7 +673,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         && let Some(cfg) = sandbox::section(&env.root)
     {
         timer.run("sandbox", || {
-            sandbox::record(&cfg, env, &meta, (ws, now), input);
+            sandbox::record(&cfg, env, input, now);
         });
     }
 

@@ -34,7 +34,7 @@ impl Server {
             if screen.contains(wanted) || started.elapsed() > DRAW_LIMIT {
                 return Ok((screen.contains(wanted), screen));
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::park_timeout(Duration::from_millis(100));
         }
     }
 }

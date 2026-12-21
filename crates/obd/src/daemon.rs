@@ -25,7 +25,7 @@ use crate::files::{
 };
 use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
-use crate::version::{self, BuildId, parse_build_time};
+use crate::version::{self, BuildId};
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
@@ -86,10 +86,10 @@ impl Config {
         Self {
             root,
             stem: stem.to_owned(),
-            id: BuildId {
-                version: version::resolve(env("OVERBRIDGE_VERSION").as_deref()),
-                build_time: parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
-            },
+            id: version::resolve_id(
+                env("OVERBRIDGE_VERSION").as_deref(),
+                env("OVERBRIDGE_BUILD_TIME").as_deref(),
+            ),
             pid,
             uid,
             upstream: None,

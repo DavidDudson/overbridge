@@ -380,12 +380,12 @@ pub(crate) fn run(
         now_ms,
         workspaces,
     };
-    let candidates = stale_candidates(&state, now_ms, &alive, |ws| {
+    let overdue = stale_candidates(&state, now_ms, &alive, |ws| {
         world.cache_at(ws).ok().flatten()
     });
     let mut refresher = Refresher {
         env,
-        served: serve_refresh(ctx.obd, &candidates),
+        served: serve_refresh(ctx.obd, &overdue),
     };
     let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 

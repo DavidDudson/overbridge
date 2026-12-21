@@ -9,7 +9,7 @@ use pretty_assertions::assert_eq;
 use serde_json::Value;
 use tmux::{Server, args};
 
-fn session(server: &Server, tabs: &[&str]) -> Res<()> {
+fn session(server: &Server, tabs: &[&str]) {
     let made = server.tmux(&[
         "new-session",
         "-d",
@@ -31,8 +31,6 @@ fn session(server: &Server, tabs: &[&str]) -> Res<()> {
 
         assert!(opened.ok, "{}", opened.stderr);
     }
-
-    Ok(())
 }
 
 fn windows(server: &Server) -> Vec<String> {
@@ -49,7 +47,10 @@ fn mark(world: &World) -> Res<Value> {
         world.root.join(".overbridge/state.json"),
     )?)?;
 
-    Ok(state["workspaces"]["w1"]["removing"].clone())
+    Ok(state
+        .pointer("/workspaces/w1/removing")
+        .cloned()
+        .unwrap_or_default())
 }
 
 /// A worker that only records how it was started, so the test never runs the real removal.
@@ -87,7 +88,7 @@ fn begin(server: &Server, world: &World, own: &str, words: &[&str]) -> Res<(i32,
 #[test]
 fn a_kill_begin_marks_and_starts_the_worker_and_leaves_every_tab_open() -> Res<()> {
     let server = Server::start("rmb-kill");
-    session(&server, &["w1", "w2"])?;
+    session(&server, &["w1", "w2"]);
     let world = world("rmdirty")?;
     let own = fake_worker(&world)?;
 
@@ -119,7 +120,7 @@ fn a_kill_begin_marks_and_starts_the_worker_and_leaves_every_tab_open() -> Res<(
 #[test]
 fn a_begin_without_kill_refuses_unsaved_work_and_a_bad_cause_is_a_usage_error() -> Res<()> {
     let server = Server::start("rmb-refuse");
-    session(&server, &["w1"])?;
+    session(&server, &["w1"]);
     let world = world("rmdirty")?;
     let own = fake_worker(&world)?;
 
@@ -151,7 +152,7 @@ fn a_begin_without_kill_refuses_unsaved_work_and_a_bad_cause_is_a_usage_error() 
 #[test]
 fn a_second_begin_is_refused_and_keeps_the_first_workers_pid() -> Res<()> {
     let server = Server::start("rmb-twice");
-    session(&server, &["w1"])?;
+    session(&server, &["w1"]);
     let world = world("rmdirty")?;
     let own = fake_pid_worker(&world)?;
     let words = ["rm", "w1", "--begin", "--cause", "kill"];
@@ -171,7 +172,7 @@ fn a_second_begin_is_refused_and_keeps_the_first_workers_pid() -> Res<()> {
 #[test]
 fn a_worker_that_cannot_start_leaves_the_workspace_unmarked() -> Res<()> {
     let server = Server::start("rmb-nospawn");
-    session(&server, &["w1"])?;
+    session(&server, &["w1"]);
     let world = world("rmdirty")?;
 
     let (code, said) = begin(
@@ -194,7 +195,7 @@ fn a_worker_that_cannot_start_leaves_the_workspace_unmarked() -> Res<()> {
 #[test]
 fn an_orchestration_tab_and_a_flag_mix_are_refused() -> Res<()> {
     let server = Server::start("rmb-orch");
-    session(&server, &["w1"])?;
+    session(&server, &["w1"]);
     let world = world("rmdirty")?;
     let own = fake_worker(&world)?;
 

@@ -36,34 +36,28 @@ pub fn forwarding_allowed(env: impl Fn(&str) -> Option<String>) -> bool {
     env(ob_action::LOCAL_VAR).is_none_or(|value| value.is_empty())
 }
 
-/// Forward `action` with `args` as `client_id` over `client`; a repeated `key` returns the first answer without running twice.
+/// Forward `action` with `args` over `client`; `call` is the asking frontend's id and the idempotency key, and a repeated key
+/// returns the first answer without running twice.
 #[must_use]
 pub fn send_action(
     client: &Client,
-    client_id: &str,
+    call: (&str, &str),
     action: Action,
     args: Map<String, Value>,
-    key: &str,
 ) -> Sent {
-    post(client, client_id, action, args, (key, None))
+    post(client, call, action, args, None)
 }
 
 /// [`send_action` for a human decision](Action::needs_human): `token` is what [`human_token`] read.
 #[must_use]
 pub fn send_human_action(
     client: &Client,
-    client_id: &str,
+    call: (&str, &str),
     action: Action,
     args: Map<String, Value>,
-    (key, token): (&str, &str),
+    token: &str,
 ) -> Sent {
-    post(
-        client,
-        client_id,
-        action,
-        args,
-        (key, Some(token.to_owned())),
-    )
+    post(client, call, action, args, Some(token.to_owned()))
 }
 
 /// The human token of the daemon this client talks to, when this user may read it; None when there is none.
@@ -79,11 +73,12 @@ pub fn human_token(client: &Client) -> Option<String> {
 
 fn post(
     client: &Client,
-    client_id: &str,
+    call: (&str, &str),
     action: Action,
     args: Map<String, Value>,
-    (key, human_token): (&str, Option<String>),
+    human_token: Option<String>,
 ) -> Sent {
+    let (client_id, key) = call;
     let request = Request {
         version: SCHEMA_VERSION,
         action: action.name().to_owned(),
@@ -232,6 +227,10 @@ mod tests {
             .unwrap()
     }
 
+    fn call<'a>(client_id: &'a str, key: &'a str) -> (&'a str, &'a str) {
+        (client_id, key)
+    }
+
     #[test]
     fn two_frontends_sending_one_key_see_one_effect() {
         let tmp = short_tmp();
@@ -239,8 +238,8 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let server = daemon(&gui.sock(), 2, &runs);
 
-        let first = send_action(&gui, "gui-1", Action::Icebox, args(), "key-1");
-        let second = send_action(&tui, "tui-1", Action::Icebox, args(), "key-1");
+        let first = send_action(&gui, call("gui-1", "key-1"), Action::Icebox, args());
+        let second = send_action(&tui, call("tui-1", "key-1"), Action::Icebox, args());
         server.join().unwrap();
 
         assert_eq!(runs.load(Ordering::SeqCst), 1);
@@ -264,17 +263,17 @@ mod tests {
 
         let first = send_human_action(
             &gui,
-            "gui-1",
+            call("gui-1", "ab12:d1:once"),
             Action::RequestApprove,
             shown.clone(),
-            ("ab12:d1:once", "secret"),
+            "secret",
         );
         let second = send_human_action(
             &tui,
-            "tui-1",
+            call("tui-1", "ab12:d1:once"),
             Action::RequestApprove,
             shown,
-            ("ab12:d1:once", "secret"),
+            "secret",
         );
         server.join().unwrap();
 
@@ -293,7 +292,7 @@ mod tests {
             .cloned()
             .unwrap();
 
-        let sent = send_action(&item, "gui-1", Action::Icebox, bad, "key-2");
+        let sent = send_action(&item, call("gui-1", "key-2"), Action::Icebox, bad);
         server.join().unwrap();
 
         assert_eq!(
@@ -321,7 +320,7 @@ mod tests {
                 .unwrap();
         });
 
-        let sent = send_action(&item, "cli", Action::Rm, args(), "k");
+        let sent = send_action(&item, call("cli", "k"), Action::Rm, args());
         server.join().unwrap();
 
         assert_eq!(
@@ -334,7 +333,7 @@ mod tests {
     fn no_daemon_means_run_it_here() {
         let tmp = short_tmp();
         assert_eq!(
-            send_action(&client(tmp.path()), "cli", Action::Thaw, args(), "k"),
+            send_action(&client(tmp.path()), call("cli", "k"), Action::Thaw, args()),
             Sent::Unreachable
         );
     }

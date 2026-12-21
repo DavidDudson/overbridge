@@ -179,6 +179,15 @@ fn plan(config: &Value, id: &str, facts: &Facts) -> Result<Press, Refusal> {
     }
 }
 
+/// A string or number as text; any other value is empty.
+fn scalar(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Number(number) => number.to_string(),
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => String::new(),
+    }
+}
+
 /// The claim of `repo` in workspace `ws` from the sidebar view, and the work item of the top view's first item link.
 fn facts_of(sidebar: &Value, top: Option<&Value>, ws: &str, repo: &str) -> Facts {
     let claim = sidebar
@@ -194,13 +203,7 @@ fn facts_of(sidebar: &Value, top: Option<&Value>, ws: &str, repo: &str) -> Facts
     let text = |name: &str| {
         claim
             .and_then(|found| found.get(name))
-            .and_then(|value| {
-                value
-                    .as_str()
-                    .map(str::to_owned)
-                    .or_else(|| value.is_number().then(|| value.to_string()))
-            })
-            .unwrap_or_default()
+            .map_or_else(String::new, scalar)
     };
     let item = top
         .and_then(|view| view.get("links")?.as_array())

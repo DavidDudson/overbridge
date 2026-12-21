@@ -35,13 +35,11 @@ pub(crate) fn section(root: &Path) -> Option<SandboxSection> {
 }
 
 /// Append the events `input` earns for workspace `ws`.
-pub(crate) fn record(
-    cfg: &SandboxSection,
-    env: &Env,
-    meta: &Path,
-    (ws, now): (&str, u64),
-    input: &Value,
-) {
+pub(crate) fn record(cfg: &SandboxSection, env: &Env, input: &Value, now: u64) {
+    let Some(ws) = env.ws() else {
+        return;
+    };
+    let meta = env.meta();
     let root = env.root.to_string_lossy();
     let home = env.home.to_string_lossy();
     let call = Call {
@@ -59,7 +57,7 @@ pub(crate) fn record(
 
     for event in events(cfg, &call, input) {
         drop(append_trim(
-            &store_file(meta, "sandbox", ws),
+            &store_file(&meta, "sandbox", ws),
             &event,
             MAX_FILE_BYTES,
         ));
@@ -110,7 +108,7 @@ mod tests {
         let input =
             json!({ "tool_name": "WebFetch", "tool_input": { "url": "https://example.com/x" } });
 
-        record(&cfg, &env, &meta, ("ws1", 5), &input);
+        record(&cfg, &env, &input, 5);
 
         let text = fs::read_to_string(meta.join("sandbox/ws1.jsonl")).unwrap();
         let event: Value = serde_json::from_str(text.trim()).unwrap();

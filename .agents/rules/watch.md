@@ -3,7 +3,6 @@ paths:
   - "crates/ob-watch/**"
   - "proto/fixtures/watch/**"
   - "src/watch.ts"
-  - "src/watch-run.ts"
   - "src/watch-digest.ts"
   - "src/ci-hold.ts"
   - "src/nudge.ts"
@@ -23,7 +22,7 @@ paths:
   - "src/stack.ts"
 ---
 
-- Keep the watch rules pure over injected facts. Put I/O in `watch-run.ts`, `nudge-run.ts` and the `watch_*.rs` files of obd and ob-life.
+- Keep the watch rules pure over injected facts. Put I/O in `nudge-run.ts` and the `watch_*.rs` files of obd and ob-life.
 - Change a rule and `proto/fixtures/watch/cases.json` together by hand. `crates/ob-watch/tests/golden.rs` replays it.
 - Mutate `State` in `claim_watch` and `take_single_flight` only inside the caller's `ob_fs::update_json`. Keep `State.watch_pid` so ticks stay single-flight.
 - Read PRs from the @prs list cache in a tick, never with a per-PR `gh` call.

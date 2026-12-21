@@ -290,6 +290,8 @@ pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
     let version = std::env::var("OVERBRIDGE_VERSION")
         .ok()
         .filter(|value| !value.is_empty())
+        .or_else(|| option_env!("OVERBRIDGE_VERSION").map(str::to_owned))
+        .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "dev".to_owned());
 
     serve_export(

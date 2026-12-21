@@ -354,7 +354,7 @@ fn forward(words: &[String]) -> Option<i32> {
     );
     let pid = std::process::id();
     let key = format!("cli-{pid}-{}", epoch_ms());
-    match obd_client::send_action(&client, &format!("cli-{pid}"), action, args, &key) {
+    match obd_client::send_action(&client, (&format!("cli-{pid}"), &key), action, args) {
         obd_client::Sent::Done(done) => {
             // a closed stdout or stderr cannot be reported anywhere
             write!(std::io::stdout(), "{}", done.output).unwrap_or_default();
@@ -443,10 +443,10 @@ fn forward_request(
 
     match obd_client::send_human_action(
         client,
-        &format!("tui-{}", std::process::id()),
+        (&format!("tui-{}", std::process::id()), &key),
         action,
         args,
-        (&key, &token),
+        &token,
     ) {
         obd_client::Sent::Unreachable => Forwarded::Unreachable,
         obd_client::Sent::Done(done) => Forwarded::Answered(match done.status {
@@ -723,10 +723,12 @@ fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
 
             obd_client::send_action(
                 &client,
-                &format!("sidebar-{pid}"),
+                (
+                    &format!("sidebar-{pid}"),
+                    &format!("sidebar-{pid}-{}", epoch_ms()),
+                ),
                 ob_action::Action::Next,
                 serde_json::Map::new(),
-                &format!("sidebar-{pid}-{}", epoch_ms()),
             )
         } else {
             obd_client::Sent::Unreachable
@@ -959,56 +961,79 @@ fn decide_remote(
     let key = format!("{ws}:{id}:{rev}:{verdict}");
     let sent = obd_client::send_human_action(
         client,
-        &format!("tui-{}", std::process::id()),
+        (&format!("tui-{}", std::process::id()), &key),
         ob_action::Action::ProposalDecide,
         args,
-        (&key, &token),
+        &token,
     );
 
     matches!(sent, obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok)
 }
 
-/// Print `overbridge: <text>` on stderr; a closed stream cannot be reported anywhere.
-fn warn_stderr(text: &str) {
-    writeln!(std::io::stderr(), "overbridge: {text}").unwrap_or_default();
-}
-
-/// The words after `propose-ui`.
+/// What `propose-ui` was asked: a workspace, `--pane`, `--hosted`, or the words of a `decide`.
 struct ProposeArgs {
-    deciding: bool,
     named: Option<String>,
     pane: bool,
     hosted_here: bool,
     decision: Vec<String>,
 }
 
-impl ProposeArgs {
-    /// None when a word is not one `propose-ui` takes.
-    fn parse(words: &[String]) -> Option<Self> {
-        let deciding = words.first().is_some_and(|word| word == "decide");
-        let mut parsed = Self {
-            deciding,
-            named: None,
-            pane: false,
-            hosted_here: false,
-            decision: Vec::new(),
-        };
-        let mut rest = words.iter().skip(usize::from(deciding));
+/// The options of `propose-ui` after its first word; none for one it does not know.
+fn propose_args(words: &[String], deciding: bool) -> Option<ProposeArgs> {
+    let mut parsed = ProposeArgs {
+        named: None,
+        pane: false,
+        hosted_here: false,
+        decision: Vec::new(),
+    };
+    let mut rest = words.iter().skip(usize::from(deciding));
 
-        while let Some(word) = rest.next() {
-            match word.as_str() {
-                "--pane" if !deciding => parsed.pane = true,
-                "--hosted" if !deciding => parsed.hosted_here = true,
-                "--ws" => parsed.named = Some(rest.next()?.clone()),
-                other if deciding && !other.starts_with("--ws=") => {
-                    parsed.decision.push(other.to_owned());
-                }
-                other => parsed.named = Some(other.strip_prefix("--ws=")?.to_owned()),
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--pane" if !deciding => parsed.pane = true,
+            "--hosted" if !deciding => parsed.hosted_here = true,
+            "--ws" => parsed.named = Some(rest.next()?.clone()),
+            other if deciding && !other.starts_with("--ws=") => {
+                parsed.decision.push(other.to_owned());
             }
+            other => parsed.named = Some(other.strip_prefix("--ws=")?.to_owned()),
         }
-
-        Some(parsed)
     }
+
+    Some(parsed)
+}
+
+/// Show the review pane of `ws` as a session of obd, until it ends; false when there is no daemon to host it.
+///
+/// obd runs the pane, so it is the daemon that knows the pane is open; this process only shows it.
+fn host_review(env: &Env, ws: &str) -> bool {
+    let hosted = obd_api().and_then(|api| {
+        let mut launch = own_command();
+
+        launch.extend(["propose-ui", "--ws", ws, "--hosted"].map(str::to_owned));
+
+        let vars = std::env::vars().collect();
+
+        ob_life::host_propose(&api, ws, &launch, &env.cwd, &vars)
+    });
+
+    if let Some(code) = hosted.filter(|code| *code != 0) {
+        writeln!(
+            std::io::stderr(),
+            "overbridge: the review pane ended with exit code {code}"
+        )
+        .unwrap_or_default();
+    }
+
+    if hosted.is_none() {
+        writeln!(
+            std::io::stderr(),
+            "overbridge: the review pane needs the daemon: start it with `overbridge serve`"
+        )
+        .unwrap_or_default();
+    }
+
+    hosted.is_some()
 }
 
 /// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
@@ -1023,21 +1048,20 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+    let deciding = words.first().is_some_and(|word| word == "decide");
     let ProposeArgs {
-        deciding,
         named,
         pane,
         hosted_here,
         decision,
-    } = ProposeArgs::parse(&words)?;
+    } = propose_args(&words, deciding)?;
 
+    let tab = std::env::var("OVERBRIDGE_TAB")
+        .ok()
+        .filter(|name| !name.is_empty());
     let ws = named
         .or_else(|| env.name.clone())
-        .or_else(|| {
-            std::env::var("OVERBRIDGE_TAB")
-                .ok()
-                .filter(|tab| !tab.is_empty())
-        })
+        .or(tab)
         .unwrap_or_else(|| "adhoc".to_owned());
     let meta = env.meta();
     let mux = ob_life::tmux(&|key: &str| std::env::var(key).ok(), None);
@@ -1090,24 +1114,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         return Some(0);
     }
 
-    // obd runs the review pane as a session, so it is the daemon that knows the pane is open; this process only shows it
-    let hosted = obd_api().and_then(|api| {
-        let mut command = own_command();
-
-        command.extend(["propose-ui", "--ws", &ws, "--hosted"].map(str::to_owned));
-
-        let vars = std::env::vars().collect();
-
-        ob_life::host_propose(&api, &ws, &command, &env.cwd, &vars)
-    });
-
-    if let Some(code) = hosted.filter(|code| *code != 0) {
-        warn_stderr(&format!("the review pane ended with exit code {code}"));
-    }
-
-    if hosted.is_none() {
-        warn_stderr("the review pane needs the daemon: start it with `overbridge serve`");
-
+    if !host_review(&env, &ws) {
         return Some(1);
     }
 

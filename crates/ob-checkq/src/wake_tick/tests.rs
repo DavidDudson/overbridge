@@ -107,7 +107,7 @@ fn a_run_no_holder_has_is_lost_after_two_minutes() {
     let doc = cases();
     let sweep = &doc["sweep"];
 
-    assert_ne!(batches_of(&sweep["file"]["batches"]).len(), 0);
+    assert_eq!(batches_of(&sweep["file"]["batches"]).len(), 1);
     let live: Vec<String> = items(sweep, "live")
         .iter()
         .filter_map(|word| word.as_str().map(str::to_owned))
@@ -130,7 +130,7 @@ fn delivered_entries_leave_and_a_late_one_stays() {
     let case = &doc["delivered"];
     let file = pending(&case["file"]["batches"]);
 
-    assert_ne!(file.batches.len(), 0);
+    assert_eq!(file.batches.len(), 3);
     let got = without_delivered(&file, &batches_of(&case["delivered"]));
     let ready: Vec<String> = ready_batches(&file)
         .into_iter()

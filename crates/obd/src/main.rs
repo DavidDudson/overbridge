@@ -71,15 +71,15 @@ fn own_passes(names: &[String]) -> anyhow::Result<Vec<pass::Name>> {
     Ok(out)
 }
 
-/// Run the detached terminal holder when that is the subcommand; None for any other.
-fn run_holder(cmd: &Cmd) -> Option<ExitCode> {
-    let Cmd::Hold {
+/// `obd hold`: keep one agent's terminal until it ends; none for any other command.
+fn run_hold(cli: &Cli) -> Option<ExitCode> {
+    let Some(Cmd::Hold {
         dir,
         stem,
         rows,
         cols,
         scrollback,
-    } = cmd
+    }) = &cli.command
     else {
         return None;
     };
@@ -118,7 +118,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .init();
 
     let cli = Cli::parse();
-    if let Some(code) = cli.command.as_ref().and_then(run_holder) {
+    if let Some(code) = run_hold(&cli) {
         return Ok(code);
     }
 
