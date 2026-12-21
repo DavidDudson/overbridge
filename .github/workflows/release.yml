@@ -165,7 +165,7 @@ jobs:
     permissions:
       contents: read
     env:
-      TAP: DavidDudson/homebrew-overbridge
+      TAP: DavidDudson/homebrew-tap
       TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
     steps:
       - if: env.TAP_TOKEN == ''
