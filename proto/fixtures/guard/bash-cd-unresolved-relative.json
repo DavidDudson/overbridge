@@ -1,0 +1,20 @@
+{
+  "name": "bash-cd-unresolved-relative",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd \"$(pwd)/..\" && cat ws2/x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "ws2/x follows a cd to a folder the guard cannot resolve; use absolute paths or `git -C`"
+  }
+}

@@ -288,6 +288,12 @@ pub fn cd_target(piece: &str) -> Option<String> {
     }
 }
 
+/// Whether `piece` is a `cd` whose folder the guard cannot name (`cd "$(pwd)/.."`, `cd ../*`, `cd -`): what follows runs somewhere unknown.
+#[must_use]
+pub fn cd_unresolved(piece: &str) -> bool {
+    CD.find(piece).is_some() && cd_target(piece).is_none()
+}
+
 /// `view` for the path scan only: a quoted phrase (a search pattern, a script, a message) is no path, so it is blanked.
 #[must_use]
 pub fn path_view(view: &str) -> String {
