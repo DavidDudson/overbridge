@@ -26,6 +26,7 @@ paths:
 - Fail closed in `lsp_life.rs`. Refuse (403) when `state.json` is unreadable or the workspace is unknown, removing, iceboxed, admin, review or an orchestration tab. Accept only plain path segments in `<root>/<ws>/<repo>`.
 - Start servers under `nice -n 10` and refuse them while the pressure state is above level 0. Read memory through `ob-proc`.
 - Never spend dependencies on a file-event crate: the watch is a polling scan (`watch-interval: 0s` turns it off).
+- Refuse in the CLI a file outside the caller's own workspace folder (`scoped` in `ob-work/src/lsp.rs`): the daemon never learns the caller, so it cannot check.
 - Never apply a rename. `rename-preview` prints the proposed edit only.
 - Use 1-based positions at the CLI and in replies, 0-based on the wire.
 - Keep the CLI (`crates/ob-work/src/lsp.rs`), the `lsp_*` rows in `proto/native-tools.json` and `proto/mcp-tools.json`, and the `plugin/skills/workspace/tools.md` output in step.
