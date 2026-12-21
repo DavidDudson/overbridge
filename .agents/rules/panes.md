@@ -1,10 +1,10 @@
 ---
 paths:
   - "src/top.ts"
-  - "src/top-run.ts"
+  - "crates/ob-top-run/**"
   - "src/sidebar*.ts"
   - "src/pane-widths.ts"
-  - "src/mux-view.ts"
+  - "crates/ob-mux/src/view.rs"
   - "src/pr-stage.ts"
   - "src/pr-stacks.ts"
   - "src/keys.ts"
@@ -14,7 +14,6 @@ paths:
   - "src/frame-budget.ts"
   - "src/render-stats.ts"
   - "src/term.ts"
-  - "test/bench/render-bench.ts"
   - "src/orchestration.ts"
   - "src/orchestration-keep.ts"
   - "crates/ob-guard/src/orchestrator.rs"
@@ -33,8 +32,8 @@ paths:
   - "test/bindings*.test.ts"
 ---
 
-- Set pane heights in one place: record the rows a pane needs and let `fitHeights`/`planHeights` resize. The top pane sends them as the `fit-heights` action (`forwardFitHeights`); the TUI never calls `Mux.setPaneRows` or `fitHeights`. Never step a pane's own height.
-- Read the tab order and focused tab through `src/mux-view.ts`. Poll fully only on the focused tab. Write a frame only when it changed.
+- Set pane heights in one place: record the rows a pane needs and let `fitHeights`/`planHeights` resize. The top pane sends them as the `layout fit` action; the TUI never calls `Mux.setPaneRows` or `fitHeights`. Never step a pane's own height.
+- Read the tab order and focused tab through `ob_mux::view`. Poll fully only on the focused tab. Write a frame only when it changed.
 - Add a new PR stage once, in `src/pr-stage.ts`; the `@prs` sections, `next` column, footer keys and sidebar badge all read it.
 - Keep `@prs` keys `m y u R A` in the pane (`actionForKey`), not in `src/keys.ts`, whose keys top-panel buttons must avoid.
 - Implement `PrView.scroll` for a view that draws more lines than rows.

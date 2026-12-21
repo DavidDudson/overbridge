@@ -310,3 +310,19 @@ fn shows_no_control_character_from_a_pr_title() {
     assert!(!drawn.contains("\u{1b}]"));
     assert!(!drawn.contains('\u{7}'));
 }
+
+#[test]
+fn the_terminal_button_of_the_explore_panel_starts_a_pane_run() {
+    let mut snap = snapshot(&[], true);
+
+    snap.panes = Some(vec!["terminal".to_owned()]);
+
+    let (mut top, world) = open(snap, true);
+
+    key(&mut top, "t");
+
+    assert_eq!(
+        world.borrow().begun,
+        vec![Job::Pane(ob_top_cmd::Pane::Terminal)]
+    );
+}

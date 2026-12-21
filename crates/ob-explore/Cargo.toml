@@ -1,6 +1,6 @@
 [package]
 name = "ob-explore"
-description = "overbridge explore: the repo list of the @explore tab and the panel and terminal panes it opens (a port of src/explore.ts and the list in src/explore-run.ts)"
+description = "overbridge explore: the repo list of the @explore tab and the panel and terminal panes it opens"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

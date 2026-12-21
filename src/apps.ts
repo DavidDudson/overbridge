@@ -7,7 +7,7 @@ import { wsDir } from "./paths";
 import { groupAlive } from "./proc";
 import type { AppSpec } from "./project-config";
 import { readState } from "./state";
-import { fail, run, spawnCwd } from "./util";
+import { fail, run } from "./util";
 
 /**
  * Launch and teardown for the apps a repo declares in overbridge.yml. Each app
@@ -292,29 +292,4 @@ export async function appStatus(ws: string, repo: string, spec: AppSpec): Promis
   if (!processAlive(record.pid)) return AppStatus.Exited;
 
   return (await isReady(spec, record.port)) ? AppStatus.Running : AppStatus.Starting;
-}
-
-/** Wait until the app answers. Gives up when its process dies or `timeoutMs` passes. */
-export async function waitReady(spec: AppSpec, record: AppRecord, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    if (await isReady(spec, record.port)) return true;
-
-    if (!processAlive(record.pid)) return false;
-    await Bun.sleep(250);
-  }
-
-  return false;
-}
-
-/** Open `url` in the user's browser; best effort. */
-export function openBrowser(url: string) {
-  const opener = process.platform === "darwin" ? "open" : "xdg-open";
-
-  try {
-    Bun.spawn({ cmd: [opener, url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
-  } catch {
-    // no opener installed
-  }
 }

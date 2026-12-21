@@ -24,6 +24,20 @@ pub(crate) struct Pm {
     base: Option<String>,
 }
 
+/// The work item `branch` names, empty when it names none or the config sets no
+/// project management this port reads.
+#[must_use]
+pub fn item_id_of(config: &Value, branch: &str) -> String {
+    if branch.is_empty() {
+        return String::new();
+    }
+
+    Pm::of(config)
+        .ok()
+        .flatten()
+        .map_or_else(String::new, |pm| pm.item_id(branch))
+}
+
 /// What a refresh keeps of the item: the headline, the title and the hierarchy rows.
 #[derive(Default)]
 pub(crate) struct Item {
@@ -67,7 +81,7 @@ impl Pm {
         .ok_or(())
     }
 
-    /// `itemIdOf`: the item a branch names, empty when it names none.
+    /// The item a branch names, empty when it names none.
     pub(crate) fn item_id(&self, branch: &str) -> String {
         self.id_from_branch(branch).unwrap_or_default()
     }

@@ -383,6 +383,8 @@ mod tests {
             .collect();
 
         assert_eq!(press, PRESS_KEYS);
+        // ob-top-run keeps its own copy, which its press test pins to the same literal
+        assert_eq!(PRESS_KEYS, "123456789ipuwcetDCbymro");
     }
 
     #[test]

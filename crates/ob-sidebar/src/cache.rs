@@ -69,7 +69,8 @@ fn headline_title(headline: &str) -> Option<String> {
 }
 
 /// The title a card shows: the item's title with no id and no conventional prefix, else the workspace name.
-fn sidebar_label(ws: &str, cache: &Headline) -> String {
+#[must_use]
+pub fn sidebar_label(ws: &str, cache: &Headline) -> String {
     let title = cache
         .title
         .clone()

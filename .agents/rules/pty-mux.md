@@ -5,7 +5,6 @@ paths:
   - "src/mux.ts"
   - "src/tmux-layout.ts"
   - "src/layout.ts"
-  - "src/mux-view.ts"
   - "crates/obd/src/mux_run.rs"
 ---
 
@@ -28,7 +27,7 @@ paths:
 - Address tmux windows by id or index, never by name. A name starting with `@` reads as a window id.
 - Read tabs and panes through `-F` formats, never by parsing text.
 - Never add a second tmux read to a poll. `view()` is the one `list-windows` spawn that every pane shares through `mux-view.json`.
-- Keep the `mux-view.json` format equal in `src/mux-view.ts` and `crates/ob-mux/src/view.rs`.
+- Keep the `mux-view.json` format equal by `crates/ob-mux/src/view.rs` and every other reader of the file.
 - Keep `tmux::Mux` at 21 methods or fewer (arch cap). Put new tab operations on `TabLayout`.
 - Write the server config only in `up` (`chooseLayout`). `tmux::Client` takes the config path and never builds it.
 - The server config ends with `source-file -q` of the root `tmux-conf`, then `set -g base-index 0`, because `layoutScript` addresses tabs by index from 0.
