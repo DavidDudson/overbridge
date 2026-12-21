@@ -1,4 +1,4 @@
-//! What a poll makes of a card against what the TypeScript did (`tests/golden/poll.json`, made by `tests/golden/record-poll.ts`).
+//! What a poll makes of a card against what the TypeScript did (`tests/golden/poll.json`).
 
 #[cfg(test)]
 mod cases {

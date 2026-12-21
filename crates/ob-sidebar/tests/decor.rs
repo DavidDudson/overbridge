@@ -1,4 +1,4 @@
-//! What the decorators add to a card against what the TypeScript did (`tests/golden/decor.json`, made by `tests/golden/record-decor.ts`).
+//! What the decorators add to a card against what the TypeScript did (`tests/golden/decor.json`).
 
 #[cfg(test)]
 mod cases {

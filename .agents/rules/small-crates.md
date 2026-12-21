@@ -4,8 +4,6 @@ paths:
   - "crates/ob-units/**"
   - "crates/ob-ids/**"
   - "crates/ob-fs/**"
-  - "tools/fs-hammer.ts"
-  - "tools/fs-bench.ts"
   - "crates/ob-spawn/**"
   - "crates/ob-cache/**"
 ---
@@ -27,7 +25,7 @@ paths:
 - Name temp files `<path>.<n>.<pid>.tmp`: the reaper reads the last segment as the pid, and the counter keeps unlocked writers apart. Use `write_atomic_mode` for 0600 files so they are never wider. Use `move_path` for moves.
 - Write JSON as `JSON.stringify(v, null, 2) + "\n"` with key order kept (`serde_json` `preserve_order`). `update_json` never overwrites an unparsable file and writes nothing when the change returns `Err`.
 - Append jsonl in one `write` on an `O_APPEND` 0600 handle so lines never interleave. Readers skip blank, torn, non-UTF-8 and wrong-typed lines.
-- Keep `tests/interop.rs` passing against `tools/fs-hammer.ts`. `OB_FS_INTEROP=skip` and `OB_HOOK_INTEROP=skip` are set only in the Nix check.
+- Keep `tests/interop.rs` passing: two concurrent writers lose and tear nothing.
 
 - Wait on a child only through `ob_spawn::wait_within` or `capture`. Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
 - Join your own pipe readers after `wait_within`.
