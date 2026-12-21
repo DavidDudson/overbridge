@@ -4989,6 +4989,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "gpui_platform",
+ "log",
  "ob-action",
  "ob-browser",
  "ob-diff",
