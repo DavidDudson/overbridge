@@ -74,18 +74,19 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
             concat!(git!(), r"worktree\b(?!\s+list\b)").to_owned(),
             "worktrees are managed by overbridge; `git worktree list` reads them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's".to_owned(),
         ),
-        (concat!(cmd!(), r"(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b").to_owned(), "waking or pausing a watched PR is the user's, from the @prs tab".to_owned()),
+        (r"\b(?:overbridge|ob|ws)\s+watch\s+(?:wake|toggle)\b".to_owned(), "waking or pausing a watched PR is the user's, from the @prs tab".to_owned()),
         (
-            r"\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b".to_owned(),
+            r"\b(?:overbridge|ob|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b".to_owned(),
             "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop".to_owned(),
         ),
         (
-            concat!(cmd!(), r"(?:overbridge|ws)\s+guard\s+(?:apply|reject)\b").to_owned(),
+            // unanchored, so `env X=1 ...`, `nohup`, `setsid` and `sh -c '...'` do not hide it; `ob` is the binary itself
+            r"\b(?:overbridge|ob|ws)\s+guard\s+(?:apply|reject)\b".to_owned(),
             format!("applying or rejecting a rule change is the user's: propose it with {PROPOSE_CALL} and the user decides"),
         ),
-        (concat!(cmd!(), r"(?:overbridge|ws)\s+admin\b").to_owned(), "an admin workspace is started by the user, not by an agent".to_owned()),
+        (r"\b(?:overbridge|ob|ws)\s+admin\b".to_owned(), "an admin workspace is started by the user, not by an agent".to_owned()),
         (
-            r"\b(?:overbridge|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b".to_owned(),
+            r"\b(?:overbridge|ob|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b".to_owned(),
             "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait".to_owned(),
         ),
         (
