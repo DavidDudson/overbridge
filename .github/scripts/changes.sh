@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # Decide which CI areas a change touches. Reads changed paths on stdin, one per line, and prints
-# `key=value` lines for $GITHUB_OUTPUT: rust, nix, gui (the GUI crates, their bench and what builds them).
+# `key=value` lines for $GITHUB_OUTPUT: rust, nix, gui (the GUI crates, their bench and what builds them), site (the docs site and what builds it).
 #
 # CI_FULL=true (pushes to main, an unreadable diff) turns every area on. An empty path list means the diff could not be read, so it also runs everything.
 # docs-only changes turn every area off; the lint jobs always run.
 set -euo pipefail
 
 full="${CI_FULL:-false}"
-rust=false nix=false gui=false n=0
+rust=false nix=false gui=false site=false n=0
 
 while IFS= read -r p || [ -n "$p" ]; do
   [ -n "$p" ] || continue
   n=$((n + 1))
   case "$p" in
-    .github/*|justfile) rust=true nix=true gui=true ;;
+    site/*) site=true ;;
+    .github/*|justfile) rust=true nix=true gui=true site=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
     docs/rust-style.md) rust=true ;;
     # proto/ (fixtures, native-tools.json) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
     # What the window builds from: its crates and the shared crates they link (a manifest there reaches nix too) and the deny policy.
     crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true nix=true gui=true ;;
-    flake.nix|flake.lock|Cargo.lock|Cargo.toml|rust-toolchain.toml) rust=true nix=true gui=true ;;
+    flake.nix|flake.lock) rust=true nix=true gui=true site=true ;;
+    Cargo.lock|Cargo.toml|rust-toolchain.toml) rust=true nix=true gui=true ;;
     crates/*/Cargo.toml|xtask/Cargo.toml) rust=true nix=true ;;
     crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
     crates/*|xtask/*|arch/*|.cargo/*|clippy.toml|clippy.core.toml|rustfmt.toml|taplo.toml|deny.toml) rust=true ;;
@@ -28,10 +30,10 @@ while IFS= read -r p || [ -n "$p" ]; do
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
     # Anything unrecognised: run everything rather than skip a gate by accident.
-    *) rust=true nix=true gui=true ;;
+    *) rust=true nix=true gui=true site=true ;;
   esac
 done
 
-if [ "$full" = true ] || [ "$n" -eq 0 ]; then rust=true nix=true gui=true; fi
+if [ "$full" = true ] || [ "$n" -eq 0 ]; then rust=true nix=true gui=true site=true; fi
 
-printf 'rust=%s\nnix=%s\ngui=%s\n' "$rust" "$nix" "$gui"
+printf 'rust=%s\nnix=%s\ngui=%s\nsite=%s\n' "$rust" "$nix" "$gui" "$site"
