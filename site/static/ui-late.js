@@ -19,7 +19,7 @@
     label();
   }
 
-  document.querySelectorAll("pre").forEach(function (pre) {
+  document.querySelectorAll("pre:not(.layout)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "ctl copy"; b.textContent = "Copy";
     b.addEventListener("click", function () {

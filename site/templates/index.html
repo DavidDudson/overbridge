@@ -1,11 +1,111 @@
 {% extends "base.html" %}
 {% block nav_bridge %} aria-current="page"{% endblock %}
 {% block content %}
-<div class="page">
-  <div class="hud"><div class="in">
-    <h1>{{ config.title }}</h1>
-    {{ section.content | safe }}
+<div class="land">
+
+<section class="hero">
+  <div>
+    <h1>One agent per task, each in its own workspace.</h1>
+    <p class="lede">overbridge gives every issue or ticket its own git worktree, tmux tab and Claude Code session. The session cannot touch any other workspace.</p>
     <p><a class="btn" href="{{ get_url(path='docs/install/') }}">Install</a> <a class="btn ghost" href="{{ get_url(path='docs/') }}">Read the manual</a></p>
+    <div class="jump" aria-hidden="true"></div>
+  </div>
+  <div class="hud"><div class="in">
+    <p class="cap">Commands from the quick start</p>
+<pre><code>overbridge init
+overbridge repo add app git@github.com:you/app.git
+overbridge up
+overbridge start app 12</code></pre>
+    <p class="cap">The last line opens workspace <code>gh-app-12</code> on the issue's branch, in a new tab running the plan-then-implement loop.</p>
   </div></div>
+</section>
+
+<section class="band">
+  <h2>How a task moves</h2>
+  <ol class="loop">
+    <li><b>Plan</b><span>The agent writes a plan.</span></li>
+    <li><b>Approve</b><span>You read it and say yes.</span></li>
+    <li><b>Implement</b><span>It works in the workspace's worktree.</span></li>
+    <li><b>Review</b><span>Findings come back to the same session.</span></li>
+    <li><b>Pull request</b><span>It opens, and the watch takes over.</span></li>
+  </ol>
+</section>
+
+<section class="band split">
+  <div>
+    <h2>One tab per workspace</h2>
+    <p>Each tab has a sidebar of workspaces, a top panel of actions, the agent with a turns panel above it, and a diff and terminal that open to its right.</p>
+    <p>Alt+1 to 9 jump between tabs. The first tab is the orchestrator: a Claude session in the root, for work that spans workspaces.</p>
+  </div>
+  <pre class="layout" aria-label="Layout of one workspace tab"><code>┌─────────┬──────────────────────────┐
+│         │ top panel                │
+│ sidebar ├───────────────┬──────────┤
+│         │ turns         │          │
+│ gh-app  ├───────────────┤ diff     │
+│ ENG-123 │ agent         │          │
+└─────────┴───────────────┴──────────┘</code></pre>
+</section>
+
+<section class="band">
+  <h2>What the guard stops</h2>
+  <p>Every workspace's Claude runs behind a PreToolUse hook. It fails closed.</p>
+  <ul class="readouts">
+    <li><b>File access</b><span>No reads or writes in other workspaces, and no writes outside its own.</span></li>
+    <li><b>Branch switching</b><span>No raw <code>git switch</code>, <code>git checkout &lt;branch&gt;</code>, <code>gh pr checkout</code> or <code>git worktree</code>. Use <code>overbridge checkout</code>.</span></li>
+    <li><b>Stacks</b><span>Only an allow list of <code>gh stack</code> commands.</span></li>
+    <li><b>Admin</b><span>No workspace admin commands.</span></li>
+  </ul>
+</section>
+
+<section class="band split">
+  <div>
+    <h2>After the pull request</h2>
+    <p>The watch removes an idle workspace once its PR is open and everything is pushed. It brings the workspace back with a task when a review bot comments, a conflict appears or CI fails.</p>
+    <p>When the PR merges, the workspace is removed. If anything is unpushed, it stays and says so.</p>
+  </div>
+  <div>
+    <h2>No two agents on one branch</h2>
+    <p>Each workspace claims the branch or PR it is on. A <code>feat/383-a</code> branch also claims issue 383, so <code>fix/383-b</code> cannot be worked elsewhere. Stacked PRs are one claim.</p>
+    <p>Repos are cloned once, bare, and every workspace is a worktree of that clone.</p>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Around the terminal</h2>
+  <ul class="readouts">
+    <li><b>obd</b><span>A daemon that keeps PR cards and workspace state fresh.</span></li>
+    <li><b>GUI</b><span>A native window over the same workspaces.</span></li>
+    <li><b>MCP tools</b><span>The same commands as native tools the agents call directly.</span></li>
+    <li><b>Skills</b><span>A Claude Code plugin with the loop, ship, merge and audit skills.</span></li>
+  </ul>
+</section>
+
+<section class="band split">
+  <div>
+    <h2>What it records</h2>
+    <p>History and stats never store prompt text, shell text or secrets. <code>overbridge stats export</code> writes the stats history as JSON lines.</p>
+  </div>
+  <div>
+    <h2>Sandbox in observe mode</h2>
+    <p>Nothing is blocked or prompted. Each access the policy would prompt for or refuse is logged as <code>would-prompt</code> or <code>would-block</code>, with the target and never an argument.</p>
+  </div>
+</section>
+
+<section class="band" id="install">
+  <h2>Install</h2>
+  <p>You need <code>git</code>, <code>gh</code> and <code>tmux</code> on your PATH.</p>
+  <div class="tabs">
+    <input type="radio" name="i" id="i1" checked><label for="i1">Nix</label>
+    <input type="radio" name="i" id="i2"><label for="i2">Binary</label>
+    <input type="radio" name="i" id="i3"><label for="i3">Cargo</label>
+    <div class="panel"><pre><code>nix profile install github:DavidDudson/overbridge</code></pre></div>
+    <div class="panel"><p>Download <code>overbridge-vX.Y.Z-&lt;target&gt;.tar.gz</code> from the <a href="https://github.com/DavidDudson/overbridge/releases">releases page</a>, unpack it and put its folder on your PATH.</p></div>
+    <div class="panel"><pre><code>git clone https://github.com/DavidDudson/overbridge
+cd overbridge
+cargo build --release --locked -p ob -p obd -p ob-hook</code></pre></div>
+  </div>
+  <p><a class="btn" href="{{ get_url(path='docs/install/') }}">Full install guide</a></p>
+</section>
+
 </div>
 {% endblock %}
