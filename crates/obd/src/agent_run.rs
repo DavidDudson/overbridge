@@ -46,7 +46,7 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
     if sessions.running(&id) {
         return Reply::json(200, &json!({ "id": id }));
     }
-    let found = spawn_run::answer(&view.root, &view.program, encoded).await;
+    let found = spawn_run::answer(&view.root, encoded).await;
 
     if found.status != 200 {
         return found;

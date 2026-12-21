@@ -4712,6 +4712,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-devshell",
  "ob-diff",
  "ob-fs",
  "ob-git",
@@ -4724,7 +4725,6 @@ dependencies = [
  "regress",
  "rstest",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4823,6 +4823,18 @@ dependencies = [
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-devshell"
+version = "2.0.0"
+dependencies = [
+ "ob-config",
+ "ob-fs",
+ "ob-shellview",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5145,12 +5157,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-launch"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-config",
+ "ob-devshell",
+ "ob-fs",
+ "ob-proc",
+ "ob-proto",
+ "ob-pty",
+ "ob-spawn",
+ "ob-ws",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-life"
 version = "2.0.0"
 dependencies = [
  "ob-action",
  "ob-apps",
- "ob-check",
  "ob-checkq",
  "ob-cli",
  "ob-config",
@@ -5159,6 +5189,7 @@ dependencies = [
  "ob-git",
  "ob-guard",
  "ob-history-native",
+ "ob-launch",
  "ob-mux",
  "ob-proc",
  "ob-proto",
@@ -5923,6 +5954,7 @@ dependencies = [
  "ob-history",
  "ob-history-native",
  "ob-job",
+ "ob-launch",
  "ob-lsp",
  "ob-meter",
  "ob-mux",

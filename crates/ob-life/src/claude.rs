@@ -4,23 +4,16 @@
 //! conversation, backing off when it keeps exiting quickly), started again on `overbridge relaunch`, and ended for good with the
 //! pane. The orchestrator's tab runs a fresh session each time one ends.
 
-use std::cell::RefCell;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use ob_cli::{Env, load_root_layers};
-use ob_proc::tree::ORCHESTRATION_ENV;
+use ob_cli::Env;
 use ob_pty::policy::{
     AfterExit, ExitFacts, RestartPlan, SPAWN_RETRY, STOP_SIGNALS, after_agent_exit, launch_args,
     restart_after,
 };
 use ob_pty::supervise::{ended_for_good, now_ms, relaunch_extra, take_relaunch_request};
-use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
-use ob_ws::{CODE_MODE_ENV, code_mode_default, orchestrator_system_prompt, scaffold_orchestration};
-use serde_json::Value;
 
-use crate::add::SiteFiles;
-use crate::agent_invocation::{InvocationError, Vars, invoke, mcp_json};
+use crate::agent_invocation::{InvocationError, Vars, invoke};
 use crate::claude_host;
 use crate::failure::Failure;
 use crate::layout::{ORCHESTRATION, can_resume};
@@ -31,59 +24,9 @@ use crate::{Ctx, Io, ctx_of};
 /// Set to run the agent as a plain child with no supervisor; `relaunch` then reopens the tab instead.
 const NO_SUPERVISOR_ENV: &str = "OVERBRIDGE_NO_SUPERVISOR";
 const USAGE: &str = "usage: overbridge claude <name> [-- claude args]";
-const ROOT_TAB: &str = "@root";
 
-/// What an orchestration tab's Claude is started with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OrchestrationLaunch {
-    /// The first session's arguments after the caller's.
-    pub first: Vec<String>,
-    /// The whole argv.
-    pub argv: Vec<String>,
-    /// The settings file it loads, which this wrote.
-    pub settings: PathBuf,
-    /// What the loop adds to this process's env.
-    pub env: Vars,
-}
-
-/// The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages
-/// every open PR as it opens.
-fn first_session_args(tab: &str, extra: &[String]) -> Vec<String> {
-    let has_prompt = extra
-        .iter()
-        .any(|word| word == "--" || !word.starts_with('-'));
-    let mut args = extra.to_vec();
-
-    if tab == ROOT_TAB && !has_prompt {
-        args.push("--".to_owned());
-        args.push(ORCHESTRATOR_LAUNCH_PROMPT.to_owned());
-    }
-
-    args
-}
-
-/// The orchestrator's `claude` argv: its settings (hooks and guard) and its brief appended to the system prompt.
-fn orchestration_args(settings: &str, mcp: &str, prompt: &str, extra: &[String]) -> Vec<String> {
-    [
-        "claude",
-        "--settings",
-        settings,
-        "--mcp-config",
-        mcp,
-        "--append-system-prompt",
-        prompt,
-    ]
-    .iter()
-    .map(|word| (*word).to_owned())
-    .chain(extra.iter().cloned())
-    .collect()
-}
-
-pub(crate) fn process_env() -> Vars {
-    std::env::vars_os()
-        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-        .collect()
-}
+pub use ob_launch::OrchestrationLaunch;
+pub(crate) use ob_launch::{first_session_args, process_env};
 
 fn say(ctx: &mut Ctx<'_>, line: &str) {
     drop(writeln!(ctx.err, "{line}"));
@@ -100,46 +43,7 @@ fn launch_of(
     first: Vec<String>,
     inherited: &Vars,
 ) -> Result<OrchestrationLaunch, Failure> {
-    let root = ctx.env.root.clone();
-    let layers = load_root_layers(&root.join("config.yml"))
-        .map_err(|fault| Failure::say(fault.to_string()))?;
-    let (name, value) = code_mode_default(inherited.get(CODE_MODE_ENV).map(String::as_str));
-    let mut env = Vars::from([(name, value)]);
-
-    if let Some(mode) = layers
-        .to_json()
-        .pointer(&format!("/agentLaunch/claude/env/{CODE_MODE_ENV}"))
-        .and_then(Value::as_str)
-    {
-        env.insert(CODE_MODE_ENV.to_owned(), mode.to_owned());
-    }
-    env.insert("OVERBRIDGE_NAME".to_owned(), String::new());
-    env.insert(ORCHESTRATION_ENV.to_owned(), tab.to_owned());
-    env.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
-    let files = SiteFiles::of(ctx);
-    let site = files.site(&root, &root);
-    let warned = RefCell::new(Vec::new());
-    let warn = |text: &str| warned.borrow_mut().push(text.to_owned());
-    let settings = scaffold_orchestration(&site, tab, &warn)
-        .map_err(|fault| Failure::say(fault.to_string()))?;
-    let prompt = orchestrator_system_prompt(&site, &warn);
-
-    for line in warned.take() {
-        say(ctx, &line);
-    }
-    let argv = orchestration_args(
-        &settings.display().to_string(),
-        &mcp_json(ctx),
-        &prompt,
-        &first,
-    );
-
-    Ok(OrchestrationLaunch {
-        first,
-        argv,
-        settings,
-        env,
-    })
+    ob_launch::launch_of(&mut ctx.site(), tab, first, inherited)
 }
 
 /// What starts the orchestration tab `tab`'s Claude with `extra`.
@@ -163,15 +67,6 @@ pub fn orchestration_launch(
         inherited,
     )
     .map_err(InvocationError::of)
-}
-
-/// [`orchestration_launch`] over a command's context.
-pub(crate) fn orchestration_launch_in(
-    ctx: &mut Ctx<'_>,
-    tab: &str,
-    inherited: &Vars,
-) -> Result<OrchestrationLaunch, Failure> {
-    launch_of(ctx, tab, first_session_args(tab, &[]), inherited)
 }
 
 /// Whether the agent ended on a signal that closes its tab or workspace.
@@ -465,43 +360,6 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-
-    fn words(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_owned()).collect()
-    }
-
-    #[rstest]
-    #[case::plain("@root", &[], &["--", ORCHESTRATOR_LAUNCH_PROMPT])]
-    #[case::flags("@root", &["--continue"], &["--continue", "--", ORCHESTRATOR_LAUNCH_PROMPT])]
-    #[case::a_flag_value_counts_as_a_prompt("@root", &["--model", "opus"], &["--model", "opus"])]
-    #[case::a_word_is_a_prompt("@root", &["fix it"], &["fix it"])]
-    #[case::dashes_start_a_prompt("@root", &["--", "say hi"], &["--", "say hi"])]
-    #[case::other_tabs_get_no_triage("@other", &[], &[])]
-    fn the_first_session_triages_unless_a_prompt_is_given(
-        #[case] tab: &str,
-        #[case] extra: &[&str],
-        #[case] want: &[&str],
-    ) {
-        assert_eq!(first_session_args(tab, &words(extra)), words(want));
-    }
-
-    #[test]
-    fn the_orchestrators_argv_carries_its_settings_and_brief() {
-        assert_eq!(
-            orchestration_args("/s.json", "{}", "brief", &words(&["--", "go"])),
-            words(&[
-                "claude",
-                "--settings",
-                "/s.json",
-                "--mcp-config",
-                "{}",
-                "--append-system-prompt",
-                "brief",
-                "--",
-                "go"
-            ]),
-        );
-    }
 
     #[rstest]
     #[case::hang_up(Some("SIGHUP"), true)]

@@ -1,13 +1,13 @@
 //! `GET /ws/<ws>/spawn/agent` answered in obd (port of `spawnRoute` in `src/server.ts`).
 //!
-//! The spec is what `overbridge agent-spawn-spec <ws>` prints, run as a bounded child (30 s): building it prepares the launch exactly as
-//! the tmux pane does (the `@root` and `@explore` tabs too, which need no workspace), and that code lives in `ob` (`agent-spawn-spec`, served by `ob-life`). 400 `bad workspace name` for a name that does
-//! not decode, 404 `no workspace <ws>` for one the state does not hold, 502 `{error}` when the child fails.
+//! The spec is what `ob_launch::spawn_spec` builds, run on a blocking thread under a limit (30 s): building it prepares the launch exactly as
+//! the tmux pane does (the `@root` and `@explore` tabs too, which need no workspace). 400 `bad workspace name` for a name that does
+//! not decode, 404 `no workspace <ws>` for one the state does not hold, 502 `{error}` when the build fails.
 
-use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
+use ob_cli::Env;
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -75,47 +75,63 @@ fn exists(root: &Path, ws: &str) -> bool {
         })
 }
 
-async fn spec(root: &Path, program: &OsString, ws: &str) -> Result<Value, String> {
-    let mut cmd = tokio::process::Command::new(program);
+/// Why a spec was not built.
+#[derive(Debug, thiserror::Error)]
+enum SpecError {
+    #[error("{0}")]
+    Launch(ob_launch::Failure),
+    #[error("spawn spec of {ws} timed out after {secs} s")]
+    Late { ws: String, secs: u64 },
+    #[error("spawn spec of {ws} could not finish: {why}")]
+    Lost { ws: String, why: String },
+}
 
-    cmd.args(["agent-spawn-spec", ws])
-        .env("OVERBRIDGE_ROOT", root)
-        .env("OVERBRIDGE_CALLER", "daemon")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
-    let child = cmd
-        .spawn()
-        .map_err(|err| format!("could not start {}: {err}", program.to_string_lossy()))?;
-    let out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
+/// The spec of `ws`, built over the env the daemon runs in (plus the root and caller a child would have been given).
+fn build(root: &Path, ws: &str) -> Result<Value, SpecError> {
+    let env = Env {
+        root: root.to_path_buf(),
+        cwd: root.to_path_buf(),
+        name: None,
+    };
+    let own = crate::export_run::ob_program().to_string_lossy().into_owned();
+    let var = |name: &str| match name {
+        "OVERBRIDGE_ROOT" => Some(root.display().to_string()),
+        "OVERBRIDGE_CALLER" => Some("daemon".to_owned()),
+        "OVERBRIDGE_SELF" => std::env::var(name).ok().or_else(|| Some(own.clone())),
+        _ => std::env::var(name).ok(),
+    };
+    let mut process = ob_launch::process_env();
+
+    process.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
+    process.insert("OVERBRIDGE_CALLER".to_owned(), "daemon".to_owned());
+    let mut warnings = std::io::sink();
+    let mut site = ob_launch::Site {
+        env: &env,
+        var: &var,
+        err: &mut warnings,
+    };
+
+    ob_launch::spawn_spec(&mut site, ws, &process).map_err(SpecError::Launch)
+}
+
+async fn spec(root: &Path, ws: &str) -> Result<Value, SpecError> {
+    let (root, name) = (root.to_path_buf(), ws.to_owned());
+    let built = tokio::task::spawn_blocking(move || build(&root, &name));
+
+    tokio::time::timeout(CHILD_LIMIT, built)
         .await
-        .map_err(|_late| {
-            format!(
-                "spawn spec of {ws} timed out after {} s",
-                CHILD_LIMIT.as_secs()
-            )
+        .map_err(|_late| SpecError::Late {
+            ws: ws.to_owned(),
+            secs: CHILD_LIMIT.as_secs(),
         })?
-        .map_err(|err| format!("spawn spec of {ws} could not finish: {err}"))?;
-
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-
-        return Err(stderr
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .map_or_else(
-                || format!("spawn spec failed: {}", out.status),
-                str::to_owned,
-            ));
-    }
-
-    serde_json::from_slice(&out.stdout).map_err(|err| format!("spawn spec of {ws}: {err}"))
+        .map_err(|err| SpecError::Lost {
+            ws: ws.to_owned(),
+            why: err.to_string(),
+        })?
 }
 
 /// Answer one `GET /ws/<ws>/spawn/agent` for the encoded name `encoded` (what `named` gave).
-pub(crate) async fn answer(root: &Path, program: &OsString, encoded: &str) -> Reply {
+pub(crate) async fn answer(root: &Path, encoded: &str) -> Reply {
     let Some(ws) = decode(encoded) else {
         return Reply::json(400, &json!({ "error": "bad workspace name" }));
     };
@@ -124,9 +140,9 @@ pub(crate) async fn answer(root: &Path, program: &OsString, encoded: &str) -> Re
         return Reply::json(404, &json!({ "error": format!("no workspace {ws}") }));
     }
 
-    match spec(root, program, &ws).await {
+    match spec(root, &ws).await {
         Ok(found) => Reply::json(200, &found),
-        Err(why) => Reply::json(502, &json!({ "error": why })),
+        Err(why) => Reply::json(502, &json!({ "error": why.to_string() })),
     }
 }
 
@@ -166,48 +182,31 @@ mod tests {
         );
     }
 
-    fn root_with(program: &str, body: &str) -> (tempfile::TempDir, OsString) {
+    fn root_with_state(state: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let meta = meta_dir(dir.path());
 
         std::fs::create_dir_all(&meta).expect("meta");
-        std::fs::write(
-            meta.join("state.json"),
-            r#"{"version":1,"workspaces":{"w1":{}}}"#,
-        )
-        .expect("state");
-        let script = dir.path().join(program);
+        std::fs::write(meta.join("state.json"), state).expect("state");
 
-        std::fs::write(&script, body).expect("script");
-        let mut mode = std::fs::metadata(&script).expect("meta").permissions();
-
-        std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o755);
-        std::fs::set_permissions(&script, mode).expect("chmod");
-
-        (dir, script.into_os_string())
+        dir
     }
 
     #[tokio::test]
-    async fn orchestration_tabs_get_a_spec_with_no_workspace() {
-        let (dir, program) = root_with(
-            "ob",
-            "#!/bin/sh\nprintf '{\"argv\":[\"%s\"],\"env\":{},\"cwd\":\"/r\"}' \"$2\"\n",
-        );
-        let root = answer(dir.path(), &program, "%40root").await;
-        let explore = answer(dir.path(), &program, "%40explore").await;
-        let other = answer(dir.path(), &program, "%40work").await;
+    async fn the_explore_tab_gets_a_spec_with_no_workspace() {
+        let dir = root_with_state(r#"{"version":1,"workspaces":{}}"#);
+        let explore = answer(dir.path(), "%40explore").await;
+        let other = answer(dir.path(), "%40work").await;
 
         assert_eq!(
+            [(explore.status, explore.body), (other.status, other.body)],
             [
-                (root.status, root.body),
-                (explore.status, explore.body),
-                (other.status, other.body),
-            ],
-            [
-                (200, r#"{"argv":["@root"],"env":{},"cwd":"/r"}"#.to_owned()),
                 (
                     200,
-                    r#"{"argv":["@explore"],"env":{},"cwd":"/r"}"#.to_owned()
+                    format!(
+                        r#"{{"argv":["overbridge","explore"],"env":{{}},"cwd":{:?}}}"#,
+                        dir.path()
+                    )
                 ),
                 (404, r#"{"error":"no workspace @work"}"#.to_owned()),
             ]
@@ -215,29 +214,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_childs_json_is_the_answer_and_a_failure_is_a_502() {
-        let (dir, program) = root_with(
-            "ob",
-            "#!/bin/sh\nprintf '{\"argv\":[\"claude\"],\"env\":{},\"cwd\":\"/w\"}'\n",
-        );
-        let good = answer(dir.path(), &program, "w1").await;
-        let missing = answer(dir.path(), &program, "w9").await;
-        let bad = answer(dir.path(), &program, "%zz").await;
-        let (broken_dir, broken) = root_with("ob", "#!/bin/sh\necho boom >&2\nexit 3\n");
-        let failed = answer(broken_dir.path(), &broken, "w1").await;
+    async fn a_bad_name_is_a_400_a_missing_workspace_a_404_and_a_broken_one_a_502() {
+        let dir = root_with_state(r#"{"version":1,"workspaces":{"w1":{}}}"#);
+        let missing = answer(dir.path(), "w9").await;
+        let bad = answer(dir.path(), "%zz").await;
+        let broken = answer(dir.path(), "w1").await;
 
         assert_eq!(
             [
-                (good.status, good.body),
                 (missing.status, missing.body),
                 (bad.status, bad.body),
-                (failed.status, failed.body),
+                (broken.status, broken.body),
             ],
             [
-                (200, r#"{"argv":["claude"],"env":{},"cwd":"/w"}"#.to_owned()),
                 (404, r#"{"error":"no workspace w9"}"#.to_owned()),
                 (400, r#"{"error":"bad workspace name"}"#.to_owned()),
-                (502, r#"{"error":"boom"}"#.to_owned()),
+                (502, r#"{"error":"state record has no repos"}"#.to_owned()),
             ]
         );
     }

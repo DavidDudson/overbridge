@@ -13,6 +13,7 @@ publish.workspace = true
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-devshell = { path = "../ob-devshell" }
 ob-diff = { path = "../ob-diff" }
 ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }
@@ -23,7 +24,6 @@ ob-stacks = { path = "../ob-stacks" }
 ob-ws = { path = "../ob-ws" }
 regress.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 toml.workspace = true

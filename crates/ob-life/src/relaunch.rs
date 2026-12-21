@@ -11,7 +11,6 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, SessionMode, now_ms, read_launcher, relaunch_request_path,
     write_relaunch_request,
 };
-use ob_ws::launch_fault;
 use ob_ws::{
     Handoff, LaunchFlags, Reason, agent_state, at_rest, is_empty_launch, launch_from_flags,
     only_model_changed, only_shorthands, thaw_first_message, uses_claude_only,
@@ -50,24 +49,7 @@ pub(crate) struct Options<'how> {
     pub(crate) force: bool,
 }
 
-pub(crate) fn current_launch(record: &Record) -> Result<AgentLaunch, Failure> {
-    match record.get("launch") {
-        None | Some(Value::Null) => Ok(AgentLaunch {
-            env: std::collections::BTreeMap::new(),
-            args: Vec::new(),
-            extra: ob_proto::extra::Extra::default(),
-        }),
-        Some(stored) => {
-            if let Some(fault) = launch_fault(stored) {
-                return Err(Failure::say(format!(
-                    "state record has a bad launch: {fault}"
-                )));
-            }
-
-            serde_json::from_value(stored.clone()).map_err(|odd| Failure::say(odd.to_string()))
-        }
-    }
-}
+pub(crate) use ob_launch::current_launch;
 
 /// Whether the live launcher of `ws` is up: its supervisor and its agent both run.
 fn live_launcher(ctx: &Ctx<'_>, ws: &str) -> Option<Launcher> {

@@ -15,7 +15,6 @@ name = "ob_life"
 [dependencies]
 ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
-ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
@@ -24,6 +23,7 @@ ob-gh = { path = "../ob-gh" }
 ob-guard = { path = "../ob-guard" }
 ob-git = { path = "../ob-git" }
 ob-history-native = { path = "../ob-history-native" }
+ob-launch = { path = "../ob-launch" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }

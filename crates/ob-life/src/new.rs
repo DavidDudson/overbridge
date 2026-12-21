@@ -1,8 +1,7 @@
 //! `overbridge new <name> [-r repo]... [--agent claude|agy]`: an empty workspace, its trust, files and worktrees, then its
 //! background tab (`createWorkspace` in `src/commands.ts`).
 
-use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ob_mux::TabFocus;
 use serde_json::{Map, Value, json};
@@ -19,9 +18,6 @@ const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|a
 /// The agents a workspace can run.
 pub(crate) const AGENTS: [&str; 2] = ["claude", "agy"];
 
-/// `agyTrust`'s settings file when `OVERBRIDGE_AGY_SETTINGS` does not name one, under the home folder.
-const AGY_SETTINGS: [&str; 3] = [".gemini", "antigravity-cli", "settings.json"];
-
 /// Whether `name` is a workspace name: `NAME_RE` of `src/paths.ts`.
 pub(crate) fn valid_name(name: &str) -> bool {
     let mut letters = name.chars();
@@ -32,31 +28,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
         && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
 }
 
-pub(crate) fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
-    var(name).filter(|text| !text.is_empty())
-}
-
-/// Claude's global config: `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
-pub(crate) fn claude_config(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
-    let base = non_empty(var, "CLAUDE_CONFIG_DIR")
-        .or_else(|| non_empty(var, "HOME"))
-        .unwrap_or_default();
-
-    Path::new(&base).join(".claude.json")
-}
-
-/// agy's user settings: `OVERBRIDGE_AGY_SETTINGS`, else the file under the home folder.
-pub(crate) fn agy_settings(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
-    non_empty(var, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
-        || {
-            AGY_SETTINGS.iter().fold(
-                PathBuf::from(non_empty(var, "HOME").unwrap_or_default()),
-                |path, part| path.join(part),
-            )
-        },
-        PathBuf::from,
-    )
-}
+pub(crate) use ob_launch::{agy_settings, claude_config, non_empty};
 
 /// The agent the root config runs for a new workspace.
 fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
@@ -76,14 +48,7 @@ pub(crate) fn trusted<Fault: std::fmt::Display>(
     ctx: &mut Ctx<'_>,
     change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
 ) -> Result<(), Failure> {
-    let warned = RefCell::new(Vec::new());
-    let done = change(&|text| warned.borrow_mut().push(text.to_owned()));
-
-    for line in warned.take() {
-        drop(writeln!(ctx.err, "{line}"));
-    }
-
-    done.map_err(|fault| Failure::say(fault.to_string()))
+    ob_launch::trusted(&mut *ctx.err, change)
 }
 
 /// What creating a workspace that exists says.
