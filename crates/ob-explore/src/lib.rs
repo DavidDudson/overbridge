@@ -11,6 +11,8 @@ mod repos;
 use ob_cli::Env;
 use ob_mux::Mux;
 
+pub use panes::{EXPLORE_TAB, Host as Panes, explore_dir, show_terminal, toggle_terminal};
+
 /// The commands this crate answers: the bare list. A word after it is another command's, which `run` leaves to them.
 pub const ROUTES: &[&[&str]] = &[&["explore"]];
 

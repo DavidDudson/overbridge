@@ -1,0 +1,32 @@
+[package]
+name = "ob-top-run"
+description = "overbridge top: the top pane's snapshot, `top run` and the pane host on this machine's files and children"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-apps = { path = "../ob-apps" }
+ob-cli = { path = "../ob-cli" }
+ob-config = { path = "../ob-config" }
+ob-explore = { path = "../ob-explore" }
+ob-feed = { path = "../ob-feed" }
+ob-git = { path = "../ob-git" }
+ob-mux = { path = "../ob-mux" }
+ob-pane = { path = "../ob-pane" }
+ob-sidebar = { path = "../ob-sidebar" }
+ob-spawn = { path = "../ob-spawn" }
+ob-top-cmd = { path = "../ob-top-cmd" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

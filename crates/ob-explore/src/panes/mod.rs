@@ -1,11 +1,11 @@
-//! The panel and terminal panes beside the repo list, found by title and opened or closed through the multiplexer (`src/explore.ts`).
+//! The panel and terminal panes beside the repo list, found by title and opened or closed through the multiplexer.
 
 use std::path::Path;
 
 use ob_mux::{Direction, Mux, MuxPane, NewPane};
 
 /// The tab, and the folder of the root that holds its checkouts.
-pub(crate) const EXPLORE_TAB: &str = "@explore";
+pub const EXPLORE_TAB: &str = "@explore";
 
 /// The panel's share of the tab beside the repo list.
 const PANEL_SIZE: &str = "75%";
@@ -57,10 +57,18 @@ impl Kind {
 }
 
 /// What the panes need to open: the multiplexer, the command that runs `overbridge`, and the root that holds the checkouts.
-pub(crate) struct Host<'a> {
+pub struct Host<'a> {
     pub mux: &'a dyn Mux,
     pub self_command: &'a [String],
     pub root: &'a Path,
+}
+
+impl std::fmt::Debug for Host<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Host")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
 }
 
 fn prefix(kind: Kind) -> String {
@@ -96,7 +104,8 @@ pub(crate) fn apps_to_stop(previous: Option<String>, next: &str) -> Option<Strin
 }
 
 /// Where a repo's checkout is.
-pub(crate) fn explore_dir(root: &Path, repo: &str) -> std::path::PathBuf {
+#[must_use]
+pub fn explore_dir(root: &Path, repo: &str) -> std::path::PathBuf {
     root.join(EXPLORE_TAB).join(repo)
 }
 
@@ -164,6 +173,46 @@ pub(crate) fn show_panel(repo: &str, host: &Host<'_>) -> Option<String> {
     } else {
         open_pane(repo, Kind::Panel, host)
     }
+}
+
+/// Leave one terminal open under the panel, on `repo`: another repo's is closed, a missing one opened; what failed, for the panel.
+#[must_use]
+pub fn show_terminal(repo: &str, host: &Host<'_>) -> Option<String> {
+    let panes = host.mux.list_panes();
+    let mine = title(Kind::Terminal, repo);
+    let open = panes_of(&panes, Kind::Terminal);
+    let stale: Vec<&MuxPane> = open
+        .iter()
+        .copied()
+        .filter(|pane| pane.title != mine)
+        .collect();
+
+    close_all(host, &stale);
+
+    if open.iter().any(|pane| pane.title == mine) {
+        None
+    } else {
+        open_pane(repo, Kind::Terminal, host)
+    }
+}
+
+/// The terminal button: close `repo`'s terminal when open, else open it; what failed, for the panel.
+#[must_use]
+pub fn toggle_terminal(repo: &str, host: &Host<'_>) -> Option<String> {
+    let panes = host.mux.list_panes();
+    let mine = title(Kind::Terminal, repo);
+    let open: Vec<&MuxPane> = panes_of(&panes, Kind::Terminal)
+        .into_iter()
+        .filter(|pane| pane.title == mine)
+        .collect();
+
+    if open.is_empty() {
+        return open_pane(repo, Kind::Terminal, host);
+    }
+
+    close_all(host, &open);
+
+    None
 }
 
 /// Close every panel and terminal, so the list does not leave them behind when it quits.

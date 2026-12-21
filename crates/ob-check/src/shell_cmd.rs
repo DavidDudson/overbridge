@@ -25,7 +25,7 @@ fn warn_on_stderr(message: &str) {
 
 /// `overbridge explore shell <repo>`: the user's shell in the explore checkout.
 ///
-/// It runs inside the repo's dev shell when it has one. A config that does not load, or a dev shell that cannot start, leaves a plain shell and says so (`exploreShell` in the removed `src/explore-run.ts`).
+/// It runs inside the repo's dev shell when it has one. A config that does not load, or a dev shell that cannot start, leaves a plain shell and says so.
 pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Exit {
     let dir = env.root.join("@explore").join(repo);
     let spec = match args::repo_config(env, &dir, repo) {

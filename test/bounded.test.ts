@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { type BoundDeps, bounded, deadline, DEADLINE_TICK_MS, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, LATE_FIRE_SLACK_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
 import { loadRootLayers, rootConfigPath } from "../src/config-read";
 import { run } from "../src/util";
-import { resetTimeoutCache, timeoutMs } from "../src/timeouts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -177,43 +176,6 @@ describe("bounded", () => {
 
     expect(await result).toBe(TIMED_OUT_CODE);
     expect(f.signals).toEqual(["4:SIGTERM"]);
-  });
-});
-
-describe("timeoutMs", () => {
-  afterEach(() => {
-    rmSync(rootConfigPath(), { force: true });
-    resetTimeoutCache();
-  });
-
-  test("defaults, then the root timeouts block, cached for 30 s", () => {
-    const file = rootConfigPath();
-    mkdirSync(dirname(file), { recursive: true });
-    rmSync(file, { force: true });
-    resetTimeoutCache();
-    expect(timeoutMs("pass", () => 1_000)).toBe(DEFAULT_TIMEOUT_SECONDS.pass * 1000);
-
-    writeFileSync(file, "timeouts:\n  pass-seconds: 9\n  gh-seconds: 4\n");
-    expect(timeoutMs("pass", () => 2_000)).toBe(DEFAULT_TIMEOUT_SECONDS.pass * 1000);
-    expect(timeoutMs("pass", () => 31_001)).toBe(9000);
-    expect(timeoutMs("gh", () => 31_002)).toBe(4000);
-    expect(timeoutMs("git", () => 31_003)).toBe(DEFAULT_TIMEOUT_SECONDS.git * 1000);
-  });
-
-  test("a broken root config leaves the defaults", () => {
-    const file = rootConfigPath();
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "timeouts:\n  pass-seconds: soon\n");
-    resetTimeoutCache();
-    expect(timeoutMs("refresh")).toBe(DEFAULT_TIMEOUT_SECONDS.refresh * 1000);
-    expect(() => loadRootLayers()).toThrow(/timeouts/);
-  });
-
-  test("an unknown key is a config error", () => {
-    const file = rootConfigPath();
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "timeouts:\n  sometimes-seconds: 3\n");
-    expect(() => loadRootLayers()).toThrow(/sometimes-seconds/);
   });
 });
 

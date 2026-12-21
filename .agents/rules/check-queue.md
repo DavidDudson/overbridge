@@ -25,7 +25,6 @@ paths:
   - "crates/obd/src/priority_run.rs"
   - "crates/obd/src/reap_run.rs"
   - "crates/ob-proc/**"
-  - "src/timeouts.ts"
   - "test/bounded-spawns.test.ts"
   - "crates/ob-config/src/root/limits.rs"
 ---
