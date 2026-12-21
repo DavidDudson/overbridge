@@ -26,7 +26,7 @@ paths:
 - Mutate claims only through `withState()` (lockfile plus atomic rename; a throw writes nothing).
 - Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `src/scaffold.ts` and `src/layout.ts`.
 - Change only the one key in `~/.claude.json` (`claude-trust.ts`) and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
-- Run tests through `just test [files]` (`test/run.ts`). It sets a temp `OVERBRIDGE_ROOT`, Claude config and agy settings and clears `OVERBRIDGE_NAME`, `TMUX*`; `test/helpers/isolate-env.ts` refuses a plain `bun test`.
+- Run tests through `just rs-test` or `cargo test -p <crate>`.
 - Drive e2e tests through `useE2e` in `test/helpers/e2e.ts`. Keep each `test/e2e-*.test.ts` under about 400 lines.
 - Read gh-stack's catalog in `src/stack.ts`; claims cover whole stacks via `cover()`.
 
