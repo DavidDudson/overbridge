@@ -1,0 +1,20 @@
+{
+  "name": "bash-guard-apply-ob-binary",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ob guard apply abc12345"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "applying or rejecting a rule change is the user's: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`) and the user decides"
+  }
+}
