@@ -1,29 +1,26 @@
 //! `explore panel <repo>`: the top panel over the @explore checkout of `repo`, with its terminal button and the sync that keeps the checkout
 //! current while its tab is focused.
 
-use std::io::BufRead as _;
-use std::process::Command;
-use std::sync::Arc;
-use std::time::Duration;
-
 use ob_cli::Env;
 use ob_explore::{EXPLORE_TAB, Panes, explore_dir};
 use ob_top_cmd::TopPane;
+use std::io::BufRead as _;
+use std::process::Command;
+use std::sync::Arc;
 
 use crate::host::{Machine, Parts, now_ms};
 use crate::io::{RunIo, drive};
+use crate::limits::Limits;
 use crate::panel::{Panel, SYNC_LIMIT, Syncer, sync_message};
 use crate::snapshot::{Claim, RepoAt, Scope};
+use crate::top_run::without_via_ob;
 
-/// How long the default branch read may take.
-const GIT_LIMIT: Duration = Duration::from_secs(5);
-
-fn default_branch(env: &Env, repo: &str) -> Option<String> {
+fn default_branch(env: &Env, repo: &str, limits: Limits) -> Option<String> {
     ob_git::bare_git(
         &env.root,
         repo,
         &["symbolic-ref", "--short", "HEAD"],
-        GIT_LIMIT,
+        limits.git,
     )
     .ok()
     .map(|name| name.trim().to_owned())
@@ -58,7 +55,7 @@ pub(crate) fn run(env: &Env, repo: &str, io: &mut RunIo<'_>) -> i32 {
             repo: repo.to_owned(),
             dir,
             claim: Claim {
-                branch: default_branch(env, repo),
+                branch: default_branch(env, repo, Limits::load(&env.root.join("config.yml"))),
                 pr: None,
             },
         }],
@@ -72,6 +69,7 @@ pub(crate) fn run(env: &Env, repo: &str, io: &mut RunIo<'_>) -> i32 {
         let mut command = Command::new(program);
 
         command.args(lead).args(["explore", "sync", &name]);
+        without_via_ob(&mut command);
 
         sync_message(ob_spawn::capture(&mut command, SYNC_LIMIT))
     }));

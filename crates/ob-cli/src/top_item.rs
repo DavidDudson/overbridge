@@ -24,7 +24,7 @@ pub(crate) struct Pm {
     base: Option<String>,
 }
 
-/// `itemIdOf` over a repo's resolved config: the work item `branch` names, empty when it names none or the config sets no
+/// The work item `branch` names, empty when it names none or the config sets no
 /// project management this port reads.
 #[must_use]
 pub fn item_id_of(config: &Value, branch: &str) -> String {
@@ -81,7 +81,7 @@ impl Pm {
         .ok_or(())
     }
 
-    /// `itemIdOf`: the item a branch names, empty when it names none.
+    /// The item a branch names, empty when it names none.
     pub(crate) fn item_id(&self, branch: &str) -> String {
         self.id_from_branch(branch).unwrap_or_default()
     }

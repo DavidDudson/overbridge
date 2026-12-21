@@ -1,24 +1,23 @@
 //! The machine side of the panel's reads: the top cache, state, each repo's config, its apps' records and probes, the
 //! usage sample and whether the workspace can be wiped.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_apps::{Found, Ready, Spec};
 use ob_cli::Env;
-use ob_config::{RootLayers, load_config_file, load_root_layers};
+use ob_config::load_config_file;
 use ob_sidebar::top_cache_fault;
 use ob_top_cmd::{AppStatus, Failure, Ide, Snapshot};
 use serde_json::Value;
 
+use crate::limits::{Limits, RootCache};
 use crate::snapshot::{
     AppRead, ButtonSpec, Cache, Claim, EditorEnv, Extras, Reads, RepoAt, RepoRead, Scope, snapshot,
 };
 use crate::usage::{fresh, parse_usage, usage_title};
-
-/// How long one git read of an app's branch may take.
-const GIT_LIMIT: Duration = Duration::from_secs(5);
 
 /// Whether `ws` can be wiped now; the front supplies it, since the check lives above this crate.
 pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
@@ -26,7 +25,7 @@ pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
 /// This machine's files, children and probes behind the panel's [`Reads`].
 pub struct System<'sys> {
     env: &'sys Env,
-    layers: Result<RootLayers, Failure>,
+    root: RefCell<RootCache<'static>>,
     cleanable: Cleanable<'sys>,
 }
 
@@ -128,7 +127,7 @@ const fn status_word(status: ob_apps::Status) -> AppStatus {
 }
 
 /// Whether the repo's checkout is on a branch other than the repo's default; a detached or missing checkout is not.
-fn on_feature_branch(root: &Path, repo: &str, dir: &Path) -> bool {
+fn on_feature_branch(root: &Path, repo: &str, dir: &Path, git: Duration) -> bool {
     if !dir.exists() {
         return false;
     }
@@ -138,19 +137,25 @@ fn on_feature_branch(root: &Path, repo: &str, dir: &Path) -> bool {
         .arg("-C")
         .arg(dir)
         .args(["branch", "--show-current"]);
-    let current = ob_spawn::capture(&mut command, GIT_LIMIT)
+    let current = ob_spawn::capture(&mut command, git)
         .ok()
         .filter(|got| got.success)
         .map(|got| got.stdout.trim().to_owned())
         .filter(|name| !name.is_empty());
     let Some(current) = current else { return false };
-    let default = ob_git::bare_git(root, repo, &["symbolic-ref", "--short", "HEAD"], GIT_LIMIT)
+    let default = ob_git::bare_git(root, repo, &["symbolic-ref", "--short", "HEAD"], git)
         .map(|out| out.trim().to_owned());
 
     default.is_ok_and(|name| name != current)
 }
 
-fn app_read(env: &Env, ws: &str, at: &RepoAt, raw: &Value) -> Result<AppRead, Failure> {
+fn app_read(
+    env: &Env,
+    ws: &str,
+    at: &RepoAt,
+    raw: &Value,
+    git: Duration,
+) -> Result<AppRead, Failure> {
     let spec: Spec = ob_apps::spec_of(raw)
         .ok_or_else(|| Failure("apps: not in the shape the schema allows".to_owned()))?;
     let dir = PathBuf::from(&at.dir);
@@ -162,7 +167,7 @@ fn app_read(env: &Env, ws: &str, at: &RepoAt, raw: &Value) -> Result<AppRead, Fa
         Some(Ready::Http(url)) => Some(url.clone()),
         Some(Ready::Tcp(_)) | None => None,
     };
-    let available = !spec.feature_branch || on_feature_branch(&env.root, &at.repo, &dir);
+    let available = !spec.feature_branch || on_feature_branch(&env.root, &at.repo, &dir, git);
     let found = Found {
         repo: at.repo.clone(),
         dir,
@@ -189,10 +194,14 @@ impl<'sys> System<'sys> {
     pub fn new(env: &'sys Env, cleanable: Cleanable<'sys>) -> Self {
         Self {
             env,
-            layers: load_root_layers(&env.root.join("config.yml"))
-                .map_err(|fault| Failure(fault.to_string())),
+            root: RefCell::new(RootCache::new(env.root.join("config.yml"))),
             cleanable,
         }
+    }
+
+    /// The time limits of the root config now.
+    pub(crate) fn limits(&self) -> Limits {
+        self.root.borrow_mut().limits()
     }
 
     /// The server's usage line for `ws`'s title; none when the server is switched off.
@@ -231,7 +240,9 @@ impl<'sys> System<'sys> {
 
 impl Reads for System<'_> {
     fn repo(&self, ws: &str, at: &RepoAt) -> Result<RepoRead, Failure> {
-        let layers = self.layers.as_ref().map_err(Clone::clone)?;
+        let layers = self.root.borrow_mut().layers();
+        let limits = Limits::of(&layers);
+        let layers = layers.as_ref().as_ref().map_err(Clone::clone)?;
         let owner = ob_cli::repos::owner_of(self.env, layers, &at.repo)
             .ok_or_else(|| Failure("cannot read the repo registry".to_owned()))?;
         let file = Path::new(&at.dir).join("overbridge.yml");
@@ -247,7 +258,7 @@ impl Reads for System<'_> {
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .map(|raw| app_read(self.env, ws, at, raw))
+            .map(|raw| app_read(self.env, ws, at, raw, limits.git))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(RepoRead {

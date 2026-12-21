@@ -15,6 +15,7 @@ use crate::press::drain_presses;
 use crate::read::{Cleanable, System, workspace_scope};
 use crate::snapshot::Scope;
 use crate::task::Task;
+use crate::top_run::without_via_ob;
 
 /// The server's rebuild of the cache: none when no server answers, else how it went.
 pub type Serve = Arc<dyn Fn(&str, bool) -> Option<Result<(), String>> + Send + Sync>;
@@ -30,12 +31,6 @@ const HIDDEN_POLL_MS: i64 = 30_000;
 
 /// How long a height fit that failed waits before the next is sent.
 const FIT_RETRY: Duration = Duration::from_secs(5);
-
-/// A child that runs longer than this is killed.
-const CHILD_LIMIT: Duration = Duration::from_secs(120);
-
-/// How long a git read may take.
-const GIT_LIMIT: Duration = Duration::from_secs(5);
 
 /// The command that stands in for one that is not installed.
 const ALT_COMMANDS: &[(&str, &str)] = &[("zed", "zeditor")];
@@ -118,6 +113,7 @@ impl<'a> Machine<'a> {
 pub(crate) fn outcome(
     words: &[String],
     result: std::io::Result<ob_spawn::Captured>,
+    limit: Duration,
 ) -> (bool, String) {
     match result {
         Ok(done) => {
@@ -144,22 +140,27 @@ pub(crate) fn outcome(
             false,
             format!(
                 "timed out after {}s: check the PR before retrying",
-                CHILD_LIMIT.as_secs()
+                limit.as_secs()
             ),
         ),
         Err(fault) => (false, format!("could not run {}: {fault}", words.join(" "))),
     }
 }
 
-fn run_own(own: &[String], words: &[String]) -> std::io::Result<ob_spawn::Captured> {
+fn run_own(
+    own: &[String],
+    words: &[String],
+    limit: Duration,
+) -> std::io::Result<ob_spawn::Captured> {
     let Some((program, lead)) = own.split_first() else {
         return Err(std::io::Error::other("no command to run overbridge with"));
     };
     let mut command = Command::new(program);
 
     command.args(lead).args(words);
+    without_via_ob(&mut command);
 
-    ob_spawn::capture(&mut command, CHILD_LIMIT)
+    ob_spawn::capture(&mut command, limit)
 }
 
 /// `owner/name` of a GitHub remote URL (ssh or https); none for any other host.
@@ -177,22 +178,27 @@ pub(crate) fn owner_repo(url: &str) -> Option<String> {
     .then(|| format!("{owner}/{name}"))
 }
 
-fn slug_of_dir(dir: &str) -> Option<String> {
+fn slug_of_dir(dir: &str, limit: Duration) -> Option<String> {
     let mut command = Command::new("git");
 
     command.args(["-C", dir, "remote", "get-url", "origin"]);
 
-    let got = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
+    let got = ob_spawn::capture(&mut command, limit).ok()?;
 
     got.success.then(|| owner_repo(got.stdout.trim())).flatten()
 }
 
-/// The `ob` words that carry out `job` for `ws`.
-fn words_for(job: &Job, snap: &Snapshot, ws: &str) -> Result<Vec<String>, Failure> {
+/// The `ob` words that carry out `job` for `ws`; `slug` names the GitHub repo of a checkout.
+fn words_for(
+    job: &Job,
+    snap: &Snapshot,
+    ws: &str,
+    slug: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<String>, Failure> {
     let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
     let gone = || Failure("that button is no longer there".to_owned());
     let pr_ref = |pr: &ob_top_cmd::PrTarget| {
-        slug_of_dir(&pr.dir)
+        slug(&pr.dir)
             .map(|slug| format!("{slug}#{}", pr.number))
             .ok_or_else(|| Failure(format!("PR #{}: no repo to act on", pr.number)))
     };
@@ -257,7 +263,11 @@ pub(crate) fn resolved(cmd: &[String], installed: &dyn Fn(&str) -> bool) -> Vec<
 fn detached(program: &str, args: &[String]) -> bool {
     use std::os::unix::process::CommandExt as _;
 
-    Command::new(program)
+    let mut command = Command::new(program);
+
+    without_via_ob(&mut command);
+
+    command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -267,7 +277,13 @@ fn detached(program: &str, args: &[String]) -> bool {
         .is_ok()
 }
 
-fn refresh_run(serve: &Serve, own: &[String], ws: &str, force: bool) -> Result<(), Failure> {
+fn refresh_run(
+    serve: &Serve,
+    own: &[String],
+    ws: &str,
+    force: bool,
+    limit: Duration,
+) -> Result<(), Failure> {
     // through the server when it is up; otherwise a child process rebuilds the cache
     if let Some(served) = serve(ws, force) {
         return served.map_err(Failure);
@@ -281,12 +297,12 @@ fn refresh_run(serve: &Serve, own: &[String], ws: &str, force: bool) -> Result<(
         words.push("--force".to_owned());
     }
 
-    match run_own(own, &words) {
+    match run_own(own, &words, limit) {
         Ok(done) if done.success => Ok(()),
         Err(fault) if fault.kind() == std::io::ErrorKind::TimedOut => {
             Err(Failure("timed out".to_owned()))
         }
-        other => Err(Failure(outcome(&words, other).1)),
+        other => Err(Failure(outcome(&words, other, limit).1)),
     }
 }
 
@@ -364,7 +380,11 @@ impl Refresher for Machine<'_> {
     fn begin_refresh(&mut self, force: bool) {
         let (serve, own, ws) = (Arc::clone(&self.serve), self.own.clone(), self.ws.clone());
 
-        self.refresh = Some(Task::start(move || refresh_run(&serve, &own, &ws, force)));
+        let limit = self.system.limits().child;
+
+        self.refresh = Some(Task::start(move || {
+            refresh_run(&serve, &own, &ws, force, limit)
+        }));
     }
 
     fn poll_refresh(&mut self) -> Option<Result<(), Failure>> {
@@ -388,14 +408,16 @@ impl Actions for Machine<'_> {
 
             return Ok(());
         }
-        let words = words_for(job, snap, &self.ws)?;
+        let limits = self.system.limits();
+        let words = words_for(job, snap, &self.ws, &|dir| slug_of_dir(dir, limits.git))?;
         let own = self.own.clone();
         let owner = job.clone();
 
         self.jobs.push((
             job.clone(),
             Task::start(move || {
-                let (ok, message) = outcome(&words, run_own(&own, &words));
+                let (ok, message) =
+                    outcome(&words, run_own(&own, &words, limits.child), limits.child);
 
                 Done {
                     job: owner,
@@ -477,6 +499,7 @@ impl Rows for Machine<'_> {
         let Some(pane) = self.mux.own_pane_id().map(str::to_owned) else {
             return false;
         };
+        let limit = self.system.limits().child;
         let (own, words) = (
             self.own.clone(),
             vec![
@@ -489,7 +512,7 @@ impl Rows for Machine<'_> {
 
         self.fit.sent = Some(Instant::now());
         self.fit.flight = Some((
-            Task::start(move || run_own(&own, &words).is_ok_and(|done| done.success)),
+            Task::start(move || run_own(&own, &words, limit).is_ok_and(|done| done.success)),
             rows,
         ));
 
@@ -538,7 +561,11 @@ mod tests {
 
         for (result, (ok, message)) in cases {
             assert_eq!(
-                outcome(&words(&["app", "web", "start"]), result),
+                outcome(
+                    &words(&["app", "web", "start"]),
+                    result,
+                    Duration::from_secs(120)
+                ),
                 (ok, message.to_owned())
             );
         }
@@ -575,6 +602,10 @@ mod tests {
         );
     }
 
+    fn no_slug(_dir: &str) -> Option<String> {
+        None
+    }
+
     #[test]
     fn a_press_becomes_the_ob_words_that_carry_it_out() {
         let snap: Snapshot = serde_json::from_str(
@@ -585,30 +616,82 @@ mod tests {
         .expect("snapshot");
 
         assert_eq!(
-            words_for(&Job::Start(0), &snap, "w1").ok(),
+            words_for(&Job::Start(0), &snap, "w1", &no_slug).ok(),
             Some(words(&[
                 "app", "web", "start", "--ws", "w1", "--repo", "api"
             ]))
         );
         assert_eq!(
-            words_for(&Job::Stop(0), &snap, "w1").ok(),
+            words_for(&Job::Stop(0), &snap, "w1", &no_slug).ok(),
             Some(words(&[
                 "app", "web", "stop", "--ws", "w1", "--repo", "api"
             ]))
         );
         assert_eq!(
-            words_for(&Job::Run(0), &snap, "w1").ok(),
+            words_for(&Job::Run(0), &snap, "w1", &no_slug).ok(),
             Some(words(&[
                 "top", "run", "deploy", "--ws", "w1", "--repo", "api"
             ]))
         );
         assert_eq!(
-            words_for(&Job::Pane(ob_top_cmd::Pane::Diff), &snap, "w1").ok(),
+            words_for(&Job::Pane(ob_top_cmd::Pane::Diff), &snap, "w1", &no_slug).ok(),
             Some(words(&["layout", "pane", "w1", "diff"]))
         );
         assert_eq!(
-            words_for(&Job::Start(3), &snap, "w1"),
+            words_for(&Job::Start(3), &snap, "w1", &no_slug),
             Err(Failure("that button is no longer there".to_owned()))
         );
+    }
+
+    fn target(number: u64, dir: &str) -> ob_top_cmd::PrTarget {
+        ob_top_cmd::PrTarget {
+            repo: "api".to_owned(),
+            number,
+            dir: dir.to_owned(),
+            draft: false,
+            stack: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_pr_press_becomes_prs_act_on_the_slug_and_number() {
+        let snap: Snapshot = serde_json::from_str(r#"{"ws":"w1","dir":"/w/w1","links":[],"apps":[],"headline":null,"title":null,"usage":null,"ide":null,"editor":null,"panes":null,"back":null,"cleanup":false,"message":null,"custom":[]}"#)
+            .expect("snapshot");
+        let slug = |dir: &str| (dir == "/w/api").then(|| "acme/api".to_owned());
+        let cases = [
+            (
+                Job::Ready {
+                    pr: target(7, "/w/api"),
+                    ready: true,
+                },
+                Ok(words(&["prs", "act", "ready", "acme/api#7"])),
+            ),
+            (
+                Job::Ready {
+                    pr: target(7, "/w/api"),
+                    ready: false,
+                },
+                Ok(words(&["prs", "act", "draft", "acme/api#7"])),
+            ),
+            (
+                Job::Merge(target(12, "/w/api")),
+                Ok(words(&["prs", "act", "merge", "acme/api#12"])),
+            ),
+            (
+                Job::Merge(target(7, "/w/elsewhere")),
+                Err(Failure("PR #7: no repo to act on".to_owned())),
+            ),
+            (
+                Job::Ready {
+                    pr: target(7, "/w/elsewhere"),
+                    ready: true,
+                },
+                Err(Failure("PR #7: no repo to act on".to_owned())),
+            ),
+        ];
+
+        for (job, want) in cases {
+            assert_eq!(words_for(&job, &snap, "w1", &slug), want, "{job:?}");
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! The usage part of a top panel's title (`usageTitle` of the TypeScript): the workspace's CPU, memory, processes and
+//! The usage part of a top panel's title: the workspace's CPU, memory, processes and
 //! running subagents, then the server's, from the sample the server writes to `<meta>/usage.json`.
 
 use serde_json::Value;

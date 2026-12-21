@@ -3,6 +3,7 @@
 mod explore_panel;
 mod host;
 mod io;
+mod limits;
 mod panel;
 mod press;
 mod read;

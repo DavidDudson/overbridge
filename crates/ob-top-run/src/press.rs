@@ -1,5 +1,5 @@
 //! The keys `top press` queues for a panel: `<meta>/top-press/<tab>` holds one `<ms> <key>` line per press, and the panel of that tab
-//! takes them (`drainPresses` of the TypeScript).
+//! takes them.
 
 use std::path::Path;
 
@@ -56,6 +56,18 @@ mod tests {
         let text = "1000 y\n9000 p\n9500 z\n9800 yy\nbad line\n9900 C\n";
 
         assert_eq!(parse_presses(text, 10_000), vec!["p", "C"]);
+    }
+
+    #[test]
+    fn a_press_is_kept_at_the_max_age_and_dropped_past_it() {
+        let text = "7000 p\n6999 C\n";
+
+        assert_eq!(parse_presses(text, 10_000), vec!["p"]);
+    }
+
+    #[test]
+    fn the_keys_are_the_ones_ob_life_queues() {
+        assert_eq!(PRESS_KEYS, "123456789ipuwcetDCbymro");
     }
 
     #[test]

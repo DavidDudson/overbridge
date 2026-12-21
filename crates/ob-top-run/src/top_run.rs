@@ -1,5 +1,5 @@
 //! `top run <id> --repo <repo> [--ws <ws>]`: run the `run` command of one configured button, as the panel would
-//! (`runCustomButton` of the TypeScript).
+//! as the panel would.
 
 use ob_top_cmd::Failure;
 
@@ -10,6 +10,15 @@ use crate::snapshot::CustomButton;
 pub struct ButtonRun {
     pub code: i32,
     pub message: String,
+}
+
+/// The variable the TypeScript front sets on the `ob` it forwards to, so a command `ob` declines is not forwarded again. A child of the pane
+/// must not inherit it, or a command of its that only the TypeScript serves would refuse to run.
+const VIA_OB: &str = "OVERBRIDGE_VIA_OB";
+
+/// Leave the forwarding mark out of the environment of `command`.
+pub(crate) fn without_via_ob(command: &mut std::process::Command) {
+    command.env_remove(VIA_OB);
 }
 
 /// Starts `command` detached in `dir` with `env` on top of ours.
@@ -75,6 +84,7 @@ impl Starter for Detached {
             .args(["-c", command])
             .current_dir(dir)
             .envs(env)
+            .env_remove(VIA_OB)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -164,6 +174,17 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn a_child_does_not_inherit_the_forwarding_mark() {
+        let mut command = std::process::Command::new("ob");
+
+        without_via_ob(&mut command);
+
+        let env: Vec<_> = command.get_envs().collect();
+
+        assert_eq!(env, vec![(std::ffi::OsStr::new("OVERBRIDGE_VIA_OB"), None)]);
     }
 
     #[test]

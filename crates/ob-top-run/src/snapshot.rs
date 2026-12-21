@@ -1,5 +1,4 @@
-//! What the top panel draws, from the cache and what each claimed repo's config and apps say (`snapshotTop` and
-//! `customButtonFor` of the TypeScript). Pure over the reads in [`Reads`], so the rules replay from a golden.
+//! What the top panel draws, from the cache and what each claimed repo's config and apps say. Pure over the reads in [`Reads`], so the rules replay from a golden.
 
 use std::collections::BTreeMap;
 
@@ -121,7 +120,7 @@ pub struct Extras {
     pub env: EditorEnv,
 }
 
-/// `buttonEnv`: the env a configured button's commands run with.
+/// The env a configured button's commands run with.
 fn button_env(
     ws: &str,
     repo: &str,

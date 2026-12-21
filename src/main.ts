@@ -280,7 +280,7 @@ async function main(argv: string[]): Promise<number> {
 }
 
 async function runPerf(): Promise<number> {
-  return await viaOb("perf", [], 2 ** 31 - 1);
+  return await viaOb("perf", [], null);
 }
 
 async function runRequests(): Promise<number> {
@@ -293,7 +293,7 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   if (sub === undefined) {
     return await viaOb("explore", []);
   } else if (sub === "panel" && repo && !extra.length) {
-    return await viaOb("explore", ["panel", repo]);
+    return await viaOb("explore", ["panel", repo], null);
   } else if (sub === "shell" && repo && !extra.length) {
     return await viaOb("explore", ["shell", repo]);
   } else {
@@ -315,7 +315,7 @@ async function runTop({ rest }: Ctx): Promise<number> {
   // the pane, run, refresh, press and sweep are served by ob alone
   const [sub] = rest;
 
-  return await viaOb("top", rest, sub === "sweep" ? SWEEP_MS : sub === "press" || sub === "refresh" ? undefined : 2 ** 31 - 1);
+  return await viaOb("top", rest, sub === undefined ? null : (TOP_TIMEOUT_MS.get(sub) ?? null));
 }
 
 async function runLocalReviewPane(): Promise<number> {
@@ -326,10 +326,18 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
-const SWEEP_MS = 10 * 60_000;
+/** The limit `viaOb` puts on a short command. */
+const DEFAULT_VIA_OB_MS = 60_000;
 
-/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
-async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
+/** How long `top <sub>` may run in ms. A pane or `top run` is not here and has no limit. */
+const TOP_TIMEOUT_MS: ReadonlyMap<string, number> = new Map([
+  ["sweep", 10 * 60_000],
+  ["press", DEFAULT_VIA_OB_MS],
+  ["refresh", DEFAULT_VIA_OB_MS],
+]);
+
+/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. `timeout` is how long it may run in ms; null: no limit, for a pane that stays open. */
+async function viaOb(command: string, rest: readonly string[], timeout: number | null = DEFAULT_VIA_OB_MS): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
   // `ob` runs this CLI again when it declines a command; a second hop would loop
@@ -341,7 +349,7 @@ async function viaOb(command: string, rest: readonly string[], timeout = 60_000)
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env: { ...process.env, OVERBRIDGE_VIA_OB: "1" } });
+  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", ...(timeout === null ? {} : { timeout }), env: { ...process.env, OVERBRIDGE_VIA_OB: "1" } });
 
   return await child.exited;
 }
