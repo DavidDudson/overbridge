@@ -42,10 +42,7 @@ pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     if let Some(dir) = var("OVERBRIDGE_PACKAGE").filter(|text| !text.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    let command = var("OVERBRIDGE_TS")
-        .filter(|text| !text.is_empty())
-        .unwrap_or_else(|| "overbridge".to_owned());
-    let program = on_path(&command, var)?;
+    let program = on_path("overbridge", var)?;
     let real = std::fs::canonicalize(program).ok()?;
 
     real.ancestors()

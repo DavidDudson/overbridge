@@ -8,11 +8,10 @@ use predicates::prelude::*;
 
 type Res = Result<(), Box<dyn Error>>;
 
-/// `ob` over a root holding a root config, with no `OVERBRIDGE_TS` fallback to fall back to.
+/// `ob` over a root holding a root config.
 fn ob(root: &std::path::Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
     cmd.env("OVERBRIDGE_ROOT", root)
-        .env("OVERBRIDGE_TS", "/nonexistent/overbridge")
         .env_remove("OVERBRIDGE_NAME")
         .env_remove("OVERBRIDGE_TAB")
         .env_remove("CLAUDECODE");

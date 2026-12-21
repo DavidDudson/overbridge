@@ -50,7 +50,7 @@ impl Host<'static> {
                 .map(PathBuf::from)
         };
         let package = named("OVERBRIDGE_PACKAGE").or_else(|| {
-            let bin = std::fs::canonicalize(named("OVERBRIDGE_TS")?).ok()?;
+            let bin = std::fs::canonicalize(std::env::current_exe().ok()?).ok()?;
 
             Some(bin.parent()?.parent()?.join("share").join("overbridge"))
         });
