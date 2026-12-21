@@ -325,7 +325,7 @@ impl Host for System<'_> {
             .map_or_else(
                 || "--:--:--".to_owned(),
                 |at| {
-                    at.to_zoned(jiff::tz::TimeZone::system())
+                    at.to_zoned_datetime(jiff::tz::TimeZone::system())
                         .strftime("%H:%M:%S")
                         .to_string()
                 },

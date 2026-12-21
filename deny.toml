@@ -33,6 +33,8 @@ skip = [
   { crate = "base64@0.22.1", reason = "reqwest 0.12 (via ob-gh) pins base64 0.22" },
   { crate = "getrandom@0.2.17", reason = "ring 0.17 (via rustls) pins getrandom 0.2" },
   { crate = "hashbrown@0.16.1", reason = "gix (clru, gix-index) pins hashbrown 0.16" },
+  { crate = "jiff@0.2.46", reason = "gix-diff (via gix) pins jiff 0.2; ob crates use jiff 1" },
+  { crate = "jiff-static@0.2.46", reason = "the macro half of jiff 0.2 above" },
   { crate = "syn@2.0.119", reason = "maybe-async (gix-protocol) and thiserror-impl 1 stay on syn 2" },
   { crate = "thiserror@1.0.69", reason = "filedescriptor (via portable-pty) pins thiserror 1" },
   { crate = "thiserror-impl@1.0.69", reason = "the macro half of thiserror 1 above" },
