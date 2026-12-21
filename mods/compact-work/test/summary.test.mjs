@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "./expect.mjs";
 import {
   bashChanges,
-  type Call,
+
   ChangeKind,
   changedIn,
   cleanText,
@@ -37,12 +37,12 @@ import {
   truncatePath,
   turnLine,
   usesText,
-} from "../mods/compact-work/hooks/summary";
+} from "../hooks/summary.mjs";
 
 const CWD = "/repo";
 
 /** A finished, successful call; a test overrides what it is about. */
-const call = (tool: string, input: Call["input"] = {}, over: Partial<Call> = {}): Call => ({
+const call = (tool, input = {}, over = {}) => ({
   tool,
   input,
   output: undefined,
@@ -52,21 +52,21 @@ const call = (tool: string, input: Call["input"] = {}, over: Partial<Call> = {})
   ...over,
 });
 
-const readOutput = (numLines: number, totalLines = numLines, startLine = 1) => ({
+const readOutput = (numLines, totalLines = numLines, startLine = 1) => ({
   type: "text",
   file: { filePath: "/repo/src/a.ts", content: "", numLines, startLine, totalLines },
 });
 
-type BashOutput = {
-  stdout: string;
-  stderr: string;
-  interrupted: boolean;
-  gitOperation?: object;
-  bashEditDiff?: object;
-  hiddenRunFailure?: string;
-};
 
-const bashOutput = (over: Partial<BashOutput> = {}): BashOutput => ({ stdout: "", stderr: "", interrupted: false, ...over });
+
+
+
+
+
+
+
+
+const bashOutput = (over = {}) => ({ stdout: "", stderr: "", interrupted: false, ...over });
 
 describe("rowLine", () => {
   test("names a read file relative to the cwd with its line count", () => {
@@ -353,9 +353,9 @@ describe("read fold", () => {
   const read = (lines = 1, content = "") =>
     call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { output: { ...readOutput(lines), file: { ...readOutput(lines).file, content } } });
 
-  const keyOf = (c: Call) => readFoldKey(c, rowOf(c, CWD));
+  const keyOf = (c) => readFoldKey(c, rowOf(c, CWD));
 
-  const drawn = (fold: ReturnType<typeof createReadFold>, id: string | undefined, c: Call) => foldReadRow(fold, id, c, rowOf(c, CWD));
+  const drawn = (fold, id, c) => foldReadRow(fold, id, c, rowOf(c, CWD));
 
   test("folds consecutive identical reads into the first row", () => {
     const fold = createReadFold();
@@ -478,7 +478,7 @@ describe("collapsedParts", () => {
 
 describe("linesOf", () => {
   test("sums the lines of every change", () => {
-    const change = (added: number, removed: number) => ({ path: "/repo/a.ts", rel: "a.ts", kind: ChangeKind.Update, added, removed });
+    const change = (added, removed) => ({ path: "/repo/a.ts", rel: "a.ts", kind: ChangeKind.Update, added, removed });
     expect(linesOf([change(3, 1), change(2, 4)])).toEqual({ added: 5, removed: 5 });
   });
 });

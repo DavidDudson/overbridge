@@ -6,9 +6,6 @@ paths:
   - "src/layout.ts"
   - "src/claude-trust.ts"
   - "src/stack.ts"
-  - "test/run.ts"
-  - "test/helpers/**"
-  - "test/e2e-*.test.ts"
   - "src/agy.ts"
   - "src/send.ts"
   - "src/admin.ts"
@@ -26,8 +23,6 @@ paths:
 - Mutate claims only through `withState()` (lockfile plus atomic rename; a throw writes nothing).
 - Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `src/scaffold.ts` and `src/layout.ts`.
 - Change only the one key in `~/.claude.json` (`claude-trust.ts`) and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
-- Run tests through `just rs-test` or `cargo test -p <crate>`.
-- Drive e2e tests through `useE2e` in `test/helpers/e2e.ts`. Keep each `test/e2e-*.test.ts` under about 400 lines.
 - Read gh-stack's catalog in `src/stack.ts`; claims cover whole stacks via `cover()`.
 
 - Choose a workspace's agent once, at creation: `start --agent`, else the first matching root `agent-rules` entry, else root `agent`. Store it in `WorkspaceState.agent`; read it with `agentOf`. Keep the TypeScript and Rust `start` order identical.

@@ -1,0 +1,316 @@
+//! Guards on files that are not Rust: the skills' load-bearing lines, and the decisions of the CI shell scripts.
+//! Every expectation is written out literally.
+
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read(rel: &str) -> Result<String, String> {
+    fs::read_to_string(repo().join(rel)).map_err(|error| format!("{rel}: {error}"))
+}
+
+fn skill(rel: &str) -> Result<String, String> {
+    read(&format!("plugin/skills/{rel}"))
+}
+
+/// Lines that hold every one of `needles`.
+fn lines_with<'a>(text: &'a str, needles: &[&str]) -> Vec<&'a str> {
+    text.lines()
+        .filter(|line| needles.iter().all(|needle| line.contains(needle)))
+        .collect()
+}
+
+/// A line that runs a GitHub read as a command; prose naming one as a thing never to run is fine.
+fn runs_gh_read(line: &str) -> bool {
+    let mut rest = line.trim_start_matches([' ', '\t']);
+    for prefix in ["- ", "* ", "$ "] {
+        if let Some(after) = rest.strip_prefix(prefix) {
+            rest = after.trim_start_matches([' ', '\t']);
+            break;
+        }
+    }
+    let rest = rest.strip_prefix('`').unwrap_or(rest);
+
+    [
+        "gh api",
+        "gh pr view",
+        "gh pr checks",
+        "gh pr list",
+        "gh run view",
+        "gh issue view",
+        "overbridge gh pr-state",
+    ]
+    .iter()
+    .any(|read| {
+        rest.strip_prefix(read)
+            .is_some_and(|after| !after.starts_with(|ch: char| ch.is_alphanumeric() || ch == '_'))
+    })
+}
+
+#[rstest]
+#[case("gh pr view 1", true)]
+#[case("- `gh run view 2`", true)]
+#[case("$ gh api graphql", true)]
+#[case("  overbridge gh pr-state 3", true)]
+#[case("never run `gh pr view` for this", false)]
+#[case("gh pr viewer", false)]
+fn gh_read_pattern(#[case] line: &str, #[case] want: bool) {
+    assert_eq!(runs_gh_read(line), want, "{line}");
+}
+
+#[rstest]
+#[case("resolve-feedback/SKILL.md")]
+#[case("merge-main/SKILL.md")]
+#[case("resolve-feedback/ci.md")]
+fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String> {
+    let text = skill(path)?;
+    let reads: Vec<&str> = text.lines().filter(|line| runs_gh_read(line)).collect();
+
+    assert_eq!(reads, Vec::<&str>::new(), "{path} runs a gh read");
+    assert!(
+        text.contains("`overbridge pr context") || text.contains("`overbridge pr status"),
+        "{path} never reads the cached bundle"
+    );
+    Ok(())
+}
+
+#[rstest]
+#[case("resolve-feedback/SKILL.md", &[
+    "Add `--fresh` only when the bundle is stale",
+    "overbridge pr reply <threadId>",
+    "overbridge pr resolve <threadId>",
+    "Never resolve a human reviewer's thread.",
+    "base.conflicts",
+    "base.files",
+    "merge-main",
+])]
+#[case("ship-pr/feedback.md", &["Never ask again after a later push"])]
+#[case("loop-item/SKILL.md", &[
+    "## 5. Plan mode (STOP: the user approves)",
+    "in every mode",
+    "loop.approve",
+    "plan and scope self-approved (loop.approve: auto)",
+    "the scope gate still stops it",
+    "Never skip the scope gate, in any mode",
+    "--no-pr",
+    "--pr",
+    "loop.pr",
+    "stop before PR",
+    "## 8. Ship (full mode only)",
+])]
+fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {
+    let text = skill(path)?;
+    let missing: Vec<&&str> = wanted
+        .iter()
+        .filter(|line| !text.contains(**line))
+        .collect();
+
+    assert_eq!(missing, Vec::<&&str>::new(), "{path}");
+    Ok(())
+}
+
+#[rstest]
+#[case("loop-item/SKILL.md", &["without entering plan mode", "not for plan approval"])]
+#[case("ship-pr/feedback.md", &["post `@coderabbitai review` again"])]
+fn skill_drops_its_old_rules(#[case] path: &str, #[case] banned: &[&str]) -> Result<(), String> {
+    let text = skill(path)?;
+    let found: Vec<&&str> = banned.iter().filter(|line| text.contains(**line)).collect();
+
+    assert_eq!(found, Vec::<&&str>::new(), "{path}");
+    Ok(())
+}
+
+#[test]
+fn coderabbit_is_asked_once() -> Result<(), String> {
+    let resolve = skill("resolve-feedback/SKILL.md")?;
+    let ship = skill("ship-pr/feedback.md")?;
+    let ask = ["gh pr comment", "@coderabbitai review"];
+
+    assert_eq!(lines_with(&resolve, &ask), Vec::<&str>::new());
+    assert_eq!(lines_with(&ship, &ask).len(), 1);
+    Ok(())
+}
+
+fn mentions_start_item(dir: &Path, hits: &mut Vec<PathBuf>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.is_dir() {
+            mentions_start_item(&path, hits)?;
+        } else if fs::read_to_string(&path)
+            .is_ok_and(|text| text.to_lowercase().contains("start-item"))
+        {
+            hits.push(path);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn loop_item_is_the_only_item_entry_point() -> Result<(), String> {
+    let root = repo();
+    let mut hits = Vec::new();
+    for dir in ["plugin", "plugin-review", "docs"] {
+        mentions_start_item(&root.join(dir), &mut hits)?;
+    }
+    if read("README.md")?.to_lowercase().contains("start-item") {
+        hits.push(root.join("README.md"));
+    }
+
+    assert!(!root.join("plugin/skills/start-item").exists());
+    assert_eq!(hits, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// Runs `.github/scripts/<name>` with `stdin` and exactly `env`, and returns its exit code and stderr.
+fn run_script(
+    name: &str,
+    args: &[&Path],
+    stdin: &str,
+    env: &[(&str, &str)],
+) -> Result<(i32, String, String), String> {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut child = Command::new("bash")
+        .arg(repo().join(".github/scripts").join(name))
+        .args(args)
+        .env_clear()
+        .env("PATH", path)
+        .envs(env.iter().copied())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    child
+        .stdin
+        .take()
+        .ok_or("no stdin")?
+        .write_all(stdin.as_bytes())
+        .map_err(|error| error.to_string())?;
+    let out = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
+
+    Ok((
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    ))
+}
+
+/// The `rust`, `nix` and `gui` answers of changes.sh, in that order.
+fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
+    let (_, out, _) = run_script("changes.sh", &[], &paths.join("\n"), env)?;
+    let pick = |key: &str| {
+        out.lines()
+            .find_map(|line| line.strip_prefix(&format!("{key}=")))
+            .map(str::to_owned)
+            .ok_or_else(|| format!("no {key} in {out:?}"))
+    };
+
+    Ok([pick("rust")?, pick("nix")?, pick("gui")?])
+}
+
+#[rstest]
+#[case::docs_only(&["docs/stats-export.md", "README.md", "CLAUDE.md"], ["false", "false", "false"])]
+#[case::rust_style_guide(&["docs/rust-style.md"], ["true", "false", "false"])]
+#[case::rust_source(&["crates/ob-work/src/lib.rs"], ["true", "false", "false"])]
+#[case::crate_manifest_reaches_nix(&["crates/ob/Cargo.toml"], ["true", "true", "false"])]
+#[case::lockfile_reaches_nix_and_gui(&["Cargo.lock"], ["true", "true", "true"])]
+#[case::gui_crate(&["crates/ob-gui/src/shell.rs"], ["true", "false", "true"])]
+#[case::crate_the_gui_links(&["crates/ob-proto/src/lib.rs"], ["true", "false", "true"])]
+#[case::skills_feed_rust(&["plugin/skills/whip/SKILL.md"], ["true", "false", "false"])]
+#[case::mods_feed_rust(&["mods/compact-work/hooks/a.mjs"], ["true", "false", "false"])]
+#[case::proto_feeds_rust(&["proto/native-tools.json"], ["true", "false", "false"])]
+#[case::workflow_runs_all(&[".github/workflows/ci.yml"], ["true", "true", "true"])]
+#[case::unknown_path_runs_all(&["something/new.bin"], ["true", "true", "true"])]
+#[case::empty_diff_runs_all(&[], ["true", "true", "true"])]
+fn changes_decides_areas(#[case] paths: &[&str], #[case] want: [&str; 3]) -> Result<(), String> {
+    assert_eq!(areas(paths, &[("CI_PR", "true")])?, want);
+    Ok(())
+}
+
+#[test]
+fn push_to_main_runs_everything() -> Result<(), String> {
+    assert_eq!(
+        areas(&["docs/a.md"], &[("CI_FULL", "true")])?,
+        ["true", "true", "true"]
+    );
+    Ok(())
+}
+
+fn needs(results: &[(&str, &str)]) -> String {
+    let entries: Vec<String> = results
+        .iter()
+        .map(|(job, result)| format!("\"{job}\":{{\"result\":\"{result}\"}}"))
+        .collect();
+
+    format!("{{{}}}", entries.join(","))
+}
+
+#[rstest]
+#[case::intended_skips_pass(&[("changes", "success"), ("rs-test", "skipped"), ("nix-linux", "skipped")], "success", "false", 0)]
+#[case::a_failed_job_fails(&[("changes", "success"), ("rs-test", "failure")], "success", "true", 1)]
+#[case::a_cancelled_job_fails(&[("changes", "success"), ("rs-test", "cancelled")], "success", "true", 1)]
+#[case::a_skipped_job_in_a_changed_area_fails(&[("changes", "success"), ("rs-test", "skipped")], "success", "true", 1)]
+#[case::a_broken_changes_job_fails(&[("changes", "failure"), ("rs-test", "skipped")], "failure", "false", 1)]
+#[case::config_lint_runs_for_rust_changes(&[("changes", "success"), ("lint-config", "skipped")], "success", "true", 1)]
+fn ci_ok_gates_on_the_changed_areas(
+    #[case] jobs: &[(&str, &str)],
+    #[case] changes: &str,
+    #[case] rust: &str,
+    #[case] code: i32,
+) -> Result<(), String> {
+    let env = [
+        ("CHANGES_RESULT", changes),
+        ("RUST", rust),
+        ("NIX", "false"),
+    ];
+
+    assert_eq!(run_script("ci-ok.sh", &[], &needs(jobs), &env)?.0, code);
+    Ok(())
+}
+
+fn docs_allowlist(files: &[&str]) -> Result<(i32, String), String> {
+    let root = tempfile::tempdir().map_err(|error| error.to_string())?;
+    for file in files {
+        let path = root.path().join(file);
+        fs::create_dir_all(path.parent().ok_or("no parent")?).map_err(|error| error.to_string())?;
+        fs::write(path, "x\n").map_err(|error| error.to_string())?;
+    }
+    let (code, _, err) = run_script("docs-allowlist.sh", &[root.path()], "", &[])?;
+
+    Ok((code, err))
+}
+
+#[rstest]
+#[case::allowed_files_pass(&["docs/rust-style.md", "docs/stats-export.md"], 0)]
+#[case::no_docs_folder_passes(&[], 0)]
+#[case::a_decision_record_fails(&["docs/decisions/x.md"], 1)]
+#[case::an_adr_fails(&["docs/adr-0001.md"], 1)]
+#[case::a_spike_fails(&["docs/spikes/1-a.md"], 1)]
+#[case::architecture_notes_fail(&["docs/architecture.md"], 1)]
+#[case::a_migration_guide_fails(&["docs/MIGRATING-3.0.md"], 1)]
+#[case::an_unlisted_doc_fails(&["docs/how-it-works.md"], 1)]
+fn docs_allowlist_decides(#[case] files: &[&str], #[case] code: i32) -> Result<(), String> {
+    assert_eq!(docs_allowlist(files)?.0, code);
+    Ok(())
+}
+
+#[test]
+fn docs_allowlist_names_the_file() -> Result<(), String> {
+    let (_, err) = docs_allowlist(&["docs/how-it-works.md"])?;
+
+    assert!(
+        err.contains("docs/how-it-works.md: not on the docs/ allow-list"),
+        "{err}"
+    );
+    Ok(())
+}

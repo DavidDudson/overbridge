@@ -175,6 +175,14 @@ const NAVIGATING: [&str; 2] = ["Page.navigate", "Target.createTarget"];
 /// CDP requests an agent's client may never send: they would end or crash the user's panel.
 const REFUSED: [&str; 3] = ["Browser.close", "Browser.crash", "Browser.crashGpuProcess"];
 
+/// CDP requests that name a path on the user's disk (files for an `<input type=file>`, where downloads land): answered with a CDP error, so a client cannot read or write past the file guard.
+const PATH_METHODS: [&str; 4] = [
+    "DOM.setFileInputFiles",
+    "Page.setInterceptFileChooserDialog",
+    "Page.setDownloadBehavior",
+    "Browser.setDownloadBehavior",
+];
+
 /// One writer shared by the threads that answer on it.
 #[derive(Debug)]
 pub struct Shared<W>(Arc<Mutex<W>>);
@@ -230,6 +238,19 @@ fn judge(frame: &[u8]) -> Verdict {
     let Some(method) = request.get("method").and_then(serde_json::Value::as_str) else {
         return Verdict::Drop;
     };
+
+    if PATH_METHODS.contains(&method) {
+        let mut answer = serde_json::json!({
+            "id": request.get("id"),
+            "error": {"code": -32000, "message": "this method names a path on disk and is refused"},
+        })
+        .to_string()
+        .into_bytes();
+
+        answer.push(0);
+
+        return Verdict::Answer(answer);
+    }
 
     if NAVIGATING.contains(&method) {
         let url = request.pointer("/params/url");
@@ -381,6 +402,31 @@ mod tests {
             String::from_utf8(answered).unwrap(),
             "{\"id\":1,\"error\":{\"code\":-32000,\"message\":\"only http(s) and about:blank pages may be opened\"}}\0{\"id\":2,\"error\":{\"code\":-32000,\"message\":\"only http(s) and about:blank pages may be opened\"}}\0"
         );
+    }
+
+    #[test]
+    fn a_method_that_names_a_path_on_disk_is_refused() {
+        let methods = [
+            "DOM.setFileInputFiles",
+            "Page.setInterceptFileChooserDialog",
+            "Page.setDownloadBehavior",
+            "Browser.setDownloadBehavior",
+        ];
+        let requests: String = methods
+            .iter()
+            .enumerate()
+            .map(|(id, method)| format!("{{\"id\":{id},\"method\":\"{method}\",\"params\":{{}}}}\0"))
+            .collect();
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(requests.as_bytes(), &mut sent, &mut answered);
+
+        let want: String = (0..methods.len())
+            .map(|id| format!("{{\"id\":{id},\"error\":{{\"code\":-32000,\"message\":\"this method names a path on disk and is refused\"}}}}\0"))
+            .collect();
+
+        assert_eq!(sent, Vec::<u8>::new());
+        assert_eq!(String::from_utf8(answered).unwrap(), want);
     }
 
     #[test]

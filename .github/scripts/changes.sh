@@ -24,7 +24,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     crates/*/Cargo.toml|xtask/Cargo.toml) rust=true nix=true ;;
     crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
     crates/*|xtask/*|arch/*|.cargo/*|clippy.toml|clippy.core.toml|rustfmt.toml|taplo.toml|deny.toml) rust=true ;;
-    plugin/*|plugin-review/*|.claude-plugin/*|.releaserc.json) rust=true ;;
+    plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
     # Anything unrecognised: run everything rather than skip a gate by accident.

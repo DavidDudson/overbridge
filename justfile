@@ -1,7 +1,10 @@
 default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs.
-check: lint lint-skills lint-config rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+check: lint lint-skills lint-config test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+
+# The config contract and the mod specs. The Rust suite is `rs-test`.
+test: lint-config test-mods
 
 lint:
     bash .github/scripts/docs-allowlist.sh
@@ -13,6 +16,10 @@ lint-skills:
 lint-config:
     cargo test --locked -p ob --test config_sections --test config_readme
     cargo test --locked -p ob-config
+
+# The bundled mods are plain JavaScript; their specs run on node's own runner.
+test-mods:
+    node --test 'mods/*/test/*.test.mjs'
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.

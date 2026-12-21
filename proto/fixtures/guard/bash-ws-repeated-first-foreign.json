@@ -1,0 +1,20 @@
+{
+  "name": "bash-ws-repeated-first-foreign",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge checkout app feat --ws ws2 --ws ws1"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace ws1 cannot act on workspace ws2"
+  }
+}

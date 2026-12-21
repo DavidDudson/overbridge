@@ -75,7 +75,7 @@ static CD: LazyLock<Regex> =
 static WRAPPED: LazyLock<Regex> = LazyLock::new(|| re(r#"^(["'])(.*)\1$"#, ""));
 static EXPANDS: LazyLock<Regex> = LazyLock::new(|| re(r"[$`*?{}]", ""));
 static SCRIPT_CARRIER: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^(?:-[A-Za-z]*c|--run|--command|eval|exec)$", ""));
+    LazyLock::new(|| re(r"^(?:-[A-Za-z]*[ce]|--run|--command|--eval|--print|eval|exec)$", ""));
 static ROOTED: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:~|/)", ""));
 static PARENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|/)\.\.(?:/|$)", ""));
 static HAS_WS: LazyLock<Regex> = LazyLock::new(|| re(r"\s", ""));
