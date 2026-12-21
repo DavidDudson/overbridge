@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { createPollGate, POLL_BUDGET_MS, PollCost, pollPlanOf } from "../mods/compact-work/hooks/poll-gate";
+import { describe, expect, test } from "./expect.mjs";
+import { createPollGate, POLL_BUDGET_MS, PollCost, pollPlanOf } from "../hooks/poll-gate.mjs";
 
-const bash = (command: string) => pollPlanOf("Bash", { command });
-const repl = (code: string) => pollPlanOf("REPL", { code });
+const bash = (command) => pollPlanOf("Bash", { command });
+const repl = (code) => pollPlanOf("REPL", { code });
 const POLL = pollPlanOf("Poll", {});
 
 describe("pollPlanOf", () => {

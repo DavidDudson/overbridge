@@ -61,3 +61,5 @@ prompt and no status line entry.
 It ships with overbridge: every workspace Claude loads it from the installed package, so an upgrade brings the new version. To work on it, link
 your checkout over it with `overbridge mods install ./mods/compact-work --name compact-work-dev` (from outside a workspace; agents cannot install
 mods); a mod you install with the same plugin name overrides the bundled one.
+
+The mod is plain JavaScript (`hooks/*.mjs`, `hooks/register.jsx`), with no build step. `just test-mods` runs its specs on node's test runner.
