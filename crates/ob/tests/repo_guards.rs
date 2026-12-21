@@ -246,6 +246,26 @@ fn push_to_main_runs_everything() -> Result<(), String> {
     Ok(())
 }
 
+/// The `site` answer of changes.sh.
+fn site_area(paths: &[&str]) -> Result<String, String> {
+    let (_, out, _) = run_script("changes.sh", &[], &paths.join("\n"), &[("CI_PR", "true")])?;
+
+    out.lines()
+        .find_map(|line| line.strip_prefix("site="))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("no site in {out:?}"))
+}
+
+#[rstest]
+#[case::site_source(&["site/content/_index.md"], "true")]
+#[case::justfile_builds_it(&["justfile"], "true")]
+#[case::rust_only(&["crates/ob-work/src/lib.rs"], "false")]
+#[case::docs_only(&["docs/stats-export.md"], "false")]
+fn changes_decides_site(#[case] paths: &[&str], #[case] want: &str) -> Result<(), String> {
+    assert_eq!(site_area(paths)?, want);
+    Ok(())
+}
+
 fn needs(results: &[(&str, &str)]) -> String {
     let entries: Vec<String> = results
         .iter()

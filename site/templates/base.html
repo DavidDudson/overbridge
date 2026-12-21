@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ config.title }}{% endblock %}</title>
+  <meta name="description" content="{{ config.description }}">
+  <meta name="color-scheme" content="dark light">
+</head>
+<body>
+  <a href="#main">Skip to content</a>
+  <nav aria-label="Primary">
+    <a href="{{ get_url(path='/') }}">Bridge</a>
+    <a href="{{ get_url(path='docs/') }}">Manual</a>
+  </nav>
+  <main id="main">{% block content %}{% endblock %}</main>
+</body>
+</html>

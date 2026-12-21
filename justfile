@@ -9,6 +9,17 @@ test: lint-config test-mods
 lint:
     bash .github/scripts/docs-allowlist.sh
 
+# The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
+docs:
+    zola --root site build
+
+docs-serve:
+    zola --root site serve
+
+docs-check:
+    zola --root site check --skip-external-links
+    zola --root site build
+
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
 
