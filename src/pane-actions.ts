@@ -71,23 +71,16 @@ export function forwardPr(verb: "ready" | "draft" | "merge", ref: string, head: 
   return forward(PR_ACTION[verb], args, prsAct(verb, ref, head), { ...deps, human: verb === "merge" });
 }
 
-/** Turn every layer of a stack ready, bottom first, stopping at the first that fails. `head` is the commit the person saw on `own`. */
-export async function forwardReadyStack(slug: string, numbers: readonly number[], own: { number: number; head?: string | undefined }, deps: ForwardDeps = {}): Promise<Outcome> {
-  for (const n of numbers) {
-    const done = await forwardPr("ready", `${slug}#${n}`, n === own.number ? own.head : undefined, deps);
-
-    if (!done.ok) return done;
-  }
-
-  return { ok: true, message: `${numbers.length} PRs ready for review` };
-}
-
 /** Run one configured button's command: the daemon finds it in the repo config by id, so no shell text crosses the socket. */
 export const forwardButtonRun = (ws: string, repo: string, id: string, deps: ForwardDeps = {}): Promise<Outcome> =>
   forward("button-run", { workspace: ws, repo, id }, ["top", "run", id, "--ws", ws, "--repo", repo], { ...deps, human: true });
 
 /** Pause or resume the watch of one PR. */
 export const forwardWatchToggle = (ref: string, deps: ForwardDeps = {}): Promise<Outcome> => forward("watch-toggle", { ref }, ["watch", "toggle", ref], deps);
+
+/** Record the rows pane `pane` needs and fit the panel heights to them, so the renderer runs no tmux command. */
+export const forwardFitHeights = (pane: string, rows: number, deps: ForwardDeps = {}): Promise<Outcome> =>
+  forward("fit-heights", { pane, rows }, ["layout", "fit", pane, String(rows)], deps);
 
 /** Start or stop one app of a workspace. */
 export const forwardApp = (verb: "start" | "stop", ws: string, repo: string, id: string, deps: ForwardDeps = {}): Promise<Outcome> =>

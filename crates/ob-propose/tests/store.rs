@@ -90,5 +90,5 @@ fn a_damaged_file_or_a_bad_proposal_reads_as_less() {
     let read = read_batch(meta.path(), "ws");
 
     assert_eq!(read.proposals.len(), 1);
-    assert_eq!((read.next_id, read.waiter, read.ui), (3, Some(7), None));
+    assert_eq!((read.next_id, read.waiter), (3, Some(7)));
 }

@@ -30,13 +30,14 @@ const USAGE: &str = "usage: overbridge prs triage [--json] [--cached]";
 const REMOVING_GRACE_MS: u64 = 30_000;
 
 /// The PRs one workspace holds, stack layers included.
-struct Claim {
-    ws: String,
-    slug: String,
-    prs: BTreeSet<u64>,
-    iceboxed: bool,
-    idle: bool,
-    watched: bool,
+#[derive(Debug, Clone)]
+pub struct Claim {
+    pub ws: String,
+    pub slug: String,
+    pub prs: BTreeSet<u64>,
+    pub iceboxed: bool,
+    pub idle: bool,
+    pub watched: bool,
 }
 
 /// What the world says about the rows: the claims, the watch, the silences and the registered repos.
@@ -80,7 +81,8 @@ fn is_removing(workspace: &Value, now_ms: u64) -> bool {
 }
 
 /// Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR.
-fn claims_of(env: &Env, state: &Value, watching: &Map<String, Value>, now_ms: u64) -> Vec<Claim> {
+#[must_use]
+pub fn claims_of(env: &Env, state: &Value, watching: &Map<String, Value>, now_ms: u64) -> Vec<Claim> {
     let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
         return Vec::new();
     };

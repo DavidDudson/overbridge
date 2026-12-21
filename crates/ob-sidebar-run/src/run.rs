@@ -72,6 +72,8 @@ pub struct Io<'a> {
     pub events: Option<PathBuf>,
     /// Tells the server a sidebar is open, waiting at most the given time for it; the server is started when none answers.
     pub ping: Arc<Ping>,
+    /// Goes to the next tab that needs the user, through the server's `next` action; it may block, so the pane runs it on a thread.
+    pub next: Arc<dyn Fn() + Send + Sync>,
     pub err: &'a mut dyn Write,
 }
 
@@ -478,9 +480,14 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let polling = polling(env, mux, &program, &meta).with_presence(presence(env, &io.ping));
     let own_tab = own.to_owned();
     let next = {
-        let program = program.clone();
+        let next = Arc::clone(&io.next);
 
-        move || spawn_detached(&program, &["next"])
+        move || {
+            let next = Arc::clone(&next);
+
+            // the switch outlives this key press; its failure shows in the tab that did not change
+            let _started = std::thread::spawn(move || next());
+        }
     };
     let remove = {
         let program = program.clone();

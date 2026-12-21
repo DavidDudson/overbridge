@@ -127,10 +127,21 @@ async function configuredReplacement(top: string, hooksDir: string): Promise<str
 
 const status = (cwd: string, env: EnvVars): string => gitOut(["status", "--porcelain"], cwd, env);
 
+/** `check` is served by the `ob` binary only: the one the caller names, else the one on PATH. */
+const obBinary = (): string | undefined => process.env.OVERBRIDGE_OB || process.env.OVERBRIDGE_E2E_BIN || Bun.which("ob") || undefined;
+
 /** Run the replacement through `overbridge check` before a push; a failure, or files it changed, stops the push. */
 async function checkBeforePush(top: string, env: EnvVars, replacement: string): Promise<number> {
+  const bin = obBinary();
+
+  if (!bin) {
+    process.stderr.write("overbridge: the push stopped because `check` needs the ob binary; set OVERBRIDGE_OB or put ob on PATH\n");
+
+    return 1;
+  }
+
   const before = status(top, env);
-  const child = Bun.spawn({ cmd: [...selfCommand(), "check", "--pre-commit"], cwd: top, env, stdin: "ignore", stdout: "inherit", stderr: "inherit" });
+  const child = Bun.spawn({ cmd: [bin, "check", "--pre-commit"], cwd: top, env, stdin: "ignore", stdout: "inherit", stderr: "inherit" });
   const code = (await child.exited) ?? 1;
 
   if (code !== 0) {

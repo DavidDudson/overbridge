@@ -18,7 +18,7 @@ import {
   spreadKeys,
   writeOverrides,
 } from "../src/check-priority";
-import { byQueueOrder, comparatorFor, queueComparator, readTickets, type Ticket, ticketName } from "../src/queue-read";
+import { byQueueOrder, comparatorFor, queueComparator, readTickets, type Ticket, ticketName } from "../src/check-tickets";
 
 const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): Ticket => ({ pid, ws: `w${pid}`, repo: "app", command: "just test", queuedAtMs, ...extra });
 

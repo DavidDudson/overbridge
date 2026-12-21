@@ -1,0 +1,2051 @@
+{
+ "now": 1700000100000,
+ "store": {
+  "cmd app nx test web": [
+   120000,
+   100000
+  ],
+  "cmd app nx lint web": [
+   30000
+  ],
+  "cmd overbridge-long-repo just check": [
+   4000000
+  ],
+  "cmd tools bun test": [
+   7500
+  ]
+ },
+ "scenarios": {
+  "full": {
+   "running": [
+    {
+     "pid": 11,
+     "ws": "ws-alpha",
+     "repo": "app",
+     "command": "nx test web",
+     "queuedAtMs": 1700000010000,
+     "rank": 0,
+     "runPid": 5,
+     "runningSinceMs": 1700000040000,
+     "icon": "*"
+    },
+    {
+     "pid": 12,
+     "ws": "ws-beta-with-a-very-long-name-indeed",
+     "repo": "overbridge-long-repo",
+     "command": "just check",
+     "queuedAtMs": 1700000030000,
+     "rank": 0,
+     "runPid": 6,
+     "runningSinceMs": 1700000095000
+    }
+   ],
+   "waiting": [
+    {
+     "pid": 13,
+     "ws": "ws-gamma",
+     "repo": "app",
+     "command": "nx lint web",
+     "queuedAtMs": 1700000050000,
+     "rank": 0
+    },
+    {
+     "pid": 15,
+     "ws": "ws-eps",
+     "repo": "tools",
+     "command": "bun test",
+     "queuedAtMs": 1700000070000,
+     "rank": 0
+    },
+    {
+     "pid": 16,
+     "ws": "ws-zeta",
+     "repo": "other",
+     "command": "unknown cmd",
+     "queuedAtMs": 1700000080000,
+     "rank": 0
+    },
+    {
+     "pid": 14,
+     "ws": "ws-delta",
+     "repo": "app",
+     "command": "nx build \u001b[31mevil\u001b[0m",
+     "queuedAtMs": 1700000060000,
+     "rank": 1
+    }
+   ],
+   "overrides": {},
+   "clearMs": null,
+   "keys": [
+    1700000010000,
+    1700000030000,
+    1700000050000,
+    1700000070000,
+    1700000080000,
+    101700000060000
+   ],
+   "etas": {
+    "001700000010000-11.json": {
+     "startMs": 0,
+     "doneMs": 50000,
+     "runMs": 110000
+    },
+    "001700000030000-12.json": {
+     "startMs": 0,
+     "doneMs": 3995000,
+     "runMs": 4000000
+    },
+    "001700000050000-13.json": {
+     "startMs": 50000,
+     "doneMs": 80000,
+     "runMs": 30000
+    },
+    "001700000070000-15.json": {
+     "startMs": 80000,
+     "doneMs": 87500,
+     "runMs": 7500
+    },
+    "001700000080000-16.json": {
+     "startMs": 87500
+    },
+    "001700000060000-14.json": {}
+   },
+   "sorted": [
+    [
+     "001700000010000-11.json",
+     "001700000030000-12.json",
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000060000-14.json"
+    ],
+    [
+     "001700000030000-12.json",
+     "001700000010000-11.json",
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000060000-14.json"
+    ],
+    [
+     "001700000030000-12.json",
+     "001700000080000-16.json",
+     "001700000070000-15.json",
+     "001700000060000-14.json",
+     "001700000050000-13.json",
+     "001700000010000-11.json"
+    ],
+    [
+     "001700000010000-11.json",
+     "001700000030000-12.json",
+     "001700000060000-14.json",
+     "001700000070000-15.json",
+     "001700000050000-13.json",
+     "001700000080000-16.json"
+    ],
+    [
+     "001700000080000-16.json",
+     "001700000010000-11.json",
+     "001700000050000-13.json",
+     "001700000060000-14.json",
+     "001700000030000-12.json",
+     "001700000070000-15.json"
+    ],
+    [
+     "001700000010000-11.json",
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000030000-12.json",
+     "001700000060000-14.json"
+    ]
+   ],
+   "queueOrder": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "badge": {
+    "count": 6,
+    "icons": [
+     {
+      "icon": "󰓦",
+      "color": "yellow",
+      "rank": 0
+     },
+     {
+      "icon": "󰓦",
+      "color": "yellow",
+      "rank": 0
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     }
+    ]
+   },
+   "rendered": [
+    {
+     "sort": null,
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~50s    nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~1m20s  bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~1m28s  unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": null,
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~50s    nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~1m20s  bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~1m28s  unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~1m28s  unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~1m20s  bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~50s    nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~1m20s  bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~50s    nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~1m28s  unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       start ~1m28s  unknown cmd                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~50s    nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~1m20s  bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲          command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~50s    nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~1m20s  bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~1m28s  unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-gamma                 app            ⧗ 50s     ~30s    star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ],
+   "moves": [
+    {
+     "selected": 0,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "bottom",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "bottom",
+     "result": null
+    },
+    {
+     "selected": 2,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 2,
+     "move": "down",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000080000-16.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 2,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 2,
+     "move": "bottom",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000050000-13.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "up",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000080000-16.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "down",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "top",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000080000-16.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "bottom",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000070000-15.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "up",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "down",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "top",
+     "result": {
+      "001700000080000-16.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "bottom",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 5,
+     "move": "up",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 5,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 5,
+     "move": "top",
+     "result": {
+      "001700000060000-14.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 5,
+     "move": "bottom",
+     "result": null
+    }
+   ]
+  },
+  "moved": {
+   "running": [
+    {
+     "pid": 11,
+     "ws": "ws-alpha",
+     "repo": "app",
+     "command": "nx test web",
+     "queuedAtMs": 1700000010000,
+     "rank": 0,
+     "runPid": 5,
+     "runningSinceMs": 1700000040000,
+     "icon": "*"
+    },
+    {
+     "pid": 12,
+     "ws": "ws-beta-with-a-very-long-name-indeed",
+     "repo": "overbridge-long-repo",
+     "command": "just check",
+     "queuedAtMs": 1700000030000,
+     "rank": 0,
+     "runPid": 6,
+     "runningSinceMs": 1700000095000
+    }
+   ],
+   "waiting": [
+    {
+     "pid": 16,
+     "ws": "ws-zeta",
+     "repo": "other",
+     "command": "unknown cmd",
+     "queuedAtMs": 1700000080000,
+     "rank": 0
+    },
+    {
+     "pid": 13,
+     "ws": "ws-gamma",
+     "repo": "app",
+     "command": "nx lint web",
+     "queuedAtMs": 1700000050000,
+     "rank": 0
+    },
+    {
+     "pid": 15,
+     "ws": "ws-eps",
+     "repo": "tools",
+     "command": "bun test",
+     "queuedAtMs": 1700000070000,
+     "rank": 0
+    },
+    {
+     "pid": 14,
+     "ws": "ws-delta",
+     "repo": "app",
+     "command": "nx build \u001b[31mevil\u001b[0m",
+     "queuedAtMs": 1700000060000,
+     "rank": 1
+    }
+   ],
+   "overrides": {
+    "001700000080000-16.json": -5,
+    "001700000050000-13.json": 7
+   },
+   "clearMs": null,
+   "keys": [
+    1700000010000,
+    1700000030000,
+    -5,
+    7,
+    1700000070000,
+    101700000060000
+   ],
+   "etas": {
+    "001700000010000-11.json": {
+     "startMs": 0,
+     "doneMs": 50000,
+     "runMs": 110000
+    },
+    "001700000030000-12.json": {
+     "startMs": 0,
+     "doneMs": 3995000,
+     "runMs": 4000000
+    },
+    "001700000080000-16.json": {
+     "startMs": 50000
+    },
+    "001700000050000-13.json": {
+     "runMs": 30000
+    },
+    "001700000070000-15.json": {
+     "runMs": 7500
+    },
+    "001700000060000-14.json": {}
+   },
+   "sorted": [
+    [
+     "001700000010000-11.json",
+     "001700000030000-12.json",
+     "001700000080000-16.json",
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000060000-14.json"
+    ],
+    [
+     "001700000030000-12.json",
+     "001700000010000-11.json",
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000060000-14.json"
+    ],
+    [
+     "001700000030000-12.json",
+     "001700000080000-16.json",
+     "001700000070000-15.json",
+     "001700000060000-14.json",
+     "001700000050000-13.json",
+     "001700000010000-11.json"
+    ],
+    [
+     "001700000010000-11.json",
+     "001700000030000-12.json",
+     "001700000060000-14.json",
+     "001700000070000-15.json",
+     "001700000050000-13.json",
+     "001700000080000-16.json"
+    ],
+    [
+     "001700000080000-16.json",
+     "001700000010000-11.json",
+     "001700000050000-13.json",
+     "001700000060000-14.json",
+     "001700000030000-12.json",
+     "001700000070000-15.json"
+    ],
+    [
+     "001700000010000-11.json",
+     "001700000080000-16.json",
+     "001700000030000-12.json",
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000060000-14.json"
+    ]
+   ],
+   "queueOrder": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "badge": {
+    "count": 6,
+    "icons": [
+     {
+      "icon": "󰓦",
+      "color": "yellow",
+      "rank": 0
+     },
+     {
+      "icon": "󰓦",
+      "color": "yellow",
+      "rank": 0
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     }
+    ]
+   },
+   "rendered": [
+    {
+     "sort": null,
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~50s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s                  nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s                   bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": null,
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s        … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s         … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s                  nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s                   bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~50s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s        … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s         … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~50s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s                   bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s                  nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s         … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s        … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s                   bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s                  nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~50s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s         … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s        … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       start ~50s    unknown cmd                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s                  nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s                   bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s        … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s         … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲          command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done ~50s     nx test web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~50s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done ~1h06m   just check                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s                  nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s                   bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m*  ws-alpha                 app            ▶ 1m00s   ~1m50s  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[34m   ws-beta-with-a-very-long overbridge-lon ▶ 5s      ~1h06m  done…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s        … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s         … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 2 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ],
+   "moves": [
+    {
+     "selected": 0,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "bottom",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 1,
+     "move": "bottom",
+     "result": null
+    },
+    {
+     "selected": 2,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 2,
+     "move": "down",
+     "result": {
+      "001700000080000-16.json": 7,
+      "001700000050000-13.json": -5,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 2,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 2,
+     "move": "bottom",
+     "result": {
+      "001700000080000-16.json": 101700000060000,
+      "001700000050000-13.json": -5,
+      "001700000070000-15.json": 7,
+      "001700000060000-14.json": 1700000070000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "up",
+     "result": {
+      "001700000080000-16.json": 7,
+      "001700000050000-13.json": -5,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "down",
+     "result": {
+      "001700000080000-16.json": -5,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": 7,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "top",
+     "result": {
+      "001700000080000-16.json": 7,
+      "001700000050000-13.json": -5,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "bottom",
+     "result": {
+      "001700000080000-16.json": -5,
+      "001700000050000-13.json": 101700000060000,
+      "001700000070000-15.json": 7,
+      "001700000060000-14.json": 1700000070000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "up",
+     "result": {
+      "001700000080000-16.json": -5,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": 7,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "down",
+     "result": {
+      "001700000080000-16.json": -5,
+      "001700000050000-13.json": 7,
+      "001700000060000-14.json": 1700000070000,
+      "001700000070000-15.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "top",
+     "result": {
+      "001700000080000-16.json": 7,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": -5,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 4,
+     "move": "bottom",
+     "result": {
+      "001700000080000-16.json": -5,
+      "001700000050000-13.json": 7,
+      "001700000060000-14.json": 1700000070000,
+      "001700000070000-15.json": 101700000060000
+     }
+    },
+    {
+     "selected": 5,
+     "move": "up",
+     "result": {
+      "001700000080000-16.json": -5,
+      "001700000050000-13.json": 7,
+      "001700000060000-14.json": 1700000070000,
+      "001700000070000-15.json": 101700000060000
+     }
+    },
+    {
+     "selected": 5,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 5,
+     "move": "top",
+     "result": {
+      "001700000080000-16.json": 7,
+      "001700000050000-13.json": 1700000070000,
+      "001700000060000-14.json": -5,
+      "001700000070000-15.json": 101700000060000
+     }
+    },
+    {
+     "selected": 5,
+     "move": "bottom",
+     "result": null
+    }
+   ]
+  },
+  "empty": {
+   "running": [],
+   "waiting": [],
+   "overrides": {},
+   "clearMs": 0,
+   "keys": [],
+   "etas": {},
+   "sorted": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+   ],
+   "queueOrder": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "badge": null,
+   "rendered": [
+    {
+     "sort": null,
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": null,
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲          command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 0 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ],
+   "moves": []
+  },
+  "waitOnly": {
+   "running": [],
+   "waiting": [
+    {
+     "pid": 13,
+     "ws": "ws-gamma",
+     "repo": "app",
+     "command": "nx lint web",
+     "queuedAtMs": 1700000050000,
+     "rank": 0
+    },
+    {
+     "pid": 15,
+     "ws": "ws-eps",
+     "repo": "tools",
+     "command": "bun test",
+     "queuedAtMs": 1700000070000,
+     "rank": 0
+    },
+    {
+     "pid": 16,
+     "ws": "ws-zeta",
+     "repo": "other",
+     "command": "unknown cmd",
+     "queuedAtMs": 1700000080000,
+     "rank": 0
+    },
+    {
+     "pid": 14,
+     "ws": "ws-delta",
+     "repo": "app",
+     "command": "nx build \u001b[31mevil\u001b[0m",
+     "queuedAtMs": 1700000060000,
+     "rank": 1
+    }
+   ],
+   "overrides": {},
+   "clearMs": null,
+   "keys": [
+    1700000050000,
+    1700000070000,
+    1700000080000,
+    101700000060000
+   ],
+   "etas": {
+    "001700000050000-13.json": {
+     "startMs": 0,
+     "doneMs": 30000,
+     "runMs": 30000
+    },
+    "001700000070000-15.json": {
+     "startMs": 30000,
+     "doneMs": 37500,
+     "runMs": 7500
+    },
+    "001700000080000-16.json": {
+     "startMs": 37500
+    },
+    "001700000060000-14.json": {}
+   },
+   "sorted": [
+    [
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000060000-14.json"
+    ],
+    [
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000060000-14.json"
+    ],
+    [
+     "001700000080000-16.json",
+     "001700000070000-15.json",
+     "001700000060000-14.json",
+     "001700000050000-13.json"
+    ],
+    [
+     "001700000060000-14.json",
+     "001700000070000-15.json",
+     "001700000050000-13.json",
+     "001700000080000-16.json"
+    ],
+    [
+     "001700000080000-16.json",
+     "001700000050000-13.json",
+     "001700000060000-14.json",
+     "001700000070000-15.json"
+    ],
+    [
+     "001700000050000-13.json",
+     "001700000070000-15.json",
+     "001700000080000-16.json",
+     "001700000060000-14.json"
+    ]
+   ],
+   "queueOrder": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "badge": {
+    "count": 4,
+    "icons": [
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     },
+     {
+      "icon": "󰔟",
+      "color": "grey",
+      "rank": 1
+     }
+    ]
+   },
+   "rendered": [
+    {
+     "sort": null,
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-gamma                 app            ⧗ 50s     ~30s    start ~0s     nx lint web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~30s    bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~38s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": null,
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-eps                   tools          ⧗ 30s     ~8s     star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-gamma                 app            ⧗ 50s     ~30s    start ~0s     nx lint web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~30s    bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~38s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "est",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-eps                   tools          ⧗ 30s     ~8s     star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       start ~38s    unknown cmd                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~30s    bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~0s     nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "state",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-eps                   tools          ⧗ 30s     ~8s     star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~30s    bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~0s     nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~38s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "workspace",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-eps                   tools          ⧗ 30s     ~8s     star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-zeta                  other          ⧗ 20s     ?       start ~38s    unknown cmd                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    start ~0s     nx lint web                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~30s    bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "command",
+      "desc": true
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-gamma                 app            ⧗ 50s     ~30s    star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 0,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲          command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-gamma                 app            ⧗ 50s     ~30s    start ~0s     nx lint web                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-eps                   tools          ⧗ 30s     ~8s     start ~30s    bun test                        \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       start ~38s    unknown cmd                     \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?                     nx build [31mevil[0m            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder  \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+     ]
+    },
+    {
+     "sort": {
+      "column": "eta",
+      "desc": false
+     },
+     "variant": 1,
+     "lines": [
+      "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-gamma                 app            ⧗ 50s     ~30s    star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[7m   ws-eps                   tools          ⧗ 30s     ~8s     star…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-zeta                  other          ⧗ 20s     ?       star… \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m    ws-delta                 app            ⧗ 40s     ?           … \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[31merror: moves are ignored                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 running · 4 waiting \u001b[0m\u001b[38;5;245m────────────────────────────────────────────╯\u001b[0m"
+     ]
+    }
+   ],
+   "moves": [
+    {
+     "selected": 0,
+     "move": "up",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "down",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000080000-16.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 0,
+     "move": "top",
+     "result": null
+    },
+    {
+     "selected": 0,
+     "move": "bottom",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000050000-13.json": 101700000060000
+     }
+    },
+    {
+     "selected": 1,
+     "move": "up",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000080000-16.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 1,
+     "move": "down",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 1,
+     "move": "top",
+     "result": {
+      "001700000070000-15.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000080000-16.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 1,
+     "move": "bottom",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000070000-15.json": 101700000060000
+     }
+    },
+    {
+     "selected": 2,
+     "move": "up",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000080000-16.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 2,
+     "move": "down",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 2,
+     "move": "top",
+     "result": {
+      "001700000080000-16.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000060000-14.json": 101700000060000
+     }
+    },
+    {
+     "selected": 2,
+     "move": "bottom",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "up",
+     "result": {
+      "001700000050000-13.json": 1700000050000,
+      "001700000070000-15.json": 1700000070000,
+      "001700000060000-14.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "down",
+     "result": null
+    },
+    {
+     "selected": 3,
+     "move": "top",
+     "result": {
+      "001700000060000-14.json": 1700000050000,
+      "001700000050000-13.json": 1700000070000,
+      "001700000070000-15.json": 1700000080000,
+      "001700000080000-16.json": 101700000060000
+     }
+    },
+    {
+     "selected": 3,
+     "move": "bottom",
+     "result": null
+    }
+   ]
+  }
+ }
+}

@@ -1,6 +1,6 @@
 //! Snapshot cost against the git CLI. Run from the repo root:
 //! `cargo run --release -p ob-turn --example snapshot -- <worktree> [runs]`, and
-//! the git history for the TypeScript original.
+//! Times `worktree_tree` over a worktree.
 //! Prints p50 and p95 of: the git CLI sequence (read-tree HEAD, add -A, write-tree), this crate seeded from HEAD (same
 //! commands, no node start-up) and this crate seeded from a copy of the worktree's index.
 

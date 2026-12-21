@@ -1,4 +1,4 @@
-import { Outcome, outcomeOf, type QueueView, type Ticket, ticketKey, ticketName } from "./queue-read";
+import { Outcome, outcomeOf, type QueueView, type Ticket, ticketKey, ticketName } from "./check-tickets";
 import { type Move, movedIndex, type QueueOverrides, spreadKeys } from "./check-priority";
 import { type EstimateStore, type Eta, etaSlots, formatDuration, lastDoneMs, queueEtas } from "./check-estimate";
 import { addedText, contextByCheck } from "./context-stats";

@@ -51,7 +51,7 @@ pub(crate) fn run(
     }
 }
 
-/// `run` with the output trimmed, as `git()` in `src/turn-snapshot.ts`.
+/// `run` with the output trimmed.
 pub(crate) fn run_trim(
     dir: &Path,
     args: &[&str],

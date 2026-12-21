@@ -1,14 +1,15 @@
 ---
 paths:
+  - "src/check-tickets.ts"
   - "src/check-timeout.ts"
   - "src/check-estimate.ts"
   - "src/check-priority.ts"
-  - "src/graph-build.ts"
   - "src/checks*.ts"
   - "src/workspace-class.ts"
   - "src/perf-timeouts.ts"
   - "crates/ob-checkq/**"
   - "crates/ob-check/**"
+  - "crates/ob-checks/**"
   - "src/machine-load.ts"
   - "src/pressure-state.ts"
   - "src/check-pressure.ts"
@@ -36,9 +37,9 @@ paths:
 ---
 
 - Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
-- Add every new scope refusal to `scopeRefusal` (`crates/ob-checkq/src/scope.rs`), never to the check command, so a checked-out branch cannot loosen it.
-- Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-checkq/src/scope.rs`; never unwrap `overbridge check`.
-- Refuse `sh -c` scripts that chain commands (`chainRefusal`).
+- Add every new scope refusal to `scopeRefusal` (`crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
+- Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
+- Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format byte-compatible between TypeScript and Rust.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
@@ -47,6 +48,7 @@ paths:
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Test queue logic as pure functions; `test/e2e-check-queue.test.ts` drives the real queue.
+- Keep `crates/ob-checks` equal to `src/checks.ts`: its goldens in `crates/ob-checks/tests/golden` are the TypeScript output, so change a view in both and regenerate them from the TypeScript, never weaken them.
 
 - Renice only build trees, never a workspace (a non-root user cannot lower a nice again).
 - Stop a check's wrapper together with the check so its stall timer does not kill it.

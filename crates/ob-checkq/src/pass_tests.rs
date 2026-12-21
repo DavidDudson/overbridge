@@ -113,7 +113,7 @@ fn failure(tree: &str, exit: i64) -> Failure {
     }
 }
 
-/// Recorded from `passKey` in `src/check-pass.ts`.
+/// Literals from the original implementation.
 #[test]
 fn pass_key_is_the_ts_digest() {
     let cases: &[(&str, &str, &str, &str)] = &[
@@ -152,7 +152,7 @@ fn pass_key_is_the_ts_digest() {
     }
 }
 
-/// Recorded from `inputsStamp` in `src/check-pass.ts` (`**` also covers a dotdir, a non-BMP and a BMP-top path: UTF-16 order).
+/// Literals from the original implementation (`**` also covers a dotdir, a non-BMP and a BMP-top path: UTF-16 order).
 #[test]
 fn inputs_stamp_is_the_ts_digest() {
     let cases: &[StampCase<'_>] = &[
@@ -289,7 +289,7 @@ fn worktree_stamp_dedupes_the_listing_and_salts_with_the_dir() {
     );
 }
 
-/// Recorded from `new Bun.Glob(glob).match(path)`.
+/// Literals from the original implementation.
 #[test]
 fn glob_matches_bun() {
     let cases: &[(&str, &str, bool)] = &[
@@ -479,7 +479,7 @@ fn a_pass_records_only_on_an_unchanged_tree(
     assert_eq!(should_record(code, before, after), expected);
 }
 
-/// Recorded from `JSON.stringify` of the TS stores: same keys, key order and number text.
+/// Literals from the original implementation of the TS stores: same keys, key order and number text.
 #[test]
 fn stores_serialize_to_the_ts_bytes() {
     let passes = with_success(
@@ -734,7 +734,7 @@ fn a_failed_exit_is_replayed_only_when_cacheable_and_not_a_network_error() {
     assert!(!with_tail(124, "boom"));
 }
 
-/// Recorded from `networkFailure` in `src/check-pass.ts`.
+/// Literals from the original implementation.
 #[test]
 fn network_failure_matches_ts() {
     let cases: &[(&str, bool)] = &[
@@ -763,7 +763,7 @@ fn network_failure_matches_ts() {
     }
 }
 
-/// Recorded from `replayLine` in `src/check-pass.ts`.
+/// Literals from the original implementation.
 #[test]
 fn replay_line_is_the_ts_text() {
     let cases: &[(i64, f64, ReplayScope, &str)] = &[
@@ -805,7 +805,7 @@ fn replay_line_is_the_ts_text() {
     }
 }
 
-/// Recorded from `checkKind` in `src/check-pass.ts`.
+/// Literals from the original implementation.
 #[test]
 fn check_kind_matches_ts() {
     let cases: &[(&str, &str)] = &[
@@ -879,7 +879,7 @@ fn the_tail_limits_are_the_ts_ones() {
     );
 }
 
-/// Recorded from `refsIn` in `src/check-pass.ts`.
+/// Literals from the original implementation.
 #[test]
 fn refs_in_matches_ts() {
     let cases: &[(&str, &[&str])] = &[
@@ -925,7 +925,7 @@ fn reads_a_ref_matches_the_ts_pattern(#[case] command: &str, #[case] expected: b
     assert_eq!(reads_a_ref(command), expected);
 }
 
-/// Recorded from `refStamp` in `src/check-pass.ts`.
+/// Literals from the original implementation.
 #[test]
 fn ref_stamp_is_the_ts_digest() {
     let cases: &[RefCase<'_>] = &[

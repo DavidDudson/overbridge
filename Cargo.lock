@@ -4618,6 +4618,7 @@ dependencies = [
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
+ "ob-prs-run",
  "ob-request-cmd",
  "ob-sandbox",
  "ob-sidebar-run",
@@ -4747,6 +4748,21 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-checks"
+version = "2.0.0"
+dependencies = [
+ "ob-checkq",
+ "ob-proto",
+ "ob-shellview",
+ "ob-table",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5363,12 +5379,39 @@ dependencies = [
 name = "ob-prs-cmd"
 version = "2.0.0"
 dependencies = [
+ "ob-bindings",
  "ob-decor",
+ "ob-pane",
  "ob-termtext",
  "pretty_assertions",
  "rstest",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-prs-run"
+version = "2.0.0"
+dependencies = [
+ "ob-bindings",
+ "ob-cli",
+ "ob-config",
+ "ob-decor",
+ "ob-fs",
+ "ob-mux",
+ "ob-pane",
+ "ob-proto",
+ "ob-prs-cmd",
+ "ob-sidebar",
+ "ob-spawn",
+ "ob-watch",
+ "ob-work",
+ "ob-ws",
+ "pretty_assertions",
+ "rustix",
+ "serde_json",
+ "sha1",
+ "tempfile",
 ]
 
 [[package]]
@@ -5652,6 +5695,17 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-top-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-pane",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

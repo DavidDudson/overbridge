@@ -7,6 +7,7 @@ use super::{
     ms_f64, queue, read_estimates, record, record_run_time, record_waits, recorded_for,
     redact_command, refused, skips_queue, supervise, system_clock_ms, wait_for_start,
 };
+use crate::progress_facts::{check_key, record_outcome};
 
 /// The ticket of a check, queued now.
 fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
@@ -338,6 +339,13 @@ impl Session<'_, '_> {
                     limit_seconds: Some(plan.timeout_seconds),
                 },
             },
+        );
+        record_outcome(
+            meta,
+            &plan.target.ws,
+            check_key(&plan.target.repo, &redact_command(&plan.command)),
+            code == 0,
+            u64::try_from(ended).unwrap_or_default(),
         );
         // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
         if code == 0 {

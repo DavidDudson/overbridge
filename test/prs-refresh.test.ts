@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { CiState } from "../src/pr-look";
-import { readPrs } from "../src/prlist-run";
-import { textWidth } from "../src/term";
-import { botIcon, decisionIcon, prsView } from "../src/prs-view";
 import { activityOf, detailCommand, graphqlCommand, PARALLEL_CALLS, PRS_PER_CALL, readMyPrs, rowsFromDetails, searchFromGraphql, searchQuery } from "../src/prs-refresh";
 import type { RunResult } from "../src/util";
 
@@ -23,8 +20,6 @@ describe("activityOf", () => {
     expect(activityOf(view)).toEqual({ coderabbitai: "2026-12-01T02:00:00Z", claude: "2026-12-01T03:00:00Z" });
   });
 });
-
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 const node = (over: { number?: number; mergeable?: string; title?: string } = {}) => ({
   number: 7,
@@ -129,30 +124,6 @@ describe("my PRs read", () => {
   });
 });
 
-describe("my PRs view", () => {
-  const rows = rowsFromDetails(reply(node(), node({ number: 8, mergeable: "CONFLICTING" })));
-  const ui = { selected: 0, offset: 0, height: 12, width: 90, message: "", now: 0 };
-
-  test("a conflict shows, pulses between two glyphs and animates the pane", () => {
-    expect(prsView.animated(rows)).toBe(true);
-    expect(prsView.animated([rows[0]!])).toBe(false);
-    const a = prsView.render(rows, { ...ui, now: 0 }).map(strip).join("\n");
-    const b = prsView.render(rows, { ...ui, now: 500 }).map(strip).join("\n");
-    expect(a).toContain("󰉁");
-    expect(b).toContain("󰈸");
-    expect(a).toContain("1 conflicting");
-  });
-  test("glyphs", () => {
-    expect(decisionIcon("APPROVED")).toBe("󰄬");
-    expect(decisionIcon("")).toBe("·");
-    expect(botIcon(undefined, "CodeRabbit")).toBe("·");
-  });
-  test("rows keep one width", () => {
-    const widths = new Set(prsView.render(rows, ui).map((l) => textWidth(strip(l))));
-    expect(widths.size).toBe(1);
-  });
-});
-
 describe("my PRs read, edge cases", () => {
   test.each<[string, CiState]>([
     ["FAILURE", "failure"],
@@ -162,13 +133,6 @@ describe("my PRs read, edge cases", () => {
   ])("GitHub rollup %s shows as %s", (state, expected) => {
     const withState = { ...node(), commits: { nodes: [{ commit: { statusCheckRollup: { state, contexts: { nodes: [] } } } }] } };
     expect(rowsFromDetails(reply(withState))[0]!.ci).toBe(expected);
-  });
-  test("readPrs routes prs through the GraphQL read", async () => {
-    const { runner, calls } = github(1);
-    const rows = await readPrs("prs", [], runner);
-
-    expect(rows).toHaveLength(1);
-    expect(calls.map((c) => c.slice(0, 3))).toEqual([["gh", "api", "graphql"], ["gh", "api", "graphql"]]);
   });
   test("one page of 100, and a failure with no output still names the exit code", async () => {
     expect(graphqlCommand([]).join(" ")).toContain("first:100");

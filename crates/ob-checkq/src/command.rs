@@ -1,4 +1,4 @@
-//! `src/check-command.ts`: the chain refusal and the repo-local bin lookup.
+//! The chain refusal and the repo-local bin lookup.
 //!
 //! One check is one command: a shell script that chains several is refused, so each queues, runs and is timed on its
 //! own. A bare program installed in one of the repo's bin dirs runs from there, as `npx` would. Paths given to
@@ -482,7 +482,7 @@ mod tests {
         move |pred| paths.iter().any(|elem| elem == pred)
     }
 
-    /// Recorded from `shellScript` in `src/check-command.ts`.
+    /// Recorded from the reference `shellScript`.
     #[test]
     fn shell_script_matches_the_ts_cases() {
         let cases: &[(&[&str], Option<&str>)] = &[
@@ -515,7 +515,7 @@ mod tests {
         }
     }
 
-    /// Recorded from `chainedCommands` in `src/check-command.ts`.
+    /// Recorded from the reference `chainedCommands`.
     #[test]
     fn chained_commands_match_the_ts_cases() {
         let cases: &[(&str, &[&str])] = &[

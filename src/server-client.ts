@@ -50,7 +50,6 @@ export async function serverRefreshPerf(o: { force?: boolean; sock?: string; sta
   return r?.status === 200;
 }
 
-
 /** A PR list read (a probe, then maybe the full search) is a few `gh` calls of 30 s at most each. */
 const PRLIST_TIMEOUT_MS = 3 * 60_000;
 

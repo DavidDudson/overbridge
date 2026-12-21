@@ -1,6 +1,6 @@
 import { isOlder } from "./stamp";
 import { isJsonObject, isJsonString, parseJson } from "./json";
-import type { CheckBucket } from "./pr-checks";
+import { CheckBucket } from "./pr-checks";
 
 /**
  * The PR context bundle: everything an agent rebuilds by hand when it picks a PR up (unresolved review threads with their text and

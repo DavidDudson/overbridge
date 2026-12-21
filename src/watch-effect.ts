@@ -3,7 +3,6 @@ import { defaultMux } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { beginRemoval, Landing } from "./remove";
 import { CleanupCause } from "./cleanup-log";
-import { typeInto } from "./send";
 import { icebox, thaw } from "./icebox";
 import { IceboxReason, type WatchEntry } from "./state";
 
@@ -28,10 +27,6 @@ export async function watchEffect(kind: string, input: WatchEffectInput): Promis
     case "deliver":
       // SAFETY: the Rust tick sends the WatchEntry it read from state.json
       return sendWatchTask(input.entry as WatchEntry, String(input.prompt));
-    case "nudge":
-      typeInto(String(input.ws), String(input.prompt));
-
-      return true;
     case "remove":
       return beginRemoval(String(input.ws), { landing: Landing.IfFocused, cause: CleanupCause.Watching }) ?? null;
     case "thaw":

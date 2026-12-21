@@ -21,7 +21,7 @@ pub(crate) const EXPIRE: &str = "/watch/expire";
 /// The path of the wake route.
 pub(crate) const WAKE: &str = "/watch/wake";
 
-/// How often the watch tick runs (`WATCH_TICK_MS` of `src/watch-trigger.ts`).
+/// How often the watch tick runs.
 const WATCH_TICK_MS: u64 = 60_000;
 
 /// The watch wake route.

@@ -1,6 +1,5 @@
 //! The check queue for overbridge, as pure logic over injected samples plus the ticket and estimate files.
-//! Ticket order, `decide`, the stall watchdog, estimates and time limits, and the wake tick's rules. The ticket folder
-//! and `check-estimates.json` are also read by the TypeScript panes in `src/queue-read.ts` and `src/check-estimate.ts`.
+//! Covers ticket order, `decide`, the stall watchdog, the estimates and the time limit. The ticket folder and `check-estimates.json` formats are the ones `ob check` reads and writes.
 
 pub mod command;
 pub mod config;

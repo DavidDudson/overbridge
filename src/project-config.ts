@@ -1,7 +1,6 @@
 import { type AgentLaunch } from "./agent-launch";
 import { AgentKind } from "./agent-kind";
 import { type Bindings } from "./binding-types";
-import type { TimeoutRule } from "./check-timeout";
 import { type TimeoutSeconds } from "./bounded";
 import type { GateMode } from "./assertion-gate";
 import { type AgentRule } from "./agent-rules";
@@ -21,6 +20,12 @@ const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 type NativeMode = (typeof NATIVE_MODES)[number];
 
 const CONFIG_VERSION = 1;
+
+/** `check-queue.timeout-rules` entry: a command that contains `match` gets `seconds`. */
+interface TimeoutRule {
+  match: string;
+  seconds: number;
+}
 
 export const PM_NAMES = ["github", "jira"] as const;
 
@@ -365,7 +370,6 @@ interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-
 /** The GitHub webhook events the receiver acts on. */
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
 interface WebhookConfig {
@@ -457,7 +461,6 @@ interface RequestConfig {
   /** Seconds a routed permission prompt waits for an answer before it is declined and the agent carries on with other work. */
   promptTimeoutSeconds: number;
 }
-
 
 /**
  * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`

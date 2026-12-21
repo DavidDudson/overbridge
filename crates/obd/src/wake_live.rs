@@ -19,12 +19,11 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::files::pid_alive;
-use crate::mux_run::session_mux;
 use crate::wake_run::{
     AgentView, Refusal, Tick, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick,
 };
 use crate::watch_facts::agent_facts;
-use crate::watch_host::{MuxFacts, deliver_to_live_pane, live_mux_facts};
+use crate::watch_host::{MuxFacts, live_mux_facts};
 
 /// The marker the watch types in front of a task.
 const MARKER: &str = "overbridge watch:";
@@ -138,8 +137,6 @@ type Effect<'a> = &'a mut dyn FnMut(&str, &Value) -> Result<Value, Refusal>;
 
 struct Reach<'a> {
     root: PathBuf,
-    meta: PathBuf,
-    state: Value,
     effect: Effect<'a>,
 }
 
@@ -149,13 +146,6 @@ impl WakeActs for Reach<'_> {
     }
 
     fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal> {
-        // a live agent pane just takes the text; opening a tab or pane is the watch effect's work
-        if let Some(mux) = session_mux(&self.meta)
-            && let Some(sent) = deliver_to_live_pane(&mux, &self.state, ws, prompt)
-        {
-            return sent.map_err(|err| err.to_string().into());
-        }
-
         (self.effect)("wake-deliver", &json!({ "ws": ws, "prompt": prompt }))
             .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
@@ -216,8 +206,6 @@ pub(crate) fn run(
     };
     let mut acts = Reach {
         root: root.clone(),
-        meta: meta.to_path_buf(),
-        state: serde_json::to_value(state).unwrap_or(Value::Null),
         effect,
     };
 

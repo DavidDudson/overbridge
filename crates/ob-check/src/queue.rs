@@ -1,4 +1,4 @@
-//! The wait for a turn in the check queue and the pieces around it (`waitForStart` and friends in `src/check-queue.ts`).
+//! The wait for a turn in the check queue and the pieces around it.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;

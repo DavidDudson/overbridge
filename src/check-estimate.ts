@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Ticket } from "./queue-read";
+import type { Ticket } from "./check-tickets";
 import { type CheckRecord, REDACTED_MAX_CHARS, redactCommand } from "./history";
 import { isRecord } from "./util";
 

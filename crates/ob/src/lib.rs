@@ -77,6 +77,9 @@ pub const SIDEBAR: &[Ported] = ob_sidebar_run::ROUTES;
 /// The commands `ob-worklist-run` runs with the process's terminal and exit code: the bare `worklist` pane.
 pub const WORKLIST: &[Ported] = ob_worklist_run::ROUTES;
 
+/// The commands `ob-prs-run` runs with the process's terminal and exit code: the bare `prs` and `reviews` panes.
+pub const PRS: &[Ported] = ob_prs_run::ROUTES;
+
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
@@ -131,6 +134,8 @@ mod tests {
     #[case::not_ported(STATUS, &["phase"], Route::TypeScript)]
     #[case::no_args(STATUS, &[], Route::TypeScript)]
     #[case::worklist_pane(WORKLIST, &["worklist"], Route::Rust)]
+    #[case::prs_pane(PRS, &["prs"], Route::Rust)]
+    #[case::reviews_pane(PRS, &["reviews"], Route::Rust)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(ported, &args(words)), want);
     }

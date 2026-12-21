@@ -4,13 +4,7 @@ import { foldStacks, ownRow, ownRows, prCount, stackPrefix, stacksIn, summaryOf,
 import { prPanelBadge } from "../src/my-badges";
 import { ICON } from "../src/icons";
 import { badgeFromIcons } from "../src/tab-badge";
-import { prsView } from "../src/prs-view";
-import { reviewsView } from "../src/reviews-view";
-import { moveAcross, splitHeight } from "../src/prlist-run";
-import { Action } from "../src/keys";
 import { stageOf, Stage } from "../src/pr-stage";
-
-const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 const row = (n: number, over: Partial<PrRow> = {}): PrRow => ({
   repo: "o/r",
@@ -129,41 +123,6 @@ describe("foldStacks", () => {
   });
 });
 
-describe("views keep a stack together", () => {
-  const ui = { selected: 0, offset: 0, height: 20, width: 120, message: "", now: Date.parse("2026-12-06T00:00:00Z") };
-
-  test("@prs: the summary sorts by the stack's state and its layers follow it, whatever their own stage", () => {
-    const conflicted = row(4, { branch: "d", base: "main" });
-    const layer = row(5, { branch: "e", base: "d", mergeable: "CONFLICTING" });
-    const folded = prsView.order(foldStacks([conflicted, layer, alone], new Set()));
-
-    expect(folded.map((r) => r.number)).toEqual([4, 9]);
-    expect(stageOf(folded[0]!)).toBe(Stage.Conflict);
-
-    const open = prsView.order(foldStacks([conflicted, layer, alone], new Set([conflicted.url])));
-
-    expect(open.map((r) => r.number)).toEqual([4, 5, 9]);
-    const text = prsView.render(prsView.order(foldStacks([bottom, middle, top], new Set())), ui).map(stripAnsi).join("\n");
-
-    expect(text).toContain("▸ 3 pr 1");
-    expect(text).toContain("3 open");
-  });
-
-  test("@prs: a folded stack's legend offers the bottom PR's keys, not the summary's", () => {
-    const conflicting = row(2, { branch: "b", base: "a", mergeable: "CONFLICTING" });
-    const text = prsView.render(prsView.order(foldStacks([bottom, conflicting], new Set())), ui).map(stripAnsi).join("\n");
-
-    expect(text).toContain("m merge");
-  });
-
-  test("reviews: layers stay under their bottom PR's group", () => {
-    const rows = [row(1, { branch: "a", base: "main", group: "team" }), row(2, { branch: "b", base: "a", group: "direct" }), row(7, { group: "direct" })];
-    const order = reviewsView.order(foldStacks(rows, new Set([rows[0]!.url])));
-
-    expect(order.map((r) => r.number)).toEqual([7, 1, 2]);
-  });
-});
-
 describe("the Pull Requests panel", () => {
   test("its badge adds the review count to my PRs' stage counts", () => {
     const prs = { ...badgeFromIcons([{ icon: "A", color: "red" as const, rank: 0 }]), summary: "A1" };
@@ -175,24 +134,4 @@ describe("the Pull Requests panel", () => {
     expect(prPanelBadge(prs, reviews)).toMatchObject({ count: 3, summary: `A1 ${ICON.Comments}2` });
   });
 
-  test("splitHeight: both fit, the reviews take the rest; else the smaller keeps what it needs", () => {
-    expect(splitHeight(40, { prs: 10, reviews: 8 }, { prs: 6, reviews: 5 }, "prs")).toEqual([10, 30]);
-    expect(splitHeight(40, { prs: 30, reviews: 8 }, { prs: 6, reviews: 5 }, "prs")).toEqual([30, 10]);
-    expect(splitHeight(40, { prs: 30, reviews: 15 }, { prs: 6, reviews: 5 }, "prs")).toEqual([25, 15]);
-    expect(splitHeight(40, { prs: 10, reviews: 50 }, { prs: 6, reviews: 5 }, "prs")).toEqual([10, 30]);
-    expect(splitHeight(40, { prs: 50, reviews: 50 }, { prs: 6, reviews: 5 }, "prs")).toEqual([20, 20]);
-    expect(splitHeight(8, { prs: 50, reviews: 50 }, { prs: 6, reviews: 5 }, "prs")).toEqual([8, 0]);
-    expect(splitHeight(8, { prs: 50, reviews: 50 }, { prs: 6, reviews: 5 }, "reviews")).toEqual([0, 8]);
-  });
-
-  test("moveAcross: the cursor crosses from one table into the other at the edges", () => {
-    const lengths = { prs: 3, reviews: 2 };
-
-    expect(moveAcross(Action.Down, "prs", 2, lengths)).toEqual({ focus: "reviews", selected: 0 });
-    expect(moveAcross(Action.Up, "reviews", 0, lengths)).toEqual({ focus: "prs", selected: 2 });
-    expect(moveAcross(Action.Down, "prs", 0, lengths)).toEqual({ focus: "prs", selected: 1 });
-    expect(moveAcross(Action.Bottom, "prs", 0, lengths)).toEqual({ focus: "reviews", selected: 1 });
-    expect(moveAcross(Action.Top, "reviews", 1, lengths)).toEqual({ focus: "prs", selected: 0 });
-    expect(moveAcross(Action.Down, "prs", 2, { prs: 3, reviews: 0 })).toEqual({ focus: "prs", selected: 2 });
-  });
 });

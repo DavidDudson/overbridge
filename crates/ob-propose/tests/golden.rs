@@ -103,7 +103,6 @@ fn step(batch: &Batch, op: &Value) -> Batch {
 
         return Batch {
             waiter: pid(0),
-            ui: pid(1),
             ..batch.clone()
         };
     }

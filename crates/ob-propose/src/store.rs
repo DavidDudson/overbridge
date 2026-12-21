@@ -68,7 +68,6 @@ fn parse_batch(raw: &str) -> Batch {
         next_id: whole(&value, "nextId").unwrap_or(1),
         proposals: list.iter().filter_map(proposal_of).collect(),
         waiter: pid_of(&value, "waiter"),
-        ui: pid_of(&value, "ui"),
     }
 }
 

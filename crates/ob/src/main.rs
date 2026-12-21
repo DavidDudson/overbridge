@@ -6,11 +6,11 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
-    SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
+    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS, REQUEST,
+    Route, SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
 };
-use ob_job::calls::CallRoute;
 use ob_cli::{Env, GitCli, Outcome};
+use ob_job::calls::CallRoute;
 
 mod sandbox_cmd;
 
@@ -19,7 +19,7 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 19] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 20] = [
         shell_command,
         check,
         work,
@@ -29,6 +29,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         perf,
         sidebar,
         worklist,
+        prs_pane,
         guard,
         propose,
         propose_ui,
@@ -81,7 +82,12 @@ fn main() -> Result<()> {
             let written = std::io::stdout()
                 .write_all(text.as_bytes())
                 .context("cannot write to stdout");
-            note_call(&args, started, Some(CallRoute::Rust), Some(i32::from(written.is_err())));
+            note_call(
+                &args,
+                started,
+                Some(CallRoute::Rust),
+                Some(i32::from(written.is_err())),
+            );
 
             return written;
         }
@@ -181,9 +187,20 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     Some(ob_check::run_shell(&env, &words, &mut log))
 }
 
-/// Run `ob check` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Run `ob check` and the other clients in Rust: the exit code, or None to run the TypeScript CLI; `check` reports what it cannot read itself.
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
+    let Some(env) = Env::from_process() else {
+        return args.first().is_some_and(|arg| arg == "check").then(|| {
+            // a closed stderr cannot be reported anywhere
+            writeln!(
+                std::io::stderr(),
+                "overbridge: cannot find the overbridge root"
+            )
+            .unwrap_or_default();
+
+            1
+        });
+    };
 
     if route(CLIENTS, args) != Route::Rust {
         return None;
@@ -199,10 +216,9 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         && shell == "shell"
         && let Some(repo) = repo.to_str()
     {
-        return match ob_check::run_explore_shell(&env, repo, &mut log) {
-            ob_check::Exit::Code(code) => Some(code),
-            ob_check::Exit::Fallback => None,
-        };
+        let ob_check::Exit::Code(code) = ob_check::run_explore_shell(&env, repo, &mut log);
+
+        return Some(code);
     }
 
     if args.first().is_some_and(|arg| arg != "check") {
@@ -236,20 +252,22 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         );
     }
 
-    let words: Vec<String> = args
+    let Some(words) = args
         .iter()
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        log("overbridge: check takes arguments that are valid UTF-8");
+
+        return Some(1);
+    };
     let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
-    let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
+    let ob_check::Exit::Code(code) = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
     stdout.flush().unwrap_or_default();
 
-    match exit {
-        ob_check::Exit::Code(code) => Some(code),
-        ob_check::Exit::Fallback => None,
-    }
+    Some(code)
 }
 
 /// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
@@ -266,6 +284,20 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     if let Some(code) = forward(&words) {
         return Some(code);
     }
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let code = life_local(&env, &words, &mut stdout, &mut stderr);
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
+}
+
+/// Run a workspace lifecycle command in this process, writing to `out` and `err`.
+fn life_local(
+    env: &Env,
+    words: &[String],
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Option<i32> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -275,18 +307,18 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         &|key| std::env::var(key).ok(),
         Some(&env.meta().join("tmux.conf")),
     );
-    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
     let obd = obd_api();
     let host = obd
         .as_ref()
         .filter(|_| ob_life::enabled(&|key| std::env::var(key).ok()));
-    let code = ob_life::run(
-        &env,
-        &words,
+
+    ob_life::run(
+        env,
+        words,
         &mut ob_life::Io {
             now_ms,
-            out: &mut stdout,
-            err: &mut stderr,
+            out,
+            err,
             mux: &mux,
             var: &|key| std::env::var(key).ok(),
             host,
@@ -298,10 +330,7 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
                 text
             },
         },
-    );
-    std::io::stdout().flush().unwrap_or_default();
-
-    code
+    )
 }
 
 /// Send a lifecycle command to the daemon's action API when it hosts one: its exit code, or none to run it here.
@@ -490,6 +519,32 @@ fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(ob_worklist_run::run(env, self_command(), &mux, &mut stderr))
 }
 
+/// Run the bare `prs` or `reviews` pane in Rust: the exit code, or None for another command of theirs.
+fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(PRS, args) != Route::Rust || args.len() != 1 {
+        return None;
+    }
+
+    let reviews = args.first().is_some_and(|word| word == "reviews");
+    let mut stderr = std::io::stderr();
+    // the TypeScript CLI hands the pane back to ob, so no root is an error here, never a fallback
+    let Some(env) = Env::from_process() else {
+        writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
+
+        return Some(1);
+    };
+    let var = |key: &str| std::env::var(key).ok();
+    let mux = ob_life::tmux(&var, None);
+
+    Some(ob_prs_run::run(
+        env,
+        self_command(),
+        &mux,
+        reviews,
+        &mut stderr,
+    ))
+}
+
 /// Run `explore` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
 fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -614,6 +669,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             version: env!("CARGO_PKG_VERSION"),
             events: server_socket(),
             ping: presence_ping(&own),
+            next: next_tab(),
             err: &mut stderr,
         },
     )
@@ -649,6 +705,48 @@ fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
 
     std::sync::Arc::new(move |timeout| {
         let _answered = client.owns_sweep(timeout);
+    })
+}
+
+/// The sidebar's next-tab key: the server's `next` action, run here only when no server takes it. Prints nothing, since the pane owns the terminal.
+fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
+    std::sync::Arc::new(|| {
+        let var = |key: &str| std::env::var(key).ok();
+        let sent = if obd_client::forwarding_allowed(var) {
+            let client = obd_client::Client::from_env(
+                var,
+                rustix::process::getuid().as_raw(),
+                &std::env::temp_dir(),
+                Vec::new(),
+                std::time::SystemTime::now(),
+            );
+            let pid = std::process::id();
+
+            obd_client::send_action(
+                &client,
+                &format!("sidebar-{pid}"),
+                ob_action::Action::Next,
+                serde_json::Map::new(),
+                &format!("sidebar-{pid}-{}", epoch_ms()),
+            )
+        } else {
+            obd_client::Sent::Unreachable
+        };
+
+        // a refusal means the daemon ran nothing (an older build does not know the action), so running it here cannot run it twice
+        if matches!(
+            sent,
+            obd_client::Sent::Unreachable | obd_client::Sent::Refused(_)
+        )
+            && let Some(env) = Env::from_process()
+        {
+            let _ran = life_local(
+                &env,
+                &["next".to_owned()],
+                &mut std::io::sink(),
+                &mut std::io::sink(),
+            );
+        }
     })
 }
 
@@ -761,19 +859,24 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
             },
             |own| own.split(' ').map(str::to_owned).collect(),
         );
+    let api = obd_api();
+    let pane_open = || api.as_ref().and_then(|api| ob_life::propose_open(api, ws));
     let open = || {
+        if api.is_none() {
+            return Some(
+                "the review pane needs the daemon: start it with `overbridge serve`".to_owned(),
+            );
+        }
+
         ob_propose::show_review(
             ws,
             &mux,
             &own,
             if ws_dir.exists() { &ws_dir } else { &env.cwd },
+            pane_open().unwrap_or(false),
         )
     };
     let now_ms = || epoch_ms();
-    let alive = |pid: u32| {
-        rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
-            .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
-    };
     let pause = |wait: std::time::Duration| {
         use ob_fs::Pace as _;
 
@@ -782,7 +885,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let clock = ob_propose::Clock {
         pid: std::process::id(),
         now_ms: &now_ms,
-        alive: &alive,
+        pane_open: &pane_open,
         pause: &pause,
         open: &open,
     };
@@ -883,12 +986,14 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let deciding = words.first().is_some_and(|word| word == "decide");
     let mut named: Option<String> = None;
     let mut pane = false;
+    let mut hosted_here = false;
     let mut decision: Vec<String> = Vec::new();
     let mut rest = words.iter().skip(usize::from(deciding));
 
     while let Some(word) = rest.next() {
         match word.as_str() {
             "--pane" if !deciding => pane = true,
+            "--hosted" if !deciding => hosted_here = true,
             "--ws" => named = Some(rest.next()?.clone()),
             other if deciding && !other.starts_with("--ws=") => decision.push(other.to_owned()),
             other => named = Some(other.strip_prefix("--ws=")?.to_owned()),
@@ -943,11 +1048,44 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         return Some(code);
     }
 
-    ob_propose_ui::review_pane(&ob_propose_ui::Pane {
-        meta: &meta,
-        ws: &ws,
-        remote: &remote,
+    if hosted_here {
+        ob_propose_ui::review_pane(&ob_propose_ui::Pane {
+            meta: &meta,
+            ws: &ws,
+            remote: &remote,
+        });
+
+        return Some(0);
+    }
+
+    // obd runs the review pane as a session, so it is the daemon that knows the pane is open; this process only shows it
+    let hosted = obd_api().and_then(|api| {
+        let mut argv = own_command();
+
+        argv.extend(["propose-ui", "--ws", &ws, "--hosted"].map(str::to_owned));
+
+        let vars = std::env::vars().collect();
+
+        ob_life::host_propose(&api, &ws, &argv, &env.cwd, &vars)
     });
+
+    if let Some(code) = hosted.filter(|code| *code != 0) {
+        writeln!(
+            std::io::stderr(),
+            "overbridge: the review pane ended with exit code {code}"
+        )
+        .unwrap_or_default();
+    }
+
+    if hosted.is_none() {
+        writeln!(
+            std::io::stderr(),
+            "overbridge: the review pane needs the daemon: start it with `overbridge serve`"
+        )
+        .unwrap_or_default();
+
+        return Some(1);
+    }
 
     if pane {
         let own = own_command();

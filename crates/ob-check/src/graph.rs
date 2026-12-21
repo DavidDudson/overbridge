@@ -197,17 +197,10 @@ pub(crate) struct GraphBuild {
     pub(crate) affected_file: PathBuf,
 }
 
-/// The step runner could not run the command natively: TypeScript runs the whole command instead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Fallback;
-
 /// What a graph build runs and reads.
 pub(crate) trait Steps {
     /// Run one command as its own check, its stdout to `stdout` when given; its exit code.
-    ///
-    /// # Errors
-    /// [`Fallback`] when native code cannot run the check.
-    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> Result<i32, Fallback>;
+    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> i32;
     /// The JSON in `file`, when it parses.
     fn read(&self, file: &Path) -> Option<Value>;
     fn remove(&self, file: &Path);
@@ -224,7 +217,7 @@ fn affected_projects(
     build: &GraphBuild,
     graph: &NxGraph,
     steps: &dyn Steps,
-) -> Result<Result<Vec<String>, i32>, Fallback> {
+) -> Result<Vec<String>, i32> {
     let file = &build.affected_file;
     let mut cmd: Vec<String> = ["nx", "show", "projects", "--affected"]
         .map(str::to_owned)
@@ -235,7 +228,7 @@ fn affected_projects(
     }
     cmd.push(format!("--with-target={}", build.target));
     cmd.push("--json".to_owned());
-    let code = steps.step(&cmd, Some(file))?;
+    let code = steps.step(&cmd, Some(file));
     let listed = if code == 0 { steps.read(file) } else { None };
 
     steps.remove(file);
@@ -245,7 +238,7 @@ fn affected_projects(
             &format!("could not list the affected projects (exit {code})"),
         );
 
-        return Ok(Err(code));
+        return Err(code);
     }
     let Some(Value::Array(listed)) = listed else {
         say(
@@ -253,7 +246,7 @@ fn affected_projects(
             "`nx show projects --affected --json` did not print a list of projects",
         );
 
-        return Ok(Err(1));
+        return Err(1);
     };
     let named = build.order.projects.as_deref();
     let missing: Vec<&str> = named
@@ -269,7 +262,7 @@ fn affected_projects(
             &format!("no {} target on {}", build.target, missing.join(", ")),
         );
 
-        return Ok(Err(1));
+        return Err(1);
     }
     let affected = listed
         .iter()
@@ -279,11 +272,11 @@ fn affected_projects(
         .map(str::to_owned)
         .collect();
 
-    Ok(Ok(affected))
+    Ok(affected)
 }
 
 /// Runs `target` for each project in order, one check each, stopping at the first failure.
-fn run_order(target: &str, projects: &[String], steps: &dyn Steps) -> Result<i32, Fallback> {
+fn run_order(target: &str, projects: &[String], steps: &dyn Steps) -> i32 {
     let count = projects.len();
 
     say(
@@ -300,7 +293,7 @@ fn run_order(target: &str, projects: &[String], steps: &dyn Steps) -> Result<i32
             steps,
             &format!("[{}/{count}] nx run {word}", at.saturating_add(1)),
         );
-        let code = steps.step(&["nx".to_owned(), "run".to_owned(), word], None)?;
+        let code = steps.step(&["nx".to_owned(), "run".to_owned(), word], None);
 
         if code != 0 {
             let later = count.saturating_sub(at).saturating_sub(1);
@@ -312,25 +305,22 @@ fn run_order(target: &str, projects: &[String], steps: &dyn Steps) -> Result<i32
                 ),
             );
 
-            return Ok(code);
+            return code;
         }
     }
 
-    Ok(0)
+    0
 }
 
 /// Read the graph (one check), then run each project's target (one check each), stopping at the first failure. Returns the exit code.
-///
-/// # Errors
-/// [`Fallback`] when the first check cannot run natively.
-pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> Result<i32, Fallback> {
+pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> i32 {
     let file = build.graph_file.display();
     let graph_cmd = vec![
         "nx".to_owned(),
         "graph".to_owned(),
         format!("--file={file}"),
     ];
-    let code = steps.step(&graph_cmd, None)?;
+    let code = steps.step(&graph_cmd, None);
 
     if code != 0 {
         say(
@@ -341,7 +331,7 @@ pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> Result<i32, 
             ),
         );
 
-        return Ok(code);
+        return code;
     }
     let raw = steps.read(&build.graph_file);
 
@@ -349,14 +339,14 @@ pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> Result<i32, 
     let Some(graph) = raw.as_ref().and_then(parse_nx_graph) else {
         say(steps, &format!("{file} is not an nx graph file"));
 
-        return Ok(1);
+        return 1;
     };
     let mut options = build.order.clone();
 
     if build.affected {
-        match affected_projects(build, &graph, steps)? {
+        match affected_projects(build, &graph, steps) {
             Ok(projects) => options.projects = Some(projects),
-            Err(code) => return Ok(code),
+            Err(code) => return code,
         }
     }
     let order = build_order(&graph, &build.target, &options);
@@ -367,7 +357,7 @@ pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> Result<i32, 
             &format!("no {} target on {}", build.target, order.unknown.join(", ")),
         );
 
-        return Ok(1);
+        return 1;
     }
     if order.projects.is_empty() {
         let among = if build.affected {
@@ -384,7 +374,7 @@ pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> Result<i32, 
             ),
         );
 
-        return Ok(0);
+        return 0;
     }
 
     run_order(&build.target, &order.projects, steps)

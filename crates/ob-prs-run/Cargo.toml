@@ -1,0 +1,36 @@
+[package]
+name = "ob-prs-run"
+description = "overbridge prs: the Pull Requests pane on this machine's files and children"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-bindings = { path = "../ob-bindings" }
+ob-cli = { path = "../ob-cli" }
+ob-config = { path = "../ob-config" }
+ob-decor = { path = "../ob-decor" }
+ob-fs = { path = "../ob-fs" }
+ob-mux = { path = "../ob-mux" }
+ob-pane = { path = "../ob-pane" }
+ob-prs-cmd = { path = "../ob-prs-cmd" }
+ob-proto = { path = "../ob-proto" }
+ob-sidebar = { path = "../ob-sidebar" }
+ob-spawn = { path = "../ob-spawn" }
+ob-watch = { path = "../ob-watch" }
+ob-work = { path = "../ob-work" }
+ob-ws = { path = "../ob-ws" }
+rustix.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

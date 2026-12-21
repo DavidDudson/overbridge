@@ -813,7 +813,10 @@ fn the_workspace_comes_from_the_flag_then_the_binding() {
         locate(&ws.env, &empty).unwrap_err(),
         stop("not inside a workspace; cd into one or pass --ws <name>")
     );
-    assert_eq!(locate(&ws.env, &proto).unwrap_err(), Stop::Fallback);
+    assert_eq!(
+        locate(&ws.env, &proto).unwrap_err(),
+        stop("no workspace 'constructor'")
+    );
 }
 
 #[test]
@@ -961,6 +964,42 @@ fn an_invalid_repo_config_is_refused_with_its_text() {
     );
 }
 
+#[test]
+fn the_owner_layer_of_the_registered_remote_applies() {
+    let ws = workspace(&["app"], None);
+
+    std::fs::write(
+        ws.env.root.join("config.yml"),
+        "owners:\n  acme:\n    ci:\n      gates: ['^deploy']\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ws.env.root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:Acme/app.git\"\n",
+    )
+    .unwrap();
+    let config = repo_config(&ws.env, &ws.env.root.join("w1/app"), "app").unwrap();
+
+    assert_eq!(config["ci"]["gates"], serde_json::json!(["^deploy"]));
+}
+
+#[test]
+fn an_unreadable_registry_is_refused_when_an_owner_layer_exists() {
+    let ws = workspace(&["app"], None);
+
+    std::fs::write(
+        ws.env.root.join("config.yml"),
+        "owners:\n  acme:\n    ci:\n      gates: ['^deploy']\n",
+    )
+    .unwrap();
+    std::fs::write(ws.env.root.join("repos.toml"), "[repos").unwrap();
+
+    assert_eq!(
+        repo_config(&ws.env, &ws.env.root.join("w1/app"), "app").unwrap_err(),
+        stop("repos.toml could not be read")
+    );
+}
+
 /// What a mode run read: the mode, `--base`, `--targets` and `-p`.
 #[derive(Debug, PartialEq, Eq)]
 struct Seen {
@@ -1063,4 +1102,23 @@ fn a_mode_refuses_what_runcheck_refuses() {
         refused(USAGE)
     );
     assert_eq!(parse(&argv(&["a", "b", "--assertions"])), refused(USAGE));
+}
+
+#[test]
+fn repos_list_as_javascript_orders_object_keys() {
+    let keys = argv(&["web", "10", "api", "2", "01"]);
+
+    assert_eq!(
+        js_key_order(keys.iter()),
+        argv(&["2", "10", "web", "api", "01"])
+    );
+}
+
+#[test]
+fn an_unreadable_state_refuses_instead_of_falling_back() {
+    let ws = workspace(&["app"], None);
+
+    std::fs::write(ws.env.meta().join("state.json"), "{").unwrap_or_default();
+
+    assert_eq!(locate(&ws.env, &plain(None)).unwrap_err(), stop(UNREADABLE));
 }

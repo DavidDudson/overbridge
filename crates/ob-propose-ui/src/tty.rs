@@ -3,7 +3,7 @@
 
 use std::io::{self, Write as _};
 
-use ob_propose::{Batch, ModelError, Status, parse_patch, read_batch, update_batch};
+use ob_propose::{Status, parse_patch, read_batch};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::read;
 use rustix::stdio::{stdin, stdout};
@@ -90,14 +90,6 @@ fn size() -> (usize, usize) {
             },
         )
     })
-}
-
-fn set_ui(meta: &std::path::Path, ws: &str, pid: Option<u32>) {
-    drop(update_batch::<ModelError>(meta, ws, |mut batch: Batch| {
-        batch.ui = pid;
-
-        Ok(batch)
-    }));
 }
 
 enum Wait {
@@ -211,7 +203,6 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
 pub fn review_pane(pane: &Pane<'_>) {
     let Ok(raw) = Raw::enter() else { return };
 
-    set_ui(pane.meta, pane.ws, Some(std::process::id()));
     write_out(ENTER_SCREEN);
 
     let mut state = settle(UiState::initial(), &read_batch(pane.meta, pane.ws));
@@ -267,7 +258,6 @@ pub fn review_pane(pane: &Pane<'_>) {
     }
 
     write_out(LEAVE_SCREEN);
-    set_ui(pane.meta, pane.ws, None);
 }
 
 #[cfg(test)]
@@ -275,7 +265,7 @@ mod tests {
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
 
-    use ob_propose::{Kind, NewProposal, add};
+    use ob_propose::{Kind, ModelError, NewProposal, add, update_batch};
     use pretty_assertions::assert_eq;
 
     use super::*;

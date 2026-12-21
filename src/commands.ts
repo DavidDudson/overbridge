@@ -2,21 +2,17 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { getRepo } from "./config";
 import * as git from "./git";
-
 import { loadRootLayers } from "./config-read";
 import { noUnsavedWork, refreshTop } from "./top";
-
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { clearSubagents } from "./agent-state";
-
 import { clearBatch } from "./change-proposal-store";
 import { currentWorkspace, metaDir, NAME_RE, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { scaffold } from "./scaffold";
 import { defaultMux } from "./mux";
 import { trustFolder, untrustFolder } from "./claude-trust";
-
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
 import { agentOf, type Claim, claimOwner, holderNote, getWorkspace, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";

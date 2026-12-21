@@ -1,5 +1,5 @@
 //! The ring of recent turns (`<meta>/turn/<ws>.ring.json`): each turn's start tree from `UserPromptSubmit`, its end tree and
-//! changed files from `Stop`. Port of the ring half of `src/turn-snapshot.ts`.
+//! changed files from `Stop`.
 //!
 //! Difference: a turn is always written as `at, start, prompt, end, endedAt, files`; TypeScript's key order follows how the
 //! turn was built. Both read either.

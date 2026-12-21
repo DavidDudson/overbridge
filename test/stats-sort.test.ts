@@ -13,7 +13,7 @@ import type { ReviewerTally } from "../src/history";
 import type { WsReview } from "../src/review-metrics";
 import { callColumns, type RecentCall } from "../src/recent-calls";
 import { checkRows, isQueueOrder, queueColumns, RECENT_COLUMNS, renderChecks, type RecentCheck } from "../src/checks";
-import { type Ticket, queueView } from "../src/queue-read";
+import { type Ticket, queueView } from "../src/check-tickets";
 import { cyclePreset, type SortState, sortRows, stepColumn } from "../src/table-sort";
 
 import { ranked, REPO_COLUMNS, renderPerf, renderRepos, WORKSPACE_COLUMNS } from "../src/perf-run";

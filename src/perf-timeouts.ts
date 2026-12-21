@@ -1,5 +1,4 @@
-import { Outcome, outcomeOf } from "./queue-read";
-import { suggestedRule } from "./check-timeout";
+import { Outcome, outcomeOf } from "./check-tickets";
 import { type CheckRecord, type HistoryRecord, type HistoryStore, historyStore } from "./history";
 import { Action, Keyset, legendOf } from "./keys";
 import { percentile } from "./review-metrics";
@@ -149,6 +148,13 @@ function listBody(list: readonly TimeoutRow[], cursor: ListCursor, body: number,
 
   return rows;
 }
+
+/** What a rule for a command that keeps timing out would look like, with room over the slowest run seen. */
+export const suggestedRule = (match: string, slowestSeconds: number): string => {
+  const seconds = Math.max(30, Math.ceil((slowestSeconds * 1.5) / 30) * 30);
+
+  return `check-queue: { timeout-rules: [{ match: ${JSON.stringify(match)}, seconds: ${seconds} }] }`;
+};
 
 /** The rule to raise for the selected row, when it hit its time limit. */
 const suggestionFor = (r: TimeoutRow | undefined): string => (r && r.timedOut > 0 ? suggestedRule(r.command, Math.max(r.limitS ?? 0, (r.slowestPassMs ?? 0) / 1_000)) : "");
