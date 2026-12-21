@@ -110,7 +110,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob-launch = 9          # the launch reads state, config, the dev shell, the pty command, spawn, ws and the CLI env
+ob-launch = 9        # the launch reads state, config, the dev shell, the pty command, spawn, ws and the CLI env
 ob-checks = 5
 ob-prs-cmd = 4       # +ob-pane: the terminal loop the PR pane runs on; +ob-bindings: the bound keys; ob-decor, ob-termtext
 ob-mux = 5           # ob-fs, ob-shellview, ob-spawn, ob-section and ob-units (the `mux` config section)
@@ -120,8 +120,8 @@ ob-gui-diff = 4
 ob-gui-chat = 4      # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
 ob-propose-ui = 1
-ob-mcp = 8             # +ob-job: the call rows of the tool server
-ob-check = 12          # +ob-stacks and ob-ws: `--pre-commit` reads the stack base and the hook replacement
+ob-mcp = 8           # +ob-job: the call rows of the tool server
+ob-check = 12        # +ob-stacks and ob-ws: `--pre-commit` reads the stack base and the hook replacement
 ob-cli = 7           # +ob-spawn: `status` bounds its `gh stack` reads
 ob-guard = 4
 ob-mods = 4
@@ -158,7 +158,7 @@ raw-ok = ["ob-proto"]
 # Ceilings for traits that predate the five-method rule: injected ports.
 # A ceiling may only go down as the trait is split; new traits get five.
 [trait-size]
-"ob-devshell::Deps" = 7     # injected shell lookup: shell, PATH and disk reads, one method each
+"ob-devshell::Deps" = 7  # injected shell lookup: shell, PATH and disk reads, one method each
 "ob-gh::ContextDeps" = 9
 "ob-gh::PrListDeps" = 20
 "ob-git::GitRead" = 13
@@ -186,10 +186,10 @@ obd = 30       # +diff_run, which the daemon and the binary share with handler; 
 default = 0
 
 [pub-budget.crates]
-ob-devshell = 18       # the dev-shell capture moved out of ob-check
-ob-launch = 42         # the spawn spec and its launch parts, moved out of ob-life
-ob-sidebar-run = 146 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
-ob-action = 45          # +DiffHost::branch_view, the committed changes against the merge base; +16 for the diff host: Failure, Git, SystemGit, DiffHost, DiffView, RepoDiff, PatchArgs, PatchKind and their methods; +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate; +Ledger snapshot, restore, Entry, Snapshot and LEDGER_FILE: the kept ledger
+ob-devshell = 18      # the dev-shell capture moved out of ob-check
+ob-launch = 42        # the spawn spec and its launch parts, moved out of ob-life
+ob-sidebar-run = 146  # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
+ob-action = 45        # +DiffHost::branch_view, the committed changes against the merge base; +16 for the diff host: Failure, Git, SystemGit, DiffHost, DiffView, RepoDiff, PatchArgs, PatchKind and their methods; +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate; +Ledger snapshot, restore, Entry, Snapshot and LEDGER_FILE: the kept ledger
 ob-argv = 7
 ob-frame = 12
 ob-gui-api = 90
@@ -207,7 +207,7 @@ ob-ws = 139           # +1: `git_hook_main`, the `git-hook` command; +5: admin_n
 ob-meter = 9
 ob-cache = 27
 ob-check = 75
-ob-checkq = 216         # +wake store and holder helpers of the agent hold/wake path (#805)
+ob-checkq = 216       # +wake store and holder helpers of the agent hold/wake path (#805)
 ob-cli = 128
 ob-comments = 4
 ob-config = 48        # +ConfigError::refusal: the message `ob config` words an error with
@@ -282,7 +282,7 @@ default = 0
 
 [pub-mod.crates]
 ob-check = 4
-ob-checkq = 14          # +wake and hold
+ob-checkq = 14   # +wake and hold
 ob-cli = 22
 ob-feed = 1
 ob-guard = 11
