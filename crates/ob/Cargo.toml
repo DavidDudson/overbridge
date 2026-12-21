@@ -39,8 +39,10 @@ ob-mcp = { path = "../ob-mcp" }
 ob-explore = { path = "../ob-explore" }
 ob-perf-cmd = { path = "../ob-perf-cmd" }
 ob-sidebar-run = { path = "../ob-sidebar-run" }
+ob-prs-run = { path = "../ob-prs-run" }
 ob-worklist-run = { path = "../ob-worklist-run" }
 ob-request-cmd = { path = "../ob-request-cmd" }
+ob-sandbox = { path = "../ob-sandbox" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }
 obd-cmd = { path = "../obd-cmd" }

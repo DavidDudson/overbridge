@@ -77,6 +77,9 @@ pub const SIDEBAR: &[Ported] = ob_sidebar_run::ROUTES;
 /// The commands `ob-worklist-run` runs with the process's terminal and exit code: the bare `worklist` pane.
 pub const WORKLIST: &[Ported] = ob_worklist_run::ROUTES;
 
+/// The commands `ob-prs-run` runs with the process's terminal and exit code: the bare `prs` and `reviews` panes.
+pub const PRS: &[Ported] = ob_prs_run::ROUTES;
+
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
@@ -91,6 +94,9 @@ pub const MODS: &[Ported] = ob_mods::ROUTES;
 
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
+
+/// The commands `ob-sandbox` answers from the sandbox event files: `sandbox summary|events|suggest`.
+pub const SANDBOX: &[Ported] = &[&["sandbox"]];
 
 /// The commands `obd-client` runs with the process's stdout, stderr and exit code: `server` and `serve`.
 pub const SERVER: &[Ported] = obd_client::SERVER_ROUTES;
@@ -128,6 +134,8 @@ mod tests {
     #[case::not_ported(STATUS, &["phase"], Route::TypeScript)]
     #[case::no_args(STATUS, &[], Route::TypeScript)]
     #[case::worklist_pane(WORKLIST, &["worklist"], Route::Rust)]
+    #[case::prs_pane(PRS, &["prs"], Route::Rust)]
+    #[case::reviews_pane(PRS, &["reviews"], Route::Rust)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(ported, &args(words)), want);
     }
@@ -156,6 +164,7 @@ mod tests {
     #[case(WORK, &["prs", "triage", "--cached"], Route::Rust)]
     #[case(CLIENTS, &["prs"], Route::TypeScript)]
     #[case(CLIENTS, &["reviews"], Route::TypeScript)]
+    #[case(SANDBOX, &["sandbox", "events"], Route::Rust)]
     #[case(PERF, &["perf"], Route::Rust)]
     #[case(PERF, &["sidebar"], Route::TypeScript)]
     fn check_is_a_client_not_a_text_command(

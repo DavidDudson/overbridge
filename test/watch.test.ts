@@ -9,7 +9,6 @@ import { CONTEXT_VERSION, type PrContext } from "../src/pr-context";
 
 const T0 = "2026-12-01T00:00:00.000Z";
 const T1 = "2026-12-01T01:00:00.000Z";
-const T2 = "2026-12-01T02:00:00.000Z";
 const T0_MS = Date.parse(T0);
 
 /** A watched PR, as `enroll` writes one. */
@@ -68,7 +67,7 @@ function world(opts: { state: State; agents?: Record<string, { state: AgentState
     state: () => state,
     agent: (ws) => ({ state: opts.agents?.[ws]?.state }),
     context: (slug, pr) => (opts.context && opts.context.slug === slug && opts.context.pr === pr ? { bundle: opts.context, file: "/meta/pr-context/acme-app-7.json" } : undefined),
-    deliver: (entry, prompt) => {
+    deliver: async (entry, prompt) => {
       if (opts.failDelivery) {
         throw new Error(opts.failDelivery);
       }
@@ -148,10 +147,10 @@ describe("watching from @prs, wake and tasks", () => {
   const key = watchKey(entry.slug, entry.pr);
   const paused = { ...entry, paused: T0 };
 
-  test("wake delivers now, even while paused, and marks the triggers fired so the tick does not repeat them", () => {
+  test("wake delivers now, even while paused, and marks the triggers fired so the tick does not repeat them", async () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
     const w = world({ state });
-    expect(wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toBe(`${key}: sent`);
+    expect(await wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toBe(`${key}: sent`);
     expect(w.delivered[0]?.ws).toBe("ws1");
     expect(w.state().watching?.[key]).toMatchObject({ fired: { ci: "h1" }, firedFor: "CI failed", paused: T0 });
   });
@@ -172,11 +171,11 @@ describe("watching from @prs, wake and tasks", () => {
     expect(promptFor([conflict], url, "DIGEST")).toStartWith("/merge-main (overbridge watch: merge conflict");
   });
 
-  test("a wake carries the digest too, and a bundle read that throws sends the plain task", () => {
+  test("a wake carries the digest too, and a bundle read that throws sends the plain task", async () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
     const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000, failing: [{ name: "lint", state: "FAILURE", link: "l" }] };
     const w = world({ state, context: held });
-    wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
+    await wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
     expect(w.delivered[0]?.prompt).toContain("Failing checks (1): lint.");
 
     const broken = world({ state });
@@ -184,30 +183,30 @@ describe("watching from @prs, wake and tasks", () => {
       throw new Error("unreadable");
     };
 
-    wakeWatched(broken.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
+    await wakeWatched(broken.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
     expect(broken.delivered[0]?.prompt).not.toContain("Bundle read");
   });
 
-  test("a failed wake leaves the triggers unfired, so the tick still sends them", () => {
+  test("a failed wake leaves the triggers unfired, so the tick still sends them", async () => {
     const w = world({ state: { version: 1, workspaces: {}, watching: { [key]: entry } }, failDelivery: "no tab" });
-    expect(() => wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toThrow("no tab");
+    await expect(wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).rejects.toThrow("no tab");
     expect(w.state().watching?.[key]?.fired).toBeUndefined();
   });
 
-  test("wake refuses an unwatched PR, and a workspace that is busy, iceboxed, departing, a review or on another branch", () => {
+  test("wake refuses an unwatched PR, and a workspace that is busy, iceboxed, departing, a review or on another branch", async () => {
     const row = rowFor(entry);
 
     const live = (over: Partial<WorkspaceState>, agent: AgentState = "done") =>
       world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry, over) }, watching: { [key]: entry } }, agents: { ws1: { state: agent } } });
 
-    expect(() => wakeWatched(world({ state: { version: 1, workspaces: {} } }).deps, "acme/app", 7, row)).toThrow("is not watched");
-    expect(() => wakeWatched(live({}, "busy").deps, "acme/app", 7, row)).toThrow("agent is busy");
-    expect(() => wakeWatched(live({ iceboxed: { since: T0 } }).deps, "acme/app", 7, row)).toThrow("iceboxed");
-    expect(() => wakeWatched(live({ removing: { since: new Date().toISOString() } }).deps, "acme/app", 7, row)).toThrow("being removed");
+    await expect(wakeWatched(world({ state: { version: 1, workspaces: {} } }).deps, "acme/app", 7, row)).rejects.toThrow("is not watched");
+    await expect(wakeWatched(live({}, "busy").deps, "acme/app", 7, row)).rejects.toThrow("agent is busy");
+    await expect(wakeWatched(live({ iceboxed: { since: T0 } }).deps, "acme/app", 7, row)).rejects.toThrow("iceboxed");
+    await expect(wakeWatched(live({ removing: { since: new Date().toISOString() } }).deps, "acme/app", 7, row)).rejects.toThrow("being removed");
     // SAFETY: wakeWatched reads only that `review` is set, so the other ReviewEnv fields are left out
     const review = { slug: "acme/app", pr: 7 } as ReviewEnv;
-    expect(() => wakeWatched(live({ review }).deps, "acme/app", 7, row)).toThrow("review environment");
-    expect(() => wakeWatched(live({ repos: { app: { branch: "other" } } }).deps, "acme/app", 7, row)).toThrow("moved off");
+    await expect(wakeWatched(live({ review }).deps, "acme/app", 7, row)).rejects.toThrow("review environment");
+    await expect(wakeWatched(live({ repos: { app: { branch: "other" } } }).deps, "acme/app", 7, row)).rejects.toThrow("moved off");
   });
 });
 

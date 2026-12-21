@@ -3,7 +3,7 @@
  * Pure and node-free, so the check queue can tee a run's stdout through it. A task with no cache note ran (`miss`); a note that says the
  * outputs were left as they were is `replay`; any other cache note (`local cache`, `remote cache`) restored them from the cache (`hit`).
  */
-export interface NxCache {
+interface NxCache {
   hit: number;
   miss: number;
   replay: number;

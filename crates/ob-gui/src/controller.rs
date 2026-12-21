@@ -5,7 +5,7 @@ use ob_gui_api::{
     Action, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name,
     resolve,
 };
-use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, thaw_call};
+use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
 
 use crate::sidebar;
@@ -67,6 +67,8 @@ pub(crate) struct Controller {
     slot: DiffSlot,
     /// The workspace whose kill the last key armed; any other key disarms it.
     armed_kill: Option<String>,
+    /// The text of the open new-workspace prompt, `<repo> <id>`; none when it is closed.
+    prompt: Option<String>,
     leader: Option<Leader>,
     /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
@@ -86,6 +88,7 @@ impl Controller {
             palette: None,
             slot: DiffSlot::new(window_available),
             armed_kill: None,
+            prompt: None,
             leader: None,
             awaiting_button: false,
         }
@@ -171,9 +174,18 @@ impl Controller {
         self.palette.as_ref()
     }
 
+    /// The text typed into the new-workspace prompt, when it is open.
+    pub(crate) fn prompt(&self) -> Option<&str> {
+        self.prompt.as_deref()
+    }
+
     /// Apply one key press; `text` is what the press types, when it types anything.
     pub(crate) fn press(&mut self, key: &Key, text: Option<&str>) -> Outcome {
         let name = key_name(key);
+        if self.prompt.is_some() {
+            self.armed_kill = None;
+            return self.press_in_prompt(&name, text);
+        }
         if self.palette.is_some() {
             self.armed_kill = None;
             return self.press_in_palette(&name, text);
@@ -189,6 +201,35 @@ impl Controller {
             self.armed_kill = None;
         }
         action.map_or(Outcome::Idle, |action| self.run(action))
+    }
+
+    fn press_in_prompt(&mut self, name: &str, text: Option<&str>) -> Outcome {
+        let Some(line) = self.prompt.as_mut() else {
+            return Outcome::Idle;
+        };
+        match name {
+            "escape" => self.prompt = None,
+            "enter" => {
+                let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+                if let [repo, id] = words.as_slice() {
+                    let call = start_call(repo, id);
+                    self.prompt = None;
+                    return Outcome::Act(call);
+                }
+                return Outcome::Notice("new workspace takes <repo> <id>".to_owned());
+            }
+            "backspace" => {
+                line.pop();
+            }
+            _ => {
+                if let Some(typed) =
+                    text.filter(|typed| typed.chars().all(|letter| !letter.is_control()))
+                {
+                    line.push_str(typed);
+                }
+            }
+        }
+        Outcome::Idle
     }
 
     fn press_in_palette(&mut self, name: &str, text: Option<&str>) -> Outcome {
@@ -233,8 +274,14 @@ impl Controller {
     fn run(&mut self, action: Action) -> Outcome {
         if let Some(step) = action.step() {
             self.workspaces.select(step);
-        } else if action == Action::Enter {
+            return Outcome::Idle;
+        }
+        if action == Action::Enter {
             self.workspaces.open_selected();
+        } else if action == Action::New {
+            self.prompt = Some(String::new());
+        } else if action == Action::Expand {
+            self.workspaces.toggle_expand();
         } else if action == Action::Quit {
             return Outcome::Quit;
         } else if action == Action::Freeze {
@@ -281,7 +328,7 @@ mod tests {
         Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
     };
-    use ob_gui_views::{button_press_call, icebox_call, kill_call, thaw_call};
+    use ob_gui_views::{button_press_call, icebox_call, kill_call, start_call, thaw_call};
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
@@ -377,6 +424,66 @@ mod tests {
                 Outcome::Act(kill_call("b")),
                 Outcome::Act(icebox_call("b")),
             )
+        );
+    }
+
+    #[test]
+    fn n_prompts_for_a_repo_and_an_id_and_enter_starts_it() {
+        let mut controller = controller();
+        let typed = |controller: &mut Controller, line: &str| {
+            for letter in line.chars().map(String::from) {
+                press(controller, &letter, Modifiers::NONE, Some(&letter));
+            }
+        };
+
+        press(&mut controller, "n", Modifiers::NONE, None);
+        typed(&mut controller, "app ENG-12x");
+        press(&mut controller, "backspace", Modifiers::NONE, None);
+        let shown = controller.prompt().map(str::to_owned);
+        let started = press(&mut controller, "enter", Modifiers::NONE, None);
+
+        assert_eq!(
+            (shown, started, controller.prompt()),
+            (
+                Some("app ENG-12".to_owned()),
+                Outcome::Act(start_call("app", "ENG-12")),
+                None
+            )
+        );
+    }
+
+    #[test]
+    fn the_prompt_keeps_a_bad_line_and_escape_closes_it_without_a_call() {
+        let mut controller = controller();
+        press(&mut controller, "n", Modifiers::NONE, None);
+        press(&mut controller, "x", Modifiers::NONE, Some("x"));
+        let bad = press(&mut controller, "enter", Modifiers::NONE, None);
+        let open = controller.prompt().map(str::to_owned);
+        let quit = press(&mut controller, "q", Modifiers::NONE, Some("q"));
+        let cancelled = press(&mut controller, "escape", Modifiers::NONE, None);
+
+        assert_eq!(
+            (bad, open, quit, cancelled, controller.prompt()),
+            (
+                Outcome::Notice("new workspace takes <repo> <id>".to_owned()),
+                Some("x".to_owned()),
+                Outcome::Idle,
+                Outcome::Idle,
+                None
+            )
+        );
+    }
+
+    #[test]
+    fn space_expands_the_selected_card() {
+        let mut controller = controller();
+        press(&mut controller, "space", Modifiers::NONE, Some(" "));
+        let open = controller.workspaces().is_expanded("a");
+        press(&mut controller, "space", Modifiers::NONE, Some(" "));
+
+        assert_eq!(
+            (open, controller.workspaces().is_expanded("a")),
+            (true, false)
         );
     }
 

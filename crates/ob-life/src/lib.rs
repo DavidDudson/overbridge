@@ -46,6 +46,7 @@ mod keep_tabs;
 mod keys;
 mod layout;
 mod layout_choice;
+mod layout_fit;
 mod layout_pane;
 mod lsp_optin;
 mod model;
@@ -99,11 +100,12 @@ pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
 };
 pub use claude::{OrchestrationLaunch, orchestration_launch};
+pub use claude_host::{host_propose, propose_open};
 pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
 pub use hosted::{
-    Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input,
-    resize, run_hosted, terminate,
+    Hosted, POLL, Reply, SessionApi, TermSize, Terminal, enabled, forward_input, resize,
+    run_hosted, session_running, terminate,
 };
 pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
@@ -284,6 +286,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["diff", "patch", rest @ ..] => diff_patch::run(&mut ctx, rest),
         ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
+        ["layout", "fit", rest @ ..] => layout_fit::run(&mut ctx, rest),
         ["layout", "pane", rest @ ..] => layout_pane::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),

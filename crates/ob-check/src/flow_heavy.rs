@@ -1,8 +1,8 @@
-//! Which commands count as heavy (`src/heavy.ts`): they wait in the check queue.
+//! Which commands count as heavy: they wait in the check queue.
 
 use ob_shellview::invocations;
 
-/// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
+/// Package scripts that are heavy.
 const HEAVY_SCRIPTS: [&str; 10] = [
     "build",
     "test",
@@ -15,7 +15,7 @@ const HEAVY_SCRIPTS: [&str; 10] = [
     "ci",
     "tsc",
 ];
-/// `HEAVY_PROGRAMS` of `src/heavy.ts`.
+/// Programs that compile or bundle code or run a test suite.
 const HEAVY_PROGRAMS: &[&str] = &[
     "ng",
     "ngc",
@@ -58,7 +58,7 @@ const LIGHT_NX: &[&str] = &[
     "-h",
 ];
 
-/// `isLight` of `src/heavy.ts`.
+/// Whether the nx target or script is light.
 fn is_light(program: &str, args: &[String]) -> bool {
     let first = args
         .iter()
@@ -71,7 +71,7 @@ fn is_light(program: &str, args: &[String]) -> bool {
     args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
 }
 
-/// `isHeavy` of `src/heavy.ts`: whether the command compiles or runs a whole toolchain.
+/// Whether the command compiles or runs a whole toolchain.
 pub(crate) fn is_heavy(argv: &[String]) -> bool {
     invocations(argv, 0).iter().any(|inv| {
         if inv.is_package_script {

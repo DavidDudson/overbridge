@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { root, sh, ws, useE2e } from "./helpers/e2e";
+import { ensureGitHooks } from "../src/git-hook";
+import { hooksPathEnv } from "../src/pre-commit";
+import { cliCmd, env, root, sh, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
@@ -21,6 +23,29 @@ function setUp(run: string | undefined) {
 }
 
 const check = (args: string[]) => ws(["check", "--ws", "pc", ...args], app());
+
+/** The agent's env for workspace pc: its hooks folder and its name. */
+function agentEnv() {
+  const saved = { root: process.env.OVERBRIDGE_ROOT, self: process.env.OVERBRIDGE_SELF };
+  process.env.OVERBRIDGE_ROOT = root;
+  process.env.OVERBRIDGE_SELF = `${cliCmd().join(" ")}`;
+
+  try {
+    return { ...env(), ...hooksPathEnv({}, ensureGitHooks("pc")), OVERBRIDGE_NAME: "pc", OVERBRIDGE_SELF: `${cliCmd().join(" ")}` };
+  } finally {
+    // assigning undefined would leave the string "undefined" for every later file in this process
+    for (const [key, value] of [["OVERBRIDGE_ROOT", saved.root], ["OVERBRIDGE_SELF", saved.self]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+function git(args: string[]) {
+  const p = Bun.spawnSync({ cmd: ["git", ...args], cwd: app(), env: agentEnv(), stdout: "pipe", stderr: "pipe" });
+
+  return { code: p.exitCode, err: p.stderr.toString() };
+}
 
 describe("overbridge check --pre-commit", () => {
   test("a repo with no hook has nothing to run", () => {
@@ -47,4 +72,18 @@ describe("overbridge check --pre-commit", () => {
     expect(again.code).toBe(0);
     expect(again.err).toContain("already passed on this tree and base");
   });
+
+  test("an agent commit skips the hook, and its push runs the replacement first", () => {
+    setUp("false");
+    sh(["git", "checkout", "-q", "-b", "pc-push"], app());
+    const commit = git(["commit", "-q", "--allow-empty", "-m", "x"]);
+    expect(commit.code).toBe(0);
+    expect(commit.err).toContain("skipped the pre-commit hook");
+    const refused = git(["push", "-q", "origin", "HEAD:refs/heads/pc-push"]);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain("the push stopped because the pre-commit tools");
+
+    setUp("true");
+    expect(git(["push", "-q", "origin", "HEAD:refs/heads/pc-push"]).code).toBe(0);
+  }, 120_000);
 });

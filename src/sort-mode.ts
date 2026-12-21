@@ -5,9 +5,6 @@ export const SORT_MODES = ["alpha", "status", "age"] as const;
 
 export type SortMode = (typeof SORT_MODES)[number];
 
-/** The mode after `mode`, wrapping. */
-export const nextSort = (mode: SortMode): SortMode => SORT_MODES[(SORT_MODES.indexOf(mode) + 1) % SORT_MODES.length] ?? SORT_MODES[0];
-
 /** What the mode is called on screen. */
 export const SORT_LABEL: Record<SortMode, string> = { alpha: "a-z", status: "by status", age: "by age" };
 

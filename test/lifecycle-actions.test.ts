@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type ActionDeps, forwarded, runAction, type Sent, sendAction } from "../src/lifecycle-actions";
+import { type ActionDeps, forwarded, pressLayoutPane, runAction, type Sent, sendAction } from "../src/lifecycle-actions";
 
 /** The request body the daemon reads. */
 interface Posted {
@@ -129,5 +129,26 @@ describe("runAction", () => {
     await runAction("icebox", { workspace: "w1" }, counted, fakeDaemon().deps("k2"));
     await runAction("icebox", { workspace: "w1" }, counted, { ...fakeDaemon().deps("k"), call: async () => ({ status: 409, body: "{}" }) });
     expect(ran).toBe(1);
+  });
+});
+
+describe("pressLayoutPane", () => {
+  test("asks the daemon for an open-only press over the caller's pane", async () => {
+    const daemon = fakeDaemon();
+    await pressLayoutPane("w1", "diff", { open: true, anchor: "%7" }, daemon.deps("k"));
+    expect(daemon.bodies.map((body) => [body.action, body.args])).toEqual([["layout-pane", { workspace: "w1", pane: "diff", open: true, anchor: "%7" }]]);
+  });
+
+  test("a plain press sends no open or anchor", async () => {
+    const daemon = fakeDaemon();
+    await pressLayoutPane("w1", "terminal", {}, daemon.deps("k"));
+    expect(daemon.bodies[0]?.args).toEqual({ workspace: "w1", pane: "terminal" });
+  });
+
+  test("without a daemon the command runs here with the same flags", async () => {
+    const ran: string[][] = [];
+    const none: ActionDeps = { ...fakeDaemon().deps("k"), call: async () => undefined };
+    await pressLayoutPane("w1", "diff", { open: true, anchor: "%7" }, none, async (cmd) => (ran.push(cmd), { code: 0, stderr: "" }));
+    expect(ran.map((cmd) => cmd.slice(-7))).toEqual([["layout", "pane", "w1", "diff", "--open", "--anchor", "%7"]]);
   });
 });

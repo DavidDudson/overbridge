@@ -7,7 +7,6 @@ paths:
   - "src/focused-diff.ts"
   - "src/difft-*.ts"
   - "src/word-diff.ts"
-  - "src/turn-snapshot.ts"
   - "crates/ob-work/src/viewer/**"
   - "crates/ob-work/src/turns/**"
   - "test/focused-*.test.ts"
@@ -28,7 +27,7 @@ paths:
 - Add a case to `tests/it/parity.rs` for every gix read: build a fixture repo with the real CLI and assert the same literal answer from both backends.
 - Keep gix at `default-features = false, features = ["revision"]`.
 
-- Keep the diff modules that the hook loads light. `turn-snapshot.ts` runs on `UserPromptSubmit`.
+- Keep the diff modules that the hook loads light.
 - Never write `diff-view` or `diff-focus` state from the targeted diff panel. A test enforces this.
 - Add a noise rule in `classify`/`analyze` of `focused-diff.ts` with a test in `test/focused-diff.test.ts` or `test/focused-facts.test.ts`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
 - Keep both fact paths working in `focused-diff`: difft facts and the lexer fallback.

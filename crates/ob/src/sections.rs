@@ -8,6 +8,7 @@ use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
 use ob_mux::config::MuxSection;
+use ob_sandbox::SandboxSection;
 use ob_sidebar_run::SidebarRunSection;
 use ob_stack::StackSection;
 use ob_state::StateSection;
@@ -23,6 +24,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<GuiViewsSection>(),
         SectionInfo::of::<ChatSection>(),
         SectionInfo::of::<StackSection>(),
+        SectionInfo::of::<SandboxSection>(),
         SectionInfo::of::<MuxSection>(),
         SectionInfo::of::<SidebarRunSection>(),
     ]

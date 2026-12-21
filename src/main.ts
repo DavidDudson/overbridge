@@ -2,7 +2,6 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { topPanel, topRefresh } from "./top-run";
-import { prPanel, type PrListKind } from "./prlist-run";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -321,14 +320,8 @@ async function runWorklist({ rest }: Ctx): Promise<number> {
 }
 
 async function runPrs({ rest, sub }: Ctx): Promise<number> {
-  const kind: PrListKind = sub === "reviews" ? "reviews" : "prs";
-
-  // refresh and triage are served by ob alone
-  if (rest[0] !== undefined) return await viaOb(kind, rest);
-
-  await prPanel(kind);
-
-  return 0;
+  // the panes, refresh and triage are served by ob alone
+  return await viaOb(sub === "reviews" ? "reviews" : "prs", rest);
 }
 
 async function runTop({ rest, ws }: Ctx): Promise<number> {
@@ -385,10 +378,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-function runCheck(): number {
-  fail("check: the native runner could not run this check (it needs a readable workspace state and its config); run it where `ob check` works");
-}
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -406,7 +395,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
   ["watch", runWatch],
-  ["check", runCheck],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

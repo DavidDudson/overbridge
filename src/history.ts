@@ -143,41 +143,6 @@ function bashLabel(command: string): string {
   return SUBCOMMAND_PROGRAMS.has(program) && sub && SUBCOMMAND.test(sub) ? `${program} ${sub}` : program;
 }
 
-/** Words that name a secret: the value after one is never kept. */
-const SECRET_FLAG = String.raw`--?[\w-]*(?:token|secret|passw|key|auth|cred)[\w-]*`;
-const VALUE = String.raw`"[^"]*"|'[^']*'|[^\s'"]+`;
-
-const REDACTIONS: readonly [RegExp, string][] = [
-  // https://user:pw@host
-  [/(\b[a-z][a-z0-9+.-]{0,15}:\/\/)[^/\s@'"]+@/gi, "$1***@"],
-  // ?token=x, &api_key=x, X-Amz-Signature=x in a URL
-  [/([?&;][\w-]*(?:token|secret|passw|key|auth|cred|sig)[\w-]*=)[^&\s'"]*/gi, "$1***"],
-  // Authorization: Bearer x, Bearer x, Basic x
-  [/(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+/gi, "$1***"],
-  [/\b(bearer|basic)\s+[^\s'"]+/gi, "$1 ***"],
-  // NAME=value anywhere, quoted values included (`bash -c "API_TOKEN=x just check"`)
-  [new RegExp(String.raw`(^|[\s'"])([A-Za-z_]\w*)=(?:${VALUE})?`, "g"), "$1$2=***"],
-  // a secret-looking flag's value, `--token x` or `--api-key=x`
-  [new RegExp(String.raw`(${SECRET_FLAG})(=|\s+)(?!-)(?:${VALUE})`, "gi"), "$1$2***"],
-  // header and basic-auth arguments
-  [new RegExp(String.raw`(-H|--header|--user)(=|\s*)(?:${VALUE})`, "g"), "$1$2***"],
-  [/(\s-u\s*)[^\s'"]*:[^\s'"]*/g, "$1***"],
-];
-
-/**
- * A command line for history: the whole line with what looks like a secret blanked. Best effort, by pattern: it blanks
- * every `NAME=value`, URL credentials, `Authorization`/`Bearer`/`Basic` values, the value of a flag whose name looks
- * secret (`--token x`), secret-looking URL query parameters and the arguments of `-H`, `--header`, `--user` and `-u user:pass`.
- * A secret passed as a bare positional argument or after a flag like `-p` (a port, a package or a password), or one
- * inside an escaped quote, cannot be told apart from any other word and is kept. At most 500 characters.
- */
-export function redactCommand(command: string): string {
-  return REDACTIONS.reduce((text, [re, to]) => text.replace(re, to), command.trim().slice(0, 2000).replace(/\s+/g, " ")).slice(0, REDACTED_MAX_CHARS);
-}
-
-/** `redactCommand` keeps at most this many characters, so two commands alike up to here share one text. */
-const REDACTED_MAX_CHARS = 500;
-
 /** Programs whose next word is the task they run: `just check`, `make lint`. */
 const TASK_RUNNERS = new Set(["just", "make", "task", "nx", "turbo", "mise"]);
 
@@ -208,7 +173,7 @@ function runnerArgs(words: readonly string[]): string[] {
  * The group a check command belongs to, for display: the task it runs, so `nix develop --command just check` and
  * `just check` are both `check`. Other commands group under their label (`cargo clippy`).
  */
-export function commandGroup(command: string): string {
+function commandGroup(command: string): string {
   const words = command.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w));
   const at = words.findIndex((w) => TASK_RUNNERS.has(w) || PACKAGE_MANAGERS.has(w));
 
@@ -740,9 +705,6 @@ const historyDir = () => join(metaDir(), "history");
 
 /** The file `fileStore` keeps `ws`'s records in. */
 const historyFile = (ws: string, dir = historyDir()) => join(dir, `${safeName(ws)}.jsonl`);
-
-/** The store in use. The server, when it lands, is returned here. */
-export const historyStore = (): HistoryStore => fileStore(historyDir());
 
 /** The parts of a Claude hook payload that history reads. */
 export interface HookPayload {

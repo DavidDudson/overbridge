@@ -1,23 +1,22 @@
-import { loadRootLayers } from "./config-read";
-import { reportError } from "./engine-error";
-import { sendWatchTask } from "./watch-run";
+import { deliverTo, sendWatchTask } from "./watch-run";
+import { defaultMux } from "./mux";
+import { requireTab, TabFocus } from "./tab";
 import { beginRemoval, Landing } from "./remove";
 import { CleanupCause } from "./cleanup-log";
-import { typeInto } from "./send";
-import { thaw } from "./icebox";
-import type { WatchEntry } from "./state";
+import { icebox, thaw } from "./icebox";
+import { IceboxReason, type WatchEntry } from "./state";
 
 /** What the Rust tick sends an effect on stdin: only the fields that effect reads are present. */
 export interface WatchEffectInput {
   ws?: string;
   prompt?: string;
   entry?: WatchEntry;
+  next?: string;
 }
 
 /** What an effect answers: each effect's own result, or `null` where it found nothing. */
 export type WatchEffectValue =
   | Awaited<ReturnType<typeof sendWatchTask>>
-  | Awaited<ReturnType<typeof preTick>>
   | NonNullable<ReturnType<typeof beginRemoval>>
   | boolean
   | null;
@@ -28,36 +27,27 @@ export async function watchEffect(kind: string, input: WatchEffectInput): Promis
     case "deliver":
       // SAFETY: the Rust tick sends the WatchEntry it read from state.json
       return sendWatchTask(input.entry as WatchEntry, String(input.prompt));
-    case "nudge":
-      typeInto(String(input.ws), String(input.prompt));
-
-      return true;
     case "remove":
       return beginRemoval(String(input.ws), { landing: Landing.IfFocused, cause: CleanupCause.Watching }) ?? null;
     case "thaw":
       thaw(String(input.ws));
 
       return true;
-    case "pre":
-      return preTick();
+    case "wake-deliver":
+      return deliverTo(String(input.ws), String(input.prompt), defaultMux());
+    case "wake-thaw": {
+      const mux = defaultMux();
+
+      thaw(String(input.ws), { prompt: String(input.prompt) }, { open: (name, first) => requireTab(name, first, TabFocus.Background, mux, true) });
+
+      return true;
+    }
+
+    case "wake-icebox":
+      await icebox(String(input.ws), { reason: IceboxReason.CheckWait, next: String(input.next) });
+
+      return true;
     default:
       throw new Error(`unknown watch effect ${kind}`);
   }
-}
-
-/** What `runWatchTick` does before the PR tick: run the check wake. Says which workspaces the wake just typed into. */
-async function preTick(): Promise<{ woken: string[] }> {
-  const layers = loadRootLayers();
-  const woken = new Set<string>();
-
-  if (layers.checkWake.enabled) {
-    try {
-      const wake = await (await import("./check-wake-run")).runWakeTick();
-      [...wake.delivered, ...wake.thawed].forEach((ws) => woken.add(ws));
-    } catch (e) {
-      reportError("watch", e, { what: "check wake tick" });
-    }
-  }
-
-  return { woken: [...woken] };
 }

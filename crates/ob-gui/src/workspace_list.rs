@@ -49,8 +49,27 @@ fn summary(card: &Card) -> String {
     parts.join("  ")
 }
 
-fn row(card: &Card, selected: bool, theme: &Theme) -> impl IntoElement {
-    let background = if selected {
+/// One line per claim, then the flags: the card in full.
+fn detail(card: &Card) -> Vec<String> {
+    let mut lines: Vec<String> = card.claims.iter().map(claim_text).collect();
+    if card.iceboxed {
+        lines.push("iceboxed".to_owned());
+    }
+    if card.blocked {
+        lines.push("blocked".to_owned());
+    }
+    lines
+}
+
+/// How a row is shown.
+#[derive(Clone, Copy)]
+struct Look {
+    selected: bool,
+    expanded: bool,
+}
+
+fn row(card: &Card, look: Look, theme: &Theme) -> impl IntoElement {
+    let background = if look.selected {
         Token::Selection
     } else {
         Token::Background
@@ -71,8 +90,14 @@ fn row(card: &Card, selected: bool, theme: &Theme) -> impl IntoElement {
         .child(card.ws.clone())
         .child(
             div()
+                .flex()
+                .flex_col()
                 .text_color(rgb(theme.color(Token::MutedForeground).hex()))
-                .child(summary(card)),
+                .children(if look.expanded {
+                    detail(card)
+                } else {
+                    vec![summary(card)]
+                }),
         )
 }
 
@@ -82,7 +107,13 @@ pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
     let rows: Vec<_> = workspaces
         .cards()
         .iter()
-        .map(|card| row(card, marked == Some(card.ws.as_str()), theme))
+        .map(|card| {
+            let look = Look {
+                selected: marked == Some(card.ws.as_str()),
+                expanded: workspaces.is_expanded(&card.ws),
+            };
+            row(card, look, theme)
+        })
         .collect();
     div()
         .id("workspaces")

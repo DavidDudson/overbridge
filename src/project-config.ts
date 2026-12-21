@@ -1,7 +1,6 @@
 import { type AgentLaunch } from "./agent-launch";
 import { AgentKind } from "./agent-kind";
 import { type Bindings } from "./binding-types";
-import type { TimeoutRule } from "./check-timeout";
 import { type TimeoutSeconds } from "./bounded";
 import { type AgentRule } from "./agent-rules";
 import { type CodeRabbitConfig } from "./coderabbit";
@@ -50,6 +49,12 @@ const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 type NativeMode = (typeof NATIVE_MODES)[number];
 
 const CONFIG_VERSION = 1;
+
+/** `check-queue.timeout-rules` entry: a command that contains `match` gets `seconds`. */
+interface TimeoutRule {
+  match: string;
+  seconds: number;
+}
 
 export const PM_NAMES = ["github", "jira"] as const;
 

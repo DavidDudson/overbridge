@@ -1,4 +1,4 @@
-//! Whether a ticket may start now (`gateFor` in `src/check-queue.ts`).
+//! Whether a ticket may start now.
 
 use crate::num::ms_f64;
 use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
@@ -222,6 +222,69 @@ mod tests {
         };
 
         decide(me, live, text, &at, &QueueOverrides::new())
+    }
+
+    fn ranked(mut ticket: Ticket, rank: Option<u32>) -> Ticket {
+        ticket.rank = rank;
+        ticket
+    }
+
+    #[test]
+    fn a_higher_class_queued_later_starts_first_until_an_override_moves_it() {
+        let low = ranked(item(1, 1, Kind::Waiting), Some(1));
+        let high = ranked(item(2, 2, Kind::Waiting), Some(0));
+        let live = [low.clone(), high.clone()];
+        let none = QueueOverrides::new();
+        let moved = QueueOverrides::from([(crate::ticket::file_name(&high), 5e14)]);
+        let at = |me: &Ticket, overrides: &QueueOverrides| decide(me, &live, &settings(), &IDLE, overrides);
+
+        assert_eq!(
+            (at(&high, &none), at(&low, &none)),
+            (Gate::Start, Gate::Queue)
+        );
+        assert_eq!(
+            (at(&high, &moved), at(&low, &moved)),
+            (Gate::Queue, Gate::Start)
+        );
+    }
+
+    #[test]
+    fn a_ticket_without_a_rank_puts_everyone_in_time_order() {
+        let low = ranked(item(1, 1, Kind::Waiting), Some(1));
+        let high = ranked(item(2, 2, Kind::Waiting), Some(0));
+        let old = ranked(item(3, 3, Kind::Waiting), None);
+        let moved = QueueOverrides::from([(crate::ticket::file_name(&high), -1.0)]);
+        let live = [low, high.clone(), old];
+
+        assert_eq!(
+            decide(&high, &live, &settings(), &IDLE, &moved),
+            Gate::Queue
+        );
+    }
+
+    #[test]
+    fn the_caps_count_a_run_that_sorts_behind_the_waiting_ticket() {
+        let running = ranked(item(1, 1, Kind::Running), Some(1));
+        let waiting = ranked(item(2, 2, Kind::Waiting), Some(0));
+        let live = [running, waiting.clone()];
+        let one_at_a_time = Settings {
+            max_parallel: Some(1),
+            ..settings()
+        };
+        let loaded = Machine {
+            load1: 5.5,
+            ..IDLE
+        };
+        let none = QueueOverrides::new();
+
+        assert_eq!(
+            decide(&waiting, &live, &one_at_a_time, &IDLE, &none),
+            Gate::Parallel
+        );
+        assert_eq!(
+            decide(&waiting, &live, &settings(), &loaded, &none),
+            Gate::Load
+        );
     }
 
     #[test]

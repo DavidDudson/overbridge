@@ -3,7 +3,7 @@ import type { DecoratorList, DecoratorSpec } from "./project-config";
 import { SORT_LABEL, SORT_MODES, type SortMode } from "./sort-mode";
 import { isDue } from "./stamp";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue } from "./json";
-import { type Color, colorize, fit, isColor, stripControl, textWidth } from "./term";
+import { type Color, fit, isColor, stripControl, textWidth } from "./term";
 import { naturalSort } from "./util";
 
 /**
@@ -379,8 +379,3 @@ export function fitWithBadges(text: string, badges: readonly DecorBadge[], room:
   return { text: fitted, badges: kept, pad: " ".repeat(Math.max(0, room - shown)) };
 }
 
-/** Badges as plain text, with the space before them; "" with none. */
-export const plainBadges = (badges: readonly DecorBadge[]): string => (badges.length ? ` ${badges.map((b) => b.text).join(" ")}` : "");
-
-/** Badges each in its own colour, with the space before them; "" with none. */
-export const paintedBadges = (badges: readonly DecorBadge[]): string => (badges.length ? ` ${badges.map((b) => (b.color ? colorize(b.text, b.color) : b.text)).join(" ")}` : "");

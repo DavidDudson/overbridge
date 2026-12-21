@@ -82,7 +82,7 @@ export function sidebarMotion(): Motion {
 }
 
 /** GitHub `owner/name` of a registered repo, or undefined when it is not registered or not on GitHub. */
-export function registeredSlug(name: string): string | undefined {
+function registeredSlug(name: string): string | undefined {
   try {
     return ownerRepo(getRepo(name).url);
   } catch {

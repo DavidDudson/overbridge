@@ -153,30 +153,14 @@ export function foldStacks(rows: readonly PrRow[], expanded: ReadonlySet<string>
   });
 }
 
-/** Whether a drawn row is a layer above a stack's bottom PR, which follows its bottom PR wherever that goes. */
-const isLayer = (r: PrRow): boolean => (r.stack?.depth ?? 0) > 0;
-
 /** The PR a key acts on: the bottom PR's own row for a folded summary, else the row itself. */
 export const ownRow = (r: PrRow): PrRow => r.stack?.layers?.[0] ?? r;
 
 /** Every PR a drawn row stands for, as its own row: all of a folded stack's layers, else the row's own. */
 export const ownRows = (r: PrRow): readonly PrRow[] => r.stack?.layers ?? [ownRow(r)];
 
-/** `leads`, ordered by a view, with each expanded stack's layers after its bottom PR, in stack order. */
-export function withLayers(leads: readonly PrRow[], all: readonly PrRow[]): PrRow[] {
-  const layers = Map.groupBy(all.filter(isLayer), (r) => r.stack!.key);
-
-  return leads.flatMap((r) => (r.stack && !isLayer(r) ? [r, ...(layers.get(r.stack.key) ?? []).toSorted((a, b) => a.stack!.position - b.stack!.position)] : [r]));
-}
-
-/** The rows a view orders: every row but the layers above a bottom PR, which `withLayers` puts back. */
-export const withoutLayers = (rows: readonly PrRow[]): PrRow[] => rows.filter((r) => !isLayer(r));
-
 /** PRs a drawn row stands for: a folded stack counts all its layers. */
 export const prCount = (r: PrRow): number => (r.stack && !r.stack.expanded ? r.stack.size : 1);
-
-/** PRs in `rows`, a folded stack counting all its layers. */
-export const prsIn = (rows: readonly PrRow[]): number => rows.reduce((n, r) => n + prCount(r), 0);
 
 /** The title's lead: `▸ 3 ` on a folded stack, `▾ 3 ` on an expanded bottom PR, the tree glyph on a layer above it. */
 export function stackPrefix(r: PrRow): string {
@@ -192,9 +176,6 @@ export function stackPrefix(r: PrRow): string {
 
   return `${"  ".repeat(s.depth - 1)}${s.last ? "└" : "├"} `;
 }
-
-/** The stack key to expand or fold for the drawn row, if it is in a stack. */
-export const stackKeyOf = (r: PrRow | undefined): string | undefined => r?.stack?.key;
 
 /** `expanded` with `key` flipped. */
 export const toggleStack = (expanded: ReadonlySet<string>, key: string): Set<string> =>

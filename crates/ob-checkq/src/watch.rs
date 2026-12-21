@@ -1,4 +1,4 @@
-//! The stall watchdog, exit codes and the messages of a stopped run (`src/check-queue.ts`).
+//! The stall watchdog, exit codes and the messages of a stopped run.
 
 /// Exit codes of `overbridge check` itself.
 pub mod exit {

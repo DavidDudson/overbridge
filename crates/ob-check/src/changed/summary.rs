@@ -1,5 +1,5 @@
 //! The one summary `overbridge check --changed` prints: a table of every target that ran, the failures grouped by file, and the
-//! command that reruns only what failed. The port of `src/check-summary.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
+//! command that reruns only what failed. The goldens in `tests/changed/cases.json` pin its text.
 
 use std::cmp::Ordering;
 use std::sync::LazyLock;

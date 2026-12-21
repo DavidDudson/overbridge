@@ -3,7 +3,6 @@ import { type AgentState, readAgentState } from "./agent-state";
 import type { Bindings } from "./binding-types";
 import { BINDING_TIMEOUT_MS, bindingEnv, bindingFault, type BindingOutcome, type BindingTarget, type ClaimedBranch, type KeyBinding, runOutcome, sendTargetOf, sendTextOf } from "./bindings";
 import { bounded } from "./bounded";
-import { defaultMux } from "./mux";
 import { root, selfCommand } from "./paths";
 import { loadRootLayers, rootConfigPath } from "./config-read";
 import { sendInto } from "./send";
@@ -84,7 +83,7 @@ export async function spawnBounded(cmd: string[], env: Record<string, string>, t
 
 const realBindingDeps: BindingRunDeps = {
   spawn: spawnBounded,
-  type: (target, text) => sendInto(target, text, defaultMux()),
+  type: (target, text) => sendInto(target, text),
   iceboxed: (target) => {
     const w = tryReadState().state.workspaces[target];
 

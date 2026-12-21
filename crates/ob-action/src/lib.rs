@@ -12,7 +12,7 @@ mod worktree;
 pub use error::Failure;
 pub use ledger::{Begin, Entry, Ledger, Outcome, Snapshot};
 pub use request::{
-    Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, refuse,
+    Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, is_pane_id, refuse,
 };
 pub use runner::{Git, SystemGit};
 pub use worktree::{DiffHost, DiffView, PatchArgs, PatchKind, RepoDiff};

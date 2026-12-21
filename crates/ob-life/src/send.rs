@@ -4,6 +4,7 @@
 
 use crate::Ctx;
 use crate::failure::Failure;
+use crate::hosted::SessionApi;
 use crate::state::{agent_of, read_workspace};
 
 const USAGE: &str = "usage: overbridge send <workspace> <text>";
@@ -43,27 +44,51 @@ pub(crate) fn flat_line(text: &str) -> String {
     flat.trim_matches(is_js_space).to_owned()
 }
 
-/// Type `text` into `workspace`'s agent pane and submit it.
+/// Type `text` into `workspace`'s agent session through obd's session writer and submit it.
 pub(crate) fn type_into(ctx: &Ctx<'_>, workspace: &str, text: &str) -> Result<(), Failure> {
-    let title = format!("{workspace} · claude");
-    let pane = ctx
-        .mux
-        .list_panes()
-        .into_iter()
-        .find(|pane| !pane.exited && pane.tab == workspace && pane.title == title)
-        .ok_or_else(|| {
-            Failure::say(format!(
-                "{workspace} has no running agent pane in this tmux session; open its tab with `overbridge tab {workspace}`"
-            ))
-        })?;
+    let api = ctx.obd.or(ctx.host).map(|api| -> &dyn SessionApi { api });
 
-    if ctx.mux.send_text(&pane.id, &flat_line(text)) {
+    type_through(api, workspace, text).map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// Why a message could not be typed into a workspace's agent session.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum TypeError {
+    #[error("{ws} has no running agent session: obd is not running")]
+    NoDaemon { ws: String },
+    #[error("{ws} has no running agent session; open its tab with `overbridge tab {ws}`")]
+    NoSession { ws: String },
+    #[error("could not type into {ws}'s agent session; obd refused the input")]
+    Refused { ws: String },
+}
+
+/// Type `text`, flattened to one line, into `ws`'s agent session and then press enter, as the pane's keyboard would.
+///
+/// # Errors
+/// obd cannot be reached, no session of `ws` runs, or the write is refused.
+pub(crate) fn type_through(
+    api: Option<&dyn SessionApi>,
+    ws: &str,
+    text: &str,
+) -> Result<(), TypeError> {
+    let api = api.ok_or_else(|| TypeError::NoDaemon { ws: ws.to_owned() })?;
+    let id = ob_pty::agent_id(ws);
+    let path = format!("/session/{id}/input");
+    let typed = api
+        .call("POST", &path, Some(flat_line(text).as_bytes()))
+        .ok_or_else(|| TypeError::NoDaemon { ws: ws.to_owned() })?;
+
+    match typed.status {
+        200 => {}
+        404 => return Err(TypeError::NoSession { ws: ws.to_owned() }),
+        _ => return Err(TypeError::Refused { ws: ws.to_owned() }),
+    }
+    let sent = api.call("POST", &path, Some(b"\r"));
+
+    if sent.is_some_and(|reply| reply.status == 200) {
         Ok(())
     } else {
-        Err(Failure::say(format!(
-            "could not type into {workspace}'s agent pane ({}); tmux refused the input",
-            pane.id
-        )))
+        Err(TypeError::Refused { ws: ws.to_owned() })
     }
 }
 
@@ -125,7 +150,82 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::flat_line;
+    use std::cell::RefCell;
+
+    use super::{TypeError, flat_line, type_through};
+    use crate::hosted::{Reply, SessionApi};
+
+    struct Fake {
+        calls: RefCell<Vec<(String, String)>>,
+        statuses: RefCell<Vec<Option<u16>>>,
+    }
+
+    impl Fake {
+        fn answering(statuses: &[Option<u16>]) -> Self {
+            Self {
+                calls: RefCell::default(),
+                statuses: RefCell::new(statuses.iter().rev().copied().collect()),
+            }
+        }
+    }
+
+    impl SessionApi for Fake {
+        fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply> {
+            let sent = String::from_utf8_lossy(body.unwrap_or_default()).into_owned();
+            self.calls
+                .borrow_mut()
+                .push((format!("{method} {path}"), sent));
+            let status = self.statuses.borrow_mut().pop().flatten()?;
+
+            Some(Reply {
+                status,
+                body: String::new(),
+            })
+        }
+
+        fn attach(&self, _ws: &str) -> Option<Box<dyn std::io::Read>> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_message_is_typed_into_the_agent_session_then_submitted() {
+        let fake = Fake::answering(&[Some(200), Some(200)]);
+
+        assert_eq!(type_through(Some(&fake), "w1", "go\nnow"), Ok(()));
+        assert_eq!(
+            *fake.calls.borrow(),
+            vec![
+                (
+                    "POST /session/agent-w1/input".to_owned(),
+                    "go now".to_owned()
+                ),
+                ("POST /session/agent-w1/input".to_owned(), "\r".to_owned()),
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case::no_daemon(None, TypeError::NoDaemon { ws: "w1".into() })]
+    #[case::unreachable(Some(vec![None]), TypeError::NoDaemon { ws: "w1".into() })]
+    #[case::no_session(Some(vec![Some(404)]), TypeError::NoSession { ws: "w1".into() })]
+    #[case::refused(Some(vec![Some(500)]), TypeError::Refused { ws: "w1".into() })]
+    #[case::submit_refused(Some(vec![Some(200), Some(500)]), TypeError::Refused { ws: "w1".into() })]
+    fn a_message_that_cannot_be_typed_says_why(
+        #[case] answers: Option<Vec<Option<u16>>>,
+        #[case] want: TypeError,
+    ) {
+        let fake = answers.map(|list| Fake::answering(&list));
+
+        assert_eq!(
+            type_through(
+                fake.as_ref().map(|api| -> &dyn SessionApi { api }),
+                "w1",
+                "x"
+            ),
+            Err(want)
+        );
+    }
 
     #[rstest]
     #[case::plain("hello", "hello")]

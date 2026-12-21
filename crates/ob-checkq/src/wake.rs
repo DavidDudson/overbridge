@@ -1,5 +1,4 @@
-//! The wake store of an agent's queued checks: the files `<meta>/check-wake/<ws>.json` that `src/check-wake-store.ts` also reads
-//! and writes, so the shapes, key order and lock are the TypeScript ones.
+//! The wake store of an agent's queued checks: the files `<meta>/check-wake/<ws>.json`.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -196,7 +195,7 @@ fn value_of(entry: &Entry) -> Value {
 }
 
 impl Pending {
-    /// The JSON the TypeScript store writes.
+    /// The JSON the wake file holds.
     #[must_use]
     pub fn to_value(&self) -> Value {
         let batches: Vec<Value> = self
@@ -214,7 +213,7 @@ impl Pending {
         json!({ "batches": batches })
     }
 
-    /// `parseWake`: what does not parse is dropped, as the TypeScript reader drops it.
+    /// `parseWake`: what does not parse is dropped, .
     #[must_use]
     pub fn from_value(raw: &Value) -> Self {
         let batches = raw
@@ -282,6 +281,28 @@ fn dir_of(meta: &Path) -> PathBuf {
 
 fn file_of(meta: &Path, ws: &str) -> PathBuf {
     dir_of(meta).join(format!("{ws}.json"))
+}
+
+/// `wakeWorkspaces`: the workspaces that have a wake file.
+#[must_use]
+pub fn workspaces(meta: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir_of(meta)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_suffix(".json"))
+                .map(str::to_owned)
+        })
+        .collect();
+
+    names.sort();
+
+    names
 }
 
 /// `readWake`.

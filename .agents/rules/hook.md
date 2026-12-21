@@ -16,7 +16,6 @@ paths:
   - "crates/ob-hook/tests/agent_gate.rs"
   - "crates/ob-hook/src/cpu.rs"
   - "crates/ob-guard/src/suggest.rs"
-  - "src/check-queue.ts"
   - "crates/ob-hook/src/stop.rs"
   - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"

@@ -1,4 +1,4 @@
-//! The check queue as the cards show it (`readQueue` of `src/check-queue.ts`).
+//! The check queue as the cards show it.
 
 use std::path::PathBuf;
 

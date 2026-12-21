@@ -6,8 +6,7 @@ import { agentStateFile, agentStatePath, clearSubagents, listSubagents, readAgen
 import { seedState } from "./helpers/seed-state";
 import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
-import { tmuxMux } from "../src/mux";
-import { findPane, openDiffOverlay } from "../src/panes";
+import { findPane } from "../src/panes";
 import { fit, textWidth } from "../src/term";
 import { withState } from "../src/state";
 
@@ -135,26 +134,6 @@ describe("pane toggles", () => {
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  /** A pane as `tmux list-panes -F` reports it. */
-  type FakePane = { id: string; title: string; tab: string; exited?: boolean };
-
-  const pane = (id: number, kind: string, extra: Partial<FakePane> = {}): FakePane => ({ id: `%${id}`, title: `w1 · ${kind}`, tab: "w1", ...extra });
-
-  const fake = (panes: FakePane[]) => {
-    const calls: string[][] = [];
-
-    const exec = (cmd: string[]) => {
-      const args = cmd.slice(1);
-      calls.push(args);
-
-      if (args[0] === "list-panes") return { ok: true, stdout: panes.map((p) => [p.id, p.tab, p.title, p.exited ? "1" : "0"].join("|||")).join("\n") };
-
-      return { ok: true, stdout: "%9" };
-    };
-
-    return { calls, deps: { self: ["ob"], mux: tmuxMux(exec, { session: "s", env: { TMUX: "0", TMUX_PANE: "%1" } }) } };
-  };
-
   test("findPane matches tab and title, and skips exited panes", () => {
     const panes = [
       { id: "1", title: "w1 · claude", tab: "w1", exited: false },
@@ -165,19 +144,6 @@ describe("pane toggles", () => {
     expect(findPane(panes, "w1", "claude")?.id).toBe("1");
     expect(findPane(panes, "w1", "terminal")).toBeUndefined();
     expect(findPane(panes, "w1", "diff")).toBeUndefined();
-  });
-
-  test("the diff overlay opens as a floating pane running the diff viewer", () => {
-    const f = fake([pane(1, "claude")]);
-    expect(openDiffOverlay("w1", f.deps)).toBeUndefined();
-    const open = f.calls.find((c) => c[0] === "display-popup")!;
-    expect(open).not.toContain("split-window");
-    expect(open.at(-1)).toBe("ob diff viewer --ws w1");
-  });
-
-  test("the overlay reports a pane the multiplexer would not open", () => {
-    const failing = { self: ["ob"], mux: tmuxMux(() => ({ ok: false, stdout: "" }), { session: "s", env: { TMUX: "0" } }) };
-    expect(openDiffOverlay("w1", failing)).toBe("could not open the diff viewer");
   });
 });
 
