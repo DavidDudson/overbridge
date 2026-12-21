@@ -17,9 +17,8 @@ gate_for() {
     nix-*) echo "$NIX" ;;
     lint-config) [ "$RUST" = true ] || [ "$TS" = true ] && echo true || echo false ;;
     rust-*|rs-*|gui) echo "$RUST" ;;
-    typecheck|test-*) echo "$TS" ;;
-    lint-oxlint) echo "$TS" ;;
-    lint-skills|no-new-ts|changes) echo true ;;
+    test-*) echo "$TS" ;;
+    lint-skills|lint-docs|no-new-ts|changes) echo true ;;
     *) echo true ;;
   esac
 }
