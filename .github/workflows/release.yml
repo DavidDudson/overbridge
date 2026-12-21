@@ -82,6 +82,9 @@ jobs:
           name="overbridge-$VERSION-${{ matrix.target }}"
           mkdir "$name"
           cp target/release/ob target/release/obd target/release/ob-hook "$name"/
+          # The plugins and bundled mods the binaries load, found at share/overbridge beside them.
+          mkdir -p "$name/share/overbridge"
+          cp -r .claude-plugin plugin plugin-review mods config.schema.json overbridge.schema.json "$name/share/overbridge/"
           tar -czf "$name.tar.gz" "$name"
           shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
       - name: Attest provenance

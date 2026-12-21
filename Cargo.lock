@@ -5163,6 +5163,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
