@@ -26,10 +26,8 @@ jobs:
     timeout-minutes: 3
     outputs:
       rust: ${{ steps.c.outputs.rust }}
-      ts: ${{ steps.c.outputs.ts }}
       nix: ${{ steps.c.outputs.nix }}
       gui: ${{ steps.c.outputs.gui }}
-      macos: ${{ steps.c.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,35 +41,6 @@ jobs:
           if [ "$CI_PR" = true ]; then files=$(git diff --name-only HEAD^1 HEAD || true); else files=""; fi
           printf '%s\n' "$files" | .github/scripts/changes.sh | tee -a "$GITHUB_OUTPUT"
 
-  lint-oxlint:
-    name: lint / oxlint
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: just lint
-
-  # TypeScript is being removed: a pull request may delete or edit .ts files but never add one (.github/scripts/no-new-ts.sh).
-  no-new-ts:
-    name: no new typescript
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - env:
-          CI_PR: ${{ github.event_name == 'pull_request' }}
-        run: |
-          files=""
-          if [ "$CI_PR" = true ]; then files=$(git -c core.quotepath=off diff --name-only --diff-filter=A HEAD^1 HEAD); fi
-          printf '%s\n' "$files" | .github/scripts/no-new-ts.sh
-
   lint-skills:
     name: lint / skills
     runs-on: ubuntu-latest
@@ -82,134 +51,6 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: just lint-skills
-
-  lint-config:
-    name: lint / config-schema
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.ts == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just lint-config
-
-  typecheck:
-    name: typecheck
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: just typecheck
-
-  build:
-    name: build
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: just build
-
-  test-unit-1:
-    name: test / unit-1
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-unit 1
-
-  test-unit-2:
-    name: test / unit-2
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-unit 2
-
-  test-e2e-check:
-    name: test / e2e-check
-    needs: changes
-    if: needs.changes.outputs.ts == 'true' || needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-e2e-check
-
-  test-e2e-workspace:
-    name: test / e2e-workspace
-    needs: changes
-    if: needs.changes.outputs.ts == 'true' || needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-e2e-workspace
-
-  test-e2e-misc:
-    name: test / e2e-misc
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-e2e-misc
 
   rust-build:
     name: rust / build
@@ -234,34 +75,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
+      - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-test
-
-  # Only what must be proven on macOS: `ps` lookups (src/proc.ts), taskpolicy/nice
-  # (src/cpu-priority*.ts), process-group kills (src/bounded.ts), path/temp-dir semantics and
-  # the real check queue. Pull requests that touch TypeScript only; the gate is `changes.outputs.macos`.
-  test-macos:
-    name: test / macos
-    needs: changes
-    if: ${{ needs.changes.outputs.macos == 'true' }}
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-macos
 
   gui:
     name: rust / gui
@@ -286,94 +105,7 @@ jobs:
       - run: just gui-test
       - run: just gui-deny
 
-  # The browser panel's Chromium against its budgets (tools/bench-browser.ts), headless. Informational: the job is not in `ci-ok`,
-  # and a miss shows as a red job without blocking the merge. Runs only when the panel's code or the harness changed.
-  browser-bench:
-    name: browser / bench
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - id: touched
-        run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qE '^(crates/ob-browser/|tools/bench-browser|docs/bench/)'; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.touched.outputs.run == 'true'
-        uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - if: steps.touched.outputs.run == 'true'
-        env:
-          OVERBRIDGE_BROWSER_BIN: google-chrome
-        run: just browser-bench --headless --table --check
-
-  # The tmux-parity gate (docs/gui/parity.json, tools/gui-parity.ts): red while a blocking row is open, so the job reads as a progress
-  # signal, not a merge gate. Not in `ci-ok`. Runs only when the table, the checker or the window's crates changed.
-  gui-parity:
-    name: gui / parity
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - id: touched
-        run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qE '^(docs/gui/|tools/gui-parity|crates/ob-gui)'; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.touched.outputs.run == 'true'
-        uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - if: steps.touched.outputs.run == 'true'
-        run: just gui-parity
-
-  # Startup, idle CPU and memory of the window, the PR's build against its base's, alternating runs with a noise floor (tools/gui-bench.ts).
-  # Software rendering on a virtual display, so the numbers mean something only against the base measured in the same job.
-  # Informational: the GUI is off by default, so a miss is a red job, not a blocked merge (not in `ci-ok`). Runs only when the GUI's inputs changed.
-  gui-bench:
-    name: rust / gui-bench
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.gui == 'true'
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config cmake clang libwayland-dev libxkbcommon-x11-dev libxkbcommon-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-dev xvfb mesa-vulkan-drivers
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --release --locked -p ob-gui && cp target/release/ob-gui "$RUNNER_TEMP/head-ob-gui"
-      - name: Build the base
-        run: |
-          git fetch --depth=1 origin "${{ github.event.pull_request.base.sha }}"
-          git worktree add "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
-          if [ -d "$RUNNER_TEMP/base/crates/ob-gui" ]; then
-            (cd "$RUNNER_TEMP/base" && cargo build --release --locked -p ob-gui && cp "$CARGO_TARGET_DIR/release/ob-gui" "$RUNNER_TEMP/base-ob-gui")
-          fi
-      - name: Compare
-        run: |
-          if [ -f "$RUNNER_TEMP/base-ob-gui" ]; then
-            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --base "$RUNNER_TEMP/base-ob-gui" --idle-seconds 60
-          else
-            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --idle-seconds 60
-          fi
-
-  # The Nix package of the window (`.#gui`), built apart from the workspace's other crates. Informational like `gui-bench`: not in `ci-ok`.
+  # The Nix package of the window (`.#gui`), built apart from the workspace's other crates. Informational: not in `ci-ok`.
   gui-nix:
     name: gui / nix
     needs: changes
@@ -531,7 +263,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, no-new-ts, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, lint-skills, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -539,8 +271,6 @@ jobs:
       - env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUST: ${{ needs.changes.outputs.rust }}
-          TS: ${{ needs.changes.outputs.ts }}
           NIX: ${{ needs.changes.outputs.nix }}
-          MACOS: ${{ needs.changes.outputs.macos }}
           NEEDS: ${{ toJSON(needs) }}
         run: .github/scripts/ci-ok.sh <<<"$NEEDS"

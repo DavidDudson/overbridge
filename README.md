@@ -636,7 +636,7 @@ while the mode is on, and the hook only checks that file, so a change to the mod
 
 ## Install
 
-overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
+overbridge needs `git`, `gh`, and `tmux` on PATH.
 
 The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs (`src/icons.ts`), so the
 terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, keeps each glyph one column wide.
@@ -677,7 +677,7 @@ plugins from the previous folder.
 
 ### Nix
 
-`packages.<system>.default` installs the TypeScript CLI (`packages.<system>.ts`, which wraps `bun src/cli.ts` and sets `OVERBRIDGE_SELF=overbridge` for you) together with the Rust `ob` and `obd` binaries in one bin folder, so each finds the others on `PATH`.
+`packages.<system>.default` installs `overbridge` (`ob`), `obd` and `ob-hook` in one bin folder, so each finds the others on `PATH`.
 
 ### Releases
 
