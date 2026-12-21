@@ -415,7 +415,9 @@ mod tests {
         let requests: String = methods
             .iter()
             .enumerate()
-            .map(|(id, method)| format!("{{\"id\":{id},\"method\":\"{method}\",\"params\":{{}}}}\0"))
+            .map(|(id, method)| {
+                format!("{{\"id\":{id},\"method\":\"{method}\",\"params\":{{}}}}\0")
+            })
             .collect();
         let (mut sent, mut answered) = (Vec::new(), Vec::new());
 

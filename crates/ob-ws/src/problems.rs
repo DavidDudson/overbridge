@@ -207,6 +207,56 @@ pub fn required_skill_problems(dirs: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
+/// Errors for plugin files Claude cannot load.
+///
+/// A package whose skill files are symlinks (Claude's plugin cache copy drops them, so every skill is then unknown), and installed plugin
+/// skill folders that hold nothing. `dirs` is `skill_dirs`, whose first entry is the user's own.
+#[must_use]
+pub fn hollow_plugin_problems(package: &Path, dirs: &[PathBuf]) -> Vec<String> {
+    let linked = PLUGIN_FOLDERS
+        .iter()
+        .map(|folder| package.join(folder).join("skills"))
+        .flat_map(|skills| subfolders(&skills))
+        .map(|skill| skill.join("SKILL.md"))
+        .find(|file| fs::symlink_metadata(file).is_ok_and(|meta| meta.file_type().is_symlink()));
+    let empty = dirs
+        .iter()
+        .skip(1)
+        .flat_map(|skills| subfolders(skills))
+        .find(|skill| fs::read_dir(skill).is_ok_and(|mut entries| entries.next().is_none()));
+    let mut problems = Vec::new();
+
+    if let Some(file) = linked {
+        problems.push(format!(
+            "{} is a symlink. Claude's plugin cache copies a package without its symlinks, so every overbridge skill is then unknown (/pickup, /loop-item). Ship real files in the package, not a symlink join.",
+            file.display()
+        ));
+    }
+
+    if let Some(skill) = empty {
+        problems.push(format!(
+            "the installed plugin folder {} is empty, so its skill is unknown. Remove the plugin's folder under the Claude plugin cache, then run `overbridge upgrade` (or `claude plugin marketplace update`).",
+            skill.display()
+        ));
+    }
+
+    problems
+}
+
+/// The folders directly under `dir`, none when it cannot be read.
+fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir).map_or_else(
+        |_| Vec::new(),
+        |entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.is_dir())
+                .collect()
+        },
+    )
+}
+
 /// Problems that leave a new agy workspace without its agent, the overbridge skills or the skills they require, each with its fix.
 ///
 /// `agent` is the name of agy's program, `on_path` whether it was found, `skills` what `required_skill_problems` said.
@@ -252,8 +302,8 @@ mod tests {
     use rstest::rstest;
 
     use super::{
-        KnownMarketplace, PluginProblems, agy_plugin_problems, parse_known_marketplaces,
-        plugin_problems,
+        KnownMarketplace, PluginProblems, agy_plugin_problems, hollow_plugin_problems,
+        parse_known_marketplaces, plugin_problems,
     };
 
     /// A package with a marketplace named `name` listing `listed`, and the folders of `present` on disk.
@@ -501,5 +551,39 @@ mod tests {
             .collect();
 
         assert_eq!(parse_known_marketplaces(stdout), want);
+    }
+
+    #[test]
+    fn symlinked_skill_files_and_empty_installed_skills_are_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().join("real.md");
+        let skill = root.path().join("pkg/plugin/skills/pickup");
+        let cached = root.path().join("cache/skills/pickup");
+        fs::write(&real, "x").unwrap();
+        fs::create_dir_all(&skill).unwrap();
+        fs::create_dir_all(&cached).unwrap();
+        std::os::unix::fs::symlink(&real, skill.join("SKILL.md")).unwrap();
+        let dirs = vec![root.path().join("none"), root.path().join("cache/skills")];
+
+        let got = hollow_plugin_problems(&root.path().join("pkg"), &dirs);
+
+        assert_eq!(got.len(), 2);
+        assert!(got[0].starts_with(&format!(
+            "{} is a symlink.",
+            skill.join("SKILL.md").display()
+        )));
+        assert!(got[1].starts_with(&format!(
+            "the installed plugin folder {} is empty,",
+            cached.display()
+        )));
+
+        fs::remove_file(skill.join("SKILL.md")).unwrap();
+        fs::write(skill.join("SKILL.md"), "x").unwrap();
+        fs::write(cached.join("SKILL.md"), "x").unwrap();
+
+        assert_eq!(
+            hollow_plugin_problems(&root.path().join("pkg"), &dirs),
+            Vec::<String>::new()
+        );
     }
 }

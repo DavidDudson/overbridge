@@ -260,7 +260,8 @@ fn plugin_check(ctx: &Ctx<'_>, agent: &str) -> PluginProblems {
             warnings: Vec::new(),
         };
     };
-    let skills = ob_ws::required_skill_problems(&ob_ws::skill_dirs(&claude_dir(ctx)));
+    let dirs = ob_ws::skill_dirs(&claude_dir(ctx));
+    let skills = ob_ws::required_skill_problems(&dirs);
 
     if agent == AGY {
         return ob_ws::agy_plugin_problems(&package, AGY, on_path(AGY, ctx.var).is_some(), skills);
@@ -269,6 +270,9 @@ fn plugin_check(ctx: &Ctx<'_>, agent: &str) -> PluginProblems {
     let mut problems = ob_ws::plugin_problems(&package, &known, bundled_warnings(ctx, &package));
 
     problems.errors.extend(skills);
+    problems
+        .errors
+        .extend(ob_ws::hollow_plugin_problems(&package, &dirs));
 
     problems
 }
