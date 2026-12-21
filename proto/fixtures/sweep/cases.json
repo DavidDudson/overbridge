@@ -2437,5 +2437,335 @@
       },
       "want": "The workspace you were blocked on, b (feat/x #12), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
     }
+  ],
+  "marks": [
+    {
+      "name": "a removal is marked with its HEADs",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            }
+          }
+        }
+      },
+      "removals": [
+        {
+          "ws": "w",
+          "cause": "merged"
+        }
+      ],
+      "heads": {
+        "w": {
+          "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "faulted": [],
+      "at": "T1",
+      "want": {
+        "w": {
+          "cause": "merged",
+          "heads": {
+            "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "at": "T1"
+        }
+      },
+      "changed": true
+    },
+    {
+      "name": "the same removal keeps its first time",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "markedForRemoval": {
+              "cause": "merged",
+              "heads": {
+                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "at": "T0"
+            }
+          }
+        }
+      },
+      "removals": [
+        {
+          "ws": "w",
+          "cause": "merged"
+        }
+      ],
+      "heads": {
+        "w": {
+          "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "faulted": [],
+      "at": "T1",
+      "want": {
+        "w": {
+          "cause": "merged",
+          "heads": {
+            "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "at": "T0"
+        }
+      },
+      "changed": false
+    },
+    {
+      "name": "a moved HEAD remarks",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "markedForRemoval": {
+              "cause": "merged",
+              "heads": {
+                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "at": "T0"
+            }
+          }
+        }
+      },
+      "removals": [
+        {
+          "ws": "w",
+          "cause": "merged"
+        }
+      ],
+      "heads": {
+        "w": {
+          "app": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "faulted": [],
+      "at": "T1",
+      "want": {
+        "w": {
+          "cause": "merged",
+          "heads": {
+            "app": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "at": "T1"
+        }
+      },
+      "changed": true
+    },
+    {
+      "name": "no longer removable drops the mark",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "markedForRemoval": {
+              "cause": "merged",
+              "heads": {
+                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "at": "T0"
+            }
+          }
+        }
+      },
+      "removals": [],
+      "heads": {},
+      "faulted": [],
+      "at": "T1",
+      "want": {
+        "w": null
+      },
+      "changed": true
+    },
+    {
+      "name": "a failed read keeps the mark",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "markedForRemoval": {
+              "cause": "merged",
+              "heads": {
+                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "at": "T0"
+            }
+          }
+        }
+      },
+      "removals": [],
+      "heads": {},
+      "faulted": [
+        "w"
+      ],
+      "at": "T1",
+      "want": {
+        "w": {
+          "cause": "merged",
+          "heads": {
+            "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "at": "T0"
+        }
+      },
+      "changed": false
+    },
+    {
+      "name": "unreadable HEADs keep the mark",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "markedForRemoval": {
+              "cause": "merged",
+              "heads": {
+                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "at": "T0"
+            }
+          }
+        }
+      },
+      "removals": [
+        {
+          "ws": "w",
+          "cause": "merged"
+        }
+      ],
+      "heads": {},
+      "faulted": [],
+      "at": "T1",
+      "want": {
+        "w": {
+          "cause": "merged",
+          "heads": {
+            "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "at": "T0"
+        }
+      },
+      "changed": false
+    },
+    {
+      "name": "an iceboxed workspace is unmarked",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "iceboxed": {
+              "since": "T0",
+              "reason": "frozen"
+            },
+            "markedForRemoval": {
+              "cause": "merged",
+              "heads": {
+                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "at": "T0"
+            }
+          }
+        }
+      },
+      "removals": [
+        {
+          "ws": "w",
+          "cause": "merged"
+        }
+      ],
+      "heads": {
+        "w": {
+          "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "faulted": [
+        "w"
+      ],
+      "at": "T1",
+      "want": {
+        "w": null
+      },
+      "changed": true
+    },
+    {
+      "name": "a review workspace is never marked",
+      "state": {
+        "version": 1,
+        "workspaces": {
+          "w": {
+            "repos": {
+              "app": {
+                "branch": "b",
+                "pr": 1
+              }
+            },
+            "review": {
+              "slug": "o/r",
+              "pr": 1,
+              "status": "queued",
+              "since": "T0"
+            }
+          }
+        }
+      },
+      "removals": [
+        {
+          "ws": "w",
+          "cause": "merged"
+        }
+      ],
+      "heads": {
+        "w": {
+          "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "faulted": [],
+      "at": "T1",
+      "want": {
+        "w": null
+      },
+      "changed": false
+    }
   ]
 }

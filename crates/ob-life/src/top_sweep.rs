@@ -12,13 +12,14 @@ use ob_git::Git;
 use ob_proto::state::{CleanupCause, CleanupRecord, State, WorkspaceBlocker};
 use ob_sweep::{
     AgentFacts, AgentSource, BlockerFacts, BlockerVerdict, PortError, Refresh, SweepFacts, Verdict,
-    blocker_verdict, merged_prompt, record_blocks, stale_candidates, sweep_merged,
+    blocker_verdict, merged_prompt, record_blocks, record_marks, stale_candidates, sweep_merged,
 };
 use ob_ws::{agent_detail, at_rest};
 use serde_json::{Map, Value, json};
 
 use crate::args::parse;
 use crate::failure::Failure;
+use crate::heads::read_head_sha;
 use crate::hosted::SessionApi as _;
 use crate::hosted_net::SocketApi;
 use crate::layout::own_command;
@@ -214,6 +215,88 @@ fn apply_blocks(ctx: &mut Ctx<'_>, state: &State, verdicts: &BTreeMap<String, Ve
     }
 }
 
+/// Each repo's HEAD of `ws`; none when one cannot be read, so the workspace is not marked on a guess.
+fn heads_of(env: &Env, workspaces: &Record, ws: &str) -> Option<BTreeMap<String, String>> {
+    let record = workspaces.get(ws)?.as_object()?;
+    let claims = claims_of(ws, record).ok()?;
+
+    claims
+        .iter()
+        .map(|claim| {
+            read_head_sha(&env.root.join(ws).join(&claim.repo)).map(|sha| (claim.repo.clone(), sha))
+        })
+        .collect()
+}
+
+/// Persist the sweep's removals as each workspace's `markedForRemoval` (and drop the marks of the ones no longer removable), in one
+/// state write, before they begin; `beginRemoval` consumes a mark.
+fn apply_marks(
+    ctx: &mut Ctx<'_>,
+    state: &State,
+    workspaces: &Record,
+    outcome: &ob_sweep::SweepOutcome,
+) {
+    let heads: BTreeMap<String, BTreeMap<String, String>> = outcome
+        .removals
+        .iter()
+        .filter_map(|removal| {
+            heads_of(ctx.env, workspaces, &removal.ws).map(|found| (removal.ws.clone(), found))
+        })
+        .collect();
+    let mut next = state.clone();
+
+    if !record_marks(
+        &mut next,
+        &outcome.removals,
+        &heads,
+        &outcome.faulted,
+        &ob_gh::iso_text(ctx.now_ms),
+    ) {
+        return;
+    }
+    let changed: Vec<(String, Option<Value>)> = next
+        .workspaces
+        .iter()
+        .filter(|(ws, workspace)| {
+            state
+                .workspaces
+                .get(*ws)
+                .is_some_and(|old| old.marked_for_removal != workspace.marked_for_removal)
+        })
+        .map(|(ws, workspace)| {
+            (
+                ws.clone(),
+                workspace
+                    .marked_for_removal
+                    .as_ref()
+                    .and_then(|mark| serde_json::to_value(mark).ok()),
+            )
+        })
+        .collect();
+    let written = update_state(&ctx.env.meta(), |root| {
+        for (ws, mark) in &changed {
+            let Some(record) = root
+                .get_mut("workspaces")
+                .and_then(|all| all.get_mut(ws))
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+
+            record.shift_remove("markedForRemoval");
+            if let Some(mark) = mark {
+                record.insert("markedForRemoval".to_owned(), mark.clone());
+            }
+        }
+
+        Ok(())
+    });
+
+    if let Err(fault) = written {
+        log(ctx, &format!("sweep: {fault}"));
+    }
+}
+
 /// Thaw `ws`, telling its agent its blocker merged.
 fn thaw_merged(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<(), Failure> {
     let record = read_workspace(ctx, ws)?;
@@ -394,6 +477,7 @@ pub(crate) fn run(
     }
     apply_blocks(ctx, &state, &outcome.verdicts);
     resolve_blocked(ctx);
+    apply_marks(ctx, &state, workspaces, &outcome);
     remove_all(ctx, session, &outcome.removals);
 
     Ok(0)

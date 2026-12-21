@@ -1,10 +1,10 @@
 //! The merged-PR sweep (`src/merge-sweep.ts`): which workspaces whose PRs have all merged are
 //! removed, which are held back by unsaved work, and which a cleanup mark finishes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
-use ob_proto::state::{CleanupCause, RemovalBlock, State, Workspace};
+use ob_proto::state::{CleanupCause, MarkedForRemoval, RemovalBlock, State, Workspace};
 use ob_watch::is_due;
 use serde::{Deserialize, Serialize};
 
@@ -239,6 +239,8 @@ pub struct SweepOutcome {
     pub marked: BTreeMap<String, Verdict>,
     /// Log lines for the checks that failed, whose workspaces were kept.
     pub faults: Vec<String>,
+    /// The workspaces whose check failed: a mark they hold stays as it is.
+    pub faulted: BTreeSet<String>,
     /// Marked ones first (`CleanupCause::Cleanup`), then merged ones (`CleanupCause::Merged`). The caller applies
     /// [`record_blocks`] to `verdicts` under the state lock and resolves blocked workspaces before it starts these.
     pub removals: Vec<Removal>,
@@ -319,12 +321,14 @@ pub fn sweep_merged(
     refresher: &mut impl Refresh,
 ) -> SweepOutcome {
     let mut faults = Vec::new();
+    let mut faulted = BTreeSet::new();
     let mut probe = Probe { facts, refresher };
     let verdicts: BTreeMap<String, Verdict> = sweep_candidates(state, now, alive)
         .into_iter()
         .map(|ws| {
             let verdict = check_one(&ws, state, now, alive, &mut probe).unwrap_or_else(|err| {
                 faults.push(format!("{ws}: merged-PR check failed: {err}"));
+                faulted.insert(ws.clone());
                 Verdict::Keep
             });
             (ws, verdict)
@@ -335,6 +339,7 @@ pub fn sweep_merged(
         .map(|ws| {
             let verdict = check_marked(&ws, state, now, facts).unwrap_or_else(|err| {
                 faults.push(format!("{ws}: cleanup-mark check failed: {err}"));
+                faulted.insert(ws.clone());
                 Verdict::Keep
             });
             (ws, verdict)
@@ -347,6 +352,7 @@ pub fn sweep_merged(
         verdicts,
         marked,
         faults,
+        faulted,
         removals,
     }
 }
@@ -375,6 +381,49 @@ pub fn record_blocks(state: &mut State, verdicts: &BTreeMap<String, Verdict>) ->
         let want = wanted(ws);
         if workspace.removal_blocked != want {
             workspace.removal_blocked = want;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Persist each removal as the workspace's `markedForRemoval`.
+///
+/// The mark of every workspace the sweep no longer lists (it moved, gained work, was re-bound or iceboxed) is dropped. `heads` holds each removal's repo HEADs; a
+/// removal without them, and a workspace in `kept` (a failed fact read), keep the mark they have. True when a mark changed.
+pub fn record_marks(
+    state: &mut State,
+    removals: &[Removal],
+    heads: &BTreeMap<String, BTreeMap<String, String>>,
+    kept: &BTreeSet<String>,
+    at: &str,
+) -> bool {
+    let mut changed = false;
+    for (ws, workspace) in &mut state.workspaces {
+        let off = is_orchestration_tab(ws)
+            || workspace.iceboxed.is_some()
+            || workspace.review.is_some()
+            || workspace.admin.is_some();
+        let removal = removals.iter().find(|removal| removal.ws == *ws);
+        let want = match (off, removal) {
+            (false, Some(removal)) => match heads.get(ws) {
+                Some(found) => Some(MarkedForRemoval {
+                    cause: removal.cause.clone(),
+                    heads: found.clone(),
+                    at: workspace
+                        .marked_for_removal
+                        .as_ref()
+                        .filter(|old| old.cause == removal.cause && old.heads == *found)
+                        .map_or_else(|| at.to_owned(), |old| old.at.clone()),
+                    extra: ob_proto::extra::Extra::new(),
+                }),
+                None => continue,
+            },
+            _ if kept.contains(ws) && !off => continue,
+            _ => None,
+        };
+        if workspace.marked_for_removal != want {
+            workspace.marked_for_removal = want;
             changed = true;
         }
     }

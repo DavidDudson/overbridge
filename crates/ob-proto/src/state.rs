@@ -123,6 +123,17 @@ pub struct Removing {
     pub extra: Extra,
 }
 
+/// A workspace the sweep judged removable and has not started removing yet; `heads` is each repo's HEAD at the time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MarkedForRemoval {
+    pub cause: CleanupCause,
+    pub heads: BTreeMap<String, String>,
+    /// ISO time the sweep first marked it.
+    pub at: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
 /// A repo whose worktree `icebox --drop-worktree` removed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DroppedRepo {
@@ -319,6 +330,9 @@ pub struct Workspace {
     pub remove_failures: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removal_blocked: Option<RemovalBlock>,
+    /// Set by `top sweep` while it waits to remove the workspace; `beginRemoval` consumes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marked_for_removal: Option<MarkedForRemoval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iceboxed: Option<Iceboxed>,
     /// The agent the workspace runs; Claude when unset.

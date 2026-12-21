@@ -393,6 +393,31 @@
       ],
       "type": "object"
     },
+    "MarkedForRemoval": {
+      "additionalProperties": true,
+      "description": "A workspace the sweep judged removable and has not started removing yet; `heads` is each repo's HEAD at the time.",
+      "properties": {
+        "at": {
+          "description": "ISO time the sweep first marked it.",
+          "type": "string"
+        },
+        "cause": {
+          "$ref": "#/$defs/CleanupCause"
+        },
+        "heads": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "cause",
+        "heads",
+        "at"
+      ],
+      "type": "object"
+    },
     "NudgeRecord": {
       "additionalProperties": true,
       "description": "The last nudge of an idle workspace's PR or stack.",
@@ -887,6 +912,17 @@
             }
           ],
           "description": "The workspace opted in to language servers (`overbridge lsp enable`). Servers never start for a workspace without it."
+        },
+        "markedForRemoval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MarkedForRemoval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set by `top sweep` while it waits to remove the workspace; `beginRemoval` consumes it."
         },
         "removalBlocked": {
           "anyOf": [

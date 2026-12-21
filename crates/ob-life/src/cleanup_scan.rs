@@ -50,6 +50,8 @@ pub(crate) enum Reason {
     InProgress,
     /// The agent ended with no PR to ship and marked the workspace ready for cleanup.
     AgentRecommended,
+    /// `top sweep` judged it removable and recorded `markedForRemoval`; no HEAD has moved since.
+    Marked,
     /// A read failed, so nothing can be said about it.
     Unreadable,
 }
@@ -66,6 +68,7 @@ impl Reason {
             Self::NeverStarted => "never-started",
             Self::InProgress => "in-progress",
             Self::AgentRecommended => "agent-recommended",
+            Self::Marked => "marked",
             Self::Unreadable => "unreadable",
         }
     }
@@ -272,6 +275,8 @@ pub(crate) struct WorkspaceFacts {
     pub(crate) named: Option<ItemFact>,
     /// The agent's cleanup mark, as state holds it (live or not: `classify` checks).
     pub(crate) mark: Option<Value>,
+    /// The sweep's `markedForRemoval`, as state holds it (live or not: `classify` checks).
+    pub(crate) marked: Option<Value>,
     pub(crate) agent: Option<String>,
     /// No turn is in progress in the workspace's session.
     pub(crate) agent_at_rest: bool,
@@ -291,6 +296,7 @@ impl WorkspaceFacts {
             item: None,
             named: None,
             mark: None,
+            marked: None,
             agent: None,
             agent_at_rest: false,
             stray_files: Vec::new(),
@@ -556,6 +562,27 @@ fn mark_live(facts: &WorkspaceFacts) -> bool {
     })
 }
 
+/// Whether the sweep's mark still describes the workspace: every repo it names is at the recorded commit.
+fn marked_live(facts: &WorkspaceFacts) -> bool {
+    let Some(heads) = facts
+        .marked
+        .as_ref()
+        .and_then(|mark| mark.get("heads"))
+        .and_then(Value::as_object)
+        .filter(|named| !named.is_empty())
+    else {
+        return false;
+    };
+
+    heads.iter().all(|(repo, sha)| {
+        facts
+            .repos
+            .iter()
+            .find(|found| &found.repo == repo)
+            .is_some_and(|found| found.sha.is_some() && found.sha.as_deref() == sha.as_str())
+    })
+}
+
 /// One line for the report: the reason, then the follow-up items.
 fn mark_text(mark: &Value) -> String {
     let reason = mark
@@ -611,6 +638,15 @@ fn summary_of(reason: Reason, facts: &WorkspaceFacts) -> String {
                 .as_ref()
                 .map_or_else(|| "no reason given".to_owned(), mark_text)
         ),
+        Reason::Marked => format!(
+            "the sweep marked it for removal ({})",
+            facts
+                .marked
+                .as_ref()
+                .and_then(|mark| mark.get("cause"))
+                .and_then(Value::as_str)
+                .unwrap_or("unknown cause")
+        ),
         Reason::InProgress => "work in progress".to_owned(),
         Reason::Unreadable => format!("could not be read: {}", facts.problems.join("; ")),
     }
@@ -647,6 +683,10 @@ pub(crate) fn classify(facts: &WorkspaceFacts) -> Finding {
 
     if other_item_pr(facts).is_some() {
         return found(Verdict::Rebind, Reason::HoldsOtherItem);
+    }
+
+    if marked_live(facts) {
+        return remove_or_review(Reason::Marked);
     }
 
     if let Some(reason) = finished_reason(facts) {

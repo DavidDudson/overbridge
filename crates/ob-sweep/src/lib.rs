@@ -26,6 +26,6 @@ pub use review::{
 pub use sweep::{
     AgentFacts, AgentSource, MERGE_SWEEP_MS, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, Refresh,
     Removal, SweepFacts, SweepOutcome, Verdict, VerdictInput, claim_sweep, error_holds,
-    every_claim_has_pr, marked_candidates, record_blocks, single_claim, stale_candidates,
-    sweep_candidates, sweep_merged, verdict_for,
+    every_claim_has_pr, marked_candidates, record_blocks, record_marks, single_claim,
+    stale_candidates, sweep_candidates, sweep_merged, verdict_for,
 };

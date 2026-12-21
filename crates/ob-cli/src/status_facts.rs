@@ -20,6 +20,8 @@ const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited
 pub(crate) struct Facts {
     pub(crate) removing: bool,
     pub(crate) cleanup: Option<String>,
+    /// The cause of the sweep's `markedForRemoval`, while the workspace waits to be removed.
+    pub(crate) marked: Option<String>,
     pub(crate) proposals: u64,
     pub(crate) lsp: bool,
 }
@@ -29,6 +31,11 @@ pub(crate) fn of(root: &Path, ws: &str, work: &Map<String, Value>) -> Facts {
     Facts {
         removing: removing(work, now_ms(), pid_alive),
         cleanup: cleanup(root, ws, work),
+        marked: work
+            .get("markedForRemoval")
+            .and_then(|mark| mark.get("cause"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         proposals: open_proposals(&root.join(".overbridge"), ws),
         lsp: work.get("lsp").is_some_and(truthy),
     }

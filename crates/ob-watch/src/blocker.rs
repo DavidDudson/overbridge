@@ -440,6 +440,7 @@ mod tests {
             remove_error_at: None,
             remove_failures: None,
             removal_blocked: None,
+            marked_for_removal: None,
             iceboxed: Some(Iceboxed {
                 since: "2026-12-01T00:00:00.000Z".into(),
                 handoff: None,

@@ -40,6 +40,7 @@ It fetches every repo and prints one finding per workspace and orphan folder (`w
 | `remove` | `item-done` | the item is done, no PR is open, and every commit is on a remote branch or in a merged PR | offer to remove |
 | `remove` | `task-idle` | a `task/` branch with no PR and no commits, and the session is at rest | offer to remove |
 | `remove` | `agent-recommended` | the workspace's agent ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked) and marked it with `overbridge cleanup mark`; `summary` carries its reason and the items it filed | offer to remove; show the reason and the filed items |
+| `remove` | `marked` | `top sweep` judged it removable and recorded `markedForRemoval`; no HEAD has moved since. `overbridge status --all` shows it as `marked for removal: <cause>` | offer to remove |
 | `remove` | `orphan` | a folder with registered worktrees that state does not list, with nothing unsaved | offer to remove |
 | `review` | any of the above | it would be removed, but `blockers` is not empty | list under "review first"; never remove |
 | `rebind` | `holds-other-item` | the workspace's own item is done, and it holds an open PR for another item | suggest the move in step 4; never remove |

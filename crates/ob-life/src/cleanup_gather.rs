@@ -63,6 +63,8 @@ pub(crate) struct Target {
     pub(crate) repos: Vec<TargetRepo>,
     /// The agent's cleanup mark from state.
     pub(crate) mark: Option<Value>,
+    /// The sweep's `markedForRemoval` from state.
+    pub(crate) marked: Option<Value>,
 }
 
 /// A value plus what went wrong getting it.
@@ -498,6 +500,7 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
         item,
         named,
         mark: target.mark.clone(),
+        marked: target.marked.clone(),
         agent_at_rest: ob_ws::at_rest(agent.as_deref()),
         agent,
         stray_files: deps.stray_files(&target.ws, &folders)?,
@@ -612,6 +615,7 @@ mod tests {
                 },
             }],
             mark: None,
+            marked: None,
         }
     }
 

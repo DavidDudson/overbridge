@@ -187,6 +187,10 @@ impl Row {
                 .get("cleanup")
                 .and_then(Value::as_str)
                 .map(|text| format!("ready for cleanup: {text}")),
+            self.json
+                .get("markedForRemoval")
+                .and_then(Value::as_str)
+                .map(|cause| format!("marked for removal: {cause}")),
             (proposals > 0).then(|| {
                 format!(
                     "{proposals} proposal{} waiting",
@@ -543,6 +547,9 @@ fn tail(
     }
     if let Some(line) = &facts.cleanup {
         job.insert("cleanup".to_owned(), line.as_str().into());
+    }
+    if let Some(cause) = &facts.marked {
+        job.insert("markedForRemoval".to_owned(), cause.as_str().into());
     }
     job.insert("removing".to_owned(), facts.removing.into());
     job.insert("proposals".to_owned(), facts.proposals.into());
