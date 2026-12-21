@@ -3,13 +3,13 @@
  * evenly between the Claude pane and the diff pane beside it. tmux keeps pane sizes proportional on a resize and hands a
  * closed or opened pane's space to one neighbour, so the layout drifts; `planWidths` says what to set to bring it back.
  */
-export const SIDEBAR_PERCENT = 25;
+const SIDEBAR_PERCENT = 25;
 
 /** Rows the top panel starts with, and its floor: the frame's two borders and the row of launchers. */
-export const TOP_ROWS = 3;
+const TOP_ROWS = 3;
 
 /** Rows the turns panel starts with, before it has said how many it needs. */
-export const TURNS_ROWS = 6;
+const TURNS_ROWS = 6;
 
 /** The most rows the turns panel takes; a longer list scrolls inside it. */
 const TURNS_MAX_ROWS = 12;

@@ -18,7 +18,7 @@ const ModSource = { Git: "git", Link: "link", Folder: "folder" } as const;
 type ModSource = (typeof ModSource)[keyof typeof ModSource];
 
 /** One subfolder of the mods folder. `plugin` is the name in its plugin.json, undefined when that is unreadable. */
-export interface Mod {
+interface Mod {
   dir: string;
   folder: string;
   plugin?: string;
@@ -82,7 +82,7 @@ const isLink = (p: string) => {
 };
 
 /** Every mod in `dir`, by folder name. A missing folder holds none; dot folders (`.claude-plugin`) are not mods. */
-export function listMods(dir: string): Mod[] {
+function listMods(dir: string): Mod[] {
   if (!existsSync(dir)) {
     return [];
   }

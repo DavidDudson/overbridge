@@ -23,14 +23,14 @@ export const GroupKind = {
 export type GroupKind = (typeof GroupKind)[keyof typeof GroupKind];
 
 /** A running subagent, shown under its workspace's agent. */
-export interface SubagentNode {
+interface SubagentNode {
   id: string;
   type: string;
   startedMs: number;
 }
 
 /** One process and the processes it started. */
-export interface ProcNode {
+interface ProcNode {
   pid: number;
   comm: string;
   /** The command line, shortened for a terminal row. */
@@ -41,7 +41,7 @@ export interface ProcNode {
   children: ProcNode[];
 }
 
-export interface UsageGroup {
+interface UsageGroup {
   name: string;
   kind: GroupKind;
   cpuPercent: number;

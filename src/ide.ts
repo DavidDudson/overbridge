@@ -1,7 +1,7 @@
 /** The editors `ide` names; `none` means no editor link, only the GitHub permalink. */
-export const IdeName = { VsCode: "vscode", Zed: "zed", WebStorm: "webstorm", None: "none" } as const;
+const IdeName = { VsCode: "vscode", Zed: "zed", WebStorm: "webstorm", None: "none" } as const;
 
-export type IdeName = (typeof IdeName)[keyof typeof IdeName];
+type IdeName = (typeof IdeName)[keyof typeof IdeName];
 
 const IDES: readonly IdeName[] = Object.values(IdeName);
 

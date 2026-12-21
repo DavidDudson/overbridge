@@ -2,14 +2,14 @@ import type { PmName, ProjectManagement } from "../project-config";
 import type { RunResult } from "../util";
 
 /** An issue/ticket as a provider reports it. */
-export interface WorkItem {
+interface WorkItem {
   id: string;
   title: string;
   url: string;
 }
 
 /** One level of an item's hierarchy, such as an Initiative, Epic, Task or Subtask. */
-export interface ItemNode {
+interface ItemNode {
   id: string;
   title: string;
   /** The provider's own status name, such as Jira's `In Progress` or GitHub's `open`. Empty when unknown. */
@@ -27,16 +27,16 @@ export interface ItemFacts {
 }
 
 /** Whether an item still needs work. */
-export const ItemStatus = { Open: "open", Done: "done" } as const;
+const ItemStatus = { Open: "open", Done: "done" } as const;
 
-export type ItemStatus = (typeof ItemStatus)[keyof typeof ItemStatus];
+type ItemStatus = (typeof ItemStatus)[keyof typeof ItemStatus];
 
 /**
  * A project-management backend. Everything else in overbridge talks to this
  * interface and never branches on the provider name. Calls are synchronous like
  * the rest of the CLI; `title` hits the network, so renderers use `cachedTitle`.
  */
-export interface Provider {
+interface Provider {
   readonly name: PmName;
   /** The item id a branch name refers to, e.g. `feat/ENG-12-x` or `12-x`. */
   idFromBranch(branch: string): string | undefined;
@@ -67,15 +67,15 @@ export interface Provider {
 }
 
 /** A runner a provider may send its `gh` reads through (a scan that overlaps or caches them); undefined means `run`. */
-export type ProviderRunner = (cmd: string[], opts?: { cwd?: string }) => RunResult;
+type ProviderRunner = (cmd: string[], opts?: { cwd?: string }) => RunResult;
 
 /** Builds a provider for a repo's `project-management` block; `cwd` is a worktree of that repo. */
-export type ProviderFactory = (config: ProjectManagement, cwd: string, runner?: ProviderRunner) => Provider;
+type ProviderFactory = (config: ProjectManagement, cwd: string, runner?: ProviderRunner) => Provider;
 
 const SLUG_MAX = 40;
 
 /** Lowercase, hyphen-separated slug of `text`, at most `max` characters, never ending in a hyphen. */
-export function slug(text: string, max = SLUG_MAX): string {
+function slug(text: string, max = SLUG_MAX): string {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -85,7 +85,7 @@ export function slug(text: string, max = SLUG_MAX): string {
 }
 
 /** Fill `{name}` placeholders in a name template. Placeholders are checked when the config is read. */
-export function renderTemplate(template: string, vars: Record<string, string>): string {
+function renderTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{([a-z]+)\}/g, (whole, name: string) => vars[name] ?? whole);
 }
 
@@ -93,7 +93,7 @@ export function renderTemplate(template: string, vars: Record<string, string>): 
  * The `{type}` for a branch: the `branch-types` entry for the first of `types` that has one (an exact
  * match, then ignoring case), else `branch-types.default`, else `feat`.
  */
-export function branchType(types: string[], map: Record<string, string> = {}): string {
+function branchType(types: string[], map: Record<string, string> = {}): string {
   const lower = new Map(Object.entries(map).map(([k, v]) => [k.toLowerCase(), v]));
 
   for (const type of types) {
@@ -109,7 +109,7 @@ export function branchType(types: string[], map: Record<string, string> = {}): s
  * Branch and workspace names from the config's templates, falling back to the provider's defaults.
  * `normalize` turns a user-typed id into the provider's form (`42` → `ENG-42`); `number` is its digits.
  */
-export function namer(
+function namer(
   config: ProjectManagement,
   defaults: { branch: string; workspace: string },
   normalize: (id: string) => string,

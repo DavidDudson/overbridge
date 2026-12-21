@@ -111,10 +111,10 @@ export function stacksIn(bare: string, readWorktree: CatalogReader = readCatalog
 const localStacks = (repo: string): Stack[] => stacksIn(barePath(repo));
 
 /** Stacks for `repo` to show: a worktree catalog that cannot be read is skipped and logged. */
-export const displayStacks = (repo: string): Stack[] => stacksIn(barePath(repo), readWorktreeCatalog);
+const displayStacks = (repo: string): Stack[] => stacksIn(barePath(repo), readWorktreeCatalog);
 
 /** Stack with `branch` as one of its layers (the trunk is not a layer). */
-export const stackOf = (stacks: Stack[], branch?: string) =>
+const stackOf = (stacks: Stack[], branch?: string) =>
   branch ? stacks.find((s) => s.layers.some((l) => l.branch === branch)) : undefined;
 
 /** The branches of the multi-layer stack `branch` sits in for `repo`; none when it is in no stack or the catalogs cannot be read. */
@@ -157,7 +157,7 @@ export function cover(stacks: Stack[], branches: (string | undefined)[], prs: (n
   return c;
 }
 
-export const overlaps = (a: Cover, b: Cover) =>
+const overlaps = (a: Cover, b: Cover) =>
   [...a.branches].some((x) => b.branches.has(x)) ||
   [...a.prs].some((x) => b.prs.has(x)) ||
   [...a.issues].some((x) => b.issues.has(x));
