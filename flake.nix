@@ -132,7 +132,7 @@
           guiNative = with pkgs; [ pkg-config cmake clang wayland libxkbcommon vulkan-loader fontconfig freetype libxcb libx11 ];
         in {
           # The docs site only: Zola and just, so its CI job skips the GUI libraries.
-          docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk ]; };
+          docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq ]; };
           default = pkgs.mkShell {
             packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.taplo ]
               ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux guiNative;

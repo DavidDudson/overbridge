@@ -10,7 +10,10 @@ lint:
     bash .github/scripts/docs-allowlist.sh
 
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
-docs-meta:
+docs-gen:
+    bash site/scripts/gen-reference.sh
+
+docs-meta: docs-gen
     mkdir -p site/data
     printf 'version = "%s"\n' "$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" > site/data/version.toml
 

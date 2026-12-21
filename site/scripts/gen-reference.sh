@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Writes the reference pages that come from code into site/content (git-ignored, rebuilt on every `just docs`), so they cannot drift:
+#   reference/cli.md            crates/ob-cli/tests/golden/help.txt  (the frozen `overbridge --help`)
+#   reference/tools.md          proto/native-tools.json
+#   reference/configuration.md  docs/config-sections-reference.md
+#   guides/stats-export.md      docs/stats-export.md
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+out="$root/site/content/docs"
+gh="https://github.com/DavidDudson/overbridge/blob/main"
+mkdir -p "$out/reference" "$out/guides"
+
+note() { printf '<div class="callout" role="note"><p>Generated from <a href="%s/%s"><code>%s</code></a>. Edit that file, not this page.</p></div>\n\n' "$gh" "$1" "$1"; }
+head_of() { # title weight source
+  printf '+++\ntitle = "%s"\nweight = %s\n\n[extra]\nsource = "%s"\n+++\n\n' "$1" "$2" "$3"
+  note "$3"
+}
+
+# CLI: one section per heading of the help text, its lines kept verbatim in a code block.
+{
+  head_of "CLI" 1 "crates/ob-cli/tests/golden/help.txt"
+  awk '
+    function close_block() { if (open_block) { print "```\n"; open_block = 0 } }
+    NR == 1 { print $0 "\n"; next }
+    NR == 2 && $0 == "" { prev_blank = 1; next }
+    {
+      is_head = ($0 !~ /^ / && $0 != "" && (prev_blank || want_more))
+      if (is_head) {
+        text = $0
+        if (want_more) { rest = rest " " text } else { close_block(); rest = ""; title = text; sub(/ \(.*$/, "", title); r = text; if (index(text, " (") > 0) { r = substr(text, index(text, " (") + 1) } else { r = "" } rest = r; print "## " title "\n" }
+        depth = gsub(/\(/, "(", rest) - gsub(/\)/, ")", rest)
+        want_more = (depth > 0)
+        if (!want_more) { if (rest != "") print rest "\n"; rest = "" }
+        prev_blank = 0
+        next
+      }
+      if ($0 == "") { prev_blank = 1; if (open_block) held++; next }
+      prev_blank = 0
+      if (!open_block) { print "```text"; open_block = 1; held = 0 }
+      while (held > 0) { print ""; held-- }
+      print $0
+    }
+    END { close_block() }
+  ' "$root/crates/ob-cli/tests/golden/help.txt"
+} > "$out/reference/cli.md"
+
+# Tools: one section per native tool.
+{
+  head_of "Tools" 2 "proto/native-tools.json"
+  printf 'Agents call these as `mcp__overbridge__<tool>` instead of running the CLI through a shell. A workspace agent sees the `any` and `workspace` tools, the orchestrator the `any` and `orchestrator` tools.\n\n'
+  jq -r '
+    def esc: gsub("\\|"; "\\|") | gsub("\n"; " ");
+    .tools[] |
+    "## `\(.tool)`\n\n" +
+    "Replaces `overbridge \(.cli | join(" "))`. Who: \(.scope)." + (if .readOnly then " Read-only." else "" end) + "\n\n" +
+    (.description | esc) + "\n\n" +
+    (( (.positionals // []) + (.flags // []) ) as $a |
+      if ($a | length) == 0 then "No arguments.\n"
+      else "| argument | type | required | description |\n|---|---|---|---|\n" +
+        ($a | map("| `\(.name)` | \(.type // "string") | \(if .required then "yes" else "no" end) | \((.description // "") | esc) |") | join("\n")) + "\n"
+      end)
+  ' "$root/proto/native-tools.json"
+} > "$out/reference/tools.md"
+
+# Configuration: the generated section reference, minus its title and its pointer line.
+{
+  head_of "Configuration sections" 3 "docs/config-sections-reference.md"
+  tail -n +4 "$root/docs/config-sections-reference.md"
+} > "$out/reference/configuration.md"
+
+# Stats export: the format document, minus its title; the sample file link points at GitHub.
+{
+  head_of "Stats export" 5 "docs/stats-export.md"
+  tail -n +2 "$root/docs/stats-export.md" | sed "s#(stats-export.sample.jsonl)#($gh/docs/stats-export.sample.jsonl)#"
+} > "$out/guides/stats-export.md"
+echo "gen-reference: ok"

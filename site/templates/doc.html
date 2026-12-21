@@ -13,7 +13,7 @@
       {% if page.lighter %}<a href="{{ page.lighter.permalink }}" rel="prev">← {{ page.lighter.title }}</a>{% else %}<span></span>{% endif %}
       {% if page.heavier %}<a href="{{ page.heavier.permalink }}" rel="next">{{ page.heavier.title }} →</a>{% endif %}
     </div>
-    <p class="edit"><a href="https://github.com/DavidDudson/overbridge/edit/main/site/content/{{ page.relative_path }}">Edit this page on GitHub</a></p>
+    <p class="edit">{% if page.extra.source %}<a href="https://github.com/DavidDudson/overbridge/edit/main/{{ page.extra.source }}">Edit the source on GitHub</a>{% else %}<a href="https://github.com/DavidDudson/overbridge/edit/main/site/content/{{ page.relative_path }}">Edit this page on GitHub</a>{% endif %}</p>
   </article>
   <nav class="toc" aria-label="On this page">
     {% if page.toc %}<h2>On this page</h2>
