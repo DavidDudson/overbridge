@@ -1,7 +1,6 @@
 //! `ob` serving a refresh client appends the job row TypeScript's `timedPass` would, and `ob history --by jobs` lists it.
 
 use std::error::Error;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use assert_cmd::Command;
@@ -27,25 +26,21 @@ fn copy(from: &Path, to: &Path) -> Res {
     Ok(())
 }
 
-/// A root holding the fixture `top-root` (workspace `ws`) and a fake TypeScript CLI that exits 3.
-fn root() -> Result<(tempfile::TempDir, std::path::PathBuf), Box<dyn Error>> {
+/// A root holding the fixture `top-root` (workspace `ws`).
+fn root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-cli/tests/golden/top-root");
     let root = dir.path().canonicalize()?.join("root");
 
     copy(&top, &root)?;
     std::fs::write(root.join("config.yml"), "version: 1\n")?;
-    let cli = dir.path().join("fake-overbridge");
-    std::fs::write(&cli, "#!/bin/sh\nexit 3\n")?;
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755))?;
 
-    Ok((dir, cli))
+    Ok(dir)
 }
 
-fn ob(root: &Path, cli: &Path) -> Result<Command, Box<dyn Error>> {
+fn ob(root: &Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
-    cmd.env(ob::TS_CLI_VAR, cli)
-        .env("OVERBRIDGE_ROOT", root)
+    cmd.env("OVERBRIDGE_ROOT", root)
         .env_remove("OVERBRIDGE_NAME");
 
     Ok(cmd)
@@ -64,10 +59,10 @@ fn rows(root: &Path) -> Result<Vec<serde_json::Value>, Box<dyn Error>> {
 #[case(&["top", "refresh", "--ws", "ws"], "top-refresh")]
 #[case(&["worklist", "refresh"], "worklist-refresh")]
 fn a_served_refresh_records_its_job_row(#[case] args: &[&str], #[case] job: &str) -> Res {
-    let (dir, cli) = root()?;
+    let dir = root()?;
     let root = dir.path().canonicalize()?.join("root");
 
-    ob(&root, &cli)?.args(args).assert().success();
+    ob(&root)?.args(args).assert().success();
 
     let written = rows(&root)?;
     let row = written.first().ok_or("no job row written")?;
@@ -84,7 +79,7 @@ fn a_served_refresh_records_its_job_row(#[case] args: &[&str], #[case] job: &str
         (Some(0), Some(0))
     );
 
-    ob(&root, &cli)?
+    ob(&root)?
         .args(["history", "--by", "jobs"])
         .assert()
         .success()
@@ -94,12 +89,12 @@ fn a_served_refresh_records_its_job_row(#[case] args: &[&str], #[case] job: &str
 }
 
 #[test]
-fn a_refresh_left_to_typescript_writes_no_row_here() -> Res {
-    let (dir, cli) = root()?;
+fn a_declined_refresh_writes_no_row_here() -> Res {
+    let dir = root()?;
     let root = dir.path().canonicalize()?.join("root");
 
-    // no `--ws` and no bound workspace: the Rust refresh declines, the fake TypeScript CLI answers with exit 3
-    ob(&root, &cli)?.args(["top", "refresh"]).assert().code(3);
+    // no `--ws` and no bound workspace: the Rust refresh declines and nothing else owns `top refresh`
+    ob(&root)?.args(["top", "refresh"]).assert().code(1);
 
     assert!(!root.join(".overbridge/job-history/server.jsonl").exists());
 

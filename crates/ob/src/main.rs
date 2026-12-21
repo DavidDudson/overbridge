@@ -1,4 +1,4 @@
-//! `ob`: runs a ported command in Rust and hands every other command to the TypeScript CLI.
+//! `ob`: runs every command in Rust, an external `overbridge-<name>` from `PATH` when no command owns the name.
 
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::os::unix::process::CommandExt as _;
@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result};
 use ob::{
     CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS, REQUEST,
-    Route, SERVER, SIDEBAR, TS_CLI_VAR, WORK, WORKLIST, is_mcp, route, ts_cli,
+    Route, SERVER, SIDEBAR, WORK, WORKLIST, is_mcp, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -102,18 +102,56 @@ fn main() -> Result<()> {
         None => {}
     }
 
-    // exec replaces this process: the TypeScript CLI's own exit is not seen here
-    note_call(&args, started, Some(CallRoute::Ts), None);
-    let program = ts_cli(std::env::var_os(TS_CLI_VAR));
-    // exec replaces this process, so the shim adds one execve and nothing stays resident
-    let err = Command::new(&program).args(&args).exec();
+    let code = external_or_unknown(&args, started)?;
 
-    Err(err).with_context(|| {
-        format!(
-            "cannot run the TypeScript CLI {}",
-            program.to_string_lossy()
+    std::process::exit(code);
+}
+
+/// Run `overbridge-<name>` from `PATH` (git-style) for a name no command owns, or refuse it with the help.
+///
+/// The exit code of the refusal; an external replaces the process, so its own exit is not seen here. It is told the root, how to call overbridge back
+/// and the workspace this process is bound to.
+fn external_or_unknown(args: &[std::ffi::OsString], started: std::time::Instant) -> Result<i32> {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let name = args
+        .first()
+        .map_or_default(|first| first.to_string_lossy().into_owned());
+
+    let Some(program) = args
+        .first()
+        .and_then(|first| first.to_str())
+        .and_then(|first| ob_cli::help::external_command(first, &path))
+    else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            std::io::stderr(),
+            "overbridge: {}",
+            ob_cli::help::unknown(&name, &path)
         )
-    })
+        .unwrap_or_default();
+        note_call(args, started, Some(CallRoute::Rust), Some(1));
+
+        return Ok(1);
+    };
+
+    note_call(args, started, Some(CallRoute::Rust), None);
+    let mut command = Command::new(&program);
+    command
+        .args(args.iter().skip(1))
+        .env("OVERBRIDGE_SELF", self_command().join(" "));
+
+    if let Some(env) = Env::from_process() {
+        command.env("OVERBRIDGE_ROOT", &env.root);
+
+        if let Some(ws) = &env.name {
+            command.env("OVERBRIDGE_NAME", ws);
+        }
+    }
+
+    // exec replaces this process, so the shim adds one execve and nothing stays resident
+    let err = command.exec();
+
+    Err(err).with_context(|| format!("cannot run {}", program.display()))
 }
 
 /// Append the row of one call to `<meta>/calls/calls.jsonl`.

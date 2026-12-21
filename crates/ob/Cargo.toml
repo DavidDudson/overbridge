@@ -1,6 +1,6 @@
 [package]
 name = "ob"
-description = "Entry point that dispatches each overbridge command to Rust or the TypeScript CLI"
+description = "Entry point that runs each overbridge command, or an overbridge-<name> external from PATH"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
