@@ -636,25 +636,17 @@ while the mode is on, and the hook only checks that file, so a change to the mod
 
 ## Install
 
-overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
+overbridge needs `git`, `gh` and `tmux` on PATH.
 
-The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs (`src/icons.ts`), so the
+The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs, so the
 terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, keeps each glyph one column wide.
 
-### npm, from GitHub Packages
+### Release binaries
 
-Releases are published as `@daviddudson/overbridge`. GitHub Packages needs a token with `read:packages`, even for a
-public package. `gh auth refresh -s read:packages` adds that scope to the `gh` token. The single quotes below keep
-the token out of `~/.npmrc`: npm reads `GITHUB_TOKEN` from the environment at install time.
-
-```sh
-export GITHUB_TOKEN="$(gh auth token)"
-npm config set '//npm.pkg.github.com/:_authToken' '${GITHUB_TOKEN}'
-npm install -g @daviddudson/overbridge --@daviddudson:registry=https://npm.pkg.github.com
-```
-
-Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Generated hooks and layouts then call `overbridge` on PATH,
-not the installed script's path, which changes on upgrade.
+Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for
+`x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and put `ob`, `obd` and
+`ob-hook` in one folder on `PATH`, so each finds the others. Each archive carries a build provenance attestation:
+`gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
 ### Upgrading
 
