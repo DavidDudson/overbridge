@@ -1,6 +1,6 @@
 # overbridge
 
-Bun + TypeScript CLI, no runtime deps. `just check` = lint (oxlint + knip dead exports: delete a dead export or file rather than adding it to the `ignoreIssues` baseline in `knip.json`) + skills lint + typecheck + build smoke + tests (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`; macOS runs only `just test-macos`, so a test that covers platform-specific code goes in its `macos_tests` list).
+Bun + TypeScript CLI, no runtime deps. `just check` = docs allow-list lint + skills lint + build smoke + tests (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`; macOS runs only `just test-macos`, so a test that covers platform-specific code goes in its `macos_tests` list).
 
 Area rules live in `.agents/rules/*.md` (`.claude/rules` links to it), each scoped by `paths:` globs so it loads only when you touch those paths. When you change an area's contract, update its rule file in the same PR; a rule states what to do, never how things are or were. Don't add area rules here: this file loads on every call of every session and subagent.
 - Don't write decision records, ADRs, spike docs, architecture notes or migration notes. Put a spike's outcome and a decision in the GitHub issue or epic; put a binding rule in `.agents/rules`. `docs/` holds only the files listed in `.github/scripts/docs-allowlist.sh`, which `just lint` enforces.

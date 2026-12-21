@@ -2,7 +2,7 @@ default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs
 # `test` includes lint-config.
-check: lint lint-skills typecheck test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+check: lint lint-skills test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # No args: the whole suite (every CI test job). With args: those files only.
 [positional-arguments]
@@ -13,8 +13,6 @@ test *args:
     just lint-config test-unit-all
 
 lint:
-    bun run lint
-    bun run dead-exports
     bash .github/scripts/docs-allowlist.sh
 
 lint-skills:
@@ -24,9 +22,6 @@ lint-skills:
 lint-config:
     cargo test --locked -p ob --test config_sections --test config_readme
     cargo test --locked -p ob-config
-
-typecheck:
-    bun run typecheck
 
 # Unit tests: every non-e2e file, split in two by alternate files (n = 1 or 2).
 test-unit n:

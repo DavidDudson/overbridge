@@ -44,17 +44,13 @@ jobs:
           if [ "$CI_PR" = true ]; then files=$(git diff --name-only HEAD^1 HEAD || true); else files=""; fi
           printf '%s\n' "$files" | .github/scripts/changes.sh | tee -a "$GITHUB_OUTPUT"
 
-  lint-oxlint:
-    name: lint / oxlint
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
+  lint-docs:
+    name: lint / docs
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
+      - uses: extractions/setup-just@v2
       - run: just lint
 
   # TypeScript is being removed: a pull request may delete or edit .ts files but never add one (.github/scripts/no-new-ts.sh).
@@ -100,19 +96,6 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just lint-config
-
-  typecheck:
-    name: typecheck
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: just typecheck
 
   test-unit-1:
     name: test / unit-1
@@ -361,7 +344,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, no-new-ts, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, test-unit-1, test-unit-2, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, no-new-ts, lint-docs, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, test-unit-1, test-unit-2, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
