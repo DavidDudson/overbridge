@@ -1,6 +1,6 @@
 //! `send <workspace> <text>`: type a message into a workspace's agent pane and submit it, as if the user had.
 //!
-//! Only for agy, which has no `SendMessage`. The message waits behind a turn that is running, like anything typed there.
+//! Any agent. The message waits behind a turn that is running, like anything typed there.
 
 use crate::Ctx;
 use crate::failure::Failure;
@@ -120,12 +120,6 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(format!("{USAGE}: the message is empty")));
     }
     let agent = agent_of(&record)?;
-
-    if agent != "agy" {
-        return Err(Failure::say(format!(
-            "{name} runs {agent}; message it with SendMessage, not overbridge send"
-        )));
-    }
 
     // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
     if flat.starts_with('!') {

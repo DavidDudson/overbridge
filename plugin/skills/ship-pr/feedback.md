@@ -22,4 +22,4 @@ CodeRabbit is advisory and never blocks. Do not ask when the PR already shows it
 
 Record in the report: Copilot and CodeRabbit reviews requested (or why not).
 
-Do not wait for the reviews. The watch brings the workspace back with `/resolve-feedback` when a bot reviews or comments, and that skill resolves the threads, pushes, and stops. On a stack it keeps the chain intact: `gh stack sync`, or a manual rebase onto `origin/$BASE_BRANCH`, never the default branch.
+Do not wait for the reviews. The watch brings the workspace back with `/pickup` when a bot reviews or comments, and that skill resolves the threads, pushes, and stops. On a stack it keeps the chain intact: `gh stack sync`, or a manual rebase onto `origin/$BASE_BRANCH`, never the default branch.

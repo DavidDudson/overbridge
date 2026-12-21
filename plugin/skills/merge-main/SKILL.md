@@ -90,7 +90,7 @@ Then confirm the PR is mergeable:
 overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
 ```
 
-`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build (`resolve-feedback`'s `ci.md` says how to fix it then). When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing follows CI: say so, and give the user the PR's checks link instead.
+`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build (`pickup`'s `ci.md` says how to fix it then). When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing follows CI: say so, and give the user the PR's checks link instead.
 
 ## Rules
 

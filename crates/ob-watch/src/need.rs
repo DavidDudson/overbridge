@@ -87,7 +87,7 @@ pub fn needs_of(row: &PrFacts, main: Option<&MainBreak>, draft: DraftHold) -> Ve
             kind: NeedKind::Threads,
             key: format!("threads:{threads}"),
             text: format!(
-                "{threads} unresolved bot review thread{}: run /resolve-feedback",
+                "{threads} unresolved bot review thread{}: run /pickup",
                 plural(threads)
             ),
         });
@@ -202,7 +202,7 @@ mod tests {
             texts(&needs_of(&row, None, DraftHold::Open)),
             [
                 "conflict=merge conflict with the base branch: run /merge-main",
-                "threads:2=2 unresolved bot review threads: run /resolve-feedback",
+                "threads:2=2 unresolved bot review threads: run /pickup",
             ]
         );
     }
@@ -247,7 +247,7 @@ mod tests {
         };
         assert_eq!(
             texts(&needs_of(&row, None, DraftHold::Held)),
-            ["threads:1=1 unresolved bot review thread: run /resolve-feedback"]
+            ["threads:1=1 unresolved bot review thread: run /pickup"]
         );
     }
 
