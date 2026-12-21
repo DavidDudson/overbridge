@@ -227,6 +227,7 @@ fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
 #[case::gui_crate(&["crates/ob-gui/src/shell.rs"], ["true", "false", "true"])]
 #[case::crate_the_gui_links(&["crates/ob-proto/src/lib.rs"], ["true", "false", "true"])]
 #[case::skills_feed_rust(&["plugin/skills/whip/SKILL.md"], ["true", "false", "false"])]
+#[case::mods_feed_rust(&["mods/compact-work/hooks/a.mjs"], ["true", "false", "false"])]
 #[case::proto_feeds_rust(&["proto/native-tools.json"], ["true", "false", "false"])]
 #[case::workflow_runs_all(&[".github/workflows/ci.yml"], ["true", "true", "true"])]
 #[case::unknown_path_runs_all(&["something/new.bin"], ["true", "true", "true"])]
@@ -242,18 +243,6 @@ fn push_to_main_runs_everything() -> Result<(), String> {
         areas(&["docs/a.md"], &[("CI_FULL", "true")])?,
         ["true", "true", "true"]
     );
-    Ok(())
-}
-
-#[rstest]
-#[case::nothing_added("", 0)]
-#[case::rust_and_docs("crates/ob/src/lib.rs\ndocs/a.md", 0)]
-#[case::a_new_source_file("src/new.ts", 1)]
-#[case::a_new_test("crates/x/src/lib.rs\ntest/new.test.ts", 1)]
-#[case::a_tsx_file("mods/x/ui.tsx", 1)]
-#[case::names_that_only_contain_ts("docs/tsconfig.json\nnotes.tsv", 0)]
-fn no_new_ts_rejects_typescript(#[case] added: &str, #[case] code: i32) -> Result<(), String> {
-    assert_eq!(run_script("no-new-ts.sh", &[], added, &[])?.0, code);
     Ok(())
 }
 
@@ -282,7 +271,6 @@ fn ci_ok_gates_on_the_changed_areas(
     let env = [
         ("CHANGES_RESULT", changes),
         ("RUST", rust),
-        ("TS", "false"),
         ("NIX", "false"),
     ];
 
