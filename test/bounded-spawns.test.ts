@@ -17,7 +17,6 @@ const ALLOWED = new Map(Object.entries({
   "src/git-hook.ts": 3,
   "src/hooks.ts": 1,
   "src/server-net.ts": 1,
-  "src/shell.ts": 1,
   "src/top-button-run.ts": 1,
   "src/top-run.ts": 1,
   "src/util.ts": 1,

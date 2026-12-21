@@ -138,7 +138,7 @@ function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): boolean {
 }
 
 /** Write `value` as JSON by rename, so a reader never sees half a file. */
-export function writeJsonAtomic<T>(file: string, value: T): void {
+function writeJsonAtomic<T>(file: string, value: T): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   // check keys hold command lines, and redaction is best effort, so only the owner reads the file

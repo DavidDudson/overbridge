@@ -42,7 +42,7 @@ paths:
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Test queue logic as pure functions; `test/e2e-check-queue.test.ts` drives the real queue.
-- Keep `crates/ob-checks` equal to `src/checks.ts`: its goldens in `crates/ob-checks/tests/golden` are the TypeScript output, so change a view in both and regenerate them from the TypeScript, never weaken them.
+- Never weaken `crates/ob-checks/tests/golden`: they are frozen from the TypeScript output that is gone.
 
 - Renice only build trees, never a workspace (a non-root user cannot lower a nice again).
 - Stop a check's wrapper together with the check so its stall timer does not kill it.

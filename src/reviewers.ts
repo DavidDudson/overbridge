@@ -180,7 +180,7 @@ export function threadsCommand(url: string): string[] | undefined {
 type ThreadNodes = { isResolved?: boolean; comments?: { nodes?: { author?: { login?: string; __typename?: string } }[] } }[];
 
 /** Unresolved review threads per reviewer, from a PR's thread nodes. A thread belongs to whoever opened it. */
-export function countUnresolved(threads: ThreadNodes): NonNullable<ReviewerView["unresolved"]> {
+function countUnresolved(threads: ThreadNodes): NonNullable<ReviewerView["unresolved"]> {
   const counts: NonNullable<ReviewerView["unresolved"]> = {};
 
   for (const t of threads) {
@@ -212,12 +212,6 @@ const countHumanUnresolved = (threads: ThreadNodes): number =>
     return !t.isResolved && (author?.login ?? "") !== "" && !isBotAuthor(author);
   }).length;
 
-/** Unresolved review threads opened by an automated reviewer (Copilot, CodeRabbit or any other bot): the ones the watch sends an agent to resolve. */
-export const countBotUnresolved = (threads: ThreadNodes): number =>
-  threads.filter((t) => {
-    return !t.isResolved && isBotAuthor(t.comments?.nodes?.[0]?.author);
-  }).length;
-
 /** Open threads per automated reviewer, and how many people opened. */
 export interface ThreadCounts {
   unresolved: NonNullable<ReviewerView["unresolved"]>;
@@ -225,7 +219,7 @@ export interface ThreadCounts {
 }
 
 /** `ThreadCounts` from one list of thread nodes. */
-export const threadCounts = (threads: ThreadNodes): ThreadCounts => ({
+const threadCounts = (threads: ThreadNodes): ThreadCounts => ({
   unresolved: countUnresolved(threads),
   human: countHumanUnresolved(threads),
 });

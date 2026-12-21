@@ -136,7 +136,7 @@ type Hooks = Partial<Record<HookName, string[]>>;
  * (a command printing NUL-separated KEY=VALUE pairs, as `env -0` does) overbridge caches the resolved env,
  * keyed on the hash of the `key` files, and runs commands directly with it instead of through `enter`.
  */
-export interface ShellSpec {
+interface ShellSpec {
   enter: string;
   env?: string;
   /** Repo-relative files whose contents key the cached env. */

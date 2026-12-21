@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { metaDir } from "./paths";
 import type { PrRow } from "./pr-rows";
@@ -29,11 +29,4 @@ export function readPrList(kind: PrListKind): PrListCache {
   } catch {
     return { at: 0, rows: [] };
   }
-}
-
-export function writePrList(kind: PrListKind, cache: PrListCache) {
-  mkdirSync(metaDir(), { recursive: true });
-  const tmp = `${prListPath(kind)}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cache, null, 2) + "\n");
-  renameSync(tmp, prListPath(kind));
 }

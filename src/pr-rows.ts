@@ -64,7 +64,7 @@ export interface PrRow {
 }
 
 /** A reviewer's latest review of a PR: who, what they said (`APPROVED`, `COMMENTED`, ...), when, and the commit reviewed. */
-export interface PrReview {
+interface PrReview {
   author: string;
   state: string;
   submittedAt?: string;
