@@ -20,7 +20,7 @@ paths:
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
 - Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
-- Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format byte-compatible between TypeScript and Rust.
+- Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format compatible with tickets an earlier build wrote.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
@@ -49,5 +49,5 @@ paths:
 - Compare `ob-proc` output against the frozen `crates/ob-proc/tests/fixtures/golden.json` and edit that file only on purpose.
 
 - Run every periodic child, `gh` and `git` call through `bounded`/`watchdog`/`timeoutMs(kind)`.
-- Never add a spawn without a `timeout`, `bounded` or `watchdog` nearby; `test/bounded-spawns.test.ts` fails. Let its `ALLOWED` map shrink only (interactive and detached launchers).
+- Never add a spawn without a `timeout`, `bounded` or `watchdog` nearby; keep interactive and detached launchers the only exceptions.
 - Keep `config.schema.json` and the README's Time limits paragraph in step with `TIMEOUT_KEYS`.

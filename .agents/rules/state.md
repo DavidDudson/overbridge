@@ -15,7 +15,7 @@ paths:
 - Change only the one key in `~/.claude.json` and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
 - Read gh-stack's catalog in `crates/ob-stacks`; claims cover whole stacks via `cover()`.
 
-- Choose a workspace's agent once, at creation: `start --agent`, else the first matching root `agent-rules` entry, else root `agent`. Store it in `WorkspaceState.agent`; read it with `agentOf`. Keep the TypeScript and Rust `start` order identical.
+- Choose a workspace's agent once, at creation: `start --agent`, else the first matching root `agent-rules` entry, else root `agent`. Store it in `WorkspaceState.agent`; read it with `agentOf`. Keep that `start` order.
 - Read `Provider.facts` only when `agent-rules` exist.
 - Give an agy workspace its own files: `AGENTS.md`, `.agents/hooks.json`, skills copied into `.agents/skills/` (agy ignores paths outside the workspace and symlinks), and an entry in agy's `trustedWorkspaces`. Tests set `OVERBRIDGE_AGY_SETTINGS`.
 - Reach agy by typing into its agent session (`send`), since agy has no `SendMessage`.
@@ -32,4 +32,4 @@ paths:
 - Add view-model fields optionally (`state` on `/view/*`); keep `SCHEMA_VERSION` unchanged.
 - Fill decorator inputs `agent` and `lane` as strings from the headline class.
 - Write transition tests as tables with literal expectations; add replay tests from recorded history.
-- Keep `ob-sidebar` pure over `ob-proto` and `ob-view`; add no card models of its own. Record goldens from the TS renderer before porting a layer.
+- Keep `ob-sidebar` pure over `ob-proto` and `ob-view`; add no card models of its own.

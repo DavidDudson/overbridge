@@ -35,9 +35,9 @@ paths:
 - Verify webhook signatures with HMAC-SHA256 in constant time. Keep the answer order of `decide`: 404, 405, 413, secret 503, signature 401, headers 400, duplicate 200, ping, ignored, JSON 400, hint, 500.
 - Own a tick pass only through `obd serve --own-pass <name>` (`SUPPORTED` in `ticker.rs`). Keep pass order usage, reap, reclaim, priority; a failed pass must not stop the next.
 - Own the watch tick only through `obd serve --watch-arg`. Take the single flight on `State.watch_pid` so two ticks never run; release it when the tick ends. `<meta>/obd-watch.json` and `<meta>/obd-passes.json` are removed on exit only by their owner.
-- Reap: leave every process alone when the state is not a mapping. Count an unreadable workspace folder as held. Write `reap-pending.json` and `reap.log` as the TypeScript reader expects.
+- Reap: leave every process alone when the state is not a mapping. Count an unreadable workspace folder as held. Write `reap-pending.json` and `reap.log` as its readers expect.
 - Reclaim: store the state before running any step; continue stopped pids before killing a tree (TERM, grace, KILL); a dry run touches nothing. A browser panel (command line holds `--class=overbridge-browser-`) is killed whole before any other victim and is never stopped or reniced. On exit continue every recorded sleeper (`Ticker::retire`).
-- Write `reclaim.json`, `pressure.json`, `cpu-priority.json` and `watch-status.json` in the shape the TypeScript readers expect.
+- Write `reclaim.json`, `pressure.json`, `cpu-priority.json` and `watch-status.json` in the shape their readers expect.
 - Keep `proto/fixtures/{webhook,reap,priority,reclaim,watch}/cases.json` the source of truth, edited by hand with the Rust rule; the `*_golden.rs` tests in `crates/obd/tests` replay them.
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated day (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
