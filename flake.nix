@@ -56,16 +56,12 @@
         in {
         # Release build of the whole Rust workspace.
         rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });
-        # `ob`, wired to this flake's TypeScript CLI through OVERBRIDGE_TS.
+        # `ob`, the CLI.
         ob = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "ob";
           cargoExtraArgs = "-p ob";
           doCheck = false;
-          nativeBuildInputs = [ pkgs.makeWrapper ];
-          postInstall = ''
-            wrapProgram $out/bin/ob --set-default OVERBRIDGE_TS ${self.packages.${s}.ts}/bin/overbridge
-          '';
           meta.mainProgram = "ob";
         });
         # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it runs `ob` (or OVERBRIDGE_SELF) for its own commands.
@@ -76,7 +72,7 @@
           doCheck = false;
           meta.mainProgram = "ob-hook";
         });
-        # `obd`, the daemon the TypeScript server runs behind it.
+        # `obd`, the daemon that fronts the server.
         obd = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "obd";
@@ -84,32 +80,30 @@
           doCheck = false;
           meta.mainProgram = "obd";
         });
-        # What `overbridge`, `ob`, `obd` and `ob-hook` install together: the TypeScript CLI plus the Rust binaries it hands work to
-        # (`overbridge mcp` runs `ob mcp`, the server fronts itself with `obd`). They share one bin folder, so each finds the others on PATH.
-        default = pkgs.symlinkJoin {
-          name = "overbridge-0.1.0";
-          paths = [ self.packages.${s}.ts self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook ];
-          meta.mainProgram = "overbridge";
-        };
-        # The TypeScript CLI on its own; `ob` is wired to it, so it cannot depend on `ob`.
-        ts = pkgs.stdenvNoCC.mkDerivation {
-          pname = "overbridge-ts";          version = "0.1.0";
+        # The plugins, schemas and mods the binaries load from share/overbridge.
+        share = pkgs.stdenvNoCC.mkDerivation {
+          pname = "overbridge-share"; version = "0.1.0";
           src = ./.;
-          nativeBuildInputs = [ pkgs.makeWrapper ];
           dontBuild = true;
           installPhase = ''
-            mkdir -p $out/share/overbridge $out/bin
-            # the plugins load from here: see pluginSettings in src/plugins.ts
-            cp -r src .claude-plugin plugin plugin-review mods config.schema.json overbridge.schema.json $out/share/overbridge/
-            # OVERBRIDGE_SELF=overbridge keeps generated hooks/layouts pointing at the PATH binary,
-            # not a store path that goes stale after the next rebuild.
-            makeWrapper ${pkgs.bun}/bin/bun $out/bin/overbridge \
-              --add-flags $out/share/overbridge/src/cli.ts \
-              --set-default OVERBRIDGE_SELF overbridge \
-              --set OVERBRIDGE_VERSION ${self.shortRev or self.dirtyShortRev or "dev"} \
-              --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
-              --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
+            mkdir -p $out/share/overbridge
+            cp -r .claude-plugin plugin plugin-review mods config.schema.json overbridge.schema.json $out/share/overbridge/
           '';
+        };
+        # `overbridge`: `ob` under the name the generated hooks and layouts call.
+        # OVERBRIDGE_SELF=overbridge keeps them pointing at the PATH binary,
+        # not a store path that goes stale after the next rebuild.
+        overbridge = pkgs.runCommand "overbridge-bin" { nativeBuildInputs = [ pkgs.makeWrapper ]; meta.mainProgram = "overbridge"; } ''
+          makeWrapper ${self.packages.${s}.ob}/bin/ob $out/bin/overbridge \
+            --set-default OVERBRIDGE_SELF overbridge \
+            --set OVERBRIDGE_VERSION ${self.shortRev or self.dirtyShortRev or "dev"} \
+            --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
+            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
+        '';
+        # What `overbridge`, `ob`, `obd` and `ob-hook` install together, so each finds the others on `PATH`.
+        default = pkgs.symlinkJoin {
+          name = "overbridge-0.1.0";
+          paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ];
           meta.mainProgram = "overbridge";
         };
       } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });

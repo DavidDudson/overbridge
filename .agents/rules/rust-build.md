@@ -38,7 +38,6 @@ paths:
 - Keep `Cargo.lock` committed. Keep the toolchain pin only in `rust-toolchain.toml`; the dev shell and CI read it.
 - Run each recipe on its own: `overbridge check overbridge -- just <rs-fmt|rs-clippy|rs-doc|rs-deny|rs-machete|rs-test|rs-fixture|rust-build>`.
 - Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case.
-- Keep `ts` free of any reference to `ob` in `flake.nix`: `ob` is wired to `ts`.
 
 - Run `cargo xtask arch` (`just rs-arch`) and `cargo xtask budget` (`just rust-budget`) through `overbridge check`. `cargo test -p xtask` runs the arch rules too.
 - Put arch data in `arch/arch.toml` (layer map, `[layer-names]`, `[core]`, `raw-ok`, `[trait-size]`, `[fan-out]`, `[file-lines]`, `[panic-allow]`, `[stringly-error]`, `[anyhow-in-lib]`, `[assert-in-src]`) and `arch/expect-budget.toml` (per-crate count of `#[expect]` and `// arch-allow(rule): reason` escapes).

@@ -677,7 +677,7 @@ plugins from the previous folder.
 
 ### Nix
 
-`packages.<system>.default` installs the Rust `ob`, `obd` and `ob-hook` binaries in one bin folder, so each finds the others on `PATH`.
+`packages.<system>.default` installs the Rust `ob`, `obd` and `ob-hook` binaries and an `overbridge` wrapper of `ob` (it sets `OVERBRIDGE_SELF=overbridge`) in one bin folder, so each finds the others on `PATH`.
 
 ### Releases
 
