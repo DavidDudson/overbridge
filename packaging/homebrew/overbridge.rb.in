@@ -1,0 +1,69 @@
+class Overbridge < Formula
+  desc "Workspace orchestrator for Claude Code agents"
+  homepage "https://github.com/DavidDudson/overbridge"
+  license "GPL-3.0-or-later"
+  head "https://github.com/DavidDudson/overbridge.git", branch: "main"
+
+  # The release archives hold ob, obd and ob-hook beside share/overbridge. Intel Macs have no archive: use --HEAD.
+  stable do
+    version "@VERSION@"
+
+    on_macos do
+      depends_on arch: :arm64
+      url "https://github.com/DavidDudson/overbridge/releases/download/v@VERSION@/overbridge-v@VERSION@-aarch64-darwin.tar.gz"
+      sha256 "@SHA_AARCH64_DARWIN@"
+    end
+
+    on_linux do
+      on_arm do
+        url "https://github.com/DavidDudson/overbridge/releases/download/v@VERSION@/overbridge-v@VERSION@-aarch64-linux.tar.gz"
+        sha256 "@SHA_AARCH64_LINUX@"
+      end
+      on_intel do
+        url "https://github.com/DavidDudson/overbridge/releases/download/v@VERSION@/overbridge-v@VERSION@-x86_64-linux.tar.gz"
+        sha256 "@SHA_X86_64_LINUX@"
+      end
+    end
+  end
+
+  head do
+    depends_on "rust" => :build
+  end
+
+  depends_on "gh"
+  depends_on "git"
+  depends_on "tmux"
+
+  def install
+    if build.head?
+      ENV["OVERBRIDGE_VERSION"] = "HEAD"
+      system "cargo", "build", "--release", "--locked", "-p", "ob", "-p", "obd", "-p", "ob-hook"
+      libexec.install "target/release/ob", "target/release/obd", "target/release/ob-hook"
+      (libexec/"share/overbridge").install ".claude-plugin", "plugin", "plugin-review", "mods",
+                                           "config.schema.json", "overbridge.schema.json"
+    else
+      libexec.install Dir["*"]
+    end
+
+    # The binaries find share/overbridge from the real path of the overbridge command, so keep the folder whole.
+    %w[ob obd ob-hook].each { |name| bin.install_symlink libexec/name }
+    bin.install_symlink libexec/"ob" => "overbridge"
+  end
+
+  def caveats
+    <<~EOS
+      Add to your shell profile, so generated hooks call the right command:
+        export OVERBRIDGE_SELF=overbridge
+
+      Upgrade with `brew upgrade overbridge`, then restart running Claude sessions.
+      Intel Macs have no release archive: `brew install --HEAD overbridge` builds from source.
+    EOS
+  end
+
+  test do
+    assert_predicate libexec/"share/overbridge/.claude-plugin/marketplace.json", :exist?
+    # overbridge has no --version; the usage text proves the binary runs.
+    assert_match "multi-repo workspaces", shell_output("#{bin}/overbridge --help 2>&1; true")
+    assert_path_exists bin/"obd"
+  end
+end
