@@ -14,11 +14,8 @@ paths:
   - "crates/ob-state/src/progress.rs"
   - "crates/ob-view/src/progress.rs"
   - "src/decorators*.ts"
-  - "src/decor-lists.ts"
   - "crates/ob-work/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
-  - "src/inbox.ts"
-  - "src/inbox-store.ts"
   - "crates/ob-work/src/inbox.rs"
 ---
 
@@ -33,7 +30,7 @@ paths:
 - Seed a workspace tab's diff column from its sidebar (`DiffSeeder`) only while that tab is focused and the poll read the state. Open it right of Claude once, then refocus Claude. An orchestration tab has none.
 - Redraw the Rust sidebar on a change: `ob-sidebar-run`'s `wake` module wakes `ob_pane::run_woken` from the server's change stream (`ob-feed`, socket passed in by `ob`) and from `state.json`'s stamp. A wake only polls a tab that is not hidden, never replaces the timer tick (the reaper, orchestration tabs and sweep fallback run on it), and never counts as a held digit's second tick.
 - Run the pane from `ob-sidebar-run`; `ob` routes `sidebar` there with no gate. Keep I/O in that crate and the rules pure in `ob-sidebar`.
-- Gate the sidebar's poll with `Throttle`: the focused tab polls every tick, a hidden one every `mux.hidden-poll`. Take the focus from the shared `mux-view` file, never a second tmux read.
+- Gate the sidebar's poll with `Throttle`: the focused tab polls every tick, a hidden one every `mux.hidden-poll`. Take the focus from the shared `mux-view.json` file, never a second tmux read.
 - Ping the server from the pane through `Presence` and `in_background`: the first poll, then at most every `sidebar-run.presence.every`, on a thread, never holding a poll. `ob` supplies the call (`obd_client::Client::owns_sweep`), which starts the server when none answers, since `ob-sidebar-run` sits below `obd-client`.
 - Send the next-tab key as the `next` action (`obd_client::send_action`, injected by `ob` as `RunIo.next`), on a thread. Run `next` in-process only on `Sent::Unreachable` or `Sent::Refused` (an older obd does not know the action); the pane never spawns an `overbridge next` child.
 - Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.
@@ -43,7 +40,7 @@ paths:
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.
-- Keep `decorators.ts` pure and put I/O in `decorators-run.ts`.
+- Keep `decorators.ts` pure and put I/O in `ob-sidebar-run`'s `decorators.rs`.
 - Run a decorator only after `claimRun` takes `<meta>/decorators/<id>.lock` by `mkdir`; release a lock only for its own token and never remove it recursively.
 - Strip control sequences from a decorator's `error` with `cleanText` before it reaches the footer or `ls`.
 - Validate a decorator id before it reaches a path.

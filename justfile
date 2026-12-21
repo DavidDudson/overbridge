@@ -8,7 +8,7 @@ check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy
 config_tests := "test/config-read.test.ts"
 
 # Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
-macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/check-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts"
+macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts"
 
 # No args: the whole suite (every CI test job). With args: those files only.
 [positional-arguments]
@@ -40,11 +40,6 @@ build:
     bun .build-check/cli.js help > /dev/null
     rm -rf .build-check
 
-# The check-queue e2e suite against the Rust `ob` binary: `ob` runs `check` itself and execs the TypeScript CLI for the rest.
-rust-e2e-check:
-    cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-queue.test.ts
-
 # Unit tests: every non-e2e file outside config_tests, split in two by alternate files (n = 1 or 2).
 test-unit n:
     #!/usr/bin/env bash
@@ -59,7 +54,7 @@ test-unit-all: (test-unit "1") (test-unit "2")
 # Drives the Rust `ob` binary, which runs `new` itself and execs the TypeScript CLI for the rest.
 test-e2e-check:
     cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-pre-commit.test.ts
 
 # Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
 test-e2e-workspace:

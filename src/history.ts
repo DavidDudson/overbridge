@@ -116,7 +116,7 @@ export function bashClass(command: string): CommandClass {
  * dropped, since a secret passed as a bare argument cannot be told from any other word. Only the command that runs is
  * labelled: a leading `cd <dir> &&` is skipped and a pipeline or chain stops at its first command. Empty when unreadable.
  */
-export function bashLabel(command: string): string {
+function bashLabel(command: string): string {
   // `bash -c '<script>'` (after an optional `cd dir &&`): label what the script runs, so the wrapper does not hide the program
   const shellCall = /^(?:cd\s+\S+\s*&&\s*)?(bash|sh|zsh)\s+-[a-z]*c\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(command.trim());
 
@@ -142,41 +142,6 @@ export function bashLabel(command: string): string {
 
   return SUBCOMMAND_PROGRAMS.has(program) && sub && SUBCOMMAND.test(sub) ? `${program} ${sub}` : program;
 }
-
-/** Words that name a secret: the value after one is never kept. */
-const SECRET_FLAG = String.raw`--?[\w-]*(?:token|secret|passw|key|auth|cred)[\w-]*`;
-const VALUE = String.raw`"[^"]*"|'[^']*'|[^\s'"]+`;
-
-const REDACTIONS: readonly [RegExp, string][] = [
-  // https://user:pw@host
-  [/(\b[a-z][a-z0-9+.-]{0,15}:\/\/)[^/\s@'"]+@/gi, "$1***@"],
-  // ?token=x, &api_key=x, X-Amz-Signature=x in a URL
-  [/([?&;][\w-]*(?:token|secret|passw|key|auth|cred|sig)[\w-]*=)[^&\s'"]*/gi, "$1***"],
-  // Authorization: Bearer x, Bearer x, Basic x
-  [/(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+/gi, "$1***"],
-  [/\b(bearer|basic)\s+[^\s'"]+/gi, "$1 ***"],
-  // NAME=value anywhere, quoted values included (`bash -c "API_TOKEN=x just check"`)
-  [new RegExp(String.raw`(^|[\s'"])([A-Za-z_]\w*)=(?:${VALUE})?`, "g"), "$1$2=***"],
-  // a secret-looking flag's value, `--token x` or `--api-key=x`
-  [new RegExp(String.raw`(${SECRET_FLAG})(=|\s+)(?!-)(?:${VALUE})`, "gi"), "$1$2***"],
-  // header and basic-auth arguments
-  [new RegExp(String.raw`(-H|--header|--user)(=|\s*)(?:${VALUE})`, "g"), "$1$2***"],
-  [/(\s-u\s*)[^\s'"]*:[^\s'"]*/g, "$1***"],
-];
-
-/**
- * A command line for history: the whole line with what looks like a secret blanked. Best effort, by pattern: it blanks
- * every `NAME=value`, URL credentials, `Authorization`/`Bearer`/`Basic` values, the value of a flag whose name looks
- * secret (`--token x`), secret-looking URL query parameters and the arguments of `-H`, `--header`, `--user` and `-u user:pass`.
- * A secret passed as a bare positional argument or after a flag like `-p` (a port, a package or a password), or one
- * inside an escaped quote, cannot be told apart from any other word and is kept. At most 500 characters.
- */
-export function redactCommand(command: string): string {
-  return REDACTIONS.reduce((text, [re, to]) => text.replace(re, to), command.trim().slice(0, 2000).replace(/\s+/g, " ")).slice(0, REDACTED_MAX_CHARS);
-}
-
-/** `redactCommand` keeps at most this many characters, so two commands alike up to here share one text. */
-export const REDACTED_MAX_CHARS = 500;
 
 /** Programs whose next word is the task they run: `just check`, `make lint`. */
 const TASK_RUNNERS = new Set(["just", "make", "task", "nx", "turbo", "mise"]);
@@ -208,7 +173,7 @@ function runnerArgs(words: readonly string[]): string[] {
  * The group a check command belongs to, for display: the task it runs, so `nix develop --command just check` and
  * `just check` are both `check`. Other commands group under their label (`cargo clippy`).
  */
-export function commandGroup(command: string): string {
+function commandGroup(command: string): string {
   const words = command.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w));
   const at = words.findIndex((w) => TASK_RUNNERS.has(w) || PACKAGE_MANAGERS.has(w));
 
@@ -223,7 +188,7 @@ export function commandGroup(command: string): string {
 }
 
 /** What an interpreter script does: the interpreter, its size, the modules it imports and rough counts of file reads and writes. Never its text. */
-export interface ScriptProfile {
+interface ScriptProfile {
   interp: string;
   /** Script size in characters; 0 when it is a file the command only names. */
   bytes: number;
@@ -303,7 +268,7 @@ interface ContextRecord extends TurnContext {
  * What one subagent cost in tokens, read from its own transcript when it stopped. Written right after its `SubagentStop`;
  * its duration comes from the `SubagentStart`/`SubagentStop` pair.
  */
-export interface SubagentRecord {
+interface SubagentRecord {
   kind: "subagent";
   /** Epoch ms: the `SubagentStop` it belongs to. */
   at: number;
@@ -313,14 +278,14 @@ export interface SubagentRecord {
   usage: TurnUsage;
 }
 
-export interface CheckRecord {
+interface CheckRecord {
   kind: "check";
   /** Epoch ms when the run ended. */
   at: number;
   repo: string;
   /** `commandLabel` of the command: its leading words. */
   command: string;
-  /** The whole command line, secrets blanked (`redactCommand`). Absent on records from before it was kept. */
+  /** The whole command line, secrets blanked. Absent on records from before it was kept. */
   full?: string;
   /** `commandGroup` of the command. Absent on older records: `command` stands in. */
   group?: string;
@@ -354,7 +319,7 @@ export interface CheckRecord {
 }
 
 /** Findings by severity. */
-export interface SeverityCounts {
+interface SeverityCounts {
   changeRequested: number;
   nit: number;
   future: number;
@@ -379,7 +344,7 @@ const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-dupl
 type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
 /** One finding as history keeps it: where it is and the one-line summary already in the report, never the diff, the detail or the fix. */
-export interface FindingRecord {
+interface FindingRecord {
   /** Stable for this reviewer, file, line and severity: what a later outcome names. */
   id: string;
   /** A `Severity` of `src/review-aggregate.ts`. */
@@ -393,7 +358,7 @@ export interface FindingRecord {
 }
 
 /** What one reviewer of a mob-review panel reported (`found`) and what survived the aggregate's filters (`kept`). */
-export interface ReviewerTally {
+interface ReviewerTally {
   /** The persona's name without `persona-`; `code-review` for the built-in review. */
   name: string;
   inScope: boolean;
@@ -417,7 +382,7 @@ export interface ReviewerTally {
 }
 
 /** One mob-review panel, written by `overbridge review aggregate`: who ran, what each found, who was skipped. */
-export interface ReviewRecord {
+interface ReviewRecord {
   kind: "review";
   /** Epoch ms when the aggregate ran. */
   at: number;
@@ -467,9 +432,9 @@ interface ReviewOutcomeRecord {
 
 /**
  * The workspace's progress bar moved to another stage. A stage lasts until the next record, so
- * turns, checks and subagents are counted against the stage that was current when they started (`src/stage-stats.ts`).
+ * turns, checks and subagents are counted against the stage that was current when they started.
  */
-export interface StageRecord {
+interface StageRecord {
   kind: "stage";
   /** Epoch ms when the stage was first seen. */
   at: number;
@@ -513,14 +478,14 @@ interface ReclaimRecord {
 /** Who refused a tool call. */
 const DENIAL_SOURCES = ["guard", "classifier", "permission", "user"] as const;
 
-export type DenialSource = (typeof DENIAL_SOURCES)[number];
+type DenialSource = (typeof DENIAL_SOURCES)[number];
 
 /**
  * A tool call was refused (`src/denial.ts`): by overbridge's guard (written by the guard), or by Claude's permission
  * classifier, a permission rule or the user (read from the `PostToolUseFailure` hook). Never the prompt or the command's text: only a
  * rule id, the guard's own reason with its paths and numbers collapsed, and the command class.
  */
-export interface DenialRecord {
+interface DenialRecord {
   kind: "denial";
   /** Epoch ms of the refusal. */
   at: number;
@@ -578,7 +543,7 @@ interface RequestHistoryRecord {
 /** The hooks whose runs are timed (`src/hook-timing.ts`). */
 const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
 
-export type HookName = (typeof HOOK_NAMES)[number];
+type HookName = (typeof HOOK_NAMES)[number];
 
 /** How a hook run ended: allowed or recorded, blocked a call, failed inside the hook, or hit its own deadline. */
 const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
@@ -588,13 +553,13 @@ type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 /** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary. */
 const HOOK_IMPLS = ["ts", "rust"] as const;
 
-export type HookImpl = (typeof HOOK_IMPLS)[number];
+type HookImpl = (typeof HOOK_IMPLS)[number];
 
 /**
  * One run of an overbridge hook process, from the process start to its exit, written by the hook itself into its own store
  * (`<meta>/hook-timing`, so the volume never shortens the Claude history). Never the payload: the event, the tool name and times.
  */
-export interface HookRecord {
+interface HookRecord {
   kind: "hook";
   /** Epoch ms when the process finished. */
   at: number;
@@ -741,9 +706,6 @@ const historyDir = () => join(metaDir(), "history");
 /** The file `fileStore` keeps `ws`'s records in. */
 const historyFile = (ws: string, dir = historyDir()) => join(dir, `${safeName(ws)}.jsonl`);
 
-/** The store in use. The server, when it lands, is returned here. */
-export const historyStore = (): HistoryStore => fileStore(historyDir());
-
 /** The parts of a Claude hook payload that history reads. */
 export interface HookPayload {
   hook_event_name?: string;
@@ -851,13 +813,13 @@ function openCall(r: ClaudeRecord): OpenCall {
   return call;
 }
 
-export interface Tally {
+interface Tally {
   count: number;
   ms: number;
 }
 
 /** Check runs of one group: what `just check` costs, however it was invoked. */
-export interface GroupTally extends Tally {
+interface GroupTally extends Tally {
   failed: number;
   queuedMs: number;
   cls: CommandClass;
@@ -868,7 +830,7 @@ export interface GroupTally extends Tally {
 }
 
 /** A run that ended non-zero on its own; a killed run is not the command's failure. */
-export const checkFailed = (r: Pick<CheckRecord, "exit" | "killed">) => r.exit !== 0 && !r.killed;
+const checkFailed = (r: Pick<CheckRecord, "exit" | "killed">) => r.exit !== 0 && !r.killed;
 
 /** Add a check run to `groups`. */
 function addCheck(groups: Record<string, GroupTally>, r: CheckRecord): void {
@@ -886,16 +848,6 @@ function addCheck(groups: Record<string, GroupTally>, r: CheckRecord): void {
   };
 }
 
-/** One repo's check runs, whichever workspace ran them. */
-export interface RepoSummary {
-  repo: string;
-  count: number;
-  ms: number;
-  queuedMs: number;
-  failed: number;
-  groups: Record<string, GroupTally>;
-}
-
 /** Claude Bash calls of one command label: what it was (`cls`), how often, how long. */
 interface CommandTally extends Tally {
   /** Context the calls added (`context` records), summed over the `ctxN` calls that were measured. */
@@ -908,7 +860,7 @@ interface CommandTally extends Tally {
 }
 
 /** Token totals for a summary, with the context sizes of its turns. */
-export interface SummaryTokens extends TokenTotals {
+interface SummaryTokens extends TokenTotals {
   /** Turns that have a usage record; older history has none. */
   turns: number;
   /** The largest context any turn reached, and the sum of each turn's last-call context (divide by `turns` for the mean). */
@@ -921,7 +873,7 @@ export interface SummaryTokens extends TokenTotals {
 }
 
 /** Compactions of Claude's context: how often, why, how big the context was before and after, and how many turns lay between them. */
-export interface CompactionStats {
+interface CompactionStats {
   count: number;
   auto: number;
   manual: number;
@@ -946,7 +898,7 @@ interface SubagentTally extends Tally {
 }
 
 /** The fan-out: subagent runs, their time (they run side by side, so it adds up past the turn time) and their sidechain tokens and cost. */
-export interface SubagentStats extends Tally {
+interface SubagentStats extends Tally {
   /** Runs whose transcript was read for tokens. */
   measured: number;
   tokens: TokenTotals;
@@ -1031,7 +983,7 @@ export interface Summary {
 }
 
 /** A summary with nothing in it. */
-export const emptySummary = (): Summary => ({
+const emptySummary = (): Summary => ({
   sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, human: emptyHuman(), blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
   toolCalls: 0, maxCallsPerTurn: 0, toolFailures: 0, interrupted: 0, tools: {}, bash: {}, commands: {}, skills: {}, checks: {}, groups: {}, tokens: emptySummaryTokens(),
   cost: emptyCost(), compaction: emptyCompaction(), subagents: emptySubagents(), skillTokens: {},
@@ -1166,9 +1118,9 @@ function unionMs(spans: [number, number][]): number {
 }
 
 /** What the user was being waited on for, or why nothing ran. */
-export const WaitKind = { Permission: "permission", Question: "question", Idle: "idle", Away: "away" } as const;
+const WaitKind = { Permission: "permission", Question: "question", Idle: "idle", Away: "away" } as const;
 
-export type WaitKind = (typeof WaitKind)[keyof typeof WaitKind];
+type WaitKind = (typeof WaitKind)[keyof typeof WaitKind];
 
 /** An interval with nothing running for want of the user: `permission` and `question` block a turn; `idle` and `away` are the gap before it. */
 interface WaitSpan {
@@ -1196,7 +1148,7 @@ interface ToolSpan {
 }
 
 /** One finished turn: prompt to stop. */
-export interface TurnRow {
+interface TurnRow {
   /** 1-based, among the workspace's finished turns in the window. */
   index: number;
   session?: string;
@@ -1234,7 +1186,7 @@ interface CompactionRow {
 }
 
 /** One subagent run. */
-export interface SubagentRow {
+interface SubagentRow {
   agent: string;
   type?: string;
   /** Epoch ms; absent when its `SubagentStart` was not recorded. */

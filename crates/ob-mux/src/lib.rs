@@ -1,4 +1,4 @@
-//! The terminal multiplexer for overbridge. Ports the tmux half of `src/mux.ts` and all of `src/mux-view.ts`.
+//! The terminal multiplexer for overbridge.
 //!
 //! Only this crate knows tmux's command line and output formats. Every call goes through an injected [`Exec`], so
 //! tests assert the exact argv and the number of spawns without a session. `layout` is a tab as data and its

@@ -4625,6 +4625,7 @@ dependencies = [
  "ob-stack",
  "ob-state",
  "ob-testkit",
+ "ob-top-run",
  "ob-work",
  "ob-worklist-run",
  "ob-ws",
@@ -4691,6 +4692,7 @@ dependencies = [
  "rstest",
  "rustix",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -5709,6 +5711,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-top-run"
+version = "2.0.0"
+dependencies = [
+ "ob-apps",
+ "ob-cli",
+ "ob-config",
+ "ob-explore",
+ "ob-feed",
+ "ob-git",
+ "ob-mux",
+ "ob-pane",
+ "ob-sidebar",
+ "ob-spawn",
+ "ob-top-cmd",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-turn"
 version = "2.0.0"
 dependencies = [
@@ -5779,17 +5802,22 @@ dependencies = [
  "ob-findings",
  "ob-fs",
  "ob-gh",
+ "ob-gui-diff",
  "ob-history",
  "ob-history-native",
+ "ob-localreview",
  "ob-mux",
  "ob-proc",
+ "ob-proto",
  "ob-shellview",
  "ob-spawn",
  "ob-stack",
  "ob-stacks",
+ "ob-termtext",
  "ob-turn",
  "ob-view",
  "ob-watch",
+ "ob-worklist",
  "ob-ws",
  "pretty_assertions",
  "regex",
@@ -5886,6 +5914,7 @@ dependencies = [
  "num-traits",
  "ob-action",
  "ob-cache",
+ "ob-checkq",
  "ob-cli",
  "ob-config",
  "ob-findings",

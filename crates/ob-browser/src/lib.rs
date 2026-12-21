@@ -15,6 +15,7 @@ mod detect;
 mod driver;
 mod emulation;
 mod geometry;
+mod hold;
 mod host;
 mod input;
 mod launch;
@@ -39,6 +40,7 @@ pub use detect::{Missing, Session, detect};
 pub use driver::{Driver, Process, ProcessError, Surface};
 pub use emulation::{Emulation, MAX_SIDE, Preset, Side, clear_requests};
 pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
+pub use hold::{Shared, bind, guard_requests, serve, socket_dir, socket_path, user_socket_dir};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
 pub use input::{
     Button, KeyEvent, KeyKind, Modifiers, MouseEvent, MouseKind, Request, Viewport, cast_request,

@@ -18,7 +18,7 @@ import { fail, log, must } from "./util";
 const holdings = (repo: string, stacks: Stack[]) => (ws: string, c: Claim) =>
   cover(stacks, [c.branch, git.currentBranch(worktreePath(ws, repo))], [c.pr]);
 
-export function requireWs(explicit?: string): string {
+function requireWs(explicit?: string): string {
   const ws = explicit ?? currentWorkspace();
 
   if (!ws) fail("not inside a workspace; cd into one or pass --ws <name>");

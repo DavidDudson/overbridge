@@ -31,7 +31,7 @@ export interface BindingControllerDeps {
 }
 
 /** What a key or an input chunk did, for the pane to show. */
-export type BindingStep =
+type BindingStep =
   /** Not a binding: the pane handles the key itself. */
   | { kind: "pass" }
   /** A footer line; `error` draws it as one. An empty message clears the footer (a cancelled prompt). */

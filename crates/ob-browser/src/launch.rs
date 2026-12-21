@@ -38,7 +38,7 @@ pub struct Launch<'a> {
     pub cdp: Cdp,
 }
 
-fn plain(what: &'static str, name: &str) -> Result<(), NameError> {
+pub(crate) fn plain(what: &'static str, name: &str) -> Result<(), NameError> {
     let ok = !name.is_empty()
         && name != "."
         && name != ".."

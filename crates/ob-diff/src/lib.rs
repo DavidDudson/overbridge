@@ -1,5 +1,4 @@
-//! Focused diff: unified diff text in, analysis, mini diff out. A port of `src/focused-diff.ts` and
-//! `src/focused-rules.ts`: pure, deterministic and conservative (a block that cannot be proven noise is shown).
+//! Focused diff: unified diff text in, analysis, mini diff out. Pure, deterministic and conservative (a block that cannot be proven noise is shown).
 //! The lexer is language-agnostic, so parsing never fails. The syntax-aware differ (`difft --display json`)
 //! stays an external call: its findings arrive here as [`FileFacts`].
 

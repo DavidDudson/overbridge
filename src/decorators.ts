@@ -3,14 +3,13 @@ import type { DecoratorList, DecoratorSpec } from "./project-config";
 import { SORT_LABEL, SORT_MODES, type SortMode } from "./sort-mode";
 import { isDue } from "./stamp";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue } from "./json";
-import { type Color, colorize, fit, isColor, stripControl, textWidth } from "./term";
+import { type Color, fit, isColor, stripControl, textWidth } from "./term";
 import { naturalSort } from "./util";
 
 /**
  * Decorators: commands named in the root `config.yml` that add badges, a sort and groups to the sidebar's workspace cards,
- * and badges and columns to the Tickets and Pull Requests lists (`src/decor-lists.ts`). A decorator gets a list's rows as
- * JSON on stdin and prints what it adds per row. Pure: the I/O (claiming a run, the child, the record files) is
- * `src/decorators-run.ts`.
+ * and badges and columns to the Tickets and Pull Requests lists. A decorator gets a list's rows as JSON on stdin and
+ * prints what it adds per row. Pure: the I/O (claiming a run, the child, the record files) is in `ob-sidebar-run`.
  */
 
 /** The lists a decorator decorates: its `lists`, else the sidebar's workspaces. */
@@ -46,13 +45,13 @@ export interface DecorInput {
 }
 
 /** A short label on a card's status line. */
-export interface DecorBadge {
+interface DecorBadge {
   text: string;
   color?: Color;
 }
 
 /** A row's extra columns: column name to short text. */
-export type DecorFields = Record<string, string>;
+type DecorFields = Record<string, string>;
 
 /** What a decorator says about one row (a workspace, a ticket, a PR). Every field is optional. */
 interface DecorRow {
@@ -78,7 +77,7 @@ export interface DecorRecord {
 }
 
 /** Badges a card keeps from all its decorators together. */
-export const MAX_BADGES = 4;
+const MAX_BADGES = 4;
 
 /** Longest badge text. */
 const MAX_BADGE_COLS = 32;
@@ -93,10 +92,7 @@ const MAX_FIELDS = 3;
 const MAX_FIELD_NAME_COLS = 12;
 
 /** Longest field value. */
-export const MAX_FIELD_COLS = 16;
-
-/** Narrowest a row's decorator badges are cut to before the text beside them gives way. */
-const MIN_BADGE_COLS = 6;
+const MAX_FIELD_COLS = 16;
 
 /** Longest error kept in a record, for the sidebar footer and `overbridge decorators ls`. */
 export const MAX_ERROR_COLS = 200;
@@ -118,7 +114,7 @@ export const inputKey = (input: DecorInput): string =>
     .digest("hex");
 
 /** `text` on one line, without control characters, cut to `cols` columns; "" when nothing is left. */
-export function cleanText(text: string, cols: number): string {
+function cleanText(text: string, cols: number): string {
   const one = stripControl(text.replace(/\s+/g, " ")).trim();
 
   return textWidth(one) <= cols ? one : fit(one, cols).trimEnd();
@@ -341,46 +337,3 @@ export function groupOrder(listed: readonly string[], named: readonly string[]):
 export function decoratorsGiving(specs: readonly DecoratorSpec[], decors: readonly (Decor | undefined)[], field: "sort" | "group"): string[] {
   return specs.flatMap((s) => (decors.some((d) => d?.[field][s.id] !== undefined) ? [s.id] : []));
 }
-
-/** Text with decorator badges after it, fitted to a width: the text as cut, the badges kept (each perhaps cut) and the padding. */
-export interface Badged {
-  text: string;
-  badges: DecorBadge[];
-  pad: string;
-}
-
-/**
- * `text` and `badges` fitted to `room` columns: the badges follow the text; a short room cuts them first, down to
- * `MIN_BADGE_COLS`, then the text. Shared by the sidebar's cards and the lists' title cells.
- */
-export function fitWithBadges(text: string, badges: readonly DecorBadge[], room: number): Badged {
-  const want = badges.reduce((n, b, i) => n + (i ? 1 : 0) + textWidth(b.text), 0);
-  const badgeCols = Math.max(0, Math.min(want, Math.max(MIN_BADGE_COLS, room - textWidth(text) - 1), room - 1));
-  const fitted = textWidth(text) + 1 + badgeCols <= room ? text : fit(text, Math.max(0, room - badgeCols - 1));
-  const kept: DecorBadge[] = [];
-  let used = 0;
-
-  for (const b of badges) {
-    const gap = kept.length ? 1 : 0;
-    const left = badgeCols - used - gap;
-
-    if (left <= 0) break;
-    const cut = textWidth(b.text) <= left ? b.text : fit(b.text, left).trimEnd();
-
-    if (!cut) break;
-    kept.push(b.color ? { text: cut, color: b.color } : { text: cut });
-    used += gap + textWidth(cut);
-
-    if (cut !== b.text) break;
-  }
-
-  const shown = textWidth(fitted) + (kept.length ? 1 + used : 0);
-
-  return { text: fitted, badges: kept, pad: " ".repeat(Math.max(0, room - shown)) };
-}
-
-/** Badges as plain text, with the space before them; "" with none. */
-export const plainBadges = (badges: readonly DecorBadge[]): string => (badges.length ? ` ${badges.map((b) => b.text).join(" ")}` : "");
-
-/** Badges each in its own colour, with the space before them; "" with none. */
-export const paintedBadges = (badges: readonly DecorBadge[]): string => (badges.length ? ` ${badges.map((b) => (b.color ? colorize(b.text, b.color) : b.text)).join(" ")}` : "");

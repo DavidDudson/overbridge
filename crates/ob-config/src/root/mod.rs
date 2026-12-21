@@ -165,7 +165,7 @@ fn default_root() -> Obj {
     put("personaDirs", json!([]));
     put(
         "guard",
-        json!({ "readPaths": [], "readRootConfig": true, "deny": [], "requireCheck": DEFAULT_REQUIRE_CHECK, "requireCheckScripts": DEFAULT_REQUIRE_CHECK_SCRIPTS }),
+        json!({ "readPaths": [], "readRootConfig": true, "browserMcp": false, "deny": [], "requireCheck": DEFAULT_REQUIRE_CHECK, "requireCheckScripts": DEFAULT_REQUIRE_CHECK_SCRIPTS }),
     );
     put("githubOrgs", json!([]));
     put("checkClasses", default_classes());

@@ -59,6 +59,8 @@ pub struct Ctx {
     pub gh_nudge: GhNudge,
     /// An `AskUserQuestion` that asks to ship is refused: the workspace has no PR and no local review pending (`shipAskFor`), and `watch.local-review` is on.
     pub ship_ask: bool,
+    /// `guard.browser-mcp`: whether the agent may call the `chrome-devtools` MCP server that drives its browser panel.
+    pub browser_mcp: BrowserMcp,
     /// Whose call this is.
     pub agent: Agent,
 }
@@ -87,6 +89,20 @@ pub enum GhNudge {
     Record(crate::gh_nudge::Nudge),
 }
 
+/// `guard.browser-mcp`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BrowserMcp {
+    #[default]
+    Off,
+    On,
+}
+
+impl From<bool> for BrowserMcp {
+    fn from(on: bool) -> Self {
+        if on { Self::On } else { Self::Off }
+    }
+}
+
 /// `native-tools.mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NativeMode {
@@ -104,6 +120,9 @@ const PATH_KEYS: [&str; 3] = ["file_path", "path", "notebook_path"];
 const UNREADABLE_TOOL: &str = "AgyUnreadable";
 const ASK_TOOL: &str = "AskUserQuestion";
 const BASH_TOOL: &str = "Bash";
+/// The `chrome-devtools` MCP server that drives the workspace's browser panel.
+const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
+const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off: the root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool; the user applies it.";
 const GLOB_TOOL: &str = "Glob";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
@@ -224,6 +243,13 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
             Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
         } else {
             Verdict::Allow
+        };
+    }
+
+    if tool.starts_with(BROWSER_MCP_PREFIX) {
+        return match ctx.browser_mcp {
+            BrowserMcp::On => Verdict::Allow,
+            BrowserMcp::Off => Verdict::Block(BROWSER_MCP_REASON.to_owned()),
         };
     }
 

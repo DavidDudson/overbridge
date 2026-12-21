@@ -1,45 +1,11 @@
 import type { AgentState } from "./agent-state";
-import type { PrRow } from "./pr-rows";
 import { WATCH_MARKER } from "./watch-turn";
 import type { State, WatchEntry } from "./state";
 
 /** Pure rules for watching a finished workspace's open PR (`State.watching`); the `watch_*.rs` files of obd and ob-life run them. */
 
-/** The `State.watching` key of a PR. */
-const watchKey = (slug: string, pr: number) => `${slug}#${pr}`;
-
-/** How a PR on the @prs list is watched: triggers fire, or the user paused it. */
-export const WatchMark = { Watching: "watching", Paused: "paused", Stuck: "stuck" } as const;
-
-export type WatchMark = (typeof WatchMark)[keyof typeof WatchMark];
-
 /** Whether the user paused `entry` from @prs: no trigger fires and its workspace is not removed while idle. */
 const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
-
-/** The one of `keys` naming `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently. */
-function matchWatchKey(keys: readonly string[], slug: string, pr: number): string | undefined {
-  const want = watchKey(slug, pr).toLowerCase();
-
-  return keys.find((k) => k.toLowerCase() === want);
-}
-
-/** The `State.watching` key of `slug#pr`. */
-export const findWatchKey = (watching: Readonly<Record<string, WatchEntry>> | undefined, slug: string, pr: number): string | undefined =>
-  matchWatchKey(Object.keys(watching ?? {}), slug, pr);
-
-/** Each watched row's mark, by URL. */
-export function watchMarks(state: Pick<State, "watching" | "nudges">, rows: readonly Pick<PrRow, "repo" | "number" | "url">[]): Map<string, WatchMark> {
-  return new Map(
-    rows.flatMap((r) => {
-      const key = findWatchKey(state.watching, r.repo, r.number);
-      const entry = key ? state.watching?.[key] : undefined;
-
-      const stuck = Object.values(state.nudges ?? {}).some((n) => n.flagged !== undefined && (n.prs ?? []).some((p) => p.toLowerCase() === watchKey(r.repo, r.number).toLowerCase()));
-
-      return entry ? [[r.url, isPaused(entry) ? WatchMark.Paused : stuck ? WatchMark.Stuck : WatchMark.Watching] as const] : [];
-    }),
-  );
-}
 
 /** What brings a watched workspace back. */
 export const TriggerKind = { Feedback: "feedback", Conflict: "conflict", Ci: "ci" } as const;

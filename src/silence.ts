@@ -1,9 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
+import { isJsonObject, isJsonString, type JsonValue, numberField, objectField, stringField } from "./json";
 import { cachedRead } from "./gauge";
 import { metaDir } from "./paths";
-import { ICON } from "./icons";
 
 /**
  * Silenced list items: a silenced issue or PR stays in its tab, drawn dim, and leaves the sidebar badges.
@@ -12,7 +10,7 @@ import { ICON } from "./icons";
  * only `overbridge silence refresh` writes it. A mention newer than the silence lifts it without a write.
  */
 
-export type SilenceState = "silenced" | "unsilenced";
+type SilenceState = "silenced" | "unsilenced";
 
 interface SilenceEntry {
   state: SilenceState;
@@ -46,9 +44,6 @@ export interface Silenceable {
 const silencePath = () => join(metaDir(), "silenced.json");
 
 const mentionsPath = () => join(metaDir(), "mentions.json");
-
-/** When a pane last started a mention scan (ms, as text): kept apart from `mentions.json` so a claim never overwrites a scan's result. */
-export const mentionClaimPath = () => join(metaDir(), "mentions.claim");
 
 const SILENCE_STATES = ["silenced", "unsilenced"] as const satisfies readonly SilenceState[];
 
@@ -88,56 +83,6 @@ export function parseMentions(raw: JsonValue): MentionCache {
   if (signature !== undefined) cache.signature = signature;
 
   return cache;
-}
-
-const readJson = (path: string): JsonValue => {
-  try {
-    return parseJson(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
-};
-
-/** The store for a toggle to write back: a missing file is empty, but an unreadable one throws, so a write never replaces silences it could not read. */
-export function readStoreForWrite(): SilenceStore {
-  let text: string;
-
-  try {
-    text = readFileSync(silencePath(), "utf8");
-  } catch (e) {
-    if (isRecordWithCode(e) && e.code === "ENOENT") return new Map();
-    throw e;
-  }
-
-  let raw: JsonValue;
-
-  try {
-    raw = parseJson(text);
-  } catch {
-    throw new Error(`${silencePath()} is not valid JSON; fix or delete it to silence items again`);
-  }
-
-  if (!isJsonObject(raw) || !isJsonObject(raw.items)) throw new Error(`${silencePath()} has no "items" mapping; fix or delete it to silence items again`);
-
-  return parseStore(raw);
-}
-
-const isRecordWithCode = (e: unknown): e is { code?: unknown } => isJsonObject(e) || e instanceof Error;
-
-export const readMentions = (): MentionCache => parseMentions(readJson(mentionsPath()));
-
-function writeJson(path: string, body: JsonObject) {
-  mkdirSync(metaDir(), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(body, null, 2) + "\n");
-  renameSync(tmp, path);
-}
-
-export function writeStore(store: SilenceStore) {
-  const items: JsonObject = {};
-
-  for (const [url, e] of store) items[url] = { state: e.state, at: e.at };
-  writeJson(silencePath(), { items });
 }
 
 /**
@@ -186,9 +131,6 @@ export function silencedNow(): (item: Silenceable) => boolean {
 
   return (item) => isSilenced(item, store, mentions);
 }
-
-/** The title as drawn: a silenced row leads with a struck bell. */
-export const silencedTitle = (title: string, silenced: boolean): string => (silenced ? `${ICON.Muted} ${title}` : title);
 
 /** `rows` with each one's first sighting: kept from `previous` for a URL already listed, else `now`. */
 export function carrySeenAt<T extends { url: string; seenAt?: string }>(rows: readonly T[], previous: readonly T[], now: string): T[] {

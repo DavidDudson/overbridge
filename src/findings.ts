@@ -305,15 +305,9 @@ export interface FindingsStats {
 const emptyRow = (key: string): StatsRow => ({ key, findings: 0, actioned: 0, notActioned: 0, pending: 0, byReason: {}, overlapping: 0, unique: 0, ignored: 0, noise: 0, decided: 0, uniqueActioned: 0 });
 
 /** Share as a whole percent, or undefined with nothing to divide. */
-export const percent = (n: number, of: number): number | undefined => (of === 0 ? undefined : Math.round((100 * n) / of));
+const percent = (n: number, of: number): number | undefined => (of === 0 ? undefined : Math.round((100 * n) / of));
 
 export const noiseRate = (r: StatsRow) => percent(r.noise, r.decided);
-
-export const actionedRate = (r: StatsRow) => percent(r.actioned, r.decided);
-
-export const overlapRate = (r: StatsRow) => percent(r.overlapping, r.findings);
-
-export const uniqueRate = (r: StatsRow) => percent(r.unique, r.findings);
 
 /** Counts one finding into its stats row; `alone` is that no other source or reviewer raised the same issue. */
 function tally(row: StatsRow, d: Disposition | undefined, alone: boolean) {
@@ -388,9 +382,3 @@ export function findingsStats(findings: readonly Resolved[], links: readonly Fin
   };
 }
 
-export const topReasons = (r: StatsRow, n = 3) =>
-  Object.entries(r.byReason)
-    .toSorted((a, b) => b[1] - a[1])
-    .slice(0, n)
-    .map(([k, v]) => `${k} ${v}`)
-    .join(", ");

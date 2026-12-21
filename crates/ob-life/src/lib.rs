@@ -95,7 +95,6 @@ mod watch_local_review;
 mod watch_prs;
 mod watch_review;
 mod watch_wake;
-mod watch_wake_tick;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
@@ -112,6 +111,7 @@ pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
 pub use rm_apps::stop_apps;
 pub use rm_begin::{Begin, BeginIo, Landing, SpawnError, begin_removal, leave_tab, worker_spawner};
+pub use rm_recheck::workspace_cleanable;
 
 use failure::Failure;
 

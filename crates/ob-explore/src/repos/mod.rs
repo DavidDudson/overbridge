@@ -1,4 +1,4 @@
-//! The registered repos, where a pane starts among them, and a repo's default branch (`exploreRepos` in the deleted `src/explore.ts`).
+//! The registered repos, where a pane starts among them, and a repo's default branch.
 
 use std::path::Path;
 use std::time::Duration;

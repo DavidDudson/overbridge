@@ -234,7 +234,7 @@ impl Probe<'_> {
     }
 }
 
-/// `owner/repo` of a GitHub remote url (`ownerRepo` of `src/repo-slug.ts`).
+/// `owner/repo` of a GitHub remote url.
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 

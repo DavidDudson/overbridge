@@ -7,7 +7,7 @@ export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h$
 
 export const inverse = (s: string) => `${ESC}[7m${s}${ESC}[0m`;
 export const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
-export const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
+const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
 
 export const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
 
@@ -16,23 +16,11 @@ export type Color = keyof typeof COLORS;
 /** Whether `name` is one of the colours. */
 export const isColor = (name: string): name is Color => Object.hasOwn(COLORS, name);
 
-/** `s` padded with spaces to `width` columns by display width, so emoji cells line up. */
-export const cell = (s: string, width: number): string => s + " ".repeat(Math.max(0, width - textWidth(s)));
-
 /** `s` without control characters, so API text cannot move the cursor or spoof a row on the tty. */
 export const stripControl = (s: string): string => [...s].filter((c) => !isControlCode(c.codePointAt(0)!)).join("");
 
 /** Whether a code point is a C0 or C1 control character or DEL. */
 const isControlCode = (code: number): boolean => code <= 0x1f || (code >= 0x7f && code <= 0x9f);
-
-const BIDI_AND_SEPARATORS = new Set([0x61c, 0x200e, 0x200f, 0x2028, 0x2029]);
-
-/** Whether a code point is a control character other than tab and newline, or a bidi or line-separator character that reorders or breaks a line. */
-export const isUnsafeCode = (code: number): boolean =>
-  (isControlCode(code) && code !== 0x09 && code !== 0x0a) ||
-  BIDI_AND_SEPARATORS.has(code) ||
-  (code >= 0x202a && code <= 0x202e) ||
-  (code >= 0x2066 && code <= 0x2069);
 
 export const colorize = (s: string, color: Color) => `${ESC}[${COLORS[color]}m${s}${ESC}[0m`;
 
@@ -66,17 +54,6 @@ export function fit(text: string, width: number): string {
   }
 
   return `${out}…${" ".repeat(width - 1 - used)}`;
-}
-
-/** `text` in `width` columns, keeping its end visible: a cut starts with an ellipsis, so a prompt's cursor stays on screen. */
-export function fitTail(text: string, width: number): string {
-  if (textWidth(text) <= width) {
-    return fit(text, width);
-  }
-
-  const tail = [...text].reduceRight((kept, ch) => (textWidth(ch + kept) <= width - 1 ? ch + kept : kept), "");
-
-  return fit(`…${tail}`, width);
 }
 
 /** Colour and weight sequences, the only escapes a styled row carries. */
@@ -193,5 +170,3 @@ export const boxRow = (content: string) => `${edge("│")} ${content} ${edge("�
 
 /** `text` as one line: a control character (newline, carriage return, escape) would submit early or drive the TUI, so each run becomes a space. */
 export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
-
-export const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;

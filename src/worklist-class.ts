@@ -1,4 +1,4 @@
-import { type ClaimFacts, type ClassInfo, highest, queueClass } from "./check-priority";
+import { type ClaimFacts, type ClassInfo, highest, queueClass } from "./workspace-class";
 import { rowRepos, type WorkRow } from "./pm/worklist";
 import type { CheckQueue } from "./project-config";
 import type { FactsOf } from "./workspace-class";

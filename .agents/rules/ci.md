@@ -3,7 +3,6 @@ paths:
   - "crates/ob-work/src/ci/**"
   - "crates/ob-work/src/ship/**"
   - "crates/ob-ws/src/precommit.rs"
-  - "src/ci-checks.ts"
   - "src/watch-turn.ts"
   - "knip.json"
 ---

@@ -1,0 +1,2599 @@
+{
+ "now": 1796990400000,
+ "list": [
+  {
+   "name": "empty",
+   "rows": [],
+   "selected": 0,
+   "offset": 0,
+   "height": 8,
+   "width": 90,
+   "message": "",
+   "now": 1796990400000,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Local review \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                age  state   summary                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing awaits local review; a workspace lands here once its agent marks the work rea…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ⏎ review chunk by chunk   z thaw   d drop from this list   r re…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 awaiting \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "two rows",
+   "rows": [
+    {
+     "ws": "w1",
+     "summary": "adds the lane",
+     "since": "2026-12-11T11:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": true,
+     "risks": []
+    },
+    {
+     "ws": "w2",
+     "summary": "",
+     "since": "2026-12-11T09:30:00Z",
+     "claims": [
+      "app:a",
+      "web:b"
+     ],
+     "iceboxed": false,
+     "risks": []
+    }
+   ],
+   "selected": 1,
+   "offset": 0,
+   "height": 8,
+   "width": 70,
+   "message": "",
+   "now": 1796990400000,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Local review \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                age  state   summary                     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m w1                       1h   iced    adds the lane                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mw2                       2h   open    app:a  web:b                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ⏎ review chunk by chunk   z thaw   d drop f…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[35m 2 awaiting \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "scrolled",
+   "rows": [
+    {
+     "ws": "ws-a",
+     "summary": "adds the lane",
+     "since": "2026-12-01T10:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    },
+    {
+     "ws": "ws-b",
+     "summary": "adds the lane",
+     "since": "2026-12-02T10:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    },
+    {
+     "ws": "ws-c",
+     "summary": "adds the lane",
+     "since": "2026-12-03T10:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    },
+    {
+     "ws": "ws-d",
+     "summary": "adds the lane",
+     "since": "2026-12-04T10:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    },
+    {
+     "ws": "ws-e",
+     "summary": "adds the lane",
+     "since": "2026-12-05T10:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    }
+   ],
+   "selected": 4,
+   "offset": 2,
+   "height": 7,
+   "width": 60,
+   "message": "thawing ws-e…",
+   "now": 1796990400000,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Local review \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                age  state   summary           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ws-c                     8d   open    adds the lane      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ws-d                     7d   open    adds the lane      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mws-e                     6d   open    adds the lane     \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[1mthawing ws-e…                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[35m 5 awaiting \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "error",
+   "rows": [
+    {
+     "ws": "w1",
+     "summary": "adds the lane",
+     "since": "2026-12-11T11:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    }
+   ],
+   "selected": 0,
+   "offset": 0,
+   "height": 6,
+   "width": 50,
+   "message": "error: could not run overbridge thaw",
+   "now": 1796990400000,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Local review \u001b[0m\u001b[38;5;245m─────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                age  state   summary \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mw1                       1h   open    adds th…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                                \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31merror: could not run overbridge thaw          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[35m 1 awaiting \u001b[0m\u001b[38;5;245m───────────────────────────────────╯\u001b[0m"
+   ]
+  },
+  {
+   "name": "control and long",
+   "rows": [
+    {
+     "ws": "a-very-long-workspace-name-over-24",
+     "summary": "ok\u001b]0;x\u0007 long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+     "since": "2026-12-11T11:00:00Z",
+     "claims": [
+      "app:feat/1-x"
+     ],
+     "iceboxed": false,
+     "risks": []
+    }
+   ],
+   "selected": 0,
+   "offset": 0,
+   "height": 6,
+   "width": 40,
+   "message": "",
+   "now": 1796990400000,
+   "lines": [
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Local review \u001b[0m\u001b[38;5;245m───────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                age  state…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7ma-very-long-workspace-na 1h   open …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m                                      \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ⏎ review chun…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[35m 1 awaiting \u001b[0m\u001b[38;5;245m─────────────────────────╯\u001b[0m"
+   ]
+  }
+ ],
+ "review": [
+  {
+   "name": "walk",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -1,3 +1,3 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3"
+     ],
+     "newStart": 1,
+     "newEnd": 3
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -40,10 +40,10 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3",
+      "+line 4",
+      "-old 5",
+      " ctx 6",
+      "+line 7",
+      "-old 8",
+      " ctx 9",
+      "+line 10"
+     ],
+     "newStart": 40,
+     "newEnd": 49
+    },
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "kind": "hunk",
+     "header": "@@ -1,2 +1,2 @@",
+     "lines": [
+      "+line 1",
+      "-old 2"
+     ],
+     "newStart": 1,
+     "newEnd": 2
+    },
+    {
+     "repo": "app",
+     "file": "img.png",
+     "kind": "file",
+     "header": "new file, binary",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    }
+   ],
+   "risks": [
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "why": "touches auth"
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "lines": [
+      40,
+      42
+     ],
+     "why": "core loop"
+    }
+   ],
+   "size": {
+    "rows": 12,
+    "cols": 70
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "]"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 1,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      " ctx 9\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 2,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      " ctx 9\u001b[0m",
+      "\u001b[32m+line 10\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "pgdn"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 2,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 3 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/b.ts\u001b[0m \u001b[36m@@ -1,2 +1,2 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: touches auth\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "pgup"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 2,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      " ctx 9\u001b[0m",
+      "\u001b[32m+line 10\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "}"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 2,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 3 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/b.ts\u001b[0m \u001b[36m@@ -1,2 +1,2 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: touches auth\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "}"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "{"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 2,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 3 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/b.ts\u001b[0m \u001b[36m@@ -1,2 +1,2 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: touches auth\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "G"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 3,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 4 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/img.png\u001b[0m \u001b[2mnew file, binary\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "g"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "["
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "q"
+     },
+     "action": "back",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "scroll across chunks",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -1,3 +1,3 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3"
+     ],
+     "newStart": 1,
+     "newEnd": 3
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -40,10 +40,10 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3",
+      "+line 4",
+      "-old 5",
+      " ctx 6",
+      "+line 7",
+      "-old 8",
+      " ctx 9",
+      "+line 10"
+     ],
+     "newStart": 40,
+     "newEnd": 49
+    },
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "kind": "hunk",
+     "header": "@@ -1,2 +1,2 @@",
+     "lines": [
+      "+line 1",
+      "-old 2"
+     ],
+     "newStart": 1,
+     "newEnd": 2
+    },
+    {
+     "repo": "app",
+     "file": "img.png",
+     "kind": "file",
+     "header": "new file, binary",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    }
+   ],
+   "risks": [
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "why": "touches auth"
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "lines": [
+      40,
+      42
+     ],
+     "why": "core loop"
+    }
+   ],
+   "size": {
+    "rows": 8,
+    "cols": 60
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 1,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 2,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 3,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "]"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 2,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 3 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/b.ts\u001b[0m \u001b[36m@@ -1,2 +1,2 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: touches auth\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "k"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 6,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      " ctx 9\u001b[0m",
+      "\u001b[32m+line 10\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "k"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 5,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      " ctx 9\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "wheel",
+      "lines": 3
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 6,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      " ctx 9\u001b[0m",
+      "\u001b[32m+line 10\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "wheel",
+      "lines": -3
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 3,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "end"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 3,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 4 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/img.png\u001b[0m \u001b[2mnew file, binary\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "home"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · a\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "notes",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -1,3 +1,3 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3"
+     ],
+     "newStart": 1,
+     "newEnd": 3
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -40,10 +40,10 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3",
+      "+line 4",
+      "-old 5",
+      " ctx 6",
+      "+line 7",
+      "-old 8",
+      " ctx 9",
+      "+line 10"
+     ],
+     "newStart": 40,
+     "newEnd": 49
+    },
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "kind": "hunk",
+     "header": "@@ -1,2 +1,2 @@",
+     "lines": [
+      "+line 1",
+      "-old 2"
+     ],
+     "newStart": 1,
+     "newEnd": 2
+    },
+    {
+     "repo": "app",
+     "file": "img.png",
+     "kind": "file",
+     "header": "new file, binary",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    }
+   ],
+   "risks": [
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "why": "touches auth"
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "lines": [
+      40,
+      42
+     ],
+     "why": "core loop"
+    }
+   ],
+   "size": {
+    "rows": 12,
+    "cols": 70
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "c"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> █   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "u"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> u█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "s"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> us█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "e"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": " "
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use █   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "a"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use a█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": " "
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use a █   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "m"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use a m█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "a"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use a ma█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "p"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 0 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use a map█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "enter"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "y"
+     },
+     "action": "none",
+     "notice": "1 unsent note: s sends them, or clear each with c and an empty line",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1m1 unsent note: s sends them, or clear each with c and an empty line\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "]"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "c"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> █   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "x"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> x█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "y"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> xy█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "backspace"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> xy█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "escape"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "c"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> █   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "é"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> é█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": " "
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> é █   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "o"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> é o█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "k"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 1 note · adds the lan\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[31m-old 8\u001b[0m\u001b[0m",
+      "\u001b[2mnote> é ok█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "enter"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: é ok\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "s"
+     },
+     "action": "send",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: é ok\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[31m-old 5\u001b[0m\u001b[0m",
+      " ctx 6\u001b[0m",
+      "\u001b[32m+line 7\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "["
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "c"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2mnote> use a map█   Enter keeps it (empty clears), Esc cancels\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "enter"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "s"
+     },
+     "action": "send",
+     "notice": "",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and \u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "y"
+     },
+     "action": "none",
+     "notice": "2 unsent notes: s sends them, or clear each with c and an empty line",
+     "notes": [
+      [
+       0,
+       "use a map"
+      ],
+      [
+       1,
+       "é ok"
+      ]
+     ],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 4 · 2 risky · 2 notes · adds the la\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[35m✎ note: use a map\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1m2 unsent notes: s sends them, or clear each with c and an empty line\u001b[0m\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no risky",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -1,3 +1,3 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3"
+     ],
+     "newStart": 1,
+     "newEnd": 3
+    }
+   ],
+   "risks": [],
+   "size": {
+    "rows": 10,
+    "cols": 50
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "}"
+     },
+     "action": "none",
+     "notice": "the agent marked no chunk as risky",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1mthe agent marked no chunk as risky\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "{"
+     },
+     "action": "none",
+     "notice": "the agent marked no chunk as risky",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1mthe agent marked no chunk as risky\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "s"
+     },
+     "action": "none",
+     "notice": "no notes to send: c adds one to this chunk",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1mno notes to send: c adds one to this chunk\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "y"
+     },
+     "action": "approve",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send n\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "r"
+     },
+     "action": "reload",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send n\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "z"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -1,3 +1,3 @@\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send n\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "error chunk",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "",
+     "kind": "error",
+     "header": "could not diff app against origin/main: boom",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    }
+   ],
+   "risks": [],
+   "size": {
+    "rows": 10,
+    "cols": 80
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "c"
+     },
+     "action": "none",
+     "notice": "a note needs a chunk of the diff, not a failed load: r reloads",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0 notes · adds the lane\u001b[0m\u001b[0m",
+      "\u001b[31mcould not diff app against origin/main: boom\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1ma note needs a chunk of the diff, not a failed load: r reloads\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "y"
+     },
+     "action": "none",
+     "notice": "part of the diff did not load, so it cannot be approved: r reloads",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0 notes · adds the lane\u001b[0m\u001b[0m",
+      "\u001b[31mcould not diff app against origin/main: boom\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1mpart of the diff did not load, so it cannot be approved: r reloads\u001b[0m\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "r"
+     },
+     "action": "reload",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0 notes · adds the lane\u001b[0m\u001b[0m",
+      "\u001b[31mcould not diff app against origin/main: boom\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r re\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "q"
+     },
+     "action": "back",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 1 of 1 · 0 risky · 0 notes · adds the lane\u001b[0m\u001b[0m",
+      "\u001b[31mcould not diff app against origin/main: boom\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r re\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [],
+   "risks": [],
+   "size": {
+    "rows": 10,
+    "cols": 60
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "j"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 0 of 0 · 0 risky · 0 notes · a\u001b[0m",
+      "\u001b[2mno committed changes against the branch base\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "]"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 0 of 0 · 0 risky · 0 notes · a\u001b[0m",
+      "\u001b[2mno committed changes against the branch base\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "c"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 0 of 0 · 0 risky · 0 notes · a\u001b[0m",
+      "\u001b[2mno committed changes against the branch base\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "y"
+     },
+     "action": "approve",
+     "notice": "",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 0 of 0 · 0 risky · 0 notes · a\u001b[0m",
+      "\u001b[2mno committed changes against the branch base\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y ap\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "s"
+     },
+     "action": "none",
+     "notice": "no notes to send: c adds one to this chunk",
+     "notes": [],
+     "at": 0,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 0 of 0 · 0 risky · 0 notes · a\u001b[0m",
+      "\u001b[2mno committed changes against the branch base\u001b[0m\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[0m",
+      "\u001b[1mno notes to send: c adds one to this chunk\u001b[0m\u001b[0m"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "one row body",
+   "head": {
+    "ws": "parked",
+    "summary": "adds the lane"
+   },
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -1,3 +1,3 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3"
+     ],
+     "newStart": 1,
+     "newEnd": 3
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -40,10 +40,10 @@",
+     "lines": [
+      "+line 1",
+      "-old 2",
+      " ctx 3",
+      "+line 4",
+      "-old 5",
+      " ctx 6",
+      "+line 7",
+      "-old 8",
+      " ctx 9",
+      "+line 10"
+     ],
+     "newStart": 40,
+     "newEnd": 49
+    },
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "kind": "hunk",
+     "header": "@@ -1,2 +1,2 @@",
+     "lines": [
+      "+line 1",
+      "-old 2"
+     ],
+     "newStart": 1,
+     "newEnd": 2
+    },
+    {
+     "repo": "app",
+     "file": "img.png",
+     "kind": "file",
+     "header": "new file, binary",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    }
+   ],
+   "risks": [
+    {
+     "repo": "app",
+     "file": "b.ts",
+     "why": "touches auth"
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "lines": [
+      40,
+      42
+     ],
+     "why": "core loop"
+    }
+   ],
+   "size": {
+    "rows": 6,
+    "cols": 40
+   },
+   "steps": [
+    {
+     "input": {
+      "kind": "key",
+      "key": "pgdn"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 0,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[32m+line 1\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "pgdn"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 1,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      "\u001b[31m-old 2\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note\u001b[0m"
+     ]
+    },
+    {
+     "input": {
+      "kind": "key",
+      "key": "pgdn"
+     },
+     "action": "none",
+     "notice": "",
+     "notes": [],
+     "at": 1,
+     "top": 2,
+     "lines": [
+      "\u001b[1mlocal review · parked\u001b[0m\u001b[2m · chunk 2 of 4 · 2\u001b[0m",
+      "\u001b[1mapp/a.ts\u001b[0m \u001b[36m@@ -40,10 +40,10 @@\u001b[0m\u001b[0m",
+      "\u001b[33m⚠ risk: core loop\u001b[0m\u001b[0m",
+      " ctx 3\u001b[0m",
+      "\u001b[32m+line 4\u001b[0m\u001b[0m",
+      "\u001b[2m]/[ chunk  }/{ risky  j/k scroll  c note\u001b[0m"
+     ]
+    }
+   ]
+  }
+ ],
+ "diffs": [
+  {
+   "name": "modified two hunks",
+   "text": "diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,4 @@ fn x\n a\n+b\n c\n d\n@@ -20 +21,2 @@\n-e\n+f\n+g\n",
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -1,3 +1,4 @@ fn x",
+     "lines": [
+      " a",
+      "+b",
+      " c",
+      " d"
+     ],
+     "newStart": 1,
+     "newEnd": 4
+    },
+    {
+     "repo": "app",
+     "file": "a.ts",
+     "kind": "hunk",
+     "header": "@@ -20 +21,2 @@",
+     "lines": [
+      "-e",
+      "+f",
+      "+g"
+     ],
+     "newStart": 21,
+     "newEnd": 22
+    }
+   ]
+  },
+  {
+   "name": "new, deleted, renamed, binary, mode",
+   "text": "diff --git a/n.ts b/n.ts\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/n.ts\n@@ -0,0 +1,2 @@\n+x\n+y\ndiff --git a/d.ts b/d.ts\ndeleted file mode 100644\nindex 1..0\n--- a/d.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\ndiff --git a/o.ts b/p.ts\nsimilarity index 100%\nrename from o.ts\nrename to p.ts\ndiff --git a/i.png b/i.png\nnew file mode 100644\nindex 0..1\nBinary files /dev/null and b/i.png differ\ndiff --git a/s.sh b/s.sh\nold mode 100644\nnew mode 100755\n",
+   "chunks": [
+    {
+     "repo": "app",
+     "file": "n.ts",
+     "kind": "hunk",
+     "header": "@@ -0,0 +1,2 @@",
+     "lines": [
+      "+x",
+      "+y"
+     ],
+     "newStart": 1,
+     "newEnd": 2
+    },
+    {
+     "repo": "app",
+     "file": "d.ts",
+     "kind": "hunk",
+     "header": "@@ -1 +0,0 @@",
+     "lines": [
+      "-x"
+     ],
+     "newStart": 1,
+     "newEnd": 1
+    },
+    {
+     "repo": "app",
+     "file": "p.ts",
+     "kind": "file",
+     "header": "renamed from o.ts",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    },
+    {
+     "repo": "app",
+     "file": "i.png",
+     "kind": "file",
+     "header": "new file, binary",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    },
+    {
+     "repo": "app",
+     "file": "s.sh",
+     "kind": "file",
+     "header": "modified, mode changed",
+     "lines": [],
+     "newStart": 0,
+     "newEnd": 0
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "chunks": []
+  }
+ ],
+ "requests": [
+  {
+   "name": "one hunk",
+   "notes": [
+    {
+     "chunk": {
+      "repo": "app",
+      "file": "a.ts",
+      "kind": "hunk",
+      "header": "@@ -40,10 +40,10 @@",
+      "lines": [
+       "+line 1",
+       "-old 2",
+       " ctx 3",
+       "+line 4",
+       "-old 5",
+       " ctx 6",
+       "+line 7",
+       "-old 8",
+       " ctx 9",
+       "+line 10"
+      ],
+      "newStart": 40,
+      "newEnd": 49
+     },
+     "note": "use a map"
+    }
+   ],
+   "text": "The user's local review asks for changes. (1) app/a.ts @@ -40,10 +40,10 @@ [+line 1 | -old 2 | +line 4]: use a map Make them, commit, then mark the work with local_review_ready again."
+  },
+  {
+   "name": "two with a file",
+   "notes": [
+    {
+     "chunk": {
+      "repo": "app",
+      "file": "a.ts",
+      "kind": "hunk",
+      "header": "@@ -1,3 +1,3 @@",
+      "lines": [
+       "+line 1",
+       "-old 2",
+       " ctx 3"
+      ],
+      "newStart": 1,
+      "newEnd": 3
+     },
+     "note": "rename it"
+    },
+    {
+     "chunk": {
+      "repo": "app",
+      "file": "img.png",
+      "kind": "file",
+      "header": "new file, binary",
+      "lines": [],
+      "newStart": 0,
+      "newEnd": 0
+     },
+     "note": "drop the image"
+    }
+   ],
+   "text": "The user's local review asks for changes. (1) app/a.ts @@ -1,3 +1,3 @@ [+line 1 | -old 2]: rename it (2) app/img.png: drop the image Make them, commit, then mark the work with local_review_ready again."
+  },
+  {
+   "name": "control characters",
+   "notes": [
+    {
+     "chunk": {
+      "repo": "app",
+      "file": "b.ts",
+      "kind": "hunk",
+      "header": "@@ -1,2 +1,2 @@",
+      "lines": [
+       "+line 1",
+       "-old 2"
+      ],
+      "newStart": 1,
+      "newEnd": 2
+     },
+     "note": "a\nb\tc"
+    }
+   ],
+   "text": "The user's local review asks for changes. (1) app/b.ts @@ -1,2 +1,2 @@ [+line 1 | -old 2]: a b c Make them, commit, then mark the work with local_review_ready again."
+  }
+ ]
+}

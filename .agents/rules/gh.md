@@ -1,6 +1,5 @@
 ---
 paths:
-  - "src/gh-bulk*.ts"
   - "crates/ob-hook/src/gh.rs"
   - "crates/ob-guard/src/gh_nudge.rs"
   - "crates/ob-work/src/gh.rs"
@@ -11,10 +10,7 @@ paths:
   - "crates/ob-gh/src/context.rs"
 ---
 
-- Read GitHub in bulk through the server's `GhBulk` store; one query per repo per window. Keep immutable items (merged, closed) cached for good.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`).
-- Add a bulk field to the fragments in `gh-bulk.ts`, `mapItem` and `ITEM_FIELDS`.
-- Keep `config.schema.json` and the README's Bulk GitHub reads section in step with `GhBulkConfig`.
 
 - Route a new GitHub read through `GhClient`, never a `gh` spawn. `connect` is the only `gh` spawn (`gh auth token`).
 - Send every request through the `RateGate`: replies feed it and a paused gate refuses before sending.

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, numberField, stringField, type JsonValue } from "./json";
 import { metaDir } from "./paths";
@@ -94,9 +94,3 @@ export function readHeld(ws: string): Held | undefined {
   }
 }
 
-export function writeHeld(ws: string, held: Held) {
-  mkdirSync(join(metaDir(), "review-held"), { recursive: true });
-  const tmp = `${heldPath(ws)}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(held, null, 2) + "\n", { mode: 0o600 });
-  renameSync(tmp, heldPath(ws));
-}

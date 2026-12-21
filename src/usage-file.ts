@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cachedRead } from "./gauge";
 import { metaDir } from "./paths";
@@ -52,14 +51,6 @@ function parseUsage(raw: Json): UsageSnapshot | undefined {
   const cpuSeconds = Object.fromEntries(Object.entries(raw.cpuSeconds).flatMap(([pid, s]) => (isNumber(s) ? [[pid, s] as const] : [])));
 
   return { at: raw.at, groups, cpuSeconds };
-}
-
-export function readUsage(file = usagePath()): UsageSnapshot | undefined {
-  try {
-    return parseUsage(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return undefined;
-  }
 }
 
 /** `readUsage`, read again only when the file changed, for a pane that asks on every poll. */

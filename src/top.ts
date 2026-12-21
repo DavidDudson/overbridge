@@ -1183,18 +1183,6 @@ async function scanRepo(ws: string, at: TopScope["repos"][number], cache: TopCac
   }
 }
 
-/** One configured button of a claimed repo, resolved from its config as the panel draws it; undefined when the workspace holds no such button. */
-export async function customButtonFor(ws: string, repo: string, id: string): Promise<CustomButton | undefined> {
-  const at = workspaceScope(ws).repos.find((r) => r.repo === repo);
-
-  if (!at) return undefined;
-  const scan: RepoScan = { apps: [], custom: [], ide: undefined, problems: [] };
-
-  await scanRepo(ws, at, readTopCache(ws), scan);
-
-  return scan.custom.find((c) => c.spec.id === id);
-}
-
 /** The editor the env names, when the repo config names none. */
 const editorOf = (ide: EditorIde | undefined, env: NodeJS.ProcessEnv): string | undefined => (ide ? undefined : env.OVERBRIDGE_IDE?.trim() || env.EDITOR?.trim() || undefined);
 
@@ -1276,9 +1264,6 @@ const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
   { pane: "terminal", label: `${ICON.Terminal} terminal` },
   { pane: "diff", label: `${ICON.Diff} diff` },
 ];
-
-/** Where the editor commands live when the usual name is not on PATH (nixpkgs ships Zed as `zeditor`). */
-export const ALT_COMMANDS = Object.fromEntries([["zed", "zeditor"]]);
 
 const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, app.port);
 

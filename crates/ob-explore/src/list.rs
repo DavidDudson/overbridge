@@ -1,4 +1,4 @@
-//! The repo list on the left of the @explore tab: Enter or a click opens that repo's panel beside it (`exploreList` in `src/explore-run.ts`).
+//! The repo list on the left of the @explore tab: Enter or a click opens that repo's panel beside it.
 
 use std::collections::HashSet;
 use std::io::Read as _;

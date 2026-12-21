@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { cachedRead } from "./gauge";
 import type { MachineRaw, MachineSample, Psi } from "./machine-load";
 import { metaDir } from "./paths";
@@ -103,21 +102,6 @@ function parsePressureState(raw: Json): PressureState {
     last: parseSample(raw.last),
     reasons: strings(raw.reasons),
   };
-}
-
-function readPressureState(file = pressureStatePath()): PressureState {
-  try {
-    return parsePressureState(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
-    return emptyPressureState();
-  }
-}
-
-function writePressureState(state: PressureState, file = pressureStatePath()): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state));
-  renameSync(tmp, file);
 }
 
 /** The workspaces with something asleep, read again only when the file changed, for a pane that asks on every poll. */

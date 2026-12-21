@@ -1,0 +1,20 @@
+{
+  "name": "browser-mcp-on-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "mcp__chrome-devtools__take_snapshot",
+    "tool_input": {}
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "browserMcp": true
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}
