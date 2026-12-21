@@ -19,8 +19,6 @@ paths:
   - "crates/ob-hook/src/stop.rs"
   - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"
-  - "tools/bench-hooks*.ts"
-  - "test/bench-hooks.test.ts"
   - "docs/bench/**"
   - "tools/bench-status.ts"
   - "tools/mcp-rss.ts"
@@ -76,7 +74,3 @@ paths:
 - Record only the cause in the failure record (`error: not found (relative)`), never the path. A `gone` path under the scratch folder or a build-output folder records `gone (scratch)` or `gone (generated)`.
 - Add a new cause to `missing_path.rs` with a test case.
 
-- Add a corpus row to `tools/bench-hooks-lib.ts` for every new hook event or tool.
-- Put pure logic in `tools/bench-hooks-lib.ts` and test it in `test/bench-hooks.test.ts`.
-- Keep the corpus shape-only: no prompt text, Bash text or secrets.
-- `just bench-status` must see equal output from `overbridge status` and `ob status`. Build `ob` in release mode first.
