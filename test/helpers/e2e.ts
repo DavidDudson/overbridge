@@ -2,7 +2,6 @@ import { afterAll, beforeAll, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HELD_ENV } from "../../src/check-tickets";
 import { initRoot, registerRepo } from "./register-repo";
 import { tsCli } from "./new-workspace";
 
@@ -15,6 +14,7 @@ export let root: string;
 export let remote: string;
 
 /** Without the held marker, so the suite's own checks queue when it runs inside `overbridge check`. */
+const HELD_ENV = "OVERBRIDGE_CHECK_HELD";
 export const inherited = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== HELD_ENV));
 
 /**

@@ -40,9 +40,9 @@ export interface Batch {
   waiter?: number;
 }
 
-export const emptyBatch = (): Batch => ({ v: 1, nextId: 1, proposals: [] });
+const emptyBatch = (): Batch => ({ v: 1, nextId: 1, proposals: [] });
 
-export const isOpen = (p: ChangeProposal): boolean => p.status === Status.Pending || p.status === Status.Changed;
+const isOpen = (p: ChangeProposal): boolean => p.status === Status.Pending || p.status === Status.Changed;
 
 /** Whether nothing is left for the user or the agent to do. */
 export const isDone = (b: Batch): boolean => !b.proposals.some(isOpen);

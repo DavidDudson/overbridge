@@ -15,7 +15,7 @@ import { type WorkingHours } from "./working-hours";
 import { type Json, type JsonObject } from "./util";
 
 /** A check queue class from the root `priority-classes`; the list is highest first. */
-export interface PriorityClass {
+interface PriorityClass {
   name: string;
   /** One column wide, like the agent glyphs, so card rows stay aligned. A two-column emoji pushes the status row one column right. */
   icon: string;
@@ -34,7 +34,7 @@ const DEFAULT_CLASSES: readonly PriorityClass[] = [
 ];
 
 /** A config rule: the class for a claim or work item whose facts match every pattern the rule sets. */
-export interface PriorityRule {
+interface PriorityRule {
   priority: string;
   branch?: string;
   item?: string;
@@ -56,7 +56,7 @@ interface TimeoutRule {
   seconds: number;
 }
 
-export const PM_NAMES = ["github", "jira"] as const;
+const PM_NAMES = ["github", "jira"] as const;
 
 export type PmName = (typeof PM_NAMES)[number];
 
@@ -96,7 +96,7 @@ type AppWhen = (typeof APP_WHEN)[number];
 type Ready = { kind: "http"; url: string } | { kind: "tcp"; port?: number };
 
 /** One launchable app. `{port}` in `start`, `stop`, `prepare` and the ready url is the allocated port. */
-export interface AppSpec {
+interface AppSpec {
   id: string;
   label: string;
   /** Working directory, relative to the repo root. */
@@ -144,7 +144,7 @@ interface ShellSpec {
 }
 
 /** How `overbridge check` queues a command: when it may start, and when it is killed. */
-export interface CheckQueue {
+interface CheckQueue {
   /** Beside a running check, start another only while the 1-minute load average is under this share of the cores. */
   maxLoadPercent: number;
   /** Beside a running check, start another only while the CPU, measured over the last second, is less busy than this; over 100 never holds one back. */
@@ -214,7 +214,7 @@ interface CheckAssertions {
   helpers: string[];
 }
 
-export const defaultCheckQueue = (): CheckQueue => ({
+const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
   maxCpuPercent: 75,
   timeoutSeconds: 120,
@@ -350,7 +350,7 @@ const BROWSER_MODES = ["auto", "manual", "off"] as const;
 const BROWSER_PROFILES = ["workspace", "repo"] as const;
 
 /** A button the top panel shows, from the root `config.yml` only (its `status` runs on every refresh). */
-export interface ButtonSpec {
+interface ButtonSpec {
   id: string;
   label: string;
   /** Shell command run in the worktree on each refresh: its output is the button's text, no output hides it. */

@@ -11,7 +11,7 @@ import { ICON } from "./icons";
  */
 const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] as const;
 
-export type AgentState = (typeof AGENT_STATES)[number];
+type AgentState = (typeof AGENT_STATES)[number];
 
 /** Why a Claude session ended: the `reason` of Claude's SessionEnd hook. */
 const EndReason = {
@@ -151,7 +151,7 @@ function runningSubagents(meta: string, ws: string, now = Date.now()): number {
 /** A tool name safe to draw in a terminal: no control characters, bounded. */
 const TOOL_NAME = /^[\w.:-]{1,64}$/;
 
-export interface AgentRecord {
+interface AgentRecord {
   state: AgentState;
   /** The SessionEnd reason, recorded with `end` only. */
   reason?: string;
@@ -227,14 +227,14 @@ function readAgentRecord(ws: string, now: number, alive: (pid: number) => boolea
  * The state of `ws`, or undefined when there is none, it is stale, or the file is unreadable.
  * `done` reads as `bg` while a background shell recorded with it is alive.
  */
-export const readAgentState = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentState | undefined =>
+const readAgentState = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentState | undefined =>
   readAgentRecord(ws, now, alive)?.state;
 
 /** `readAgentState` plus the rest of the record, from the same single file read. */
 const readAgentDetail = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentRecord | undefined => readAgentRecord(ws, now, alive);
 
 /** Whether `ws`'s session ended and the user closed it on purpose (`endedForGood`). */
-export function sessionEndedForGood(ws: string, now = Date.now()): boolean {
+function sessionEndedForGood(ws: string, now = Date.now()): boolean {
   const record = readAgentRecord(ws, now, pidAlive);
 
   return record?.state === "end" && endedForGood(record.reason);

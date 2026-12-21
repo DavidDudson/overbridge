@@ -50,7 +50,7 @@ const TABLE = "overbridge";
 const quote = (s: string) => `"${s.replace(/[\\"$`]/g, "\\$&")}"`;
 
 /** The tmux config lines: the leader enters the `overbridge` key table, and each press key in it runs `top press`. */
-export function tmuxLeaderLines(self: string[], leader: Leader): string[] {
+function tmuxLeaderLines(self: string[], leader: Leader): string[] {
   const cmd = self.map(shellQuote).join(" ");
 
   return [`bind -n ${tmuxKey(leader)} switch-client -T ${TABLE}`, ...PRESS_KEYS.map((k) => `bind -T ${TABLE} ${k} run-shell -b ${quote(`${cmd} top press ${k}`)}`)];

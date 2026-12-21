@@ -20,7 +20,7 @@ function loadRepos(): Record<string, RepoSpec> {
   return Object.fromEntries(specs);
 }
 
-export const SIDEBAR_WIDTH = 60;
+const SIDEBAR_WIDTH = 60;
 const SIDEBAR_WIDTH_RANGE = { min: 12, max: 200 } as const;
 
 /** Columns of the tab sidebar: `[sidebar] width` in repos.toml, else the default. */
@@ -37,7 +37,7 @@ function sidebarWidth(): number {
   return width;
 }
 
-export function getRepo(name: string): RepoSpec {
+function getRepo(name: string): RepoSpec {
   return loadRepos()[name] ?? fail(`unknown repo '${name}'; register it with \`overbridge repo add ${name} <url>\``);
 }
 

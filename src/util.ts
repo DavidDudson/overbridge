@@ -135,7 +135,7 @@ export const isNumber = (v: unknown): v is number => Object.prototype.toString.c
 
 
 /** What `v` is, for an error about a value that should have been something else: `null`, `missing`, `an array`, `a number`. */
-export function describeValue<T>(v: T): string {
+function describeValue<T>(v: T): string {
   if (v === null) return "null";
 
   if (v === undefined) return "missing";

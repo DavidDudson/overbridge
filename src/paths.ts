@@ -96,8 +96,8 @@ const ghReposCache = () =>
 
 /** Set on an orchestration Claude (`src/orchestration.ts`) so the agent-state hook records its state under the tab name. */
 export const ORCHESTRATION_ENV = "OVERBRIDGE_TAB";
-export const wsDir =(ws: string) => join(root(), ws);
-export const worktreePath = (ws: string, repo: string) => join(wsDir(ws), repo);
+const wsDir =(ws: string) => join(root(), ws);
+const worktreePath = (ws: string, repo: string) => join(wsDir(ws), repo);
 
 function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child);

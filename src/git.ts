@@ -26,7 +26,7 @@ function ensureBare(spec: RepoSpec): string {
   return bare;
 }
 
-export function defaultBranch(spec: RepoSpec): string {
+function defaultBranch(spec: RepoSpec): string {
   if (spec.defaultBranch) return spec.defaultBranch;
 
   return must(["git", "-C", barePath(spec.name), "symbolic-ref", "--short", "HEAD"]);
@@ -107,7 +107,7 @@ function switchTo(wt: string, branch: string, base: string) {
 }
 
 /** Checked-out branch; undefined when detached or missing. */
-export function currentBranch(wt: string): string | undefined {
+function currentBranch(wt: string): string | undefined {
   return (existsSync(wt) && run(["git", "-C", wt, "branch", "--show-current"]).stdout) || undefined;
 }
 
@@ -131,7 +131,7 @@ function headTimeMs(wt: string): number | undefined {
   return r.ok && r.stdout !== "" && Number.isFinite(secs) ? secs * 1000 : undefined;
 }
 
-export function isDirty(wt: string): boolean {
+function isDirty(wt: string): boolean {
   return existsSync(wt) && run(["git", "-C", wt, "status", "--porcelain"]).stdout !== "";
 }
 
@@ -195,7 +195,7 @@ export function hasStash(wt: string, branches: readonly (string | undefined)[]):
  * True when HEAD holds commits no remote branch has. Fails safe: a missing worktree is not
  * unpushed (nothing to lose), but any git error counts as unpushed.
  */
-export function hasUnpushed(wt: string): boolean {
+function hasUnpushed(wt: string): boolean {
   if (!existsSync(wt)) return false;
   const r = run(["git", "-C", wt, "rev-list", "--count", "HEAD", "--not", "--remotes"]);
 
@@ -206,7 +206,7 @@ export function hasUnpushed(wt: string): boolean {
  * How many commits HEAD holds that `ref` lacks. Fails safe: undefined when the worktree is missing or git cannot
  * tell, so a caller never reads a failure as "nothing ahead".
  */
-export function commitsPast(wt: string, ref: string): number | undefined {
+function commitsPast(wt: string, ref: string): number | undefined {
   if (!existsSync(wt)) return undefined;
   const r = run(["git", "-C", wt, "rev-list", "--count", `${ref}..HEAD`]);
 
