@@ -151,6 +151,7 @@ fn targets(
                 orphan: false,
                 repos,
                 mark: record.get("cleanup").cloned(),
+                marked: record.get("markedForRemoval").cloned(),
             })
         })
         .collect();
@@ -175,6 +176,7 @@ fn targets(
             ws,
             orphan: true,
             mark: None,
+            marked: None,
         }
     }));
 

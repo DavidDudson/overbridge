@@ -145,7 +145,13 @@ impl<'a> CardFactsReader<'a> {
     }
 
     fn cleanup(&self, ws: &str, record: &Value) -> Option<String> {
-        let mark = record.get("cleanup")?;
+        let Some(mark) = record.get("cleanup") else {
+            return record
+                .get("markedForRemoval")
+                .and_then(|marked| marked.get("cause"))
+                .and_then(Value::as_str)
+                .map(|cause| format!("marked for removal: {cause}"));
+        };
 
         self.live(ws, record, mark).then(|| {
             mark_text(

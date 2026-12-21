@@ -6,9 +6,10 @@ use std::error::Error;
 use ob_proto::state::{CleanupRecord, State, Workspace, WorkspaceBlocker};
 use ob_sweep::{
     AgentFacts, BlockerFacts, BlockerVerdict, PortError, REMOVING_GRACE_MS, ReapCandidate,
-    ReapPort, Reaper, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewRow, ReviewRows, ReviewTick,
-    VerdictInput, blocker_verdict, every_claim_has_pr, is_orchestration_tab, merged_prompt,
-    refresh_prompt, review_plan, review_prompt, review_tick, single_claim, verdict_for,
+    ReapPort, Reaper, Removal, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewRow, ReviewRows,
+    ReviewTick, VerdictInput, blocker_verdict, every_claim_has_pr, is_orchestration_tab,
+    merged_prompt, record_marks, refresh_prompt, review_plan, review_prompt, review_tick,
+    single_claim, verdict_for,
 };
 use pretty_assertions::assert_eq;
 use serde::de::DeserializeOwned;
@@ -18,7 +19,8 @@ type Res<T> = Result<T, Box<dyn Error>>;
 
 const NOW: u64 = 1_800_000_000_000;
 
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 9] = [
+    "marks",
     "verdict",
     "claims",
     "reap",
@@ -90,6 +92,37 @@ fn bool_of(doc: &Value, what: &str) -> Res<bool> {
 
 fn repo_of(slug: &str) -> Option<String> {
     (slug == "acme/app").then(|| "app".to_owned())
+}
+
+#[test]
+fn marks() -> Res<()> {
+    for case in list(&cases()?["marks"])? {
+        let mut state: State = de(&case["state"])?;
+        let removals: Vec<Removal> = case["removals"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|row| {
+                Ok(Removal {
+                    ws: str_of(&row["ws"], "ws")?.to_owned(),
+                    cause: de(&row["cause"])?,
+                })
+            })
+            .collect::<Res<_>>()?;
+        let heads: BTreeMap<String, BTreeMap<String, String>> = de(&case["heads"])?;
+        let faulted: BTreeSet<String> = de(&case["faulted"])?;
+        let at = str_of(&case["at"], "at")?;
+        let changed = record_marks(&mut state, &removals, &heads, &faulted, at);
+        let got: BTreeMap<String, Value> = state
+            .workspaces
+            .iter()
+            .map(|(ws, work)| (ws.clone(), json!(work.marked_for_removal)))
+            .collect();
+
+        assert_eq!(json!(got), case["want"], "{}", case["name"]);
+        assert_eq!(json!(changed), case["changed"], "{} changed", case["name"]);
+    }
+    Ok(())
 }
 
 #[test]

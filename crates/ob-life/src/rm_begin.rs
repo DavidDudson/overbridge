@@ -166,6 +166,8 @@ fn claim(env: &Env, ws: &str, cause: &str, io: &BeginIo<'_>) -> Result<bool, Rem
         if is_removing(record, io.now_ms) {
             return Ok(false);
         }
+        // the mark is consumed: the removal it announced has begun
+        record.shift_remove("markedForRemoval");
         record.shift_remove("removeError");
         record.shift_remove("removeErrorAt");
         record.shift_remove("removing");
