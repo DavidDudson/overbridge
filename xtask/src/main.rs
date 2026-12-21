@@ -2,13 +2,13 @@
 //! `arch` prints every architecture violation as `path:line rule-id message`; `budget` is the compile-time gate.
 
 mod budget;
+mod release;
 
-use std::io::{self, Write};
+use std::io::{self, Read as _, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str =
-    "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce]";
+const USAGE: &str = "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce] | cargo xtask release-next <last-tag> < git-log";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -51,6 +51,32 @@ fn arch(out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
     }
 }
 
+/// Print the next version for the commit log on stdin, or nothing when no commit releases.
+fn release_next(
+    rest: &[String],
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let [last_tag] = rest else {
+        writeln!(err, "{USAGE}")?;
+        return Ok(ExitCode::from(2));
+    };
+    let mut log = String::new();
+
+    io::stdin().read_to_string(&mut log)?;
+
+    match release::next_version(last_tag, &log) {
+        Ok(Some(version)) => writeln!(out, "{version}")?,
+        Ok(None) => {}
+        Err(failure) => {
+            writeln!(err, "xtask: {failure}")?;
+            return Ok(ExitCode::from(2));
+        }
+    }
+
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run() -> io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut out = io::stdout().lock();
@@ -62,6 +88,7 @@ fn run() -> io::Result<ExitCode> {
             arch_report(&mut out, &mut err)
         }
         Some((task, rest)) if task == "arch" && rest.is_empty() => arch(&mut out, &mut err),
+        Some((task, rest)) if task == "release-next" => release_next(rest, &mut out, &mut err),
         Some((task, rest)) if task == "budget" => match budget::run(rest, &mut out) {
             Ok(code) => Ok(code),
             Err(failure) => {
