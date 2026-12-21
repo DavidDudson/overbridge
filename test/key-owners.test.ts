@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { keyOwner } from "../src/bindings";
 import { allBindings, PRESS_KEYS } from "../src/keys";
 
 // Pinned to the Rust copy in crates/ob-life/src/keys.rs through key-owners.json: regenerate the fixture when a key changes.
@@ -16,19 +15,4 @@ const FIXTURE: Fixture = JSON.parse(readFileSync(new URL("../crates/ob-life/test
 test("the shared key table and the top panel press keys are the ones the Rust command prints", () => {
   expect(allBindings().map(([action, keys]) => [String(action), [...keys]])).toEqual(FIXTURE.table);
   expect([...PRESS_KEYS]).toEqual(FIXTURE.press);
-});
-
-test("each pane's own keys are the ones the Rust command marks as taken", () => {
-  for (const pane of ["sidebar", "tickets", "prs"] as const) {
-    const owned: Record<string, string> = {};
-
-    for (let code = 33; code < 127; code++) {
-      const key = String.fromCharCode(code);
-      const owner = keyOwner(pane, key);
-
-      if (owner !== undefined) owned[key] = owner;
-    }
-
-    expect(JSON.stringify(owned)).toBe(JSON.stringify(FIXTURE.owners[pane]));
-  }
 });

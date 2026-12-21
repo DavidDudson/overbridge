@@ -66,19 +66,6 @@ export const PrAction = { Merge: "merge", Ready: "ready", Update: "update", Reru
 
 export type PrAction = (typeof PrAction)[keyof typeof PrAction];
 
-/** The key for each action, and its legend word. Pane-only keys, so `keys.ts` (whose keys buttons must avoid) is untouched. */
-export const ACTION_KEY: Record<PrAction, { key: string; word: string }> = {
-  merge: { key: "m", word: "merge" },
-  ready: { key: "y", word: "ready" },
-  update: { key: "u", word: "update branch" },
-  rerun: { key: "R", word: "rerun failed" },
-  auto: { key: "A", word: "auto-merge" },
-  "no-auto": { key: "A", word: "stop auto-merge" },
-};
-
-/** The @prs pane's watch keys: `w` pauses or resumes a watched PR, `W` wakes its workspace now. Pane-only, like `ACTION_KEY`. */
-export const WATCH_KEY = { toggle: "w", wake: "W" } as const;
-
 /** Whether the PR conflicts with its base. */
 export const isConflicted = (p: StageInput): boolean => p.mergeable === "CONFLICTING" || p.mergeState === "DIRTY";
 

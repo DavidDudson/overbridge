@@ -5,12 +5,12 @@
  */
 
 /** The panes a binding can live in: the tab sidebar, the Tickets tab (`@work`) and the Pull Requests tab (`@prs`). */
-export const BINDING_PANES = ["sidebar", "tickets", "prs"] as const;
+const BINDING_PANES = ["sidebar", "tickets", "prs"] as const;
 
-export type BindingPane = (typeof BINDING_PANES)[number];
+type BindingPane = (typeof BINDING_PANES)[number];
 
 /** One key's binding: a `label` for the legend and help, and exactly one of `run` (a `sh -c` command) or `send` (text typed into an agent). */
-export interface Binding {
+interface Binding {
   label: string;
   run?: string;
   send?: string;
@@ -22,6 +22,3 @@ export interface Binding {
 
 /** Per pane, key to binding, in the order the config lists them. */
 export type Bindings = Partial<Record<BindingPane, Record<string, Binding>>>;
-
-/** A key a binding may take: one printable ASCII character, not a space. */
-export const isBindingKey = (key: string): boolean => /^[!-~]$/.test(key);
