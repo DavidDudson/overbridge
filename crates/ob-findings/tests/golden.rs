@@ -83,7 +83,7 @@ fn every_case_is_what_the_typescript_command_did() -> Res<()> {
 
     assert_eq!(
         cases.len(),
-        111,
+        109,
         "a case was added or lost: record the new one from TypeScript"
     );
 

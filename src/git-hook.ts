@@ -108,7 +108,7 @@ function preCommitReplacement(worktree: string, config: PreCommitConfig, env: En
  * The env entries that send the agent's git hooks of workspace `ws` through its hooks folder: none when no repo in
  * `worktrees` has a pre-commit hook to replace, so `pre-commit.skip: false` (a root `defaults` too) leaves git alone.
  */
-export function agentGitEnv(ws: string, env: EnvVars, worktrees: readonly { dir: string; config: PreCommitConfig }[]) {
+function agentGitEnv(ws: string, env: EnvVars, worktrees: readonly { dir: string; config: PreCommitConfig }[]) {
   const ours = gitHooksDir(ws);
   const clean = withoutHooksPath(env, ours);
 

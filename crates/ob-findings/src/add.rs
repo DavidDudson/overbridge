@@ -42,8 +42,8 @@ fn cut<'obj>(object: &'obj Map<String, Value>, key: &str, max: usize) -> &'obj s
 fn number(object: &Map<String, Value>, key: &str) -> Option<u64> {
     object
         .get(key)
-        .and_then(Value::as_f64)
-        .and_then(js::positive)
+        .and_then(Value::as_u64)
+        .filter(|number| *number > 0)
 }
 
 fn whole_text(object: &Map<String, Value>, key: &str) -> Option<String> {

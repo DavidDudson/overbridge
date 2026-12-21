@@ -77,7 +77,7 @@ function ensureWsTmp(ws: string): string {
   return dir;
 }
 
-export function scratchEnv(ws: string) {
+function scratchEnv(ws: string) {
   const dir = ensureWsTmp(ws);
 
   return { TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
@@ -96,10 +96,10 @@ const ghReposCache = () =>
 
 /** Set on an orchestration Claude (`src/orchestration.ts`) so the agent-state hook records its state under the tab name. */
 export const ORCHESTRATION_ENV = "OVERBRIDGE_TAB";
-export const wsDir =(ws: string) => join(root(), ws);
+const wsDir =(ws: string) => join(root(), ws);
 const worktreePath = (ws: string, repo: string) => join(wsDir(ws), repo);
 
-export function isInside(child: string, parent: string): boolean {
+function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child);
 
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));

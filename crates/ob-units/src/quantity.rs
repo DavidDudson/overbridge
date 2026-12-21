@@ -39,8 +39,7 @@ macro_rules! quantity {
                 match self.0.checked_add(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
 
-            /// The quantity as a double, rounded once: above 2^53 the low bits are lost, as JavaScript
-            /// loses them.
+            /// The quantity as a double, rounded once; the low bits of a very large count are lost.
             #[must_use]
             $vis fn to_float(self) -> f64 { $crate::ratio::float_of(self.0) }
 

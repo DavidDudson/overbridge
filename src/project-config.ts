@@ -637,7 +637,7 @@ export interface RootLayers {
 }
 
 /** One root `decorators` entry (`src/decorators.ts`): a command the sidebar runs with its workspaces on stdin. */
-export interface DecoratorSpec {
+interface DecoratorSpec {
   /** Names its sort mode and group view, and its record file (`<meta>/decorators/<id>.json`). */
   id: string;
   /** Run with `sh -c` in the root, the workspaces as JSON on stdin. */
@@ -654,7 +654,7 @@ export interface DecoratorSpec {
 /** What a decorator can decorate: the sidebar's workspace cards, the Tickets list, the Pull Requests lists. */
 const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
 
-export type DecoratorList = (typeof DECORATOR_LISTS)[number];
+type DecoratorList = (typeof DECORATOR_LISTS)[number];
 
 interface NativeToolsConfig {
   mode: NativeMode;

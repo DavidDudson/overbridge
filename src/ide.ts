@@ -1,7 +1,7 @@
 /** The editors `ide` names; `none` means no editor link, only the GitHub permalink. */
-export const IdeName = { VsCode: "vscode", Zed: "zed", WebStorm: "webstorm", None: "none" } as const;
+const IdeName = { VsCode: "vscode", Zed: "zed", WebStorm: "webstorm", None: "none" } as const;
 
-export type IdeName = (typeof IdeName)[keyof typeof IdeName];
+type IdeName = (typeof IdeName)[keyof typeof IdeName];
 
 const IDES: readonly IdeName[] = Object.values(IdeName);
 
@@ -15,7 +15,7 @@ export interface IdeConfig {
 }
 
 /** `$OVERBRIDGE_IDE` when it names a known ide, so file links follow the same editor as the top panel's button. */
-export function ideFromEnv(value: string | undefined): IdeName | undefined {
+function ideFromEnv(value: string | undefined): IdeName | undefined {
   const name = value?.trim();
 
   return IDES.find((ide) => ide === name);

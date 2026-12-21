@@ -10,10 +10,10 @@ const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
 
 const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
 
-export type Color = keyof typeof COLORS;
+type Color = keyof typeof COLORS;
 
 /** Whether `name` is one of the colours. */
-export const isColor = (name: string): name is Color => Object.hasOwn(COLORS, name);
+const isColor = (name: string): name is Color => Object.hasOwn(COLORS, name);
 
 /** `s` without control characters, so API text cannot move the cursor or spoof a row on the tty. */
 export const stripControl = (s: string): string => [...s].filter((c) => !isControlCode(c.codePointAt(0)!)).join("");
@@ -33,7 +33,7 @@ const isPrivateUse = (cp: number) => (cp >= 0xe000 && cp <= 0xf8ff) || cp >= 0xf
 const cpWidth = (cp: number) => (cp === 0xfe0f || cp === 0x200d ? 0 : isPrivateUse(cp) ? 1 : cp >= 0x1f000 || WIDE_BMP.has(cp) ? 2 : 1);
 
 /** Terminal columns `text` takes (no escape sequences). */
-export const textWidth = (text: string): number => [...text].reduce((n, ch) => n + cpWidth(ch.codePointAt(0)!), 0);
+const textWidth = (text: string): number => [...text].reduce((n, ch) => n + cpWidth(ch.codePointAt(0)!), 0);
 
 /** `text` cut or padded to exactly `width` columns; a cut ends in an ellipsis. */
 export function fit(text: string, width: number): string {
