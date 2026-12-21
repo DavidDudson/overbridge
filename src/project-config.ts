@@ -4,7 +4,6 @@ import { type Bindings } from "./binding-types";
 import { type TimeoutSeconds } from "./bounded";
 import { type AgentRule } from "./agent-rules";
 import { type CodeRabbitConfig } from "./coderabbit";
-import { ICON } from "./icons";
 import { type LogConfig } from "./log";
 import { type PreCommitConfig } from "./pre-commit";
 import type { PriceTable } from "./prices";
@@ -26,12 +25,6 @@ interface PriorityClass {
   /** On macOS, also run the workspace's processes in Darwin background: efficiency cores and throttled disk I/O. */
   background?: boolean;
 }
-
-const DEFAULT_CLASSES: readonly PriorityClass[] = [
-  { name: "high", icon: ICON.High },
-  { name: "normal", icon: ICON.Normal, default: true },
-  { name: "low", icon: ICON.Low, background: true },
-];
 
 /** A config rule: the class for a claim or work item whose facts match every pattern the rule sets. */
 interface PriorityRule {
@@ -58,9 +51,9 @@ interface TimeoutRule {
 
 const PM_NAMES = ["github", "jira"] as const;
 
-export type PmName = (typeof PM_NAMES)[number];
+type PmName = (typeof PM_NAMES)[number];
 
-export interface ProjectManagement {
+interface ProjectManagement {
   name: PmName;
   project: string;
   /** Provider base URL, e.g. a Jira site. */
@@ -214,27 +207,6 @@ interface CheckAssertions {
   helpers: string[];
 }
 
-const defaultCheckQueue = (): CheckQueue => ({
-  maxLoadPercent: 300,
-  maxCpuPercent: 75,
-  timeoutSeconds: 120,
-  heavyTimeoutSeconds: 360,
-  timeoutRules: [],
-  timeoutHeadroom: 2,
-  maxTimeoutSeconds: 480,
-  stallSeconds: 60,
-  waitSeconds: 900,
-  skipQueueSeconds: 10,
-  reuseRefChecks: true,
-  binDirs: ["node_modules/.bin"],
-  threads: 2,
-  heavyMaxParallel: 1,
-  heavyThreads: 1,
-  heavyMemoryMb: 4096,
-  priorityRules: [],
-  classes: DEFAULT_CLASSES,
-});
-
 interface ReviewConfig {
   /** Reviewer personas to run; unset means auto-select by diff signals. */
   personas?: string[];
@@ -373,15 +345,11 @@ interface AgentGate {
   waitSeconds: number;
 }
 
-const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
-
 interface CheckWakeConfig {
   enabled: boolean;
   agentWaitSeconds: number;
   iceboxAfterMinutes: number;
 }
-
-const defaultCheckWake = (): CheckWakeConfig => ({ enabled: true, agentWaitSeconds: 30, iceboxAfterMinutes: 10 });
 
 /** The PTY host daemon's settings from the root `config.yml`; `ptyd` reads them. */
 interface PtyConfig {

@@ -1,8 +1,7 @@
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { selfCommand, wsTmpPath } from "./paths";
-import { type EnvVars, GIT_HOOKS, type HookFacts, hookScript, hooksPathEnv, type PreCommitConfig, replacementOf, SKIPPED_HOOK, withoutHooksPath } from "./pre-commit";
-import { isRecord, isString, shellQuote } from "./util";
+import { type EnvVars, type HookFacts, type PreCommitConfig, replacementOf, SKIPPED_HOOK, withoutHooksPath } from "./pre-commit";
+import { isRecord, isString } from "./util";
 
 /**
  * `overbridge git-hook --dir <folder> <hook>`: an agent's git runs every hook through its workspace's hooks folder
@@ -13,29 +12,6 @@ import { isRecord, isString, shellQuote } from "./util";
 
 /** The hook that runs the skipped hook's replacement before anything leaves the machine. */
 const PUSH_HOOK = "pre-push";
-
-/** The agent's hooks folder for workspace `ws`; inside its tmp folder, so removing the workspace removes it. */
-const gitHooksDir = (ws: string): string => join(wsTmpPath(ws), "git-hooks");
-
-/** Write the forwarding scripts (only those that changed) and return their folder. */
-function ensureGitHooks(ws: string): string {
-  const dir = gitHooksDir(ws);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const self = selfCommand();
-
-  for (const hook of GIT_HOOKS) {
-    const path = join(dir, hook);
-    const text = hookScript(self, dir, hook, shellQuote);
-
-    if (!existsSync(path) || readFileSync(path, "utf8") !== text) {
-      writeFileSync(path, text);
-    }
-
-    chmodSync(path, 0o755);
-  }
-
-  return dir;
-}
 
 const gitOut = (args: string[], cwd: string, env: EnvVars): string => {
   const p = Bun.spawnSync({ cmd: ["git", ...args], cwd, env, stdout: "pipe", stderr: "pipe" });
@@ -97,28 +73,10 @@ function replacementIn(worktree: string, hooksDir: string, config: PreCommitConf
   return replacementOf(config, hookSource(hooksDir, SKIPPED_HOOK), factsOf(worktree));
 }
 
-/** What replaces the pre-commit hook of the repo at `worktree` (`{base}` not filled in), or undefined when its commits run the hook. */
-function preCommitReplacement(worktree: string, config: PreCommitConfig, env: EnvVars = process.env): string | undefined {
-  const dir = repoHooksDir(worktree, env);
-
-  return dir ? replacementIn(worktree, dir, config) : undefined;
-}
-
 /**
  * The env entries that send the agent's git hooks of workspace `ws` through its hooks folder: none when no repo in
  * `worktrees` has a pre-commit hook to replace, so `pre-commit.skip: false` (a root `defaults` too) leaves git alone.
  */
-function agentGitEnv(ws: string, env: EnvVars, worktrees: readonly { dir: string; config: PreCommitConfig }[]) {
-  const ours = gitHooksDir(ws);
-  const clean = withoutHooksPath(env, ours);
-
-  if (!worktrees.some((w) => preCommitReplacement(w.dir, w.config, clean) !== undefined)) {
-    return {};
-  }
-
-  return hooksPathEnv(env, ensureGitHooks(ws));
-}
-
 async function configuredReplacement(top: string, hooksDir: string): Promise<string | undefined> {
   const { loadRepoConfig } = await import("./config-read");
 

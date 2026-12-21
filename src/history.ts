@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, type JsonValue } from "./json";
+import { isJsonObject, numberField, parseJson, type JsonObject, type JsonValue } from "./json";
 import { addHuman, addPrompt, emptyHuman, type HumanStats } from "./human-stats";
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
@@ -8,7 +8,6 @@ import type { TurnContext } from "./context-track";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
 import type { LimitSampleRecord, MachineSampleRecord, UsageSampleRecord } from "./usage-series";
 import type { WaitsMs } from "./wait-cause";
-import { isWatchPrompt } from "./watch-turn";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -27,166 +26,30 @@ export type ClaudeEvent = (typeof CLAUDE_EVENTS)[number];
 /** A coarse class for a command, so history never needs to keep a Claude Bash call's text. */
 const COMMAND_CLASSES = ["test", "lint", "build", "typecheck", "format", "git", "other"] as const;
 
-export type CommandClass = (typeof COMMAND_CLASSES)[number];
-
-const CLASS_PATTERNS: readonly [CommandClass, RegExp][] = [
-  ["git", /^\s*(git|gh)\b/],
-  ["typecheck", /\b(typecheck|tsc|mypy|pyright|type-check)\b/],
-  ["lint", /\b(lint|eslint|clippy|ruff|biome|shellcheck|statix)\b/],
-  ["format", /\b(fmt|format|prettier|rustfmt|nixfmt|treefmt)\b/],
-  ["test", /\b(test|tests|vitest|jest|pytest|spec|e2e)\b/],
-  ["build", /\b(build|compile|bundle|nix build|cargo build|webpack|vite)\b/],
-];
-
-/** The class of a command line: the first pattern it matches, else `other`. */
-export function classifyCommand(command: string): CommandClass {
-  return CLASS_PATTERNS.find(([, re]) => re.test(command))?.[0] ?? "other";
-}
+type CommandClass = (typeof COMMAND_CLASSES)[number];
 
 /**
  * What a check command is, for display: its leading words up to the first flag, assignment or quote, at most four.
  * `API_TOKEN=x bun test --token=y` is `bun test`. Arguments are where secrets sit, so they are never kept.
  */
-export function commandLabel(command: string): string {
-  const words = command.trim().split(/\s+/);
-  const start = words.findIndex((w) => !/^\w+=/.test(w));
-  const label: string[] = [];
-
-  for (const w of words.slice(start < 0 ? words.length : start)) {
-    if (w.startsWith("-") || /[=:'"$]/.test(w) || label.length === 4) break;
-    label.push(w);
-  }
-
-  return label.join(" ");
-}
-
-/** Programs whose second word is a subcommand, not an argument: `git status`, `cargo build`. */
-const SUBCOMMAND_PROGRAMS = new Set(["git", "gh", "cargo", "nix", "docker", "kubectl", "systemctl", "go", "rustup", "brew", "terraform", "helm", "overbridge", "tmux"]);
-
-const SUBCOMMAND = /^[a-z][a-z0-9:_-]*$/;
-
-/** Shell setup and loop headers that run nothing themselves: the command after them is the one that runs. */
-const SETUP_WORDS = new Set(["cd", "set", "export", "unset", "source", ".", "shopt", "umask"]);
-
-/** Loop headers: `for x in a b; do cmd` runs `cmd`. */
-const LOOP_WORDS = new Set(["for", "while", "until"]);
-
 /**
  * The segment of a Bash command that does the work: the first one that is not `cd`, `set -o pipefail`, `export` and
  * the like, and for a `for`/`while` loop the first command of its body. A pipeline or chain stops at that segment.
  */
-function runningSegment(command: string): string {
-  const segments = command.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean);
-  const active = segments.filter((x) => !SETUP_WORDS.has(x.split(/\s+/)[0] ?? ""));
-  const first = active[0] ?? segments[0] ?? "";
-
-  if (!LOOP_WORDS.has(first.split(/\s+/)[0] ?? "")) return first;
-  const at = active.findIndex((x, i) => i > 0 && /^do\b/.test(x));
-
-  return at < 0 ? first : active[at]!.replace(/^do\s*/, "") || active[at + 1] || first;
-}
-
-/** The program a segment runs: its first word that is not `VAR=x`, by basename. */
-function programOf(segment: string): string {
-  return (segment.split(/\s+/).find((w) => w !== "" && !/^\w+=/.test(w)) ?? "").split("/").pop() ?? "";
-}
-
-/** Programs that read, move or print files. A `test` in their arguments is a path, not a test run. */
-const PASSIVE_PROGRAMS = new Set(["sed", "awk", "rg", "grep", "fd", "find", "cat", "bat", "ls", "eza", "head", "tail", "wc", "echo", "printf", "jq", "yq", "sleep", "cp", "mv", "rm", "mkdir", "touch", "diff", "sort", "uniq", "tee", "stat", "file", "read"]);
-
-/** Interpreters: passive when they run a script or `-c` snippet, but `python3 -m pytest` and `node --test` run tests. */
-const INTERPRETERS = new Set(["python3", "python", "node"]);
-
 /**
  * The class of a Claude Bash call, from the command that runs. A file tool (`sed`, `rg`, `cat`, `python3`) is `other`
  * even when a path in its arguments says `test`; every other command is classified as a whole by `classifyCommand`.
  */
-export function bashClass(command: string): CommandClass {
-  const running = runningSegment(command);
-  const program = programOf(running);
-
-  if (INTERPRETERS.has(program)) return /\s(-m|--test)\b/.test(running) ? classifyCommand(running) : "other";
-
-  return PASSIVE_PROGRAMS.has(program) ? "other" : classifyCommand(running);
-}
-
 /**
  * What a Claude Bash call is, for display and kept in history: the program (its basename) and, for a task runner,
  * package manager or a program in `SUBCOMMAND_PROGRAMS`, the task or subcommand. Every other word is an argument and is
  * dropped, since a secret passed as a bare argument cannot be told from any other word. Only the command that runs is
  * labelled: a leading `cd <dir> &&` is skipped and a pipeline or chain stops at its first command. Empty when unreadable.
  */
-function bashLabel(command: string): string {
-  // `bash -c '<script>'` (after an optional `cd dir &&`): label what the script runs, so the wrapper does not hide the program
-  const shellCall = /^(?:cd\s+\S+\s*&&\s*)?(bash|sh|zsh)\s+-[a-z]*c\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(command.trim());
-
-  if (shellCall) {
-    const inner = bashLabel(shellCall[2] ?? shellCall[3] ?? "");
-
-    return inner ? `${shellCall[1]} -c ${inner}` : shellCall[1]!;
-  }
-
-  const running = runningSegment(command);
-  const words = running.split(/\s+/).filter((w) => !/^\w+=/.test(w));
-  const program = programOf(running);
-
-  if (!/^[\w.+-]+$/.test(program)) return "";
-
-  if (TASK_RUNNERS.has(program) || PACKAGE_MANAGERS.has(program)) {
-    const task = commandGroup(running);
-
-    return SUBCOMMAND.test(task) && task !== program ? `${program} ${task}` : program;
-  }
-
-  const sub = words[1];
-
-  return SUBCOMMAND_PROGRAMS.has(program) && sub && SUBCOMMAND.test(sub) ? `${program} ${sub}` : program;
-}
-
-/** Programs whose next word is the task they run: `just check`, `make lint`. */
-const TASK_RUNNERS = new Set(["just", "make", "task", "nx", "turbo", "mise"]);
-
-/** Package managers: `bun run lint`, `npm test`, `pnpm lint`. */
-const PACKAGE_MANAGERS = new Set(["bun", "npm", "pnpm", "yarn"]);
-
-/** Flags that take the next word as their value, so it is not the task: `just --justfile ci.just check`. */
-const VALUE_FLAGS = new Set(["-C", "-f", "-d", "-w", "--justfile", "--working-directory", "--directory", "-j", "-E", "-l", "--file", "--filter", "--cwd", "--prefix", "--workspace", "--set"]);
-
-/** Words after a package manager that run another program: `bun x vitest`. */
-const EXEC_WORDS = new Set(["run", "x", "exec", "dlx"]);
-
-/** The words after a runner that are not flags (nor flag values). */
-function runnerArgs(words: readonly string[]): string[] {
-  const out: string[] = [];
-
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i]!;
-
-    if (VALUE_FLAGS.has(w)) i++;
-    else if (!w.startsWith("-")) out.push(w);
-  }
-
-  return out;
-}
-
 /**
  * The group a check command belongs to, for display: the task it runs, so `nix develop --command just check` and
  * `just check` are both `check`. Other commands group under their label (`cargo clippy`).
  */
-function commandGroup(command: string): string {
-  const words = command.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w));
-  const at = words.findIndex((w) => TASK_RUNNERS.has(w) || PACKAGE_MANAGERS.has(w));
-
-  if (at >= 0) {
-    const rest = runnerArgs(words.slice(at + 1));
-    const task = PACKAGE_MANAGERS.has(words[at]!) && rest[0] && EXEC_WORDS.has(rest[0]) ? rest[1] : rest[0];
-
-    if (task && !/[='"$]/.test(task)) return task;
-  }
-
-  return commandLabel(words.join(" ")) || command.trim().split(/\s+/)[0] || "?";
-}
-
 /** What an interpreter script does: the interpreter, its size, the modules it imports and rough counts of file reads and writes. Never its text. */
 interface ScriptProfile {
   interp: string;
@@ -705,95 +568,6 @@ const historyDir = () => join(metaDir(), "history");
 
 /** The file `fileStore` keeps `ws`'s records in. */
 const historyFile = (ws: string, dir = historyDir()) => join(dir, `${safeName(ws)}.jsonl`);
-
-/** The parts of a Claude hook payload that history reads. */
-export interface HookPayload {
-  hook_event_name?: string;
-  tool_name?: string;
-  tool_use_id?: string;
-  tool_input?: JsonObject;
-  /** The folder Claude ran the call from. */
-  cwd?: string;
-  session_id?: string;
-  transcript_path?: string;
-  notification_type?: string;
-  /** `SessionStart`: why it started. */
-  source?: string;
-  /** `PreCompact`: `auto` or `manual`. */
-  trigger?: string;
-  agent_id?: string;
-  agent_type?: string;
-  /** `SubagentStop`: the subagent's own transcript, when Claude gives it. */
-  agent_transcript_path?: string;
-  /** `PostToolUse`: what the tool returned. A Bash call's holds `stdout` and `stderr`. */
-  tool_response?: JsonValue;
-  /** `UserPromptSubmit`: what was typed. History keeps only its length. */
-  prompt?: string;
-  /** `PostToolUseFailure`: Claude's failure text. History keeps only its class. */
-  error?: string;
-  is_interrupt?: boolean;
-}
-
-const TOOL_EVENTS: readonly ClaudeEvent[] = ["PreToolUse", "PostToolUse", "PostToolUseFailure"];
-const SESSION_EVENTS: readonly ClaudeEvent[] = ["SessionStart", "UserPromptSubmit", "Stop"];
-
-/** The tool, its Bash class and its label, as the record keeps them. */
-function toolFields(record: ClaudeRecord, input: HookPayload, tool: string | undefined): void {
-  const text = input.tool_input?.command;
-  const command = tool === "Bash" && isJsonString(text) ? text : undefined;
-  const skillName = input.tool_input?.skill;
-  const skill = tool === "Skill" && isJsonString(skillName) ? skillName.slice(0, 80) : undefined;
-  const label = command === undefined ? skill : bashLabel(command) || undefined;
-
-  if (tool) record.tool = tool;
-
-  if (tool && input.tool_use_id) record.id = input.tool_use_id;
-
-  if (command !== undefined) record.cls = bashClass(command);
-
-  if (label) record.label = label;
-}
-
-function promptFields(record: ClaudeRecord, input: HookPayload): void {
-  if (!input.prompt) return;
-  record.chars = input.prompt.length;
-
-  if (isWatchPrompt(input.prompt)) record.auto = true;
-}
-
-function agentFields(record: ClaudeRecord, input: HookPayload): void {
-  if (!input.agent_id) return;
-  record.agent = input.agent_id.slice(0, 80);
-
-  if (input.agent_type) record.atype = input.agent_type.slice(0, 80);
-}
-
-/** The fields only some events carry. */
-function eventFields(record: ClaudeRecord, event: ClaudeEvent, input: HookPayload): void {
-  if (SESSION_EVENTS.includes(event) && input.session_id) record.session = input.session_id;
-
-  if (event === "UserPromptSubmit") promptFields(record, input);
-
-  if (event === "Notification" && input.notification_type) record.ntype = input.notification_type;
-
-  if (event === "SessionStart" && input.source) record.source = input.source.slice(0, 20);
-
-  if ((event === "PreCompact" || event === "PostCompact") && input.trigger) record.trigger = input.trigger.slice(0, 20);
-
-  if (event === "SubagentStart" || event === "SubagentStop") agentFields(record, input);
-}
-
-/** The record for a Claude hook payload, or undefined for an event that is not recorded. */
-export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord | undefined {
-  const event = CLAUDE_EVENTS.find((e) => e === input.hook_event_name);
-
-  if (!event) return undefined;
-  const record: ClaudeRecord = { kind: "claude", at, event };
-  toolFields(record, input, TOOL_EVENTS.includes(event) ? input.tool_name : undefined);
-  eventFields(record, event, input);
-
-  return record;
-}
 
 /** A tool call that has started and not yet finished. */
 interface OpenCall {

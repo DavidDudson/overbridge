@@ -28,23 +28,6 @@ export interface HookFacts {
  * The hooks the agent's hooks folder forwards to the repo's own: the client-side hooks husky installs. Server-side hooks never run in a
  * worktree, and `reference-transaction` and `post-index-change` fire on every ref and index update, so they are left out.
  */
-export const GIT_HOOKS = [
-  "applypatch-msg",
-  "pre-applypatch",
-  "post-applypatch",
-  "pre-commit",
-  "pre-merge-commit",
-  "prepare-commit-msg",
-  "commit-msg",
-  "post-commit",
-  "pre-rebase",
-  "post-checkout",
-  "post-merge",
-  "pre-push",
-  "pre-auto-gc",
-  "post-rewrite",
-] as const;
-
 /** `pre-commit` in `overbridge.yml`. */
 export interface PreCommitConfig {
   /** Skip the hook on agent commits when something replaces it (`run`, or one overbridge recognises). Default true. */
