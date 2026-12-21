@@ -4,13 +4,8 @@ default: check
 # `test` includes lint-config.
 check: lint lint-skills typecheck test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
-# No args: the whole suite (every CI test job). With args: those files only.
-[positional-arguments]
-test *args:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ "$#" -gt 0 ]; then exec bun test/run.ts "$@"; fi
-    just lint-config test-mods test-unit-all
+# The config contract and the mod specs. The Rust suite is `rs-test`.
+test: lint-config test-mods
 
 lint:
     bun run lint
@@ -27,17 +22,6 @@ lint-config:
 
 typecheck:
     bun run typecheck
-
-# Unit tests: every non-e2e file, split in two by alternate files (n = 1 or 2).
-test-unit n:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo build --release --locked -p ob
-    export OVERBRIDGE_E2E_BIN="$PWD/target/release/ob"
-    files=$(ls test/*.test.ts | grep -v '/e2e-' | awk -v n={{n}} 'NR % 2 == n % 2')
-    bun test/run.ts $files
-
-test-unit-all: (test-unit "1") (test-unit "2")
 
 # The bundled mods are plain JavaScript; their specs run on node's own runner.
 test-mods:
