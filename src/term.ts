@@ -6,7 +6,6 @@ export const ENTER_SCREEN = `${ESC}[?1049h${ESC}[?25l${ESC}[?1000h${ESC}[?1002h$
 export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h${ESC}[?1049l`;
 
 export const inverse = (s: string) => `${ESC}[7m${s}${ESC}[0m`;
-export const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
 const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
 
 export const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
