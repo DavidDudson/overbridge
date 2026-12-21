@@ -10,7 +10,7 @@ use crate::failure::Failure;
 const USAGE: &str = "usage: overbridge layout fit <pane id> <rows>";
 
 /// `overbridge layout fit`.
-pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let [pane, rows] = words else {
         return Err(Failure::say(USAGE));
     };

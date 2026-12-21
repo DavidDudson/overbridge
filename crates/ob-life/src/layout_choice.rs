@@ -75,12 +75,12 @@ mod tests {
         let meta = tempfile::tempdir()?;
 
         choose(meta.path(), "wide").map_err(|odd| odd.to_string())?;
-        assert!(choose(meta.path(), "huge").is_err());
+        choose(meta.path(), "huge").unwrap_err();
         assert_eq!(fs::read_to_string(meta.path().join(FILE))?, "\"wide\"");
         choose(meta.path(), "clear").map_err(|odd| odd.to_string())?;
         assert!(!meta.path().join(FILE).exists());
         // clearing what is not there is fine
-        assert!(choose(meta.path(), "clear").is_ok());
+        choose(meta.path(), "clear").map_err(|odd| odd.to_string())?;
 
         Ok(())
     }

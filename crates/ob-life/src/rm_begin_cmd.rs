@@ -14,7 +14,7 @@ const USAGE: &str = "usage: overbridge rm <name> --begin [--cause cleanup|kill|w
 const CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
 /// `overbridge rm <name> --begin`.
-pub(crate) fn run(ctx: &mut Ctx<'_>, session: &dyn Session, words: &[&str]) -> Result<(), Failure> {
+pub(crate) fn run(ctx: &Ctx<'_>, session: &dyn Session, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words, &["cause"], &["begin"])?;
     let [name] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));

@@ -71,7 +71,7 @@ pub(crate) enum After {
     ReadFacts,
 }
 
-/// What waits for [`Pane::work`], which runs after the screen says why it waits.
+/// What waits for `Pane::work`, which runs after the screen says why it waits.
 #[derive(Debug)]
 pub(crate) struct Send {
     pub(crate) ws: String,
