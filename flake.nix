@@ -12,6 +12,8 @@
   outputs =
     { self, nixpkgs, rust-overlay, crane }:
     let
+      # The one version of every package here is the workspace's, so a release bump in Cargo.toml reaches every name and binary.
+      version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
       # The dev shell reads rust-toolchain.toml, so the pin has one source of truth.
       withRust = s: import nixpkgs { system = s; overlays = [ rust-overlay.overlays.default ]; };
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
@@ -25,7 +27,7 @@
             filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/rust-style\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/[^/]+\\.md$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null || builtins.match ".*/\\.github(/scripts(/.*)?)?$" path != null || builtins.match ".*/plugin(-review)?(/.*)?$" path != null || builtins.match ".*/crates/ob-gui/assets(/.*)?$" path != null;
             name = "source";
           };
-          common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; version = "0.0.0"; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
+          common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
           cargoArtifacts = craneLib.buildDepsOnly common;
         in
         { inherit pkgs craneLib common cargoArtifacts; };
@@ -83,7 +85,7 @@
         });
         # The plugins, schemas and mods the binaries load from share/overbridge.
         share = pkgs.stdenvNoCC.mkDerivation {
-          pname = "overbridge-share"; version = "0.1.0";
+          pname = "overbridge-share"; inherit version;
           src = ./.;
           dontBuild = true;
           installPhase = ''
@@ -97,13 +99,13 @@
         overbridge = pkgs.runCommand "overbridge-bin" { nativeBuildInputs = [ pkgs.makeWrapper ]; meta.mainProgram = "overbridge"; } ''
           makeWrapper ${self.packages.${s}.ob}/bin/ob $out/bin/overbridge \
             --set-default OVERBRIDGE_SELF overbridge \
-            --set OVERBRIDGE_VERSION ${self.shortRev or self.dirtyShortRev or "dev"} \
+            --set OVERBRIDGE_VERSION v${version} \
             --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
             --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
         '';
         # What `overbridge`, `ob`, `obd` and `ob-hook` install together, so each finds the others on `PATH`.
         default = pkgs.symlinkJoin {
-          name = "overbridge-0.1.0";
+          name = "overbridge-${version}";
           paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ];
           # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
           postBuild = ''

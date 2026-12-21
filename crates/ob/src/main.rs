@@ -57,6 +57,15 @@ fn main() -> Result<()> {
         return ob_mcp::run_child().map_err(anyhow::Error::from);
     }
 
+    if matches!(args.as_slice(), [flag] if flag == "--version" || flag == "-V") {
+        writeln!(
+            std::io::stdout(),
+            "overbridge {}",
+            env!("CARGO_PKG_VERSION")
+        )?;
+        return Ok(());
+    }
+
     // git runs this on every hook of an agent's commit: before any other lookup
     if let Some((_, rest)) = args.split_first().filter(|(first, _)| *first == "git-hook") {
         let words: Vec<String> = rest
