@@ -12,10 +12,7 @@ const WINDOW = 12;
 
 /** Spawns that may stay unbounded, per file: interactive children and detached launchers that nobody awaits. The count may only go down. */
 const ALLOWED = new Map(Object.entries({
-  "src/apps.ts": 2,
-  "src/child.ts": 1,
   "src/git-hook.ts": 3,
-  "src/hooks.ts": 1,
   "src/util.ts": 1,
 }));
 

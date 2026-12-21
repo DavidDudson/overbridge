@@ -1,4 +1,4 @@
-//! The cleanup mark and local review against the TypeScript (`tests/golden/cleanmark.json`, made by `tests/golden/record-cleanmark.ts`).
+//! The cleanup mark and local review against the TypeScript (`tests/golden/cleanmark.json`, frozen: the TypeScript that recorded it is gone).
 
 #[cfg(test)]
 mod cases {

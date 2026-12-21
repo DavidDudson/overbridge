@@ -8,7 +8,7 @@ check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy
 config_tests := "test/config-read.test.ts"
 
 # Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
-macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts"
+macos_tests := "test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts"
 
 # No args: the whole suite (every CI test job). With args: those files only.
 [positional-arguments]
@@ -16,7 +16,7 @@ test *args:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -gt 0 ]; then exec bun test/run.ts "$@"; fi
-    just lint-config test-unit-all test-e2e-check test-e2e-workspace test-e2e-misc
+    just lint-config test-unit-all
 
 lint:
     bun run lint
@@ -45,27 +45,12 @@ test-unit n:
     #!/usr/bin/env bash
     set -euo pipefail
     cargo build --release --locked -p ob
-    export OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" OVERBRIDGE_TS="$PWD/test/helpers/ts-cli.sh"
+    export OVERBRIDGE_E2E_BIN="$PWD/target/release/ob"
     files=$(ls test/*.test.ts | grep -v '/e2e-' | grep -vxF -f <(printf '%s\n' {{config_tests}}) | awk -v n={{n}} 'NR % 2 == n % 2')
     bun test/run.ts $files
 
 test-unit-all: (test-unit "1") (test-unit "2")
 
-# Drives the Rust `ob` binary, which runs `new` itself and execs the TypeScript CLI for the rest.
-test-e2e-check:
-    cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-pre-commit.test.ts
-
-# Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
-test-e2e-workspace:
-    cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts test/e2e-shell.test.ts
-
-test-e2e-misc:
-    cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" OVERBRIDGE_TS="$PWD/test/helpers/ts-cli.sh" bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
-
-# The e2e files in the list drive the Rust `ob` binary, which runs `new` itself.
 test-macos:
     cargo build --release --locked -p ob
     OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts {{macos_tests}}

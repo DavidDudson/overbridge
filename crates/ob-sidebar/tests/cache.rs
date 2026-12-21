@@ -1,4 +1,4 @@
-//! The card label, item id and cache age against the TypeScript (`tests/golden/cache.json`, made by `tests/golden/record-cache.ts`).
+//! The card label, item id and cache age against the TypeScript (`tests/golden/cache.json`, frozen: the TypeScript that recorded it is gone).
 
 #[cfg(test)]
 mod cases {
