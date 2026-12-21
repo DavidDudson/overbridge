@@ -565,6 +565,8 @@ interface GuardConfig {
   readPaths: string[];
   /** Whether a workspace agent may Read the root config.yml (never in a review environment), to write a proposal's diff against it. */
   readRootConfig?: boolean;
+  /** Whether a workspace agent may drive its browser panel through the `chrome-devtools` MCP server (`guard.browser-mcp`); unset means no. */
+  browserMcp?: boolean;
   /** Extra Bash commands to block, with the reason shown to Claude. */
   deny: { pattern: RegExp; reason: string }[];
   /** Programs a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */

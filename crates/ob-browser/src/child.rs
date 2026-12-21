@@ -22,6 +22,7 @@ pub struct ChildProcess {
     args: Vec<String>,
     env: Vec<(String, String)>,
     child: Option<Child>,
+    own_group: bool,
 }
 
 impl ChildProcess {
@@ -32,7 +33,16 @@ impl ChildProcess {
             args,
             env,
             child: None,
+            own_group: true,
         }
+    }
+
+    /// Keeps the browser in this process's group, so ending the group ends both. The holder uses it: its own group is
+    /// the one `browser close` signals.
+    #[must_use]
+    pub const fn in_parent_group(mut self) -> Self {
+        self.own_group = false;
+        self
     }
 
     /// Lets go of the child without ending it: the browser outlives the process that started it.
@@ -77,13 +87,16 @@ impl ChildProcess {
         }
 
         let pipe_mode = if piped { Stdio::piped } else { Stdio::null };
+        if self.own_group {
+            command.process_group(0);
+        }
+
         let mut child = command
             .env("TMPDIR", BROWSER_TMPDIR)
             .envs(self.env.iter().map(|(key, value)| (key, value)))
             .stdin(pipe_mode())
             .stdout(pipe_mode())
             .stderr(Stdio::null())
-            .process_group(0)
             .spawn()
             .map_err(|error| ProcessError(format!("{}: {error}", self.program)))?;
         let pid = child.id();
