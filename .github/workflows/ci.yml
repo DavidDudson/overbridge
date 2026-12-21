@@ -54,6 +54,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: just lint-skills
 
+  lint-config:
+    name: lint / config-schema
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: just lint-config
+
   rust-build:
     name: rust / build
     needs: changes
@@ -265,7 +280,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, lint-skills, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

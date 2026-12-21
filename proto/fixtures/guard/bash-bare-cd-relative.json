@@ -1,0 +1,20 @@
+{
+  "name": "bash-bare-cd-relative",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd && cat ../../w/ws2/x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/x is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}

@@ -1,13 +1,18 @@
 default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs.
-check: lint lint-skills rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+check: lint lint-skills lint-config rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 lint:
     bash .github/scripts/docs-allowlist.sh
 
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
+
+# Config contract: generated schema, example and reference match the section structs, the corpus replays, the README names every schema key.
+lint-config:
+    cargo test --locked -p ob --test config_sections --test config_readme
+    cargo test --locked -p ob-config
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
@@ -67,3 +72,6 @@ rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture 
 rust-nix:
     nix build .#rust --no-link --print-out-paths
 
+# Run the CLI from source
+overbridge *args:
+    cargo run --locked -q -p ob -- {{args}}

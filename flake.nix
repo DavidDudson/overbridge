@@ -22,7 +22,7 @@
           craneLib = (crane.mkLib pkgs).overrideToolchain (p: p.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml);
           src = pkgs.lib.cleanSourceWith {
             src = ./.;
-            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/docs(/rust-style\\.md)?$" path != null || builtins.match ".*/crates/[^/]+/src/[^/]+\\.md$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null;
+            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/rust-style\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/[^/]+\\.md$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null;
             name = "source";
           };
           common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; version = "0.0.0"; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
@@ -72,7 +72,7 @@
           doCheck = false;
           meta.mainProgram = "ob-hook";
         });
-        # `obd`, the daemon.
+        # `obd`, the daemon that fronts the server.
         obd = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "obd";
@@ -80,19 +80,30 @@
           doCheck = false;
           meta.mainProgram = "obd";
         });
-        # The plugins, mods and schemas the binaries load from share/overbridge.
-        share = pkgs.runCommandLocal "overbridge-share" { } ''
-          mkdir -p $out/share/overbridge
-          cp -r ${./.claude-plugin} $out/share/overbridge/.claude-plugin
-          cp -r ${./plugin} $out/share/overbridge/plugin
-          cp -r ${./plugin-review} $out/share/overbridge/plugin-review
-          cp ${./config.schema.json} ${./overbridge.schema.json} $out/share/overbridge/
+        # The plugins, schemas and mods the binaries load from share/overbridge.
+        share = pkgs.stdenvNoCC.mkDerivation {
+          pname = "overbridge-share"; version = "0.1.0";
+          src = ./.;
+          dontBuild = true;
+          installPhase = ''
+            mkdir -p $out/share/overbridge
+            cp -r .claude-plugin plugin plugin-review mods config.schema.json overbridge.schema.json $out/share/overbridge/
+          '';
+        };
+        # `overbridge`: `ob` under the name the generated hooks and layouts call.
+        # OVERBRIDGE_SELF=overbridge keeps them pointing at the PATH binary,
+        # not a store path that goes stale after the next rebuild.
+        overbridge = pkgs.runCommand "overbridge-bin" { nativeBuildInputs = [ pkgs.makeWrapper ]; meta.mainProgram = "overbridge"; } ''
+          makeWrapper ${self.packages.${s}.ob}/bin/ob $out/bin/overbridge \
+            --set-default OVERBRIDGE_SELF overbridge \
+            --set OVERBRIDGE_VERSION ${self.shortRev or self.dirtyShortRev or "dev"} \
+            --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
+            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
         '';
-        # What `overbridge`, `ob`, `obd` and `ob-hook` install together, in one bin folder so each finds the others on PATH.
+        # What `overbridge`, `ob`, `obd` and `ob-hook` install together, so each finds the others on `PATH`.
         default = pkgs.symlinkJoin {
           name = "overbridge-0.1.0";
-          paths = [ self.packages.${s}.share self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook ];
-          postBuild = "ln -s ob $out/bin/overbridge";
+          paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ];
           meta.mainProgram = "overbridge";
         };
       } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });

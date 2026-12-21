@@ -1,4 +1,4 @@
-//! The `ob` binary against a fake TypeScript CLI that prints what it was given.
+//! The `ob` binary: external subcommands, the refusal of an unknown command, and the commands Rust owns.
 
 use std::error::Error;
 use std::os::unix::fs::PermissionsExt as _;
@@ -24,23 +24,27 @@ fn fake_cli(dir: &Path, marker: &str) -> Result<PathBuf, Box<dyn Error>> {
 /// `ob` over the folder holding the fake CLI as its root, so the host's own root and workspace never decide the route.
 fn ob(cli: &Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
-    cmd.env(ob::TS_CLI_VAR, cli)
-        .env("OVERBRIDGE_ROOT", cli.parent().ok_or("no parent")?)
+    cmd.env("OVERBRIDGE_ROOT", cli.parent().ok_or("no parent")?)
         .env_remove("OVERBRIDGE_NAME");
 
     Ok(cmd)
 }
 
 #[test]
-fn runs_the_typescript_cli_with_every_argument_and_its_exit_code() -> Res {
+fn an_external_subcommand_gets_every_argument_the_root_and_its_exit_code() -> Res {
     let dir = temp_dir()?;
-    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let cli = fake_cli(dir.path(), "ext-ran")?;
+    let bin = dir.path().join("bin");
 
-    ob(&cli)?
-        .args(["no-such-command", "--all", "two words"])
+    std::fs::create_dir_all(&bin)?;
+    std::fs::rename(&cli, bin.join("overbridge-hello"))?;
+
+    ob(&bin.join("overbridge-hello"))?
+        .env("PATH", &bin)
+        .args(["hello", "--all", "two words"])
         .assert()
         .code(3)
-        .stdout("arg:no-such-command\narg:--all\narg:two words\nts-ran\n");
+        .stdout("arg:--all\narg:two words\next-ran\n");
 
     Ok(())
 }
@@ -65,13 +69,20 @@ fn a_ported_command_runs_in_rust() -> Res {
 }
 
 #[test]
-fn a_missing_typescript_cli_is_named_in_the_error() -> Res {
+fn an_unknown_command_is_refused_with_the_help() -> Res {
+    let dir = temp_dir()?;
+
     Command::cargo_bin("ob")?
-        .env(ob::TS_CLI_VAR, "/nonexistent/overbridge")
+        .env("OVERBRIDGE_ROOT", dir.path())
+        .env("PATH", dir.path())
+        .env_remove("OVERBRIDGE_NAME")
         .arg("no-such-command")
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("/nonexistent/overbridge"));
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::starts_with(
+            "overbridge: unknown command 'no-such-command'\n\noverbridge (alias: ws)",
+        ));
 
     Ok(())
 }

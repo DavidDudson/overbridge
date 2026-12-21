@@ -25,6 +25,7 @@ struct Query {
 enum Bad {
     Usage,
     Position(String),
+    Foreign(String),
 }
 
 impl Bad {
@@ -34,6 +35,7 @@ impl Bad {
             Self::Position(text) => {
                 format!("{text} is not a position: lines and columns count from 1")
             }
+            Self::Foreign(path) => format!("{path} is outside this workspace"),
         }
     }
 }
@@ -113,7 +115,7 @@ fn diagnostics_body(env: &Env, rest: &[&str]) -> Result<String, Bad> {
         _ => return Err(Bad::Usage),
     };
 
-    Ok(json!({"file": absolute(env, file), "waitMs": wait}).to_string())
+    Ok(json!({"file": scoped(env, file)?, "waitMs": wait}).to_string())
 }
 
 fn query_of(env: &Env, sub: &str, rest: &[&str]) -> Result<Query, Bad> {
@@ -128,7 +130,7 @@ fn query_of(env: &Env, sub: &str, rest: &[&str]) -> Result<Query, Bad> {
     let [file, line, col, extra @ ..] = rest else {
         return Err(Bad::Usage);
     };
-    let path = absolute(env, file);
+    let path = scoped(env, file)?;
     let document = json!({"uri": format!("file://{path}")});
     let position = json!({"line": zero_based(line)?, "character": zero_based(col)?});
     let params = match (sub, extra) {
@@ -152,7 +154,7 @@ fn symbols(env: &Env, rest: &[&str]) -> Result<Query, Bad> {
     let [file, tail @ ..] = rest else {
         return Err(Bad::Usage);
     };
-    let path = absolute(env, file);
+    let path = scoped(env, file)?;
     let document = json!({"uri": format!("file://{path}")});
     let (method, params) = match tail {
         [] => (
@@ -176,6 +178,36 @@ fn zero_based(text: &str) -> Result<u64, Bad> {
         .ok()
         .and_then(|number| number.checked_sub(1))
         .ok_or_else(|| Bad::Position(text.to_owned()))
+}
+
+/// `absolute`, refused when the caller runs in a workspace and the file lies outside its folder: the daemon takes the path from any
+/// opted-in workspace, so the caller's own workspace is checked here, where it is known.
+fn scoped(env: &Env, file: &str) -> Result<String, Bad> {
+    let path = absolute(env, file);
+    let own = env
+        .cwd
+        .strip_prefix(&env.root)
+        .ok()
+        .and_then(|rel| rel.components().next())
+        .map(|first| env.root.join(first));
+
+    match own {
+        Some(dir) => {
+            let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+
+            let at = std::path::Path::new(&path);
+            let climbs = at
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir));
+
+            if !climbs && at.starts_with(&dir) {
+                Ok(path)
+            } else {
+                Err(Bad::Foreign(path))
+            }
+        }
+        None => Ok(path),
+    }
 }
 
 /// The absolute path of `file`, links resolved when it exists.
@@ -289,6 +321,9 @@ mod tests {
     #[case::rename_without_name(&["rename-preview", "a.rs", "1", "1"])]
     #[case::extra(&["definition", "a.rs", "1", "1", "more"])]
     #[case::dangling_lang(&["status", "--lang"])]
+    #[case::other_workspace(&["hover", "/r/ws2/repo/a.rs", "1", "1"])]
+    #[case::climbing_out(&["symbols", "../../ws2/repo/a.rs"])]
+    #[case::diagnostics_elsewhere(&["diagnostics", "/home/u/a.rs"])]
     fn a_bad_call_asks_nothing(#[case] words: &[&str]) {
         let fake = ok("{}");
 

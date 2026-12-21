@@ -1,5 +1,4 @@
-//! The key table every list pane shares: a key means the same action in every pane. It mirrors `src/keys.ts`;
-//! a test reads that file and fails when the two differ.
+//! The key table every list pane shares: a key means the same action in every pane. It is the one table.
 
 use crate::pane::{Key, Modifiers};
 use crate::workspaces::Step;
@@ -36,7 +35,7 @@ pub enum Action {
     Dismiss,
 }
 
-/// Every binding, in the order of `KEYS` in `src/keys.ts`; the first key of an action is the one a legend shows.
+/// Every binding, in table order; the first key of an action is the one a legend shows.
 const KEYS: [(Action, &[&str]); 27] = [
     (Action::Down, &["j", "down"]),
     (Action::Up, &["k", "up"]),
@@ -166,35 +165,6 @@ mod tests {
     use super::{Action, KEYS, WORKSPACE_LIST, action_of, key_name, resolve};
     use crate::pane::{Key, Modifiers};
     use crate::workspaces::Step;
-
-    const KEYS_TS: &str = include_str!("../../../src/keys.ts");
-
-    /// The `[Action.Name, ["a", "b"]]` lines of the `KEYS` table in `src/keys.ts`.
-    fn ts_bindings() -> Vec<(String, Vec<String>)> {
-        KEYS_TS
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("[Action."))
-            .filter_map(|rest| {
-                let (name, keys) = rest.split_once(", [")?;
-                let keys = keys.split('"').skip(1).step_by(2).map(str::to_owned);
-                Some((name.to_owned(), keys.collect()))
-            })
-            .collect()
-    }
-
-    #[test]
-    fn the_table_matches_src_keys_ts() {
-        let rust: Vec<(String, Vec<String>)> = KEYS
-            .iter()
-            .map(|(action, keys)| {
-                (
-                    format!("{action:?}"),
-                    keys.iter().map(|key| (*key).to_owned()).collect(),
-                )
-            })
-            .collect();
-        assert_eq!(rust, ts_bindings());
-    }
 
     #[test]
     fn no_key_means_two_actions() {

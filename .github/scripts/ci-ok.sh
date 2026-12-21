@@ -15,7 +15,7 @@ fail() { echo "ci-ok: $1" >&2; bad=1; }
 gate_for() {
   case "$1" in
     nix-*) echo "$NIX" ;;
-    rust-*|rs-*|gui) echo "$RUST" ;;
+    lint-config|rust-*|rs-*|gui) echo "$RUST" ;;
     lint-skills|changes) echo true ;;
     *) echo true ;;
   esac

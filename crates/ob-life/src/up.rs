@@ -25,8 +25,7 @@ use crate::tab;
 
 const USAGE: &str = "usage: overbridge up [--fresh] | overbridge up <name>";
 
-/// Whether a bare `up` opens the GUI when `[gui] default` is not set. Stays false until `just gui-parity` passes,
-/// which `test/gui-parity.test.ts` checks against this line.
+/// Whether a bare `up` opens the GUI when `[gui] default` is not set. Stays false until the GUI matches tmux.
 const BUILTIN_GUI_DEFAULT: bool = false;
 
 /// What a bare `up` does about the GUI.

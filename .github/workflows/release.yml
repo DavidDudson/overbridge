@@ -1,9 +1,9 @@
 name: release
 
-# semantic-release reads the conventional commits since the last v* tag, tags the version
-# and writes the GitHub release. It never commits back to main: package.json's version is a placeholder.
+# Tags the version and publishes the GitHub release with the per-platform binaries. The version comes from the
+# conventional commits since the last v* tag (`cargo xtask release-next`). Nothing is committed back to main.
 # Pull requests are gated by ci-ok before they merge and ci.yml re-runs on main, so this workflow does
-# not run CI again: it only tags.
+# not run CI again.
 
 on:
   push:
@@ -14,38 +14,97 @@ on:
   # Rerun a release by hand from main after a failed run.
   workflow_dispatch:
 
-# One release at a time. A newer push replaces a run still waiting; semantic-release releases every
-# commit since the last tag, so a replaced run loses nothing. A run in progress is never cancelled.
+# One release at a time. A newer push replaces a run still waiting; a release covers every commit
+# since the last tag, so a replaced run loses nothing. A run in progress is never cancelled.
 concurrency:
   group: release
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  release:
+  version:
     # A manual dispatch can pick any ref; only main releases.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write # tag + GitHub release
-      issues: write # release comments on linked issues
-      pull-requests: write # "released in vX.Y.Z" comments on merged PRs
+    outputs:
+      version: ${{ steps.next.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          # semantic-release walks the history back to the last tag.
+          # Full history: git describe and git log need the commits back to the last v* tag.
           fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - id: next
+        shell: bash # -eo pipefail: a failing git log must not read as "nothing to release"
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*')
+          version=$(git log --format=%B%x00 "$last"..HEAD | cargo run --locked -q -p xtask -- release-next "$last")
+          echo "last=$last version=${version:-none}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # semantic-release runs on Node.
-      - uses: actions/setup-node@v4
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    name: build / ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: x86_64-linux, os: ubuntu-latest }
+          - { target: aarch64-linux, os: ubuntu-24.04-arm }
+          - { target: aarch64-darwin, os: macos-latest }
+    env:
+      VERSION: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: 24
+          save-if: false # published binaries never come from a cache this job wrote
+      - name: Build
+        shell: bash
+        run: |
+          OVERBRIDGE_VERSION="$VERSION" OVERBRIDGE_BUILD_TIME="$(git show -s --format=%ct HEAD)" \
+            cargo build --release --locked -p ob -p obd -p ob-hook
+      - name: Package
+        shell: bash
+        run: |
+          name="overbridge-$VERSION-${{ matrix.target }}"
+          mkdir "$name"
+          cp target/release/ob target/release/obd target/release/ob-hook "$name"/
+          tar -czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            overbridge-*.tar.gz
+            overbridge-*.tar.gz.sha256
+          if-no-files-found: error
 
-      - uses: oven-sh/setup-bun@v2
-
-      - run: bun install --frozen-lockfile
-
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the tag and the GitHub release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
       - name: Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx --no-install semantic-release
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # A draft has no tag: it goes public, and the tag appears, only once every asset is attached.
+          tag="v${{ needs.version.outputs.version }}"
+          gh release create "$tag" assets/*.tar.gz assets/*.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --draft
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false

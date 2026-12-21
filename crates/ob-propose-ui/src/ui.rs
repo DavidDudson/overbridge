@@ -388,9 +388,10 @@ fn head_rows(batch: &Batch, proposal: &ChangeProposal) -> Vec<String> {
             "{}{}",
             bold(&format!("propose {place} of {}", batch.proposals.len())),
             dim(&format!(
-                " · {decided} decided · {} · {}{revision}{applied}",
+                " · {decided} decided · {} · {} in {}{revision}{applied}",
                 proposal.kind.word(),
-                safe(&proposal.file)
+                safe(&proposal.file),
+                safe(&proposal.dir)
             ))
         ),
         dim(&format!("why: {}", safe(&proposal.why))),

@@ -12,10 +12,10 @@ paths:
   - "crates/ob-sweep/src/review.rs"
   - "src/local-review*.ts"
   - "crates/ob-work/src/audited.rs"
+  - "crates/ob-proto/src/history/ops.rs"
   - "crates/ob-work/src/repo_unlock.rs"
   - "crates/ob-work/src/scratch_tree.rs"
   - "crates/ob-work/src/pr_thread/**"
-  - "src/history.ts"
 ---
 
 - Keep the sweep rules pure over injected facts. Change a rule and `proto/fixtures/sweep/cases.json` together by hand. `crates/ob-sweep/tests/golden.rs` replays it.
@@ -39,7 +39,7 @@ paths:
 - Write `review-held` files two-space JSON, 0600, atomic.
 - Replay review output from the goldens in `crates/ob-work/tests/golden/` and keep them in step with the Rust rule.
 
-- Give a new audited command an action in `AuditAction` (`src/history.ts`), a refusal test, and a line in the README and the workspace skill.
+- Give a new audited command an action in `AuditAction` (`crates/ob-proto/src/history/ops.rs`), a refusal test, and a line in the README and the workspace skill.
 - Split each audited command into a pure refusal and an I/O half over injected deps. Write the `AuditRecord`, refusals included.
 - Refuse an `OVERBRIDGE_NAME` that disagrees with the cwd's workspace (`bound_workspace`).
 - Take no path or id beyond what the command validates.

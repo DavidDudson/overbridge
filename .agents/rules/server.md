@@ -2,7 +2,6 @@
 paths:
   - "src/server-*.ts"
   - "crates/obd/src/**"
-  - "src/version.ts"
   - "crates/obd-cmd/**"
   - "crates/ob/src/lib.rs"
   - "crates/obd/**"

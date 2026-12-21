@@ -1,16 +1,10 @@
-//! The dispatcher behind the `ob` binary: per command, run it in Rust or hand it to the TypeScript CLI.
+//! The dispatcher behind the `ob` binary: per command, say whether Rust owns it.
 //!
 //! The decision is a pure function over a registry of ported commands, so porting a command only adds a registry row.
 
 pub mod sections;
 
 use std::ffi::OsString;
-
-/// The environment variable naming the TypeScript CLI to run.
-pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
-
-/// The TypeScript CLI when `OVERBRIDGE_TS` is unset: `overbridge` on `PATH`.
-pub const DEFAULT_TS_CLI: &str = "overbridge";
 
 /// Who runs a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +29,7 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     })
 }
 
-/// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else TypeScript.
+/// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else `TypeScript` (an external subcommand or an unknown one).
 #[must_use]
 pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
     if is_ported(ported, args) {
@@ -103,13 +97,6 @@ pub const SANDBOX: &[Ported] = &[&["sandbox"]];
 
 /// The commands `obd-client` runs with the process's stdout, stderr and exit code: `server` and `serve`.
 pub const SERVER: &[Ported] = obd_client::SERVER_ROUTES;
-
-/// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
-#[must_use]
-pub fn ts_cli(var: Option<OsString>) -> OsString {
-    var.filter(|value| !value.is_empty())
-        .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
-}
 
 /// Whether `args` is exactly `mcp`: the stdio tool server, which `ob` serves itself.
 #[must_use]
@@ -294,15 +281,5 @@ mod tests {
     #[case(&[], false)]
     fn mcp_is_the_bare_word(#[case] words: &[&str], #[case] want: bool) {
         assert_eq!(is_mcp(&args(words)), want);
-    }
-
-    #[test]
-    fn ts_cli_defaults_to_overbridge_on_path() {
-        assert_eq!(ts_cli(None), OsString::from("overbridge"));
-        assert_eq!(ts_cli(Some(OsString::new())), OsString::from("overbridge"));
-        assert_eq!(
-            ts_cli(Some("/x/overbridge".into())),
-            OsString::from("/x/overbridge")
-        );
     }
 }

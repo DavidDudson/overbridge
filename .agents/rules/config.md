@@ -1,8 +1,6 @@
 ---
 paths:
   - "crates/ob-config/**"
-  - "src/project-config.ts"
-  - "src/config-read.ts"
   - "src/config.ts"
   - "src/hooks.ts"
   - "config.schema.json"
@@ -16,7 +14,7 @@ paths:
   - "config.sections.example.yml"
 ---
 
-- Parse and validate config only in `crates/ob-config`; TypeScript reads the result through `ob config root|resolve` (`src/config-read.ts`).
+- Parse and validate config only in `crates/ob-config`.
 - Keep `overbridge.schema.json` and `overbridge.example.yml` in step with the repo-file keys, and `config.schema.json` with the root keys. Name every new key in the README too.
 - Read config that can loosen safety (`hooks`, `buttons`, `guard`, `timeouts`, `check-scope`, `native-tools`, `logs`, `gh-bulk`, the queue limits) only from the root `config.yml`. Reject it in a repo file in `validate_config`.
 - Resolve layers as `defaults` < repo file < `repos.<name>`. Load repo config through `loadRepoConfig`/`loadConfigFile`.

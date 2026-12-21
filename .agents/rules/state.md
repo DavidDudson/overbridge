@@ -9,8 +9,6 @@ paths:
   - "test/run.ts"
   - "test/helpers/**"
   - "test/e2e-*.test.ts"
-  - "src/agent-kind.ts"
-  - "src/agent-rules.ts"
   - "src/agy.ts"
   - "src/send.ts"
   - "src/admin.ts"

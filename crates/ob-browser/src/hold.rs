@@ -169,6 +169,9 @@ impl Write for ToClient {
     }
 }
 
+/// CDP requests that load a page: their `url` must be http(s) or `about:blank`, so a client cannot open `file:` or `javascript:` (the address bar refuses them in `normalize_url`, which a CDP client skips).
+const NAVIGATING: [&str; 2] = ["Page.navigate", "Target.createTarget"];
+
 /// CDP requests an agent's client may never send: they would end or crash the user's panel.
 const REFUSED: [&str; 3] = ["Browser.close", "Browser.crash", "Browser.crashGpuProcess"];
 
@@ -213,6 +216,13 @@ enum Verdict {
 }
 
 /// A request that is not a JSON object with a string `method` is dropped: the holder does not forward what it cannot read.
+/// Whether `url` is a page the panel may load.
+fn web_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+
+    lower == "about:blank" || lower.starts_with("http://") || lower.starts_with("https://")
+}
+
 fn judge(frame: &[u8]) -> Verdict {
     let Ok(request) = serde_json::from_slice::<serde_json::Value>(frame) else {
         return Verdict::Drop;
@@ -220,6 +230,23 @@ fn judge(frame: &[u8]) -> Verdict {
     let Some(method) = request.get("method").and_then(serde_json::Value::as_str) else {
         return Verdict::Drop;
     };
+
+    if NAVIGATING.contains(&method) {
+        let url = request.pointer("/params/url");
+
+        if url.is_some_and(|url| !url.as_str().is_some_and(web_url)) {
+            let mut answer = serde_json::json!({
+                "id": request.get("id"),
+                "error": {"code": -32000, "message": "only http(s) and about:blank pages may be opened"},
+            })
+            .to_string()
+            .into_bytes();
+
+            answer.push(0);
+
+            return Verdict::Answer(answer);
+        }
+    }
 
     if !REFUSED.contains(&method) {
         return Verdict::Pass;
@@ -336,6 +363,23 @@ mod tests {
         assert_eq!(
             String::from_utf8(answered).unwrap(),
             "{\"id\":2,\"result\":{}}\0{\"id\":3,\"result\":{}}\0"
+        );
+    }
+
+    #[test]
+    fn a_page_that_is_not_web_is_refused_and_a_web_page_goes_through() {
+        let requests = b"{\"id\":1,\"method\":\"Page.navigate\",\"params\":{\"url\":\"file:///etc/passwd\"}}\0{\"id\":2,\"method\":\"Target.createTarget\",\"params\":{\"url\":\" javascript:alert(1)\"}}\0{\"id\":3,\"method\":\"Page.navigate\",\"params\":{\"url\":\"HTTP://localhost:3000/\"}}\0{\"id\":4,\"method\":\"Target.createTarget\",\"params\":{\"url\":\"about:blank\"}}\0";
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(requests.as_slice(), &mut sent, &mut answered);
+
+        assert_eq!(
+            String::from_utf8(sent).unwrap(),
+            "{\"id\":3,\"method\":\"Page.navigate\",\"params\":{\"url\":\"HTTP://localhost:3000/\"}}\0{\"id\":4,\"method\":\"Target.createTarget\",\"params\":{\"url\":\"about:blank\"}}\0"
+        );
+        assert_eq!(
+            String::from_utf8(answered).unwrap(),
+            "{\"id\":1,\"error\":{\"code\":-32000,\"message\":\"only http(s) and about:blank pages may be opened\"}}\0{\"id\":2,\"error\":{\"code\":-32000,\"message\":\"only http(s) and about:blank pages may be opened\"}}\0"
         );
     }
 

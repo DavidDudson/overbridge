@@ -1,9 +1,7 @@
 ---
 paths:
-  - "src/cli.ts"
-  - "src/git-hook.ts"
-  - "src/pre-commit.ts"
-  - "test/pre-commit.test.ts"
+  - "crates/ob-ws/src/precommit.rs"
+  - "crates/ob-ws/src/git_hook*.rs"
   - "crates/ob-hook/src/timing.rs"
   - "crates/ob-hook/**"
   - "crates/ob-guard/**"
@@ -19,14 +17,11 @@ paths:
   - "crates/ob-hook/src/stop.rs"
   - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"
-  - "docs/bench/**"
-  - "tools/mcp-rss.ts"
 ---
 
-- Keep `src/cli.ts` free of static imports; load `main.ts` and `git-hook.ts` with dynamic `import()` so a git hook starts fast.
-- Dispatch `git-hook` before `main.ts` loads. Import only `paths.ts`, `pre-commit.ts`, `util.ts` and node builtins at the top of `git-hook.ts`; load `config-read.ts` lazily and only for `pre-commit` and `pre-push`.
+- Dispatch `git-hook` first in `crates/ob/src/main.rs`, before any other command loads, so a git hook starts fast.
+- Add a newly recognised hook to `detect_run` in `crates/ob-ws/src/precommit.rs` with a test case.
 - Make a hook script run the repo's own hook when overbridge is gone, and give each script its own folder so a hook under another root never loops.
-- Add a newly recognised hook to `detectRun` in `src/pre-commit.ts` with a case in `test/pre-commit.test.ts`.
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.
@@ -40,6 +35,7 @@ paths:
 - `crates/ob-hook/src/agy.rs` imports only `json.ts`. Do not add imports to files the hook loads without reading the hook's load list.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
+- Scan every shell word that holds a `/` for a foreign path, not only rooted ones, and fail closed on a relative path after a `cd` the guard cannot resolve.
 - Refuse `git rebase` and rebasing `git pull` against a shared checkout (any path under the root outside the workspace and its scratch folder). `read-paths` never relaxes this. `crates/ob-guard/tests/no_shared_rebase.rs` fails when overbridge's own sources add a `git rebase` other than `sync-main --rebase`.
 - Keep the guard's Bash rules in `BASH_RULES` and advice in `native.rs` over `proto/native-tools.json`. A dropped advice must still yield when a later rule blocks.
 - Keep `guard apply|reject` and `admin` user-only in `BASH_RULES`.
