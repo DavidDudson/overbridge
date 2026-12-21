@@ -32,12 +32,12 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Full history: git describe and git log need the commits back to the last v* tag.
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - id: next
         shell: bash # -eo pipefail: a failing git log must not read as "nothing to release"
         run: |
@@ -59,12 +59,16 @@ jobs:
           - { target: x86_64-linux, os: ubuntu-latest }
           - { target: aarch64-linux, os: ubuntu-24.04-arm }
           - { target: aarch64-darwin, os: macos-latest }
+    permissions:
+      contents: read
+      id-token: write # the provenance attestation is signed with this job's OIDC identity
+      attestations: write
     env:
       VERSION: v${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: false # published binaries never come from a cache this job wrote
       - name: Build
@@ -80,7 +84,11 @@ jobs:
           cp target/release/ob target/release/obd target/release/ob-hook "$name"/
           tar -czf "$name.tar.gz" "$name"
           shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
-      - uses: actions/upload-artifact@v4
+      - name: Attest provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: overbridge-*.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.target }}
           path: |
@@ -95,7 +103,7 @@ jobs:
     permissions:
       contents: write # the tag and the GitHub release
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: assets
           merge-multiple: true
