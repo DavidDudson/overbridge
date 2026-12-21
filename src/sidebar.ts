@@ -19,7 +19,6 @@ import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
 import { stackBranches } from "./stack";
-import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
 import { cardId, cardLabel, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
@@ -97,7 +96,7 @@ export interface Entry {
   card?: StateCard;
   /** A workspace's check queue class icon; it leads the status line, under the agent glyph. */
   priorityIcon?: string;
-  /** Its class rose, but processes started under the old class keep their nice until they restart. */
+  /** Its class rose, but processes started under the old class keep their nice until they restart. Set by the golden recorder only. */
   priorityStuck?: boolean;
   /** The machine-pressure loop stopped one of its build trees; it resumes when the machine is calm. */
   asleep?: boolean;
@@ -254,7 +253,6 @@ function recordFields(ws: string, w: WorkspaceState): Partial<Entry> {
     ...when("blocked", w.removalBlocked),
     ...when("cleanup", cleanupText(ws, w)),
     ...when("localReview", localReviewText(ws, w)),
-    ...when("priorityStuck", Boolean(readPriorityReportCached().workspaces[ws]?.stuck)),
     ...when("asleep", readAsleepCached().has(ws)),
   };
 }

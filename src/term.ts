@@ -7,7 +7,7 @@ export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h$
 
 export const inverse = (s: string) => `${ESC}[7m${s}${ESC}[0m`;
 export const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
-export const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
+const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
 
 export const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
 
@@ -15,9 +15,6 @@ export type Color = keyof typeof COLORS;
 
 /** Whether `name` is one of the colours. */
 export const isColor = (name: string): name is Color => Object.hasOwn(COLORS, name);
-
-/** `s` padded with spaces to `width` columns by display width, so emoji cells line up. */
-export const cell = (s: string, width: number): string => s + " ".repeat(Math.max(0, width - textWidth(s)));
 
 /** `s` without control characters, so API text cannot move the cursor or spoof a row on the tty. */
 export const stripControl = (s: string): string => [...s].filter((c) => !isControlCode(c.codePointAt(0)!)).join("");
@@ -57,17 +54,6 @@ export function fit(text: string, width: number): string {
   }
 
   return `${out}…${" ".repeat(width - 1 - used)}`;
-}
-
-/** `text` in `width` columns, keeping its end visible: a cut starts with an ellipsis, so a prompt's cursor stays on screen. */
-export function fitTail(text: string, width: number): string {
-  if (textWidth(text) <= width) {
-    return fit(text, width);
-  }
-
-  const tail = [...text].reduceRight((kept, ch) => (textWidth(ch + kept) <= width - 1 ? ch + kept : kept), "");
-
-  return fit(`…${tail}`, width);
 }
 
 /** Colour and weight sequences, the only escapes a styled row carries. */

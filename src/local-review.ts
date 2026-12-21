@@ -69,5 +69,3 @@ export function localReviewRows(state: State, report: (ws: string, e: Thrown) =>
     })
     .toSorted((a, b) => b.since.localeCompare(a.since) || naturalSort(a.ws, b.ws));
 }
-
-export { awaitsLocalReview } from "./cleanup-mark";

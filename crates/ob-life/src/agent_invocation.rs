@@ -93,7 +93,7 @@ fn launch_of_workspace(
     record: &serde_json::Map<String, Value>,
     agent: &str,
 ) -> Result<AgentLaunch, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = load_root_layers(&ctx.env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let root: Option<AgentLaunch> = layers
         .to_json()
@@ -108,7 +108,7 @@ pub(crate) fn mcp_json(ctx: &mut Ctx<'_>) -> String {
     mcp_json_with(ctx, false)
 }
 
-/// [`mcp_json`] for a workspace: with the browser panel's DevTools server when the root config's `guard.browser-mcp` is on.
+/// [`mcp_json`] for a workspace: with the browser panel's `DevTools` server when the root config's `guard.browser-mcp` is on.
 fn workspace_mcp_json(ctx: &mut Ctx<'_>) -> String {
     let layers = load_root_layers(&ctx.env.root.join("config.yml")).ok();
     let browser = layers

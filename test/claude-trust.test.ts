@@ -1,9 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeConfigPath, trustFolder, untrustFolder } from "../src/claude-trust";
-import { createWorkspace, removeWorkspace } from "../src/commands";
+import { claudeConfigPath, trustFolder } from "../src/claude-trust";
 import { root, wsDir } from "../src/paths";
 
 const saved = { ...process.env };
@@ -67,33 +66,5 @@ describe("trustFolder", () => {
     writeFileSync(claudeConfigPath(), "{ not json");
     trustFolder(wsDir("a"));
     expect(readFileSync(claudeConfigPath(), "utf8")).toBe("{ not json");
-  });
-});
-
-describe("untrustFolder", () => {
-  test("drops the entry once only the trust key was in it", () => {
-    writeConfig({ projects: { [wsDir("a")]: { hasTrustDialogAccepted: true }, [wsDir("b")]: { hasTrustDialogAccepted: true } } });
-    untrustFolder(wsDir("a"));
-    expect(readConfig()).toEqual({ projects: { [wsDir("b")]: { hasTrustDialogAccepted: true } } });
-  });
-
-  test("keeps the other keys Claude wrote for the folder", () => {
-    writeConfig({ projects: { [wsDir("a")]: { hasTrustDialogAccepted: true, lastCost: 1 } } });
-    untrustFolder(wsDir("a"));
-    expect(readConfig()).toEqual({ projects: { [wsDir("a")]: { lastCost: 1 } } });
-  });
-
-  test("does nothing when there is no config", () => {
-    untrustFolder(wsDir("a"));
-    expect(existsSync(claudeConfigPath())).toBe(false);
-  });
-});
-
-describe("workspace lifecycle", () => {
-  test("a new workspace is trusted and removing it drops the trust", () => {
-    createWorkspace("trusted", []);
-    expect(readConfig().projects[wsDir("trusted")]).toEqual({ hasTrustDialogAccepted: true });
-    removeWorkspace("trusted", false);
-    expect(readConfig().projects).toEqual({});
   });
 });

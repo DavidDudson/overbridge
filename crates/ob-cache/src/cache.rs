@@ -1,4 +1,4 @@
-//! The cache itself: the decisions of `Cache.get` in `src/server-cache.ts`, made synchronously at call time, then a
+//! The cache itself: the decisions of a cache `get`, made synchronously at call time, then a
 //! future that waits for the flight they chose.
 
 use std::fmt::{self, Display};

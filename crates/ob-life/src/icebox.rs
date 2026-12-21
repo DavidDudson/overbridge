@@ -80,9 +80,11 @@ fn refuse(
     ws: &str,
     record: &Record,
     repos: &[String],
-    keeps_commits: bool,
-    for_checks: bool,
+    how: &Freezing<'_>,
 ) -> Result<(), Failure> {
+    let keeps_commits = how.keeps_commits;
+    let for_checks = how.for_checks();
+
     if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Err(Failure::say(format!(
             "{ws} is an orchestration tab; it cannot be iceboxed"
@@ -94,10 +96,11 @@ fn refuse(
     if record.contains_key("iceboxed") {
         return Err(Failure::say(format!("{ws} is already iceboxed")));
     }
-    if for_checks {
-        return Ok(());
-    }
-    let unsaved = unsaved(&ctx.env.root, ws, repos, keeps_commits);
+    let unsaved = if for_checks {
+        Vec::new()
+    } else {
+        unsaved(&ctx.env.root, ws, repos, keeps_commits)
+    };
 
     if unsaved.is_empty() {
         Ok(())
@@ -468,8 +471,13 @@ pub(crate) struct Freezing<'how> {
     pub(crate) reclaim: Reclaim,
     /// Unpushed commits are kept; only uncommitted changes refuse.
     pub(crate) keeps_commits: bool,
-    /// Waiting on queued checks: any work state is kept, the checks keep running, and nothing is refused for unsaved work.
-    pub(crate) for_checks: bool,
+}
+
+impl Freezing<'_> {
+    /// A workspace frozen while its queued checks run keeps them running and reclaims nothing, so it has no unsaved work to refuse.
+    fn for_checks(&self) -> bool {
+        self.reason == "check-wait" && !self.reclaim.prune && !self.reclaim.drop_worktree
+    }
 }
 
 /// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed, reclaim what was asked and close
@@ -482,7 +490,9 @@ pub(crate) fn freeze(
 ) -> Result<String, Failure> {
     let repos = repo_names(record)?;
 
-    refuse(ctx, ws, record, &repos, how.keeps_commits, how.for_checks)?;
+    let for_checks = how.for_checks();
+
+    refuse(ctx, ws, record, &repos, how)?;
     let paths = if how.reclaim.prune {
         prune_paths(ctx, ws, &repos)?
     } else {
@@ -506,7 +516,7 @@ pub(crate) fn freeze(
         }
     }
     close_browsers(&host, &ctx.env.root, ws);
-    if !how.for_checks {
+    if !for_checks {
         stop_checks_for(ws, &ctx.env.meta().join("check-queue"), kill_grace_ms(ctx))
             .map_err(|failed| Failure::say(failed.to_string()))?;
     }
@@ -584,7 +594,6 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             next: &next,
             reclaim,
             keeps_commits: false,
-            for_checks: false,
         },
     )?;
 

@@ -229,9 +229,10 @@ fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
         let Some(bottom) = chain.front().copied() else {
             break;
         };
+        let (base, own_number) = (&bottom.base, bottom.number);
         let mut parents = prs
             .iter()
-            .filter(|pr| pr.head == bottom.base && pr.number != bottom.number);
+            .filter(|pr| pr.number != own_number && pr.head == *base);
 
         match (parents.next(), parents.next()) {
             (Some(parent), None) if !chain.iter().any(|seen| seen.number == parent.number) => {
@@ -245,9 +246,10 @@ fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
         let Some(top) = chain.back().copied() else {
             break;
         };
+        let (head, own_number) = (&top.head, top.number);
         let mut children = prs
             .iter()
-            .filter(|pr| pr.base == top.head && pr.number != top.number);
+            .filter(|pr| pr.number != own_number && pr.base == *head);
 
         match (children.next(), children.next()) {
             (Some(child), None) if !chain.iter().any(|seen| seen.number == child.number) => {
@@ -622,10 +624,10 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
     };
 
-    if matches!(*action, "merge" | "ready" | "auto" | "no-auto") {
-        if let Some(said) = run.stack(action, &target) {
-            return Ok(said);
-        }
+    if matches!(*action, "merge" | "ready" | "auto" | "no-auto")
+        && let Some(said) = run.stack(action, &target)
+    {
+        return Ok(said);
     }
 
     Ok(match *action {

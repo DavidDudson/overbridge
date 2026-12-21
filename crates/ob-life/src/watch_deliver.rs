@@ -64,7 +64,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
         ctx,
         ws,
         &[],
-        entry.agent.as_ref().map(|agent| agent.as_str()),
+        entry.agent.as_ref().map(ob_proto::state::AgentKind::as_str),
         None,
     )?;
 

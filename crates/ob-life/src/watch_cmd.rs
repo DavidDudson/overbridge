@@ -59,7 +59,7 @@ fn effect(
     }
     if kind == "local-review" {
         return crate::watch_local_review::tick(ctx)
-            .map(|frozen| Value::from(frozen))
+            .map(Value::from)
             .map_err(said);
     }
     if kind == "blockers" {
@@ -114,7 +114,6 @@ fn effect(
                     next: field(input, "next")?,
                     reclaim: Reclaim::default(),
                     keeps_commits: false,
-                    for_checks: true,
                 },
             )
             .map_err(said)?;
