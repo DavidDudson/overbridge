@@ -50,9 +50,9 @@ fn ten_thousand_writes_each_from_two_writers_lose_and_tear_nothing() -> Result<(
     std::fs::create_dir_all(meta.as_ref())?;
 
     let (first, second) = thread::scope(|scope| {
-        let a = scope.spawn(|| writer(&meta, "a"));
-        let b = scope.spawn(|| writer(&meta, "b"));
-        (a.join(), b.join())
+        let left = scope.spawn(|| writer(&meta, "a"));
+        let right = scope.spawn(|| writer(&meta, "b"));
+        (left.join(), right.join())
     });
     first.ok().ok_or("writer a panicked")??;
     second.ok().ok_or("writer b panicked")??;
