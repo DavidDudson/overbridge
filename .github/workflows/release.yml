@@ -1,35 +1,33 @@
 name: release
 
-# semantic-release reads the conventional commits since the last v* tag, tags the version,
-# publishes @daviddudson/overbridge to GitHub Packages and writes the GitHub release.
-# It never commits back to main: package.json's version is a placeholder.
+# semantic-release reads the conventional commits since the last v* tag, tags the version
+# and writes the GitHub release. It never commits back to main: package.json's version is a placeholder.
+# Pull requests are gated by ci-ok before they merge and ci.yml re-runs on main, so this workflow does
+# not run CI again: it only tags.
 
 on:
   push:
     branches: [main]
+    # A docs-only push can't change the version. Other Markdown is code (embedded prompts, skills, the
+    # rust-style guide the xtask test compiles), so it still runs.
+    paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md"]
   # Rerun a release by hand from main after a failed run.
   workflow_dispatch:
 
-# No workflow-level concurrency: a group there queues one pending run and cancels the older ones,
-# so every merged commit but the last showed "cancelled". CI runs per commit, in full. Only the
-# publish job below is serialised; semantic-release releases every commit since the last tag, so a
-# superseded publish loses nothing.
-jobs:
-  ci:
-    uses: ./.github/workflows/ci.yml
+# One release at a time. A newer push replaces a run still waiting; semantic-release releases every
+# commit since the last tag, so a replaced run loses nothing. A run in progress is never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
+jobs:
   release:
-    needs: ci
-    # A manual dispatch can pick any ref; only main publishes.
+    # A manual dispatch can pick any ref; only main releases.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: release
-      cancel-in-progress: false
     permissions:
       contents: write # tag + GitHub release
-      packages: write # npm publish to GitHub Packages
       issues: write # release comments on linked issues
       pull-requests: write # "released in vX.Y.Z" comments on merged PRs
     steps:
@@ -38,7 +36,7 @@ jobs:
           # semantic-release walks the history back to the last tag.
           fetch-depth: 0
 
-      # semantic-release and npm publish run on Node.
+      # semantic-release runs on Node.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -50,6 +48,4 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # @semantic-release/npm authenticates against publishConfig.registry with this.
-          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx --no-install semantic-release
