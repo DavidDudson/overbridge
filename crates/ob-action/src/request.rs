@@ -557,8 +557,9 @@ fn ci_rerun_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<()
 /// `%<digits>`, as tmux names a pane.
 #[must_use]
 pub fn is_pane_id(text: &str) -> bool {
-    text.strip_prefix('%')
-        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+    text.strip_prefix('%').is_some_and(|digits| {
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 /// `layout fit <pane id> <rows>`.
@@ -620,7 +621,12 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
-        Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send | Action::Next => {
+        Action::Start
+        | Action::Rm
+        | Action::Icebox
+        | Action::Thaw
+        | Action::Send
+        | Action::Next => {
             vec![action.name().to_owned()]
         }
         Action::AppStart | Action::AppStop => vec!["app".to_owned()],
@@ -791,7 +797,10 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             }
         }
         ["layout", "pane", workspace, pane, tail @ ..]
-            if matches!(tail, [] | ["--open"] | ["--anchor", _] | ["--open", "--anchor", _]) =>
+            if matches!(
+                tail,
+                [] | ["--open"] | ["--anchor", _] | ["--open", "--anchor", _]
+            ) =>
         {
             put("workspace", workspace);
             put("pane", pane);

@@ -53,31 +53,36 @@ pub(crate) fn drive(
     mux: &dyn ob_life::Session,
     extra: &[(&str, &str)],
 ) -> Res<Ran> {
-    drive_with(world, bound, words, mux, extra, "")
+    drive_with(
+        world,
+        bound,
+        words,
+        mux,
+        Opts {
+            extra,
+            ..Opts::default()
+        },
+    )
 }
 
-/// `drive` with `stdin` piped to the command.
+/// What `drive_with` adds to a command: environment variables set over the fixed ones, what it reads on stdin, and the `obd` answering the session calls.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Opts<'a> {
+    pub(crate) extra: &'a [(&'a str, &'a str)],
+    pub(crate) stdin: &'a str,
+    pub(crate) obd: Option<&'a ob_life::SocketApi>,
+}
+
+/// `drive` with the options of `opts`.
 pub(crate) fn drive_with(
     world: &World,
     bound: Option<&str>,
     words: &[String],
     mux: &dyn ob_life::Session,
-    extra: &[(&str, &str)],
-    stdin: &str,
+    opts: Opts<'_>,
 ) -> Res<Ran> {
-    drive_obd(world, bound, words, mux, extra, stdin, None)
-}
+    let Opts { extra, stdin, obd } = opts;
 
-/// `drive_with` with `obd` answering the session calls.
-pub(crate) fn drive_obd(
-    world: &World,
-    bound: Option<&str>,
-    words: &[String],
-    mux: &dyn ob_life::Session,
-    extra: &[(&str, &str)],
-    stdin: &str,
-    obd: Option<&ob_life::SocketApi>,
-) -> Res<Ran> {
     let env = Env {
         root: world.root.clone(),
         cwd: world.root.clone(),

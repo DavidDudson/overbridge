@@ -8,10 +8,10 @@ import { REQUIRED_SKILLS, skillDirs } from "./plugins";
 import { fail, log, shellQuote } from "./util";
 
 /** agy's customization folder inside the workspace. */
-export const AGY_DIR = ".agents";
+const AGY_DIR = ".agents";
 
 /** The instruction file agy reads from its start folder up. */
-export const AGY_BRIEF = "AGENTS.md";
+const AGY_BRIEF = "AGENTS.md";
 
 /** Name of overbridge's entry in `hooks.json`; agy keys each set of hooks by name. */
 const HOOK_NAME = "overbridge";

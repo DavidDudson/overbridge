@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::hosted::SessionApi;
+use crate::hosted::SessionApi as _;
 use crate::hosted_net::SocketApi;
 use crate::layout::own_command;
 use crate::opening::log;
@@ -153,17 +153,15 @@ fn serve_refresh(obd: Option<&SocketApi>, stale: &[String]) -> BTreeSet<String> 
     };
 
     thread::scope(|scope| {
-        let asked: Vec<_> = stale
-            .iter()
-            .filter(|ws| is_segment(ws))
-            .map(|ws| {
-                scope.spawn(move || {
-                    let reply = host.call("POST", &format!("/refresh/top/{ws}"), None);
+        let mut asked = Vec::new();
 
-                    (ws.clone(), reply.is_some_and(|answer| answer.status == 200))
-                })
-            })
-            .collect();
+        for ws in stale.iter().filter(|ws| is_segment(ws)) {
+            asked.push(scope.spawn(move || {
+                let reply = host.call("POST", &format!("/refresh/top/{ws}"), None);
+
+                (ws.clone(), reply.is_some_and(|answer| answer.status == 200))
+            }));
+        }
 
         asked
             .into_iter()
@@ -253,7 +251,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
         Ok(Some(root)) => root,
         Ok(None) => return,
         Err(fault) => {
-            log(ctx, &format!("blocked workspaces not checked: {}", fault));
+            log(ctx, &format!("blocked workspaces not checked: {fault}"));
             return;
         }
     };
@@ -382,12 +380,12 @@ pub(crate) fn run(
         now_ms,
         workspaces,
     };
-    let stale = stale_candidates(&state, now_ms, &alive, |ws| {
+    let overdue = stale_candidates(&state, now_ms, &alive, |ws| {
         world.cache_at(ws).ok().flatten()
     });
     let mut refresher = Refresher {
         env,
-        served: serve_refresh(ctx.obd, &stale),
+        served: serve_refresh(ctx.obd, &overdue),
     };
     let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 

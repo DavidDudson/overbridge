@@ -54,7 +54,7 @@ fn effect(
     }
     if kind == "local-review" {
         return crate::watch_local_review::tick(ctx)
-            .map(|frozen| Value::from(frozen))
+            .map(Value::from)
             .map_err(said);
     }
     if kind == "blockers" {

@@ -1,7 +1,7 @@
 //! `GET /view/diff/<ws>`: the diff of a workspace's repo folders, read in obd for every frontend.
 //!
 //! The pure parts (the diff host and the hunk patch) are in `ob-action`. A hunk is applied by the `diff-patch` action, a command the
-//! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every [`POLL`], and one `diff:<ws>` event
+//! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
 //! tells the frontends when it moved, whoever moved it.
 
 use std::sync::Arc;
@@ -98,7 +98,7 @@ pub async fn answer(handle: &DiffHandle, ws: &str, scope: Scope) -> Reply {
     }
 }
 
-/// Looks at the watched diffs every [`POLL`] and hands the key of each workspace that moved to `publish`. Never returns.
+/// Looks at the watched diffs every `POLL` and hands the key of each workspace that moved to `publish`. Never returns.
 pub async fn watch(handle: DiffHandle, publish: impl Fn(&str) + Send + Sync + 'static) {
     let mut tick = tokio::time::interval(POLL);
     loop {

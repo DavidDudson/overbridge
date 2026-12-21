@@ -133,8 +133,6 @@ export const isString = (v: unknown): v is string => Object.prototype.toString.c
 /** A number, as a document scalar. */
 export const isNumber = (v: unknown): v is number => Object.prototype.toString.call(v) === tagOf("Number");
 
-/** A boolean, as a document scalar. */
-export const isBoolean = (v: unknown): v is boolean => Object.prototype.toString.call(v) === tagOf("Boolean");
 
 /** What `v` is, for an error about a value that should have been something else: `null`, `missing`, `an array`, `a number`. */
 export function describeValue<T>(v: T): string {

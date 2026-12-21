@@ -77,10 +77,10 @@ impl Client {
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|item| !item.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
-            id: BuildId {
-                version: obd::version::resolve(env("OVERBRIDGE_VERSION").as_deref()),
-                build_time: obd::version::parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
-            },
+            id: obd::version::resolve_id(
+                env("OVERBRIDGE_VERSION").as_deref(),
+                env("OVERBRIDGE_BUILD_TIME").as_deref(),
+            ),
             started_ms: ms_since_epoch(now),
             disabled: env("OVERBRIDGE_NO_SERVER").is_some_and(|value| !value.is_empty()),
             serve_cmd,
@@ -549,7 +549,11 @@ mod tests {
     #[rstest]
     #[case(None, false, true)]
     #[case(Some("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n"), true, false)]
-    #[case(Some("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"), false, false)]
+    #[case(
+        Some("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"),
+        false,
+        false
+    )]
     fn the_sweep_ping_starts_a_server_only_when_none_answers(
         #[case] reply: Option<&'static str>,
         #[case] owns: bool,
