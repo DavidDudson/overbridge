@@ -4,12 +4,7 @@ paths:
   - "crates/ob-ws/**"
   - "crates/ob-life/src/start_branch.rs"
   - "crates/ob-work/src/item/brief.rs"
-  - "src/icebox.ts"
-  - "src/frozen*.ts"
-  - "src/handoff.ts"
   - "crates/ob-life/src/relaunch.rs"
-  - "src/agent-supervisor.ts"
-  - "src/next.ts"
   - "crates/ob-life/src/cleanup*.rs"
   - "crates/ob-life/tests/golden/cleanup*"
   - "plugin/skills/cleanup/**"
@@ -35,7 +30,7 @@ paths:
 - Write the forwarding hook scripts of `git_env.rs` at 0755 in a 0700 folder.
 - `agy.rs` copies only the skill folders its `.overbridge.json` manifest lists. Refuse a trusted-folder edit that is not strictly below the root.
 - `hooks.rs` runs `hooks.<name>` with `sh -c` in the worktree and stops at the first failure. An unreadable config logs and passes.
-- Add a workspace-key table entry in `keys.rs` only with `crates/ob-life/tests/fixtures/key-owners.json` and `test/key-owners.test.ts`, which pin both sides.
+- Add a workspace-key table entry in `keys.rs` only with `crates/ob-life/tests/fixtures/key-owners.json` which pins both sides.
 
 - Keep `item brief` and `start` branch-name decisions on the same rules (`start_branch.rs`). A workspace that already holds the item keeps its name.
 - Skip `isIceboxed` in any code that lists workspaces for tabs. `entries()` and `workspaceNames()` leave them out.

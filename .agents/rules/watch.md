@@ -2,27 +2,15 @@
 paths:
   - "crates/ob-watch/**"
   - "proto/fixtures/watch/**"
-  - "src/watch.ts"
-  - "src/watch-digest.ts"
-  - "src/ci-hold.ts"
-  - "src/nudge.ts"
-  - "src/nudge-run.ts"
-  - "src/main-red.ts"
-  - "src/block-pr*.ts"
   - "crates/obd/src/watch_*.rs"
-  - "src/prlist-*.ts"
   - "crates/obd/src/webhook*.rs"
   - "proto/fixtures/webhook/**"
-  - "src/silence*.ts"
   - "crates/ob-work/src/silence.rs"
   - "crates/ob-work/src/prs_triage.rs"
-  - "src/prlist-data.ts"
-  - "src/my-badges.ts"
   - "crates/ob-stacks/**"
-  - "src/stack.ts"
 ---
 
-- Keep the watch rules pure over injected facts. Put I/O in `nudge-run.ts` and the `watch_*.rs` files of obd and ob-life.
+- Keep the watch rules pure over injected facts. Put I/O in the `watch_*.rs` files of obd and ob-life.
 - Change a rule and `proto/fixtures/watch/cases.json` together by hand. `crates/ob-watch/tests/golden.rs` replays it.
 - Mutate `State` in `claim_watch` and `take_single_flight` only inside the caller's `ob_fs::update_json`. Keep `State.watch_pid` so ticks stay single-flight.
 - Read PRs from the @prs list cache in a tick, never with a per-PR `gh` call.
@@ -42,7 +30,7 @@ paths:
 - Never import the receiver from the hook.
 - Keep `config.schema.json` and the README's Webhooks paragraph in step with `WEBHOOK_EVENTS`.
 
-- Keep `silenced.json` and `mentions.json` writes byte-identical between `src/silence.ts` and `silence.rs`. Keep each item's place.
+- Keep `silenced.json` and `mentions.json` writes byte-identical in `crates/ob-work/src/silence.rs`. Keep each item's place.
 - Never overwrite a file you cannot parse.
 - Write `mentions.json` only from `silence refresh`. Record a scan the server tried and failed as failed.
 - Let silence mute badges only. It never stops a watch.

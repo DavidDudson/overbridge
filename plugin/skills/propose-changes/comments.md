@@ -19,7 +19,7 @@ a changelog, a TODO, commented-out code, or a README or docs edit.
 Write the proposals as a JSON file in your scratch folder (`$TMPDIR`), an array of one-line comments:
 
 ```json
-[{ "file": "src/queue.ts", "line": 42, "text": "the lock is taken first so a stale ticket cannot start twice", "why": "a reader cannot see the ordering requirement" }]
+[{ "file": "src/queue.rs", "line": 42, "text": "the lock is taken first so a stale ticket cannot start twice", "why": "a reader cannot see the ordering requirement" }]
 ```
 
 The proposals file path is relative to the repo directory or absolute. In it, `file` is relative to the repo directory and `line` is the 1-based line of the code the comment goes above. The text has no comment marker.

@@ -1,18 +1,8 @@
 ---
 paths:
   - "crates/ob-state/**"
-  - "src/state.ts"
-  - "src/scaffold.ts"
-  - "src/layout.ts"
-  - "src/claude-trust.ts"
-  - "src/stack.ts"
-  - "src/agy.ts"
-  - "src/send.ts"
-  - "src/admin.ts"
   - "crates/ob-view/**"
   - "crates/ob-sidebar/**"
-  - "src/sidebar*.ts"
-  - "src/progress.ts"
 ---
 
 - Keep `ob-state` at layer 1: `serde`, `schemars` and `ob-section` only.
@@ -21,9 +11,9 @@ paths:
 - A `state:` config row whose key names no registry row is refused. The section is read only from the root `config.yml`.
 
 - Mutate claims only through `withState()` (lockfile plus atomic rename; a throw writes nothing).
-- Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `src/scaffold.ts` and `src/layout.ts`.
-- Change only the one key in `~/.claude.json` (`claude-trust.ts`) and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
-- Read gh-stack's catalog in `src/stack.ts`; claims cover whole stacks via `cover()`.
+- Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `crates/ob-ws` and `crates/ob-mux/src/layout.rs`.
+- Change only the one key in `~/.claude.json` and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
+- Read gh-stack's catalog in `crates/ob-stacks`; claims cover whole stacks via `cover()`.
 
 - Choose a workspace's agent once, at creation: `start --agent`, else the first matching root `agent-rules` entry, else root `agent`. Store it in `WorkspaceState.agent`; read it with `agentOf`. Keep the TypeScript and Rust `start` order identical.
 - Read `Provider.facts` only when `agent-rules` exist.
@@ -37,7 +27,7 @@ paths:
 - Persist state as a fold of the event log at `<meta>/wstate/<ws>.json`, versioned, written through `withState()`.
 - Pick the headline by priority: pending items, then failures with no actor (only while the agent is not working), running activity, passive waits, rest. Show every other active region as a chip.
 - Treat CodeRabbit as an informational chip. Never make it a pending kind or a blocker headline.
-- Add a label, glyph and colour as a registry row; consumers iterate the registry. Use Nerd Font glyphs named after `ICON` in `src/icons.ts`. No emoji.
+- Add a label, glyph and colour as a registry row; consumers iterate the registry. Use Nerd Font glyphs from the registry in `crates/ob-worklist/src/look.rs`. No emoji.
 - Keep `ob-state` pure: depend on `serde` and `serde_json` only.
 - Add view-model fields optionally (`state` on `/view/*`); keep `SCHEMA_VERSION` unchanged.
 - Fill decorator inputs `agent` and `lane` as strings from the headline class.

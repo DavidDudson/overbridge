@@ -199,7 +199,7 @@ human thread. A bot thread you fixed gets the same reply and resolution whicheve
 One call covers every bot finding of this round (the `findings_dispose` tool; `items` is a JSON array; `id` is the finding id or the thread id from the ingest):
 
 ```sh
-overbridge findings dispose --items '[{"id":"b-1a2b3c4d5e6f","outcome":"actioned","fix":"as-suggested","note":"added the null guard"},{"id":"b-9f8e7d6c5b4a","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller validates it at src/a.ts:40"}]'
+overbridge findings dispose --items '[{"id":"b-1a2b3c4d5e6f","outcome":"actioned","fix":"as-suggested","note":"added the null guard"},{"id":"b-9f8e7d6c5b4a","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller validates it at src/a.rs:40"}]'
 ```
 
 A missing reason or note refuses the whole call and names the problem; fix it and send again. Do this before the push so the decision is kept even if the turn ends there.
@@ -236,8 +236,8 @@ Print one table covering every comment:
 ```
 | # | File | Feedback | Category | Reason | Action |
 |---|------|----------|----------|--------|--------|
-| 1 | src/menu.ts:100 | Always emit on controlled open | Fix | actioned | Removed the guard; emit always fires |
-| 2 | src/hooks.ts:33 | Missing accordion fields | Dismiss | misread-context | Rendered by the child |
+| 1 | src/menu.rs:100 | Always emit on controlled open | Fix | actioned | Removed the guard; emit always fires |
+| 2 | src/hooks.rs:33 | Missing accordion fields | Dismiss | misread-context | Rendered by the child |
 ```
 
 ## 6. Review calibration (optional)

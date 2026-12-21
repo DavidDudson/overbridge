@@ -2,9 +2,6 @@
 paths:
   - "crates/ob-pty/**"
   - "crates/ob-mux/**"
-  - "src/mux.ts"
-  - "src/tmux-layout.ts"
-  - "src/layout.ts"
   - "crates/obd/src/mux_run.rs"
 ---
 
@@ -15,7 +12,6 @@ paths:
 - A client more than 256 chunks behind is dropped and reattaches. A client leaving never touches its session.
 - `Host::busy` is what obd's idle exit consults. Keep every running session visible to it.
 - After the scrollback ring wraps, replay the bytes that restore the DEC private modes and the kitty keyboard stack (`modes.rs`). Extend `Modes` when a mode a client must mirror is added.
-- Keep `src/supervise.rs` and `src/policy.rs` in step with `test/agent-stop.test.ts` and `test/relaunch.test.ts`. The launcher and relaunch-request files stay byte-compatible with `src/agent-supervisor.ts`.
 - obd is the one PTY host: it serves `ob_pty::daemon` on `<meta>/session.sock` over its own `Host`. There is no `ptyd` binary and no second lock.
 - The host does not supervise. Restart policy stays with the caller.
 - Start a session's terminal through `Backend::spawn_named` so a holder-backed backend can keep it under the session's id. A holder leaves only after its child exited and an owner heard the exit (or `LINGER`); a holder's files are named per start, so one that is leaving never removes its replacement's.
@@ -23,7 +19,7 @@ paths:
 - Input and size reach the child only from the client holding control (`Session::claim`/`release`, attach `mode: control`, `take` to take over). A client that names none writes only while nobody holds control.
 - Read the scrollback size from `pty.scrollback-kib` of the root `config.yml`.
 
-- Run `tmux` only through `src/mux.ts` (`Mux`) and `crates/ob-mux`. Inject a `Mux`; tests fake the exec.
+- Run `tmux` only through `Mux` in `crates/ob-mux/src/tmux.rs`. Inject a `Mux`; tests fake the exec.
 - Address tmux windows by id or index, never by name. A name starting with `@` reads as a window id.
 - Read tabs and panes through `-F` formats, never by parsing text.
 - Never add a second tmux read to a poll. `view()` is the one `list-windows` spawn that every pane shares through `mux-view.json`.
@@ -31,5 +27,5 @@ paths:
 - Keep `tmux::Mux` at 21 methods or fewer (arch cap). Put new tab operations on `TabLayout`.
 - Write the server config only in `up` (`chooseLayout`). `tmux::Client` takes the config path and never builds it.
 - The server config ends with `source-file -q` of the root `tmux-conf`, then `set -g base-index 0`, because `layoutScript` addresses tabs by index from 0.
-- Describe a tab as data (`TabSpec` in `src/layout.ts`). There is no user layout file.
+- Describe a tab as data (`TabSpec` in `crates/ob-mux/src/layout.rs`). There is no user layout file.
 - Retry `openTab` after 250 and 500 ms and count a tab that appeared as opened.

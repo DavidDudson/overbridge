@@ -2,7 +2,7 @@
 
 One file per handoff, written by the session that is stopping and read by `read-handoff` in the next one.
 
-**Extensions** (`ext: write`): use `ext.write` from `skill begin` if present (the one `overbridge skill begin read-handoff --phase write,resume` call `read-handoff` makes first, whether reading or writing; make it now if this session hasn't; if it fails, write in this format anyway). Follow it with this file, such as a team's extra sections or rules for a section; where the two conflict, the extension wins. With no extension file the format below is all there is. The handoffs `overbridge icebox` and `overbridge relaunch` write themselves (`src/handoff.ts`) keep their fixed sections and don't read it.
+**Extensions** (`ext: write`): use `ext.write` from `skill begin` if present (the one `overbridge skill begin read-handoff --phase write,resume` call `read-handoff` makes first, whether reading or writing; make it now if this session hasn't; if it fails, write in this format anyway). Follow it with this file, such as a team's extra sections or rules for a section; where the two conflict, the extension wins. With no extension file the format below is all there is. The handoffs `overbridge icebox` and `overbridge relaunch` write themselves keep their fixed sections and don't read it.
 
 **Where:** `$OVERBRIDGE_ROOT/<workspace>/.overbridge/handoffs/YYYYMMDD-HHMM-<first 8 chars of session id>.md`, where `<workspace>` is `overbridge whoami`. Create the directory if it is missing. The session id is `$OVERBRIDGE_SESSION` when set; otherwise use `manual`.
 
@@ -44,7 +44,7 @@ Workspace: <name>
 
 - `<repo>/path/to/file.ts`: <why it matters>
 
-Start every path with the repo folder name (as in the workspace directory) or write it absolute: the next session starts in one repo, so a bare `src/x.ts` resolves there and fails when the file is in another. Paths must exist at write time; for a file you deleted or renamed, say so.
+Start every path with the repo folder name (as in the workspace directory) or write it absolute: the next session starts in one repo, so a bare `src/x.rs` resolves there and fails when the file is in another. Paths must exist at write time; for a file you deleted or renamed, say so.
 
 ## Decisions
 
