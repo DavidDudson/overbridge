@@ -4,9 +4,6 @@ default: check
 # (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
 check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
-# Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
-config_tests := "test/config-read.test.ts"
-
 # Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
 macos_tests := "test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts"
 
@@ -26,9 +23,10 @@ lint:
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
 
+# Config contract: generated schema, example and reference match the section structs, the corpus replays, the README names every schema key.
 lint-config:
-    cargo build --locked -p ob
-    OVERBRIDGE_OB="$PWD/target/debug/ob" bun test/run.ts {{config_tests}}
+    cargo test --locked -p ob --test config_sections --test config_readme
+    cargo test --locked -p ob-config
 
 typecheck:
     bun run typecheck
@@ -40,13 +38,13 @@ build:
     bun .build-check/cli.js help > /dev/null
     rm -rf .build-check
 
-# Unit tests: every non-e2e file outside config_tests, split in two by alternate files (n = 1 or 2).
+# Unit tests: every non-e2e file, split in two by alternate files (n = 1 or 2).
 test-unit n:
     #!/usr/bin/env bash
     set -euo pipefail
     cargo build --release --locked -p ob
     export OVERBRIDGE_E2E_BIN="$PWD/target/release/ob"
-    files=$(ls test/*.test.ts | grep -v '/e2e-' | grep -vxF -f <(printf '%s\n' {{config_tests}}) | awk -v n={{n}} 'NR % 2 == n % 2')
+    files=$(ls test/*.test.ts | grep -v '/e2e-' | awk -v n={{n}} 'NR % 2 == n % 2')
     bun test/run.ts $files
 
 test-unit-all: (test-unit "1") (test-unit "2")
