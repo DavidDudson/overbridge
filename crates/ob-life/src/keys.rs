@@ -1,7 +1,6 @@
 //! `keys`: the shared list-key table, the leader chord and the root config's `bindings`.
 //!
-//! The key tables are copied from `src/keys.ts` and `src/pr-stage.ts`; `tests/fixtures/key-owners.json` pins
-//! them to the TypeScript side (`test/key-owners.test.ts`).
+//! The key tables; `tests/fixtures/key-owners.json` pins their owners.
 
 use std::path::Path;
 

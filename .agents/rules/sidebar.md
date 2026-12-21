@@ -32,7 +32,7 @@ paths:
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.
-- Keep `decorators.ts` pure and put I/O in `ob-sidebar-run`'s `decorators.rs`.
+- Keep `crates/ob-work/src/decorators*.rs` pure and put I/O in `ob-sidebar-run`'s `decorators.rs`.
 - Run a decorator only after `claimRun` takes `<meta>/decorators/<id>.lock` by `mkdir`; release a lock only for its own token and never remove it recursively.
 - Strip control sequences from a decorator's `error` with `cleanText` before it reaches the footer or `ls`.
 - Validate a decorator id before it reaches a path.

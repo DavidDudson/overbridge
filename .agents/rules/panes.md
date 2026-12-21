@@ -16,7 +16,7 @@ paths:
 - Implement `PrView.scroll` for a view that draws more lines than rows.
 - Act on `ownRow`, never a stack's summary row.
 - Let `prs act ready|merge|auto|no-auto` expand a stacked PR to every layer, so each frontend sends one call and shows one result.
-- Keep pure parts unit-tested; put tty loops in `*-run.ts`.
+- Keep pure parts unit-tested; put tty loops in the `*-run` crates.
 
 - Pad every row to the full width. Neither `frame()` nor the painter clears a line.
 
