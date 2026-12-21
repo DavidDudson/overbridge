@@ -2,7 +2,6 @@
 paths:
   - "crates/ob-shellview/**"
   - "proto/fixtures/shellview/**"
-  - "src/shell.ts"
 ---
 
 - Keep `ob-shellview` free of overbridge dependencies. Use `regress` for patterns with ECMAScript semantics.

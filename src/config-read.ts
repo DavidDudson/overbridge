@@ -100,15 +100,3 @@ export const rootMcpServers = (repo: string, owner?: string): string[] => resolv
 
 /** `repo`'s `ci.gates` from the root layers alone. */
 export const rootCiGates = (repo: string | undefined, owner?: string): string[] => resolveRootOnly(repo, owner).ci.gates;
-
-/** Whether any root layer sets `ci.gates`. */
-export function hasRootCiGates(layers: RootLayers): boolean {
-  const all = [layers.defaults, ...Object.values(layers.owners), ...Object.values(layers.repos)];
-
-  return all.some((layer) => {
-    const ci = layer?.ci;
-
-    return isRecord(ci) && Array.isArray(ci.gates) && ci.gates.length > 0;
-  });
-}
-

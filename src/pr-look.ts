@@ -15,10 +15,6 @@ export const Decision = { Approved: "APPROVED", ChangesRequested: "CHANGES_REQUE
 
 export type Decision = (typeof Decision)[keyof typeof Decision];
 
-const DECISIONS: readonly Decision[] = Object.values(Decision);
-
-/** `value` as a `Decision`, or undefined when GitHub sent something else. */
-export const decisionOf = (value: string | undefined): Decision | undefined => DECISIONS.find((d) => d === value);
 
 /** Merge conflicts are the loudest cue a row has: red, and animated by the views. */
 export function conflictLook(mergeable: string | undefined): Look {
