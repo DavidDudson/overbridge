@@ -2,19 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classTargets, DEFAULT_CLASSES, defaultNice } from "../src/check-priority";
 import { readPriorityReport, readPriorityReportCached } from "../src/cpu-priority";
-
-describe("class targets", () => {
-  test("classes without a nice spread by rank from 1, so the multiplexer's 0 stays above them all", () => {
-    expect([0, 1, 2, 9].map(defaultNice)).toEqual([1, 5, 9, 19]);
-    expect(classTargets(DEFAULT_CLASSES)).toEqual([
-      { name: "high", nice: 1, background: false },
-      { name: "normal", nice: 5, background: false },
-      { name: "low", nice: 9, background: true },
-    ]);
-  });
-});
 
 describe("report file", () => {
   let dir: string;

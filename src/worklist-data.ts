@@ -4,11 +4,6 @@ import { metaDir } from "./paths";
 import type { WorkRow, WorkStatus } from "./pm/worklist";
 import { isNumber, isRecord, isString, type Json } from "./util";
 
-/**
- * The work list's data: what a refresh reads and writes, with no pane code. The server and its workers import this, so
- * it must not reach the terminal modules (the Rust pane holds those).
- */
-
 export interface WorklistCache {
   at: number;
   rows: WorkRow[];

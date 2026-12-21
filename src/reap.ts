@@ -1,27 +1,17 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
-import { metaDir, NAME_RE, root, wsDir } from "./paths";
+import { ancestry, byPidOf, workspacePids } from "./proc-tree";
+import { metaDir, root, wsDir } from "./paths";
 import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
 import { holdsGenerated } from "./orphan";
-import { errorMessage } from "./util";
 import { isJsonString, parseJson } from "./json";
 
 /** How long a folder reap moved aside stays in `<meta>/reaped` before a pass deletes it. */
-export const REAPED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const REAPED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How long a process gets to exit on SIGTERM before SIGKILL. */
 const TERM_GRACE_MS = 3_000;
-
-/** What one pass found and stopped. */
-export interface ReapReport {
-  orphans: { ws: string; pids: number[] }[];
-  /** Folders of gone workspaces that only those processes kept re-creating, moved to `<meta>/reaped` once they stopped. */
-  husks: string[];
-  /** Husks that could not be moved, with why; the next pass tries again. */
-  failed: { ws: string; error: string }[];
-}
 
 export interface ReapDeps {
   procs: () => ProcInfo[] | undefined;
@@ -42,53 +32,11 @@ export interface ReapDeps {
   dryRun: boolean;
 }
 
-/** One pass: kill processes left by gone workspaces. */
-export function reap(deps: ReapDeps): ReapReport | undefined {
-  const procs = deps.procs();
-
-  if (!procs) {
-    return undefined;
-  }
-
-  const keep = new Set(ancestry(byPidOf(procs), deps.self).map((p) => p.pid));
-  const known = deps.known();
-  const orphans = known ? orphanProcs({ procs, root: deps.root, known, holdsWorkspace: deps.holdsWorkspace, keep }) : [];
-
-  if (!deps.dryRun) {
-    deps.kill(orphans.flatMap((o) => o.pids));
-  }
-
-  const retries = known ? deps.pending().filter((ws) => !known.has(ws)) : [];
-
-  // OVERBRIDGE_NAME comes from a process's environment, so a name that is not a workspace name never reaches a path
-  const candidates = [...new Set([...orphans.map((o) => o.ws), ...retries])].filter((ws) => NAME_RE.test(ws) && deps.folderExists(ws) && !deps.holdsWorkspace(ws));
-
-  if (deps.dryRun) {
-    return { orphans, husks: candidates, failed: [] };
-  }
-
-  const moved = candidates.map((ws) => {
-    try {
-      deps.removeFolder(ws);
-
-      return { ws };
-    } catch (e) {
-      return { ws, error: errorMessage(e) };
-    }
-  });
-
-  deps.prune();
-  const failed = moved.flatMap((m) => (m.error === undefined ? [] : [{ ws: m.ws, error: m.error }]));
-  deps.setPending(failed.map((f) => f.ws));
-
-  return { orphans, husks: moved.flatMap((m) => (m.error === undefined ? [m.ws] : [])), failed };
-}
-
 /**
  * Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a worktree). This reads no
  * bare repo, unlike `isOrphan`, so a pass stays cheap. A folder it cannot read counts as holding one.
  */
-export function holdsWorkspace(dir: string): boolean {
+function holdsWorkspace(dir: string): boolean {
   if (holdsGenerated(dir)) {
     return true;
   }
@@ -136,13 +84,13 @@ function writePending(ws: readonly string[]) {
 const reapedDir = () => join(metaDir(), "reaped");
 
 /** Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`. */
-export function moveAside(ws: string, nowMs = Date.now()) {
+function moveAside(ws: string, nowMs = Date.now()) {
   mkdirSync(reapedDir(), { recursive: true });
   renameSync(wsDir(ws), join(reapedDir(), `${ws}-${nowMs}`));
 }
 
 /** Delete the folders `moveAside` moved more than `REAPED_KEEP_MS` ago; one that cannot be deleted waits for the next pass. */
-export function pruneReaped(nowMs = Date.now()) {
+function pruneReaped(nowMs = Date.now()) {
   const entries = existsSync(reapedDir()) ? readdirSync(reapedDir()) : [];
 
   entries
@@ -179,7 +127,7 @@ export function stopWorkspaceProcs(ws: string, deps: Pick<ReapDeps, "procs" | "r
 }
 
 /** SIGTERM, then SIGKILL whatever is left after the grace. */
-export function terminate(pids: readonly number[], graceMs = TERM_GRACE_MS) {
+function terminate(pids: readonly number[], graceMs = TERM_GRACE_MS) {
   const signal = (pid: number, sig: NodeJS.Signals) => {
     try {
       process.kill(pid, sig);

@@ -7,7 +7,7 @@
 type LoadKind = "memory" | "nested" | "skills" | "mcp" | "agents" | "hook" | "session";
 
 /** One tool call's place in the context. */
-export interface ContextCall {
+interface ContextCall {
   id: string;
   tool?: string;
   /** Context size of the call that asked for it. */

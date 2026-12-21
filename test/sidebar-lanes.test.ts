@@ -1,7 +1,6 @@
 import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { type Entry, Lane, laneOf, Section, sortEntries } from "../src/sidebar";
-import { checksOf } from "../src/sidebar";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
 
@@ -35,16 +34,3 @@ describe("lanes", () => {
   });
 
 });
-
-describe("checks per workspace", () => {
-  const t = (ws: string) => ({ pid: 1, ws, repo: "r", command: "c", queuedAtMs: 0 });
-
-  test("counts each workspace's running and waiting tickets, and none for the rest", () => {
-    const queue = { running: [t("a"), t("b")], waiting: [t("a"), t("a")] };
-    expect(checksOf(queue, "a")).toEqual({ running: 1, waiting: 2 });
-    expect(checksOf(queue, "b")).toEqual({ running: 1, waiting: 0 });
-    expect(checksOf(queue, "c")).toBeUndefined();
-    expect(checksOf(undefined, "a")).toBeUndefined();
-  });
-});
-

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, statSync, utimesSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,24 +40,12 @@ export function clientHeaders(o: { version?: string; startedAtMs?: number; build
 export const serverDisabled = (): boolean => !!process.env.OVERBRIDGE_NO_SERVER;
 
 const metaOf = () => join(root(), ".overbridge");
-const pidFile = (stem = SERVER_STEM) => join(metaOf(), `${stem}.pid`);
 
 /** Names the server's files (`<stem>.sock`, `<stem>.pid`); the one clients connect to. */
 const SERVER_STEM = "server";
 
 /** The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH; undefined when there is none. */
 const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
-
-/** The pid the server's pid file holds, or undefined when it is missing or not a pid. */
-export function readServerPid(stem = SERVER_STEM): number | undefined {
-  try {
-    const pid = Number(readFileSync(pidFile(stem), "utf8").trim());
-
-    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** `<meta>/<stem>.sock`, or a short path under the runtime dir when that would not fit. */
 export function socketPath(rootDir: string = root(), stem = SERVER_STEM): string {

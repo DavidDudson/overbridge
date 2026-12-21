@@ -612,11 +612,9 @@ impl ob_perf_cmd::Host for PerfHost {
     }
 }
 
-/// Run `perf` in Rust when `OVERBRIDGE_RUST_PERF` is set: the exit code, or None to run the TypeScript pane (it has the views this one lacks).
+/// Run `perf` in Rust: the exit code, or None when the environment or arguments are not the pane's.
 fn perf(args: &[std::ffi::OsString]) -> Handled {
-    let on = std::env::var_os("OVERBRIDGE_RUST_PERF").is_some_and(|value| !value.is_empty());
-
-    if !on || args.len() != 1 || route(PERF, args) != Route::Rust {
+    if args.len() != 1 || route(PERF, args) != Route::Rust {
         return None;
     }
     let env = Env::from_process()?;

@@ -8,7 +8,7 @@
 const HUMAN_BUCKET_LIMITS: readonly number[] = [20, 100, 500, 2000];
 
 /** Labels of the length buckets, in order. */
-export const HUMAN_BUCKET_LABELS: readonly string[] = ["≤20", "≤100", "≤500", "≤2000", ">2000"];
+const HUMAN_BUCKET_LABELS: readonly string[] = ["≤20", "≤100", "≤500", "≤2000", ">2000"];
 
 export interface HumanStats {
   /** Prompts a person sent (`UserPromptSubmit`), apart from the ones the watch typed. */
@@ -38,7 +38,7 @@ export const emptyHuman = (): HumanStats => ({
 });
 
 /** The bucket a prompt of `chars` characters falls in. */
-export function bucketOf(chars: number): number {
+function bucketOf(chars: number): number {
   const at = HUMAN_BUCKET_LIMITS.findIndex((limit) => chars <= limit);
 
   return at < 0 ? HUMAN_BUCKET_LIMITS.length : at;
@@ -79,28 +79,3 @@ export function addHuman(into: HumanStats, from: HumanStats | undefined): void {
   into.permissionsDeclined += from.permissionsDeclined;
 }
 
-/** Mean characters per measured prompt. */
-export const meanChars = (h: HumanStats): number => (h.measured > 0 ? h.chars / h.measured : 0);
-
-/** A prompt or question was asked of a person and went unanswered: asked minus answered minus declined. */
-export const unanswered = (asked: number, answered: number, declined: number): number => Math.max(0, asked - answered - declined);
-
-/** The involvement lines of a summary, or none when there was none. */
-export function humanLines(h: HumanStats | undefined): string[] {
-  if (!h || (h.prompts === 0 && h.questionsAsked === 0 && h.permissionsAsked === 0)) return [];
-
-  const s = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-  const lines = [
-    `human    ${s(h.prompts, "prompt")}${h.auto ? ` (+${h.auto} automated)` : ""}` +
-      (h.measured ? `, ${h.chars} chars, mean ${Math.round(meanChars(h))}, longest ${h.maxChars}` : ""),
-  ];
-
-  if (h.measured) lines.push(`lengths  ${HUMAN_BUCKET_LABELS.map((l, i) => `${l} ${h.buckets[i] ?? 0}`).join("  ")}`);
-
-  lines.push(
-    `asked    questions ${h.questionsAsked} (${h.questionsAnswered} answered, ${h.questionsDeclined} declined)  permissions ${h.permissionsAsked} (${h.permissionsAnswered} allowed, ${h.permissionsDeclined} declined)`,
-  );
-
-  return lines;
-}

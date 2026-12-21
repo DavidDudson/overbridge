@@ -20,11 +20,11 @@ export interface Limits {
   weekly?: Limit;
 }
 
-export const FIVE_HOUR_SECS = 5 * 3600;
+const FIVE_HOUR_SECS = 5 * 3600;
 export const WEEK_SECS = 7 * 86400;
 
 // the five-hour window opens at the first message, so it always falls inside use and keeps wall time
-export const hoursFor = (which: "fiveHour" | "weekly", hours: WorkingHours | undefined): WorkingHours | undefined => (which === "weekly" ? hours : undefined);
+const hoursFor = (which: "fiveHour" | "weekly", hours: WorkingHours | undefined): WorkingHours | undefined => (which === "weekly" ? hours : undefined);
 
 /** Limits last written longer ago than this are shown as unknown. */
 const LIMITS_STALE_MS = 6 * 3600_000;
@@ -40,7 +40,7 @@ export function timeLeft(secs: number): string {
  * Green below 75% projected usage at reset, yellow below 100%, red at or above (or 90% used).
  * Early in a window (under 10% elapsed) the projection is noise, so raw usage stands in.
  */
-export function leftText(resetsAtSecs: number, windowSecs: number, nowSecs: number, hours?: WorkingHours): string {
+function leftText(resetsAtSecs: number, windowSecs: number, nowSecs: number, hours?: WorkingHours): string {
   return hours ? workingTimeText(windowProgress(resetsAtSecs, windowSecs, nowSecs, hours).leftSecs) : timeLeft(resetsAtSecs - nowSecs);
 }
 

@@ -6,7 +6,8 @@
     "test/**/*.test.ts",
     "tools/*.ts",
     "mods/**/*.ts",
-    "crates/*/tests/*.ts"
+    "crates/*/tests/*.ts",
+    "crates/*/examples/*.ts"
   ],
   "project": [
     "src/**/*.ts",

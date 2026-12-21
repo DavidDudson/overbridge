@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type FindingsRecord, resolve, type ResolvedStore } from "./findings";
+import { type FindingsRecord } from "./findings";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
 import { metaDir } from "./paths";
 
@@ -73,9 +73,3 @@ export function fileFindingsStore(dir = findingsDir()): FindingsStore {
   };
 }
 
-const findingsStore = (): FindingsStore => fileFindingsStore();
-
-/** The resolved findings and links of the last `days` days, for the panes' stats. */
-export function readFindings(days: number, now = Date.now()): ResolvedStore {
-  return resolve(findingsStore().all(), now - days * 24 * 60 * 60 * 1000);
-}

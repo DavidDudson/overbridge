@@ -12,7 +12,7 @@ export interface Outcome {
 }
 
 /** Runs `overbridge <args>` in a child, so the pane keeps drawing. Its message is the first line out, or of its errors. */
-export async function selfInChild(args: readonly string[]): Promise<Outcome> {
+async function selfInChild(args: readonly string[]): Promise<Outcome> {
   const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
   const [code, out, err] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stdout).text(), new Response(child.stderr).text()]);
   const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();

@@ -6,7 +6,6 @@ import { readLocalFacts } from "./progress-facts";
 import { type AgentState, glyphFor, readAgentDetail, readTooling, UNKNOWN_GLYPH } from "./agent-state";
 import { iceboxHint } from "./icebox-suggest";
 import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
-import type { QueueView } from "./check-tickets";
 import { sortBy } from "./sort-mode";
 import { compareByDecor, type Decor, decorSortId, groupOrder, isDecorSort, NO_GROUP, type SidebarSort } from "./decorators";
 import { badgeLabel, type TabBadge } from "./tab-badge";
@@ -29,10 +28,6 @@ import { errorMessage, isRecord, naturalSort } from "./util";
 import { CardLane, cardLane, type StateCard } from "./state-card";
 
 import { pendingProposals } from "./change-proposal-store";
-
-// the keys keep their old public path
-export { PERF_TAB } from "./sidebar-keys";
-
 
 /** The sidebar frame an entry is drawn in. */
 export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", LocalReview: "local review", Reviews: "reviews", Watching: "watching" } as const;
@@ -326,18 +321,13 @@ const hiddenByRemoval = (workspaces: State["workspaces"], ws: string): boolean =
  * Only workspaces have digits: the generated layout opens the orchestration tabs first, and digits count from the first workspace.
  * Each card is built on its own: a workspace whose files are bad or whose readers throw gets a fault card.
  */
-export function entries(order: string[] = tabOrder(), state: State = readState(), queue?: QueueView): Entry[] {
+export function entries(order: string[] = tabOrder(), state: State = readState()): Entry[] {
   const workspaces = state.workspaces;
   const ordered = workspaceOrder(order, state);
 
   return [
-    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, queue), t.label)),
-    ...ordered.map(({ ws, section }) => {
-      const e = guardedEntry(ws, section, () => workspaceEntry(ws, workspaces[ws]!, section));
-      const checks = checksOf(queue, ws);
-
-      return checks ? { ...e, checks } : e;
-    }),
+    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t), t.label)),
+    ...ordered.map(({ ws, section }) => guardedEntry(ws, section, () => workspaceEntry(ws, workspaces[ws]!, section))),
   ];
 }
 
@@ -378,8 +368,8 @@ function workspaceOrder(order: string[], state: State): { ws: string; section: S
 }
 
 /** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
-function orchestrationEntry(t: OrchestrationTab, queue: QueueView | undefined): Entry {
-  const entry = entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { queue }));
+function orchestrationEntry(t: OrchestrationTab): Entry {
+  const entry = entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab));
 
   if (t.pane !== undefined || entry.state === "busy") {
     return entry;
@@ -389,14 +379,6 @@ function orchestrationEntry(t: OrchestrationTab, queue: QueueView | undefined): 
 
   return receipt ? { ...entry, receipt } : entry;
 }
-
-/** How many of `ws`'s checks run and wait; undefined for none. */
-export const checksOf = (queue: QueueView | undefined, ws: string): Entry["checks"] => {
-  const running = queue?.running.filter((t) => t.ws === ws).length ?? 0;
-  const waiting = queue?.waiting.filter((t) => t.ws === ws).length ?? 0;
-
-  return running || waiting ? { running, waiting } : undefined;
-};
 
 /** A watch entry in a state file of any shape: the sidebar never lets one bad entry cost the list. */
 const watchedOf = (state: State): Set<string> => {

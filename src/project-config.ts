@@ -2,10 +2,9 @@ import { type AgentLaunch } from "./agent-launch";
 import { AgentKind } from "./agent-kind";
 import { type Bindings } from "./binding-types";
 import { type TimeoutSeconds } from "./bounded";
-import type { GateMode } from "./assertion-gate";
 import { type AgentRule } from "./agent-rules";
 import { type CodeRabbitConfig } from "./coderabbit";
-import { DEFAULT_CLASSES, type PriorityClass, type PriorityRule } from "./check-priority";
+import { ICON } from "./icons";
 import { type LogConfig } from "./log";
 import { type PreCommitConfig } from "./pre-commit";
 import type { PriceTable } from "./prices";
@@ -14,6 +13,36 @@ import { type UniqueMode } from "./branch-unique";
 import { type IdeConfig } from "./ide";
 import { type WorkingHours } from "./working-hours";
 import { type Json, type JsonObject } from "./util";
+
+/** A check queue class from the root `priority-classes`; the list is highest first. */
+export interface PriorityClass {
+  name: string;
+  /** One column wide, like the agent glyphs, so card rows stay aligned. A two-column emoji pushes the status row one column right. */
+  icon: string;
+  /** The class a claim gets when no rule or repo setting names one; the first class when none is marked. */
+  default?: boolean;
+  /** The nice value of the workspace's processes, 1 to 19; unset spreads the classes by rank (`defaultNice`). */
+  nice?: number;
+  /** On macOS, also run the workspace's processes in Darwin background: efficiency cores and throttled disk I/O. */
+  background?: boolean;
+}
+
+const DEFAULT_CLASSES: readonly PriorityClass[] = [
+  { name: "high", icon: ICON.High },
+  { name: "normal", icon: ICON.Normal, default: true },
+  { name: "low", icon: ICON.Low, background: true },
+];
+
+/** A config rule: the class for a claim or work item whose facts match every pattern the rule sets. */
+export interface PriorityRule {
+  priority: string;
+  branch?: string;
+  item?: string;
+  /** The work item's type, such as Jira's `Story`. */
+  type?: string;
+  /** Matches when any one of the item's labels does. */
+  label?: string;
+}
 
 const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 
@@ -180,7 +209,7 @@ interface CheckScope {
 
 /** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
 interface CheckAssertions {
-  mode: GateMode;
+  mode: "fail" | "warn" | "off";
   /** Extra function names that count as an assertion. */
   helpers: string[];
 }

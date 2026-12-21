@@ -74,7 +74,7 @@ function readReviews(orgs: readonly string[], runner: Runner = run, pageSizes: r
 }
 
 /** Read one list in full. `pageSizes` sizes each search. Throws with `gh`'s message when a search fails. */
-export async function readPrs(kind: PrListKind, orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): Promise<PrRow[]> {
+async function readPrs(kind: PrListKind, orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): Promise<PrRow[]> {
   return kind === "reviews" ? readReviews(orgs, runner, pageSizes, login) : readMyPrs(orgs, overlapping(runner), pageSizes[0] ?? MAX_PAGE_SIZE);
 }
 

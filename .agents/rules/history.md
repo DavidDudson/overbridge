@@ -5,12 +5,7 @@ paths:
   - "crates/ob-turn/**"
   - "proto/fixtures/turn/**"
   - "src/history*.ts"
-  - "src/denial.ts"
-  - "src/call-stats.ts"
   - "src/nx-output.ts"
-  - "src/perf-*.ts"
-  - "src/table-sort.ts"
-  - "src/worklist-sort.ts"
   - "crates/ob-history/src/export/**"
   - "crates/ob-shellview/src/bash_pattern.rs"
   - "docs/stats-export.md"
@@ -36,14 +31,12 @@ paths:
 - Keep `proto/fixtures/turn/corpus.json` the source of truth, edited by hand; `crates/ob-turn/tests/corpus.rs` replays every case. `tests/snapshot.rs` runs against real repositories.
 - Skip snapshots when `OVERBRIDGE_NO_TURN_SNAPSHOT` is set (`Options::from_env`).
 
-- Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, through `redactCommand`.
-- Keep `history.ts` importing node builtins, `paths.ts` and `json.ts` only, as the hook loads it. Keep `denial.ts` and `nx-output.ts` hook-light too.
+- Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, redacted by `crates/ob-shellview/src/redact.rs`.
+- Keep `history.ts` importing node builtins, `paths.ts` and `json.ts` only, as the hook loads it. Keep `nx-output.ts` hook-light too.
 - Put a new history field in `ClaudeRecord` and the hook's enrichment.
 - Keep `bash_pattern.rs` storing the shape of a call, never its words.
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
-- Declare each list view's columns with a typed `Column` comparator (`src/table-sort.ts`). A new column is one entry in its view's `*_COLUMNS`.
 - Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
-- Read `perf.json` only through `src/perf-cache.ts`. obd writes it.
 
 - Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` (0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
 - Keep `src/human-stats.ts` and `src/usage-series.ts` pure.

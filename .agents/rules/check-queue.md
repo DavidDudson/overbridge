@@ -1,18 +1,12 @@
 ---
 paths:
   - "src/check-tickets.ts"
-  - "src/check-timeout.ts"
-  - "src/check-estimate.ts"
-  - "src/check-priority.ts"
-  - "src/checks*.ts"
   - "src/workspace-class.ts"
-  - "src/perf-timeouts.ts"
   - "crates/ob-checkq/**"
   - "crates/ob-check/**"
   - "crates/ob-checks/**"
   - "src/machine-load.ts"
   - "src/pressure-state.ts"
-  - "src/check-pressure.ts"
   - "crates/ob-config/src/root/machine.rs"
   - "crates/obd/src/reclaim*.rs"
   - "src/job-meter.ts"

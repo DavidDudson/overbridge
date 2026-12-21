@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { type DecorBadge, type DecorFields, type DecorInput, type DecorRecord, fitWithBadges, MAX_BADGES, MAX_FIELD_COLS, paintedBadges, plainBadges } from "./decorators";
+import { type DecorBadge, type DecorFields, type DecorInput, type DecorRecord, fitWithBadges, MAX_BADGES, MAX_FIELD_COLS } from "./decorators";
 import type { JsonObject } from "./json";
 import type { DecoratorSpec } from "./project-config";
 import type { Ranked } from "./pm/worklist";
@@ -90,23 +89,11 @@ export function prsInput(mine: readonly PrRow[], reviews: readonly PrRow[], view
   return viewer ? { viewer, prs } : { prs };
 }
 
-const sha1 = (text: string) => createHash("sha1").update(text).digest("hex");
-
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** A stable key of the tickets a decorator is given: what a decorator reads off a ticket, in key order, so a re-rank alone reruns nothing. */
-export const ticketsKey = (input: TicketsInput): string =>
-  sha1(JSON.stringify(input.tickets.map(({ key, title, status, ready, epic, labels }) => ({ key, title, status, ready, epic, labels })).toSorted((a, b) => byText(a.key, b.key))));
-
-/** A stable key of the PRs a decorator is given, in url order: a push, a review, a draft flip or a new title runs it again; a reorder does not. */
-export const prsKey = (input: PrsInput): string =>
-  sha1(JSON.stringify({ viewer: input.viewer, prs: input.prs.map(({ table, url, title, draft, head, decision, reviews }) => ({ table, url, title, draft, head, decision, reviews })).toSorted((a, b) => byText(`${a.table} ${a.url}`, `${b.table} ${b.url}`)) }));
-
 /** What a decorator reads on stdin: the sidebar's cards, the tickets, the PRs, or a list's rows as a run read them back. */
 export type DecoratorStdin = DecorInput | TicketsInput | PrsInput | JsonObject;
 
 /** What the decorators said about one row of a list. */
-export interface RowDecor {
+interface RowDecor {
   badges: DecorBadge[];
   fields: DecorFields;
 }
@@ -168,12 +155,6 @@ export function fieldColumns(decor: ListDecor | undefined, room: number, minTitl
   return cols;
 }
 
-/** The headers of the extra columns, each fitted and followed by a space; "" with none. */
-export const fieldHeader = (cols: readonly FieldColumn[]): string => cols.map((c) => `${fit(c.name, c.width)} `).join("");
-
-/** A row's extra cells, each fitted and followed by a space; "" with no columns. */
-export const fieldCells = (cols: readonly FieldColumn[], decor: RowDecor | undefined): string => cols.map((c) => `${fit(decor?.fields[c.name] ?? "", c.width)} `).join("");
-
 /** A row's title cell with its badges after it, `width` columns in all: the title as fitted, the badges kept, the padding. */
 export interface TitleCell {
   title: string;
@@ -189,8 +170,3 @@ export function titleCell(title: string, badges: readonly DecorBadge[], width: n
   return { title: r.text, badges: r.badges, pad: r.pad };
 }
 
-/** The whole cell as plain text, for a selected (inverse) or dimmed row. */
-export const plainCell = (c: TitleCell): string => `${c.title}${plainBadges(c.badges)}${c.pad}`;
-
-/** What follows the title: each badge in its own colour, then the padding. */
-export const paintedTail = (c: TitleCell): string => `${paintedBadges(c.badges)}${c.pad}`;

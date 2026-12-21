@@ -1,7 +1,6 @@
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
-import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
@@ -291,9 +290,7 @@ async function main(argv: string[]): Promise<number> {
 }
 
 async function runPerf(): Promise<number> {
-  await perfPane();
-
-  return 0;
+  return await viaOb("perf", [], 2 ** 31 - 1);
 }
 
 async function runRequests(): Promise<number> {
@@ -364,11 +361,16 @@ const SWEEP_MS = 10 * 60_000;
 async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
+  // `ob` runs this CLI again when it declines a command; a second hop would loop
+  if (process.env.OVERBRIDGE_VIA_OB) {
+    fail(`${command} is served by ob and it declined here: check that OVERBRIDGE_NAME and the root are set`);
+  }
+
   if (!bin) {
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout });
+  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env: { ...process.env, OVERBRIDGE_VIA_OB: "1" } });
 
   return await child.exited;
 }

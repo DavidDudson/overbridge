@@ -4,9 +4,6 @@ paths:
   - "src/git-hook.ts"
   - "src/pre-commit.ts"
   - "test/pre-commit.test.ts"
-  - "src/hook-timing.ts"
-  - "src/hook-stats.ts"
-  - "src/perf-hooks.ts"
   - "crates/ob-hook/src/timing.rs"
   - "crates/ob-hook/**"
   - "crates/ob-guard/**"
@@ -36,7 +33,6 @@ paths:
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.
-- Import into `hook-timing.ts` only `history.ts`, `paths.ts` and node builtins; the hook and guard load it.
 - Set every hook's timeout in `agentStateHooks` (`src/scaffold.ts`).
 
 - Exit 2 means block. Fail closed on internal errors, including an unreadable config.

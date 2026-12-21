@@ -111,7 +111,7 @@ const safeExec: MuxExec = (cmd) => {
 };
 
 /** Pause between a paste and its Enter, so the agent's TUI has taken the paste in before it is submitted. */
-export const sendPause = { ms: 150, sleep: (ms: number) => Bun.sleepSync(ms) };
+const sendPause = { ms: 150, sleep: (ms: number) => Bun.sleepSync(ms) };
 
 /** Pause between `fitWidths` passes, so tmux has applied a resize before the widths are read again. */
 export const fitPause = { ms: 150, max: 8, sleep: (ms: number) => Bun.sleepSync(ms) };

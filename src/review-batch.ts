@@ -81,13 +81,13 @@ export interface Node {
   commits?: { nodes?: { commit?: { statusCheckRollup?: { state?: string; contexts?: { pageInfo?: { hasNextPage?: boolean }; nodes?: Context[] } } | null } }[] };
 }
 
-export interface Requested {
+interface Requested {
   direct: boolean;
   teams: string[];
 }
 
 /** Whether `me` is named directly, and the teams (`org/slug`) that are. */
-export function requestedOf(node: Node, me: string): Requested {
+function requestedOf(node: Node, me: string): Requested {
   const reviewers = (node.reviewRequests?.nodes ?? []).flatMap((n) => (n.requestedReviewer ? [n.requestedReviewer] : []));
 
   const direct = reviewers.some((r) => r.login?.toLowerCase() === me.toLowerCase());
@@ -148,7 +148,7 @@ function addRollupFields(row: PrRow, rollup: Rollup, view: ReviewerView) {
 }
 
 /** One search result as a row. */
-export function rowFromNode(node: Node, me: string): PrRow {
+function rowFromNode(node: Node, me: string): PrRow {
   const requested = requestedOf(node, me);
   const rollup = node.commits?.nodes?.[0]?.commit?.statusCheckRollup;
   const view = reviewerViewOf(node, rollup);
