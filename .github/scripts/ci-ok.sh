@@ -16,7 +16,7 @@ gate_for() {
   case "$1" in
     nix-*) echo "$NIX" ;;
     lint-config|test-mods|rust-*|rs-*|gui) echo "$RUST" ;;
-    lint|lint-skills|changes) echo true ;;
+    lint-docs|lint-skills|changes) echo true ;;
     *) echo true ;;
   esac
 }

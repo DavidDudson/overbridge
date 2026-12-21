@@ -43,8 +43,8 @@ jobs:
           if [ "$CI_PR" = true ]; then files=$(git diff --name-only HEAD^1 HEAD || true); else files=""; fi
           printf '%s\n' "$files" | .github/scripts/changes.sh | tee -a "$GITHUB_OUTPUT"
 
-  lint:
-    name: lint
+  lint-docs:
+    name: lint / docs
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -300,7 +300,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, lint, lint-skills, lint-config, test-mods, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, lint-docs, lint-skills, lint-config, test-mods, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
