@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { daySpans, parseClock, windowProgress, Weekday, type WorkingHours, workingSeconds, workingTimeText } from "../src/working-hours";
 
-
 const WEEK_SECS = 7 * 86400;
 const NINE_TO_FIVE: WorkingHours = { days: [Weekday.Mon, Weekday.Tue, Weekday.Wed, Weekday.Thu, Weekday.Fri], startMin: 9 * 60, endMin: 17 * 60, breaks: [{ startMin: 12 * 60, endMin: 13 * 60 }] };
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
