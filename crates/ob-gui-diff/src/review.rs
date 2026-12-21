@@ -1,6 +1,6 @@
 //! The local review pane's model (#610): the workspaces waiting for review, the chunks of one branch diff, a note per
-//! chunk, and what approving, asking for changes, thawing or dropping sends. The port of `src/local-review-chunks.ts`
-//! and of the decisions in `src/local-review-pane.ts`; running a command or typing into a workspace is the caller's.
+//! chunk, and what approving, asking for changes, thawing or dropping sends. The terminal pane in
+//! `ob-work` shares these rules; running a command or typing into a workspace is the caller's.
 
 use std::collections::{BTreeMap, HashMap};
 

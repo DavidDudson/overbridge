@@ -25,15 +25,6 @@ export const stripControl = (s: string): string => [...s].filter((c) => !isContr
 /** Whether a code point is a C0 or C1 control character or DEL. */
 const isControlCode = (code: number): boolean => code <= 0x1f || (code >= 0x7f && code <= 0x9f);
 
-const BIDI_AND_SEPARATORS = new Set([0x61c, 0x200e, 0x200f, 0x2028, 0x2029]);
-
-/** Whether a code point is a control character other than tab and newline, or a bidi or line-separator character that reorders or breaks a line. */
-export const isUnsafeCode = (code: number): boolean =>
-  (isControlCode(code) && code !== 0x09 && code !== 0x0a) ||
-  BIDI_AND_SEPARATORS.has(code) ||
-  (code >= 0x202a && code <= 0x202e) ||
-  (code >= 0x2066 && code <= 0x2069);
-
 export const colorize = (s: string, color: Color) => `${ESC}[${COLORS[color]}m${s}${ESC}[0m`;
 
 /** Emoji below U+1F000 that terminals draw two columns wide. Every other emoji the panes use is astral. */
@@ -193,5 +184,3 @@ export const boxRow = (content: string) => `${edge("â”‚")} ${content} ${edge("â”
 
 /** `text` as one line: a control character (newline, carriage return, escape) would submit early or drive the TUI, so each run becomes a space. */
 export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
-
-export const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;

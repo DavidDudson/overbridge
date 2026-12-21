@@ -25,6 +25,11 @@ ob-fs = { path = "../ob-fs" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }
+ob-gui-diff = { path = "../ob-gui-diff" }
+ob-localreview = { path = "../ob-localreview" }
+ob-proto = { path = "../ob-proto" }
+ob-termtext = { path = "../ob-termtext" }
+ob-worklist = { path = "../ob-worklist" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-shellview = { path = "../ob-shellview" }
