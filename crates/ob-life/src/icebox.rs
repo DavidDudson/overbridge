@@ -81,6 +81,7 @@ fn refuse(
     record: &Record,
     repos: &[String],
     keeps_commits: bool,
+    for_checks: bool,
 ) -> Result<(), Failure> {
     if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Err(Failure::say(format!(
@@ -92,6 +93,9 @@ fn refuse(
     }
     if record.contains_key("iceboxed") {
         return Err(Failure::say(format!("{ws} is already iceboxed")));
+    }
+    if for_checks {
+        return Ok(());
     }
     let unsaved = unsaved(&ctx.env.root, ws, repos, keeps_commits);
 
@@ -464,6 +468,8 @@ pub(crate) struct Freezing<'how> {
     pub(crate) reclaim: Reclaim,
     /// Unpushed commits are kept; only uncommitted changes refuse.
     pub(crate) keeps_commits: bool,
+    /// Waiting on queued checks: any work state is kept, the checks keep running, and nothing is refused for unsaved work.
+    pub(crate) for_checks: bool,
 }
 
 /// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed, reclaim what was asked and close
@@ -476,7 +482,7 @@ pub(crate) fn freeze(
 ) -> Result<String, Failure> {
     let repos = repo_names(record)?;
 
-    refuse(ctx, ws, record, &repos, how.keeps_commits)?;
+    refuse(ctx, ws, record, &repos, how.keeps_commits, how.for_checks)?;
     let paths = if how.reclaim.prune {
         prune_paths(ctx, ws, &repos)?
     } else {
@@ -500,8 +506,10 @@ pub(crate) fn freeze(
         }
     }
     close_browsers(&host, &ctx.env.root, ws);
-    stop_checks_for(ws, &ctx.env.meta().join("check-queue"), kill_grace_ms(ctx))
-        .map_err(|failed| Failure::say(failed.to_string()))?;
+    if !how.for_checks {
+        stop_checks_for(ws, &ctx.env.meta().join("check-queue"), kill_grace_ms(ctx))
+            .map_err(|failed| Failure::say(failed.to_string()))?;
+    }
     let handoff = write_handoff(
         &ctx.env.root,
         &Handoff {
@@ -576,6 +584,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             next: &next,
             reclaim,
             keeps_commits: false,
+            for_checks: false,
         },
     )?;
 

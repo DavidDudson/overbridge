@@ -101,6 +101,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
             next: NEXT,
             reclaim: Reclaim::default(),
             keeps_commits: true,
+            for_checks: false,
         };
 
         match freeze(ctx, &ws, &record, &how) {

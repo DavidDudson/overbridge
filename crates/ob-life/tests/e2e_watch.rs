@@ -292,3 +292,50 @@ fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Re
 
     Ok(())
 }
+
+#[test]
+fn a_check_wait_icebox_keeps_unsaved_work_and_marks_why() -> Res<()> {
+    let world = world("send")?;
+    let state_file = world.root.join(".overbridge/state.json");
+
+    std::fs::write(world.root.join("w2/app/scratch.txt"), "unsaved")?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "wake-icebox"]),
+        &mux,
+        &[],
+        r#"{"ws":"w2","next":"carry on"}"#,
+    )?;
+    let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    assert_eq!(ran.out.trim(), r#"{"ok":true,"value":true}"#, "{}", ran.err);
+    assert_eq!(
+        after["workspaces"]["w2"]["iceboxed"]["reason"],
+        "check-wait"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_wake_effect_without_its_workspace_answers_the_missing_field() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "wake-deliver"]),
+        &mux,
+        &[],
+        "{}",
+    )?;
+
+    assert_eq!(
+        ran.out.trim(),
+        r#"{"ok":false,"error":"the effect needs `ws`"}"#
+    );
+
+    Ok(())
+}
