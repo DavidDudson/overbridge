@@ -42,7 +42,8 @@ class Overbridge < Formula
     else
       libexec.install Dir["*"]
     end
-    dir = build.head? ? libexec/"bin" : libexec
+    dir = libexec
+    dir = libexec/"bin" if build.head?
 
     # The binaries find share/overbridge from the real path of the overbridge command, so keep the folder whole.
     %w[ob obd ob-hook].each { |name| bin.install_symlink dir/name }
