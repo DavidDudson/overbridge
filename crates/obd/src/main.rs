@@ -71,6 +71,42 @@ fn own_passes(names: &[String]) -> anyhow::Result<Vec<pass::Name>> {
     Ok(out)
 }
 
+/// Run the detached terminal holder when that is the subcommand; None for any other.
+fn run_holder(cmd: &Cmd) -> Option<ExitCode> {
+    let Cmd::Hold {
+        dir,
+        stem,
+        rows,
+        cols,
+        scrollback,
+    } = cmd
+    else {
+        return None;
+    };
+
+    Some(
+        match ob_pty::holder::hold(
+            &ob_pty::NativePty,
+            &ob_pty::holder::Holding {
+                dir,
+                stem,
+                size: ob_pty::Size {
+                    rows: *rows,
+                    cols: *cols,
+                },
+                scrollback: *scrollback,
+                linger: ob_pty::holder::LINGER,
+            },
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                tracing::warn!(error = %err, "the holder ended");
+                ExitCode::FAILURE
+            }
+        },
+    )
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
     tracing_subscriber::fmt()
@@ -82,35 +118,8 @@ async fn main() -> anyhow::Result<ExitCode> {
         .init();
 
     let cli = Cli::parse();
-    if let Some(Cmd::Hold {
-        dir,
-        stem,
-        rows,
-        cols,
-        scrollback,
-    }) = &cli.command
-    {
-        return Ok(
-            match ob_pty::holder::hold(
-                &ob_pty::NativePty,
-                &ob_pty::holder::Holding {
-                    dir,
-                    stem,
-                    size: ob_pty::Size {
-                        rows: *rows,
-                        cols: *cols,
-                    },
-                    scrollback: *scrollback,
-                    linger: ob_pty::holder::LINGER,
-                },
-            ) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(err) => {
-                    tracing::warn!(error = %err, "the holder ended");
-                    ExitCode::FAILURE
-                }
-            },
-        );
+    if let Some(code) = cli.command.as_ref().and_then(run_holder) {
+        return Ok(code);
     }
 
     let mut cfg = Config::from_env(

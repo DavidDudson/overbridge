@@ -8,7 +8,7 @@ use std::path::Path;
 use ob_guard::Agent;
 use ob_sandbox::config::Mode;
 use ob_sandbox::{Call, Ctx, SandboxSection, events};
-use ob_section::Section;
+use ob_section::Section as _;
 use serde_json::Value;
 
 use crate::env::Env;
@@ -39,9 +39,8 @@ pub(crate) fn record(
     cfg: &SandboxSection,
     env: &Env,
     meta: &Path,
-    ws: &str,
+    (ws, now): (&str, u64),
     input: &Value,
-    now: u64,
 ) {
     let root = env.root.to_string_lossy();
     let home = env.home.to_string_lossy();
@@ -111,7 +110,7 @@ mod tests {
         let input =
             json!({ "tool_name": "WebFetch", "tool_input": { "url": "https://example.com/x" } });
 
-        record(&cfg, &env, &meta, "ws1", &input, 5);
+        record(&cfg, &env, &meta, ("ws1", 5), &input);
 
         let text = fs::read_to_string(meta.join("sandbox/ws1.jsonl")).unwrap();
         let event: Value = serde_json::from_str(text.trim()).unwrap();

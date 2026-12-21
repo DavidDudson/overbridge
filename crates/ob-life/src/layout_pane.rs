@@ -61,7 +61,10 @@ fn plan(
 
             Ok(open.map_or_else(
                 || Step::Open {
-                    anchor: own.map(str::to_owned).or(then.clone()).unwrap_or_default(),
+                    anchor: own
+                        .map(str::to_owned)
+                        .or_else(|| then.clone())
+                        .unwrap_or_default(),
                     direction: Direction::Right,
                     title,
                     floating: true,
@@ -153,7 +156,7 @@ fn terminal_command(
 }
 
 /// `overbridge layout pane`.
-pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words, &["anchor"], &["open"])?;
     let [ws, kind] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));

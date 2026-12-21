@@ -1,8 +1,6 @@
 //! `overbridge review approve <workspace> <since>`: hide a workspace's local-review mark from every frontend's list until it is marked
 //! again. The daemon runs it for the `review-approve` action; the mark stays in `state.json` under `reviewApproved`.
 
-use std::io::Write as _;
-
 use ob_cli::Env;
 use serde_json::{Map, Value};
 

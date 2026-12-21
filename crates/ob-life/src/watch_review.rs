@@ -92,8 +92,8 @@ impl World<'_, '_> {
             let mut review =
                 json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
 
-            if let Some(head) = &row.head {
-                review["head"] = json!(head);
+            if let (Some(head), Some(fields)) = (&row.head, review.as_object_mut()) {
+                fields.insert("head".to_owned(), json!(head));
             }
             workspace(state, ws)?.insert("review".to_owned(), review);
 

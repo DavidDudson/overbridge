@@ -45,7 +45,7 @@ pub fn send_action(
     args: Map<String, Value>,
     key: &str,
 ) -> Sent {
-    post(client, client_id, action, args, key, None)
+    post(client, client_id, action, args, (key, None))
 }
 
 /// [`send_action` for a human decision](Action::needs_human): `token` is what [`human_token`] read.
@@ -55,10 +55,15 @@ pub fn send_human_action(
     client_id: &str,
     action: Action,
     args: Map<String, Value>,
-    key: &str,
-    token: &str,
+    (key, token): (&str, &str),
 ) -> Sent {
-    post(client, client_id, action, args, key, Some(token.to_owned()))
+    post(
+        client,
+        client_id,
+        action,
+        args,
+        (key, Some(token.to_owned())),
+    )
 }
 
 /// The human token of the daemon this client talks to, when this user may read it; None when there is none.
@@ -77,8 +82,7 @@ fn post(
     client_id: &str,
     action: Action,
     args: Map<String, Value>,
-    key: &str,
-    human_token: Option<String>,
+    (key, human_token): (&str, Option<String>),
 ) -> Sent {
     let request = Request {
         version: SCHEMA_VERSION,
@@ -263,16 +267,14 @@ mod tests {
             "gui-1",
             Action::RequestApprove,
             shown.clone(),
-            "ab12:d1:once",
-            "secret",
+            ("ab12:d1:once", "secret"),
         );
         let second = send_human_action(
             &tui,
             "tui-1",
             Action::RequestApprove,
             shown,
-            "ab12:d1:once",
-            "secret",
+            ("ab12:d1:once", "secret"),
         );
         server.join().unwrap();
 

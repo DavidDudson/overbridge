@@ -194,18 +194,13 @@ fn facts_of(sidebar: &Value, top: Option<&Value>, ws: &str, repo: &str) -> Facts
     let text = |name: &str| {
         claim
             .and_then(|found| found.get(name))
-            .map_or_else(String::new, |value| {
-                value.as_str().map_or_else(
-                    || {
-                        if value.is_number() {
-                            value.to_string()
-                        } else {
-                            String::new()
-                        }
-                    },
-                    str::to_owned,
-                )
+            .and_then(|value| {
+                value
+                    .as_str()
+                    .map(str::to_owned)
+                    .or_else(|| value.is_number().then(|| value.to_string()))
             })
+            .unwrap_or_default()
     };
     let item = top
         .and_then(|view| view.get("links")?.as_array())

@@ -526,17 +526,18 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
-        (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
-            Some(Route::View)
-        }
-        (&Method::POST, item)
-            if core.view().is_some() && item.starts_with(crate::button_run::PREFIX) =>
-        {
+        _ => item_route(core, method, path),
+    }
+}
+
+/// The per-item reads and presses, matched by path prefix.
+fn item_route(core: &Core, method: &Method, item: &str) -> Option<Route> {
+    match *method {
+        Method::GET if core.view().is_some() && view_of(item).is_some() => Some(Route::View),
+        Method::POST if core.view().is_some() && item.starts_with(crate::button_run::PREFIX) => {
             Some(Route::Press)
         }
-        (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
-            Some(Route::Top)
-        }
+        Method::POST if core.top().is_some() && item.starts_with(TOP_PREFIX) => Some(Route::Top),
         _ => None,
     }
 }

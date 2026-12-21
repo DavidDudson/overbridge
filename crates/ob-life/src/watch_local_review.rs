@@ -24,7 +24,7 @@ fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
     raw.get("at")?
         .as_f64()
         .filter(|at| *at >= 0.0)
-        .map(|at| at.floor() as u64)
+        .and_then(|at| format!("{:.0}", at.floor()).parse::<u64>().ok())
 }
 
 /// Whether `record` has idled past `idle_minutes` while it waits on the review and nobody looks at it.

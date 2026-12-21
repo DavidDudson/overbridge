@@ -318,8 +318,7 @@ fn arg_accesses(
     arg: &str,
     program: &str,
     positional: &mut bool,
-    ctx: &Ctx<'_>,
-    cwd: &str,
+    (ctx, cwd): (&Ctx<'_>, &str),
 ) {
     let name = Some(program);
 
@@ -377,7 +376,7 @@ fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
         let mut positional = HOST_ARG.contains(&program.as_str());
 
         for arg in &call.args {
-            arg_accesses(&mut out, arg, &program, &mut positional, ctx, cwd);
+            arg_accesses(&mut out, arg, &program, &mut positional, (ctx, cwd));
         }
     }
 

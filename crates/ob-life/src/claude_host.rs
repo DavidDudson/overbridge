@@ -202,8 +202,11 @@ pub(crate) fn attempt(
     }))
 }
 
-/// Run `argv` as the review pane of `ws` in obd's session host and show it here until it ends: its exit code, or none when the host does
+/// Run `argv` as the review pane of `ws` in obd's session host and show it here until it ends.
+///
+/// Its exit code, or none when the host does
 /// not take it (no obd, an older one), and the caller shows the pane itself. Closing this pane stops the review pane's session.
+#[must_use]
 pub fn host_propose(
     api: &SocketApi,
     ws: &str,
