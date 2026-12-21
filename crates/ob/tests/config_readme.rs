@@ -1,4 +1,4 @@
-//! Every top-level key of `overbridge.schema.json` and `config.schema.json` is named in the README.
+//! Every top-level key of `overbridge.schema.json` and `config.schema.json` is named in the manual (`docs/manual.md`).
 
 use std::path::PathBuf;
 
@@ -22,7 +22,7 @@ fn top_level_keys(rel: &str) -> Result<Vec<String>, String> {
     Ok(properties.keys().cloned().collect())
 }
 
-/// A key is documented when the README names it as a code span (`key`, `key.sub`, `key: value`) or a YAML line (`key:`).
+/// A key is documented when the manual names it as a code span (`key`, `key.sub`, `key: value`) or a YAML line (`key:`).
 fn documented(readme: &str, key: &str) -> bool {
     [
         format!("`{key}`"),
@@ -36,9 +36,9 @@ fn documented(readme: &str, key: &str) -> bool {
 }
 
 #[test]
-fn the_readme_names_every_schema_key() -> Result<(), String> {
+fn the_manual_names_every_schema_key() -> Result<(), String> {
     let readme =
-        std::fs::read_to_string(repo_file("README.md")).map_err(|error| error.to_string())?;
+        std::fs::read_to_string(repo_file("docs/manual.md")).map_err(|error| error.to_string())?;
     let mut missing = Vec::new();
 
     for rel in ["overbridge.schema.json", "config.schema.json"] {
@@ -52,6 +52,6 @@ fn the_readme_names_every_schema_key() -> Result<(), String> {
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(format!("README.md does not name: {}", missing.join(", ")))
+        Err(format!("docs/manual.md does not name: {}", missing.join(", ")))
     }
 }

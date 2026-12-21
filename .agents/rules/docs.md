@@ -4,6 +4,7 @@ paths:
   - ".github/scripts/docs-allowlist.sh"
   - ".github/scripts/docs-legacy.txt"
   - "README.md"
+  - "docs/manual.md"
 ---
 
 - Never add an ADR, decision record, spike doc, RFC, architecture note or migration note. Record a spike's outcome or a decision as a comment on its GitHub issue or epic; write a binding rule as a path-scoped file in `.agents/rules`.

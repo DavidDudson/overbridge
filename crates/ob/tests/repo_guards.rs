@@ -160,8 +160,10 @@ fn loop_item_is_the_only_item_entry_point() -> Result<(), String> {
     for dir in ["plugin", "plugin-review", "docs"] {
         mentions_start_item(&root.join(dir), &mut hits)?;
     }
-    if read("README.md")?.to_lowercase().contains("start-item") {
-        hits.push(root.join("README.md"));
+    for file in ["README.md", "docs/manual.md"] {
+        if read(file)?.to_lowercase().contains("start-item") {
+            hits.push(root.join(file));
+        }
     }
 
     assert!(!root.join("plugin/skills/start-item").exists());
@@ -260,7 +262,7 @@ fn site_area(paths: &[&str]) -> Result<String, String> {
 #[case::site_source(&["site/content/_index.md"], "true")]
 #[case::justfile_builds_it(&["justfile"], "true")]
 #[case::rust_only(&["crates/ob-work/src/lib.rs"], "false")]
-#[case::docs_only(&["docs/stats-export.md"], "false")]
+#[case::readme_only(&["README.md"], "false")]
 fn changes_decides_site(#[case] paths: &[&str], #[case] want: &str) -> Result<(), String> {
     assert_eq!(site_area(paths)?, want);
     Ok(())

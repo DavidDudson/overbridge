@@ -17,6 +17,9 @@ while IFS= read -r p || [ -n "$p" ]; do
     .github/*|justfile) rust=true nix=true gui=true site=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
     docs/rust-style.md) rust=true ;;
+    # The config contract test reads the manual, and the docs site renders it and the other generated docs.
+    docs/manual.md) rust=true site=true ;;
+    docs/config-sections-reference.md|docs/stats-export.md) site=true ;;
     # proto/ (fixtures, native-tools.json) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
     # What the window builds from: its crates and the shared crates they link (a manifest there reaches nix too) and the deny policy.
