@@ -2,7 +2,7 @@
 //! `ob-gui-api` layout in later changes.
 //!
 //! Environment: `OB_GUI_EXIT` quits after the first presented frame and `OB_GUI_BENCH` prints the time to that
-//! frame on stderr, which is how CI and `just gui-bench` measure startup. `OB_GUI_IDLE_SECONDS` holds the window open that
+//! frame on stderr, which is how startup is measured. `OB_GUI_IDLE_SECONDS` holds the window open that
 //! long once it has settled and then prints how many renders it did meanwhile and the p95 of its frame build time (`frame_stats`).
 
 mod actions;

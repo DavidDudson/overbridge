@@ -16,7 +16,7 @@ gate_for() {
   case "$1" in
     nix-*) echo "$NIX" ;;
     lint-config) [ "$RUST" = true ] || [ "$TS" = true ] && echo true || echo false ;;
-    rust-*|rs-*|gui|gui-bench) echo "$RUST" ;;
+    rust-*|rs-*|gui) echo "$RUST" ;;
     test-macos) echo "$MACOS" ;;
     typecheck|build|test-*) echo "$TS" ;;
     lint-oxlint) echo "$TS" ;;
