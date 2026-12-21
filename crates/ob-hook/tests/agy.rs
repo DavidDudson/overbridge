@@ -1,4 +1,4 @@
-//! Replays `proto/fixtures/agy/cases.json`, recorded from the TypeScript `fromAgy` and `agyToolDecision` by `tools/record-agy-fixtures.ts`.
+//! Replays `proto/fixtures/agy/cases.json`, recorded from the former TypeScript `fromAgy` and `agyToolDecision`.
 
 use std::fs;
 

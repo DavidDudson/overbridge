@@ -1,4 +1,4 @@
-//! Two writers update the same state file and jsonl log at once; nothing may be lost or torn.
+//! Two writer threads update the same state file and jsonl log at once; nothing may be lost or torn.
 
 use std::error::Error;
 use std::thread;
@@ -11,19 +11,19 @@ type Failure = Box<dyn Error + Send + Sync>;
 const WRITES: u32 = 10_000;
 
 /// Adds one to the writer's counter in the state file.
-fn bump_hammer(state: &mut Value, writer: &str) {
+fn bump_counter(state: &mut Value, name: &str) {
     let Some(root) = state.as_object_mut() else {
         return;
     };
     let hammer = root.entry("hammer").or_insert_with(|| json!({}));
-    let seen = hammer.get(writer).and_then(Value::as_u64).unwrap_or(0);
+    let seen = hammer.get(name).and_then(Value::as_u64).unwrap_or(0);
     if let Some(counts) = hammer.as_object_mut() {
-        counts.insert(writer.to_owned(), json!(seen.saturating_add(1)));
+        counts.insert(name.to_owned(), json!(seen.saturating_add(1)));
     }
 }
 
 /// One writer's share of the work: `WRITES` locked counter updates and `WRITES` appended lines.
-fn writer(meta: &MetaDir, name: &str) -> Result<(), Failure> {
+fn run_writer(meta: &MetaDir, name: &str) -> Result<(), Failure> {
     let log = meta.as_ref().join("hammer.jsonl");
     for index in 0..WRITES {
         update_json(
@@ -32,7 +32,7 @@ fn writer(meta: &MetaDir, name: &str) -> Result<(), Failure> {
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
             |state: &mut Value| {
-                bump_hammer(state, name);
+                bump_counter(state, name);
                 Ok::<(), std::convert::Infallible>(())
             },
         )?;
@@ -50,8 +50,8 @@ fn ten_thousand_writes_each_from_two_writers_lose_and_tear_nothing() -> Result<(
     std::fs::create_dir_all(meta.as_ref())?;
 
     let (first, second) = thread::scope(|scope| {
-        let left = scope.spawn(|| writer(&meta, "a"));
-        let right = scope.spawn(|| writer(&meta, "b"));
+        let left = scope.spawn(|| run_writer(&meta, "a"));
+        let right = scope.spawn(|| run_writer(&meta, "b"));
         (left.join(), right.join())
     });
     first.ok().ok_or("writer a panicked")??;
@@ -81,7 +81,7 @@ fn ten_thousand_writes_each_from_two_writers_lose_and_tear_nothing() -> Result<(
     seen.sort_unstable();
     let want: Vec<(String, u64)> = ["a", "b"]
         .iter()
-        .flat_map(|writer| (0..u64::from(WRITES)).map(move |seq| ((*writer).to_owned(), seq)))
+        .flat_map(|name| (0..u64::from(WRITES)).map(move |seq| ((*name).to_owned(), seq)))
         .collect();
     assert_eq!(seen, want, "every write of both writers, once");
 

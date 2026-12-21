@@ -1,4 +1,4 @@
-//! Replays `tests/golden/cases.json`, recorded from the TypeScript `mods` and `upgrade` by `tests/golden/record-mods.ts`.
+//! Replays `tests/golden/cases.json`, recorded from the former TypeScript `mods` and `upgrade`.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

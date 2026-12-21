@@ -2,7 +2,7 @@
 //!
 //! The translation is best effort by design: a shell or file tool whose command or path cannot be found is an unreadable call (denied), an unknown tool
 //! has every path it names checked as a write, and a script's paths are found by pattern. Golden: `proto/fixtures/agy/cases.json`, recorded from the
-//! TypeScript by a one-off recorder (deleted with the TypeScript) and replayed by `tests/agy.rs`.
+//! TypeScript by the former TypeScript and replayed by `tests/agy.rs`.
 
 use std::sync::LazyLock;
 

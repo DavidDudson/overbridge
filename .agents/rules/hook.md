@@ -20,7 +20,6 @@ paths:
   - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"
   - "docs/bench/**"
-  - "tools/bench-status.ts"
   - "tools/mcp-rss.ts"
 ---
 
