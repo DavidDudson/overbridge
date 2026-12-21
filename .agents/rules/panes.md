@@ -29,7 +29,8 @@ paths:
 - Count `EXPLORE_TAB` as a port holder in `crates/ob-explore/src/apps.rs`.
 
 - Add a pane key as a constant or in a `Keyset`, then in `PANES`/`SUBVIEWS` if it has neither. `crates/ob-sidebar/tests/help_keys.rs` checks the sidebar's.
-- When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together.- Refuse a clashing binding in the root `config check` and `config set` (only new clashes). Only warn in a repo's `config check`.
+- When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together.
+- Refuse a clashing binding in the root `config check` and `config set` (only new clashes). Only warn in a repo's `config check`.
 - Run a `run` binding as a `sh -c` child in its own process group under `bounded`. Read stderr only briefly past exit so a backgrounded process never holds the pane.
 - Refuse a `send` with a leading `!`, an iceboxed target, or an agent whose state is `waiting`.
 - Read the bindings block at pane start and when the file mtime moves, never on a draw.
