@@ -167,8 +167,8 @@ fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
     let file = text(thread, "path");
     let line = thread
         .get("line")
-        .and_then(Value::as_f64)
-        .and_then(js::positive)
+        .and_then(Value::as_u64)
+        .filter(|line| *line > 0)
         .unwrap_or_default();
 
     Some(Stored {

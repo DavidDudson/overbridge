@@ -8,7 +8,7 @@ export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h$
 export const inverse = (s: string) => `${ESC}[7m${s}${ESC}[0m`;
 const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
 
-export const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
+const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
 
 export type Color = keyof typeof COLORS;
 
@@ -168,4 +168,4 @@ export const boxBottom = (width: number, label = "", color: Color = "yellow") =>
 export const boxRow = (content: string) => `${edge("│")} ${content} ${edge("│")}`;
 
 /** `text` as one line: a control character (newline, carriage return, escape) would submit early or drive the TUI, so each run becomes a space. */
-export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();

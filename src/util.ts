@@ -112,7 +112,7 @@ export function shellQuote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`;
 }
 
-export const naturalSort = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+const naturalSort = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 /** A value a JSON or YAML document can hold. */
 export type Json = string | number | boolean | null | Json[] | JsonObject;
