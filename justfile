@@ -10,13 +10,18 @@ lint:
     bash .github/scripts/docs-allowlist.sh
 
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
-docs:
+docs-meta:
+    mkdir -p site/data
+    printf 'version = "%s"\n' "$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" > site/data/version.toml
+
+docs: docs-meta
     zola --root site build
 
-docs-serve:
+docs-serve: docs-meta
     zola --root site serve
 
-docs-check:
+docs-check: docs-meta
+    bash site/scripts/contrast.sh
     zola --root site check --skip-external-links
     zola --root site build
 
