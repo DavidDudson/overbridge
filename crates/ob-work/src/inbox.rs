@@ -231,6 +231,108 @@ fn refuse(io: &mut Io<'_>, text: &str) -> Exit {
     Exit::Code(1)
 }
 
+/// What an event's typed delivery has recorded: the refusal backoff, the give-up and the read mark.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Delivery {
+    /// When the event was stored.
+    pub at_ms: Option<u64>,
+    pub read_at_ms: Option<u64>,
+    pub attempts: Option<u64>,
+    pub retry_at_ms: Option<u64>,
+    pub gave_up_at_ms: Option<u64>,
+}
+
+/// A check-result event a watch tick records before it types the batch.
+#[derive(Debug, Clone, Copy)]
+pub struct CheckResultEvent<'event> {
+    pub id: &'event str,
+    pub at_ms: u64,
+    pub summary: &'event str,
+    pub body: &'event str,
+    pub report_path: Option<&'event str>,
+}
+
+fn inbox_file(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("inbox").join(format!("{ws}.json"))
+}
+
+/// Store `event` for `ws` unless one with its id is there; false when the lock was not got.
+#[must_use]
+pub fn store_check_result(meta: &Path, ws: &str, event: &CheckResultEvent<'_>) -> bool {
+    let new = Event {
+        id: event.id.to_owned(),
+        category: "check-result".to_owned(),
+        priority: 3,
+        at_ms: event.at_ms,
+        summary: event.summary.to_owned(),
+        body: event.body.to_owned(),
+        report_path: event.report_path.map(str::to_owned),
+        read_at_ms: None,
+        attempts: None,
+        retry_at_ms: None,
+        gave_up_at_ms: None,
+    };
+
+    update(&inbox_file(meta, ws), |mut all| {
+        if all.iter().all(|known| known.id != new.id) {
+            all.push(new);
+        }
+
+        all
+    })
+}
+
+/// What was recorded for event `id` of `ws`, none when it is not stored.
+#[must_use]
+pub fn delivery_of(meta: &Path, ws: &str, id: &str) -> Option<Delivery> {
+    read_events(&inbox_file(meta, ws))
+        .into_iter()
+        .find(|event| event.id == id)
+        .map(|event| Delivery {
+            at_ms: Some(event.at_ms),
+            read_at_ms: event.read_at_ms,
+            attempts: event.attempts,
+            retry_at_ms: event.retry_at_ms,
+            gave_up_at_ms: event.gave_up_at_ms,
+        })
+}
+
+/// Set what was recorded for event `id` of `ws`: `mark` returns the new record from the old one. False when the lock was not got.
+#[must_use]
+pub fn mark_delivery(
+    meta: &Path,
+    ws: &str,
+    id: &str,
+    mark: impl FnOnce(Delivery) -> Delivery,
+) -> bool {
+    update(&inbox_file(meta, ws), |all| {
+        let mut mark = Some(mark);
+
+        all.into_iter()
+            .map(|mut event| {
+                if event.id == id
+                    && let Some(mark) = mark.take()
+                {
+                    let next = mark(Delivery {
+                        at_ms: Some(event.at_ms),
+                        read_at_ms: event.read_at_ms,
+                        attempts: event.attempts,
+                        retry_at_ms: event.retry_at_ms,
+                        gave_up_at_ms: event.gave_up_at_ms,
+                    });
+
+                    event.read_at_ms = next.read_at_ms;
+                    event.attempts = next.attempts;
+                    event.retry_at_ms = next.retry_at_ms;
+                    event.gave_up_at_ms = next.gave_up_at_ms;
+                }
+
+                event
+            })
+            .collect()
+    })
+}
+
 /// `overbridge inbox`: `args` are the words after the command name.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let (sub, rest) = args

@@ -5,7 +5,6 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FindingsStats, StatsRow } from "../../src/findings";
 import type { JsonValue } from "../../src/json";
 import type { LocalReviewRow } from "../../src/local-review";
 import type { State } from "../../src/state";
@@ -22,23 +21,10 @@ const state: State = {
   },
 };
 
-const row = (key: string, n: number): StatsRow => ({ key, findings: 4 * n, actioned: 2 * n, notActioned: n, pending: n, byReason: n > 0 ? { "incorrect-claim": n } : {}, overlapping: n, unique: 3 * n, ignored: 0, noise: n, decided: 3 * n, uniqueActioned: n });
-
-const findings: FindingsStats = {
-  total: 8,
-  crossSource: 2,
-  sources: [row("panel", 1), row("copilot", 1)],
-  reviewers: [row("persona-a", 1)],
-  categories: [row("correctness", 1)],
-  matrix: { sources: ["panel", "copilot"], cells: [[4, 2], [2, 4]] },
-  sets: [{ key: "copilot+panel", issues: 2 }],
-  reasons: [{ reason: "incorrect-claim", n: 1 }],
-};
-
 const reviewRows: LocalReviewRow[] = [{ ws: "ws1", summary: "ready", since: "2026-01-04T00:00:00.000Z", claims: ["app:feat/1-x"], iceboxed: false, risks: [{ repo: "app", file: "src/a.ts", lines: [3, 9], why: "locking" }] }];
 
 /** What the fixtures were built from, so a test can serve the same data through the server's readers. */
-export const GUI_SAMPLES = { at: AT, state, findings, reviewRows, idle: [{ ws: "ws9", idleDays: 20 }], idleDays: 14 };
+export const GUI_SAMPLES = { at: AT, state, reviewRows, idle: [{ ws: "ws9", idleDays: 20 }], idleDays: 14 };
 
 
 /** Fixture name (`<schema>.<case>`) to its frozen JSON. */

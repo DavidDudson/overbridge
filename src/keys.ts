@@ -132,7 +132,7 @@ export function legendOf(keyset: readonly Action[], words: Partial<Record<Action
 }
 
 /** One legend item: the key as the legend prints it (`j/k`, `⏎`) and what it does. */
-export interface LegendEntry {
+interface LegendEntry {
   key: string;
   word: string;
 }

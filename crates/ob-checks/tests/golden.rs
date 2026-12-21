@@ -1,4 +1,4 @@
-//! The views against what src/checks.ts printed for the same queues and runs (tests/golden/*.json).
+//! The views against the frozen output for the same queues and runs (tests/golden/*.json).
 
 use std::collections::BTreeMap;
 
@@ -28,7 +28,7 @@ const COLUMNS: [&str; 12] = [
     "context",
 ];
 
-/// JSON has one number type: a whole float reads as the integer the TypeScript printed.
+/// A whole float in the golden reads as the integer.
 fn norm(value: Value) -> Value {
     match value {
         Value::Number(number) => match number.as_f64() {
@@ -181,7 +181,7 @@ fn check_moves(name: &str, case: &Value, rows: &[CheckRow], overrides: &QueueOve
 }
 
 #[test]
-fn the_queue_view_matches_the_typescript() {
+fn the_queue_view_matches_the_golden() {
     let golden = golden(include_str!("golden/queue.json"));
     let now = golden["now"].as_i64().unwrap_or_default();
     let store: Store = serde_json::from_value(golden["store"].clone()).unwrap_or_default();
@@ -198,7 +198,7 @@ fn the_queue_view_matches_the_typescript() {
             .map(|(key, eta)| (key.clone(), eta_json(eta)))
             .collect();
         let rows = check_rows(&running, &waiting, &overrides, &estimates);
-        let keys: Vec<f64> = rows.iter().map(|row| row.key).collect();
+        let keys: Vec<i64> = rows.iter().map(|row| row.key).collect();
 
         assert_eq!(norm(json!(etas)), case["etas"], "{name}: etas");
         assert_eq!(
@@ -214,7 +214,7 @@ fn the_queue_view_matches_the_typescript() {
 }
 
 #[test]
-fn indexes_and_keys_move_as_the_typescript_does() {
+fn indexes_and_keys_move_as_the_golden_says() {
     let golden = golden(include_str!("golden/moves.json"));
 
     for case in items(&golden["index"]) {
@@ -227,14 +227,14 @@ fn indexes_and_keys_move_as_the_typescript_does() {
     }
 
     for case in items(&golden["spread"]) {
-        let keys: Vec<f64> = serde_json::from_value(case["keys"].clone()).unwrap_or_default();
+        let keys: Vec<i64> = serde_json::from_value(case["keys"].clone()).unwrap_or_default();
 
         assert_eq!(norm(json!(spread_keys(&keys))), case["spread"], "{case}");
     }
 }
 
 #[test]
-fn the_recent_view_matches_the_typescript() {
+fn the_recent_view_matches_the_golden() {
     let golden = golden(include_str!("golden/recent.json"));
     let now = golden["now"].as_i64().unwrap_or_default();
     let rows: Vec<RecentCheck> = serde_json::from_value(golden["rows"].clone()).unwrap_or_default();

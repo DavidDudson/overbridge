@@ -70,12 +70,28 @@ fn pushed(world: &World) -> Res<()> {
     }
 }
 
+/// Set `path` of `root` to `value`, adding the objects on the way when they are missing.
+fn set_at(root: &mut Value, path: &[&str], value: Value) {
+    let mut at = root;
+
+    for key in path {
+        let Some(fields) = at.as_object_mut() else {
+            return;
+        };
+
+        at = fields
+            .entry((*key).to_owned())
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+    }
+    *at = value;
+}
+
 /// w1 has a PR (number 5) whose cache, written now, says it merged at w1's HEAD.
 fn merged_w1(world: &World) -> Res<()> {
     let sha = head(world, "w1")?;
 
     edit_state(world, |doc| {
-        doc["workspaces"]["w1"]["repos"]["app"]["pr"] = json!(5);
+        set_at(doc, &["workspaces", "w1", "repos", "app", "pr"], json!(5));
     })?;
     let top = world.root.join(".overbridge/top");
     std::fs::create_dir_all(&top)?;

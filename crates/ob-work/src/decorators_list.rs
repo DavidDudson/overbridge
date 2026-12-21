@@ -238,7 +238,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         let env = env_in(dir.path(), CONFIG);
 
-        assert_eq!(decorate_list(&env, &own(), "prs", &|| (json!({}), "k".to_owned())), None);
+        assert_eq!(
+            decorate_list(&env, &own(), "prs", &|| (json!({}), "k".to_owned())),
+            None
+        );
         assert_eq!(
             decorate_list(
                 &env_in(dir.path(), "reap: true\n"),
@@ -256,7 +259,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         let env = env_in(dir.path(), CONFIG);
         let input = json!({"tickets": [{"key": "app#1"}]});
-        let got = decorate_list(&env, &own(), "tickets", &|| (input.clone(), "k1".to_owned()));
+        let got = decorate_list(&env, &own(), "tickets", &|| {
+            (input.clone(), "k1".to_owned())
+        });
         let folder = decorators_dir(&env);
         let read = |file: &str| -> Value {
             serde_json::from_str(&fs::read_to_string(folder.join(file)).expect("file"))

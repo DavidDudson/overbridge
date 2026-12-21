@@ -1,4 +1,4 @@
-//! Where a check goes when the queue view moves it (`movedIndex` and `spreadKeys` of `src/check-priority.ts`).
+//! Where a check goes when the queue view moves it.
 
 /// How the queue view moves a waiting check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,15 +30,15 @@ pub fn moved_index(length: usize, index: usize, step: Move) -> Option<usize> {
 
 /// `keys` in ascending order with each tie nudged above the key before it, so every check keeps a distinct key.
 #[must_use]
-pub fn spread_keys(keys: &[f64]) -> Vec<f64> {
+pub fn spread_keys(keys: &[i64]) -> Vec<i64> {
     let mut sorted = keys.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    sorted.sort_unstable();
 
-    let mut out: Vec<f64> = Vec::with_capacity(sorted.len());
+    let mut out: Vec<i64> = Vec::with_capacity(sorted.len());
 
     for key in sorted {
         out.push(match out.last() {
-            Some(prev) if key <= *prev => prev + 1.0,
+            Some(prev) if key <= *prev => prev.saturating_add(1),
             _ => key,
         });
     }

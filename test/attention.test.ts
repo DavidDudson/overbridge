@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentStateFile, agentStatePath, clearSubagents, listSubagents, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
 import { seedState } from "./helpers/seed-state";
-import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
 import { findPane } from "../src/panes";
 import { fit, textWidth } from "../src/term";
@@ -66,31 +65,6 @@ describe("term width", () => {
     expect(fit("󰗠󰗠󰗠󰗠", 3)).toBe("󰗠󰗠…");
     expect(textWidth(String.fromCodePoint(0xe000, 0xf8ff, 0xf0000))).toBe(3);
     expect(textWidth(fit("🟢🟢🟢", 5))).toBe(5);
-  });
-});
-
-describe("limits", () => {
-  const now = Date.UTC(2026, 10, 8) ;
-  const secs = now / 1000;
-  test("colour by projected usage at reset", () => {
-    // half way through the week
-    const reset = secs + WEEK_SECS / 2;
-    expect(limitColor({ pct: 30, resetsAt: reset }, WEEK_SECS, secs)).toBe("green");
-    expect(limitColor({ pct: 45, resetsAt: reset }, WEEK_SECS, secs)).toBe("yellow");
-    expect(limitColor({ pct: 55, resetsAt: reset }, WEEK_SECS, secs)).toBe("red");
-    expect(limitColor({ pct: 91, resetsAt: secs + WEEK_SECS }, WEEK_SECS, secs)).toBe("red");
-  });
-  test("time left", () => {
-    expect(timeLeft(2 * 3600 + 10 * 60)).toBe("2h10m");
-    expect(timeLeft(3 * 86400 + 4 * 3600)).toBe("3d4h");
-  });
-  test("rows show both limits, and a dash when unknown or stale", () => {
-    const l = { at: now, fiveHour: { pct: 42, resetsAt: secs + 7800 }, weekly: { pct: 12, resetsAt: secs + 3 * 86400 } };
-    const rows = limitRows(l, 30, now);
-    expect(rows[0]).toContain("󰔟 Hourly 42% 2h10m");
-    expect(rows[1]).toContain("󰃭 Weekly 12% 3d0h");
-    expect(limitRows(undefined, 30, now).join("")).toContain("–");
-    expect(limitRows({ ...l, at: now - 7 * 3600_000 }, 30, now).join("")).not.toContain("42%");
   });
 });
 

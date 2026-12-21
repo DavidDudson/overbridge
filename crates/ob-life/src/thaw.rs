@@ -204,6 +204,17 @@ pub(crate) fn thaw(
     record: &Map<String, Value>,
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
+    thaw_in(ctx, ws, record, prompt, TabFocus::Foreground)
+}
+
+/// `thaw` opening the tab with `focus`: the check wake thaws in the background.
+pub(crate) fn thaw_in(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    record: &Map<String, Value>,
+    prompt: Option<&str>,
+    focus: TabFocus,
+) -> Result<(), Failure> {
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
         return Err(Failure::say(format!("{ws} is not iceboxed")));
     };
@@ -230,7 +241,7 @@ pub(crate) fn thaw(
         record: &record,
         prompt: Some(&first),
         resume: true,
-        focus: TabFocus::Foreground,
+        focus,
     };
 
     require_tab(ctx, &opening)?;

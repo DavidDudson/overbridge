@@ -5,7 +5,7 @@ import { fail, isNumber, isRecord, isString, type Json } from "./util";
 
 export type RepoSpec = { name: string; url: string; defaultBranch?: string };
 
-export function loadRepos(): Record<string, RepoSpec> {
+function loadRepos(): Record<string, RepoSpec> {
   if (!existsSync(reposFile())) return {};
 
   const data = Bun.TOML.parse(readFileSync(reposFile(), "utf8"));

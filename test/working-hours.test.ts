@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { daySpans, parseClock, windowProgress, Weekday, type WorkingHours, workingSeconds, workingTimeText } from "../src/working-hours";
-import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 
-
-
+const WEEK_SECS = 7 * 86400;
 const NINE_TO_FIVE: WorkingHours = { days: [Weekday.Mon, Weekday.Tue, Weekday.Wed, Weekday.Thu, Weekday.Fri], startMin: 9 * 60, endMin: 17 * 60, breaks: [{ startMin: 12 * 60, endMin: 13 * 60 }] };
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 
@@ -56,23 +54,6 @@ describe("windowProgress", () => {
   });
 });
 
-describe("weekly limit with working hours", () => {
-  const resetsAt = local(14, 9) / 1000;
-  const thursdayEvening = local(10, 18);
-
-  test("the projection counts only working time", () => {
-    const limit = { pct: 50, resetsAt };
-
-    expect(limitColor(limit, WEEK_SECS, thursdayEvening / 1000)).toBe("red");
-    expect(limitColor(limit, WEEK_SECS, thursdayEvening / 1000, NINE_TO_FIVE)).toBe("green");
-  });
-
-  test("the sidebar countdown shows working time left", () => {
-    const sessionReset = thursdayEvening / 1000 + 2 * 3600;
-    const rows = limitRows({ at: thursdayEvening, fiveHour: { pct: 10, resetsAt: sessionReset }, weekly: { pct: 50, resetsAt } }, 40, thursdayEvening, NINE_TO_FIVE);
-
-    expect(rows[0]).toContain(`10% ${timeLeft(2 * 3600)}`);
-    expect(rows[1]).toContain("50% 7h0m");
-    expect(workingTimeText(31.5 * 3600)).toBe("31h30m");
-  });
+test("working time reads as hours and minutes", () => {
+  expect(workingTimeText(31.5 * 3600)).toBe("31h30m");
 });

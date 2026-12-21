@@ -8,12 +8,46 @@ pub struct BuildId {
     pub build_time: Option<f64>,
 }
 
-/// The version to show: the injected rev, else `dev`. The TS server also reads `package.json`; a daemon has none.
+/// Set when a release is built (`OVERBRIDGE_VERSION=v1.2.3 cargo build --release`), so a binary run outside Nix and its wrapper still has an identity.
+const BAKED_VERSION: Option<&str> = option_env!("OVERBRIDGE_VERSION");
+/// Seconds since epoch of the release's commit, set with `BAKED_VERSION`.
+const BAKED_BUILD_TIME: Option<&str> = option_env!("OVERBRIDGE_BUILD_TIME");
+
+/// The identity to send: the environment's pair when it names a version, else the pair baked in at build time, else `dev` with the
+/// environment's build time.
+///
+/// A version and a build time always come from the same source, so two builds never mix. The TS server also reads `package.json`; a daemon has none.
 #[must_use]
-pub fn resolve(env_version: Option<&str>) -> String {
-    match env_version {
-        Some(value) if !value.is_empty() => value.to_owned(),
-        _ => "dev".to_owned(),
+pub fn resolve_id(env_version: Option<&str>, env_time: Option<&str>) -> BuildId {
+    pick_id(env_version, env_time, BAKED_VERSION, BAKED_BUILD_TIME)
+}
+
+fn named(value: Option<&str>) -> Option<&str> {
+    value.filter(|text| !text.is_empty())
+}
+
+fn pick_id(
+    env_version: Option<&str>,
+    env_time: Option<&str>,
+    baked_version: Option<&str>,
+    baked_time: Option<&str>,
+) -> BuildId {
+    if let Some(version) = named(env_version) {
+        return BuildId {
+            version: version.to_owned(),
+            build_time: parse_build_time(env_time),
+        };
+    }
+    if let Some(version) = named(baked_version) {
+        return BuildId {
+            version: version.to_owned(),
+            build_time: parse_build_time(baked_time),
+        };
+    }
+
+    BuildId {
+        version: "dev".to_owned(),
+        build_time: parse_build_time(env_time),
     }
 }
 
@@ -69,11 +103,54 @@ mod tests {
     }
 
     #[rstest]
-    #[case(Some("3870b2a"), "3870b2a")]
-    #[case(Some(""), "dev")]
-    #[case(None, "dev")]
-    fn resolves_version(#[case] env: Option<&str>, #[case] want: &str) {
-        assert_eq!(resolve(env), want, "env {env:?}");
+    #[case(
+        Some("3870b2a"),
+        Some("1763200000"),
+        None,
+        None,
+        "3870b2a",
+        Some(1_763_200_000.0)
+    )]
+    #[case(
+        Some("3870b2a"),
+        None,
+        Some("v1.2.3"),
+        Some("1700000000"),
+        "3870b2a",
+        None
+    )]
+    #[case(
+        Some(""),
+        Some("1763200000"),
+        Some("v1.2.3"),
+        Some("1700000000"),
+        "v1.2.3",
+        Some(1_700_000_000.0)
+    )]
+    #[case(
+        None,
+        None,
+        Some("v1.2.3"),
+        Some("1700000000"),
+        "v1.2.3",
+        Some(1_700_000_000.0)
+    )]
+    #[case(None, None, Some("v1.2.3"), None, "v1.2.3", None)]
+    #[case(None, Some("1763200000"), None, None, "dev", Some(1_763_200_000.0))]
+    #[case(None, None, Some(""), Some("1700000000"), "dev", None)]
+    #[case(None, None, None, None, "dev", None)]
+    fn an_identity_never_mixes_sources(
+        #[case] env_version: Option<&str>,
+        #[case] env_time: Option<&str>,
+        #[case] baked_version: Option<&str>,
+        #[case] baked_time: Option<&str>,
+        #[case] version: &str,
+        #[case] build_time: Option<f64>,
+    ) {
+        assert_eq!(
+            pick_id(env_version, env_time, baked_version, baked_time),
+            id(version, build_time)
+        );
     }
 
     #[rstest]

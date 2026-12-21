@@ -266,7 +266,7 @@ impl Framer {
     }
 }
 
-/// Passes the NUL-framed requests of `from` to `to_browser`, except the ones in [`REFUSED`].
+/// Passes the NUL-framed requests of `from` to `to_browser`, except the ones in `REFUSED`.
 ///
 /// A refused request gets an empty result on `answers` instead, and a frame over [`MAX_MESSAGE_BYTES`] is dropped
 /// whole. Returns when `from` ends or a write fails.

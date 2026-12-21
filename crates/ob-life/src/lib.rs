@@ -259,7 +259,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     if let ["rm", rest @ ..] = words.as_slice()
         && rest.contains(&"--begin")
     {
-        let done = rm_begin_cmd::run(&mut ctx, session, rest).map(|()| 0);
+        let done = rm_begin_cmd::run(&ctx, session, rest).map(|()| 0);
 
         return finish(&mut ctx, done);
     }
@@ -298,8 +298,8 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["diff", "patch", rest @ ..] => diff_patch::run(&mut ctx, rest),
         ["layout", "choose", rest @ ..] => layout_choice::run(&mut ctx, rest),
-        ["layout", "fit", rest @ ..] => layout_fit::run(&mut ctx, rest),
-        ["layout", "pane", rest @ ..] => layout_pane::run(&mut ctx, rest),
+        ["layout", "fit", rest @ ..] => layout_fit::run(&ctx, rest),
+        ["layout", "pane", rest @ ..] => layout_pane::run(&ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),

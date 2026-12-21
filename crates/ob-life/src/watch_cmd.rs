@@ -4,12 +4,14 @@
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
+use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::send::type_into;
 use crate::state::read_workspace;
-use crate::thaw::thaw;
-use crate::watch_deliver::deliver;
+use crate::thaw::{thaw, thaw_in};
+use crate::watch_deliver::{deliver, deliver_to};
 use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
+use ob_mux::TabFocus;
 use ob_proto::state::WatchEntry;
 
 /// The effects served here; any other kind is left to the next implementation.
@@ -22,6 +24,9 @@ const KINDS: &[&str] = &[
     "blockers",
     "reviews",
     "prs",
+    "wake-deliver",
+    "wake-thaw",
+    "wake-icebox",
 ];
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
@@ -54,7 +59,7 @@ fn effect(
     }
     if kind == "local-review" {
         return crate::watch_local_review::tick(ctx)
-            .map(|frozen| Value::from(frozen))
+            .map(Value::from)
             .map_err(said);
     }
     if kind == "blockers" {
@@ -76,6 +81,42 @@ fn effect(
             let record = read_workspace(ctx, ws).map_err(said)?;
 
             thaw(ctx, ws, &record, None).map_err(said)?;
+
+            Ok(Value::Bool(true))
+        }
+        "wake-deliver" => deliver_to(ctx, ws, field(input, "prompt")?)
+            .map(Value::String)
+            .map_err(said),
+        "wake-thaw" => {
+            let record = read_workspace(ctx, ws).map_err(said)?;
+
+            thaw_in(
+                ctx,
+                ws,
+                &record,
+                Some(field(input, "prompt")?),
+                TabFocus::Background,
+            )
+            .map_err(said)?;
+
+            Ok(Value::Bool(true))
+        }
+        "wake-icebox" => {
+            let record = read_workspace(ctx, ws).map_err(said)?;
+
+            freeze(
+                ctx,
+                ws,
+                &record,
+                &Freezing {
+                    reason: "check-wait",
+                    blocked: None,
+                    next: field(input, "next")?,
+                    reclaim: Reclaim::default(),
+                    keeps_commits: false,
+                },
+            )
+            .map_err(said)?;
 
             Ok(Value::Bool(true))
         }

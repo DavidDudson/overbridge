@@ -1,4 +1,4 @@
-//! Every case of `test/server-cache.test.ts`, on a manual clock and fetches the test settles by hand.
+//! Server cache behaviour on a manual clock, with fetches the test settles by hand.
 
 use std::error::Error;
 use std::sync::atomic::{AtomicI64, Ordering};

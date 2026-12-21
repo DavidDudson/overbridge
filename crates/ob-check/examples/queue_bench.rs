@@ -37,8 +37,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         max_cpu_percent: 100.0,
         max_parallel: None,
         heavy_max_parallel: 1,
-        skip_queue_seconds: 0.0,
-        load_settle_ms: 60_000.0,
+        skip_queue_seconds: 0,
+        load_settle_ms: 60_000,
         skip_min_runs: 3,
     };
     let clock = SystemClock;

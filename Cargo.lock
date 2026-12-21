@@ -5909,7 +5909,6 @@ dependencies = [
  "pretty_assertions",
  "serde_json",
  "sha1",
- "tempfile",
 ]
 
 [[package]]

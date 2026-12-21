@@ -526,6 +526,13 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
+        _ => pane_route(core, method, path),
+    }
+}
+
+/// The pane views, button presses and top reads obd answers once it holds what each needs.
+fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
