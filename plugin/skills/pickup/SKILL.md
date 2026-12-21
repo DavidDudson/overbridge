@@ -1,5 +1,5 @@
 ---
-name: resolve-feedback
+name: pickup
 description: 'Action PR review feedback; resolve bot threads only. A PR handle is claimed first. Use for "resolve feedback", "address review comments", "pickup <thing>".'
 requires: gh-stack
 ---
@@ -10,7 +10,7 @@ requires: gh-stack
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin resolve-feedback --phase fix,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin pickup --phase fix,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `fix`, `prose`.
 
 ## Hard rules on replies and resolution (read first)
@@ -31,7 +31,7 @@ An optional handle. Detect its kind:
 - **Item id**: a key like `ENG-123`, when the repo's `project-management.name` is `jira` (`overbridge config get project-management.name`). Search open PRs for it. A bare number is a PR number, even on a Jira repo, unless the user says otherwise.
 - **Branch name**: anything else.
 
-Without one, `overbridge pr context` (below) reads this workspace's PR and you start at step 0. With a handle for a PR this workspace does not hold yet, run "Pick up a PR" first (it was the `pickup` skill); for only claiming a branch or PR without the clean-up, use the `workspace` skill. A handle for the PR this workspace already holds skips it.
+Without one, `overbridge pr context` (below) reads this workspace's PR and you start at step 0. With a handle for a PR this workspace does not hold yet, run "Pick up a PR" first; for only claiming a branch or PR without the clean-up, use the `workspace` skill. A handle for the PR this workspace already holds skips it.
 
 Pickup arrives with a task as well as a handle ("pickup #12 and ship it"): do what the rest of the request asks after the feedback steps.
 
@@ -83,7 +83,7 @@ overbridge status                      # confirm the claim and the head
 If the claim is refused because another workspace holds the branch, look it up in `overbridge status --all`:
 
 - Marked `iceboxed`: it has no Claude session to hand the PR to, so thaw it with this request, passing the PR URL from P1 so its Claude needs to ask nothing:
-  `overbridge thaw <workspace> --prompt "/resolve-feedback <pr-url> <anything else the user asked>"`.
+  `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
   Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here. If `thaw` refuses, report why and stop.
 - Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
 - Held by the watch (a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR; `watch` has no tool yet, so run `overbridge watch ls` in Bash): the watch sends it a task when CI fails, a review bot comments or a conflict appears, and reopens its tab to do so, so a missing tab is not a dead end. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over: they open the workspace with `overbridge tab <workspace>` (or `W` on its `@prs` row to wake it now), or remove it with `overbridge rm <workspace>` so this checkout can run again. Do not try to wake or remove it yourself.
@@ -224,7 +224,7 @@ Pushing fixes can raise new bot comments:
 
 - CodeRabbit: never post `@coderabbitai review` after a push (ship-pr's first-review rule is the only ask); incremental review covers it. CodeRabbit never blocks the PR: a running `CodeRabbit` check, a rate limit, a skip or a pause is not a reason to wait or to hold the PR, and none of them is a review to resolve. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
-- Don't wait for it. The watch brings the workspace back with `/resolve-feedback` when a bot reviews again or opens new
+- Don't wait for it. The watch brings the workspace back with `/pickup` when a bot reviews again or opens new
   threads, so end the turn after the push and say in the summary which reviews may still come.
 
 ## 5. Summary

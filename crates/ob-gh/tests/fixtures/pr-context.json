@@ -1346,7 +1346,7 @@
     "truncated": [],
     "next": {
      "action": "resolve-feedback",
-     "command": "/resolve-feedback",
+     "command": "/pickup",
      "why": "1 unresolved bot thread(s)"
     }
    }

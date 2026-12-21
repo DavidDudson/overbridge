@@ -414,7 +414,7 @@ fn review_next(
         return Some(done(
             NextAction::ResolveFeedback,
             format!("{} unresolved bot thread(s)", pr_status.threads.bot.len()),
-            "/resolve-feedback",
+            "/pickup",
         ));
     }
     if !pr_status.threads.human.is_empty() {

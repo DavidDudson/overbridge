@@ -277,7 +277,7 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
 
 /// The task the agent gets.
 ///
-/// Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
+/// Review feedback goes to `/pickup`, which also merges the default branch and gets CI
 /// green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it,
 /// names the stack layer to move to when `layer` is given, and ends at the push. A `digest` follows the task.
 #[must_use]
@@ -308,7 +308,7 @@ pub fn prompt_for(
         });
 
     if wants.feedback {
-        format!("/resolve-feedback {url} ({why}).{mv}{facts} {PUSH_AND_STOP}")
+        format!("/pickup {url} ({why}).{mv}{facts} {PUSH_AND_STOP}")
     } else if wants.conflict {
         format!("/merge-main ({why}).{mv}{facts} {PUSH_AND_STOP}")
     } else {
@@ -602,7 +602,7 @@ mod tests {
                 None
             ),
             format!(
-                "/resolve-feedback {URL} (overbridge watch: bot commented, CI failed on {URL}). Facts. Then push and stop."
+                "/pickup {URL} (overbridge watch: bot commented, CI failed on {URL}). Facts. Then push and stop."
             )
         );
         assert_eq!(

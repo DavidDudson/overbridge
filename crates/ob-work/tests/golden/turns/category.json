@@ -1,6 +1,6 @@
 {
 "categories":[
-{"facts":{"prompt":"/resolve-feedback 12","tools":[],"labels":[],"checks":0,"files":0},"category":"feedback"},
+{"facts":{"prompt":"/pickup 12","tools":[],"labels":[],"checks":0,"files":0},"category":"feedback"},
 {"facts":{"prompt":"  /overbridge:merge-main","tools":[],"labels":[],"checks":0,"files":0},"category":"syncing main"},
 {"facts":{"prompt":"/ship-pr","tools":[],"labels":[],"checks":0,"files":0},"category":"shipping"},
 {"facts":{"prompt":"/mob-review","tools":[],"labels":[],"checks":0,"files":0},"category":"reviewing"},

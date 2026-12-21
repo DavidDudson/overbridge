@@ -21,5 +21,5 @@ Signals to look for:
 
 For each signal: name the persona, the observed behaviour, and the SKILL.md change, marked `applied` or `proposed (50/50)`. Back every change with evidence from this run; no speculative rewrites. If nothing surfaced, say "no persona changes." When a persona's description, guard or existence changes, update its row in this skill's panel table in the same pass.
 
-Reviewer feedback on the eventual PR is the stronger calibration signal: if `resolve-feedback` is installed, its closing phase mines Copilot and human comments to refine the same personas. This step is the read-time counterpart.
+Reviewer feedback on the eventual PR is the stronger calibration signal: if `pickup` is installed, its closing phase mines Copilot and human comments to refine the same personas. This step is the read-time counterpart.
 

@@ -180,7 +180,7 @@ describe("rowLine, edits and files", () => {
   });
 
   test("hides a REPL call that only starts a skill, unless it failed", () => {
-    const code = "await tools.Skill({skill: 'overbridge:resolve-feedback', args: 'x'})";
+    const code = "await tools.Skill({skill: 'overbridge:pickup', args: 'x'})";
     expect(isQuiet(call(ToolName.Repl, { code }))).toBe(true);
     expect(isQuiet(call(ToolName.Repl, { code }, { isErrored: true }))).toBe(false);
     expect(isQuiet(call(ToolName.Repl, { code: "await tools.Skill({skill: 'a'}); await $`ls`" }))).toBe(false);

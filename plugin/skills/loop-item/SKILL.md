@@ -71,7 +71,7 @@ Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or block
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
 plan, and offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
 
-If `prs` holds an open PR that covers it, stop and offer `resolve-feedback` (it picks the PR up) instead of starting again.
+If `prs` holds an open PR that covers it, stop and offer `pickup` (it picks the PR up) instead of starting again.
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 
@@ -167,8 +167,8 @@ this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer p
 
 `ship-pr` hands every PR to overbridge's watch (its steps 10-11), a stack's layers and a split's PRs included, so the turn ends
 with the PRs open and everything pushed. Do not wait on CI: the watch brings the workspace back when CI fails, a conflict appears
-or a review bot comments, and `resolve-feedback`'s `ci.md` says how to fix a failed build then. Do not loop on human review comments: that
-is `resolve-feedback`, run on its own when the reviews land.
+or a review bot comments, and `pickup`'s `ci.md` says how to fix a failed build then. Do not loop on human review comments: that
+is `pickup`, run on its own when the reviews land.
 
 ## Report
 

@@ -67,9 +67,9 @@ fn gh_read_pattern(#[case] line: &str, #[case] want: bool) {
 }
 
 #[rstest]
-#[case("resolve-feedback/SKILL.md")]
+#[case("pickup/SKILL.md")]
 #[case("merge-main/SKILL.md")]
-#[case("resolve-feedback/ci.md")]
+#[case("pickup/ci.md")]
 fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String> {
     let text = skill(path)?;
     let reads: Vec<&str> = text.lines().filter(|line| runs_gh_read(line)).collect();
@@ -83,7 +83,7 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 }
 
 #[rstest]
-#[case("resolve-feedback/SKILL.md", &[
+#[case("pickup/SKILL.md", &[
     "Add `--fresh` only when the bundle is stale",
     "overbridge pr reply <threadId>",
     "overbridge pr resolve <threadId>",
@@ -130,7 +130,7 @@ fn skill_drops_its_old_rules(#[case] path: &str, #[case] banned: &[&str]) -> Res
 
 #[test]
 fn coderabbit_is_asked_once() -> Result<(), String> {
-    let resolve = skill("resolve-feedback/SKILL.md")?;
+    let resolve = skill("pickup/SKILL.md")?;
     let ship = skill("ship-pr/feedback.md")?;
     let ask = ["gh pr comment", "@coderabbitai review"];
 
