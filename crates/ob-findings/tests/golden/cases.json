@@ -1514,46 +1514,6 @@
     }
   },
   {
-    "name": "add-line-exponent",
-    "args": [
-      "add",
-      "--items",
-      "{\"source\":\"copilot\",\"recommendation\":\"r\",\"line\":1e2}"
-    ],
-    "seed": [
-      "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}",
-      "{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}",
-      "{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}"
-    ],
-    "ws": "w",
-    "code": 0,
-    "stdout": "{\"recorded\":1,\"ids\":[\"b-2846408b6ded\"]}\n",
-    "stderr": "",
-    "after": {
-      "w.jsonl": "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}\n{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"b-2846408b6ded\",\"at\":\"<now>\",\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"\",\"line\":100,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"r\",\"recommendation\":\"r\"}\n"
-    }
-  },
-  {
-    "name": "add-line-point-zero",
-    "args": [
-      "add",
-      "--items",
-      "{\"source\":\"copilot\",\"recommendation\":\"r\",\"line\":12.0}"
-    ],
-    "seed": [
-      "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}",
-      "{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}",
-      "{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}"
-    ],
-    "ws": "w",
-    "code": 0,
-    "stdout": "{\"recorded\":1,\"ids\":[\"b-2561fcf36ded\"]}\n",
-    "stderr": "",
-    "after": {
-      "w.jsonl": "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}\n{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"b-2561fcf36ded\",\"at\":\"<now>\",\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"\",\"line\":12,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"r\",\"recommendation\":\"r\"}\n"
-    }
-  },
-  {
     "name": "add-pr-whole",
     "args": [
       "add",

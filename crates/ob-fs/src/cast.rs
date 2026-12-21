@@ -1,6 +1,6 @@
 //! Numeric conversions without `as`: the one place that knows which steps lose bits.
 
-/// A `u64` as the nearest `f64`; counts above 2^53 lose low bits.
+/// A `u64` as the nearest `f64`; very large counts lose low bits.
 #[must_use]
 pub fn f64_from_u64(value: u64) -> f64 {
     let high = u32::try_from(value >> 32).unwrap_or(u32::MAX);

@@ -20,10 +20,10 @@ use crate::{
 };
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
-const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
+const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 
 /// An `action` older than this is a call whose end the hook never saw (`ACTION_MAX_MS`).
-const ACTION_MAX_MS: f64 = 30.0 * 60_000.0;
+const ACTION_MAX_MS: u64 = 30 * 60_000;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
 
@@ -85,13 +85,6 @@ impl std::fmt::Debug for Probe<'_> {
     }
 }
 
-impl Probe<'_> {
-    /// The clock as the milliseconds the agent files are written in.
-    fn now_f64(&self) -> f64 {
-        self.now_ms.to_string().parse().unwrap_or(0.0)
-    }
-}
-
 /// `NAME_RE` of `src/paths.ts`: a workspace name.
 fn is_name(text: &str) -> bool {
     let mut chars = text.chars();
@@ -121,25 +114,24 @@ fn is_goal(text: &str) -> bool {
         && chars.all(|next| next.is_ascii_alphabetic() || next == ' ')
 }
 
-fn stale_ms(state: &str) -> f64 {
+fn stale_ms(state: &str) -> u64 {
     match state {
-        "busy" => 600_000.0,
-        "end" => f64::INFINITY,
-        _ => 86_400_000.0,
+        "busy" => 600_000,
+        "end" => u64::MAX,
+        _ => 86_400_000,
     }
 }
 
-fn finite(raw: &Map<String, Value>, key: &str) -> Option<f64> {
-    raw.get(key)
-        .and_then(Value::as_f64)
-        .filter(|number| number.is_finite())
+/// A whole, non-negative millisecond count.
+fn millis(raw: &Map<String, Value>, key: &str) -> Option<u64> {
+    raw.get(key).and_then(Value::as_u64)
 }
 
 fn text<'a>(raw: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     raw.get(key).and_then(Value::as_str)
 }
 
-fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
+fn running_subagents(meta: &Path, ws: &str, now: u64) -> usize {
     let Ok(dir) = fs::read_dir(meta.join("agent").join(format!("{ws}.sub"))) else {
         return 0;
     };
@@ -152,9 +144,9 @@ fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
                 .ok()
                 .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                 .is_some_and(|since| {
-                    let modified_ms = since.as_secs_f64() * 1000.0;
+                    let modified_ms = u64::try_from(since.as_millis()).unwrap_or(u64::MAX);
 
-                    now - modified_ms < SUBAGENT_MAX_MS
+                    now.saturating_sub(modified_ms) < SUBAGENT_MAX_MS
                 })
         })
         .count()
@@ -182,7 +174,7 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
     let known = AGENT_STATES
         .iter()
         .find(|name| text(raw, "state") == Some(**name))?;
-    let subagents = running_subagents(meta, ws, probe.now_f64());
+    let subagents = running_subagents(meta, ws, probe.now_ms);
     let live_bg = raw.get("bg").and_then(Value::as_array).map_or(0, |pids| {
         pids.iter()
             .filter(|pid| {
@@ -193,8 +185,8 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
             .count()
     });
 
-    if let Some(at) = finite(raw, "at")
-        && probe.now_f64() - at > stale_ms(known)
+    if let Some(at) = millis(raw, "at")
+        && probe.now_ms.saturating_sub(at) > stale_ms(known)
         && !(*known == "busy" && subagents > 0)
     {
         return None;
@@ -210,7 +202,7 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
         raw,
         state,
         (*known == "waiting", state != *known),
-        probe.now_f64(),
+        probe.now_ms,
     )))
     .ok()
 }
@@ -220,17 +212,17 @@ fn fields(
     raw: &Map<String, Value>,
     state: &str,
     kind: (bool, bool),
-    now_ms: f64,
+    now_ms: u64,
 ) -> Map<String, Value> {
-    let since = finite(raw, "since").or_else(|| finite(raw, "at"));
-    let action_since = finite(raw, "actionSince");
+    let since = millis(raw, "since").or_else(|| millis(raw, "at"));
+    let action_since = millis(raw, "actionSince");
     let action = text(raw, "action").filter(|name| {
-        is_tool_name(name) && action_since.is_none_or(|began| now_ms - began < ACTION_MAX_MS)
+        is_tool_name(name) && action_since.is_none_or(|began| now_ms.saturating_sub(began) < ACTION_MAX_MS)
     });
     let mut out = Map::new();
 
     out.insert("state".to_owned(), json!(state));
-    if let Some(began) = since.and_then(whole) {
+    if let Some(began) = since {
         out.insert("since".to_owned(), json!(began));
     }
     let (waiting, promoted) = kind;
@@ -246,19 +238,12 @@ fn fields(
     }
     if let Some(action) = action {
         out.insert("action".to_owned(), json!(action));
-        if let Some(began) = action_since.and_then(whole) {
+        if let Some(began) = action_since {
             out.insert("actionSince".to_owned(), json!(began));
         }
     }
 
     out
-}
-
-/// A whole, non-negative millisecond count.
-fn whole(number: f64) -> Option<u64> {
-    (number >= 0.0 && number.fract() == 0.0 && number < 9_007_199_254_740_992.0)
-        .then(|| format!("{number:.0}").parse().ok())
-        .flatten()
 }
 
 /// `readTurn`: the last turn's receipt, the numeric keys it names.
@@ -271,7 +256,7 @@ fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
 
     if let Some(file) = raw.as_object() {
         for key in ["startedAt", "endedAt", "edits", "errors", "compactedAt"] {
-            if let Some(number) = finite(file, key).and_then(whole) {
+            if let Some(number) = millis(file, key) {
                 out.insert(key.to_owned(), json!(number));
             }
         }
