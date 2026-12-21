@@ -61,7 +61,8 @@ pub use plugins::{
 pub use precommit::{Git, pre_commit_replacement, with_base};
 pub use problems::{
     KnownMarketplace, PluginProblems, agy_plugin_problems, bundled_mod_problems,
-    parse_known_marketplaces, plugin_problems, required_skill_problems, skill_dirs,
+    hollow_plugin_problems, parse_known_marketplaces, plugin_problems, required_skill_problems,
+    skill_dirs,
 };
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
