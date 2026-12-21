@@ -1,8 +1,8 @@
-/** Shared run-with-timeout helper: TERM then KILL on a child's process group (limits: `src/timeouts.ts`). Imports `job-meter.ts` only. */
+/** Shared run-with-timeout helper: TERM then KILL on a child's process group. Imports `job-meter.ts` only. */
 import { countChild } from "./job-meter";
 
 /** What a limit bounds: a short periodic pass, a long job (watch tick, sweep, reclaim, mention scan), a pane refresh child, a `gh` call, a `git` call, a quick local query. */
-export type TimeoutKind = "pass" | "job" | "refresh" | "gh" | "git" | "query";
+type TimeoutKind = "pass" | "job" | "refresh" | "gh" | "git" | "query";
 
 export type TimeoutSeconds = Record<TimeoutKind, number>;
 

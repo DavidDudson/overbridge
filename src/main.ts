@@ -1,7 +1,4 @@
-import { parseArgs } from "node:util";
-import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
-import { topPanel, topRefresh } from "./top-run";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -265,17 +262,10 @@ Extending
 `;
 
 
-function opts<T extends Record<string, { type: "string" | "boolean"; short?: string; multiple?: boolean }>>(
-  args: string[],
-  options: T,
-) {
-  return parseArgs({ args, options, allowPositionals: true, strict: true });
-}
-
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
 const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
-const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
+const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
 async function main(argv: string[]): Promise<number> {
   const job = jobOfCommand(argv[0], argv.slice(1));
@@ -289,7 +279,7 @@ async function main(argv: string[]): Promise<number> {
 }
 
 async function runPerf(): Promise<number> {
-  return await viaOb("perf", [], 2 ** 31 - 1);
+  return await viaOb("perf", [], null);
 }
 
 async function runRequests(): Promise<number> {
@@ -302,15 +292,12 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   if (sub === undefined) {
     return await viaOb("explore", []);
   } else if (sub === "panel" && repo && !extra.length) {
-    const { explorePanel } = await import("./explore-run");
-    await explorePanel(repo);
+    return await viaOb("explore", ["panel", repo], null);
   } else if (sub === "shell" && repo && !extra.length) {
     return await viaOb("explore", ["shell", repo]);
   } else {
     throw new OverbridgeError("usage: overbridge explore [sync <repo>|panel <repo>|shell <repo>]");
   }
-
-  return 0;
 }
 
 async function runWorklist({ rest }: Ctx): Promise<number> {
@@ -323,33 +310,25 @@ async function runPrs({ rest, sub }: Ctx): Promise<number> {
   return await viaOb(sub === "reviews" ? "reviews" : "prs", rest);
 }
 
-async function runTop({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const }, repo: { type: "string" as const } });
+async function runTop({ rest }: Ctx): Promise<number> {
+  // the pane, run, refresh, press and sweep are served by ob alone
+  const [sub] = rest;
 
-  if (positionals[0] === "press") return await viaOb("top", rest);
-  else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
-  else if (positionals[0] === "run") return await runTopButton(positionals[1], values.ws, values.repo);
-  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|run <id> --repo name] [--ws name] [--force]");
-  else await topPanel(values.ws);
-
-  return 0;
+  return await viaOb("top", rest, sub === undefined ? null : (TOP_TIMEOUT_MS.get(sub) ?? null));
 }
 
-async function runTopButton(id: string | undefined, wsOpt: string | undefined, repo: string | undefined): Promise<number> {
-  if (!id || !repo) throw new OverbridgeError("usage: overbridge top run <id> --repo <name> [--ws name]");
-  const { runCustomButton } = await import("./top-button-run");
-  const done = await runCustomButton(cmd.requireWs(wsOpt), repo, id);
+/** The limit `viaOb` puts on a short command. */
+const DEFAULT_VIA_OB_MS = 60_000;
 
-  (done.code === 0 ? console.log : console.error)(done.message);
+/** How long `top <sub>` may run in ms. A pane or `top run` is not here and has no limit. */
+const TOP_TIMEOUT_MS: ReadonlyMap<string, number> = new Map([
+  ["sweep", 10 * 60_000],
+  ["press", DEFAULT_VIA_OB_MS],
+  ["refresh", DEFAULT_VIA_OB_MS],
+]);
 
-  return done.code;
-}
-
-const SWEEP_MS = 10 * 60_000;
-
-/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
-async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
+/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. `timeout` is how long it may run in ms; null: no limit, for a pane that stays open. */
+async function viaOb(command: string, rest: readonly string[], timeout: number | null = DEFAULT_VIA_OB_MS): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
   // `ob` runs this CLI again when it declines a command; a second hop would loop
@@ -361,9 +340,12 @@ async function viaOb(command: string, rest: readonly string[], timeout = 60_000)
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env: { ...process.env, OVERBRIDGE_VIA_OB: "1" } });
+  const cmd = [bin, command, ...rest];
+  const env = { ...process.env, OVERBRIDGE_VIA_OB: "1" };
 
-  return await child.exited;
+  if (timeout === null) return await Bun.spawn({ cmd, stdin: "inherit", stdout: "inherit", stderr: "inherit", env }).exited;
+
+  return await Bun.spawn({ cmd, stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env }).exited;
 }
 
 async function runWatch({ rest }: Ctx): Promise<number> {

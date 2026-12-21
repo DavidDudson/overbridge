@@ -47,7 +47,9 @@ mod views;
 
 pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse_agent_detail};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
-pub use cache::{Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry};
+pub use cache::{
+    Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry, sidebar_label,
+};
 pub use card::{
     CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane,
 };

@@ -1,4 +1,4 @@
-//! Stopping the apps of the repo the list leaves (`stopExploreApps` in `src/explore-run.ts`).
+//! Stopping the apps of the repo the list leaves.
 
 use std::path::Path;
 

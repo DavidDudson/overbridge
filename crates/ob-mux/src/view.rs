@@ -1,4 +1,4 @@
-//! One shared copy of the multiplexer's tab order and focused tab (`src/mux-view.ts`).
+//! One shared copy of the multiplexer's tab order and focused tab.
 //!
 //! Every sidebar and top panel
 //! reads a file instead of starting its own client each poll. One reader per [`VIEW_MAX_AGE_MS`] refreshes it.

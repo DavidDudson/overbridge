@@ -54,7 +54,7 @@ pub(crate) fn stack_facts<'a>(
 static GITHUB_REMOTE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$").ok());
 
-/// `ownerRepo` of `src/repo-slug.ts`: `owner/name` of a GitHub remote URL, none for any other host.
+/// `owner/name` of a GitHub remote URL, none for any other host.
 #[must_use]
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let caps = GITHUB_REMOTE.as_ref()?.captures(url)?;

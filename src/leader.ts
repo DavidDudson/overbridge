@@ -43,7 +43,7 @@ export function parseLeader(text: string): Leader | undefined {
 }
 
 /** tmux's name for the leader: `C-Space`, `M-x`. */
-export const tmuxKey = (l: Leader): string => `${l.mod === "ctrl" ? "C" : "M"}-${l.key === "space" ? "Space" : l.key}`;
+const tmuxKey = (l: Leader): string => `${l.mod === "ctrl" ? "C" : "M"}-${l.key === "space" ? "Space" : l.key}`;
 
 const TABLE = "overbridge";
 

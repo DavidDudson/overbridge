@@ -14,7 +14,7 @@ use crate::git::run as git_out;
 use crate::skill::refuse;
 use crate::{Exit, Io, Server};
 
-/// `owner/name` of a GitHub remote URL (ssh or https), none for another host: `ownerRepo` of `src/repo-slug.ts`.
+/// `owner/name` of a GitHub remote URL (ssh or https), none for another host.
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 

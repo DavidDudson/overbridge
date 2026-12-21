@@ -1,4 +1,4 @@
-//! `top press <key> [--ws name]`: queue a button key for the top panel of a tab (`topPress` in `src/top-press.ts`).
+//! `top press <key> [--ws name]`: queue a button key for the top panel of a tab.
 //!
 //! The press is one `<ms> <key>` line appended to `<meta>/top-press/<tab>`, which the panel of that tab watches and empties.
 //! The tab is `--ws`, else the multiplexer's current tab. Unlike TypeScript, which read `top`'s options before the action, the
