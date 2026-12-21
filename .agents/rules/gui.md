@@ -31,8 +31,8 @@ paths:
 - Drive the terminal through obd's session host on `session.sock`: `agent-<ws>` for Claude, `gui-<ws>-<kind>` for the rest, so a restarted GUI reattaches. The agent pane attaches to `agent-<ws>` and never starts one. A GUI attaches as a viewer unless it claims control. Never type Enter for the user into the shell pane.
 - Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way.
 - Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. Comments anchor by path, side and line text, never by row.
-- Run `just gui-bench` through `overbridge check` when you change startup, the frame path or idle behaviour. The head may not regress against the base beyond the noise floor in `tools/gui-bench-lib.ts`; idle renders are capped at 30.
-- The `rust / gui`, `gui-bench` and `gui / nix` jobs run only when `.github/scripts/changes.sh` reports `gui`. Add a new GUI path to that script. `gui-bench` and `gui / nix` are not in `ci-ok`.
+- Keep idle renders of the window at 30 or fewer.
+- The `rust / gui` and `gui / nix` jobs run only when `.github/scripts/changes.sh` reports `gui`. Add a new GUI path to that script. `gui / nix` is not in `ci-ok`.
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
 - Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.
 

@@ -109,23 +109,6 @@ rs-fixture:
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture gui-clippy gui-test gui-deny
 
-# GUI startup, idle CPU and memory of the head build against a base build, run in alternation (tools/gui-bench.ts); needs a display.
-# Options: --head <ob-gui> --base <ob-gui of the base> --runs 10 --idle-seconds 60. With --base a regression exits 1.
-gui-bench *args:
-    bun tools/gui-bench.ts {{args}}
-
-# Whether the GUI matches tmux on every blocking row (docs/gui/parity.json); exits 1 while any is open, so the default stays tmux.
-gui-parity:
-    bun tools/gui-parity.ts
-
-# Start the browser panel's Chromium over a tiny page and report ready time, processes, PSS and idle CPU (JSON, then the budget table).
-# Options: --headless --idle-seconds 10 --table --check
-browser-bench *args:
-    bun tools/bench-browser.ts {{args}}
-# Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
-mcp-rss:
-    bun tools/mcp-rss.ts "target/release/ob-mcp"
-
 # Release build of the workspace through Nix (crane); prints the store path.
 rust-nix:
     nix build .#rust --no-link --print-out-paths

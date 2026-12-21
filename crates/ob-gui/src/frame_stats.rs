@@ -55,7 +55,7 @@ impl FrameStats {
             .unwrap_or(0)
     }
 
-    /// The two lines `tools/gui-bench-lib.ts` reads from stderr.
+    /// The two lines the window prints on stderr.
     pub(crate) fn report(&self) -> String {
         format!(
             "idle_renders={}\nbuild_p95_us={}",

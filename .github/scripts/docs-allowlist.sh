@@ -6,10 +6,8 @@ set -euo pipefail
 
 root="${1:-$(git rev-parse --show-toplevel)}"
 allowed='
-docs/bench/baseline.json
 docs/config-sections-reference.md
 docs/config-sections.md
-docs/gui/parity.json
 docs/rust-style.md
 docs/stats-export.md
 docs/stats-export.sample.jsonl

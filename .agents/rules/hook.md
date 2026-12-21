@@ -19,8 +19,6 @@ paths:
   - "crates/ob-hook/src/stop.rs"
   - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"
-  - "docs/bench/**"
-  - "tools/mcp-rss.ts"
 ---
 
 - Keep `src/cli.ts` free of static imports; load `main.ts` and `git-hook.ts` with dynamic `import()` so a git hook starts fast.

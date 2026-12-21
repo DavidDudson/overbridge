@@ -20,7 +20,7 @@ function run(files: string[]) {
 
 describe("docs allow-list", () => {
   const table: [string, string[], number][] = [
-    ["allowed files pass", ["docs/rust-style.md", "docs/gui/parity.json"], 0],
+    ["allowed files pass", ["docs/rust-style.md", "docs/stats-export.md"], 0],
     ["no docs folder passes", [], 0],
     ["a new decision record fails", ["docs/decisions/x.md"], 1],
     ["an ADR fails", ["docs/adr-0001.md"], 1],

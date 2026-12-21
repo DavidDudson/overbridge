@@ -44,7 +44,7 @@ use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
-/// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
+/// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
