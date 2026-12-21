@@ -123,7 +123,7 @@ gix = { version = "0.83", default-features = false, features = ["revision", "sha
 portable-pty = { version = "0.9", default-features = false }
 
 # Rust source parser for the xtask architecture checker. No proc-macro feature: it runs outside a macro.
-syn = { version = "2.0", default-features = false, features = [
+syn = { version = "3.0", default-features = false, features = [
   "full",
   "parsing",
   "printing",

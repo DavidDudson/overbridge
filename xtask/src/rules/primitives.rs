@@ -100,7 +100,7 @@ fn bare(ty: &Type, found: &mut Vec<String>) {
         Type::Paren(path) => bare(&path.elem, found),
         Type::Group(group) => bare(&group.elem, found),
         Type::Tuple(tuple) => tuple.elems.iter().for_each(|elem| bare(elem, found)),
-        Type::BareFn(_)
+        Type::FnPtr(_)
         | Type::ImplTrait(_)
         | Type::Infer(_)
         | Type::Macro(_)
