@@ -60,7 +60,6 @@ export function root(): string {
   }
 }
 
-/** A directory from the root config: absolute, `~/`-relative, or relative to the root. */
 /** State dir. */
 export const metaDir = (): string => join(root(), ".overbridge");
 

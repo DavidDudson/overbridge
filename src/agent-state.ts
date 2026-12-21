@@ -12,7 +12,6 @@ const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] a
 
 type AgentState = (typeof AGENT_STATES)[number];
 
-
 /**
  * Whether a session that ended for `reason` was closed on purpose, so its workspace can go. Quitting tmux or
  * rebooting also ends every session (reason `other`), and those workspaces resume when the session is relaunched.
@@ -89,7 +88,6 @@ export interface AgentRecord {
   /** Running subagents plus live background shells. */
   agents: number;
 }
-
 
 /** The optional fields of a record: each kept only when it is well formed and not stale. */
 function recordDetail(raw: JsonObject, known: AgentState, agents: number, now: number): Omit<AgentRecord, "state" | "reason"> {

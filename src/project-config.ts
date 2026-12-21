@@ -367,7 +367,6 @@ interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-/** The GitHub webhook events the receiver acts on. */
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
 interface WebhookConfig {
   /** Whether the server listens (on 127.0.0.1 only) for GitHub deliveries. Default false. */
@@ -628,4 +627,3 @@ interface NativeToolsConfig {
   mode: NativeMode;
   allow: string[];
 }
-
