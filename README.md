@@ -645,27 +645,13 @@ terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, kee
 
 Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `overbridge-vX.Y.Z-<target>.tar.gz` for
 `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`, with a `.sha256` file each. Unpack it and put `ob`, `obd` and
-`ob-hook` in one folder on `PATH`, so each finds the others. Each archive carries a build provenance attestation:
+`ob-hook` in one folder on `PATH`, so each finds the others, and link `ob` as `overbridge`, the name the rest of this
+README and the generated hooks use. Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Each archive carries a build provenance attestation:
 `gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
 ### Upgrading
 
-`overbridge upgrade` installs the latest release with `pnpm add -g`, or the version you name (`overbridge upgrade 1.2.3`).
-pnpm installs each version in its own folder. The command points Claude's `overbridge` plugin marketplace at that
-folder, then installs and updates each plugin in it.
-
-A mod you installed with `overbridge mods` stops a bundled mod with the same plugin name from loading. The command
-takes such a mod out of the mods marketplace when its folder or `plugin.json` is gone, or its version is not newer than
-the bundled one. It deletes nothing: a folder moves to `<mods>/.shadowed/`, and a linked mod loses only its link. A
-newer mod stays, with a warning. Under Claude, and with `bundled-mods: false`, the command leaves mods alone, like
-`overbridge mods rm`.
-
-Last, the new CLI runs `overbridge mods ls` and checks the root `config.yml`. The command exits 1 when that check fails.
-
-When pnpm cannot reach a registry (`ERR_SOCKET_TIMEOUT`, `FetchError`), the command stops before it changes any
-plugin. A private registry needs its VPN, so connect it and run the command again. When adding the new marketplace
-fails, the command adds the previous one back. Restart running Claude sessions afterwards, since they still load the
-plugins from the previous folder.
+Unpack the new release's archive over the previous `ob`, `obd` and `ob-hook`, and restart running Claude sessions.
 
 ### Nix
 
