@@ -33,7 +33,7 @@ function clientHeaders(o: { version?: string; startedAtMs?: number; buildTime?: 
 }
 
 /** Set to anything non-empty to keep every caller on its own refresh and never start the server. */
-export const serverDisabled = (): boolean => !!process.env.OVERBRIDGE_NO_SERVER;
+const serverDisabled = (): boolean => !!process.env.OVERBRIDGE_NO_SERVER;
 
 /** Names the server's files (`<stem>.sock`, `<stem>.pid`); the one clients connect to. */
 const SERVER_STEM = "server";

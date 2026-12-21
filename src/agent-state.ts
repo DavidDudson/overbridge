@@ -11,10 +11,10 @@ import { ICON } from "./icons";
  */
 const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] as const;
 
-export type AgentState = (typeof AGENT_STATES)[number];
+type AgentState = (typeof AGENT_STATES)[number];
 
 /** Why a Claude session ended: the `reason` of Claude's SessionEnd hook. */
-export const EndReason = {
+const EndReason = {
   Clear: "clear",
   Resume: "resume",
   Logout: "logout",
@@ -22,7 +22,7 @@ export const EndReason = {
   Other: "other",
 } as const;
 
-export type EndReason = (typeof EndReason)[keyof typeof EndReason];
+type EndReason = (typeof EndReason)[keyof typeof EndReason];
 
 /**
  * Whether a session that ended for `reason` was closed on purpose, so its workspace can go. Quitting tmux or
@@ -31,7 +31,7 @@ export type EndReason = (typeof EndReason)[keyof typeof EndReason];
 const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;
 
 /** Shown when no state has been recorded, or it has gone stale. */
-export const UNKNOWN_GLYPH = "·";
+const UNKNOWN_GLYPH = "·";
 
 const GLYPHS: Record<AgentState, string> = {
   empty: ICON.New,
@@ -44,14 +44,14 @@ const GLYPHS: Record<AgentState, string> = {
 };
 
 /** States that want the user, most urgent first: what `overbridge next` cycles through. */
-export const ATTENTION: readonly AgentState[] = ["waiting", "done", "bg"];
+const ATTENTION: readonly AgentState[] = ["waiting", "done", "bg"];
 
 /**
  * A recorded state older than this is dropped. `busy` is refreshed by every tool call, so a
  * stale one means the agent died mid-turn; most states are dropped after a day. `end` never goes stale: an ended
  * workspace with unsaved work keeps its mark until the work is pushed or thrown away.
  */
-export const STALE_MS: Record<AgentState, number> = {
+const STALE_MS: Record<AgentState, number> = {
   empty: 24 * 3600_000,
   idle: 24 * 3600_000,
   busy: 10 * 60_000,
@@ -66,8 +66,8 @@ export const STALE_MS: Record<AgentState, number> = {
  * "goal": "...", "action": "...", "actionSince": <ms>}`. `goal` (what the turn is after, from its prompt) lasts the turn; `action` (the running tool call)
  * and its start `actionSince` last the call.
  */
-export const agentStatePath = (meta: string, ws: string) => join(meta, "agent", `${ws}.json`);
-export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
+const agentStatePath = (meta: string, ws: string) => join(meta, "agent", `${ws}.json`);
+const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
 /** A goal as read back from the state file: letters and spaces, bounded (`fixing CI` has capitals). */
 const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
@@ -82,7 +82,7 @@ const TOOLING_MAX_MS = 30 * 60_000;
 const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
 
 /** Whether `ws` has a non-check Bash call running right now. */
-export function readTooling(ws: string, now = Date.now()): boolean {
+function readTooling(ws: string, now = Date.now()): boolean {
   try {
     const dir = toolingDir(metaDir(), ws);
 
@@ -93,20 +93,20 @@ export function readTooling(ws: string, now = Date.now()): boolean {
 }
 
 /** A subagent marker older than this is a leak (its Stop never came) and no longer counts as running. */
-export const SUBAGENT_MAX_MS = 6 * 3600_000;
+const SUBAGENT_MAX_MS = 6 * 3600_000;
 
 /** `<meta>/agent/<ws>.sub/`: one empty file per running subagent, written by the SubagentStart/Stop hooks. */
 const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.sub`);
 
 /** One running subagent: its marker id, type (empty when unknown) and start time. */
-export interface RunningSubagent {
+interface RunningSubagent {
   id: string;
   type: string;
   startedMs: number;
 }
 
 /** The running subagents of `ws`, oldest first, ignoring leaked markers. */
-export function listSubagents(meta: string, ws: string, now = Date.now()): RunningSubagent[] {
+function listSubagents(meta: string, ws: string, now = Date.now()): RunningSubagent[] {
   const dir = subagentDir(meta, ws);
 
   try {
@@ -129,10 +129,10 @@ export function listSubagents(meta: string, ws: string, now = Date.now()): Runni
 }
 
 /** Forget every subagent of `ws` (a session started or ended). */
-export const clearSubagents = (meta: string, ws: string) => rmSync(subagentDir(meta, ws), { recursive: true, force: true });
+const clearSubagents = (meta: string, ws: string) => rmSync(subagentDir(meta, ws), { recursive: true, force: true });
 
 /** How many subagents of `ws` are running, ignoring leaked markers. */
-export function runningSubagents(meta: string, ws: string, now = Date.now()): number {
+function runningSubagents(meta: string, ws: string, now = Date.now()): number {
   const dir = subagentDir(meta, ws);
 
   try {
@@ -151,7 +151,7 @@ export function runningSubagents(meta: string, ws: string, now = Date.now()): nu
 /** A tool name safe to draw in a terminal: no control characters, bounded. */
 const TOOL_NAME = /^[\w.:-]{1,64}$/;
 
-export interface AgentRecord {
+interface AgentRecord {
   state: AgentState;
   /** The SessionEnd reason, recorded with `end` only. */
   reason?: string;
@@ -227,23 +227,23 @@ function readAgentRecord(ws: string, now: number, alive: (pid: number) => boolea
  * The state of `ws`, or undefined when there is none, it is stale, or the file is unreadable.
  * `done` reads as `bg` while a background shell recorded with it is alive.
  */
-export const readAgentState = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentState | undefined =>
+const readAgentState = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentState | undefined =>
   readAgentRecord(ws, now, alive)?.state;
 
 /** `readAgentState` plus the rest of the record, from the same single file read. */
-export const readAgentDetail = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentRecord | undefined => readAgentRecord(ws, now, alive);
+const readAgentDetail = (ws: string, now = Date.now(), alive: (pid: number) => boolean = pidAlive): AgentRecord | undefined => readAgentRecord(ws, now, alive);
 
 /** Whether `ws`'s session ended and the user closed it on purpose (`endedForGood`). */
-export function sessionEndedForGood(ws: string, now = Date.now()): boolean {
+function sessionEndedForGood(ws: string, now = Date.now()): boolean {
   const record = readAgentRecord(ws, now, pidAlive);
 
   return record?.state === "end" && endedForGood(record.reason);
 }
 
-export const glyphFor = (state: AgentState | undefined): string => (state ? GLYPHS[state] : UNKNOWN_GLYPH);
+const glyphFor = (state: AgentState | undefined): string => (state ? GLYPHS[state] : UNKNOWN_GLYPH);
 
 /** When the agent hook last recorded anything for `ws` (ms), however old; undefined when there is no record. */
-export function readAgentAt(ws: string): number | undefined {
+function readAgentAt(ws: string): number | undefined {
   try {
     const raw = parseJson(readFileSync(agentStateFile(ws), "utf8"));
 

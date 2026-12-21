@@ -108,17 +108,17 @@ export function stacksIn(bare: string, readWorktree: CatalogReader = readCatalog
 }
 
 /** Stacks tracked locally by gh-stack for `repo`, for claim checks: any catalog that cannot be read throws, so a claim never fails open. */
-export const localStacks = (repo: string): Stack[] => stacksIn(barePath(repo));
+const localStacks = (repo: string): Stack[] => stacksIn(barePath(repo));
 
 /** Stacks for `repo` to show: a worktree catalog that cannot be read is skipped and logged. */
-export const displayStacks = (repo: string): Stack[] => stacksIn(barePath(repo), readWorktreeCatalog);
+const displayStacks = (repo: string): Stack[] => stacksIn(barePath(repo), readWorktreeCatalog);
 
 /** Stack with `branch` as one of its layers (the trunk is not a layer). */
-export const stackOf = (stacks: Stack[], branch?: string) =>
+const stackOf = (stacks: Stack[], branch?: string) =>
   branch ? stacks.find((s) => s.layers.some((l) => l.branch === branch)) : undefined;
 
 /** The branches of the multi-layer stack `branch` sits in for `repo`; none when it is in no stack or the catalogs cannot be read. */
-export function stackBranches(repo: string, branch: string): string[] {
+function stackBranches(repo: string, branch: string): string[] {
   try {
     const layers = stackOf(displayStacks(repo), branch)?.layers ?? [];
 
@@ -157,13 +157,13 @@ export function cover(stacks: Stack[], branches: (string | undefined)[], prs: (n
   return c;
 }
 
-export const overlaps = (a: Cover, b: Cover) =>
+const overlaps = (a: Cover, b: Cover) =>
   [...a.branches].some((x) => b.branches.has(x)) ||
   [...a.prs].some((x) => b.prs.has(x)) ||
   [...a.issues].some((x) => b.issues.has(x));
 
 /** One-line chain, gh-stack style: `(main) <- a <- b`. */
-export const chain = (s: Stack) => [`(${s.trunk})`, ...s.layers.map((l) => l.branch)].join(" <- ");
+const chain = (s: Stack) => [`(${s.trunk})`, ...s.layers.map((l) => l.branch)].join(" <- ");
 
 const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -174,7 +174,7 @@ const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 }`;
 
 /** The GitHub stack PR `pr` belongs to, if any. Errors (no access, no stack API) read as "not stacked". */
-export function remoteStack(wt: string, pr: number): Stack | undefined {
+function remoteStack(wt: string, pr: number): Stack | undefined {
   const r = run(
     ["gh", "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `number=${pr}`, "-f", `query=${STACK_QUERY}`],
     { cwd: wt },
@@ -193,4 +193,4 @@ export function remoteStack(wt: string, pr: number): Stack | undefined {
   };
 }
 
-export const hasGhStack = () => run(["gh", "stack", "--version"]).ok;
+const hasGhStack = () => run(["gh", "stack", "--version"]).ok;

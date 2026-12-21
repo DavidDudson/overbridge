@@ -2,13 +2,13 @@
 
 const ESC = "\x1b";
 
-export const ENTER_SCREEN = `${ESC}[?1049h${ESC}[?25l${ESC}[?1000h${ESC}[?1002h${ESC}[?1006h`;
-export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h${ESC}[?1049l`;
+const ENTER_SCREEN = `${ESC}[?1049h${ESC}[?25l${ESC}[?1000h${ESC}[?1002h${ESC}[?1006h`;
+const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h${ESC}[?1049l`;
 
 export const inverse = (s: string) => `${ESC}[7m${s}${ESC}[0m`;
 const bold = (s: string) => `${ESC}[1m${s}${ESC}[0m`;
 
-export const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
+const COLORS = { red: "31", green: "32", yellow: "33", blue: "34", purple: "35", cyan: "36", grey: "38;5;245" } as const;
 
 export type Color = keyof typeof COLORS;
 
@@ -21,7 +21,7 @@ export const stripControl = (s: string): string => [...s].filter((c) => !isContr
 /** Whether a code point is a C0 or C1 control character or DEL. */
 const isControlCode = (code: number): boolean => code <= 0x1f || (code >= 0x7f && code <= 0x9f);
 
-export const colorize = (s: string, color: Color) => `${ESC}[${COLORS[color]}m${s}${ESC}[0m`;
+const colorize = (s: string, color: Color) => `${ESC}[${COLORS[color]}m${s}${ESC}[0m`;
 
 /** Emoji below U+1F000 that terminals draw two columns wide. Every other emoji the panes use is astral. */
 const WIDE_BMP = new Set([0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab]);
@@ -150,14 +150,14 @@ export function decodeInput(data: string): Input[] {
 /** Box-drawing for a rounded, dim frame around a pane. `width` is the full pane width. */
 const edge = (s: string) => colorize(s, "grey");
 
-export const boxTop = (title: string, width: number) => {
+const boxTop = (title: string, width: number) => {
   const label = title ? ` ${fit(title, Math.max(1, width - 6)).trimEnd()} ` : "";
 
   return `${edge("╭─")}${bold(label)}${edge(`${"─".repeat(Math.max(0, width - 3 - textWidth(label)))}╮`)}`;
 };
 
 /** The bottom border, with an optional `label` set into it in `color` (yellow, for a message, by default). */
-export const boxBottom = (width: number, label = "", color: Color = "yellow") => {
+const boxBottom = (width: number, label = "", color: Color = "yellow") => {
   if (!label) return edge(`╰${"─".repeat(Math.max(0, width - 2))}╯`);
   const text = ` ${fit(label, Math.max(1, width - 6)).trimEnd()} `;
 
@@ -165,7 +165,7 @@ export const boxBottom = (width: number, label = "", color: Color = "yellow") =>
 };
 
 /** A row of content (already styled, fitted to `width - 4`) between the side borders with one column of padding. */
-export const boxRow = (content: string) => `${edge("│")} ${content} ${edge("│")}`;
+const boxRow = (content: string) => `${edge("│")} ${content} ${edge("│")}`;
 
 /** `text` as one line: a control character (newline, carriage return, escape) would submit early or drive the TUI, so each run becomes a space. */
-export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();

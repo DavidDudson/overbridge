@@ -20,11 +20,11 @@ function loadRepos(): Record<string, RepoSpec> {
   return Object.fromEntries(specs);
 }
 
-export const SIDEBAR_WIDTH = 60;
+const SIDEBAR_WIDTH = 60;
 const SIDEBAR_WIDTH_RANGE = { min: 12, max: 200 } as const;
 
 /** Columns of the tab sidebar: `[sidebar] width` in repos.toml, else the default. */
-export function sidebarWidth(): number {
+function sidebarWidth(): number {
   const width = readSidebarSection().width;
 
   if (width === undefined) return SIDEBAR_WIDTH;
@@ -37,7 +37,7 @@ export function sidebarWidth(): number {
   return width;
 }
 
-export function getRepo(name: string): RepoSpec {
+function getRepo(name: string): RepoSpec {
   return loadRepos()[name] ?? fail(`unknown repo '${name}'; register it with \`overbridge repo add ${name} <url>\``);
 }
 
@@ -55,9 +55,9 @@ export function leaderKey(): Leader | null {
 }
 
 /** `[sidebar] motion` in repos.toml: `off` keeps every glyph still, `while-active` animates a card only while its agent works. */
-export const Motion = { Off: "off", WhileActive: "while-active" } as const;
+const Motion = { Off: "off", WhileActive: "while-active" } as const;
 
-export type Motion = (typeof Motion)[keyof typeof Motion];
+type Motion = (typeof Motion)[keyof typeof Motion];
 
 type SidebarSection = { width?: Json; motion?: Json; layout?: Json };
 
@@ -71,7 +71,7 @@ function readSidebarSection(): SidebarSection {
 }
 
 /** Whether the tab sidebar animates: `[sidebar] motion` in repos.toml, else `while-active`. Read once when the pane starts. */
-export function sidebarMotion(): Motion {
+function sidebarMotion(): Motion {
   const motion = readSidebarSection().motion;
 
   if (motion === undefined) return Motion.WhileActive;

@@ -1,4 +1,4 @@
-//! The "after" numbers: the same three jobs as `tools/fs-bench.ts`, through ob-fs.
+//! The "after" numbers: three jobs through ob-fs.
 //! Usage: `cargo run --release -p ob-fs --example bench -- [updates] [appends] [reads]`
 
 use std::error::Error;

@@ -266,9 +266,9 @@ export type DecorSort = `decor:${string}`;
 /** How the sidebar orders its workspaces: a built-in mode, or a decorator's sort. */
 export type SidebarSort = SortMode | DecorSort;
 
-export const isDecorSort = (mode: SidebarSort): mode is DecorSort => mode.startsWith("decor:");
+const isDecorSort = (mode: SidebarSort): mode is DecorSort => mode.startsWith("decor:");
 
-export const decorSortId = (mode: DecorSort): string => mode.slice("decor:".length);
+const decorSortId = (mode: DecorSort): string => mode.slice("decor:".length);
 
 /** The sort after `mode`: the built-in modes, then one per decorator in `ids` (those that gave a sort), wrapping. */
 export function nextSidebarSort(mode: SidebarSort, ids: readonly string[]): SidebarSort {

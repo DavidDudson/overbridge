@@ -9,7 +9,7 @@ export type SortMode = (typeof SORT_MODES)[number];
 export const SORT_LABEL: Record<SortMode, string> = { alpha: "a-z", status: "by status", age: "by age" };
 
 /** Something orderable: `rank` is its status (low first) and `since` its start time in ms (old first; none last). */
-export interface Sortable {
+interface Sortable {
   name: string;
   rank: number;
   since: number | undefined;
@@ -28,7 +28,7 @@ function compareFor(mode: SortMode): (a: Sortable, b: Sortable) => number {
 }
 
 /** `items` ordered by `mode`; `describe` reads an item's sort keys. The input is not changed. */
-export function sortBy<T>(items: readonly T[], mode: SortMode, describe: (item: T) => Sortable): T[] {
+function sortBy<T>(items: readonly T[], mode: SortMode, describe: (item: T) => Sortable): T[] {
   const compare = compareFor(mode);
 
   return items.toSorted((a, b) => compare(describe(a), describe(b)));

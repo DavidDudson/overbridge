@@ -16,7 +16,7 @@ const DEFAULT_LINKS: Record<IdeName, string | undefined> = {
 };
 
 /** The config a bare ide name resolves to: its default link, and the GitHub link on. */
-export const defaultIde = (name: IdeName): IdeConfig => {
+const defaultIde = (name: IdeName): IdeConfig => {
   const link = DEFAULT_LINKS[name];
 
   return link === undefined ? { name, github: true } : { name, link, github: true };

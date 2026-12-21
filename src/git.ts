@@ -26,7 +26,7 @@ function ensureBare(spec: RepoSpec): string {
   return bare;
 }
 
-export function defaultBranch(spec: RepoSpec): string {
+function defaultBranch(spec: RepoSpec): string {
   if (spec.defaultBranch) return spec.defaultBranch;
 
   return must(["git", "-C", barePath(spec.name), "symbolic-ref", "--short", "HEAD"]);
@@ -50,13 +50,13 @@ export function fetchOnce(spec: RepoSpec, now: () => number = Date.now, doFetch:
   fetchedAt.set(spec.name, now());
 }
 
-export function addWorktree(spec: RepoSpec, path: string) {
+function addWorktree(spec: RepoSpec, path: string) {
   const bare = ensureBare(spec);
   fetchOnce(spec);
   must(["git", "-C", bare, "worktree", "add", "--quiet", "--detach", path, `origin/${defaultBranch(spec)}`]);
 }
 
-export function removeWorktree(spec: RepoSpec, path: string, force: boolean) {
+function removeWorktree(spec: RepoSpec, path: string, force: boolean) {
   const bare = barePath(spec.name);
 
   if (!existsSync(bare)) return;
@@ -94,12 +94,12 @@ export function excludeInRepo(wt: string, pattern: string) {
 
 const hasRef = (wt: string, ref: string) => run(["git", "-C", wt, "show-ref", "--verify", "--quiet", ref]).ok;
 
-export function validateBranch(name: string) {
+function validateBranch(name: string) {
   if (!run(["git", "check-ref-format", "--branch", name]).ok) fail(`invalid branch name '${name}'`);
 }
 
 /** Switch worktree to `branch`: local if it exists, else track origin, else create from `base`. */
-export function switchTo(wt: string, branch: string, base: string) {
+function switchTo(wt: string, branch: string, base: string) {
   if (hasRef(wt, `refs/heads/${branch}`)) must(["git", "-C", wt, "switch", branch]);
   else if (hasRef(wt, `refs/remotes/origin/${branch}`))
     must(["git", "-C", wt, "switch", "-c", branch, "--track", `origin/${branch}`]);
@@ -107,12 +107,12 @@ export function switchTo(wt: string, branch: string, base: string) {
 }
 
 /** Checked-out branch; undefined when detached or missing. */
-export function currentBranch(wt: string): string | undefined {
+function currentBranch(wt: string): string | undefined {
   return (existsSync(wt) && run(["git", "-C", wt, "branch", "--show-current"]).stdout) || undefined;
 }
 
 /** The full commit id HEAD points at; undefined when the worktree is missing or git fails. */
-export function headSha(wt: string): string | undefined {
+function headSha(wt: string): string | undefined {
   if (!existsSync(wt)) {
     return undefined;
   }
@@ -123,7 +123,7 @@ export function headSha(wt: string): string | undefined {
 }
 
 /** When HEAD was committed, in ms; undefined when the worktree is missing or has no commits. */
-export function headTimeMs(wt: string): number | undefined {
+function headTimeMs(wt: string): number | undefined {
   if (!existsSync(wt)) return undefined;
   const r = run(["git", "-C", wt, "log", "-1", "--format=%ct"]);
   const secs = Number(r.stdout);
@@ -131,7 +131,7 @@ export function headTimeMs(wt: string): number | undefined {
   return r.ok && r.stdout !== "" && Number.isFinite(secs) ? secs * 1000 : undefined;
 }
 
-export function isDirty(wt: string): boolean {
+function isDirty(wt: string): boolean {
   return existsSync(wt) && run(["git", "-C", wt, "status", "--porcelain"]).stdout !== "";
 }
 
@@ -195,7 +195,7 @@ export function hasStash(wt: string, branches: readonly (string | undefined)[]):
  * True when HEAD holds commits no remote branch has. Fails safe: a missing worktree is not
  * unpushed (nothing to lose), but any git error counts as unpushed.
  */
-export function hasUnpushed(wt: string): boolean {
+function hasUnpushed(wt: string): boolean {
   if (!existsSync(wt)) return false;
   const r = run(["git", "-C", wt, "rev-list", "--count", "HEAD", "--not", "--remotes"]);
 
@@ -206,17 +206,17 @@ export function hasUnpushed(wt: string): boolean {
  * How many commits HEAD holds that `ref` lacks. Fails safe: undefined when the worktree is missing or git cannot
  * tell, so a caller never reads a failure as "nothing ahead".
  */
-export function commitsPast(wt: string, ref: string): number | undefined {
+function commitsPast(wt: string, ref: string): number | undefined {
   if (!existsSync(wt)) return undefined;
   const r = run(["git", "-C", wt, "rev-list", "--count", `${ref}..HEAD`]);
 
   return r.ok && /^\d+$/.test(r.stdout) ? Number(r.stdout) : undefined;
 }
 
-export type PrInfo = { number: number; url: string; headRefName: string; isCrossRepository: boolean };
+type PrInfo = { number: number; url: string; headRefName: string; isCrossRepository: boolean };
 
 /** Accepts `#123`, `pr:123`, or a PR URL. Returns the gh selector, or undefined if `ref` is a branch. */
-export function parsePrRef(ref: string): string | undefined {
+function parsePrRef(ref: string): string | undefined {
   const m = /^(?:#|pr:)(\d+)$/i.exec(ref);
 
   if (m) return m[1];
@@ -224,12 +224,12 @@ export function parsePrRef(ref: string): string | undefined {
   if (/^https?:\/\/.+\/pull\/\d+/.test(ref)) return ref;
 }
 
-export function prInfo(wt: string, selector: string): PrInfo {
+function prInfo(wt: string, selector: string): PrInfo {
   return JSON.parse(must(["gh", "pr", "view", selector, "--json", "number,url,headRefName,isCrossRepository"], { cwd: wt }));
 }
 
 /** PR number for a branch, if one is open. */
-export function prForBranch(wt: string, branch: string): number | undefined {
+function prForBranch(wt: string, branch: string): number | undefined {
   const r = run(["gh", "pr", "view", branch, "--json", "number"], { cwd: wt });
 
   return r.ok ? JSON.parse(r.stdout).number : undefined;

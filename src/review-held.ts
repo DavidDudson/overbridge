@@ -86,7 +86,7 @@ export function parseHeld(raw: string): Held | undefined {
   return { slug: text(json, "slug"), pr: num(json, "pr"), head: text(json, "head"), at: text(json, "at"), summary: text(json, "summary"), findings };
 }
 
-export function readHeld(ws: string): Held | undefined {
+function readHeld(ws: string): Held | undefined {
   try {
     return parseHeld(readFileSync(heldPath(ws), "utf8"));
   } catch {

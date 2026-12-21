@@ -7,4 +7,4 @@ export type AgentKind = (typeof AgentKind)[keyof typeof AgentKind];
 
 const AGENT_KINDS: readonly AgentKind[] = Object.values(AgentKind);
 
-export const isAgentKind = (v: JsonValue | undefined): v is AgentKind => AGENT_KINDS.some((k) => k === v);
+const isAgentKind = (v: JsonValue | undefined): v is AgentKind => AGENT_KINDS.some((k) => k === v);

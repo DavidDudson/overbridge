@@ -17,7 +17,7 @@ export const spawnAsync: Spawner = async (cmd) => {
 };
 
 /** The last non-empty stderr line without the CLI's `overbridge: ` prefix, else a line naming `what` and the exit code. */
-export function childError(what: string, result: Finished): string {
+function childError(what: string, result: Finished): string {
   const last = result.stderr.split("\n").map((l) => l.trim()).filter(Boolean).at(-1);
 
   return last?.replace(/^overbridge: /, "") ?? `${what} failed with exit code ${result.code}`;
