@@ -1,0 +1,4 @@
+{"kind":"call","at":1797810826463,"ms":0,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--ws","--out"],"argc":3,"route":"rust","exit":1,"outcome":"error"}
+{"kind":"call","at":1797810826463,"ms":0,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--ws"],"argc":2,"route":"rust","exit":1,"outcome":"error"}
+{"kind":"call","at":1797810826466,"ms":4,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--offline","--out"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
+{"kind":"call","at":1797810826469,"ms":6,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--by"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}

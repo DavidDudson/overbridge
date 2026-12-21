@@ -7,7 +7,7 @@ import type { TokenTotals } from "./usage";
  */
 
 /** USD per million tokens. A cache price left out means that kind of token cannot be priced (the cost is then unknown if the model used it). */
-export interface ModelPrice {
+interface ModelPrice {
   input: number;
   output: number;
   /** Cache write with the five-minute lifetime. */
@@ -21,10 +21,10 @@ export interface ModelPrice {
 export type PriceTable = Record<string, ModelPrice>;
 
 /** Token counts the cost reads. */
-export type PricedTokens = Pick<TokenTotals, "input" | "output" | "cacheCreate" | "cacheCreate1h" | "cacheRead">;
+type PricedTokens = Pick<TokenTotals, "input" | "output" | "cacheCreate" | "cacheCreate1h" | "cacheRead">;
 
 /** The price of `model`: an exact key, else the longest key that prefixes it (a dated model id matches its undated key). */
-export function priceFor(prices: PriceTable, model: string): ModelPrice | undefined {
+function priceFor(prices: PriceTable, model: string): ModelPrice | undefined {
   const exact = prices[model];
 
   if (exact) return exact;
@@ -39,7 +39,7 @@ export function priceFor(prices: PriceTable, model: string): ModelPrice | undefi
 const PER_MILLION = 1_000_000;
 
 /** The cost of `t` on one model, or undefined when a kind of token it used has no price. */
-export function tokensCost(t: PricedTokens, price: ModelPrice): number | undefined {
+function tokensCost(t: PricedTokens, price: ModelPrice): number | undefined {
   const write5m = Math.max(0, t.cacheCreate - t.cacheCreate1h);
 
   const parts: [number, number | undefined][] = [
@@ -95,15 +95,6 @@ export function usageCost(u: CostInput, prices: PriceTable | undefined): number 
   return price && tokensCost(u, price);
 }
 
-/** `$1.23`, `$0.04`, `<$0.01`: a cost for display; `n/a` when unknown. */
-export function formatUsd(usd: number | undefined): string {
-  if (usd === undefined) return "n/a";
-
-  if (usd > 0 && usd < 0.01) return "<$0.01";
-
-  return `$${usd.toFixed(2)}`;
-}
-
 /** A running cost: dollars of the turns that could be priced, and how many could not. No priced turn means no cost. */
 export interface CostTotals {
   usd: number;
@@ -124,14 +115,3 @@ export function addCost(into: CostTotals, usd: number | undefined): void {
   }
 }
 
-/** The total, or undefined when nothing was priced. */
-const costOf = (c: CostTotals | undefined): number | undefined => (c && c.priced > 0 ? c.usd : undefined);
-
-/** `$1.23` plus a note when some turns had no price: `$1.23 (+3 unpriced)`. */
-export function costLabel(c: CostTotals | undefined): string {
-  const usd = costOf(c);
-
-  if (usd === undefined) return "n/a";
-
-  return c!.unpriced > 0 ? `${formatUsd(usd)} (+${c!.unpriced} unpriced)` : formatUsd(usd);
-}

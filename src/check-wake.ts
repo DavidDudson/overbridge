@@ -46,12 +46,7 @@ export const EMPTY_WAKE: WakeFile = { batches: [] };
 
 export const LOST_AFTER_MS = 2 * 60_000;
 
-export const WAKE_TAIL_LINES = 40;
-
-export const sameCheck = (a: WakeCheck, b: WakeCheck): boolean => a.repo === b.repo && a.command === b.command && a.stamp === b.stamp && a.passDir === b.passDir;
-
-export const wakeMessage = (command: string): string =>
-  `overbridge check: queued behind other checks, so it keeps its place and runs detached once its turn comes. Its result is typed into this session when it ends, together with any other check queued now. End your turn now: do not rerun it, sleep, or read its output while it waits: ${command}`;
+const sameCheck = (a: WakeCheck, b: WakeCheck): boolean => a.repo === b.repo && a.command === b.command && a.stamp === b.stamp && a.passDir === b.passDir;
 
 export const pendingEntries = (file: WakeFile): WakeEntry[] => file.batches.flatMap((b) => b.entries.filter((e) => !e.result));
 
@@ -72,7 +67,7 @@ export function addWake(file: WakeFile, id: string, check: WakeCheck, nowMs: num
 }
 
 /** An entry takes a result while it has none, and a real one replaces `lost`: the sweep only guessed that the run was gone. */
-export const awaitsResult = (e: WakeEntry): boolean => !e.result || e.result.outcome === WakeOutcome.Lost;
+const awaitsResult = (e: WakeEntry): boolean => !e.result || e.result.outcome === WakeOutcome.Lost;
 
 export const settleWake = (file: WakeFile, check: WakeCheck, result: WakeResult): WakeFile => ({
   batches: file.batches.map((b) => ({ ...b, entries: b.entries.map((e) => (awaitsResult(e) && sameCheck(e, check) ? { ...e, result, missingSinceMs: undefined } : e)) })),
@@ -110,7 +105,6 @@ export const withoutDelivered = (file: WakeFile, delivered: readonly WakeBatch[]
     return left.length ? [{ ...b, entries: left }] : [];
   }),
 });
-
 
 export function wakeOutcomeOf(exit: number): WakeOutcome {
   switch (exit) {

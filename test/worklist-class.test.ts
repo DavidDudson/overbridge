@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PriorityClass } from "../src/check-priority";
 import type { WorkRow } from "../src/pm/worklist";
-import { type CheckQueue, defaultCheckQueue } from "../src/project-config";
+import { type PriorityClass, type CheckQueue, defaultCheckQueue } from "../src/project-config";
 import { cachedFacts, rowClassOf, worklistFacts } from "../src/worklist-class";
 import { readWorklist, worklistPath } from "../src/worklist-data";
 

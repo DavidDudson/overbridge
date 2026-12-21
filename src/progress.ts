@@ -52,25 +52,6 @@ export const GROUP_OF: Record<Stage, StageGroup> = {
   [Stage.Merged]: StageGroup.Land,
 };
 
-export const STAGE_LABEL: Record<Stage, string> = {
-  [Stage.Plan]: "plan",
-  [Stage.Implement]: "implement",
-  [Stage.Check]: "local check",
-  [Stage.CheckFix]: "check fixes",
-  [Stage.Review]: "mob review",
-  [Stage.ReviewFix]: "review fixes",
-  [Stage.Pr]: "PR",
-  [Stage.Ci]: "CI",
-  [Stage.CiFix]: "CI fixes",
-  [Stage.AiReview]: "AI review",
-  [Stage.AiFix]: "AI fixes",
-  [Stage.HumanReview]: "human review",
-  [Stage.HumanFix]: "human fixes",
-  [Stage.SyncMain]: "sync main",
-  [Stage.Mergeable]: "mergeable",
-  [Stage.Merged]: "merged",
-};
-
 /** The section and step the status line names for each stage: `check:fix`, `ai:review`. Fix cells share their gate's section. */
 export const SECTION_STEP: Record<Stage, readonly [section: string, step: string]> = {
   [Stage.Plan]: ["plan", "design"],

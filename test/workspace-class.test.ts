@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { PriorityClass } from "../src/check-priority";
 import type { Provider } from "../src/pm/provider";
-import { defaultCheckQueue, type ProjectConfig } from "../src/project-config";
+import { type PriorityClass, defaultCheckQueue, type ProjectConfig } from "../src/project-config";
 import { type ClaimContext, workspaceClass } from "../src/workspace-class";
 
 const CLASSES: readonly PriorityClass[] = [

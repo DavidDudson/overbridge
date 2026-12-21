@@ -128,7 +128,7 @@ export interface RowClass {
 }
 
 /** No classes: every row ties on class. */
-export const noClass = (): RowClass | undefined => undefined;
+const noClass = (): RowClass | undefined => undefined;
 
 /**
  * Rules, in order; the first that differs decides:

@@ -14,9 +14,7 @@ const WINDOW = 12;
 const ALLOWED = new Map(Object.entries({
   "src/apps.ts": 3,
   "src/check-hold-run.ts": 1,
-  "src/check-queue.ts": 1,
   "src/child.ts": 1,
-  "src/commands.ts": 1,
   "src/git-hook.ts": 3,
   "src/hooks.ts": 1,
   "src/panes.ts": 5,

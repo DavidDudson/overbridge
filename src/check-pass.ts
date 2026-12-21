@@ -86,38 +86,8 @@ export function inputsStamp(globs: readonly string[], deps: InputsDeps, salt = "
   return found === 0 ? undefined : `inputs:${hash.digest("hex")}`;
 }
 
-/** The largest `git ls-files` listing read; a bigger one gives no stamp, so no reuse. */
-const LS_FILES_MAX_BYTES = 256 * 1024 * 1024;
-
 /** The longest a local `git` query here may take before it is killed. */
 const GIT_QUERY_TIMEOUT_MS = DEFAULT_TIMEOUT_SECONDS.git * 1000;
-
-/** `inputsStamp` over a real worktree. A failed `git ls-files` gives undefined (no reuse). */
-export function worktreeInputsStamp(dir: string, globs: readonly string[]): string | undefined {
-  try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES, timeout: GIT_QUERY_TIMEOUT_MS });
-
-    return inputsStamp(
-      globs,
-      {
-      list: () => [...new Set(out.split("\0").filter(Boolean))],
-      read: (p) => {
-        try {
-          return readFileSync(join(dir, p));
-        } catch {
-          return undefined;
-        }
-      },
-      },
-      dir,
-    );
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether a command may read a git ref (`--changed`, `--base`, `--since`, `--related`, an `origin/` word); one definition for the gate and `refsIn`. */
-export const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;
 
 /** The git refs a command names: `origin/x` words and the value of `--changed`, `--base` or `--since` (`=` or a space). Empty for none. */
 export function refsIn(command: string): string[] {
@@ -254,7 +224,7 @@ const NETWORK_FAILURE = /ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|E
 
 export const networkFailure = (tail: string): boolean => NETWORK_FAILURE.test(tail);
 
-export const replayableFailure = (code: number, tail: string): boolean => cacheableExit(code) && !networkFailure(tail);
+const replayableFailure = (code: number, tail: string): boolean => cacheableExit(code) && !networkFailure(tail);
 
 export const ReplayScope = { Tree: "this exact tree", Inputs: "these exact inputs" } as const;
 

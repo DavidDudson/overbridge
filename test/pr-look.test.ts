@@ -57,18 +57,10 @@ describe("tab badge", () => {
 });
 
 import { readBadge } from "../src/tab-badge-read";
-import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON } from "../src/checks";
-import type { Ticket } from "../src/check-queue";
 
 describe("sidebar badge", () => {
 
-  const ticket: Ticket = { ws: "w", repo: "r", command: "just test", queuedAtMs: 0, pid: 1 };
-
   test("a tab without a list has no badge", () => {
     expect(readBadge("@root")).toBeUndefined();
-  });
-  test("@perf shows the check queue it is given; with no queue it has none", () => {
-    expect(readBadge("@perf", { queue: { running: [ticket], waiting: [ticket] } })?.icons).toEqual([CHECK_RUNNING_ICON, CHECK_WAITING_ICON]);
-    expect(readBadge("@perf")).toBeUndefined();
   });
 });

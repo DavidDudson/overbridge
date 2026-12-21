@@ -1,4 +1,3 @@
-import { FIVE_HOUR_SECS, WEEK_SECS } from "./limits";
 
 /**
  * The resource-usage series: one sample per workspace and one for the machine every `perf.usage-interval-seconds`, kept in
@@ -51,13 +50,6 @@ export interface LimitSampleRecord {
   fiveHour?: LimitPoint;
   weekly?: LimitPoint;
 }
-
-export type LimitWindow = "fiveHour" | "weekly";
-
-export const LIMIT_WINDOWS: readonly LimitWindow[] = ["fiveHour", "weekly"];
-
-export const LIMIT_WINDOW_SECS: Record<LimitWindow, number> = { fiveHour: FIVE_HOUR_SECS, weekly: WEEK_SECS };
-
 
 /** Average, 95th percentile and maximum of one measure. */
 export interface Stat {
@@ -139,40 +131,5 @@ export function foldUsage(records: readonly UsageSampleRecord[], from: number, t
     procsMax: Math.max(...rows.map((r) => r.procs)),
     last,
   };
-}
-
-/** The machine over a window. */
-export interface MachineStats {
-  samples: number;
-  coveredMs: number;
-  /** Time under pressure, ms of covered time. */
-  pressureMs: number;
-  cpu?: Stat;
-  load1?: Stat;
-  memUsedPercent: Stat;
-  swapUsedPercent: Stat;
-  /** The lowest available memory seen, kB. */
-  memAvailMinKb: number;
-  last: MachineSampleRecord;
-}
-
-/** One limit window over a time window. */
-export interface LimitStats {
-  samples: number;
-  coveredMs: number;
-  /** Percent of the limit used: time-weighted average, 95th percentile and the peak (max). */
-  pct: Stat;
-  /** The newest sample's reading. */
-  last: { at: number; pct: number; resetsAt: number };
-  /** Distinct windows (resets) the samples span. */
-  windows: number;
-  /** Percent of the limit per hour, averaged over the elapsed part of the newest window; unset in its first tenth, where it is noise. */
-  burnPerHour?: number;
-  /** Hours from the newest sample until the limit is reached at that burn (0 when already there); unset with no burn. */
-  hoursToLimit?: number;
-  /** Percent used at the reset if the burn holds. */
-  projectedPct?: number;
-  /** The limit would be reached before the window resets. */
-  hitsLimit: boolean;
 }
 

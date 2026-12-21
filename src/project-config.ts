@@ -3,10 +3,9 @@ import { AgentKind } from "./agent-kind";
 import { type Bindings } from "./binding-types";
 import type { TimeoutRule } from "./check-timeout";
 import { type TimeoutSeconds } from "./bounded";
-import type { GateMode } from "./assertion-gate";
 import { type AgentRule } from "./agent-rules";
 import { type CodeRabbitConfig } from "./coderabbit";
-import { DEFAULT_CLASSES, type PriorityClass, type PriorityRule } from "./check-priority";
+import { ICON } from "./icons";
 import { type LogConfig } from "./log";
 import { type PreCommitConfig } from "./pre-commit";
 import type { PriceTable } from "./prices";
@@ -16,12 +15,39 @@ import { type IdeConfig } from "./ide";
 import { type WorkingHours } from "./working-hours";
 import { type Json, type JsonObject } from "./util";
 
+/** A check queue class from the root `priority-classes`; the list is highest first. */
+export interface PriorityClass {
+  name: string;
+  /** One column wide, like the agent glyphs, so card rows stay aligned. A two-column emoji pushes the status row one column right. */
+  icon: string;
+  /** The class a claim gets when no rule or repo setting names one; the first class when none is marked. */
+  default?: boolean;
+  /** The nice value of the workspace's processes, 1 to 19; unset spreads the classes by rank (`defaultNice`). */
+  nice?: number;
+  /** On macOS, also run the workspace's processes in Darwin background: efficiency cores and throttled disk I/O. */
+  background?: boolean;
+}
+
+const DEFAULT_CLASSES: readonly PriorityClass[] = [
+  { name: "high", icon: ICON.High },
+  { name: "normal", icon: ICON.Normal, default: true },
+  { name: "low", icon: ICON.Low, background: true },
+];
+
+/** A config rule: the class for a claim or work item whose facts match every pattern the rule sets. */
+export interface PriorityRule {
+  priority: string;
+  branch?: string;
+  item?: string;
+  /** The work item's type, such as Jira's `Story`. */
+  type?: string;
+  /** Matches when any one of the item's labels does. */
+  label?: string;
+}
+
 const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 
 type NativeMode = (typeof NATIVE_MODES)[number];
-
-/** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
-export const CONFIG_FILE = "overbridge.yml";
 
 const CONFIG_VERSION = 1;
 
@@ -165,9 +191,9 @@ interface CheckChangedConfig {
 }
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
-export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
+const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
 
-export type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
+type CheckScopeMode = (typeof CheckScopeMode)[keyof typeof CheckScopeMode];
 
 interface CheckScope {
   /** `enforce` refuses the command, `warn` prints why and runs it, `off` skips the check. */
@@ -178,7 +204,7 @@ interface CheckScope {
 
 /** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
 interface CheckAssertions {
-  mode: GateMode;
+  mode: "fail" | "warn" | "off";
   /** Extra function names that count as an assertion. */
   helpers: string[];
 }
@@ -368,7 +394,6 @@ interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-
 /** The GitHub webhook events the receiver acts on. */
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
 interface WebhookConfig {
@@ -461,7 +486,6 @@ interface RequestConfig {
   promptTimeoutSeconds: number;
 }
 
-
 /**
  * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`
  * passes, it climbs a ladder, one step per `cooldown-seconds`: deprioritise the heaviest low-priority workspaces, SIGSTOP their
@@ -526,9 +550,6 @@ interface ReviewEnvConfig {
   /** Also open one for a request made of one of your teams, not only of you. */
   includeTeams: boolean;
 }
-
-/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
-export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart

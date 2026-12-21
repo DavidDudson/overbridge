@@ -33,7 +33,7 @@ export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
   { tab: EXPLORE_TAB, label: "Explore", dir: root, pane: "explore" },
 ];
 
-export const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTRATION_TABS.find((t) => t.tab === tab);
+const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTRATION_TABS.find((t) => t.tab === tab);
 
 /** Whether `name` is an orchestration tab, which no removal path may touch. */
 export const isOrchestrationTab = (name: string): boolean => orchestrationTab(name) !== undefined;
