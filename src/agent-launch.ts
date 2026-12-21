@@ -21,7 +21,7 @@ function envNameFault(name: string): string | undefined {
 }
 
 /** Why `v` is not an `AgentLaunch` (stored in state), or undefined when it is one. */
-export function launchFault(v: JsonValue | undefined): string | undefined {
+function launchFault(v: JsonValue | undefined): string | undefined {
   if (!isJsonObject(v)) return "expected a mapping with env and args";
 
   if (!isJsonObject(v.env) || !Object.entries(v.env).every(([k, val]) => envNameFault(k) === undefined && isJsonString(val))) return "env must map names to strings";

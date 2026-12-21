@@ -18,7 +18,7 @@ const PUSH_HOOK = "pre-push";
 const gitHooksDir = (ws: string): string => join(wsTmpPath(ws), "git-hooks");
 
 /** Write the forwarding scripts (only those that changed) and return their folder. */
-export function ensureGitHooks(ws: string): string {
+function ensureGitHooks(ws: string): string {
   const dir = gitHooksDir(ws);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const self = selfCommand();
@@ -68,7 +68,7 @@ const runnable = (path: string): boolean => {
 };
 
 /** The script that holds the hook's commands: husky 9 keeps it in the folder above its `_` hooks folder. */
-export function hookSource(hooksDir: string, hook: string): string | undefined {
+function hookSource(hooksDir: string, hook: string): string | undefined {
   const husky = basename(hooksDir) === "_" && existsSync(join(hooksDir, "h"));
   const path = husky ? join(dirname(hooksDir), hook) : join(hooksDir, hook);
 
@@ -98,7 +98,7 @@ function replacementIn(worktree: string, hooksDir: string, config: PreCommitConf
 }
 
 /** What replaces the pre-commit hook of the repo at `worktree` (`{base}` not filled in), or undefined when its commits run the hook. */
-export function preCommitReplacement(worktree: string, config: PreCommitConfig, env: EnvVars = process.env): string | undefined {
+function preCommitReplacement(worktree: string, config: PreCommitConfig, env: EnvVars = process.env): string | undefined {
   const dir = repoHooksDir(worktree, env);
 
   return dir ? replacementIn(worktree, dir, config) : undefined;
@@ -108,7 +108,7 @@ export function preCommitReplacement(worktree: string, config: PreCommitConfig, 
  * The env entries that send the agent's git hooks of workspace `ws` through its hooks folder: none when no repo in
  * `worktrees` has a pre-commit hook to replace, so `pre-commit.skip: false` (a root `defaults` too) leaves git alone.
  */
-export function agentGitEnv(ws: string, env: EnvVars, worktrees: readonly { dir: string; config: PreCommitConfig }[]) {
+function agentGitEnv(ws: string, env: EnvVars, worktrees: readonly { dir: string; config: PreCommitConfig }[]) {
   const ours = gitHooksDir(ws);
   const clean = withoutHooksPath(env, ours);
 

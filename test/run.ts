@@ -1,10 +1,10 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { HELD_ENV } from "../src/check-tickets";
 import { ISOLATED_ENV } from "./helpers/isolation";
 
 /** Variables a workspace, the check queue or a multiplexer sets that would point a test at real state. */
+const HELD_ENV = "OVERBRIDGE_CHECK_HELD";
 const INHERITED = ["OVERBRIDGE_NAME", "OVERBRIDGE_SELF", "OVERBRIDGE_TAB", "OVERBRIDGE_MUX", HELD_ENV, "TMUX", "TMUX_PANE"];
 
 const tempDir = (prefix: string) => mkdtempSync(join(tmpdir(), `overbridge-${prefix}-`));
