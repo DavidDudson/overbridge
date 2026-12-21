@@ -31,6 +31,7 @@ fn release_next(tag: &str, log: &str) -> Result<(i32, String), std::io::Error> {
 #[case::feat("feat(ui): y\0", "1.3.0\n")]
 #[case::bang("refactor(api)!: drop it\0", "2.0.0\n")]
 #[case::note("fix: z\n\nBREAKING CHANGE: gone\0", "2.0.0\n")]
+#[case::bullet_note("fix: z\n\n* BREAKING CHANGE: gone\0", "2.0.0\n")]
 #[case::largest_wins("fix: a\0feat: b\0chore: c\0", "1.3.0\n")]
 #[case::chore("chore: bump\0docs: words\0test: more\0", "")]
 #[case::merge("Merge branch 'main' into x\0", "")]

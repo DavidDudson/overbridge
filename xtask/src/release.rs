@@ -35,9 +35,11 @@ fn parse_subject(subject: &str) -> Option<(&str, bool)> {
 /// The bump one commit message asks for, if any.
 fn bump_of(message: &str) -> Option<Bump> {
     let subject = message.lines().next().unwrap_or_default();
-    let breaking_note = message
-        .lines()
-        .any(|line| line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:"));
+    let breaking_note = message.lines().any(|line| {
+        let line = line.trim_start_matches(['*', '-', ' ']);
+
+        line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
+    });
     let (kind, bang) = parse_subject(subject)?;
 
     if bang || breaking_note {
