@@ -1,4 +1,4 @@
-//! Folding the append-only records into findings with their newest decision: `resolve` of `src/findings.ts`.
+//! Folding the append-only records into findings with their newest decision.
 
 use std::collections::BTreeMap;
 

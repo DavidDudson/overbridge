@@ -42,7 +42,7 @@ interface LimitPoint {
   resetsAt: number;
 }
 
-/** Claude's usage limits at one moment (`src/limits.ts`): the session (five-hour) and weekly windows. A window that was unknown or already over is absent. */
+/** Claude's usage limits at one moment: the session (five-hour) and weekly windows. A window that was unknown or already over is absent. */
 export interface LimitSampleRecord {
   kind: "limit-sample";
   /** When the statusline wrote the limits, ms. */

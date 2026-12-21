@@ -1,4 +1,4 @@
-//! The row under the limits: a prompt, a busy note, an error or a note (`Footer`, `footerRow` of `src/sidebar.ts`, `src/prompt.ts`).
+//! The row under the limits: a prompt, a busy note, an error or a note.
 
 use ob_termtext::{Color, colorize, dim, fit, fit_tail, text_width};
 use serde::Deserialize;

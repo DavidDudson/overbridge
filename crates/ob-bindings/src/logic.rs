@@ -1,4 +1,4 @@
-//! What a binding acts on, what it is told and what the footer says after (`src/bindings.ts`).
+//! What a binding acts on, what it is told and what the footer says after.
 
 use ob_termtext::flat_line;
 

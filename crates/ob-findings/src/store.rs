@@ -1,4 +1,4 @@
-//! The durable store of findings: one JSON line per record in `<meta>/findings/<ws>.jsonl` (0600), as `src/findings-store.ts` keeps it.
+//! The durable store of findings: one JSON line per record in `<meta>/findings/<ws>.jsonl` (0600).
 
 use std::collections::BTreeSet;
 use std::fs::DirBuilder;

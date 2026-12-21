@@ -1,5 +1,4 @@
-//! The bindings against what the TypeScript produced for the same input (recorded from `src/bindings.ts`,
-//! `binding-controller.ts` and `prompt.ts`).
+//! The bindings against the recorded outputs for the same input.
 
 use ob_bindings::{
     BindingPane, BindingTarget, ClaimedBranch, Controller, KeyBinding, Prompt, PromptStep, Step,

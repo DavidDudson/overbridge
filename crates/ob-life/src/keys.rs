@@ -1,6 +1,6 @@
 //! `keys`: the shared list-key table, the leader chord and the root config's `bindings`.
 //!
-//! The key tables are copied from `src/keys.ts`, `src/sidebar-keys.ts` and `src/pr-stage.ts`; `tests/fixtures/key-owners.json` pins
+//! The key tables are copied from `src/keys.ts` and `src/pr-stage.ts`; `tests/fixtures/key-owners.json` pins
 //! them to the TypeScript side (`test/key-owners.test.ts`).
 
 use std::path::Path;
@@ -125,7 +125,7 @@ const SIDEBAR: &[(&str, &str)] = &[
     (" ", "expand this card"),
 ];
 
-/// The Pull Requests pane's own keys: `ACTION_KEY` in order, then `WATCH_KEY`.
+/// The Pull Requests pane's own keys: the action keys in order, then the watch keys.
 const PR_KEYS: &[(&str, &str)] = &[
     ("m", "merge"),
     ("y", "ready"),

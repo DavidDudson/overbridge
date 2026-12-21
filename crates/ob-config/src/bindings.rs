@@ -1,6 +1,6 @@
-//! The keys each pane already uses, so a `bindings` entry never shadows one (`src/bindings.ts`).
+//! The keys each pane already uses, so a `bindings` entry never shadows one.
 //!
-//! The tables are copies of the panes' own key tables; `test/bindings-rust-parity.test.ts` pins them.
+//! The tables are copies of the panes' own key tables.
 
 use serde_json::Value;
 

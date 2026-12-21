@@ -1,4 +1,4 @@
-//! The one line that stands for a bot's comment: `summaryOf` in `src/findings.ts`.
+//! The one line that stands for a bot's comment.
 
 use crate::js;
 

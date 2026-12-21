@@ -27,7 +27,7 @@ paths:
 - An agent-only command has no CLI subcommand. Put it in a crate below `ob-mcp`'s layer, add an arm in `InProcess::run`, and record its golden before deleting any older implementation. Raise `ob-mcp`'s fan-out ceiling in `arch/arch.toml` only as far as the new dependency needs.
 - `comment-recommend` reads the zero-comments mode from the `<meta>/agent/<ws>.zero-comments` marker, not from config. Keep it so.
 - `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
-- `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep `src/findings.ts`'s reasons table in step with the `taxonomy` golden (`test/findings.test.ts` checks it).
+- `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep the reasons table in `crates/ob-findings/src/reasons.rs` in step with the `taxonomy` golden.
 
 - Give every CLI command that agents call a row in both `proto/native-tools.json` and `proto/mcp-tools.json`. Mark `check` and `shell` as `staysShell`, and an unported command as `planned` with the reason.
 - Never expose a user-only command.

@@ -4,7 +4,6 @@ paths:
   - "crates/ob-sidebar-run/**"
   - "crates/ob-termtext/**"
   - "src/sidebar.ts"
-  - "src/limits.ts"
   - "src/state-card.ts"
   - "src/progress.ts"
   - "src/progress-facts.ts"

@@ -11,7 +11,6 @@ paths:
   - "src/human-*.ts"
   - "src/usage-*.ts"
   - "src/history.ts"
-  - "src/limits.ts"
 ---
 
 - Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 1) reads config, state and the local UTC offset and calls `ob-history`; the `ob` shim and `ob-mcp` call `serve_cli`.

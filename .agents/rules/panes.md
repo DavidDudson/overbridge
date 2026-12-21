@@ -9,9 +9,6 @@ paths:
   - "src/pr-stacks.ts"
   - "src/keys.ts"
   - "src/card-look.ts"
-  - "src/pane-paint.ts"
-  - "src/painter.ts"
-  - "src/frame-budget.ts"
   - "src/render-stats.ts"
   - "src/term.ts"
   - "src/orchestration.ts"
@@ -20,16 +17,12 @@ paths:
   - "src/explore*.ts"
   - "crates/ob-work/src/explore_sync.rs"
   - "src/apps.ts"
-  - "src/sidebar-keys.ts"
   - "src/help-panel.ts"
-  - "src/bindings*.ts"
-  - "src/binding-*.ts"
-  - "src/prompt.ts"
+  - "src/binding-types.ts"
   - "crates/ob-config/src/root/bindings.rs"
   - "crates/ob-life/src/keys.rs"
   - "crates/ob-life/tests/fixtures/key-owners.json"
   - "test/key-owners.test.ts"
-  - "test/bindings*.test.ts"
 ---
 
 - Set pane heights in one place: record the rows a pane needs and let `fitHeights`/`planHeights` resize. The top pane sends them as the `layout fit` action; the TUI never calls `Mux.setPaneRows` or `fitHeights`. Never step a pane's own height.
@@ -41,10 +34,7 @@ paths:
 - Let `prs act ready|merge|auto|no-auto` expand a stacked PR to every layer, so each frontend sends one call and shows one result.
 - Keep pure parts unit-tested; put tty loops in `*-run.ts`.
 
-- Paint every pane through `createPanePainter`. Never write a frame with a bare `process.stdout.write` or listen with `on("resize")`.
 - Pad every row to the full width. Neither `frame()` nor the painter clears a line.
-- Pace redraws with `coalesce` and `onResize` from `src/frame-budget.ts`.
-- Call `guardPane` first in a pane.
 
 - Start an orchestration tab's name with `@` so it never matches `NAME_RE`.
 - Count digits for workspaces only. Orchestration cards have no digit or glyph and are one line.
@@ -55,15 +45,10 @@ paths:
 - Count `EXPLORE_TAB` as a port holder in `src/apps.ts`.
 
 - Add a pane key as a constant or in a `Keyset`, then in `PANES`/`SUBVIEWS` if it has neither. `crates/ob-sidebar/tests/help_keys.rs` checks the sidebar's.
-- Add a sidebar key constant to `SIDEBAR_KEYS` in `src/bindings.ts` so no binding can shadow it. `test/bindings.test.ts` fails on a key with no owner.
 - When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together. `test/key-owners.test.ts` pins both copies.
 - Keep `src/binding-types.ts` free of imports, so the config parser takes it without pane code.
-- Keep `src/bindings.ts` pure. Put I/O in `src/bindings-run.ts`.
 - Refuse a clashing binding in the root `config check` and `config set` (only new clashes). Only warn in a repo's `config check`.
 - Run a `run` binding as a `sh -c` child in its own process group under `bounded`. Read stderr only briefly past exit so a backgrounded process never holds the pane.
 - Refuse a `send` with a leading `!`, an iceboxed target, or an agent whose state is `waiting`.
 - Read the bindings block at pane start and when the file mtime moves, never on a draw.
-- Route all three panes through `createBindingController`. A pane supplies rows and draws the step.
-- Feed a prompt's chunks through `promptChunk` so a pasted newline joins lines.
-- Draw a long prompt with `fitTail`.
 - Add a bound-key legend to a pane's own legend. The sidebar lists bindings in the help panel.

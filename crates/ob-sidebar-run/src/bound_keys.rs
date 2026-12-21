@@ -1,5 +1,5 @@
 //! The root config's `bindings` block as a pane holds it: read at start and again only when the file changed
-//! (`bindingSource` of `src/bindings-run.ts`), listed in the help panel (`bindingEntries` of `src/bindings.ts`).
+//! and listed in the help panel.
 
 use std::path::{Path, PathBuf};
 
