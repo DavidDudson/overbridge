@@ -4,8 +4,8 @@ use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
-    ms_f64, queue, read_estimates, record, record_run_time, record_waits, recorded_for,
-    redact_command, refused, skips_queue, supervise, system_clock_ms, wait_for_start,
+    queue, read_estimates, record, record_run_time, record_waits, recorded_for, redact_command,
+    refused, skips_queue, supervise, system_clock_ms, wait_for_start,
 };
 use crate::progress_facts::{check_key, record_outcome};
 
@@ -353,7 +353,7 @@ impl Session<'_, '_> {
                 meta,
                 &plan.target.repo,
                 &redact_command(&plan.command),
-                ms_f64(ended.saturating_sub(started)),
+                u64::try_from(ended.saturating_sub(started)).unwrap_or_default(),
                 plan.checkq.history.kept(),
             );
         }

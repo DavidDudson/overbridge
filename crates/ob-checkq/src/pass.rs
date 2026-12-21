@@ -1,8 +1,7 @@
 //! Pass and failure stores, tree and input stamps, replay lines and output tails.
 //!
-//! `check-passes.json` and `check-failures.json` are byte-compatible with the TypeScript ones: the same keys in the same
-//! order, one compact JSON line, written to a temp file and renamed. Git reads sit behind [`Worktree`] so the stamps
-//! stay pure. A store keeps the order of its file (a JS object's insertion order), oldest entry first.
+//! `check-passes.json` and `check-failures.json` hold one compact JSON line, written to a temp file and renamed. Git reads
+//! sit behind [`Worktree`] so the stamps stay pure. A store keeps the order of its file, oldest entry first.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -15,38 +14,22 @@ use serde::ser::{SerializeMap as _, Serializer};
 use serde_json::Value;
 
 use crate::config::Cache;
-use crate::num::whole_i64;
 use sha2::{Digest as _, Sha256};
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's serialize_with hands the field by reference; the signature is fixed"
-)]
-fn ser_number<Source: Serializer>(
-    value: &f64,
-    string: Source,
-) -> Result<Source::Ok, Source::Error> {
-    if value.fract() == 0.0 && value.abs() < 9.0e15 {
-        string.serialize_i64(whole_i64(*value))
-    } else {
-        string.serialize_f64(*value)
-    }
-}
-
 /// The tree (or stamp) a command last passed on, and when.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Pass {
     pub tree: String,
-    #[serde(rename = "atMs", serialize_with = "ser_number")]
-    pub at_ms: f64,
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
 }
 
 /// A failed run: the stamp it failed on and the tail of its output.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Failure {
     pub tree: String,
-    #[serde(rename = "atMs", serialize_with = "ser_number")]
-    pub at_ms: f64,
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
     pub exit: i64,
     /// The last lines the run printed.
     pub tail: String,
@@ -133,26 +116,18 @@ pub fn failures_file(meta: &Path) -> PathBuf {
     meta.join("check-failures.json")
 }
 
-fn whole_number(val: &Value) -> Option<i64> {
-    val.as_i64().or_else(|| {
-        val.as_f64()
-            .filter(|func| func.fract() == 0.0 && func.abs() < 9.0e15)
-            .map(whole_i64)
-    })
-}
-
 fn parse_pass(val: &Value) -> Option<Pass> {
     Some(Pass {
         tree: val.get("tree")?.as_str()?.to_owned(),
-        at_ms: val.get("atMs")?.as_f64()?,
+        at_ms: val.get("atMs")?.as_i64()?,
     })
 }
 
 fn parse_failure(val: &Value) -> Option<Failure> {
     Some(Failure {
         tree: val.get("tree")?.as_str()?.to_owned(),
-        at_ms: val.get("atMs")?.as_f64()?,
-        exit: whole_number(val.get("exit")?)?,
+        at_ms: val.get("atMs")?.as_i64()?,
+        exit: val.get("exit")?.as_i64()?,
         tail: val.get("tail")?.as_str()?.to_owned(),
     })
 }
@@ -278,7 +253,7 @@ pub fn failed_on<'a>(
     let limit = cache.failure_max_age_ms(check_kind(entry.command) == "test");
 
     (failure.tree == stamp.tree
-        && stamp.at_ms - failure.at_ms < limit
+        && stamp.at_ms.saturating_sub(failure.at_ms) < limit
         && replayable_failure(failure.exit, &failure.tail, cache))
     .then_some(failure)
 }
@@ -321,8 +296,8 @@ impl ReplayScope {
 }
 
 #[must_use]
-pub fn replay_line(exit: i64, age_ms: f64, scope: ReplayScope, command: &str) -> String {
-    let minutes = whole_i64((age_ms / 60_000.0 + 0.5).floor().max(0.0));
+pub fn replay_line(exit: i64, age_ms: i64, scope: ReplayScope, command: &str) -> String {
+    let minutes = age_ms.max(0).saturating_add(30_000) / 60_000;
 
     format!(
         "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit {exit} {minutes} min ago on {}; ignored files and the environment are not compared: {command}",

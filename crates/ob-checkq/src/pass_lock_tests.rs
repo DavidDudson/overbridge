@@ -14,11 +14,11 @@ fn entry(name: &str) -> Entry<'_> {
 fn record_both(meta: &Path, name: &str) {
     let ran = Pass {
         tree: "t".to_owned(),
-        at_ms: 1.0,
+        at_ms: 1,
     };
     let failed = Failure {
         tree: "t".to_owned(),
-        at_ms: 1.0,
+        at_ms: 1,
         exit: 1,
         tail: "boom".to_owned(),
     };

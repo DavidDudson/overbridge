@@ -204,7 +204,7 @@ fn gate_settings(config: &Value, checkq: &CheckqSection) -> gate::Settings {
             .and_then(Value::as_u64)
             .and_then(|count| usize::try_from(count).ok()),
         heavy_max_parallel: usize::try_from(cq_u64(config, "heavyMaxParallel", 1)).unwrap_or(1),
-        skip_queue_seconds: cq_f64(config, "skipQueueSeconds", 10.0),
+        skip_queue_seconds: cq_u64(config, "skipQueueSeconds", 10),
         load_settle_ms: checkq.queue.load_settle_ms(),
         skip_min_runs: checkq.queue.skip_min_runs(),
     }
@@ -220,7 +220,7 @@ fn timeout_settings(config: &Value) -> timeout::Settings {
         timeout_seconds: cq_u64(config, "timeoutSeconds", 120),
         heavy_timeout_seconds: cq_u64(config, "heavyTimeoutSeconds", 360),
         timeout_rules: rules,
-        timeout_headroom: cq_f64(config, "timeoutHeadroom", 2.0),
+        timeout_headroom: cq_u64(config, "timeoutHeadroom", 2),
         max_timeout_seconds: cq_u64(config, "maxTimeoutSeconds", 480),
     }
 }
@@ -720,15 +720,6 @@ const fn has_view(pred: &Parsed) -> bool {
     pred.quiet || pred.tail.is_some() || pred.grep.is_some()
 }
 
-/// `ms` as an `f64`, exact below 2^53, which no millisecond timestamp or span reaches.
-fn ms_f64(ms: i64) -> f64 {
-    let fallback = if ms < 0 { i32::MIN } else { i32::MAX };
-    let high = i32::try_from(ms >> 32).unwrap_or(fallback);
-    let low = u32::try_from(ms & 0xFFFF_FFFF).unwrap_or(0);
-
-    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
-}
-
 /// Run `overbridge check [repo] -- <cmd>`.
 ///
 /// `args` are the words after `check`, `vars` reads the environment, `log` gets each line
@@ -822,7 +813,7 @@ fn finish(
     let stamp = run_stamp(parsed, &stamper, reads_ref, log);
     let pass_dir = js_relative(&plan.target.dir, &plan.inv.cwd);
     let scope = replay_scope(&stamper);
-    let since = if parsed.fresh { f64::INFINITY } else { 0.0 };
+    let since = if parsed.fresh { i64::MAX } else { 0 };
 
     let stored = Stored {
         meta: &meta,

@@ -2,8 +2,6 @@
 
 use serde::Deserialize;
 
-use crate::num::whole_u64;
-
 /// Where a run's time limit came from, shown in the "time limit" line `overbridge check` prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -34,13 +32,13 @@ pub struct Rule {
 }
 
 /// The settings the limit is derived from; all root-config only, so a branch can't give itself longer.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub timeout_seconds: u64,
     pub heavy_timeout_seconds: u64,
     pub timeout_rules: Vec<Rule>,
     /// A command's limit is at least this many times its usual passing run time; 0 turns it off.
-    pub timeout_headroom: f64,
+    pub timeout_headroom: u64,
     /// The most the heavy and adaptive limits may reach; a rule is not capped.
     pub max_timeout_seconds: u64,
 }
@@ -51,8 +49,8 @@ pub struct Limit {
     pub source: Source,
 }
 
-fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
-    whole_u64((headroom * run_ms / 1_000.0).ceil())
+const fn ceil_seconds(headroom: u64, run_ms: u64) -> u64 {
+    headroom.saturating_mul(run_ms).div_ceil(1_000)
 }
 
 /// The time limit of one run.
@@ -65,7 +63,7 @@ pub fn limit_for(
     text: &Settings,
     command: &str,
     heavy: bool,
-    estimate_run_ms: Option<f64>,
+    estimate_run_ms: Option<u64>,
 ) -> Limit {
     if let Some(rule) = text
         .timeout_rules
@@ -91,7 +89,7 @@ pub fn limit_for(
     };
 
     match estimate_run_ms {
-        Some(run_ms) if text.timeout_headroom > 0.0 => {
+        Some(run_ms) if text.timeout_headroom > 0 => {
             let want = ceil_seconds(text.timeout_headroom, run_ms);
             let cap = base.seconds.max(text.max_timeout_seconds);
 
@@ -108,22 +106,13 @@ pub fn limit_for(
     }
 }
 
-/// What a rule for a command that keeps timing out would look like, with room over the slowest run seen.
-#[must_use]
-pub fn suggested_rule(pattern: &str, slowest_seconds: f64) -> String {
-    let seconds = ((slowest_seconds * 1.5 / 30.0).ceil() * 30.0).max(30.0);
-    let quoted = serde_json::Value::String(pattern.to_owned());
-
-    format!("check-queue: {{ timeout-rules: [{{ match: {quoted}, seconds: {seconds} }}] }}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn settings(headroom: f64) -> Settings {
+    fn settings(headroom: u64) -> Settings {
         Settings {
             timeout_seconds: 300,
             heavy_timeout_seconds: 900,
@@ -137,47 +126,47 @@ mod tests {
     }
 
     #[rstest]
-    #[case::default("vitest run a.ts", false, None, 0.0, (300, Source::Default))]
-    #[case::heavy("nx build", true, None, 0.0, (900, Source::Heavy))]
+    #[case::default("vitest run a.ts", false, None, 0, (300, Source::Default))]
+    #[case::heavy("nx build", true, None, 0, (900, Source::Heavy))]
     #[case::rule_wins_over_heavy(
         "nx e2e app",
         true,
-        Some(900_000.0),
-        2.0,
+        Some(900_000),
+        2,
         (1200,
         Source::Rule)
     )]
-    #[case::adaptive("nx build", false, Some(400_000.0), 2.0, (800, Source::Adaptive))]
+    #[case::adaptive("nx build", false, Some(400_000), 2, (800, Source::Adaptive))]
     #[case::adaptive_rounds_up(
         "nx build",
         false,
-        Some(200_500.0),
-        2.0,
+        Some(200_500),
+        2,
         (401,
         Source::Adaptive)
     )]
     #[case::adaptive_capped(
         "nx build",
         false,
-        Some(1_500_000.0),
-        2.0,
+        Some(1_500_000),
+        2,
         (1800,
         Source::Adaptive)
     )]
     #[case::fast_run_keeps_base(
         "nx build",
         false,
-        Some(10_000.0),
-        2.0,
+        Some(10_000),
+        2,
         (300,
         Source::Default)
     )]
-    #[case::headroom_off("nx build", false, Some(400_000.0), 0.0, (300, Source::Default))]
+    #[case::headroom_off("nx build", false, Some(400_000), 0, (300, Source::Default))]
     fn limit(
         #[case] command: &str,
         #[case] heavy: bool,
-        #[case] run_ms: Option<f64>,
-        #[case] headroom: f64,
+        #[case] run_ms: Option<u64>,
+        #[case] headroom: u64,
         #[case] expected: (u64, Source),
     ) {
         let (seconds, source) = expected;
@@ -185,18 +174,6 @@ mod tests {
         assert_eq!(
             limit_for(&settings(headroom), command, heavy, run_ms),
             Limit { seconds, source }
-        );
-    }
-
-    #[test]
-    fn suggests_a_rule_with_room() {
-        assert_eq!(
-            suggested_rule("nx build", 100.0),
-            "check-queue: { timeout-rules: [{ match: \"nx build\", seconds: 150 }] }"
-        );
-        assert_eq!(
-            suggested_rule("x", 1.0),
-            "check-queue: { timeout-rules: [{ match: \"x\", seconds: 30 }] }"
         );
     }
 }

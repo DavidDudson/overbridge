@@ -1,6 +1,5 @@
 //! Whether a ticket may start now.
 
-use crate::num::ms_f64;
 use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
 
 /// What holds a ticket back, or `Start`.
@@ -25,9 +24,9 @@ pub struct Settings {
     pub max_cpu_percent: f64,
     pub max_parallel: Option<usize>,
     pub heavy_max_parallel: usize,
-    pub skip_queue_seconds: f64,
+    pub skip_queue_seconds: u64,
     /// How long the 1-minute load average takes to show most of a new run (`checkq.queue.load-settle`).
-    pub load_settle_ms: f64,
+    pub load_settle_ms: u64,
     /// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue (`checkq.queue.skip-min-runs`).
     pub skip_min_runs: usize,
 }
@@ -63,12 +62,15 @@ pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent:
 /// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
 /// that just started, less as the average catches up.
 #[must_use]
-pub fn unsettled_load(running: &[&Ticket], now_ms: i64, settle_ms: f64) -> f64 {
+pub fn unsettled_load(running: &[&Ticket], now_ms: i64, settle_ms: u64) -> f64 {
+    let settle = f64::from(u32::try_from(settle_ms).unwrap_or(u32::MAX));
+
     running
         .iter()
         .map(|item| {
             let since = item.running_since_ms.unwrap_or(now_ms);
-            (-ms_f64(now_ms.saturating_sub(since).max(0)) / settle_ms).exp()
+            let elapsed = u32::try_from(now_ms.saturating_sub(since).max(0)).unwrap_or(u32::MAX);
+            (-f64::from(elapsed) / settle).exp()
         })
         .sum()
 }
@@ -86,9 +88,9 @@ pub fn heavy_slot_full(live: &[Ticket], settings: &Settings) -> bool {
 
 /// Whether a check this quick starts at once instead of queueing. `run_ms` and `runs` are the exact command's own.
 #[must_use]
-pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &Settings) -> bool {
+pub fn skips_queue(estimate: Option<(u64, usize)>, settings: &Settings) -> bool {
     estimate.is_some_and(|(run_ms, runs)| {
-        runs >= settings.skip_min_runs && run_ms < settings.skip_queue_seconds * 1_000.0
+        runs >= settings.skip_min_runs && run_ms < settings.skip_queue_seconds.saturating_mul(1_000)
     })
 }
 
@@ -174,8 +176,8 @@ mod tests {
             max_cpu_percent: 80.0,
             max_parallel: None,
             heavy_max_parallel: 0,
-            skip_queue_seconds: 5.0,
-            load_settle_ms: 60_000.0,
+            skip_queue_seconds: 5,
+            load_settle_ms: 60_000,
             skip_min_runs: 3,
         }
     }
@@ -235,7 +237,7 @@ mod tests {
         let high = ranked(item(2, 2, Kind::Waiting), Some(0));
         let live = [low.clone(), high.clone()];
         let none = QueueOverrides::new();
-        let moved = QueueOverrides::from([(crate::ticket::file_name(&high), 5e14)]);
+        let moved = QueueOverrides::from([(crate::ticket::file_name(&high), 500_000_000_000_000)]);
         let at = |me: &Ticket, overrides: &QueueOverrides| {
             decide(me, &live, &settings(), &IDLE, overrides)
         };
@@ -255,7 +257,7 @@ mod tests {
         let low = ranked(item(1, 1, Kind::Waiting), Some(1));
         let high = ranked(item(2, 2, Kind::Waiting), Some(0));
         let old = ranked(item(3, 3, Kind::Waiting), None);
-        let moved = QueueOverrides::from([(crate::ticket::file_name(&high), -1.0)]);
+        let moved = QueueOverrides::from([(crate::ticket::file_name(&high), -1)]);
         let live = [low, high.clone(), old];
 
         assert_eq!(
@@ -406,12 +408,12 @@ mod tests {
             running_since_ms: Some(1_000),
             ..item(1, 1, Kind::Running)
         };
-        let load = unsettled_load(&[&fresh], 1_000, 60_000.0);
+        let load = unsettled_load(&[&fresh], 1_000, 60_000);
         assert!(
             (load - 1.0).abs() < 1e-9,
             "a run that just started counts one core, got {load}"
         );
-        let later = unsettled_load(&[&fresh], 61_000, 60_000.0);
+        let later = unsettled_load(&[&fresh], 61_000, 60_000);
         assert!(
             (later - (-1.0_f64).exp()).abs() < 1e-9,
             "one settle period later it counts 1/e, got {later}"
@@ -421,9 +423,9 @@ mod tests {
     #[test]
     fn skips_the_queue_only_after_three_quick_runs() {
         let text = settings();
-        assert!(skips_queue(Some((4_999.0, 3)), &text));
-        assert!(!skips_queue(Some((4_999.0, 2)), &text));
-        assert!(!skips_queue(Some((5_000.0, 9)), &text));
+        assert!(skips_queue(Some((4_999, 3)), &text));
+        assert!(!skips_queue(Some((4_999, 2)), &text));
+        assert!(!skips_queue(Some((5_000, 9)), &text));
         assert!(!skips_queue(None, &text));
     }
 }

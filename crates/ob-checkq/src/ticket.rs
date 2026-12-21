@@ -6,8 +6,6 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::num::ms_f64;
-
 /// Where a held check keeps its pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,13 +65,15 @@ pub fn file_name(item: &Ticket) -> String {
 }
 
 /// Sort keys the check queue view set, by ticket file name.
-pub type QueueOverrides = BTreeMap<String, f64>;
+pub type QueueOverrides = BTreeMap<String, i64>;
 
-const CLASS_SPAN_MS: f64 = 1e14;
+const CLASS_SPAN_MS: i64 = 100_000_000_000_000;
 
 #[must_use]
-pub fn default_key(rank: u32, queued_at_ms: i64) -> f64 {
-    f64::from(rank).mul_add(CLASS_SPAN_MS, ms_f64(queued_at_ms))
+pub fn default_key(rank: u32, queued_at_ms: i64) -> i64 {
+    i64::from(rank)
+        .saturating_mul(CLASS_SPAN_MS)
+        .saturating_add(queued_at_ms)
 }
 
 /// No `.json` suffix, so reading tickets never reads it as one.
@@ -89,12 +89,7 @@ pub fn read_overrides(dir: &Path) -> QueueOverrides {
     match parsed {
         Some(serde_json::Value::Object(map)) => map
             .into_iter()
-            .filter_map(|(key, value)| {
-                value
-                    .as_f64()
-                    .filter(|count| count.is_finite())
-                    .map(|count| (key, count))
-            })
+            .filter_map(|(key, value)| value.as_i64().map(|count| (key, count)))
             .collect(),
         _ => QueueOverrides::new(),
     }
@@ -110,7 +105,7 @@ pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
 
 /// A ticket's place in the queue: the view's override, else its class rank and when it was queued.
 #[must_use]
-pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> f64 {
+pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> i64 {
     overrides
         .get(&file_name(item))
         .copied()
@@ -131,18 +126,9 @@ impl Comparator<'_> {
     pub fn compare(self, left: &Ticket, right: &Ticket) -> Ordering {
         match self {
             Self::ByQueueOrder => by_queue_order(left, right),
-            Self::Queue(overrides) => {
-                // a difference, not a comparison, as the TypeScript side does: both lose the same precision
-                let diff = sort_key(left, overrides) - sort_key(right, overrides);
-
-                if diff < 0.0 {
-                    Ordering::Less
-                } else if diff > 0.0 {
-                    Ordering::Greater
-                } else {
-                    by_queue_order(left, right)
-                }
-            }
+            Self::Queue(overrides) => sort_key(left, overrides)
+                .cmp(&sort_key(right, overrides))
+                .then_with(|| by_queue_order(left, right)),
         }
     }
 }
@@ -265,7 +251,7 @@ mod tests {
     #[test]
     fn override_moves_a_ticket() {
         let tickets = [ticket(1, 100, Some(0)), ticket(2, 200, Some(0))];
-        let overrides = QueueOverrides::from([(file_name(&tickets[1]), 1.0)]);
+        let overrides = QueueOverrides::from([(file_name(&tickets[1]), 1)]);
         assert_eq!(order(&tickets, &overrides), vec![2, 1]);
     }
 
@@ -329,7 +315,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             read_overrides(dir.path()),
-            QueueOverrides::from([("a.json".to_owned(), 1.0)])
+            QueueOverrides::from([("a.json".to_owned(), 1)])
         );
         std::fs::write(dir.path().join(OVERRIDES_FILE), "[1]").unwrap();
         assert_eq!(read_overrides(dir.path()), QueueOverrides::new());

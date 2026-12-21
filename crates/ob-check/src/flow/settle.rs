@@ -2,8 +2,8 @@
 
 use super::{
     Entry, Failure, GAVE_UP, Outcome, Parsed, Pass, Path, Plan, ReplayScope, agent, failed_on,
-    failure_kind, failure_marker, has_view, ms_f64, outcome_lines, passed_on, read_failures,
-    read_passes, record_failure, record_success, replay_line, replayable_failure, should_record,
+    failure_kind, failure_marker, has_view, outcome_lines, passed_on, read_failures, read_passes,
+    record_failure, record_success, replay_line, replayable_failure, should_record,
     system_clock_ms,
 };
 
@@ -28,7 +28,7 @@ pub(super) fn replay(
     meta: &Path,
     plan: &Plan,
     content: &Content<'_>,
-    failures_since_ms: f64,
+    failures_since_ms: i64,
     log: &mut dyn FnMut(&str),
 ) -> Option<i32> {
     let (repo, command) = (&plan.target.repo, &plan.command);
@@ -47,7 +47,7 @@ pub(super) fn replay(
 
         return Some(0);
     }
-    let now = ms_f64(system_clock_ms());
+    let now = system_clock_ms();
     let failures = read_failures(meta);
     let cached = failed_on(
         &failures,
@@ -68,7 +68,7 @@ pub(super) fn replay(
     }
     log(&replay_line(
         cached.exit,
-        now - cached.at_ms,
+        now.saturating_sub(cached.at_ms),
         scope,
         command,
     ));
@@ -99,7 +99,7 @@ pub(super) fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&st
         dir: pass_dir,
     };
     let code = i64::from(out.code);
-    let now = ms_f64(system_clock_ms());
+    let now = system_clock_ms();
 
     if should_record(code, Some(stamp), after) {
         let pass = Pass {
@@ -157,10 +157,8 @@ pub(super) fn joined(
     match agent::before_queueing(site, wake, log) {
         agent::Joined::Queue => None,
         agent::Joined::Done(code) => Some(code),
-        agent::Joined::Replay { since_ms } => {
-            replay(site.meta, site.plan, content, ms_f64(since_ms), log)
-                .or_else(|| agent::joined_without_result(wake, site.plan, log))
-        }
+        agent::Joined::Replay { since_ms } => replay(site.meta, site.plan, content, since_ms, log)
+            .or_else(|| agent::joined_without_result(wake, site.plan, log)),
     }
 }
 
@@ -173,7 +171,7 @@ pub(super) fn stored_failure(stored: &Stored<'_>, stamp: &str) -> Option<String>
     };
     let pass = Pass {
         tree: stamp.to_owned(),
-        at_ms: ms_f64(system_clock_ms()),
+        at_ms: system_clock_ms(),
     };
 
     failed_on(

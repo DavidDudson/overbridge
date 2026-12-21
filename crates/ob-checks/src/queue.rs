@@ -27,11 +27,11 @@ const EST_COLUMNS: usize = 7;
 const ETA_COLUMNS: usize = 13;
 
 /// One check as the check queue view lists it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckRow {
     pub ticket: Ticket,
     /// Sort key under the current overrides.
-    pub key: f64,
+    pub key: i64,
     pub running: bool,
     /// Where the check is in queue order: running first, then the waiting in the order they start.
     pub order: usize,
@@ -40,10 +40,10 @@ pub struct CheckRow {
 }
 
 /// The queue view's estimates: each ticket's ETA by file name, and when the queue should be empty.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueueEstimates {
     pub etas: BTreeMap<String, Eta>,
-    pub clear_ms: Option<f64>,
+    pub clear_ms: Option<u64>,
 }
 
 /// Estimates for a live queue from past run times; `max_parallel` caps the lanes when known.
@@ -63,7 +63,7 @@ pub fn queue_estimates(
         now_ms,
         &redact_command,
     );
-    let done: Vec<Option<f64>> = etas.values().map(|eta| eta.done_ms).collect();
+    let done: Vec<Option<u64>> = etas.values().map(|eta| eta.done_ms).collect();
 
     QueueEstimates {
         clear_ms: last_done_ms(&done),
@@ -94,11 +94,15 @@ pub fn check_rows(
         .collect()
 }
 
+fn ms_cell(ms: u64) -> Option<Cell> {
+    i64::try_from(ms).ok().map(Cell::Number)
+}
+
 fn whole(count: usize) -> Option<Cell> {
     i64::try_from(count).ok().map(Cell::Number)
 }
 
-fn eta_ms(row: &CheckRow) -> Option<f64> {
+fn eta_ms(row: &CheckRow) -> Option<u64> {
     let eta = row.eta?;
 
     if row.running {
@@ -155,14 +159,14 @@ pub fn queue_columns() -> [Column<CheckRow>; 7] {
             label: "est",
             kind: Kind::Number,
             starts_asc: false,
-            value: |row| row.eta.and_then(|eta| eta.run_ms).map(Cell::Float),
+            value: |row| row.eta.and_then(|eta| eta.run_ms).and_then(ms_cell),
         },
         Column {
             id: "eta",
             label: "eta",
             kind: Kind::Number,
             starts_asc: true,
-            value: |row| eta_ms(row).map(Cell::Float),
+            value: |row| eta_ms(row).and_then(ms_cell),
         },
         Column {
             id: "command",
@@ -248,7 +252,7 @@ fn eta_text(row: &CheckRow) -> String {
     if row.running {
         return match eta.and_then(|eta| eta.done_ms) {
             None => String::new(),
-            Some(ms) if ms > 0.0 => format!("done ~{}", format_duration(ms)),
+            Some(ms) if ms > 0 => format!("done ~{}", format_duration(ms)),
             Some(_) => "overdue".to_owned(),
         };
     }
@@ -285,7 +289,7 @@ fn row_text(row: &CheckRow, now: i64) -> String {
 fn queue_done_text(estimates: &QueueEstimates) -> String {
     estimates
         .clear_ms
-        .filter(|ms| *ms > 0.0)
+        .filter(|ms| *ms > 0)
         .map_or_else(String::new, |ms| {
             format!(" · clear ~{}", format_duration(ms))
         })

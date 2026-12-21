@@ -76,8 +76,12 @@ fn outcome_color(record: &CheckRecord) -> Color {
     }
 }
 
-fn millis(number: &serde_json::Number) -> f64 {
-    number.as_f64().unwrap_or(0.0)
+fn millis_i64(number: &serde_json::Number) -> i64 {
+    number.as_i64().unwrap_or(0)
+}
+
+fn millis(number: &serde_json::Number) -> u64 {
+    number.as_u64().unwrap_or(0)
 }
 
 fn added_text(row: &RecentCheck) -> String {
@@ -132,14 +136,14 @@ pub fn recent_columns() -> [Column<RecentCheck>; 8] {
             label: "wait",
             kind: Kind::Number,
             starts_asc: false,
-            value: |row| Some(Cell::Float(millis(&row.record.queued_ms))),
+            value: |row| Some(Cell::Number(millis_i64(&row.record.queued_ms))),
         },
         Column {
             id: "run",
             label: "run",
             kind: Kind::Number,
             starts_asc: false,
-            value: |row| Some(Cell::Float(millis(&row.record.run_ms))),
+            value: |row| Some(Cell::Number(millis_i64(&row.record.run_ms))),
         },
         Column {
             id: "context",
@@ -173,7 +177,7 @@ fn row_text(row: &RecentCheck, now: i64) -> String {
         cell(&outcome_text(record), RESULT_COLUMNS),
         cell(&format_duration(millis(&record.queued_ms)), TIME_COLUMNS),
         cell(
-            &if run == 0.0 {
+            &if run == 0 {
                 "-".to_owned()
             } else {
                 format_duration(run)
@@ -193,8 +197,8 @@ pub fn recent_totals(rows: &[RecentCheck]) -> String {
         .iter()
         .filter(|row| outcome(&row.record) != Outcome::Passed)
         .count();
-    let run: f64 = rows.iter().map(|row| millis(&row.record.run_ms)).sum();
-    let queued: f64 = rows.iter().map(|row| millis(&row.record.queued_ms)).sum();
+    let run: u64 = rows.iter().map(|row| millis(&row.record.run_ms)).sum();
+    let queued: u64 = rows.iter().map(|row| millis(&row.record.queued_ms)).sum();
 
     format!(
         "{} runs · {failed} not ok · ran {} · waited {}",
