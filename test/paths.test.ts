@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { currentWorkspace, envVar, realPath, root, UNRESOLVABLE } from "../src/paths";
+import { currentWorkspace, envVar, packageRoot, realPath, root, UNRESOLVABLE } from "../src/paths";
 
-const KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME", "OVERBRIDGE_SESSION"];
+const KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME", "OVERBRIDGE_SESSION", "OVERBRIDGE_PACKAGE"];
 let saved: Record<string, string | undefined>;
 let tmp: string;
 
@@ -27,6 +27,14 @@ describe("env", () => {
     expect(root()).toBe(tmp);
     expect(currentWorkspace("/nowhere")).toBe("ws7");
     expect(envVar("SESSION")).toBeUndefined();
+  });
+});
+
+describe("packageRoot", () => {
+  test("OVERBRIDGE_PACKAGE wins, else a source run is the repo root", () => {
+    expect(packageRoot()).toBe(join(import.meta.dir, ".."));
+    process.env.OVERBRIDGE_PACKAGE = tmp;
+    expect(packageRoot()).toBe(tmp);
   });
 });
 

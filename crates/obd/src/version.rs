@@ -102,8 +102,16 @@ mod tests {
     #[case(None, Some("v1.2.3"), "v1.2.3")]
     #[case(None, Some(""), "dev")]
     #[case(None, None, "dev")]
-    fn baked_version_fills_the_gap(#[case] env: Option<&str>, #[case] baked: Option<&str>, #[case] want: &str) {
-        assert_eq!(pick_version(env, baked), want, "env {env:?} baked {baked:?}");
+    fn baked_version_fills_the_gap(
+        #[case] env: Option<&str>,
+        #[case] baked: Option<&str>,
+        #[case] want: &str,
+    ) {
+        assert_eq!(
+            pick_version(env, baked),
+            want,
+            "env {env:?} baked {baked:?}"
+        );
     }
 
     #[rstest]
@@ -112,8 +120,16 @@ mod tests {
     #[case(None, Some("1700000000"), Some(1_700_000_000.0))]
     #[case(None, Some("0"), None)]
     #[case(None, None, None)]
-    fn baked_build_time_fills_the_gap(#[case] env: Option<&str>, #[case] baked: Option<&str>, #[case] want: Option<f64>) {
-        assert_eq!(pick_build_time(env, baked), want, "env {env:?} baked {baked:?}");
+    fn baked_build_time_fills_the_gap(
+        #[case] env: Option<&str>,
+        #[case] baked: Option<&str>,
+        #[case] want: Option<f64>,
+    ) {
+        assert_eq!(
+            pick_build_time(env, baked),
+            want,
+            "env {env:?} baked {baked:?}"
+        );
     }
 
     #[rstest]

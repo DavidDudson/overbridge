@@ -12,6 +12,7 @@ const COMPILED_PREFIX = "/$bunfs/";
 const marketplaceRoot = (dir: string): string | undefined => {
   for (let at = dir; ; at = dirname(at)) {
     if (existsSync(join(at, ".claude-plugin", "marketplace.json"))) return at;
+
     if (at === dirname(at)) return undefined;
   }
 };
@@ -22,7 +23,9 @@ const marketplaceRoot = (dir: string): string | undefined => {
  */
 export const packageRoot = (): string => {
   const set = envVar("PACKAGE");
+
   if (set) return set;
+
   const here = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
   return here.startsWith(COMPILED_PREFIX) ? (marketplaceRoot(dirname(realpathSync(process.execPath))) ?? here) : here;
