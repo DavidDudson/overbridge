@@ -42,8 +42,7 @@ fn run_writer(meta: &MetaDir, name: &str) -> Result<(), Failure> {
 }
 
 #[test]
-fn ten_thousand_writes_each_from_two_writers_lose_and_tear_nothing() -> Result<(), Failure>
-{
+fn ten_thousand_writes_each_from_two_writers_lose_and_tear_nothing() -> Result<(), Failure> {
     let dir = tempfile::tempdir()?;
     let root = std::fs::canonicalize(dir.path())?;
     let meta = MetaDir::open(&root)?;

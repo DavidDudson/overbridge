@@ -93,7 +93,9 @@ fn build(root: &Path, ws: &str) -> Result<Value, SpecError> {
         cwd: root.to_path_buf(),
         name: None,
     };
-    let own = crate::export_run::ob_program().to_string_lossy().into_owned();
+    let own = crate::export_run::ob_program()
+        .to_string_lossy()
+        .into_owned();
     let var = |name: &str| match name {
         "OVERBRIDGE_ROOT" => Some(root.display().to_string()),
         "OVERBRIDGE_CALLER" => Some("daemon".to_owned()),
