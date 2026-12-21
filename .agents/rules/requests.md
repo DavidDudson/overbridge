@@ -23,6 +23,7 @@ paths:
 - `request.prompts` (root-only, default off) adds the `permission-gate` hook. Approving a `kind: "permission"` request allows once and runs nothing.
 - The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm_allow.rs`).
 
+- Show each proposal's target folder (`dir`) in the review header, so the user sees where an approval applies.
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
 - `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.
 - Keep the `propose` batch file shape (`{v:1,nextId,proposals,waiter?}`) in step with the Bun panes that read it. Record no pane PID in it: obd hosts the review pane as session `propose-<ws>` (`ob_pty::propose_id`), and `propose review` reads whether that session runs from `GET /session`.
