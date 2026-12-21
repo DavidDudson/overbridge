@@ -1,7 +1,7 @@
 name: ci
 
 # Pull requests run only the areas their diff touches (.github/scripts/changes.sh); pushes to main
-# run everything through release.yml, which releases only after it passes. Branch protection
+# run everything, and a newer push cancels the run it supersedes (the newest commit covers the older). Branch protection
 # requires only `ci-ok`, which fails on a failed or cancelled job and on a skipped job whose area
 # changed (.github/scripts/ci-ok.sh). Add or rename shards freely behind it.
 #
@@ -9,15 +9,17 @@ name: ci
 # job's p95 so a hung job fails fast. macOS nix runs nightly (nightly.yml), never here.
 on:
   pull_request:
-  workflow_call:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
 
 permissions:
   contents: read
 
-# Cancel superseded PR runs; a release run (workflow_call) is never cancelled.
+# Cancel superseded runs of the same ref, so merges in a burst leave one full run, not one each.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   changes:
