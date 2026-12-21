@@ -361,11 +361,16 @@ const SWEEP_MS = 10 * 60_000;
 async function viaOb(command: string, rest: readonly string[], timeout = 60_000): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
+  // `ob` runs this CLI again when it declines a command; a second hop would loop
+  if (process.env.OVERBRIDGE_VIA_OB) {
+    fail(`${command} is served by ob and it declined here: check that OVERBRIDGE_NAME and the root are set`);
+  }
+
   if (!bin) {
     fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
   }
 
-  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout });
+  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env: { ...process.env, OVERBRIDGE_VIA_OB: "1" } });
 
   return await child.exited;
 }

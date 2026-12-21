@@ -278,14 +278,14 @@ interface SubagentRecord {
   usage: TurnUsage;
 }
 
-export interface CheckRecord {
+interface CheckRecord {
   kind: "check";
   /** Epoch ms when the run ended. */
   at: number;
   repo: string;
   /** `commandLabel` of the command: its leading words. */
   command: string;
-  /** The whole command line, secrets blanked (`redactCommand`). Absent on records from before it was kept. */
+  /** The whole command line, secrets blanked. Absent on records from before it was kept. */
   full?: string;
   /** `commandGroup` of the command. Absent on older records: `command` stands in. */
   group?: string;
@@ -432,7 +432,7 @@ interface ReviewOutcomeRecord {
 
 /**
  * The workspace's progress bar moved to another stage. A stage lasts until the next record, so
- * turns, checks and subagents are counted against the stage that was current when they started (`src/stage-stats.ts`).
+ * turns, checks and subagents are counted against the stage that was current when they started.
  */
 interface StageRecord {
   kind: "stage";

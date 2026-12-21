@@ -31,7 +31,7 @@ paths:
 - Keep `proto/fixtures/turn/corpus.json` the source of truth, edited by hand; `crates/ob-turn/tests/corpus.rs` replays every case. `tests/snapshot.rs` runs against real repositories.
 - Skip snapshots when `OVERBRIDGE_NO_TURN_SNAPSHOT` is set (`Options::from_env`).
 
-- Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, through `redactCommand`.
+- Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, redacted by `crates/ob-shellview/src/redact.rs`.
 - Keep `history.ts` importing node builtins, `paths.ts` and `json.ts` only, as the hook loads it. Keep `nx-output.ts` hook-light too.
 - Put a new history field in `ClaudeRecord` and the hook's enrichment.
 - Keep `bash_pattern.rs` storing the shape of a call, never its words.

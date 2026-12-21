@@ -30,7 +30,7 @@ function claimClass({ config, dir, branch, repo }: ClaimContext, factsOf: FactsO
 export const workspaceClass = (claims: readonly ClaimContext[], factsOf: FactsOf, make?: MakeProvider): ClassInfo | undefined =>
   highest(claims.map((c) => claimClass(c, factsOf, make)));
 
-/** A claim's class as tickets and the sidebar carry it: `rank` 0 starts first. */
+/** A priority class resolved for a claim; `rank` 0 starts first. */
 export interface ClassInfo {
   name: string;
   rank: number;

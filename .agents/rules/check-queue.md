@@ -1,7 +1,6 @@
 ---
 paths:
   - "src/check-tickets.ts"
-  - "src/checks*.ts"
   - "src/workspace-class.ts"
   - "crates/ob-checkq/**"
   - "crates/ob-check/**"

@@ -35,6 +35,17 @@ describe("workspaceClass", () => {
     expect(workspaceClass([claim({}, "feat/ENG-2-y")], noFacts, make)?.name).toBe("normal");
   });
 
+  test("the first matching rule wins and an unknown priority name falls to the default class", () => {
+    const first = claim({ priorityRules: [{ priority: "low", branch: "^feat/" }, { priority: "high", branch: "^feat/" }] }, "feat/ENG-2-y");
+    expect(workspaceClass([first], noFacts, make)?.name).toBe("low");
+    expect(workspaceClass([claim({ priority: "typo" }, "feat/ENG-2-y")], noFacts, make)).toEqual({ name: "normal", rank: 1, icon: "󰜋" });
+  });
+
+  test("a type rule never matches a claim whose item facts are unknown", () => {
+    const typed = { ...claim({ priorityRules: [{ priority: "high", type: "^Story$" }] }, "feat/ENG-2-y"), repo: "web" };
+    expect(workspaceClass([typed], noFacts, make)?.name).toBe("normal");
+  });
+
   test("no claims, no class", () => {
     expect(workspaceClass([], noFacts, make)).toBeUndefined();
   });

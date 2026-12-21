@@ -1,26 +1,16 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { CheckRecord } from "./history";
 import { metaDir } from "./paths";
-import { groupAlive, pidsAlive } from "./proc";
+import { groupAlive } from "./proc";
 import { isNumber, isRecord, type Json } from "./util";
 
 /** Set in the command's env; a nested `overbridge check` sees it and runs at once instead of queueing behind itself. */
 export const HELD_ENV = "OVERBRIDGE_CHECK_HELD";
 
-const CheckExit = {
-  /** No turn, or the load stayed high, within `wait-seconds`. */
-  GaveUp: 75,
-  TimedOut: 124,
-  Stalled: 137,
-} as const;
-
-type CheckExit = (typeof CheckExit)[keyof typeof CheckExit];
-
 /** Wider than any `queuedAtMs`, so a class's keys never overlap the next class's. */
 const CLASS_SPAN_MS = 1e14;
 
-/** Sort keys an older check queue view set, by ticket file name; the Rust queue still reads the same file. */
+/** Manual sort keys by ticket file name, from `order.state`; the Rust queue reads the same file. */
 type QueueOverrides = Readonly<Record<string, number>>;
 
 const defaultKey = (rank: number, queuedAtMs: number) => rank * CLASS_SPAN_MS + queuedAtMs;
@@ -61,12 +51,6 @@ export interface Ticket {
 interface TicketHold {
   stamp: string;
   passDir: string;
-}
-
-/** Time as the wake and hold code sees it; tests drive it with a fake so nothing sleeps. */
-interface Clock {
-  now(): number;
-  sleep(ms: number): Promise<void>;
 }
 
 const DEFAULT_KILL_GRACE_MS = 10_000;
@@ -127,28 +111,6 @@ function readTickets(dir = queueDir(), overrides: QueueOverrides = readOverrides
 
   return tickets.toSorted(comparatorFor(tickets, overrides));
 }
-
-interface SplitQueue {
-  live: Ticket[];
-  dead: Ticket[];
-}
-
-/** Tickets whose owner is alive, in queue order, and the ones left by dead owners; every owner is looked up in one batch. */
-function splitLive(tickets: Ticket[]): SplitQueue {
-  const alive = pidsAlive(tickets.map((t) => t.pid));
-
-  return { live: tickets.filter((t) => alive.has(t.pid)), dead: tickets.filter((t) => !alive.has(t.pid)) };
-}
-
-const isRunning = (t: Ticket) => t.runPid !== undefined;
-
-interface QueueView {
-  running: Ticket[];
-  waiting: Ticket[];
-}
-
-/** The running tickets and the ones waiting, each in queue order. */
-const queueView = (tickets: Ticket[]): QueueView => ({ running: tickets.filter(isRunning), waiting: tickets.filter((t) => !isRunning(t)) });
 
 const signalGroup = (pgid: number, signal: NodeJS.Signals) => {
   try {
@@ -224,7 +186,3 @@ export async function stopChecksFor(ws: string, dir = queueDir()): Promise<numbe
 }
 
 /** How a check run ended, from its exit code. */
-const Outcome = { Passed: "passed", Failed: "failed", TimedOut: "timed-out", Stalled: "stalled", GaveUp: "gave-up", Killed: "killed" } as const;
-
-type Outcome = (typeof Outcome)[keyof typeof Outcome];
-
