@@ -148,6 +148,7 @@ pub fn decide(
                     GhNudge::Off
                 },
                 ship_ask,
+                browser_mcp: cfg.browser_mcp,
                 agent,
             };
 

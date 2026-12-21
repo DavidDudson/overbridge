@@ -390,7 +390,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -1153,7 +1153,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "overbridge guard draft: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts)",
+      "text": "overbridge guard draft: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp)",
       "changed": {}
     },
     {

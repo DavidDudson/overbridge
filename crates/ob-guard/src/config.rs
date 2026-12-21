@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::tools::NativeMode;
+use crate::tools::{BrowserMcp, NativeMode};
 
 /// One `guard.deny` rule: a JavaScript regular expression over the command text, and why it blocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub struct Config {
     pub gh_window_ms: u64,
     /// `watch.local-review`.
     pub local_review: bool,
+    /// `guard.browser-mcp`.
+    pub browser_mcp: BrowserMcp,
 }
 
 /// Where the cache and the root config sit, and the build the cache must have been written by.
@@ -226,6 +228,10 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<Config> {
     let read_paths = strings(guard.get("readPaths")?)?;
     let read_root_config = optional_flag(guard, "readRootConfig").ok()?;
     let deny = deny_rules(guard)?;
+    let browser_mcp = optional_flag(guard, "browserMcp")
+        .ok()?
+        .unwrap_or(false)
+        .into();
 
     Some(Config {
         read_paths,
@@ -239,6 +245,7 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<Config> {
         native_allow: native_allow(layers)?,
         gh_window_ms: gh_window_ms(layers)?,
         local_review,
+        browser_mcp,
     })
 }
 
@@ -290,6 +297,7 @@ mod tests {
             native_allow: vec!["status".into()],
             gh_window_ms: 120_000,
             local_review: true,
+            browser_mcp: BrowserMcp::Off,
         }
     }
 
