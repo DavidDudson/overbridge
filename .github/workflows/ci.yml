@@ -69,6 +69,17 @@ jobs:
           if [ "$CI_PR" = true ]; then files=$(git -c core.quotepath=off diff --name-only --diff-filter=A HEAD^1 HEAD); fi
           printf '%s\n' "$files" | .github/scripts/no-new-ts.sh
 
+  test-mods:
+    name: test / mods
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - run: just test-mods
+
   lint-skills:
     name: lint / skills
     runs-on: ubuntu-latest
@@ -96,40 +107,6 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just lint-config
-
-  test-unit-1:
-    name: test / unit-1
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-unit 1
-
-  test-unit-2:
-    name: test / unit-2
-    needs: changes
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: just test-unit 2
 
   rust-build:
     name: rust / build
@@ -344,7 +321,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, no-new-ts, lint-docs, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, test-unit-1, test-unit-2, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, no-new-ts, lint-docs, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, test-mods, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

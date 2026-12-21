@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import { type Call, isQuiet, isToolWrapper, ToolName } from "../mods/compact-work/hooks/summary";
+import { describe, expect, test } from "./expect.mjs";
+import { isQuiet, isToolWrapper, ToolName } from "../hooks/summary.mjs";
 
-const repl = (code: string, over: Partial<Call> = {}): Call => ({
+const repl = (code, over = {}) => ({
   tool: ToolName.Repl,
   input: { code },
   output: undefined,

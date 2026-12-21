@@ -14,7 +14,7 @@ Rules that apply everywhere:
 - The guard fails closed. Any new path that removes or lists workspaces skips orchestration tabs and admin, iceboxed, and review workspaces.
 - History and stats never store prompt text, Bash text, or secrets.
 - A CLI command that agents call needs a row in `proto/native-tools.json` and `proto/mcp-tools.json` (hand-edited, `crates/ob-mcp/tests/replay.rs` and the golden for `native-tools md` catch drift); then regenerate `plugin/skills/workspace/tools.md` (`overbridge native-tools md`). Keep the plugin skills in step with CLI commands and flags.
-- Run tests through `just test [files]` (`test/run.ts`); a plain `bun test` is refused. Keep each `test/e2e-*.test.ts` file under about 400 lines. The files that `src/scaffold.ts` and `src/layout.ts` generate stay idempotent.
+- Run Rust tests through `just rs-test` (scope with `cargo test -p <crate>`); `just test` is the config contract. `crates/ob/tests/repo_guards.rs` pins the skills' load-bearing lines and the `.github/scripts` decisions.
 - Neither `plugin.json` has a `version`, on purpose: Claude Code then versions each plugin by its git commit. A new review persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md`.
 - After a PR merges to `main`, bump the `ws` input in nix-home (`nix flake update ws`, its own commit and PR).
 

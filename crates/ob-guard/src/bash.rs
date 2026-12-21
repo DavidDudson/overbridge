@@ -236,10 +236,11 @@ fn shell_reason(
         Err((rule, err)) => return block(unreadable_rule(rule, &err)),
     }
 
+    // every `--ws`, not the first: the CLI honours the last one
     if let Some(other) = OTHER_WS
-        .find(&view)
-        .and_then(|matched| group(&matched, &view, 1))
-        .filter(|opts| *opts != ctx.ws)
+        .find_iter(&view)
+        .filter_map(|matched| group(&matched, &view, 1))
+        .find(|opts| *opts != ctx.ws)
     {
         return block(format!(
             "workspace {} cannot act on workspace {other}",

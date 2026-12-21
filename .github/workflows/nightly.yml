@@ -15,6 +15,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A new advisory against a dependency we already have is not caught by ci.yml, which runs cargo deny
+  # only on pull requests that touch Rust. A failed scheduled run notifies the repo's watchers.
+  deny:
+    name: rust / deny (advisories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: just rs-deny
+      - run: just gui-deny
+
   nix-darwin:
     name: rust / nix (aarch64-darwin)
     runs-on: macos-latest

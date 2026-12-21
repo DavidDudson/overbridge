@@ -1,4 +1,4 @@
-import { type Input, ToolName } from './summary'
+import { ToolName } from './summary.mjs'
 
 /** Polling the main loop may do between two user prompts before the user has agreed to more. */
 export const POLL_BUDGET_MS = 60_000
@@ -11,18 +11,12 @@ export const PollCost = {
   Sleeps: 'sleeps',
   /** Its whole run counts: a Poll, or a loop that sleeps until something changes. */
   Elapsed: 'elapsed',
-} as const
-export type PollCost = (typeof PollCost)[keyof typeof PollCost]
-
-/** What a call's input says about polling before it runs. */
-export type PollPlan = {
-  cost: PollCost
-  /** The sum of the sleeps the call names with a literal duration. */
-  plannedMs: number
 }
 
+/** What a call's input says about polling before it runs. */
+
 const SECOND_MS = 1000
-const UNIT_MS: Readonly<Record<string, number>> = { '': SECOND_MS, s: SECOND_MS, m: 60 * SECOND_MS, h: 3600 * SECOND_MS, d: 86_400 * SECOND_MS }
+const UNIT_MS = { '': SECOND_MS, s: SECOND_MS, m: 60 * SECOND_MS, h: 3600 * SECOND_MS, d: 86_400 * SECOND_MS }
 
 const QUOTED_RE = /'[^']*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g
 const SHELL_SEPARATOR_RE = /&&|\|\||[;|&\n(){}]|\b(?:do|then|else)\b/
@@ -33,24 +27,24 @@ const SCRIPT_LITERAL_RE = /^[\d_]+$/
 const SCRIPT_WAIT_RE = /\bsetInterval\(|\bwhile\s*\(|\bfor\s*\(/
 
 /** Text with every quoted string emptied, so a word inside data (a commit message, a search pattern) is not read as code. */
-const withoutQuoted = (text: string): string => text.replace(QUOTED_RE, "''")
+const withoutQuoted = (text) => text.replace(QUOTED_RE, "''")
 
-const sleepArgMs = (arg: string): number => {
+const sleepArgMs = (arg) => {
   const match = SLEEP_ARG_RE.exec(arg)
   return match ? Number(match[1]) * (UNIT_MS[match[2] ?? ''] ?? SECOND_MS) : 0
 }
 
-const sum = (values: readonly number[]): number => values.reduce((total, v) => total + v, 0)
+const sum = (values) => values.reduce((total, v) => total + v, 0)
 
 /** The duration of each `sleep` run as a command (first word of a simple command), never one inside quotes or arguments. */
-const shellSleepsMs = (command: string): number[] =>
+const shellSleepsMs = (command) =>
   withoutQuoted(command)
     .split(SHELL_SEPARATOR_RE)
     .map(part => part.trim().split(/\s+/))
     .filter(([program]) => program === 'sleep')
     .map(([, ...args]) => sum(args.map(sleepArgMs)))
 
-const shellPlan = (command: string): PollPlan => {
+const shellPlan = (command) => {
   const sleeps = shellSleepsMs(command)
   if (sleeps.length === 0) {
     return { cost: PollCost.None, plannedMs: 0 }
@@ -59,7 +53,7 @@ const shellPlan = (command: string): PollPlan => {
   return { cost: isLoop ? PollCost.Elapsed : PollCost.Sleeps, plannedMs: sum(sleeps) }
 }
 
-const scriptPlan = (code: string): PollPlan => {
+const scriptPlan = (code) => {
   const bare = withoutQuoted(code)
   const args = [...bare.matchAll(SCRIPT_SLEEP_RE)].map(m => m[1] ?? '')
   const literalMs = args.filter(a => SCRIPT_LITERAL_RE.test(a)).map(a => Number(a.replaceAll('_', '')))
@@ -72,7 +66,7 @@ const scriptPlan = (code: string): PollPlan => {
 }
 
 /** Whether a call polls (Code Mode's Poll, a shell `sleep`, a script that sleeps or sets an interval) and how long it says it waits. */
-export const pollPlanOf = (tool: string, input: Input): PollPlan => {
+export const pollPlanOf = (tool, input) => {
   if (tool === ToolName.Poll) {
     return { cost: PollCost.Elapsed, plannedMs: 0 }
   }
@@ -85,9 +79,9 @@ export const pollPlanOf = (tool: string, input: Input): PollPlan => {
   return { cost: PollCost.None, plannedMs: 0 }
 }
 
-const formatSeconds = (ms: number): string => `${Math.round(ms / SECOND_MS)}s`
+const formatSeconds = (ms) => `${Math.round(ms / SECOND_MS)}s`
 
-const denialText = (waitedMs: number, plannedMs: number): string => {
+const denialText = (waitedMs, plannedMs) => {
   const spent = waitedMs > 0 ? `This request has polled for ${formatSeconds(waitedMs)} already` : 'This call would poll'
   const planned = plannedMs > 0 ? `, and this call would wait ${formatSeconds(plannedMs)} more` : ''
   return [
@@ -99,23 +93,12 @@ const denialText = (waitedMs: number, plannedMs: number): string => {
 
 const WAIT_QUESTION_RE = /\b(?:wait|waiting|poll|polling|sleep)\b/i
 
-const questionText = (input: Input): string =>
-  (Array.isArray(input.questions) ? input.questions : []).map((q: Input) => String(q?.question ?? '')).join(' ')
+const questionText = (input) =>
+  (Array.isArray(input.questions) ? input.questions : []).map((q) => String(q?.question ?? '')).join(' ')
 
 /** The main loop's polling since the last user prompt, and the rule for when it must stop and ask. */
-export type PollGate = {
-  /** The refusal for a call that would take polling past the budget, or undefined to let it run. */
-  denialFor(plan: PollPlan): string | undefined
-  /** Counts a polling call that ran from `startedMs` to `endedMs`. Overlapping calls count their shared time once. */
-  ran(plan: PollPlan, startedMs: number, endedMs: number): void
-  /** An answered AskUserQuestion lifts the limit when it followed a refusal or asked about waiting. */
-  answered(input: Input): void
-  /** A user prompt starts a new budget. */
-  reset(): void
-  waitedMs(): number
-}
 
-export const createPollGate = (): PollGate => {
+export const createPollGate = () => {
   const state = { waitedMs: 0, coveredUntilMs: 0, isGranted: false, isRefused: false }
 
   return {
