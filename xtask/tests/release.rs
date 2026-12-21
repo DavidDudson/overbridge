@@ -6,8 +6,17 @@ use std::process::{Command, Stdio};
 use rstest::rstest;
 
 fn release_next(tag: &str, log: &str) -> Result<(i32, String), std::io::Error> {
+    release_next_with(tag, None, log)
+}
+
+fn release_next_with(
+    tag: &str,
+    manifest: Option<&str>,
+    log: &str,
+) -> Result<(i32, String), std::io::Error> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["release-next", tag])
+        .args(manifest)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -54,6 +63,28 @@ fn the_log_decides_the_version(
 #[case("v1.x.3")]
 fn a_malformed_last_tag_is_refused(#[case] tag: &str) -> Result<(), std::io::Error> {
     assert_eq!(release_next(tag, "feat: a\0")?, (2, String::new()));
+
+    Ok(())
+}
+
+/// A manifest ahead of the last tag is the next release, whatever bump the commits ask for; one at or behind it changes nothing.
+#[rstest]
+#[case::jump_over_fix("2.0.0", "fix: a\0", "2.0.0\n")]
+#[case::jump_over_feat("2.0.0", "feat: a\0", "2.0.0\n")]
+#[case::jump_needs_a_releasing_commit("2.0.0", "chore: a\0", "")]
+#[case::unfinished_release("1.143.0", "chore(release): v1.143.0\0fix: a\0", "1.143.0\n")]
+#[case::equal_follows_the_log("1.2.3", "feat: a\0", "1.3.0\n")]
+#[case::behind_follows_the_log("1.0.0", "fix: a\0", "1.2.4\n")]
+#[case::unreadable_follows_the_log("two", "fix: a\0", "1.2.4\n")]
+fn a_manifest_ahead_of_the_tag_is_the_release(
+    #[case] manifest: &str,
+    #[case] log: &str,
+    #[case] want: &str,
+) -> Result<(), std::io::Error> {
+    assert_eq!(
+        release_next_with("v1.2.3", Some(manifest), log)?,
+        (0, want.to_owned())
+    );
 
     Ok(())
 }

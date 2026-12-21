@@ -73,11 +73,25 @@ fn parse_version(tag: &str) -> Result<[u64; 3], BadTag> {
 
 /// The next version, without the `v`, or `None` when no commit since `last_tag` releases.
 ///
+/// `manifest` is the version the root `Cargo.toml` declares. When it is ahead of `last_tag` (a deliberate jump, or a bump committed by a release
+/// that did not finish), the next release is that version, whatever the commits ask.
+///
 /// # Errors
 /// `last_tag` is not `vX.Y.Z`.
-pub(crate) fn next_version(last_tag: &str, log: &str) -> Result<Option<String>, BadTag> {
+pub(crate) fn next_version(
+    last_tag: &str,
+    log: &str,
+    manifest: Option<&str>,
+) -> Result<Option<String>, BadTag> {
     let [major, minor, patch] = parse_version(last_tag)?;
     let bump = log.split('\0').filter_map(bump_of).max();
+    let ahead = manifest.filter(|text| {
+        parse_version(&format!("v{text}")).is_ok_and(|parsed| parsed > [major, minor, patch])
+    });
+
+    if let Some(declared) = ahead {
+        return Ok(bump.map(|_| declared.to_owned()));
+    }
 
     Ok(bump.map(|bump| match bump {
         Bump::Major => format!("{}.0.0", major.saturating_add(1)),

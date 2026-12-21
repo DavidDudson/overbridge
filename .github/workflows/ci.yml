@@ -276,6 +276,21 @@ jobs:
       - run: rustup toolchain install
       - run: just rust-budget --runs 3
 
+  version-check:
+    name: version
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: just version-check
+
   # Linux nix only: the package build plus the test check, which share one deps build. fmt and clippy
   # already run above, so they are not repeated here. Runs on PRs that touch the flake, the lockfile,
   # the toolchain or a crate manifest, and on every main push. aarch64-darwin runs nightly.
@@ -296,11 +311,18 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v23
       - uses: DeterminateSystems/magic-nix-cache-action@v15
       - run: nix build .#checks.${{ matrix.system }}.rust-test .#packages.${{ matrix.system }}.rust --print-build-logs
+      # The package names and the binaries report the Cargo.toml version, never 0.0.0.
+      - name: Packages report the source version
+        run: |
+          ob=$(nix build .#ob --no-link --print-out-paths)/bin/ob
+          obd=$(nix build .#obd --no-link --print-out-paths)/bin/obd
+          overbridge=$(nix build .#overbridge --no-link --print-out-paths)/bin/overbridge
+          nix develop -c just version-check "$ob" "$obd" "$overbridge"
 
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, lint-docs, lint-skills, lint-config, test-mods, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, lint-docs, lint-skills, lint-config, test-mods, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, version-check, gui, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

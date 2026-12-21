@@ -653,6 +653,15 @@ README and the generated hooks use. Set `OVERBRIDGE_SELF=overbridge` in your she
 
 Unpack the new release's archive over the previous one, `share/overbridge` included, and restart running Claude sessions.
 
+### Version
+
+The app version lives in one place: `[workspace.package] version` in the root `Cargo.toml`. Every crate, the GUI crates included, inherits it
+(`version.workspace = true`); `overbridge --version`, `obd --version`, the Nix package names and the plugin files all follow it. The plugin
+manifests carry no `version` of their own, so Claude versions each plugin by its git commit. The protocol, action and export schema
+versions, and the bundled mods' own versions, are independent of it. `just version-check` (CI job `version`) fails when a crate, `Cargo.lock`,
+`flake.nix` or a plugin JSON disagrees with the source; given built binaries (`just version-check result/bin/ob`) it also fails when one
+reports another version or sits in a store path naming `0.0.0`.
+
 ### Nix
 
 `packages.<system>.default` installs the Rust `ob`, `obd` and `ob-hook` binaries and an `overbridge` wrapper of `ob` (it sets `OVERBRIDGE_SELF=overbridge`) in one bin folder, so each finds the others on `PATH`.
@@ -661,7 +670,10 @@ Unpack the new release's archive over the previous one, `share/overbridge` inclu
 
 Each merge to `main` can release. `cargo xtask release-next` reads the conventional commits since the last `v*`
 tag: `fix:` and `perf:` release a patch, `feat:` a minor, and a `!` after the type or a `BREAKING CHANGE:` line a
-major. PRs are squash-merged, so the PR title is the commit it reads. A release tags the commit and attaches
+major. When `[workspace.package] version` in the root `Cargo.toml` is ahead of the last tag, the next release is that version instead
+(how a major jump is made by hand). PRs are squash-merged, so the PR title is the commit it reads. The release job writes the version
+into `Cargo.toml` and `Cargo.lock` (and any `version` in the plugin JSON files) in one `chore(release): vX.Y.Z` commit on main, builds from it
+and tags it, so main never needs a manual edit. A release tags the commit and attaches
 `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`)
 with a `.sha256` file each.
 

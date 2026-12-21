@@ -1,7 +1,7 @@
 default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs.
-check: lint lint-skills lint-config test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+check: lint lint-skills lint-config version-check test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # The config contract and the mod specs. The Rust suite is `rs-test`.
 test: lint-config test-mods
@@ -74,6 +74,10 @@ rs-fixture:
 
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture gui-clippy gui-test gui-deny
+
+# One version: every declared version equals `[workspace.package]` in Cargo.toml. Pass built binaries (a Nix result's `bin/ob`) to check what they report.
+version-check *bins:
+    cargo xtask version-check {{bins}}
 
 # Release build of the workspace through Nix (crane); prints the store path.
 rust-nix:
