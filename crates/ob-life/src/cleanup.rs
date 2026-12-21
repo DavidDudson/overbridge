@@ -29,8 +29,9 @@ use crate::order::{is_removing, pid_alive};
 const USAGE: &str = "usage: overbridge cleanup [--json] [--no-fetch]";
 
 /// What overbridge and the OS put in a workspace folder beside the worktrees.
-const GENERATED: [&str; 7] = [
+const GENERATED: [&str; 8] = [
     ".claude",
+    ".overbridge",
     "CLAUDE.md",
     ".agents",
     "AGENTS.md",
@@ -510,6 +511,7 @@ mod tests {
         for name in [
             "app",
             ".claude",
+            ".overbridge",
             "CLAUDE.md",
             "notes.txt",
             "b.txt",
