@@ -49,7 +49,7 @@ head_of() { # title weight source
   head_of "Tools" 2 "proto/native-tools.json"
   printf 'Agents call these as `mcp__overbridge__<tool>` instead of running the CLI through a shell. A workspace agent sees the `any` and `workspace` tools, the orchestrator the `any` and `orchestrator` tools.\n\n'
   jq -r '
-    def esc: gsub("\\|"; "\\|") | gsub("\n"; " ");
+    def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;") | gsub("\\|"; "\\|") | gsub("\n"; " ");
     .tools[] |
     "## `\(.tool)`\n\n" +
     "Replaces `overbridge \(.cli | join(" "))`. Who: \(.scope)." + (if .readOnly then " Read-only." else "" end) + "\n\n" +
@@ -73,4 +73,13 @@ head_of() { # title weight source
   head_of "Stats export" 5 "docs/stats-export.md"
   tail -n +2 "$root/docs/stats-export.md" | sed "s#(stats-export.sample.jsonl)#($gh/docs/stats-export.sample.jsonl)#"
 } > "$out/guides/stats-export.md"
+# Changelog: the latest GitHub releases. Offline or unauthenticated builds get a link instead, so the build never fails on the network.
+{
+  printf '+++\ntitle = "Changelog"\ntemplate = "page.html"\n+++\n\n'
+  if releases=$(gh api "repos/DavidDudson/overbridge/releases?per_page=30" 2>/dev/null); then
+    jq -r '.[] | select(.draft | not) | "## \(.tag_name)\n\n*\(.published_at[:10])*\n\n" + ((.body // "") | gsub("\\r"; "") | gsub("\\{\\{"; "{ {") | gsub("\\{%"; "{ %") | gsub("^#+ "; "### ")) + "\n"' <<<"$releases"
+  else
+    printf 'Release notes are on the [releases page](https://github.com/DavidDudson/overbridge/releases).\n'
+  fi
+} > "$root/site/content/changelog.md"
 echo "gen-reference: ok"

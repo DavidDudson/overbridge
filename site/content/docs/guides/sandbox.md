@@ -1,0 +1,20 @@
++++
+title = "Sandbox (observe mode)"
+weight = 5
++++
+
+The root `config.yml` can switch on an audit of what agents reach for. Nothing is blocked or prompted. Each access the policy would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+
+```yaml
+sandbox:
+  mode: observe          # off (default) or observe
+  web-ports: ["47821", "3000-3999"]
+  allow-exec: [overbridge, git, rg]
+  allow-paths: ["~/.cache/nix"]
+  rules:                 # first match wins
+    - { id: gh-api, kind: net, match: ["api.github.com"], action: allow }
+```
+
+A rule's `kind` is `net`, `localhost`, `fs`, `exec` or `tool`; its `action` is `allow`, `prompt` or `block`. Events keep the workspace, agent, tool, target and rule, never an argument or command line.
+
+`overbridge sandbox` prints the summary (default), the latest `events`, or `suggest` (allow rules for the most frequent would-prompt targets, ready for `guard propose`).

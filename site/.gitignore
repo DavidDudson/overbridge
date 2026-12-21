@@ -1,5 +1,6 @@
 public/
 data/
+content/changelog.md
 content/docs/reference/cli.md
 content/docs/reference/tools.md
 content/docs/reference/configuration.md

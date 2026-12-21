@@ -1,6 +1,6 @@
 +++
 title = "Guides"
-weight = 2
+weight = 3
 sort_by = "weight"
 template = "docs_section.html"
 page_template = "doc.html"
