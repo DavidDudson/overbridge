@@ -1,4 +1,4 @@
-//! The list rules against what the TypeScript printed (`tests/golden/core.json`, made by `tests/golden/record-core.ts` from `src/sidebar.ts`).
+//! The list rules against what the TypeScript printed (`tests/golden/core.json`).
 
 #[cfg(test)]
 mod cases {

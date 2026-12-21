@@ -1,4 +1,4 @@
-//! The PRs a top cache names against what the TypeScript made of them (`tests/golden/links.json`, made by `tests/golden/record-links.ts`).
+//! The PRs a top cache names against what the TypeScript made of them (`tests/golden/links.json`).
 
 #[cfg(test)]
 mod cases {
