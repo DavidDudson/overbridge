@@ -13,28 +13,40 @@ const BAKED_VERSION: Option<&str> = option_env!("OVERBRIDGE_VERSION");
 /// Seconds since epoch of the release's commit, set with `BAKED_VERSION`.
 const BAKED_BUILD_TIME: Option<&str> = option_env!("OVERBRIDGE_BUILD_TIME");
 
-/// The version to show: the environment's, else the one baked in at build time, else `dev`. The TS server also reads `package.json`; a daemon has none.
+/// The identity to send: the environment's pair when it names a version, else the pair baked in at build time, else `dev` with the
+/// environment's build time. A version and a build time always come from the same source, so two builds never mix. The TS server also reads `package.json`; a daemon has none.
 #[must_use]
-pub fn resolve(env_version: Option<&str>) -> String {
-    pick_version(env_version, BAKED_VERSION)
+pub fn resolve_id(env_version: Option<&str>, env_time: Option<&str>) -> BuildId {
+    pick_id(env_version, env_time, BAKED_VERSION, BAKED_BUILD_TIME)
 }
 
-fn pick_version(env_version: Option<&str>, baked: Option<&str>) -> String {
-    [env_version, baked]
-        .into_iter()
-        .flatten()
-        .find(|value| !value.is_empty())
-        .map_or_else(|| "dev".to_owned(), str::to_owned)
+fn named(value: Option<&str>) -> Option<&str> {
+    value.filter(|text| !text.is_empty())
 }
 
-/// The build time to send: the environment's, else the one baked in at build time; none when neither is a positive number.
-#[must_use]
-pub fn resolve_build_time(env_time: Option<&str>) -> Option<f64> {
-    pick_build_time(env_time, BAKED_BUILD_TIME)
-}
+fn pick_id(
+    env_version: Option<&str>,
+    env_time: Option<&str>,
+    baked_version: Option<&str>,
+    baked_time: Option<&str>,
+) -> BuildId {
+    if let Some(version) = named(env_version) {
+        return BuildId {
+            version: version.to_owned(),
+            build_time: parse_build_time(env_time),
+        };
+    }
+    if let Some(version) = named(baked_version) {
+        return BuildId {
+            version: version.to_owned(),
+            build_time: parse_build_time(baked_time),
+        };
+    }
 
-fn pick_build_time(env_time: Option<&str>, baked: Option<&str>) -> Option<f64> {
-    parse_build_time(env_time).or_else(|| parse_build_time(baked))
+    BuildId {
+        version: "dev".to_owned(),
+        build_time: parse_build_time(env_time),
+    }
 }
 
 /// A build time (seconds since epoch) from a header or the environment; anything not a positive number is none.
@@ -89,46 +101,53 @@ mod tests {
     }
 
     #[rstest]
-    #[case(Some("3870b2a"), "3870b2a")]
-    #[case(Some(""), "dev")]
-    #[case(None, "dev")]
-    fn resolves_version(#[case] env: Option<&str>, #[case] want: &str) {
-        assert_eq!(pick_version(env, None), want, "env {env:?}");
-    }
-
-    #[rstest]
-    #[case(Some("3870b2a"), Some("v1.2.3"), "3870b2a")]
-    #[case(Some(""), Some("v1.2.3"), "v1.2.3")]
-    #[case(None, Some("v1.2.3"), "v1.2.3")]
-    #[case(None, Some(""), "dev")]
-    #[case(None, None, "dev")]
-    fn baked_version_fills_the_gap(
-        #[case] env: Option<&str>,
-        #[case] baked: Option<&str>,
-        #[case] want: &str,
+    #[case(
+        Some("3870b2a"),
+        Some("1763200000"),
+        None,
+        None,
+        "3870b2a",
+        Some(1_763_200_000.0)
+    )]
+    #[case(
+        Some("3870b2a"),
+        None,
+        Some("v1.2.3"),
+        Some("1700000000"),
+        "3870b2a",
+        None
+    )]
+    #[case(
+        Some(""),
+        Some("1763200000"),
+        Some("v1.2.3"),
+        Some("1700000000"),
+        "v1.2.3",
+        Some(1_700_000_000.0)
+    )]
+    #[case(
+        None,
+        None,
+        Some("v1.2.3"),
+        Some("1700000000"),
+        "v1.2.3",
+        Some(1_700_000_000.0)
+    )]
+    #[case(None, None, Some("v1.2.3"), None, "v1.2.3", None)]
+    #[case(None, Some("1763200000"), None, None, "dev", Some(1_763_200_000.0))]
+    #[case(None, None, Some(""), Some("1700000000"), "dev", None)]
+    #[case(None, None, None, None, "dev", None)]
+    fn an_identity_never_mixes_sources(
+        #[case] env_version: Option<&str>,
+        #[case] env_time: Option<&str>,
+        #[case] baked_version: Option<&str>,
+        #[case] baked_time: Option<&str>,
+        #[case] version: &str,
+        #[case] build_time: Option<f64>,
     ) {
         assert_eq!(
-            pick_version(env, baked),
-            want,
-            "env {env:?} baked {baked:?}"
-        );
-    }
-
-    #[rstest]
-    #[case(Some("1763200000"), Some("1700000000"), Some(1_763_200_000.0))]
-    #[case(Some("soon"), Some("1700000000"), Some(1_700_000_000.0))]
-    #[case(None, Some("1700000000"), Some(1_700_000_000.0))]
-    #[case(None, Some("0"), None)]
-    #[case(None, None, None)]
-    fn baked_build_time_fills_the_gap(
-        #[case] env: Option<&str>,
-        #[case] baked: Option<&str>,
-        #[case] want: Option<f64>,
-    ) {
-        assert_eq!(
-            pick_build_time(env, baked),
-            want,
-            "env {env:?} baked {baked:?}"
+            pick_id(env_version, env_time, baked_version, baked_time),
+            id(version, build_time)
         );
     }
 

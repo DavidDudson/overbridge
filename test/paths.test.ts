@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { currentWorkspace, envVar, packageRoot, realPath, root, UNRESOLVABLE } from "../src/paths";
@@ -31,10 +31,29 @@ describe("env", () => {
 });
 
 describe("packageRoot", () => {
-  test("OVERBRIDGE_PACKAGE wins, else a source run is the repo root", () => {
+  const COMPILED = "file:///$bunfs/root/overbridge";
+
+  test("a source run is the repo root", () => {
     expect(packageRoot()).toBe(join(import.meta.dir, ".."));
+  });
+
+  test("OVERBRIDGE_PACKAGE overrides it", () => {
     process.env.OVERBRIDGE_PACKAGE = tmp;
     expect(packageRoot()).toBe(tmp);
+  });
+
+  test("a compiled binary finds the marketplace above its bin folder", () => {
+    mkdirSync(join(tmp, "bin"));
+    mkdirSync(join(tmp, ".claude-plugin"));
+    writeFileSync(join(tmp, ".claude-plugin", "marketplace.json"), "{}");
+    writeFileSync(join(tmp, "bin", "overbridge"), "");
+    expect(packageRoot(COMPILED, join(tmp, "bin", "overbridge"))).toBe(tmp);
+  });
+
+  test("a compiled binary with no marketplace above it falls back to its virtual root", () => {
+    mkdirSync(join(tmp, "bin"));
+    writeFileSync(join(tmp, "bin", "overbridge"), "");
+    expect(packageRoot(COMPILED, join(tmp, "bin", "overbridge"))).toBe("/$bunfs");
   });
 });
 

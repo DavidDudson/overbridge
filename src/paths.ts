@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** Bun's virtual file system, where a `bun build --compile` binary keeps its bundled code. */
-const COMPILED_PREFIX = "/$bunfs/";
+/** A `bun build --compile` binary keeps its bundled code in a virtual `/$bunfs/` file system, which shows in `import.meta.url`. */
+const isCompiled = (url: string): boolean => url.includes("/$bunfs/");
 
 /** The folder above `dir`, or `dir` itself, that holds the plugin marketplace: where a release tarball puts `bin/` beside `plugin/`. */
 const marketplaceRoot = (dir: string): string | undefined => {
@@ -21,14 +21,24 @@ const marketplaceRoot = (dir: string): string | undefined => {
  * The installed overbridge package: the folder holding `plugin/` and `.claude-plugin/` (and `src/` when run from source).
  * `OVERBRIDGE_PACKAGE` wins. A compiled binary has no source folder, so it looks upward from the binary.
  */
-export const packageRoot = (): string => {
-  const set = envVar("PACKAGE");
+export const packageRoot = (moduleUrl: string = import.meta.url, execPath: string = process.execPath): string => {
+  const fromEnv = envVar("PACKAGE");
 
-  if (set) return set;
+  if (fromEnv) return fromEnv;
 
-  const here = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
+  const here = fileURLToPath(new URL("..", moduleUrl)).replace(/\/$/, "");
 
-  return here.startsWith(COMPILED_PREFIX) ? (marketplaceRoot(dirname(realpathSync(process.execPath))) ?? here) : here;
+  if (!isCompiled(moduleUrl)) return here;
+
+  let binary = execPath;
+
+  try {
+    binary = realpathSync(execPath);
+  } catch {
+    // a path that cannot be resolved is searched as given
+  }
+
+  return marketplaceRoot(dirname(binary)) ?? here;
 };
 
 /** `OVERBRIDGE_<name>`. */

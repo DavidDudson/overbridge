@@ -86,10 +86,10 @@ impl Config {
         Self {
             root,
             stem: stem.to_owned(),
-            id: BuildId {
-                version: version::resolve(env("OVERBRIDGE_VERSION").as_deref()),
-                build_time: version::resolve_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
-            },
+            id: version::resolve_id(
+                env("OVERBRIDGE_VERSION").as_deref(),
+                env("OVERBRIDGE_BUILD_TIME").as_deref(),
+            ),
             pid,
             uid,
             upstream: None,
