@@ -10,7 +10,7 @@ test *args:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -gt 0 ]; then exec bun test/run.ts "$@"; fi
-    just lint-config test-unit-all
+    just lint-config test-mods test-unit-all
 
 lint:
     bun run lint
@@ -38,6 +38,10 @@ test-unit n:
     bun test/run.ts $files
 
 test-unit-all: (test-unit "1") (test-unit "2")
+
+# The bundled mods are plain JavaScript; their specs run on node's own runner.
+test-mods:
+    node --test 'mods/*/test/*.test.mjs'
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.

@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import { visibleCalls } from "../mods/compact-work/hooks/summary";
+import { describe, expect, test } from "./expect.mjs";
+import { visibleCalls } from "../hooks/summary.mjs";
 
-const quiet = (c: string) => c === "poll";
+const quiet = (c) => c === "poll";
 
 describe("visibleCalls", () => {
   test("a current call after a past one still draws", () => {
