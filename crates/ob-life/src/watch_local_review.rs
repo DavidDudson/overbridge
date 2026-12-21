@@ -21,10 +21,13 @@ fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
     let text = std::fs::read_to_string(ob_ws::agent_state_path(&ctx.env.meta(), ws)).ok()?;
     let raw: Value = serde_json::from_str(&text).ok()?;
 
-    raw.get("at")?
-        .as_f64()
-        .filter(|at| *at >= 0.0)
-        .map(|at| at.floor() as u64)
+    let at = raw.get("at")?;
+
+    at.as_u64().or_else(|| {
+        at.as_f64()
+            .filter(|value| *value >= 0.0)
+            .and_then(|value| format!("{:.0}", value.floor()).parse().ok())
+    })
 }
 
 /// Whether `record` has idled past `idle_minutes` while it waits on the review and nobody looks at it.

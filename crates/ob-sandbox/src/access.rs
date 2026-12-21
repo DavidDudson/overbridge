@@ -312,14 +312,19 @@ fn push_unique(out: &mut Vec<Access>, access: Access) {
     }
 }
 
+/// Where a command runs: the call's context and its working folder.
+struct Place<'a> {
+    ctx: &'a Ctx<'a>,
+    cwd: &'a str,
+}
+
 /// What one argument of `program` reaches. `positional` is true until the first host argument is taken.
 fn arg_accesses(
     out: &mut Vec<Access>,
     arg: &str,
     program: &str,
     positional: &mut bool,
-    ctx: &Ctx<'_>,
-    cwd: &str,
+    place: &Place<'_>,
 ) {
     let name = Some(program);
 
@@ -342,13 +347,14 @@ fn arg_accesses(
         *positional = false;
     }
 
-    if let Some(path) = path_word(arg, ctx.home, cwd) {
+    if let Some(path) = path_word(arg, place.ctx.home, place.cwd) {
         push_unique(out, Access::new(Kind::Fs, path, name));
     }
 }
 
 fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
     let mut out = Vec::new();
+    let place = Place { ctx, cwd };
 
     for call in ob_shellview::command_invocations(command) {
         let program = call.program.clone();
@@ -377,7 +383,7 @@ fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
         let mut positional = HOST_ARG.contains(&program.as_str());
 
         for arg in &call.args {
-            arg_accesses(&mut out, arg, &program, &mut positional, ctx, cwd);
+            arg_accesses(&mut out, arg, &program, &mut positional, &place);
         }
     }
 

@@ -1,7 +1,6 @@
 //! `overbridge diff patch <workspace> <repo> <stage|unstage|revert> --patch <text>`: one hunk of a workspace repo's diff, applied
 //! with `git apply`. The daemon runs it for the `diff-patch` action, so a frontend never runs git itself.
 
-use std::io::Write as _;
 use std::time::Duration;
 
 use ob_action::{DiffHost, PatchArgs, PatchKind, SystemGit};

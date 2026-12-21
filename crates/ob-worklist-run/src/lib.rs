@@ -1,5 +1,5 @@
 //! `overbridge worklist`: the Tickets pane of `ob-worklist-cmd` on this machine: the cache file, the check-queue classes, the refresh,
-//! start and silence children and the browser. The pane's keys and rows are `ob-worklist-cmd`'s; this crate is only its [`Host`].
+//! start and silence children and the browser. The pane's keys and rows are `ob-worklist-cmd`'s; this crate is only its [`ob_worklist_cmd::Host`].
 
 use std::collections::HashMap;
 use std::path::PathBuf;

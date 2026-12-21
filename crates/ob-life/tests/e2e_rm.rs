@@ -102,6 +102,23 @@ fn running_as(world: &World, ws: &str) -> Res<Child> {
         .spawn()?)
 }
 
+/// What the removal of `w1` leaves of it: no branch, no state, no tab, no folder and no registered worktree.
+fn assert_w1_is_gone(server: &Server, world: &World) -> Res<()> {
+    assert!(
+        !local_branches(world)?.contains(&"feat/x".to_owned()),
+        "the removed workspace's branch is deleted with it"
+    );
+    assert_eq!(workspaces(world)?, ["w2", "w6"]);
+    assert_eq!(windows(server), ["@root", "w2"]);
+    assert!(!world.root.join("w1").exists(), "the folder is gone");
+    assert!(
+        !registered(world)?.contains("/w1/app"),
+        "git no longer lists the worktree"
+    );
+
+    Ok(())
+}
+
 #[test]
 fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> Res<()> {
     let server = Server::start("rm-all");
@@ -127,17 +144,7 @@ fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> 
         "{}",
         got.err
     );
-    assert!(
-        !local_branches(&world)?.contains(&"feat/x".to_owned()),
-        "the removed workspace's branch is deleted with it"
-    );
-    assert_eq!(workspaces(&world)?, ["w2", "w6"]);
-    assert_eq!(windows(&server), ["@root", "w2"]);
-    assert!(!world.root.join("w1").exists(), "the folder is gone");
-    assert!(
-        !registered(&world)?.contains("/w1/app"),
-        "git no longer lists the worktree"
-    );
+    assert_w1_is_gone(&server, &world)?;
     assert!(
         other.try_wait()?.is_none(),
         "another workspace's process keeps running"

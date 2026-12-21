@@ -261,7 +261,7 @@ fn accept(listener: &UnixListener, session: &Arc<Session>, told: &Sender<()>) {
 
 /// Starts a holder process for a session: the one place that runs a program, so tests start the holder on a thread.
 pub trait Launch: Send + Sync {
-    /// Start the holder of [`stem`] in [`dir`], detached from the caller.
+    /// Start the holder of `stem` in `dir`, detached from the caller.
     ///
     /// # Errors
     ///
@@ -285,7 +285,7 @@ impl std::fmt::Debug for Holders {
 }
 
 impl Holders {
-    /// Holders keep their files in [`dir`] and [`scrollback`] bytes of output.
+    /// Holders keep their files in `dir` and `scrollback` bytes of output.
     #[must_use]
     pub fn new(dir: &Path, scrollback: usize, launch: Box<dyn Launch>) -> Self {
         Self {
@@ -370,7 +370,7 @@ fn write_private(file: &Path, bytes: &[u8]) -> io::Result<()> {
     out.write_all(bytes)
 }
 
-/// The holders still running in [`dir`], each as the session it holds. A holder nobody answers for is a crashed one: its files are removed.
+/// The holders still running in `dir`, each as the session it holds. A holder nobody answers for is a crashed one: its files are removed.
 #[must_use]
 pub fn adopt_all(dir: &Path) -> Vec<(String, Spawned)> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -406,7 +406,7 @@ struct Hello {
     pid: Option<u32>,
 }
 
-/// Join the holder on [`sock`]: its hello, then a terminal that reads and writes through it.
+/// Join the holder on `sock`: its hello, then a terminal that reads and writes through it.
 fn connect(sock: &Path) -> io::Result<Spawned> {
     let stream = UnixStream::connect(sock)?;
     stream.set_read_timeout(Some(HELLO_WAIT))?;
