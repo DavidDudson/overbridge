@@ -1,5 +1,5 @@
 //! The bindings of the Pull Requests pane on this machine: the root config's `bindings` block, the `run` child and the `send`
-//! typed into an agent's pane (`src/bindings-run.ts`).
+//! typed into an agent's pane.
 
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;

@@ -1,4 +1,4 @@
-//! A one-line text prompt (`src/prompt.ts`): each pane draws it in its own footer.
+//! A one-line text prompt: each pane draws it in its own footer.
 
 use ob_pane::Input;
 

@@ -36,7 +36,7 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   `overbridge layout` prints the generated tmux command script.
 - **Hotkey help.** The sidebar's bottom border reads `? keys`. Press `?` or click it to open a panel above the border
   that lists every key, grouped (Navigate, Workspace, List, Other, then each pane's keys, the current tab's pane first).
-  It is built from the one key table (`src/keys.ts`), the sidebar's keys (`src/sidebar-keys.ts`) and the panes' own key
+  It is built from the one key table (`src/keys.ts`), the sidebar's keys and the panes' own key
   constants, so it follows a rebind. The panel takes at most a third of the pane, scrolls with `j`/`k`, wraps to one key per
   line in a narrow pane, and closes with `?` or Esc; the workspace list shrinks to make room and keeps the selected card in view.
 - **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`src/mux.ts`). `overbridge up` starts the server with a generated config
@@ -2041,7 +2041,7 @@ reason. Manual `/compact` is left alone.
 
 ### Rendering cost
 
-Every pane paints through one writer (`src/painter.ts`): a frame is sent as the rows that changed since the last one,
+Every pane paints through one writer: a frame is sent as the rows that changed since the last one,
 wrapped in synchronized output (DEC 2026, ignored by terminals without it) when more than one row changed, and a resize
 or `invalidate` sends the next frame in full, and a full frame goes out every 30 s regardless, so a cell something else wrote
 over heals. A write that throws (a dead terminal) never ends the pane; a gone terminal (EPIPE, EIO) exits it, an uncaught

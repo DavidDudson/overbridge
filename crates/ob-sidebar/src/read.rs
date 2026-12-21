@@ -1,5 +1,5 @@
-//! What the pane reads each poll, as pure rules over what was read (`readLimits` of `src/limits.ts`, `recentlyFinished` of
-//! `src/cleanup-log.ts`, `finishOf` and `createFinisher` of `src/finish.ts`).
+//! What the pane reads each poll, as pure rules over what was read (`recentlyFinished`, `finishOf` and
+//! `createFinisher`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::BuildHasher;

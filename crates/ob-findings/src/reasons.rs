@@ -20,7 +20,7 @@ pub(crate) const REASON_IDS: [&str; 16] = [
     "ignored",
 ];
 
-/// `(id, counts as noise, meaning)` of each reason; `src/findings.ts` holds the same table for the stats.
+/// `(id, counts as noise, meaning)` of each reason.
 const MEANINGS: [(&str, bool, &str); 16] = [
     (
         "incorrect-claim",

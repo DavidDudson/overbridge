@@ -1,4 +1,4 @@
-//! The new-workspace run and the root config's key bindings (`runStart`, `runBinding` of `src/bindings-run.ts`, `keys` of `src/sidebar.ts`).
+//! The new-workspace run and the root config's key bindings (`runStart`, `runBinding`).
 
 use std::fs::File;
 use std::path::{Path, PathBuf};

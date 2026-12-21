@@ -1,4 +1,4 @@
-//! One input chunk applied to an open one-line prompt (`promptInput`, `promptChunk` of `src/prompt.ts`).
+//! One input chunk applied to an open one-line prompt.
 //!
 //! Every key goes here while a prompt is open, so `q`, `j` and digits are typed, not pane keys. Esc and Ctrl-C cancel; clicks and
 //! arrows do nothing.

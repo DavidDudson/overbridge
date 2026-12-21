@@ -1,7 +1,6 @@
 /**
  * The root config's `bindings` block, as `src/project-config.ts` parses it: per pane, a free key mapped to a command to
- * run or a text to type into an agent. No imports, so the config parser takes these without loading any pane code;
- * `src/bindings.ts` holds the logic over them.
+ * run or a text to type into an agent. No imports, so the config parser takes these without loading any pane code.
  */
 
 /** The panes a binding can live in: the tab sidebar, the Tickets tab (`@work`) and the Pull Requests tab (`@prs`). */

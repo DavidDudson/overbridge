@@ -1,4 +1,4 @@
-//! How a pane runs its bindings (`src/binding-controller.ts`): the prompt a binding opens, the row it was opened on and the one
+//! How a pane runs its bindings: the prompt a binding opens, the row it was opened on and the one
 //! run allowed at a time. Pure: the pane runs what a step says to start and calls [`Controller::finish`] when it ends.
 
 use ob_config::key_owner;

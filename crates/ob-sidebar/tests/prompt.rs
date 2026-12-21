@@ -1,4 +1,4 @@
-//! The prompt editing against what the TypeScript did to a chunk of input (`tests/golden/prompt.json`, made by `tests/golden/record-prompt.ts`).
+//! The prompt editing against the recorded result for a chunk of input (`tests/golden/prompt.json`).
 
 #[cfg(test)]
 mod cases {

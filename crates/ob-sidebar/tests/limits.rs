@@ -1,4 +1,4 @@
-//! The limit rows against what the TypeScript printed (`tests/golden/limits.json`, made by `tests/golden/record-limits.ts` under a zone five hours east of UTC).
+//! The limit rows against the recorded output (`tests/golden/limits.json`, under a zone five hours east of UTC).
 
 #[cfg(test)]
 mod cases {

@@ -1,4 +1,4 @@
-//! Claude's usage limits at the foot of the sidebar (`src/limits.ts`).
+//! Claude's usage limits at the foot of the sidebar.
 
 use ob_history::series::window_secs;
 use ob_termtext::{Color, colorize, dim, fit};

@@ -1,4 +1,4 @@
-//! The text of `findings ls` and `findings stats`: `renderFinding` and `renderFindingsStats` of `src/findings.ts`.
+//! The text of `findings ls` and `findings stats`.
 
 use crate::fields::{number, shown, text, truthy};
 use crate::js;

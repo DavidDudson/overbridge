@@ -1,4 +1,4 @@
-//! Which findings say the same thing: `tokens`, `sameIssue` and `clusters` of `src/findings.ts`.
+//! Which findings say the same thing.
 
 use std::collections::{BTreeMap, BTreeSet};
 

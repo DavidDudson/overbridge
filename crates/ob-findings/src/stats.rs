@@ -1,4 +1,4 @@
-//! The numbers behind `findings stats`: `findingsStats` of `src/findings.ts`.
+//! The numbers behind `findings stats`.
 
 use std::collections::BTreeMap;
 

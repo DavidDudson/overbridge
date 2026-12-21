@@ -1,5 +1,5 @@
-//! What every terminal pane shares: the screen (frame and box drawing of `src/term.ts`), the input a raw terminal sends (`decodeInput`) and the
-//! loop that owns the tty (`src/pane-paint.ts`, the pane loops).
+//! What every terminal pane shares: the screen (frame and box drawing), the input a raw terminal sends (`decodeInput`) and the
+//! loop that owns the tty.
 //!
 //! A pane is a [`Pane`]: it draws rows, takes keys and ticks. [`run`] puts the terminal in raw mode on the alternate screen, repaints when a
 //! frame changed and puts the terminal back, whatever ends the loop.
