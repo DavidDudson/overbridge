@@ -12,7 +12,7 @@ on:
     branches: [main]
     # A docs-only push can't change the version. Other Markdown is code (embedded prompts, skills, the
     # rust-style guide the xtask test compiles), so it still runs.
-    paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md"]
+    paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md", "!docs/manual.md"]
   # Rerun a release by hand from main after a failed run.
   workflow_dispatch:
 

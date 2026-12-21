@@ -3,7 +3,9 @@
 #   reference/cli.md            crates/ob-cli/tests/golden/help.txt  (the frozen `overbridge --help`)
 #   reference/tools.md          proto/native-tools.json
 #   reference/configuration.md  docs/config-sections-reference.md
+#   reference/manual.md         docs/manual.md
 #   guides/stats-export.md      docs/stats-export.md
+#   changelog.md                the latest GitHub releases
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="$root/site/content/docs"
@@ -73,6 +75,12 @@ head_of() { # title weight source
   head_of "Stats export" 5 "docs/stats-export.md"
   tail -n +2 "$root/docs/stats-export.md" | sed "s#(stats-export.sample.jsonl)#($gh/docs/stats-export.sample.jsonl)#"
 } > "$out/guides/stats-export.md"
+# Manual: the long reference (every key, pane and command), links to repo files pointed at GitHub.
+{
+  head_of "Full manual" 10 "docs/manual.md"
+  tail -n +2 "$root/docs/manual.md" | sed -e "s#](stats-export.md)#](@/docs/guides/stats-export.md)#g" -e "s#](\.\./\([A-Za-z.-]*\))#]($gh/\1)#g" -e "s/#root-configyml/#root-config-yml/g"
+} > "$out/reference/manual.md"
+
 # Changelog: the latest GitHub releases. Offline or unauthenticated builds get a link instead, so the build never fails on the network.
 {
   printf '+++\ntitle = "Changelog"\ntemplate = "page.html"\n+++\n\n'

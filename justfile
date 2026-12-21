@@ -31,7 +31,7 @@ docs-check: docs-meta
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
 
-# Config contract: generated schema, example and reference match the section structs, the corpus replays, the README names every schema key.
+# Config contract: generated schema, example and reference match the section structs, the corpus replays, the manual (docs/manual.md) names every schema key.
 lint-config:
     cargo test --locked -p ob --test config_sections --test config_readme
     cargo test --locked -p ob-config

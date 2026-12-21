@@ -11,7 +11,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md"]
+    paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md", "!docs/manual.md"]
 
 permissions:
   contents: read
