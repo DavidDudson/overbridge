@@ -12,6 +12,7 @@ mod composer_host;
 mod controller;
 mod daemon;
 mod diffs;
+mod fonts;
 mod frame_stats;
 mod lines_view;
 mod options;
@@ -125,6 +126,10 @@ fn main() {
         report_palette_open(&mut controller);
     }
     gpui_platform::application().run(move |cx: &mut App| {
+        if let Err(error) = fonts::install(cx.text_system()) {
+            writeln!(std::io::stderr(), "ob-gui: {error}").unwrap_or_default();
+            std::process::exit(1);
+        }
         let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
         let opened = cx.open_window(
             WindowOptions {

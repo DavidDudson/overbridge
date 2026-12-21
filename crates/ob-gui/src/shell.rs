@@ -1318,6 +1318,7 @@ impl Shell {
             .map(|palette| palette_view::view(palette, &self.theme));
         div()
             .size_full()
+            .font_family(crate::fonts::UI)
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

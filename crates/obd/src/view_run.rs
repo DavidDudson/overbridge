@@ -208,6 +208,35 @@ mod tests {
         );
     }
 
+    /// Every path the GUI's views read is one this router answers, so a renamed route fails here and not as a blank window.
+    #[test]
+    fn every_view_the_gui_reads_is_served() {
+        use ob_gui_views::{PrKind, ViewKey};
+        let ws = || "w1".to_owned();
+        let keys = [
+            ViewKey::Sidebar,
+            ViewKey::Agent(ws()),
+            ViewKey::Top(ws()),
+            ViewKey::Worklist,
+            ViewKey::Prs(PrKind::Prs),
+            ViewKey::Prs(PrKind::Reviews),
+            ViewKey::Stats,
+            ViewKey::Turns(ws()),
+            ViewKey::Requests,
+            ViewKey::Proposals,
+            ViewKey::Review,
+            ViewKey::Diff(ws()),
+        ];
+
+        let unserved: Vec<String> = keys
+            .iter()
+            .map(ViewKey::path)
+            .filter(|path| view_of(path).is_none() && crate::diff_run::diff_of(path).is_none())
+            .collect();
+
+        assert_eq!(unserved, Vec::<String>::new());
+    }
+
     #[test]
     fn a_frontend_reads_the_view_and_chat_sections_and_no_other() {
         let dir = tempfile::tempdir().expect("tempdir");

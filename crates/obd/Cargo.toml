@@ -67,6 +67,7 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
+ob-gui-views = { path = "../ob-gui-views" }
 assert_cmd.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true

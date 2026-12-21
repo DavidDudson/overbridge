@@ -142,7 +142,7 @@ impl Terminals {
             self.client.clone(),
             (id, PaneKind::Claude),
             (COLUMNS, ROWS),
-            PaneConfig::default(),
+            pane_config(),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -161,7 +161,7 @@ impl Terminals {
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
                 (COLUMNS, ROWS),
-                PaneConfig::default(),
+                pane_config(),
                 cx,
             )
             .map_err(|error| error.to_string())?;
@@ -214,7 +214,7 @@ impl Terminals {
             self.client.clone(),
             (&id, kind),
             request,
-            PaneConfig::default(),
+            pane_config(),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -294,6 +294,14 @@ impl Terminals {
             None => Err("not started".to_owned()),
         }
     }
+}
+
+/// The pane settings with the bundled monospace face, which resolves with no fontconfig.
+fn pane_config() -> PaneConfig {
+    let mut config = PaneConfig::default();
+    config.view.font_family = crate::fonts::MONO.into();
+
+    config
 }
 
 #[cfg(test)]
