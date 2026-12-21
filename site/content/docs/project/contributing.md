@@ -1,0 +1,19 @@
++++
+title = "Contributing"
+weight = 1
++++
+
+The repo is a Rust workspace. `just check` runs what CI runs: the docs allow-list lint, the skills lint, the config contract and the Rust gates.
+
+- Run tests, lint and builds through `overbridge check <repo> -- <cmd>`, narrowest scope first: one spec or crate, then the project's target.
+- `just rs-check` runs the Rust gates (format, clippy, docs, deny, machete, arch, tests). Each is its own CI job behind the required check `ci-ok`.
+- Area rules live in [`.agents/rules`](https://github.com/DavidDudson/overbridge/tree/main/.agents/rules), each scoped by path. When you change an area's contract, update its rule in the same PR.
+- Keep code generic: repo names, ports and URLs belong in config.
+- Do not add decision records, ADRs or architecture notes. A decision goes in the GitHub issue; a binding rule goes in `.agents/rules`.
+- A CLI command agents call needs rows in `proto/native-tools.json` and `proto/mcp-tools.json`, and the regenerated tool list.
+
+## This site
+
+`just docs` builds it, `just docs-serve` serves it with reload, and `just docs-check` is the CI gate. The reference pages are regenerated from code on every build. The site adds no TypeScript or JavaScript build.
+
+Crates are under [`crates/`](https://github.com/DavidDudson/overbridge/tree/main/crates); the style guide is [`docs/rust-style.md`](https://github.com/DavidDudson/overbridge/blob/main/docs/rust-style.md).

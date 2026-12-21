@@ -20,7 +20,7 @@
     <nav class="tabs-nav" aria-label="Primary">
       <a href="{{ get_url(path='/') }}"{% block nav_bridge %}{% endblock %}>Bridge</a>
       <a href="{{ get_url(path='docs/') }}"{% block nav_manual %}{% endblock %}>Manual</a>
-      <a href="{{ get_url(path='docs/install/') }}">Hangar</a>
+      <a href="{{ get_url(path='docs/start/install/') }}">Hangar</a>
       <a href="{{ get_url(path='changelog/') }}"{% block nav_holonet %}{% endblock %}>Holonet</a>
     </nav>
     {% if meta %}<span class="ver">v{{ meta.version }}</span>{% endif %}
