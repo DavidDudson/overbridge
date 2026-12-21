@@ -1,13 +1,8 @@
 ---
 paths:
-  - "src/context-track.ts"
   - "src/context-stats.ts"
-  - "src/usage.ts"
   - "test/context-track.test.ts"
   - "crates/ob-turn/src/context.rs"
-  - "src/log.ts"
-  - "src/log-run.ts"
-  - "src/engine-error.ts"
   - "crates/ob-config/src/root_logs.rs"
   - "crates/ob-work/src/skill.rs"
   - "crates/ob-work/tests/golden/skill-begin*"

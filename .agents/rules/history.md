@@ -10,7 +10,6 @@ paths:
   - "docs/stats-export.md"
   - "src/human-*.ts"
   - "src/usage-*.ts"
-  - "src/history.ts"
 ---
 
 - Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 1) reads config, state and the local UTC offset and calls `ob-history`; the `ob` shim and `ob-mcp` call `serve_cli`.
@@ -36,7 +35,6 @@ paths:
 - Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
 - Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` (0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
-- Keep `src/human-stats.ts` and `src/usage-series.ts` pure.
 - Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it; `history.ts` takes only the record types.
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
 - A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in `perf.json`.

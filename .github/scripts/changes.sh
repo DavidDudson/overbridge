@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # Decide which CI areas a change touches. Reads changed paths on stdin, one per line, and prints
-# `key=value` lines for $GITHUB_OUTPUT: rust, ts, nix, macos, gui (the GUI crates, their bench and what builds them).
+# `key=value` lines for $GITHUB_OUTPUT: rust, ts, nix, gui (the GUI crates, their bench and what builds them).
 #
-# CI_FULL=true (pushes to main, an unreadable diff) turns every area on except macos, which only
-# pull requests run. An empty path list means the diff could not be read, so it also runs everything.
+# CI_FULL=true (pushes to main, an unreadable diff) turns every area on. An empty path list means the diff could not be read, so it also runs everything.
 # docs-only changes turn every area off; the lint jobs always run.
 set -euo pipefail
 
 full="${CI_FULL:-false}"
-pr="${CI_PR:-false}"
 rust=false ts=false nix=false gui=false n=0
 
 while IFS= read -r p || [ -n "$p" ]; do
@@ -35,7 +33,4 @@ while IFS= read -r p || [ -n "$p" ]; do
 done
 
 if [ "$full" = true ] || [ "$n" -eq 0 ]; then rust=true ts=true nix=true gui=true; fi
-macos=false
-if [ "$pr" = true ] && [ "$ts" = true ]; then macos=true; fi
-
-printf 'rust=%s\nts=%s\nnix=%s\nmacos=%s\ngui=%s\n' "$rust" "$ts" "$nix" "$macos" "$gui"
+printf 'rust=%s\nts=%s\nnix=%s\ngui=%s\n' "$rust" "$ts" "$nix" "$gui"

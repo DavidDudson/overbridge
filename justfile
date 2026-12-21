@@ -1,11 +1,8 @@
 default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs
-# (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
-check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
-
-# Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
-macos_tests := "test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts"
+# `test` includes lint-config.
+check: lint lint-skills typecheck test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # No args: the whole suite (every CI test job). With args: those files only.
 [positional-arguments]
@@ -31,13 +28,6 @@ lint-config:
 typecheck:
     bun run typecheck
 
-# The CLI is run from source; build proves it bundles and starts.
-build:
-    rm -rf .build-check
-    bun build src/cli.ts --target=bun --outdir .build-check
-    bun .build-check/cli.js help > /dev/null
-    rm -rf .build-check
-
 # Unit tests: every non-e2e file, split in two by alternate files (n = 1 or 2).
 test-unit n:
     #!/usr/bin/env bash
@@ -48,10 +38,6 @@ test-unit n:
     bun test/run.ts $files
 
 test-unit-all: (test-unit "1") (test-unit "2")
-
-test-macos:
-    cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts {{macos_tests}}
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
@@ -113,4 +99,4 @@ rust-nix:
 
 # Run the CLI from source
 overbridge *args:
-    bun src/cli.ts {{args}}
+    cargo run --locked -q -p ob -- {{args}}

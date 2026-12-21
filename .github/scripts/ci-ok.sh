@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The required-check gate. Reads `toJSON(needs)` on stdin; the gates come from the environment:
-# CHANGES_RESULT plus RUST, TS, NIX, MACOS (the `changes` job's outputs).
+# CHANGES_RESULT plus RUST, TS, NIX (the `changes` job's outputs).
 #
 # Fails on a failed or cancelled job. A skipped job passes only when its gate is off, so a job that
 # was skipped because `changes` itself broke, or by a stray `if`, fails the gate.
@@ -17,8 +17,7 @@ gate_for() {
     nix-*) echo "$NIX" ;;
     lint-config) [ "$RUST" = true ] || [ "$TS" = true ] && echo true || echo false ;;
     rust-*|rs-*|gui) echo "$RUST" ;;
-    test-macos) echo "$MACOS" ;;
-    typecheck|build|test-*) echo "$TS" ;;
+    typecheck|test-*) echo "$TS" ;;
     lint-oxlint) echo "$TS" ;;
     lint-skills|no-new-ts|changes) echo true ;;
     *) echo true ;;
