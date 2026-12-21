@@ -2,19 +2,18 @@
 
 use std::cell::RefCell;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use ob_git::RepoSpec;
-use ob_ws::{Hook, HookContext, Report, ScaffoldSite, ScaffoldWorkspace, Sinks, Site};
+use ob_ws::{Hook, HookContext, Report, Sinks, Site};
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::layout::agent_dir;
 use crate::pr_record::own_command;
-use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state, workspace};
+use crate::state::{read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 
@@ -70,36 +69,7 @@ pub(crate) fn lookup_repo(root: &Path, name: &str) -> Result<RepoSpec, Failure> 
         })
 }
 
-/// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.
-pub(crate) fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if let Some(dir) = var("OVERBRIDGE_PACKAGE").filter(|text| !text.is_empty()) {
-        return Some(PathBuf::from(dir));
-    }
-    let command = var("OVERBRIDGE_TS")
-        .filter(|text| !text.is_empty())
-        .unwrap_or_else(|| "overbridge".to_owned());
-    let program = on_path(&command, var)?;
-    let real = std::fs::canonicalize(program).ok()?;
-
-    real.ancestors()
-        .find(|dir| {
-            dir.join(".claude-plugin")
-                .join("marketplace.json")
-                .is_file()
-        })
-        .map(Path::to_path_buf)
-}
-
-/// `name` as a path, or the first executable of that name on `PATH`.
-pub(crate) fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if name.contains('/') {
-        return Some(PathBuf::from(name));
-    }
-
-    std::env::split_paths(&var("PATH")?)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
-}
+pub(crate) use ob_launch::{on_path, package_dir};
 
 /// The repo whose dev shell the workspace's agent was launched in, if any.
 fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
@@ -113,90 +83,9 @@ fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
     })
 }
 
-/// What `ScaffoldSite` borrows: the folders and variables the agent's files are made from.
-pub(crate) struct SiteFiles {
-    home: PathBuf,
-    package: Option<PathBuf>,
-    hook_bin: Option<String>,
-    claude_config: Option<String>,
-    cache_home: Option<String>,
-    ide_env: Option<String>,
-}
-
-impl SiteFiles {
-    pub(crate) fn of(ctx: &Ctx<'_>) -> Self {
-        Self {
-            home: PathBuf::from((ctx.var)("HOME").unwrap_or_default()),
-            package: package_dir(ctx.var),
-            hook_bin: (ctx.var)("OVERBRIDGE_HOOK_BIN")
-                .filter(|text| !text.is_empty())
-                .or_else(|| {
-                    on_path("ob-hook", ctx.var).map(|path| path.to_string_lossy().into_owned())
-                }),
-            claude_config: (ctx.var)("CLAUDE_CONFIG_DIR"),
-            cache_home: (ctx.var)("XDG_CACHE_HOME"),
-            ide_env: (ctx.var)("OVERBRIDGE_IDE"),
-        }
-    }
-
-    /// The site for an agent that starts in `start`.
-    pub(crate) fn site<'site>(
-        &'site self,
-        root: &'site Path,
-        start: &'site Path,
-    ) -> ScaffoldSite<'site> {
-        ScaffoldSite {
-            root,
-            home: &self.home,
-            package: self.package.as_deref().unwrap_or_else(|| Path::new("")),
-            agent_dir: start,
-            hook_bin: self.hook_bin.as_deref(),
-            claude_config: self.claude_config.as_deref(),
-            cache_home: self.cache_home.as_deref(),
-            ide_env: self.ide_env.as_deref(),
-        }
-    }
-
-    /// The warning for a package that cannot be found, which the plugins it holds are then missing for.
-    pub(crate) const fn package_warning(&self) -> Option<&'static str> {
-        if self.package.is_none() {
-            Some(
-                "warning: cannot find the overbridge package (set OVERBRIDGE_PACKAGE); this workspace loads no overbridge plugins",
-            )
-        } else {
-            None
-        }
-    }
-}
-
 /// Write the files the agent reads for `ws`; what could not be read is reported on stderr.
 pub(crate) fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
-    let record = read_workspace(ctx, ws)?;
-    let repos = repo_names(&record)?;
-    let agent = agent_of(&record)?;
-    let start = PathBuf::from(agent_dir(ctx, ws, &repos, &agent));
-    let files = SiteFiles::of(ctx);
-    let warned = RefCell::new(Vec::new());
-    let warn = |text: &str| warned.borrow_mut().push(text.to_owned());
-
-    if let Some(text) = files.package_warning() {
-        warn(text);
-    }
-    let site = files.site(&ctx.env.root, &start);
-    let facts = ScaffoldWorkspace {
-        name: ws,
-        repos: &repos,
-        agy: agent == "agy",
-        admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
-        zero_comments: record.get("zeroComments").and_then(Value::as_bool),
-    };
-    let scaffolded = ob_ws::scaffold(&site, &facts, &warn);
-
-    for line in warned.take() {
-        drop(writeln!(ctx.err, "{line}"));
-    }
-
-    scaffolded.map_err(|fault| Failure::say(fault.to_string()))
+    ob_launch::scaffold(&mut ctx.site(), ws)
 }
 
 /// Add `repo` to `ws`: the worktree, its claim, the files and the `post-add` hooks.

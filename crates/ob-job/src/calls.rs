@@ -8,10 +8,8 @@ use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-use ob_proto::history::{
-    CallCaller, CallOutcome, CallRecord, CallSurface, HistoryRecord,
-};
 pub use ob_proto::history::CallRoute;
+use ob_proto::history::{CallCaller, CallOutcome, CallRecord, CallSurface, HistoryRecord};
 use ob_proto::tools::Table;
 use serde_json::Number;
 
@@ -89,7 +87,11 @@ fn shape(words: &[String], table: &Table) -> Shape {
         .iter()
         .filter(|tool| {
             tool.cli.len() <= plain.len()
-                && tool.cli.iter().zip(&plain).all(|(left, right)| left == right)
+                && tool
+                    .cli
+                    .iter()
+                    .zip(&plain)
+                    .all(|(left, right)| left == right)
         })
         .map(|tool| tool.cli.clone())
         .max_by_key(Vec::len)
@@ -265,8 +267,10 @@ pub struct Finished<'a> {
 /// failure changes nothing: the call's own exit code is the answer.
 pub fn note(meta: &Path, get: impl Fn(&str) -> Option<String>, done: Finished<'_>) {
     // the tool server runs this CLI as a child and has already written the call's row
-    if recorded_by(get(RECORDED_VAR).as_deref(), std::os::unix::process::parent_id())
-        || get(SWITCH_VAR).as_deref() == Some("off")
+    if recorded_by(
+        get(RECORDED_VAR).as_deref(),
+        std::os::unix::process::parent_id(),
+    ) || get(SWITCH_VAR).as_deref() == Some("off")
     {
         return;
     }
@@ -311,7 +315,9 @@ pub fn note_mcp(
     };
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        });
     let row = record(Call {
         at,
         ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -438,8 +444,7 @@ mod tests {
         let kept: Vec<u64> = text
             .lines()
             .map(|left| {
-                serde_json::from_str::<serde_json::Value>(left)
-                    .expect("json")["at"]
+                serde_json::from_str::<serde_json::Value>(left).expect("json")["at"]
                     .as_u64()
                     .expect("at")
             })

@@ -5,6 +5,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod action_run;
+mod agent_run;
 mod batch_run;
 mod button_run;
 mod ci_run;
@@ -44,7 +45,6 @@ pub mod reclaim_run;
 pub mod session_route;
 pub mod session_run;
 pub mod silence_run;
-mod agent_run;
 mod spawn_run;
 mod sweep_run;
 pub mod ticker;

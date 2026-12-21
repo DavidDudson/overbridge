@@ -195,6 +195,17 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) stdin: &'ctx dyn Fn() -> String,
 }
 
+impl Ctx<'_> {
+    /// What an agent's launch reads and says, over this context.
+    pub(crate) fn site(&mut self) -> ob_launch::Site<'_> {
+        ob_launch::Site {
+            env: self.env,
+            var: self.var,
+            err: &mut *self.err,
+        }
+    }
+}
+
 /// The context a command runs in over `env` and `io`.
 pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     Ctx {

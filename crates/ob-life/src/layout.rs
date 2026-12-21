@@ -191,71 +191,22 @@ fn orchestration_tab(
 
 /// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
 pub(crate) fn own_command(ctx: &Ctx<'_>) -> Vec<String> {
-    (ctx.var)("OVERBRIDGE_SELF")
-        .filter(|own| !own.is_empty())
-        .map_or_else(
-            || {
-                vec![
-                    std::env::current_exe()
-                        .map_or_else(|_unknown| "ob".to_owned(), |path| text(&path)),
-                ]
-            },
-            |own| own.split(' ').map(str::to_owned).collect(),
-        )
-}
-
-/// The directory Claude keeps transcripts in for sessions started in `dir`.
-fn transcript_dir(ctx: &Ctx<'_>, dir: &str) -> Option<std::path::PathBuf> {
-    let base = (ctx.var)("CLAUDE_CONFIG_DIR")
-        .filter(|configured| !configured.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| (ctx.var)("HOME").map(|home| Path::new(&home).join(".claude")))?;
-    let folder: String = dir
-        .chars()
-        .flat_map(|letter| {
-            let kept = letter.is_ascii_alphanumeric();
-            std::iter::repeat_n(
-                if kept { letter } else { '-' },
-                if kept { 1 } else { letter.len_utf16() },
-            )
-        })
-        .collect();
-
-    Some(base.join("projects").join(folder))
+    ob_launch::own_command(ctx.var)
 }
 
 fn has_transcript(ctx: &Ctx<'_>, dir: &str) -> bool {
-    transcript_dir(ctx, dir)
-        .and_then(|path| std::fs::read_dir(path).ok())
-        .is_some_and(|mut entries| {
-            entries.any(|entry| {
-                entry.is_ok_and(|found| found.file_name().to_string_lossy().ends_with(".jsonl"))
-            })
-        })
+    ob_launch::has_transcript(ctx.var, dir)
 }
 
 /// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for agy, for none, or
 /// when only the workspace folder holds transcripts.
 pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String], agent: &str) -> String {
-    let home = text(&ctx.env.root.join(name));
-
-    match repos.first() {
-        Some(first) if agent != "agy" => {
-            let repo = text(&ctx.env.root.join(name).join(first));
-            if !has_transcript(ctx, &repo) && has_transcript(ctx, &home) {
-                home
-            } else {
-                repo
-            }
-        }
-        Some(_) | None => home,
-    }
+    ob_launch::agent_dir(ctx.env, ctx.var, name, repos, agent)
 }
 
-/// Whether `ws`'s agent has a conversation to `--continue`: agy starts afresh by itself when it has nothing to continue, and Claude
-/// exits at once with "no conversation found" when there is none (`canResume` in `src/layout.ts`).
+/// Whether `ws`'s agent has a conversation to `--continue` (`canResume` in `src/layout.ts`).
 pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String], agent: &str) -> bool {
-    agent == "agy" || has_transcript(ctx, &agent_dir(ctx, ws, repos, agent))
+    ob_launch::can_resume(ctx.env, ctx.var, ws, repos, agent)
 }
 
 /// The tab `overbridge tab` opens for workspace `name`: its agent starts on `prompt`, and in the folder it keeps its conversation in.

@@ -18,6 +18,8 @@ ob-apps = 1
 ob-browser = 1
 ob-cache = 1
 ob-check = 3
+ob-devshell = 2       # the dev-shell capture of `check` and the spawn spec
+ob-launch = 3         # the spawn spec of a workspace agent or orchestration tab: `obd` and `ob-life` build it
 ob-checkq = 2
 ob-argv = 0
 ob-cli = 2
@@ -108,6 +110,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
+ob-launch = 9          # the launch reads state, config, the dev shell, the pty command, spawn, ws and the CLI env
 ob-checks = 5
 ob-prs-cmd = 4         # +ob-pane: the terminal loop the PR pane runs on; +ob-bindings: the bound keys; ob-decor, ob-termtext
 ob-mux = 5            # ob-fs, ob-shellview, ob-spawn, ob-section and ob-units (the `mux` config section)
@@ -118,11 +121,11 @@ ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `g
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
 ob-propose-ui = 1
 ob-mcp = 8             # +ob-job: the call rows of the tool server
-ob-check = 11          # +ob-stacks and ob-ws: `--pre-commit` reads the stack base and the hook replacement
+ob-check = 12          # +ob-stacks and ob-ws: `--pre-commit` reads the stack base and the hook replacement
 ob-cli = 7           # +ob-spawn: `status` bounds its `gh stack` reads
 ob-guard = 4
 ob-mods = 4
-ob-life = 25         # +ob-action: `diff patch` applies a hunk with its diff host; +ob-guard: `top sweep` asks `rm_allow::verdict` whether a cleanup mark is live; +ob-sweep: `keep tick` runs the session-end reaper; +ob-check, ob-pty and obd: `claude` supervises the agent and `up` reaps husks; +ob-history-native: `rm --background-finish` snapshots the links; +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
+ob-life = 26         # +ob-action: `diff patch` applies a hunk with its diff host; +ob-guard: `top sweep` asks `rm_allow::verdict` whether a cleanup mark is live; +ob-sweep: `keep tick` runs the session-end reaper; +ob-check, ob-pty and obd: `claude` supervises the agent and `up` reaps husks; +ob-history-native: `rm --background-finish` snapshots the links; +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
 ob-request-cmd = 9   # +ob-argv: the wording of Node's `parseArgs` errors
 ob-explore = 8
 ob-worklist-run = 12   # +ob-bindings, ob-config, ob-mux, ob-ws: the bindings' runs and their agent pane
@@ -143,7 +146,7 @@ ob-gui-diff-gpui = 4
 ob-gui = 13          # +ob-gui-chat: the composer and the `gui-chat` section it reads; +ob-feed: the change stream client; +ob-action: the action protocol it posts hunks with; +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane; +ob-gui-diff: the hunk patch actions it applies
 ob-gui-views = 4     # +ob-section and ob-units: the `gui-views` config section (docs/config-sections.md)
 ob-hook = 13
-obd = 25             # +ob-checkq: the check wake tick; +ob-lsp: the language server host; +ob-action: the action API wire types
+obd = 26             # +ob-checkq: the check wake tick; +ob-lsp: the language server host; +ob-action: the action API wire types
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -155,7 +158,7 @@ raw-ok = ["ob-proto"]
 # Ceilings for traits that predate the five-method rule: injected ports.
 # A ceiling may only go down as the trait is split; new traits get five.
 [trait-size]
-"ob-check::Deps" = 7     # injected shell lookup: shell, PATH and disk reads, one method each
+"ob-devshell::Deps" = 7     # injected shell lookup: shell, PATH and disk reads, one method each
 "ob-gh::ContextDeps" = 9
 "ob-gh::PrListDeps" = 20
 "ob-git::GitRead" = 13
@@ -183,6 +186,8 @@ obd = 30       # +diff_run, which the daemon and the binary share with handler; 
 default = 0
 
 [pub-budget.crates]
+ob-devshell = 18       # the dev-shell capture moved out of ob-check
+ob-launch = 42         # the spawn spec and its launch parts, moved out of ob-life
 ob-sidebar-run = 146 # the pane over a world (App and its facets), the tab history and tab moves, the child runner, the action keys and the views
 ob-action = 45          # +DiffHost::branch_view, the committed changes against the merge base; +16 for the diff host: Failure, Git, SystemGit, DiffHost, DiffView, RepoDiff, PatchArgs, PatchKind and their methods; +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate; +Ledger snapshot, restore, Entry, Snapshot and LEDGER_FILE: the kept ledger
 ob-argv = 7
@@ -197,11 +202,11 @@ ob-job = 10           # +calls: path, note, Finished and CallRoute, the call row
 ob-localreview = 3
 ob-findings = 6       # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
 ob-lsp = 74           # +config::OnFull, the machine-wide cap policy; +policy::Folder, over_budget, Host::keys/changed for the worktree lifecycle, Client::kill for failed starts; +9: the diagnostics age (#1366) and the watch module (#1370)
-ob-life = 51          # +22 for the Rust `claude`, `up` and `admin`: hosted session client (Hosted, SessionApi, SocketApi and their words), agent_invocation, orchestration_launch; +Branches, the `life.branches` group of the regular branch cull; +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
+ob-life = 46          # +22 for the Rust `claude`, `up` and `admin`: hosted session client (Hosted, SessionApi, SocketApi and their words), agent_invocation, orchestration_launch; +Branches, the `life.branches` group of the regular branch cull; +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
 ob-ws = 139           # +1: `git_hook_main`, the `git-hook` command; +5: admin_name, admin_prompt, orchestrator_system_prompt, scaffold_orchestration and scaffold_plugins for the Rust `admin`, `up` and `claude`; main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
-ob-check = 89
+ob-check = 75
 ob-checkq = 216         # +wake store and holder helpers of the agent hold/wake path (#805)
 ob-cli = 128
 ob-comments = 4
@@ -268,7 +273,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 27               # +TOP: the `top` pane, `top run` and `explore panel` route; +PRS: the `prs` and `reviews` pane route; +SANDBOX: the `sandbox` report route; +PERF: the `perf` pane route; +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 24       # +owns_sweep: the sidebar's presence ping; +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
-obd = 477             # +diff_run::Scope and scope_of, the branch scope of the diff read; +7 for holders: holder_run (ProcessLaunch, holders_dir, write_body, read_body, remove_body), SessionHandle::holding and adopt_held; +10 for diff_run: DiffHandle, new, diff_of, diff_key, answer, watch, Core::set_diffs and diffs, Route::DiffView; +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
+obd = 479             # +diff_run::Scope and scope_of, the branch scope of the diff read; +7 for holders: holder_run (ProcessLaunch, holders_dir, write_body, read_body, remove_body), SessionHandle::holding and adopt_held; +10 for diff_run: DiffHandle, new, diff_of, diff_key, answer, watch, Core::set_diffs and diffs, Route::DiffView; +events::{from_clock, resync_frame, seq, snapshot_frame, starting_at} for the sequenced stream; +open_proposals for `keep tick`; +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -276,7 +281,7 @@ xtask = 87
 default = 0
 
 [pub-mod.crates]
-ob-check = 5
+ob-check = 4
 ob-checkq = 14          # +wake and hold
 ob-cli = 22
 ob-feed = 1

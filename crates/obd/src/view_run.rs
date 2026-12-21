@@ -141,7 +141,7 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         return Some(config_section(&handle.root, name));
     }
     if let Some(encoded) = spawn_run::named(&spawn_path) {
-        return Some(spawn_run::answer(&handle.root, &handle.program, encoded).await);
+        return Some(spawn_run::answer(&handle.root, encoded).await);
     }
     let meta = Arc::clone(&handle.meta);
     let root = handle.root.clone();
