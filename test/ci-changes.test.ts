@@ -66,14 +66,14 @@ describe("ci-ok.sh", () => {
   const gates = { CHANGES_RESULT: "success", RUST: "false", TS: "true", NIX: "false" };
 
   const table: [string, Record<string, string>, Record<string, string>, number][] = [
-    ["intended skips pass", { changes: "success", "rs-test": "skipped", "nix-linux": "skipped", typecheck: "success" }, {}, 0],
-    ["a failed job fails", { changes: "success", typecheck: "failure" }, {}, 1],
-    ["a cancelled job fails", { changes: "success", typecheck: "cancelled" }, {}, 1],
-    ["a skipped job in a changed area fails", { changes: "success", typecheck: "skipped" }, {}, 1],
-    ["a broken changes job fails the gate", { changes: "failure", typecheck: "skipped" }, { CHANGES_RESULT: "failure" }, 1],
+    ["intended skips pass", { changes: "success", "rs-test": "skipped", "nix-linux": "skipped", "test-unit": "success" }, {}, 0],
+    ["a failed job fails", { changes: "success", "test-unit": "failure" }, {}, 1],
+    ["a cancelled job fails", { changes: "success", "test-unit": "cancelled" }, {}, 1],
+    ["a skipped job in a changed area fails", { changes: "success", "test-unit": "skipped" }, {}, 1],
+    ["a broken changes job fails the gate", { changes: "failure", "test-unit": "skipped" }, { CHANGES_RESULT: "failure" }, 1],
     ["config lint runs for ts-only changes", { changes: "success", "lint-config": "skipped" }, {}, 1],
-    ["oxlint skipped without ts changes passes", { changes: "success", "lint-oxlint": "skipped" }, { TS: "false" }, 0],
-    ["oxlint skipped with ts changes fails", { changes: "success", "lint-oxlint": "skipped" }, {}, 1],
+    ["ts job skipped without ts changes passes", { changes: "success", "test-unit": "skipped" }, { TS: "false" }, 0],
+    ["ts job skipped with ts changes fails", { changes: "success", "test-unit": "skipped" }, {}, 1],
   ];
 
   test.each(table)("%s", (_n, r, env, code) => {
