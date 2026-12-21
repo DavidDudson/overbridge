@@ -8,13 +8,33 @@ pub struct BuildId {
     pub build_time: Option<f64>,
 }
 
-/// The version to show: the injected rev, else `dev`. The TS server also reads `package.json`; a daemon has none.
+/// Set when a release is built (`OVERBRIDGE_VERSION=v1.2.3 cargo build --release`), so a binary run outside Nix and its wrapper still has an identity.
+const BAKED_VERSION: Option<&str> = option_env!("OVERBRIDGE_VERSION");
+/// Seconds since epoch of the release's commit, set with `BAKED_VERSION`.
+const BAKED_BUILD_TIME: Option<&str> = option_env!("OVERBRIDGE_BUILD_TIME");
+
+/// The version to show: the environment's, else the one baked in at build time, else `dev`. The TS server also reads `package.json`; a daemon has none.
 #[must_use]
 pub fn resolve(env_version: Option<&str>) -> String {
-    match env_version {
-        Some(value) if !value.is_empty() => value.to_owned(),
-        _ => "dev".to_owned(),
-    }
+    pick_version(env_version, BAKED_VERSION)
+}
+
+fn pick_version(env_version: Option<&str>, baked: Option<&str>) -> String {
+    [env_version, baked]
+        .into_iter()
+        .flatten()
+        .find(|value| !value.is_empty())
+        .map_or_else(|| "dev".to_owned(), str::to_owned)
+}
+
+/// The build time to send: the environment's, else the one baked in at build time; none when neither is a positive number.
+#[must_use]
+pub fn resolve_build_time(env_time: Option<&str>) -> Option<f64> {
+    pick_build_time(env_time, BAKED_BUILD_TIME)
+}
+
+fn pick_build_time(env_time: Option<&str>, baked: Option<&str>) -> Option<f64> {
+    parse_build_time(env_time).or_else(|| parse_build_time(baked))
 }
 
 /// A build time (seconds since epoch) from a header or the environment; anything not a positive number is none.
@@ -73,7 +93,27 @@ mod tests {
     #[case(Some(""), "dev")]
     #[case(None, "dev")]
     fn resolves_version(#[case] env: Option<&str>, #[case] want: &str) {
-        assert_eq!(resolve(env), want, "env {env:?}");
+        assert_eq!(pick_version(env, None), want, "env {env:?}");
+    }
+
+    #[rstest]
+    #[case(Some("3870b2a"), Some("v1.2.3"), "3870b2a")]
+    #[case(Some(""), Some("v1.2.3"), "v1.2.3")]
+    #[case(None, Some("v1.2.3"), "v1.2.3")]
+    #[case(None, Some(""), "dev")]
+    #[case(None, None, "dev")]
+    fn baked_version_fills_the_gap(#[case] env: Option<&str>, #[case] baked: Option<&str>, #[case] want: &str) {
+        assert_eq!(pick_version(env, baked), want, "env {env:?} baked {baked:?}");
+    }
+
+    #[rstest]
+    #[case(Some("1763200000"), Some("1700000000"), Some(1_763_200_000.0))]
+    #[case(Some("soon"), Some("1700000000"), Some(1_700_000_000.0))]
+    #[case(None, Some("1700000000"), Some(1_700_000_000.0))]
+    #[case(None, Some("0"), None)]
+    #[case(None, None, None)]
+    fn baked_build_time_fills_the_gap(#[case] env: Option<&str>, #[case] baked: Option<&str>, #[case] want: Option<f64>) {
+        assert_eq!(pick_build_time(env, baked), want, "env {env:?} baked {baked:?}");
     }
 
     #[rstest]

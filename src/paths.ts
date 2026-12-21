@@ -1,15 +1,35 @@
-import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** The installed overbridge package: the folder holding `src/`, `plugin/` and `.claude-plugin/`. */
-export const packageRoot = () => fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
+/** Bun's virtual file system, where a `bun build --compile` binary keeps its bundled code. */
+const COMPILED_PREFIX = "/$bunfs/";
+
+/** The folder above `dir`, or `dir` itself, that holds the plugin marketplace: where a release tarball puts `bin/` beside `plugin/`. */
+const marketplaceRoot = (dir: string): string | undefined => {
+  for (let at = dir; ; at = dirname(at)) {
+    if (existsSync(join(at, ".claude-plugin", "marketplace.json"))) return at;
+    if (at === dirname(at)) return undefined;
+  }
+};
+
+/**
+ * The installed overbridge package: the folder holding `plugin/` and `.claude-plugin/` (and `src/` when run from source).
+ * `OVERBRIDGE_PACKAGE` wins. A compiled binary has no source folder, so it looks upward from the binary.
+ */
+export const packageRoot = (): string => {
+  const set = envVar("PACKAGE");
+  if (set) return set;
+  const here = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
+
+  return here.startsWith(COMPILED_PREFIX) ? (marketplaceRoot(dirname(realpathSync(process.execPath))) ?? here) : here;
+};
 
 /** `OVERBRIDGE_<name>`. */
-export const envVar = (name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined => process.env[`OVERBRIDGE_${name}`];
+export const envVar = (name: "ROOT" | "NAME" | "SELF" | "SESSION" | "PACKAGE"): string | undefined => process.env[`OVERBRIDGE_${name}`];
 
 /** The multiplexer session `up` creates and `go` targets from outside it: `$OVERBRIDGE_SESSION`, else `workspaces`. */
 export const sessionName = () => envVar("SESSION") ?? "workspaces";
