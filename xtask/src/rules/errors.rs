@@ -291,7 +291,7 @@ fn untyped_error(ty: &Type) -> Option<&'static str> {
             matches!(&*result.elem, Type::Path(pred) if pred.path.is_ident("str")).then_some("&str")
         }
         Type::Array(_)
-        | Type::BareFn(_)
+        | Type::FnPtr(_)
         | Type::Group(_)
         | Type::ImplTrait(_)
         | Type::Infer(_)

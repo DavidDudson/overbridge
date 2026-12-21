@@ -38,10 +38,7 @@ struct Collect(BTreeSet<String>);
 
 impl<'ast> Visit<'ast> for Collect {
     fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
-        let parsed = i
-            .trait_
-            .as_ref()
-            .and_then(|(_, path, _)| path.segments.last());
+        let parsed = i.trait_.as_ref().and_then(|(path, _)| path.segments.last());
         if parsed.is_some_and(|segment| segment.ident == "TryFrom" || segment.ident == "FromStr") {
             self.0.extend(type_name(&i.self_ty));
         }

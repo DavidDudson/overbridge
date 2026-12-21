@@ -122,7 +122,7 @@ pub fn type_name(ty: &Type) -> Option<String> {
             .last()
             .map(|segment| segment.ident.to_string()),
         Type::Array(_)
-        | Type::BareFn(_)
+        | Type::FnPtr(_)
         | Type::Group(_)
         | Type::ImplTrait(_)
         | Type::Infer(_)
