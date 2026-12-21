@@ -141,7 +141,7 @@ ob-gui-diff-gpui = 4
 ob-gui = 13          # +ob-gui-chat: the composer and the `gui-chat` section it reads; +ob-feed: the change stream client; +ob-action: the action protocol it posts hunks with; +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane; +ob-gui-diff: the hunk patch actions it applies
 ob-gui-views = 4     # +ob-section and ob-units: the `gui-views` config section (docs/config-sections.md)
 ob-hook = 13
-obd = 24             # +ob-lsp: the language server host; +ob-action: the action API wire types
+obd = 25             # +ob-checkq: the check wake tick; +ob-lsp: the language server host; +ob-action: the action API wire types
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -199,8 +199,8 @@ ob-life = 47          # +22 for the Rust `claude`, `up` and `admin`: hosted sess
 ob-ws = 139           # +1: `git_hook_main`, the `git-hook` command; +5: admin_name, admin_prompt, orchestrator_system_prompt, scaffold_orchestration and scaffold_plugins for the Rust `admin`, `up` and `claude`; main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
-ob-check = 91
-ob-checkq = 195         # +wake store and holder helpers of the agent hold/wake path (#805)
+ob-check = 89
+ob-checkq = 216         # +wake store and holder helpers of the agent hold/wake path (#805)
 ob-cli = 126
 ob-comments = 4
 ob-config = 48          # +ConfigError::refusal: the message `ob config` words an error with
@@ -274,7 +274,7 @@ default = 0
 
 [pub-mod.crates]
 ob-check = 5
-ob-checkq = 13          # +wake and hold
+ob-checkq = 14          # +wake and hold
 ob-cli = 22
 ob-feed = 1
 ob-guard = 11
@@ -305,11 +305,10 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
-"crates/ob-check/src/flow/mod.rs" = 959
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob/src/main.rs" = 1042               # +decide_remote: the review pane forwards a decision to the daemon
 "crates/ob-mux/src/tmux.rs" = 1055
-"crates/ob-checkq/src/run.rs" = 1033         # the typed StopError of #1287
+"crates/ob-checkq/src/run.rs" = 1031         # the typed StopError of #1287
 "crates/ob-checkq/src/pass_tests.rs" = 1007
 "crates/ob-state/src/progress.rs" = 1037     # the progress bar and stages of #1226
 

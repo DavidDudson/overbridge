@@ -381,11 +381,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runCheck({ rest }: Ctx): Promise<number> {
-  // ob runs every check mode itself
-  return await viaOb("check", rest, 24 * 60 * 60 * 1000);
-}
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -403,7 +398,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
   ["watch", runWatch],
-  ["check", runCheck],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

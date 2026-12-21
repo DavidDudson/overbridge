@@ -121,7 +121,7 @@ function acquire(dir: string, waitMs: number): boolean {
 }
 
 /** Run `fn` holding the mkdir lock `dir`; false, without running it, when the lock cannot be taken within `waitMs`. */
-export function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): boolean {
+function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): boolean {
   mkdirSync(dirname(dir), { recursive: true });
 
   if (!acquire(dir, waitMs)) {

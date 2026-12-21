@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/check-tickets.ts"
+  - "src/check-timeout.ts"
   - "src/check-estimate.ts"
   - "src/check-priority.ts"
   - "src/checks*.ts"
@@ -43,7 +44,7 @@ paths:
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format byte-compatible between TypeScript and Rust.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
-- Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs`.
+- Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Test queue logic as pure functions; `test/e2e-check-queue.test.ts` drives the real queue.

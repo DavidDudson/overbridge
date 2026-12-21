@@ -5886,6 +5886,7 @@ dependencies = [
  "num-traits",
  "ob-action",
  "ob-cache",
+ "ob-checkq",
  "ob-cli",
  "ob-config",
  "ob-findings",
