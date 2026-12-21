@@ -4,12 +4,10 @@ paths:
   - "crates/ob-diffview/**"
   - "crates/ob-git/**"
   - "src/diff-*.ts"
-  - "src/focused-diff.ts"
   - "src/difft-*.ts"
-  - "src/word-diff.ts"
   - "crates/ob-work/src/viewer/**"
   - "crates/ob-work/src/turns/**"
-  - "test/focused-*.test.ts"
+  - "crates/ob-work/src/local_review/**"
 ---
 
 - Keep `ob-diff` pure and deterministic: no I/O, no async. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
@@ -29,8 +27,9 @@ paths:
 
 - Keep the diff modules that the hook loads light.
 - Never write `diff-view` or `diff-focus` state from the targeted diff panel. A test enforces this.
-- Add a noise rule in `classify`/`analyze` of `focused-diff.ts` with a test in `test/focused-diff.test.ts` or `test/focused-facts.test.ts`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
-- Keep both fact paths working in `focused-diff`: difft facts and the lexer fallback.
+- Add a noise rule in `ob-diff` (`rules`, `analyze`) with a case in `crates/ob-diff/tests/golden/cases.json`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
+- Keep both fact paths working in `ob-diff`: difft facts and the lexer fallback.
+- Keep the local review pane's frames and key steps equal to `crates/ob-work/tests/golden/local-review.json`; edit that golden by hand with a behaviour change.
 - `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
 - Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.
 - Start every changed viewer frame with `FRAME_START` so no earlier page shows through.

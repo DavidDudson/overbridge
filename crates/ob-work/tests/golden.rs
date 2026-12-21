@@ -692,6 +692,8 @@ fn every_route_has_a_golden_case() {
             "panel",
             "--toggle",
             "widths",
+            // `local-review-pane` is a terminal pane: its frames are replayed from tests/golden/local-review.json by src/local_review/golden_tests.rs
+            "local-review-pane",
             "scratch-tree",
             "pr",
             "checks",
