@@ -1,0 +1,20 @@
+{
+  "name": "bash-node-eval-foreign-path",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "node -e \"const fs = require('fs'); console.log(fs.readFileSync('/w/ws2/x'))\""
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/x is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}
