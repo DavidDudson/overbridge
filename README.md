@@ -681,9 +681,11 @@ plugins from the previous folder.
 
 ### Releases
 
-Each merge to `main` can release. [semantic-release](https://semantic-release.gitbook.io) reads the conventional
-commits since the last `v*` tag: `fix:` and `perf:` release a patch, `feat:` a minor, and a `!` after the type a
-major. PRs are squash-merged, so the PR title is the commit it reads.
+Each merge to `main` can release. `cargo xtask release-next` reads the conventional commits since the last `v*`
+tag: `fix:` and `perf:` release a patch, `feat:` a minor, and a `!` after the type or a `BREAKING CHANGE:` line a
+major. PRs are squash-merged, so the PR title is the commit it reads. A release tags the commit and attaches
+`overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`)
+with a `.sha256` file each.
 
 ## Platforms
 
