@@ -4,8 +4,8 @@ default: check
 # `test` includes lint-config.
 check: lint lint-skills typecheck test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
-# The config contract. The Rust suite is `rs-test`.
-test: lint-config
+# The config contract and the mod specs. The Rust suite is `rs-test`.
+test: lint-config test-mods
 
 lint:
     bun run lint
@@ -22,6 +22,10 @@ lint-config:
 
 typecheck:
     bun run typecheck
+
+# The bundled mods are plain JavaScript; their specs run on node's own runner.
+test-mods:
+    node --test 'mods/*/test/*.test.mjs'
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
