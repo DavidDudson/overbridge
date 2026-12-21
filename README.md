@@ -2318,10 +2318,10 @@ A REPL script that makes `CHAIN_AT` (30) Bash calls, failed ones included, gets 
 
 ### The server
 
-`overbridge serve` is one long-running Bun process per workspaces root. It owns the top-panel refresh: the panel,
+`overbridge serve` runs `obd`, one long-running daemon per workspaces root. It owns the top-panel refresh: the panel,
 the agent hook and the merged-PR sweep all ask it, so three triggers on one workspace inside a minute cause one
-`refreshTop`, and no `bun` child is started per refresh. Refreshes run in worker threads, at most four at once. Panes
-still read `top/<ws>.json`, so the server is a faster writer, not a dependency for drawing.
+refresh, and no child process is started per refresh. Panes still read `top/<ws>.json`, so the server is a faster
+writer, not a dependency for drawing.
 
 - Clients start it on demand (at most once per 30 s) and it exits after 10 minutes with no request. It listens on
   `<meta>/server.sock` (mode 0600; under `$XDG_RUNTIME_DIR` when that path is too long), pid in `<meta>/server.pid`
@@ -2330,7 +2330,7 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
   falls back for that call. When the client has a later build time (both sides have one) or else a later release version, the server also finishes
   what runs and exits, so the next call starts the new version. Without a build time on both sides, a rev or a dev
   version is never newer, so a pane that outlived an upgrade never replaces a newer server.
-- An upgrade that deletes the server's own files (pnpm removes the old package folder) makes the server exit on its next
+- An upgrade that deletes the server's own files (a package manager removes the old package folder) makes the server exit on its next
   request, with a 503, or starts draining within 5 s on its sweep timer. Running work can delay the exit.
 - Down, refused or on another version, every caller falls back to what it did before: the panel spawns `top refresh`, the
   hook spawns it under its 30 s lock, the sweep refreshes in-process. A refresh that failed on the server (a 502, with

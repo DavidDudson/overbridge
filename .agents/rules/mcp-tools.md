@@ -15,9 +15,6 @@ paths:
   - "crates/obd/src/gui_watch.rs"
   - "crates/ob-testkit/**"
   - "proto/**"
-  - "test/proto-records.test.ts"
-  - "test/gui-model.test.ts"
-  - "test/helpers/gui-samples.ts"
 ---
 
 - Add an agent tool as a row in both `proto/mcp-tools.json` and `proto/native-tools.json`. Both are hand-edited and embedded; `crates/ob-mcp/tests/replay.rs` fails on drift.

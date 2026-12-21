@@ -14,13 +14,13 @@ paths:
 - Use `ob-units` types (`Bytes`, `Tokens`, `Count`, `Millis`, `Percent`, `Ratio`) for quantities and `ob-ids` types (`WorkspaceName`, `RepoName`, `BranchName`, `SessionId`, `PrNumber`, `IssueNumber`, `AbsPath`, `RelPath`) for names in new Rust code. No bare primitives.
 - Keep raw arithmetic inside `ob-units`; it is the only crate allowed it. Keep `Ratio` the one audited int-to-float cast.
 - Keep fields private, with no `Deref` and no fallible `new`. Build values with `FromStr` or `TryFrom` and a specific error type.
-- Keep `WorkspaceName` and `RepoName` validation equal to `NAME_RE` in the TypeScript, and `BranchName` to the `git check-ref-format` rules.
+- Keep `WorkspaceName` and `RepoName` validation equal to the workspace-name rules the CLI has always used, and `BranchName` to the `git check-ref-format` rules.
 - Keep each `quantity!`/`id!` macro under 60 lines, with an expansion test on a fresh type.
 - Give every `FromStr`/`TryFrom` a `ob-testkit::laws` call (`fromstr_display_roundtrip`, `fromstr_table`, `tryfrom_table`) with literal accept and reject tables. Laws tests return `Result<(), LawViolation>` and use `?`.
 - Keep both crates core: each carries its `clippy.core.toml` copy.
 
 - Write shared files only through `ob-fs`: no `fs::rename` outside it (`rg 'fs::rename\(' crates` finds only `ob-fs`). A crate that writes a shared file depends on `ob-fs`.
-- Keep `ob-fs` byte-compatible with the TypeScript primitives (`withState` lock, `writeState`, `appendFileSync` jsonl, `cachedRead`) because both write one file at once. A change to one side changes the other in the same PR.
+- Keep `ob-fs` byte-compatible with the files an earlier release wrote, because old and new processes can write one file at once.
 - Lock: `create_new` on `<meta>/state.lock`, stale after 60 s by mtime, retried every 50 ms for 15 s. Inject the clock and sleep through `Pace` so tests never wait.
 - Name temp files `<path>.<n>.<pid>.tmp`: the reaper reads the last segment as the pid, and the counter keeps unlocked writers apart. Use `write_atomic_mode` for 0600 files so they are never wider. Use `move_path` for moves.
 - Write JSON as `JSON.stringify(v, null, 2) + "\n"` with key order kept (`serde_json` `preserve_order`). `update_json` never overwrites an unparsable file and writes nothing when the change returns `Err`.

@@ -29,7 +29,7 @@ paths:
 - Keep `post|approve|toggle|dismiss` user-only in `BASH_RULES`. `GuardCtx.review` blocks `gh` writes.
 - Put any new posting path behind a confirm step.
 - Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.
-- Word a failed send in Rust. Never rerun TypeScript after a send, since it could post twice.
+- Word a failed send in Rust. Never rerun a send, since it could post twice.
 - Write `review-held` files two-space JSON, 0600, atomic.
 - Replay review output from the goldens in `crates/ob-work/tests/golden/` and keep them in step with the Rust rule.
 
