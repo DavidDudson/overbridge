@@ -154,10 +154,10 @@ export function pluginProblems(
 }
 
 /** Skills the overbridge skills build on. Each overbridge skill that needs one lists it in its `requires:` frontmatter. */
-export const REQUIRED_SKILLS = ["gh-stack"];
+const REQUIRED_SKILLS = ["gh-stack"];
 
 /** Where Claude loads skills from: the user's skills folder and the `skills/` of each installed plugin. */
-export function skillDirs(): string[] {
+function skillDirs(): string[] {
   const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
   const dirs = [join(config, "skills")];
 

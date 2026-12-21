@@ -20,7 +20,7 @@ const isStrings = (v: Json | undefined) => Array.isArray(v) && v.every(isString)
 const optional = (v: Json | undefined, check: (v: Json) => boolean) => v === undefined || check(v);
 
 /** A cached work row: every `WorkRow` field present has its type, so no reader of the cache can throw on it. */
-export const isWorkRow = (v: Json): v is Json & WorkRow =>
+const isWorkRow = (v: Json): v is Json & WorkRow =>
   isRecord(v) &&
   isString(v.repo) &&
   isString(v.id) &&

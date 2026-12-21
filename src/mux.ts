@@ -20,7 +20,7 @@ export interface MuxPane {
 /** tmux `split-window` flags for each direction a pane can open in. */
 const SPLIT_FLAGS: Record<NewPane["direction"], string[]> = { down: ["-v"], left: ["-h", "-b"], right: ["-h"] };
 
-export interface NewPane {
+interface NewPane {
   /** The pane the new one opens beside. */
   anchor: string;
   direction: "right" | "down" | "left";
@@ -41,7 +41,7 @@ export const TabFocus = { Background: "background", Foreground: "foreground" } a
 
 export type TabFocus = (typeof TabFocus)[keyof typeof TabFocus];
 
-export interface MuxResult {
+interface MuxResult {
   ok: boolean;
   error?: string;
 }

@@ -6,8 +6,8 @@ import type { WorkspaceState } from "./state";
 export const isAdmin = (w: Pick<WorkspaceState, "admin"> | undefined): boolean => w?.admin !== undefined;
 
 /** The sidebar and tab mark. */
-export const ADMIN_MARK = "[admin]";
+const ADMIN_MARK = "[admin]";
 
 /** Tools Claude asks about every time here, over the workspace's allow list: each write, each commit and each push is the user's to see. */
-export const ADMIN_ASK: readonly string[] = ["Edit", "Write", "NotebookEdit", "Bash(git commit:*)", "Bash(git push:*)", "Bash(gh pr create:*)"];
+const ADMIN_ASK: readonly string[] = ["Edit", "Write", "NotebookEdit", "Bash(git commit:*)", "Bash(git push:*)", "Bash(gh pr create:*)"];
 
