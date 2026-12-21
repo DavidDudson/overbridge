@@ -2,12 +2,9 @@ class Overbridge < Formula
   desc "Workspace orchestrator for Claude Code agents"
   homepage "https://github.com/DavidDudson/overbridge"
   license "GPL-3.0-or-later"
-  head "https://github.com/DavidDudson/overbridge.git", branch: "main"
 
   # The release archives hold ob, obd and ob-hook beside share/overbridge. Intel Macs have no archive: use --HEAD.
   stable do
-    version "@VERSION@"
-
     on_macos do
       depends_on arch: :arm64
       url "https://github.com/DavidDudson/overbridge/releases/download/v@VERSION@/overbridge-v@VERSION@-aarch64-darwin.tar.gz"
@@ -27,27 +24,29 @@ class Overbridge < Formula
   end
 
   head do
+    url "https://github.com/DavidDudson/overbridge.git", branch: "main"
     depends_on "rust" => :build
   end
 
   depends_on "gh"
-  depends_on "git"
   depends_on "tmux"
 
   def install
     if build.head?
       ENV["OVERBRIDGE_VERSION"] = "HEAD"
-      system "cargo", "build", "--release", "--locked", "-p", "ob", "-p", "obd", "-p", "ob-hook"
-      libexec.install "target/release/ob", "target/release/obd", "target/release/ob-hook"
+      %w[ob obd ob-hook].each do |name|
+        system "cargo", "install", *std_cargo_args(root: libexec, path: "crates/#{name}")
+      end
       (libexec/"share/overbridge").install ".claude-plugin", "plugin", "plugin-review", "mods",
                                            "config.schema.json", "overbridge.schema.json"
     else
       libexec.install Dir["*"]
     end
+    dir = build.head? ? libexec/"bin" : libexec
 
     # The binaries find share/overbridge from the real path of the overbridge command, so keep the folder whole.
-    %w[ob obd ob-hook].each { |name| bin.install_symlink libexec/name }
-    bin.install_symlink libexec/"ob" => "overbridge"
+    %w[ob obd ob-hook].each { |name| bin.install_symlink dir/name }
+    bin.install_symlink dir/"ob" => "overbridge"
   end
 
   def caveats
@@ -61,7 +60,7 @@ class Overbridge < Formula
   end
 
   test do
-    assert_predicate libexec/"share/overbridge/.claude-plugin/marketplace.json", :exist?
+    assert_path_exists libexec/"share/overbridge/.claude-plugin/marketplace.json"
     # overbridge has no --version; the usage text proves the binary runs.
     assert_match "multi-repo workspaces", shell_output("#{bin}/overbridge --help 2>&1; true")
     assert_path_exists bin/"obd"
