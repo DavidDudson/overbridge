@@ -217,7 +217,8 @@ fn fields(
     let since = millis(raw, "since").or_else(|| millis(raw, "at"));
     let action_since = millis(raw, "actionSince");
     let action = text(raw, "action").filter(|name| {
-        is_tool_name(name) && action_since.is_none_or(|began| now_ms.saturating_sub(began) < ACTION_MAX_MS)
+        is_tool_name(name)
+            && action_since.is_none_or(|began| now_ms.saturating_sub(began) < ACTION_MAX_MS)
     });
     let mut out = Map::new();
 
