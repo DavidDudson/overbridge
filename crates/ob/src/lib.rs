@@ -80,6 +80,9 @@ pub const WORKLIST: &[Ported] = ob_worklist_run::ROUTES;
 /// The commands `ob-prs-run` runs with the process's terminal and exit code: the bare `prs` and `reviews` panes.
 pub const PRS: &[Ported] = ob_prs_run::ROUTES;
 
+/// The commands `ob-top-run` runs with the process's terminal and exit code: the `top` pane, `top run` and `explore panel`.
+pub const TOP: &[Ported] = ob_top_run::ROUTES;
+
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
@@ -137,6 +140,14 @@ mod tests {
     #[case::local_review_pane(WORK, &["local-review-pane"], Route::Rust)]
     #[case::prs_pane(PRS, &["prs"], Route::Rust)]
     #[case::reviews_pane(PRS, &["reviews"], Route::Rust)]
+    #[case::top_pane(TOP, &["top"], Route::Rust)]
+    #[case::top_pane_of_a_workspace(TOP, &["top", "--ws", "w1"], Route::Rust)]
+    #[case::top_run(TOP, &["top", "run", "deploy", "--repo", "api"], Route::Rust)]
+    #[case::explore_panel(TOP, &["explore", "panel", "api"], Route::Rust)]
+    #[case::bare_explore_is_not_the_panel(TOP, &["explore"], Route::TypeScript)]
+    #[case::explore_shell_is_not_the_panel(TOP, &["explore", "shell", "api"], Route::TypeScript)]
+    #[case::sync_is_not_the_panel(TOP, &["explore", "sync", "api"], Route::TypeScript)]
+    #[case::no_command(TOP, &[], Route::TypeScript)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(ported, &args(words)), want);
     }

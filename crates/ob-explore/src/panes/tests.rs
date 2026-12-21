@@ -4,7 +4,10 @@ use std::path::Path;
 use ob_mux::{Mux, MuxPane, MuxResult, NewPane};
 use pretty_assertions::assert_eq;
 
-use super::{Host, apps_to_stop, close_explore_panes, explore_dir, open_panel_repo, show_panel};
+use super::{
+    Host, apps_to_stop, close_explore_panes, explore_dir, open_panel_repo, show_panel,
+    show_terminal, toggle_terminal,
+};
 
 /// A multiplexer that holds panes and records what was closed and opened; it is the process boundary of these tests.
 struct Fake {
@@ -232,4 +235,47 @@ fn apps_stop_only_for_the_repo_left_behind() {
         explore_dir(Path::new("/ws"), "app"),
         Path::new("/ws/@explore/app")
     );
+}
+
+#[test]
+fn the_terminal_button_opens_a_missing_terminal_and_closes_an_open_one() {
+    let own = ["ob".to_owned()];
+    let closed = fake(vec![pane("%7", "@explore · terminal · api")]);
+    let missing = fake(Vec::new());
+
+    assert_eq!(toggle_terminal("api", &host(&closed, &own)), None);
+    assert_eq!(closed.closed.into_inner(), vec!["%7".to_owned()]);
+    assert_eq!(closed.opened.into_inner().len(), 0);
+
+    assert_eq!(toggle_terminal("api", &host(&missing, &own)), None);
+
+    let opened = missing.opened.into_inner();
+
+    assert_eq!(
+        opened
+            .first()
+            .map(|new| (new.title.clone(), new.command.clone())),
+        Some((
+            "@explore · terminal · api".to_owned(),
+            vec![
+                "ob".to_owned(),
+                "explore".to_owned(),
+                "shell".to_owned(),
+                "api".to_owned()
+            ]
+        ))
+    );
+}
+
+#[test]
+fn showing_a_terminal_closes_another_repos_and_keeps_its_own() {
+    let own = ["ob".to_owned()];
+    let mux = fake(vec![
+        pane("%7", "@explore · terminal · api"),
+        pane("%8", "@explore · terminal · web"),
+    ]);
+
+    assert_eq!(show_terminal("api", &host(&mux, &own)), None);
+    assert_eq!(mux.closed.into_inner(), vec!["%8".to_owned()]);
+    assert_eq!(mux.opened.into_inner().len(), 0);
 }

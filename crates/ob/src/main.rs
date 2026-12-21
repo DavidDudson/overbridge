@@ -13,13 +13,14 @@ use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
 mod sandbox_cmd;
+mod top_cmd;
 
 /// What a handler gives: its exit code, or none when the command is not its own.
 type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 20] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
         shell_command,
         check,
         work,
@@ -30,6 +31,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         sidebar,
         worklist,
         prs_pane,
+        top_cmd::run,
         guard,
         propose,
         propose_ui,
@@ -735,8 +737,7 @@ fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
         if matches!(
             sent,
             obd_client::Sent::Unreachable | obd_client::Sent::Refused(_)
-        )
-            && let Some(env) = Env::from_process()
+        ) && let Some(env) = Env::from_process()
         {
             let _ran = life_local(
                 &env,

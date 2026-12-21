@@ -4,11 +4,14 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ob_cli::Env;
 use ob_git::{Git, GitRead as _};
+use ob_pty::supervise::now_ms;
 use serde_json::Value;
 
 use crate::add::lookup_repo;
 use crate::next::{count_proposals, live_state};
+use crate::rm::{claims_of, listed_workspaces};
 use crate::rm_cache::{Record, claimed_cache, has_merged, has_open_pr, read_top_cache};
 use crate::rm_types::{Claim, tree};
 use crate::rm_unsaved::{Site, no_unsaved_work};
@@ -129,6 +132,33 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> bool {
     finished && no_unsaved_work(site, &git)
 }
 
+/// Whether `ws` can be wiped now (`cleanable`), read from this machine's state and git; a workspace the state does not list, or
+/// one whose claims cannot be read, is not.
+#[must_use]
+pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
+    let Ok(listed) = listed_workspaces(env) else {
+        return false;
+    };
+    let Some(record) = listed.get(ws).and_then(Value::as_object) else {
+        return false;
+    };
+    let Ok(claims) = claims_of(ws, record) else {
+        return false;
+    };
+    let site = Site {
+        env,
+        ws,
+        claims: &claims,
+    };
+
+    cleanable(&Subject {
+        site: &site,
+        record,
+        now_ms: now_ms(),
+        git_limit,
+    })
+}
+
 /// The stage last recorded for the workspace, when it was recorded since `since_ms` (`recordedStage`).
 pub(crate) fn recorded_stage(meta: &Path, ws: &str, since_ms: u64) -> Option<&'static str> {
     let mark: Value =
@@ -158,6 +188,52 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    fn world(state: &str, cache: &str) -> (tempfile::TempDir, Env) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = dir.path().join(".overbridge");
+
+        std::fs::create_dir_all(meta.join("top")).expect("top folder");
+        std::fs::write(meta.join("state.json"), state).expect("state");
+        std::fs::write(meta.join("top/w1.json"), cache).expect("cache");
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+        };
+
+        (dir, env)
+    }
+
+    #[test]
+    fn a_merged_workspace_with_no_checkout_left_is_cleanable() {
+        let (_dir, env) = world(
+            r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x","pr":9}}}}}"#,
+            r#"{"links":[],"at":1,"merged":{"web":"abc"},"branches":{"web":"feat/9-x"}}"#,
+        );
+
+        assert_eq!(
+            workspace_cleanable(&env, "w1", Duration::from_secs(5)),
+            true
+        );
+        assert_eq!(
+            workspace_cleanable(&env, "w2", Duration::from_secs(5)),
+            false
+        );
+    }
+
+    #[test]
+    fn a_workspace_with_no_finished_work_is_not_cleanable() {
+        let (_dir, env) = world(
+            r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x"}}}}}"#,
+            r#"{"links":[],"at":1}"#,
+        );
+
+        assert_eq!(
+            workspace_cleanable(&env, "w1", Duration::from_secs(5)),
+            false
+        );
+    }
 
     #[rstest]
     #[case(r#"{"stage":"ci","at":2000}"#, 1000, Some("ci"))]

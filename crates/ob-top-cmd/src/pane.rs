@@ -343,7 +343,6 @@ impl<H: Host> TopPane<H> {
             Act::Start(at) => self.start(&Job::Start(at)),
             Act::Stop(at) => self.start(&Job::Stop(at)),
             Act::Run(at) => self.start(&Job::Run(at)),
-            Act::Pane(_) if self.panel => {}
             Act::Pane(pane) => self.press_pane(&Job::Pane(pane)),
             Act::Cleanup => return Some(self.press_cleanup()),
             Act::Ready { pr, ready } => {

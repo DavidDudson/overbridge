@@ -1,4 +1,4 @@
-//! The repo list drawn in the @explore tab (`renderPicker` and `pickerHit` in `src/explore.ts`).
+//! The repo list drawn in the @explore tab.
 
 use std::collections::HashSet;
 
