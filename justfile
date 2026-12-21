@@ -1,8 +1,7 @@
 default: check
 
-# Every CI job is one recipe below, so `just check` runs exactly what CI runs
-# `test` includes lint-config.
-check: lint lint-skills test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
+# Every CI job is one recipe below, so `just check` runs exactly what CI runs.
+check: lint lint-skills lint-config test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # The config contract and the mod specs. The Rust suite is `rs-test`.
 test: lint-config test-mods
