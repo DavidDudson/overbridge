@@ -134,6 +134,7 @@ mod tests {
     #[case::not_ported(STATUS, &["phase"], Route::TypeScript)]
     #[case::no_args(STATUS, &[], Route::TypeScript)]
     #[case::worklist_pane(WORKLIST, &["worklist"], Route::Rust)]
+    #[case::local_review_pane(WORK, &["local-review-pane"], Route::Rust)]
     #[case::prs_pane(PRS, &["prs"], Route::Rust)]
     #[case::reviews_pane(PRS, &["reviews"], Route::Rust)]
     fn routes(#[case] ported: &[Ported], #[case] words: &[&str], #[case] want: Route) {

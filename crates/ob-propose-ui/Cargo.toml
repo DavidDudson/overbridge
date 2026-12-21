@@ -1,6 +1,6 @@
 [package]
 name = "ob-propose-ui"
-description = "The propose review pane: keys, screen and tty loop (src/change-proposal-ui.ts, -act.ts, -run.ts)"
+description = "The propose review pane: keys, screen and tty loop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

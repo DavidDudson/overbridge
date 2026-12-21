@@ -1,6 +1,5 @@
 //! Parse plus focused analysis of a large diff. Run from the repo root:
-//! `bun crates/ob-diff/examples/bench.ts diff.txt` writes the diff and times the TypeScript original, then
-//! `cargo run --release -p ob-diff --example bench -- diff.txt` times this crate on the same bytes.
+//! `cargo run --release -p ob-diff --example bench -- diff.txt` times this crate on a diff file.
 
 use std::io::Write as _;
 use std::time::Instant;
