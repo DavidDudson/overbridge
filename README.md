@@ -1086,6 +1086,7 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
   draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
   skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
+  landed-refresh: true         # refresh a workspace's PR chip as soon as its PR is seen merged/closed (list read, webhook, gh write), not at the 60 s poll
   conditional-poll: true       # ask GitHub's notification feed (a 304 is free) before the @prs probe; skip the probe while it is quiet
   reconcile-minutes: 5         # a quiet feed stands in for the probe at most this long before one real probe runs
   webhooks:                    # opt-in receiver, 127.0.0.1 only (see Webhooks under Watching)

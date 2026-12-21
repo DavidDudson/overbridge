@@ -490,7 +490,21 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.prlist()?;
-        crate::prlist_run::answer(handle, core.events(), &path, force).await
+        let root = core
+            .top()
+            .map(|top| top.root().to_path_buf())
+            .filter(|root| crate::landed::enabled(root));
+        let before = root.as_deref().map(crate::landed::cached_rows);
+        let reply = crate::prlist_run::answer(handle, core.events(), &path, force).await?;
+        // a fresh read that no longer holds a workspace's PR open: refresh that workspace now
+        if let (Some(root), Some(before)) = (root, before)
+            && reply.status == 200
+            && reply.body.contains("\"fresh\"")
+        {
+            let gone = crate::landed::landed(&before, &crate::landed::cached_rows(&root));
+            crate::landed::kick(&core, crate::landed::workspaces_of(&root, &gone));
+        }
+        Some(reply)
     })
     .await
     .ok()
@@ -913,7 +927,19 @@ async fn gh_invalidate(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Bo
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.gh()?;
-        Some(crate::gh_run::answer_invalidate(handle, query.as_deref()).await)
+        let reply = crate::gh_run::answer_invalidate(handle, query.as_deref()).await;
+        // a gh write for a workspace may have merged or closed its PR: refresh its card now
+        if let Some(ws) = query.as_deref().and_then(crate::landed::ws_of)
+            && let Some(top) = core.top()
+            && crate::landed::enabled(top.root())
+            && crate::landed::write_due(top.age_ms(&ws))
+        {
+            if let Some(list) = core.prlist() {
+                list.expire(ob_gh::PrListKind::Prs);
+            }
+            crate::landed::kick(&core, vec![ws]);
+        }
+        Some(reply)
     })
     .await
     .ok()
