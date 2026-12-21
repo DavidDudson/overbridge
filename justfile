@@ -109,15 +109,6 @@ rs-fixture:
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture gui-clippy gui-test gui-deny
 
-# Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.
-# Options: --n 500 --a "<cmd>" --b "<cmd>" --only pre-bash,stop --temps cold,warm --wrapper <overbridge> --table
-bench-hooks *args:
-    bun tools/bench-hooks.ts {{args}}
-
-# `status` wall time, TypeScript against the `ob` binary (`cargo build --release -p ob` first)
-bench-status *args:
-    bun tools/bench-status.ts {{args}}
-
 # GUI startup, idle CPU and memory of the head build against a base build, run in alternation (tools/gui-bench.ts); needs a display.
 # Options: --head <ob-gui> --base <ob-gui of the base> --runs 10 --idle-seconds 60. With --base a regression exits 1.
 gui-bench *args:

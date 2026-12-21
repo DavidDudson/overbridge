@@ -1,4 +1,4 @@
-//! The priority, pressure and proposal files against the TypeScript (`tests/golden/sidecars.json`, made by `tests/golden/record-sidecars.ts`).
+//! The priority, pressure and proposal files against the TypeScript (`tests/golden/sidecars.json`).
 
 #[cfg(test)]
 mod cases {

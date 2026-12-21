@@ -1,4 +1,4 @@
-//! Cycling the views against what the TypeScript printed (`tests/golden/views.json`, made by `tests/golden/record-views.ts`).
+//! Cycling the views against what the TypeScript printed (`tests/golden/views.json`).
 
 #[cfg(test)]
 mod cases {

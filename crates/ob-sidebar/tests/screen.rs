@@ -1,4 +1,4 @@
-//! One draw of the pane against what the TypeScript painted (`tests/golden/screen.json`, made by `tests/golden/record-screen.ts`).
+//! One draw of the pane against what the TypeScript painted (`tests/golden/screen.json`).
 
 #[cfg(test)]
 mod cases {

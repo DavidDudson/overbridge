@@ -1,4 +1,4 @@
-//! One poll against what the TypeScript did with throwing readers (`tests/golden/gather.json`, made by `tests/golden/record-gather.ts`).
+//! One poll against what the TypeScript did with throwing readers (`tests/golden/gather.json`).
 
 #[cfg(test)]
 mod cases {

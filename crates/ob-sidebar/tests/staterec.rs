@@ -1,4 +1,4 @@
-//! Why a state record cannot be trusted, against the TypeScript (`tests/golden/staterec.json`, frozen: the TypeScript that recorded it is gone).
+//! Why a state record cannot be trusted, against the TypeScript (`tests/golden/staterec.json`).
 
 #[cfg(test)]
 mod cases {
