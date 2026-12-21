@@ -391,6 +391,8 @@ pub async fn answer(
 /// Build the service and give it to the daemon: obd fronts the TS server. A token
 /// that cannot be read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
+    // needs no upstream and no gh: a missing token or TS server must not leave `POST /refresh/perf` a 404
+    core.set_perf(PerfHandle::new(&cfg.root));
     let Some(up) = core.upstream().map(|unit| unit.sock().to_path_buf()) else {
         return;
     };
@@ -427,7 +429,6 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
     core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
-    core.set_perf(PerfHandle::new(&cfg.root));
     core.set_view(ViewHandle::new(&cfg.root));
     core.set_sweep(SweepHandle::live(&cfg.root));
     core.set_keep(KeepHandle::live(&cfg.root));
@@ -453,4 +454,38 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_silence(SilenceHandle::new(service.clone()));
     core.set_prlist(PrListHandle::new(service));
     tracing::info!("prlist: refreshes and the mention scan answered by obd");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::version::BuildId;
+
+    #[tokio::test]
+    async fn perf_is_served_when_there_is_no_upstream_to_front() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let id = BuildId {
+            version: "v1".to_owned(),
+            build_time: None,
+        };
+        let cfg = Config {
+            root: dir.path().to_path_buf(),
+            stem: "server".to_owned(),
+            id: id.clone(),
+            pid: 1,
+            uid: 1,
+            runtime_dir: dir.path().to_path_buf(),
+            upstream: None,
+            worker_file: None,
+            passes: Vec::new(),
+            watch: None,
+        };
+        let core = Arc::new(Core::new(id, 1, Instant::now(), None));
+
+        install(cfg, Arc::clone(&core)).await;
+
+        assert!(core.perf().is_some());
+    }
 }
