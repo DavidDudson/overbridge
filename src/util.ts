@@ -85,15 +85,6 @@ export type AnyRunner = (cmd: string[]) => RunResult | Promise<RunResult>;
 /** The runner to use where calls should overlap: `runAsync` for the blocking `run`, any other runner (a test's fake) as it is. */
 export const overlapping = (runner: AnyRunner): AnyRunner => (runner === run ? runAsync : runner);
 
-/** Run a command, failing with its stderr if it exits non-zero. Returns trimmed stdout. */
-export function must(cmd: string[], opts: { cwd?: string } = {}): string {
-  const r = run(cmd, opts);
-
-  if (!r.ok) fail(`\`${cmd.join(" ")}\` failed:\n${r.stderr || r.stdout}`);
-
-  return r.stdout;
-}
-
 /** Run a command attached to the terminal and return its exit code. */
 export function exec(cmd: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): number {
   const p = Bun.spawnSync({
@@ -107,12 +98,6 @@ export function exec(cmd: string[], opts: { cwd?: string; env?: Record<string, s
 
   return p.exitCode ?? 1;
 }
-
-export function shellQuote(arg: string): string {
-  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`;
-}
-
-const naturalSort = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 /** A value a JSON or YAML document can hold. */
 export type Json = string | number | boolean | null | Json[] | JsonObject;
@@ -130,25 +115,5 @@ export const isRecord = (v: unknown): v is JsonObject => Object.prototype.toStri
 /** A string, as a document scalar. */
 export const isString = (v: unknown): v is string => Object.prototype.toString.call(v) === tagOf("String");
 
-/** A number, as a document scalar. */
-export const isNumber = (v: unknown): v is number => Object.prototype.toString.call(v) === tagOf("Number");
-
-
-/** What `v` is, for an error about a value that should have been something else: `null`, `missing`, `an array`, `a number`. */
-function describeValue<T>(v: T): string {
-  if (v === null) return "null";
-
-  if (v === undefined) return "missing";
-
-  if (Array.isArray(v)) return "an array";
-  const type = Object.prototype.toString.call(v).slice(8, -1).toLowerCase();
-
-  return `${/^[aeiou]/.test(type) ? "an" : "a"} ${type}`;
-}
-
 /** The message of whatever was thrown; a non-Error throw is stringified. */
 export const errorMessage = <T>(e: T): string => (e instanceof Error ? e.message : String(e));
-
-export function log(msg: string) {
-  console.error(msg);
-}

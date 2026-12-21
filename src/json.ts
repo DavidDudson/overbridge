@@ -15,16 +15,7 @@ export const isJsonObject = (value: unknown): value is JsonObject => Object(valu
 /** A string primitive: only a string equals its own `String()` conversion. */
 export const isJsonString = (value: unknown): value is string => value === String(value);
 
-export const isJsonNumber = (value: unknown): value is number => Number.isFinite(value);
-
-const isJsonBoolean = (value: unknown): value is boolean => value === true || value === false;
-
-/** The field when it is a string, else undefined. */
-export function stringField(object: JsonObject, key: string): string | undefined {
-  const value = object[key];
-
-  return isJsonString(value) ? value : undefined;
-}
+const isJsonNumber = (value: unknown): value is number => Number.isFinite(value);
 
 /** The field when it is a finite number, else undefined. */
 export function numberField(object: JsonObject, key: string): number | undefined {

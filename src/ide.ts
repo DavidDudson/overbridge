@@ -3,8 +3,6 @@ const IdeName = { VsCode: "vscode", Zed: "zed", WebStorm: "webstorm", None: "non
 
 type IdeName = (typeof IdeName)[keyof typeof IdeName];
 
-const IDES: readonly IdeName[] = Object.values(IdeName);
-
 /** The resolved `ide` key: `ide: zed` or `ide: { name, link?, github? }`. */
 export interface IdeConfig {
   name: IdeName;
@@ -12,11 +10,4 @@ export interface IdeConfig {
   link?: string;
   /** Add a GitHub permalink after the editor link. Default true. */
   github: boolean;
-}
-
-/** `$OVERBRIDGE_IDE` when it names a known ide, so file links follow the same editor as the top panel's button. */
-function ideFromEnv(value: string | undefined): IdeName | undefined {
-  const name = value?.trim();
-
-  return IDES.find((ide) => ide === name);
 }
