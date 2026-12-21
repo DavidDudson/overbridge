@@ -636,7 +636,7 @@ while the mode is on, and the hook only checks that file, so a change to the mod
 
 ## Install
 
-overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
+overbridge needs `git`, `gh`, and `tmux` on PATH.
 
 The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs (`src/icons.ts`), so the
 terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, keeps each glyph one column wide.

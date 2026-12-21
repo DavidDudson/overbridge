@@ -28,7 +28,6 @@ jobs:
     timeout-minutes: 3
     outputs:
       rust: ${{ steps.c.outputs.rust }}
-      ts: ${{ steps.c.outputs.ts }}
       nix: ${{ steps.c.outputs.nix }}
       gui: ${{ steps.c.outputs.gui }}
     steps:
@@ -47,32 +46,16 @@ jobs:
   lint-docs:
     name: lint / docs
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: just lint
 
-  # TypeScript is being removed: a pull request may delete or edit .ts files but never add one (.github/scripts/no-new-ts.sh).
-  no-new-ts:
-    name: no new typescript
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - env:
-          CI_PR: ${{ github.event_name == 'pull_request' }}
-        run: |
-          files=""
-          if [ "$CI_PR" = true ]; then files=$(git -c core.quotepath=off diff --name-only --diff-filter=A HEAD^1 HEAD); fi
-          printf '%s\n' "$files" | .github/scripts/no-new-ts.sh
-
   test-mods:
     name: test / mods
     needs: changes
-    if: needs.changes.outputs.ts == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -94,14 +77,12 @@ jobs:
   lint-config:
     name: lint / config-schema
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.ts == 'true' }}
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
+      - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
@@ -131,9 +112,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          just: "true"
+      - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
@@ -321,7 +300,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, no-new-ts, lint-docs, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, test-mods, rust-build, rs-test, rust-budget, nix-linux]
+    needs: [changes, lint-docs, lint-skills, lint-config, test-mods, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, rust-build, rs-test, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -329,7 +308,6 @@ jobs:
       - env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUST: ${{ needs.changes.outputs.rust }}
-          TS: ${{ needs.changes.outputs.ts }}
           NIX: ${{ needs.changes.outputs.nix }}
           NEEDS: ${{ toJSON(needs) }}
         run: .github/scripts/ci-ok.sh <<<"$NEEDS"

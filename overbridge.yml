@@ -13,13 +13,8 @@ shell:
 
 commands:
   lint: just lint
-  typecheck: just typecheck
-  test: just test
-
-# `bun install` reads the manifest, the lockfile and the Bun and npm config files; reuse a pass while they are unchanged.
-check-inputs:
-  "bun install": [package.json, bun.lock, bunfig.toml, .npmrc]
+  test: just rs-test
 
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:
-  prune: [node_modules, target]
+  prune: [target]
