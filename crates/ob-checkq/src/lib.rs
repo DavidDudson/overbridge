@@ -6,7 +6,6 @@ pub mod config;
 pub mod estimate;
 pub mod gate;
 pub mod hold;
-mod num;
 pub mod pass;
 #[cfg(test)]
 mod pass_lock_tests;

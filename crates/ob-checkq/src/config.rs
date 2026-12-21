@@ -140,13 +140,14 @@ impl Cache {
 
     /// How long a failure is replayed, in milliseconds; `test` picks the shorter limit.
     #[must_use]
-    pub fn failure_max_age_ms(&self, test: bool) -> f64 {
-        Millis::from(if test {
+    pub fn failure_max_age_ms(&self, test: bool) -> i64 {
+        let age = u64::from(Millis::from(if test {
             self.test_failure_max_age
         } else {
             self.failure_max_age
-        })
-        .to_float()
+        }));
+
+        i64::try_from(age).unwrap_or(i64::MAX)
     }
 
     /// The output fragments that mark a failure environmental, joined into one alternation.
@@ -187,8 +188,8 @@ impl History {
 impl Queue {
     /// The load-average settle time, in milliseconds.
     #[must_use]
-    pub fn load_settle_ms(&self) -> f64 {
-        Millis::from(self.load_settle).to_float()
+    pub fn load_settle_ms(&self) -> u64 {
+        Millis::from(self.load_settle).into()
     }
 
     /// Passing runs a queue skip needs.
@@ -238,7 +239,7 @@ mod tests {
                 got.cache.failure_max_age_ms(false),
                 got.cache.failure_max_age_ms(true)
             ),
-            (500, 600_000.0, 120_000.0)
+            (500, 600_000, 120_000)
         );
         assert_eq!(
             (
@@ -254,7 +255,7 @@ mod tests {
                 got.queue.load_settle_ms(),
                 got.queue.skip_min_runs()
             ),
-            (20, 60_000.0, 3)
+            (20, 60_000, 3)
         );
     }
 

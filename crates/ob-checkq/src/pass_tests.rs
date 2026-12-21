@@ -2,8 +2,8 @@ use crate::config::Cache;
 use crate::pass::{self, *};
 
 const KEPT_PASSES: usize = 500;
-const FAILURE_MAX_AGE_MS: f64 = 600_000.0;
-const TEST_FAILURE_MAX_AGE_MS: f64 = 120_000.0;
+const FAILURE_MAX_AGE_MS: i64 = 600_000;
+const TEST_FAILURE_MAX_AGE_MS: i64 = 120_000;
 
 fn entry<'a>(repo: &'a str, command: &'a str, dir: &'a str) -> Entry<'a> {
     Entry { repo, command, dir }
@@ -95,9 +95,9 @@ fn stamp(globs: &[&str], files: &[(&str, &str)], salt: &str) -> Option<String> {
     inputs_stamp(&strings(globs), &Files::of(files), salt)
 }
 
-const STAMPED: f64 = 1_700_000_000_000.0;
+const STAMPED: i64 = 1_700_000_000_000;
 
-fn pass_at(tree: &str, at_ms: f64) -> Pass {
+fn pass_at(tree: &str, at_ms: i64) -> Pass {
     Pass {
         tree: tree.to_owned(),
         at_ms,
@@ -408,13 +408,7 @@ fn glob_matches_bun() {
 
 #[test]
 fn a_pass_matches_only_the_same_repo_command_tree_and_dir() {
-    let store = with_success(
-        Passes::default(),
-        "app",
-        "just test",
-        pass_at("t1", 1.0),
-        "",
-    );
+    let store = with_success(Passes::default(), "app", "just test", pass_at("t1", 1), "");
 
     assert!(passed_on(&store, "app", "just test", "t1", ""));
     assert!(!passed_on(&store, "app", "just test", "t2", ""));
@@ -426,7 +420,7 @@ fn a_pass_matches_only_the_same_repo_command_tree_and_dir() {
         Passes::default(),
         "app",
         "c",
-        pass_at("t1", 1.0),
+        pass_at("t1", 1),
         "packages/a",
     );
     assert!(passed_on(&sub, "app", "c", "t1", "packages/a"));
@@ -435,9 +429,9 @@ fn a_pass_matches_only_the_same_repo_command_tree_and_dir() {
 
 #[test]
 fn a_later_pass_replaces_the_earlier_tree_and_moves_to_the_end() {
-    let store = with_success(Passes::default(), "app", "c", pass_at("t1", 1.0), "");
-    let store = with_success(store, "app", "other", pass_at("t", 2.0), "");
-    let store = with_success(store, "app", "c", pass_at("t2", 3.0), "");
+    let store = with_success(Passes::default(), "app", "c", pass_at("t1", 1), "");
+    let store = with_success(store, "app", "other", pass_at("t", 2), "");
+    let store = with_success(store, "app", "c", pass_at("t2", 3), "");
 
     assert!(!passed_on(&store, "app", "c", "t1", ""));
     assert!(passed_on(&store, "app", "c", "t2", ""));
@@ -450,7 +444,7 @@ fn a_later_pass_replaces_the_earlier_tree_and_moves_to_the_end() {
 #[test]
 fn only_the_newest_kept_passes_stay() {
     let store = (0..KEPT_PASSES + 5).fold(Passes::default(), |string, idx| {
-        with_success(string, "app", &format!("c{idx}"), pass_at("t", 0.0), "")
+        with_success(string, "app", &format!("c{idx}"), pass_at("t", 0), "")
     });
 
     assert_eq!(store.len(), KEPT_PASSES);
@@ -479,19 +473,18 @@ fn a_pass_records_only_on_an_unchanged_tree(
     assert_eq!(should_record(code, before, after), expected);
 }
 
-/// Literals from the original implementation of the TS stores: same keys, key order and number text.
 #[test]
-fn stores_serialize_to_the_ts_bytes() {
+fn stores_serialize_compactly() {
     let passes = with_success(
-        with_success(Passes::default(), "app", "a", pass_at("t1", 1.5), ""),
+        with_success(Passes::default(), "app", "a", pass_at("t1", 1), ""),
         "app",
         "b",
-        pass_at("t2", 2.0),
+        pass_at("t2", 2),
         "",
     );
     assert_eq!(
         json(&passes),
-        "{\"361bc9d2b21d6e55efc988fb147a1846acc8a58ae423cc9058f52313d2640ec2\":{\"tree\":\"t1\",\"atMs\":1.5},\"fbcc689a42ca45f118cb07fb2c4bd90e8ba91da0d630a41c2379200986a93cd8\":{\"tree\":\"t2\",\"atMs\":2}}"
+        "{\"361bc9d2b21d6e55efc988fb147a1846acc8a58ae423cc9058f52313d2640ec2\":{\"tree\":\"t1\",\"atMs\":1},\"fbcc689a42ca45f118cb07fb2c4bd90e8ba91da0d630a41c2379200986a93cd8\":{\"tree\":\"t2\",\"atMs\":2}}"
     );
 
     let tail = "boom \"q\" \u{1} é 😀 \u{2028} \u{7f}\n";
@@ -502,7 +495,7 @@ fn stores_serialize_to_the_ts_bytes() {
             "a",
             Some(Failure {
                 tree: "t1".to_owned(),
-                at_ms: 5.0,
+                at_ms: 5,
                 exit: 2,
                 tail: tail.to_owned(),
             }),
@@ -512,7 +505,7 @@ fn stores_serialize_to_the_ts_bytes() {
         "b",
         Some(Failure {
             tree: "t2".to_owned(),
-            at_ms: 6.0,
+            at_ms: 6,
             exit: 1,
             tail: String::new(),
         }),
@@ -529,8 +522,8 @@ fn passes_round_trip_through_the_file_and_a_bad_file_reads_as_empty() {
     let meta = tempfile::tempdir().unwrap();
     assert_eq!(read_passes(meta.path()), Passes::default());
 
-    record_success(meta.path(), "app", "just test", pass_at("t1", 5.0), "");
-    record_success(meta.path(), "app", "just lint", pass_at("t2", 6.0), "sub");
+    record_success(meta.path(), "app", "just test", pass_at("t1", 5), "");
+    record_success(meta.path(), "app", "just lint", pass_at("t2", 6), "sub");
     let text = std::fs::read_to_string(passes_file(meta.path())).unwrap();
     assert_eq!(
         text,
@@ -565,7 +558,7 @@ fn a_file_keeps_its_key_order_when_read_and_rewritten() {
         r#"{"zz":{"tree":"a","atMs":1},"aa":{"tree":"b","atMs":2}}"#,
     )
     .unwrap();
-    record_success(meta.path(), "app", "c", pass_at("t", 3.0), "");
+    record_success(meta.path(), "app", "c", pass_at("t", 3), "");
     let text = std::fs::read_to_string(passes_file(meta.path())).unwrap();
 
     assert!(
@@ -591,7 +584,7 @@ fn a_failure_replays_only_on_the_stamp_it_failed_on() {
     );
     let store = read_failures(meta.path());
     let at = |ch: &str, tree: &str, dir: &str| {
-        failed_on(&store, "app", ch, &pass_at(tree, STAMPED + 1.0), dir).cloned()
+        failed_on(&store, "app", ch, &pass_at(tree, STAMPED + 1), dir).cloned()
     };
 
     assert_eq!(at("vitest run a.ts", "t1", ""), Some(failure("t1", 2)));
@@ -652,18 +645,18 @@ fn a_corrupt_failure_file_reads_as_empty_and_bad_entries_are_dropped() {
 }
 
 #[rstest]
-#[case::fresh(1_000.0 + FAILURE_MAX_AGE_MS - 1.0, "tsc --noEmit", true)]
-#[case::expired(1_000.0 + FAILURE_MAX_AGE_MS, "tsc --noEmit", false)]
-#[case::test_fresh(1_000.0 + TEST_FAILURE_MAX_AGE_MS - 1.0, "vitest run a.ts", true)]
-#[case::test_expired(1_000.0 + TEST_FAILURE_MAX_AGE_MS, "vitest run a.ts", false)]
-#[case::non_test_outlives_a_test(1_000.0 + TEST_FAILURE_MAX_AGE_MS, "tsc --noEmit", true)]
+#[case::fresh(1_000 + FAILURE_MAX_AGE_MS - 1, "tsc --noEmit", true)]
+#[case::expired(1_000 + FAILURE_MAX_AGE_MS, "tsc --noEmit", false)]
+#[case::test_fresh(1_000 + TEST_FAILURE_MAX_AGE_MS - 1, "vitest run a.ts", true)]
+#[case::test_expired(1_000 + TEST_FAILURE_MAX_AGE_MS, "vitest run a.ts", false)]
+#[case::non_test_outlives_a_test(1_000 + TEST_FAILURE_MAX_AGE_MS, "tsc --noEmit", true)]
 fn a_failure_replays_only_while_young(
-    #[case] now: f64,
+    #[case] now: i64,
     #[case] command: &str,
     #[case] replayed: bool,
 ) {
     let aged = Failure {
-        at_ms: 1_000.0,
+        at_ms: 1_000,
         ..failure("t1", 1)
     };
     let store = with_failure(FailureStore::default(), "app", command, Some(aged), "");
@@ -766,34 +759,34 @@ fn network_failure_matches_ts() {
 /// Literals from the original implementation.
 #[test]
 fn replay_line_is_the_ts_text() {
-    let cases: &[(i64, f64, ReplayScope, &str)] = &[
+    let cases: &[(i64, i64, ReplayScope, &str)] = &[
         (
             2,
-            180_000.0,
+            180_000,
             ReplayScope::Inputs,
             "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 2 3 min ago on these exact inputs; ignored files and the environment are not compared: tsc --noEmit",
         ),
         (
             1,
-            -5.0,
+            -5,
             ReplayScope::Tree,
             "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 0 min ago on this exact tree; ignored files and the environment are not compared: x",
         ),
         (
             1,
-            30_000.0,
+            30_000,
             ReplayScope::Tree,
             "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 1 min ago on this exact tree; ignored files and the environment are not compared: x",
         ),
         (
             1,
-            90_000.0,
+            90_000,
             ReplayScope::Tree,
             "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 2 min ago on this exact tree; ignored files and the environment are not compared: x",
         ),
         (
             1,
-            29_999.0,
+            29_999,
             ReplayScope::Tree,
             "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 0 min ago on this exact tree; ignored files and the environment are not compared: x",
         ),
@@ -875,7 +868,7 @@ fn the_tail_limits_are_the_ts_ones() {
     assert_eq!(KEPT_PASSES, 500);
     assert_eq!(
         (FAILURE_MAX_AGE_MS, TEST_FAILURE_MAX_AGE_MS),
-        (600_000.0, 120_000.0)
+        (600_000, 120_000)
     );
 }
 
@@ -990,7 +983,7 @@ fn a_configured_kept_passes_drops_the_oldest_entries() {
             entry("r", name, ""),
             Pass {
                 tree: "t".to_owned(),
-                at_ms: 1.0,
+                at_ms: 1,
             },
             &cache,
         )

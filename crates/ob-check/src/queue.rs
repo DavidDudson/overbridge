@@ -577,8 +577,8 @@ mod tests {
             max_cpu_percent: 101.0,
             max_parallel,
             heavy_max_parallel: 0,
-            skip_queue_seconds: 0.0,
-            load_settle_ms: 60_000.0,
+            skip_queue_seconds: 0,
+            load_settle_ms: 60_000,
             skip_min_runs: 3,
         }
     }
@@ -794,7 +794,7 @@ mod tests {
         me_in(&query);
         seed_estimates(
             query.root.path(),
-            &[("app".to_owned(), "build".to_owned(), 10_000.0)],
+            &[("app".to_owned(), "build".to_owned(), 10_000)],
             20,
         );
         let result = run(

@@ -130,36 +130,44 @@ impl TailBuffer {
     }
 }
 
-/// `parseCpuTime`: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS. `None` when it is not a time.
-fn parse_cpu_time(text: &str) -> Option<f64> {
+/// `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS, in milliseconds. `None` when it is not a time.
+fn parse_cpu_time(text: &str) -> Option<u64> {
     let text = text.trim();
     let (days, rest) = match text.split_once('-') {
         Some((data, res)) => (digits(data)?, res),
-        None => (0.0, text),
+        None => (0, text),
     };
     let parts: Vec<&str> = rest.split(':').collect();
-    let (hours, minutes, seconds) = match parts.as_slice() {
-        [msg, string] => (0.0, digits(msg)?, seconds_of(string)?),
-        [hash, msg, string] => (digits(hash)?, digits(msg)?, seconds_of(string)?),
+    let (hours, minutes, millis) = match parts.as_slice() {
+        [msg, string] => (0, digits(msg)?, millis_of(string)?),
+        [hash, msg, string] => (digits(hash)?, digits(msg)?, millis_of(string)?),
         _ => return None,
     };
-    let hours_total = days.mul_add(24.0, hours);
-    Some(hours_total.mul_add(60.0, minutes).mul_add(60.0, seconds))
+    let hours_total = days.saturating_mul(24).saturating_add(hours);
+    Some(
+        hours_total
+            .saturating_mul(60)
+            .saturating_add(minutes)
+            .saturating_mul(60_000)
+            .saturating_add(millis),
+    )
 }
 
-fn digits(string: &str) -> Option<f64> {
+fn digits(string: &str) -> Option<u64> {
     (!string.is_empty() && string.bytes().all(|right| right.is_ascii_digit()))
         .then(|| string.parse().ok())?
 }
 
-fn seconds_of(string: &str) -> Option<f64> {
+/// `ss` or `ss.fff` in milliseconds; digits past the third decimal are dropped.
+fn millis_of(string: &str) -> Option<u64> {
     match string.split_once('.') {
         Some((whole, frac)) => {
-            digits(whole)?;
+            let secs = digits(whole)?;
             digits(frac)?;
-            string.parse().ok()
+            let fraction: String = frac.chars().chain("000".chars()).take(3).collect();
+            secs.saturating_mul(1_000).checked_add(digits(&fraction)?)
         }
-        None => digits(string),
+        None => digits(string)?.checked_mul(1_000),
     }
 }
 
@@ -169,20 +177,23 @@ pub fn pause(ms: u64) {
 }
 
 /// One live process of a group.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GroupMember {
-    pub cpu_seconds: f64,
+    pub cpu_ms: u64,
 }
 
 /// A Linux `/proc/<pid>/stat`: `Some` when it is a live (non-zombie) process of group `pgid`. The tick rate is 100 Hz on every Linux target.
 fn member_from_stat(stat: &str, pgid: i32) -> Option<GroupMember> {
     let close = stat.rfind(')')?;
     let rest: Vec<&str> = stat.get(close.saturating_add(2)..)?.split(' ').collect();
-    let number = |idx: usize| rest.get(idx)?.parse::<f64>().ok();
+    let number = |idx: usize| rest.get(idx)?.parse::<u64>().ok();
     let state = rest.first()?;
-    (rest.get(2)?.parse::<i32>().ok()? == pgid && !state.starts_with('Z')).then(|| GroupMember {
-        cpu_seconds: (number(11).unwrap_or(f64::NAN) + number(12).unwrap_or(f64::NAN)) / 100.0,
-    })
+    (rest.get(2)?.parse::<i32>().ok()? == pgid && !state.starts_with('Z')).then(|| {
+        let ticks = number(11)?.checked_add(number(12)?)?;
+        Some(GroupMember {
+            cpu_ms: ticks.saturating_mul(10),
+        })
+    })?
 }
 
 fn members_from_proc(root: &Path, pgid: i32) -> Option<Vec<GroupMember>> {
@@ -199,7 +210,6 @@ fn members_from_proc(root: &Path, pgid: i32) -> Option<Vec<GroupMember>> {
             })
             .filter_map(|error| fs::read_to_string(error.path().join("stat")).ok())
             .filter_map(|stat| member_from_stat(&stat, pgid))
-            .filter(|msg| !msg.cpu_seconds.is_nan())
             .collect(),
     )
 }
@@ -210,10 +220,9 @@ fn parse_group_line(line: &str, pgid: i32) -> Option<GroupMember> {
     if fields.next().is_some() {
         return None;
     }
-    let cpu_seconds = parse_cpu_time(time)?;
+    let cpu_ms = parse_cpu_time(time)?;
     digits(group)?;
-    (group.parse::<i32>() == Ok(pgid) && !state.starts_with('Z'))
-        .then_some(GroupMember { cpu_seconds })
+    (group.parse::<i32>() == Ok(pgid) && !state.starts_with('Z')).then_some(GroupMember { cpu_ms })
 }
 
 /// `ps -A -o pgid=,stat=,time=`, for a system with no `/proc`; `None` when `ps` fails or takes over 5 s.
@@ -268,13 +277,15 @@ pub fn group_alive(pgid: i64) -> bool {
     )
 }
 
-/// Total CPU seconds used so far by the live processes of group `pgid`.
+/// Total CPU milliseconds used so far by the live processes of group `pgid`.
 #[must_use]
-pub fn group_cpu_seconds(pgid: i64) -> f64 {
+pub fn group_cpu_ms(pgid: i64) -> u64 {
     group_pid(pgid)
         .and_then(|pid| group_members(pid.as_raw_nonzero().get()))
-        .map_or(0.0, |members| {
-            members.iter().map(|msg| msg.cpu_seconds).sum()
+        .map_or(0, |members| {
+            members
+                .iter()
+                .fold(0, |sum, msg| u64::saturating_add(sum, msg.cpu_ms))
         })
 }
 
@@ -492,7 +503,7 @@ pub fn supervise(
             clock(),
             limits.timeout_seconds,
             limits.stall_seconds,
-            || group_cpu_seconds(group),
+            || group_cpu_ms(group),
         );
         if verdict.is_some() {
             kill_group(group, limits.kill_grace_ms);
@@ -835,7 +846,7 @@ mod tests {
             .expect("spawn");
         let pgid = i64::from(child.id());
         assert!(group_alive(pgid));
-        assert!(group_cpu_seconds(pgid) < 1.0);
+        assert!(group_cpu_ms(pgid) < 1_000);
         kill_group(pgid, 100);
         assert!(!group_alive(pgid));
         assert_eq!(child.wait().expect("wait").signal(), Some(15));
@@ -947,47 +958,41 @@ mod tests {
     }
 
     #[rstest]
-    #[case("00:00:01", Some(1.0))]
-    #[case("1:02", Some(62.0))]
-    #[case("01:02.50", Some(62.5))]
-    #[case("2-03:04:05", Some(183_845.0))]
-    #[case("75:30.25", Some(4_530.25))]
+    #[case("00:00:01", Some(1_000))]
+    #[case("1:02", Some(62_000))]
+    #[case("01:02.50", Some(62_500))]
+    #[case("2-03:04:05", Some(183_845_000))]
+    #[case("75:30.25", Some(4_530_250))]
     #[case("1", None)]
     #[case("abc", None)]
     #[case("1:xx", None)]
     #[case("1:2:3:4", None)]
-    fn cpu_time_formats(#[case] text: &str, #[case] expected: Option<f64>) {
+    fn cpu_time_formats(#[case] text: &str, #[case] expected: Option<u64>) {
         assert_eq!(parse_cpu_time(text), expected);
     }
 
     #[rstest]
-    #[case("  42  S 00:00:01", Some(1.0))]
-    #[case("42 Ss+ 1:02", Some(62.0))]
+    #[case("  42  S 00:00:01", Some(1_000))]
+    #[case("42 Ss+ 1:02", Some(62_000))]
     #[case("42 Z 00:00:01", None)]
     #[case("43 S 00:00:01", None)]
     #[case("42 S", None)]
     #[case("42 S 00:00:01 extra", None)]
-    fn group_lines(#[case] line: &str, #[case] expected: Option<f64>) {
-        assert_eq!(
-            parse_group_line(line, 42).map(|msg| msg.cpu_seconds),
-            expected
-        );
+    fn group_lines(#[case] line: &str, #[case] expected: Option<u64>) {
+        assert_eq!(parse_group_line(line, 42).map(|msg| msg.cpu_ms), expected);
     }
 
     #[rstest]
     #[case(
         "7 (a b) c) S 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20",
         123,
-        Some(2.0)
+        Some(2_000)
     )]
     #[case("7 (x) S 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20", 124, None)]
     #[case("7 (x) Z 1 123 123 0 -1 4194560 100 0 0 0 150 50 0 0 20", 123, None)]
     #[case("garbage", 123, None)]
-    fn proc_stat_lines(#[case] stat: &str, #[case] pgid: i32, #[case] expected: Option<f64>) {
-        assert_eq!(
-            member_from_stat(stat, pgid).map(|msg| msg.cpu_seconds),
-            expected
-        );
+    fn proc_stat_lines(#[case] stat: &str, #[case] pgid: i32, #[case] expected: Option<u64>) {
+        assert_eq!(member_from_stat(stat, pgid).map(|msg| msg.cpu_ms), expected);
     }
 
     #[test]
