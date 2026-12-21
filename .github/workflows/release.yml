@@ -8,8 +8,9 @@ name: release
 on:
   push:
     branches: [main]
-    # A docs-only push can't change the version (it is not a releasable commit).
-    paths-ignore: ["**.md", "docs/**"]
+    # A docs-only push can't change the version. Other Markdown is code (embedded prompts, skills, the
+    # rust-style guide the xtask test compiles), so it still runs.
+    paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md"]
   # Rerun a release by hand from main after a failed run.
   workflow_dispatch:
 
