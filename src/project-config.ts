@@ -127,7 +127,7 @@ type Commands = Partial<Record<CommandName, string>>;
  */
 const HOOK_NAMES = ["post-add", "post-checkout", "post-pr", "pre-remove"] as const;
 
-export type HookName = (typeof HOOK_NAMES)[number];
+type HookName = (typeof HOOK_NAMES)[number];
 
 type Hooks = Partial<Record<HookName, string[]>>;
 
@@ -363,7 +363,7 @@ export interface ButtonSpec {
 }
 
 /** How many subagents may run at once on this machine, and how busy the CPU may be, before a new one waits. */
-export interface AgentGate {
+interface AgentGate {
   /** false: every subagent starts at once. */
   enabled: boolean;
   /** Subagents running across every workspace. */
@@ -373,15 +373,15 @@ export interface AgentGate {
   waitSeconds: number;
 }
 
-export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
+const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
 
-export interface CheckWakeConfig {
+interface CheckWakeConfig {
   enabled: boolean;
   agentWaitSeconds: number;
   iceboxAfterMinutes: number;
 }
 
-export const defaultCheckWake = (): CheckWakeConfig => ({ enabled: true, agentWaitSeconds: 30, iceboxAfterMinutes: 10 });
+const defaultCheckWake = (): CheckWakeConfig => ({ enabled: true, agentWaitSeconds: 30, iceboxAfterMinutes: 10 });
 
 /** The PTY host daemon's settings from the root `config.yml`; `ptyd` reads them. */
 interface PtyConfig {
@@ -637,7 +637,7 @@ export interface RootLayers {
 }
 
 /** One root `decorators` entry (`src/decorators.ts`): a command the sidebar runs with its workspaces on stdin. */
-export interface DecoratorSpec {
+interface DecoratorSpec {
   /** Names its sort mode and group view, and its record file (`<meta>/decorators/<id>.json`). */
   id: string;
   /** Run with `sh -c` in the root, the workspaces as JSON on stdin. */
@@ -654,7 +654,7 @@ export interface DecoratorSpec {
 /** What a decorator can decorate: the sidebar's workspace cards, the Tickets list, the Pull Requests lists. */
 const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
 
-export type DecoratorList = (typeof DECORATOR_LISTS)[number];
+type DecoratorList = (typeof DECORATOR_LISTS)[number];
 
 interface NativeToolsConfig {
   mode: NativeMode;

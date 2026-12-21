@@ -29,7 +29,7 @@ function readOverrides(dir: string): QueueOverrides {
   }
 }
 
-export interface Ticket {
+interface Ticket {
   /** The `overbridge check` process that owns the ticket. */
   pid: number;
   ws: string;
@@ -64,10 +64,10 @@ function killGraceMs(env: NodeJS.ProcessEnv = process.env): number {
   return /^[1-9][0-9]*$/.test(raw) ? Number(raw) : DEFAULT_KILL_GRACE_MS;
 }
 
-export const queueDir = () => join(metaDir(), "check-queue");
+const queueDir = () => join(metaDir(), "check-queue");
 
 /** Zero-padded so the file names sort in queue order. */
-export const ticketName = (t: Pick<Ticket, "queuedAtMs" | "pid">) => `${String(t.queuedAtMs).padStart(15, "0")}-${t.pid}.json`;
+const ticketName = (t: Pick<Ticket, "queuedAtMs" | "pid">) => `${String(t.queuedAtMs).padStart(15, "0")}-${t.pid}.json`;
 
 type TicketComparator = (a: Ticket, b: Ticket) => number;
 
@@ -152,7 +152,7 @@ const stopped = (t: Ticket, dir: string) => !existsSync(join(dir, ticketName(t))
  * Stop every check `ws` has queued or running (see `stopTicket`) and resolve once each one's command is gone, so a
  * caller can remove the files it was using. Returns how many tickets it stopped.
  */
-export async function stopChecksFor(ws: string, dir = queueDir()): Promise<number> {
+async function stopChecksFor(ws: string, dir = queueDir()): Promise<number> {
   const mine = readTickets(dir).filter((t) => t.ws === ws);
   mine.forEach((t) => stopTicket(t, dir));
   const deadline = Date.now() + stopWaitMs();

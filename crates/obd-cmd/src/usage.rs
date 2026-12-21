@@ -34,16 +34,15 @@ fn format_kb(kb: u64) -> String {
 }
 
 fn scaled(kb: u64, unit: u64) -> f64 {
-    // a size in kB is far below 2^53
     kb.to_string().parse::<f64>().unwrap_or(0.0) / unit.to_string().parse::<f64>().unwrap_or(1.0)
 }
 
-/// `12%` or `0.4%` for a CPU share, rounding halves up as JavaScript's `toFixed` and `Math.round` do.
+/// `12%` or `0.4%` for a CPU share, rounding halves up.
 fn format_cpu(percent: f64) -> String {
     if percent >= 10.0 {
         return format!("{}%", percent.round());
     }
-    // only a quarter is an exact tie at one decimal; every other value is rounded on its exact binary expansion, as JavaScript does
+    // only a quarter is an exact tie at one decimal; every other value is rounded on its exact binary expansion
     let quarters = percent * 4.0;
 
     if quarters.fract().abs() < f64::EPSILON && (quarters % 2.0 - 1.0).abs() < f64::EPSILON {

@@ -78,15 +78,6 @@ pub(crate) const fn is_whole(number: f64) -> bool {
     number.is_finite() && number.fract().abs().to_bits() == 0
 }
 
-/// A whole number above 0 that a line or a PR number can be, as JavaScript's `Number.isInteger(n) && n > 0` reads it.
-pub(crate) fn positive(number: f64) -> Option<u64> {
-    if is_whole(number) && number > 0.0 && number < 9_007_199_254_740_992.0 {
-        format!("{number:.0}").parse().ok()
-    } else {
-        None
-    }
-}
-
 /// A number as `String(number)` prints it.
 pub(crate) fn number_text(number: f64) -> String {
     if number.abs().to_bits() == 0 {
@@ -182,10 +173,6 @@ mod tests {
         for (given, want) in table {
             assert_eq!(number_text(given), want, "{given}");
         }
-        assert_eq!(positive(7.0), Some(7));
-        assert_eq!(positive(0.0), None);
-        assert_eq!(positive(-2.0), None);
-        assert_eq!(positive(1.5), None);
     }
 
     #[test]

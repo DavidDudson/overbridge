@@ -91,7 +91,7 @@ const turnsSpec = (ws: string, self: string[]): PaneSpec => ({
 });
 
 /** A workspace tab's diff column; the title is the one `paneTitle(ws, "diff")` gives, so the diff button finds it. */
-export const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({
+const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({
   name: `${ws} · diff`,
   cwd: wsDir(ws),
   command: [...self, "diff", "pane", "--ws", ws],
@@ -174,7 +174,7 @@ export function agentDir(ws: string, repos: readonly string[], home?: string, ag
 }
 
 /** `agentDir` for a workspace in the state file; the root for one that is not in it. */
-export const agentDirOf = (ws: string, home?: string) => {
+const agentDirOf = (ws: string, home?: string) => {
   const w = readState().workspaces[ws];
 
   return agentDir(ws, Object.keys(w?.repos ?? {}), home, agentOf(w));

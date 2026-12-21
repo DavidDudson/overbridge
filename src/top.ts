@@ -155,7 +155,7 @@ export function classifyPr(pr: PrView): PrStatus {
   return pr.mergeable === "MERGEABLE" ? "pending" : "unknown";
 }
 
-export const PR_LOOK: Record<PrStatus, { icon: string; color: Color }> = {
+const PR_LOOK: Record<PrStatus, { icon: string; color: Color }> = {
   merged: { icon: ICON.Merged, color: "purple" },
   mergeable: { icon: ICON.Ok, color: "green" },
   failing: { icon: ICON.Fail, color: "red" },
@@ -367,20 +367,20 @@ export interface TopApp {
 const CONVENTIONAL = /^(?:feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(?:\([^)]*\))?!?:\s*/i;
 
 /** A title without its conventional-commit prefix: `feat(scope): add x` is `add x`. */
-export const stripConventional = (title: string): string => title.replace(CONVENTIONAL, "").trim() || title;
+const stripConventional = (title: string): string => title.replace(CONVENTIONAL, "").trim() || title;
 
 /**
  * What the sidebar shows for a workspace: the item's title with no id and no conventional prefix,
  * else the workspace name when no title is cached yet.
  */
-export function sidebarLabel(ws: string, cache: Pick<TopCache, "headline" | "title">): string {
+function sidebarLabel(ws: string, cache: Pick<TopCache, "headline" | "title">): string {
   const title = cache.title ?? (cache.headline?.includes(" ") ? cache.headline.replace(/^\S+\s+/, "") : undefined);
 
   return title ? stripConventional(title) : ws;
 }
 
 /** The sidebar card's label: the item id, then the task name (`ENG-12: add dark mode`; GitHub ids as `#12`); the task name alone when no item is known. */
-export function cardLabel(ws: string, cache: Pick<TopCache, "headline" | "title">): string {
+function cardLabel(ws: string, cache: Pick<TopCache, "headline" | "title">): string {
   const id = cardId(cache);
   const name = sidebarLabel(ws, cache);
 
@@ -392,7 +392,7 @@ export function cardLabel(ws: string, cache: Pick<TopCache, "headline" | "title"
 }
 
 /** The work item id a card shows: `#12` for a numeric id, else the key as written; undefined with no headline. */
-export function cardId(cache: Pick<TopCache, "headline">): string | undefined {
+function cardId(cache: Pick<TopCache, "headline">): string | undefined {
   const id = cache.headline?.split(/\s+/)[0];
 
   if (!id) {
@@ -476,7 +476,7 @@ function topCacheFault(raw: JsonValue | undefined): string | undefined {
 const isTopCache = (raw: JsonValue | undefined): raw is JsonObject & TopCache => topCacheFault(raw) === undefined;
 
 /** The cache file, checked: a missing file is the empty cache; an unreadable or misshapen one is the empty cache plus why, for that workspace's card. */
-export function readTopCacheChecked(ws: string) {
+function readTopCacheChecked(ws: string) {
   let raw: JsonValue;
 
   try {
@@ -520,7 +520,7 @@ const oldPr = (old: Pick<TopCache, "links">, repo: string, n: number): PrInfo | 
 type ProgressFields = "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending" | "hasChecks" | "ciAt";
 
 /** The progress bar's PR facts from a view. The head CI last failed on, and the human threads when this read missed them, carry over from `old`. */
-export function prProgressFacts(v: PrView, status: PrStatus, old: Pick<PrInfo, "ciFailedHead" | "humanThreads"> | undefined): Pick<PrInfo, ProgressFields> {
+function prProgressFacts(v: PrView, status: PrStatus, old: Pick<PrInfo, "ciFailedHead" | "humanThreads"> | undefined): Pick<PrInfo, ProgressFields> {
   const checks = v.statusCheckRollup ?? [];
   const facts: Pick<PrInfo, ProgressFields> = { checksPending: checks.some(checkPending), hasChecks: checks.length > 0 };
 
@@ -1064,7 +1064,7 @@ export function cleanable(ws: string): boolean {
  * never needed a PR (it filed a ticket, or a spike came to nothing), so no PR will ever mark it finished. A repo whose
  * default branch can't be read keeps the workspace.
  */
-export function taskWithoutCommits(ws: string): boolean {
+function taskWithoutCommits(ws: string): boolean {
   const claims = Object.entries(getWorkspace(readState(), ws).repos).filter(([, claim]) => claim.branch);
 
   return (
@@ -1084,7 +1084,7 @@ export function taskWithoutCommits(ws: string): boolean {
 }
 
 /** `mergedClean` once every PR has merged, else `gitClean`. */
-export function noUnsavedWork(ws: string, cache: Pick<TopCache, "merged"> = claimedCache(ws)): boolean {
+function noUnsavedWork(ws: string, cache: Pick<TopCache, "merged"> = claimedCache(ws)): boolean {
   return cache.merged ? mergedClean(ws, cache.merged) : gitClean(ws);
 }
 
