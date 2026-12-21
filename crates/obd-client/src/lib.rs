@@ -549,7 +549,11 @@ mod tests {
     #[rstest]
     #[case(None, false, true)]
     #[case(Some("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n"), true, false)]
-    #[case(Some("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"), false, false)]
+    #[case(
+        Some("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"),
+        false,
+        false
+    )]
     fn the_sweep_ping_starts_a_server_only_when_none_answers(
         #[case] reply: Option<&'static str>,
         #[case] owns: bool,

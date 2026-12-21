@@ -348,6 +348,11 @@ async function viaOb(command: string, rest: readonly string[], timeout: number |
   return await Bun.spawn({ cmd, stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout, env }).exited;
 }
 
+async function runWatch({ rest }: Ctx): Promise<number> {
+  // a bare `watch` lists; ob serves every watch word
+  return await viaOb("watch", rest.length ? rest : ["ls"]);
+}
+
 async function runCheck({ rest }: Ctx): Promise<number> {
   // ob runs every check mode itself
   return await viaOb("check", rest, 24 * 60 * 60 * 1000);
@@ -368,6 +373,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
+  ["watch", runWatch],
   ["check", runCheck],
 ]);
 

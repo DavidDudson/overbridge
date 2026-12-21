@@ -83,8 +83,7 @@ fn refuse(
     how: &Freezing<'_>,
 ) -> Result<(), Failure> {
     let keeps_commits = how.keeps_commits;
-    // a workspace frozen for its queued checks keeps them running and has nothing to save: they hand it their results
-    let for_checks = how.reason == "check-wait";
+    let for_checks = how.for_checks();
 
     if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Err(Failure::say(format!(
@@ -474,6 +473,13 @@ pub(crate) struct Freezing<'how> {
     pub(crate) keeps_commits: bool,
 }
 
+impl Freezing<'_> {
+    /// A workspace frozen while its queued checks run keeps them running and reclaims nothing, so it has no unsaved work to refuse.
+    fn for_checks(&self) -> bool {
+        self.reason == "check-wait" && !self.reclaim.prune && !self.reclaim.drop_worktree
+    }
+}
+
 /// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed, reclaim what was asked and close
 /// its tab. Returns the handoff path. Everything that can refuse is decided before a thing changes.
 pub(crate) fn freeze(
@@ -484,7 +490,7 @@ pub(crate) fn freeze(
 ) -> Result<String, Failure> {
     let repos = repo_names(record)?;
 
-    let for_checks = how.reason == "check-wait";
+    let for_checks = how.for_checks();
 
     refuse(ctx, ws, record, &repos, how)?;
     let paths = if how.reclaim.prune {

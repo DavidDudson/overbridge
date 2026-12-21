@@ -205,7 +205,10 @@ mod tests {
             ],
             [
                 (200, r#"{"argv":["@root"],"env":{},"cwd":"/r"}"#.to_owned()),
-                (200, r#"{"argv":["@explore"],"env":{},"cwd":"/r"}"#.to_owned()),
+                (
+                    200,
+                    r#"{"argv":["@explore"],"env":{},"cwd":"/r"}"#.to_owned()
+                ),
                 (404, r#"{"error":"no workspace @work"}"#.to_owned()),
             ]
         );

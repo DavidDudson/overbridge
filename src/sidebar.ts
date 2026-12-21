@@ -96,7 +96,7 @@ export interface Entry {
   card?: StateCard;
   /** A workspace's check queue class icon; it leads the status line, under the agent glyph. */
   priorityIcon?: string;
-  /** Its class rose, but processes started under the old class keep their nice until they restart. Set by the golden recorder only: the TS poll no longer reads the priority report. */
+  /** Its class rose, but processes started under the old class keep their nice until they restart. Set by the golden recorder only. */
   priorityStuck?: boolean;
   /** The machine-pressure loop stopped one of its build trees; it resumes when the machine is calm. */
   asleep?: boolean;
