@@ -22,7 +22,7 @@ paths:
 - Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Take colours from a `Theme` token, never a literal. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 body, diff and terminal text; 3:1 secondary text, syntax, word marks, ANSI) on its surface.
-- Keep `crates/ob-gui-api/src/keys.rs` in step with `src/keys.ts`. A test reads the TS file and fails on any key or action difference, or on one key bound to two actions.
+- Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`, coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top and turns panes. Alt-R and Alt-M (and the palette entries `Tab: @<name>`) show an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
@@ -41,7 +41,7 @@ paths:
 - A view reads `GET /view/<path>` and re-reads it only on an `event: changed` frame, never on a timer. Refuse a workspace name containing `/` in a `ViewKey` or refresh path.
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - `confirm` of a request decision refuses under an agent, when nothing was picked, and when the request is gone, decided, expired or has another digest than the one shown.
-- Keep `stage_of` in step with `stageOf` in `src/pr-stage.ts`.
+- Keep `stage_of` in `crates/ob-gui-views/src/prs.rs` in step with `stage_of` in `crates/ob-prs-cmd/src/stage.rs`.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).

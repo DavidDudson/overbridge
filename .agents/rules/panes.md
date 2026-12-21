@@ -1,37 +1,22 @@
 ---
 paths:
-  - "src/top.ts"
   - "crates/ob-top-run/**"
-  - "src/sidebar*.ts"
-  - "src/pane-widths.ts"
   - "crates/ob-mux/src/view.rs"
-  - "src/pr-stage.ts"
-  - "src/pr-stacks.ts"
-  - "src/keys.ts"
-  - "src/card-look.ts"
-  - "src/render-stats.ts"
-  - "src/term.ts"
-  - "src/orchestration.ts"
-  - "src/orchestration-keep.ts"
   - "crates/ob-guard/src/orchestrator.rs"
-  - "src/explore*.ts"
   - "crates/ob-work/src/explore_sync.rs"
-  - "src/apps.ts"
-  - "src/help-panel.ts"
   - "crates/ob-config/src/root/bindings.rs"
   - "crates/ob-life/src/keys.rs"
   - "crates/ob-life/tests/fixtures/key-owners.json"
-  - "test/key-owners.test.ts"
 ---
 
 - Set pane heights in one place: record the rows a pane needs and let `fitHeights`/`planHeights` resize. The top pane sends them as the `layout fit` action; the TUI never calls `Mux.setPaneRows` or `fitHeights`. Never step a pane's own height.
 - Read the tab order and focused tab through `ob_mux::view`. Poll fully only on the focused tab. Write a frame only when it changed.
-- Add a new PR stage once, in `src/pr-stage.ts`; the `@prs` sections, `next` column, footer keys and sidebar badge all read it.
-- Keep `@prs` keys `m y u R A` in the pane (`actionForKey`), not in `src/keys.ts`, whose keys top-panel buttons must avoid.
+- Add a new PR stage once, in `crates/ob-prs-cmd/src/stage.rs`; the `@prs` sections, `next` column, footer keys and sidebar badge all read it.
+- Keep `@prs` keys `m y u R A` in the pane (`action_for_key`), not in the shared key table `crates/ob-life/src/keys.rs`, whose keys top-panel buttons must avoid.
 - Implement `PrView.scroll` for a view that draws more lines than rows.
 - Act on `ownRow`, never a stack's summary row.
 - Let `prs act ready|merge|auto|no-auto` expand a stacked PR to every layer, so each frontend sends one call and shows one result.
-- Keep pure parts unit-tested; put tty loops in `*-run.ts`.
+- Keep pure parts unit-tested; put tty loops in the `*-run` crates.
 
 - Pad every row to the full width. Neither `frame()` nor the painter clears a line.
 
@@ -41,10 +26,10 @@ paths:
 - Keep the orchestrator guard an allow list that fails closed. `OVERBRIDGE_TAB` without `OVERBRIDGE_NAME` selects it.
 - Route a PR request to the workspace already claiming its head branch, and start a workspace only when none holds it.
 - Move the `@explore` checkout only while it is clean and on the default branch's history.
-- Count `EXPLORE_TAB` as a port holder in `src/apps.ts`.
+- Count `EXPLORE_TAB` as a port holder in `crates/ob-explore/src/apps.rs`.
 
 - Add a pane key as a constant or in a `Keyset`, then in `PANES`/`SUBVIEWS` if it has neither. `crates/ob-sidebar/tests/help_keys.rs` checks the sidebar's.
-- When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together. `test/key-owners.test.ts` pins both copies.
+- When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together.
 - Refuse a clashing binding in the root `config check` and `config set` (only new clashes). Only warn in a repo's `config check`.
 - Run a `run` binding as a `sh -c` child in its own process group under `bounded`. Read stderr only briefly past exit so a backgrounded process never holds the pane.
 - Refuse a `send` with a leading `!`, an iceboxed target, or an agent whose state is `waiting`.

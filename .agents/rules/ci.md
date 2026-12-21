@@ -3,7 +3,6 @@ paths:
   - "crates/ob-work/src/ci/**"
   - "crates/ob-work/src/ship/**"
   - "crates/ob-ws/src/precommit.rs"
-  - "src/watch-turn.ts"
 ---
 
 - `ci rerun` reruns a failed job at most 2 times per check and commit.

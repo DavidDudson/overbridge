@@ -36,10 +36,10 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   `overbridge layout` prints the generated tmux command script.
 - **Hotkey help.** The sidebar's bottom border reads `? keys`. Press `?` or click it to open a panel above the border
   that lists every key, grouped (Navigate, Workspace, List, Other, then each pane's keys, the current tab's pane first).
-  It is built from the one key table (`src/keys.ts`), the sidebar's keys and the panes' own key
+  It is built from the one key table (`crates/ob-life/src/keys.rs`), the sidebar's keys and the panes' own key
   constants, so it follows a rebind. The panel takes at most a third of the pane, scrolls with `j`/`k`, wraps to one key per
   line in a narrow pane, and closes with `?` or Esc; the workspace list shrinks to make room and keeps the selected card in view.
-- **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`src/mux.ts`). `overbridge up` starts the server with a generated config
+- **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`crates/ob-mux`). `overbridge up` starts the server with a generated config
   (`.overbridge/tmux.conf`): no prefix key, no status bar, mouse on, extended keys on so Shift+Enter and Ctrl+Enter
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
@@ -616,7 +616,7 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 
 ### Propose changes
 
-`overbridge propose` is the approval gate for changes that are the user's to accept: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and comment-only changes. Inside a workspace code is not proposed: `propose add` classifies the diff (`src/change-proposal-classify.ts`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code. Any agent can propose a change anywhere, since the user approves each one: outside a workspace's folders (a dotfile, another repo, a plain folder; `--dir` names the folder) every change is a proposal (kind `other`), and with no workspace the proposals are kept under the orchestration tab's name or `adhoc`, shown in a floating pane or by `overbridge propose-ui --ws <key>`.
+`overbridge propose` is the approval gate for changes that are the user's to accept: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and comment-only changes. Inside a workspace code is not proposed: `propose add` classifies the diff (`crates/ob-propose/src/classify.rs`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code. Any agent can propose a change anywhere, since the user approves each one: outside a workspace's folders (a dotfile, another repo, a plain folder; `--dir` names the folder) every change is a proposal (kind `other`), and with no workspace the proposals are kept under the orchestration tab's name or `adhoc`, shown in a floating pane or by `overbridge propose-ui --ws <key>`.
 
 | Command (tool) | Does |
 | -------------- | ---- |
@@ -626,9 +626,9 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 | `propose review [--timeout-seconds n]` (`propose_review`) | open the review and wait; returns `{done, approved, denied, changed, edited, pending, commit}` |
 | `propose status` / `propose clear` | the same result without waiting; forget decided proposals |
 
-`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
+`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json`. `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
-A nudge backs the rule up (`crates/ob-comments`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+A nudge backs the rule up (`crates/ob-comments`, `crates/ob-hook/src/zero_comments.rs`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
 `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
 and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
@@ -638,7 +638,7 @@ while the mode is on, and the hook only checks that file, so a change to the mod
 
 overbridge needs `git`, `gh`, and `tmux` on PATH.
 
-The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs (`src/icons.ts`), so the
+The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs, so the
 terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, keeps each glyph one column wide.
 
 ### npm, from GitHub Packages
@@ -690,7 +690,7 @@ with a `.sha256` file each.
 ## Platforms
 
 Linux (x86_64, aarch64) and macOS (Apple silicon; the flake builds `aarch64-darwin`). Process lookups use `/proc`
-where it exists and `ps` elsewhere (`src/proc.ts`); the browser opener is `open` on macOS and `xdg-open` elsewhere.
+where it exists and `ps` elsewhere (`crates/ob-proc`); the browser opener is `open` on macOS and `xdg-open` elsewhere.
 CI runs the checks on both. On macOS the default filesystem ignores case, which the guard's path checks do not:
 treat it as a guardrail there too, not a sandbox.
 
@@ -1477,7 +1477,7 @@ default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and
 Approval runs it in your process, not the agent's, and judges it again then: a deny list that changed, a folder swapped for a
 symlink, a workspace that went away, or a file changed after you read it (the digest you were shown no longer matches) refuse it.
 
-**What can never be requested** (the hard deny list in `src/request-policy.ts`; `request.allow` cannot override it, and a root
+**What can never be requested** (the hard deny list in `crates/ob-request-policy`; `request.allow` cannot override it, and a root
 config that lists one is rejected):
 
 - shells and interpreters (`bash`, `python`, `node`, `perl`, `awk`, `sed`, editors, pagers), and wrappers that launch another program
@@ -1693,7 +1693,7 @@ The call views read what the hook records about each Bash call, never its text: 
 **Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it (a killed guard lets the call through, and its `PreToolUse` goes unrecorded: the `--by hooks` view counts those). So the work is kept small and bounded:
 - PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. It is `ob-hook guard --record`, a Rust binary. A workspace whose Claude started before the TypeScript hooks were removed still calls `overbridge guard` and `overbridge hook`: the guard blocks every call and says to relaunch, the recorder lets calls through. No `ob-hook` on `PATH` writes no hooks (a warning says so).
 - The guard entry has a 30 s timeout, the recorder after a tool call 15 s and the turn and session state hooks 60 s, instead of Claude's long default. The guard answers by itself after 20 s (`GUARD_DEADLINE_MS`). A call it had already decided keeps that decision. An undecided one goes ahead only when the tool just reads (`Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `TodoWrite`), with a note; Bash, a write and any other tool are blocked. The check itself is synchronous and cannot be cut short, so the deadline covers a payload that never arrives; the record is bounded separately (3 s) and abandoned when slow, since the decision is already made.
-- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `src/server-net.ts`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
+- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `crates/obd-client/src/lib.rs`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
 - A subagent held by the agent gate for 3 s or more gets a message when it starts (`waited 12s for a free slot`), so a deliberate wait does not look like a hang. The gate's own timeout stays `wait-seconds` + 30 s.
 
 #### Stats export
@@ -1713,7 +1713,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 
 ### Artifacts
 
-`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `src/artifacts.ts` scans the places the agent already writes, per workspace.
+`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `crates/ob-work/src/artifacts/scan.rs` scans the places the agent already writes, per workspace.
 
 | kind | found in |
 | --- | --- |
@@ -1734,7 +1734,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 an agent state emoji (󰎔 empty: just started or cleared, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done but background shells or subagents still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown)
 and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace. Each tab runs its own copy and marks its own tab.
 Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `working`, `needs input`,
-`finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`src/progress.ts`), one cell per stage in four groups:
+`finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`crates/ob-state/src/progress.rs`), one cell per stage in four groups:
 local (plan, implement, local check, check fixes, mob review, review fixes), remote (PR, CI, CI fixes), people (AI review, AI fixes, human review,
 human fixes) and land (sync main, mergeable, merged). Each gate that can find problems is followed by a fix cell. A green `■` is done, a green `▪` is a fix
 cell whose gate found nothing, yellow is running (or being fixed while the agent works), red has failed, a grey `□` is not reached and a grey `▪` was skipped or
@@ -1832,7 +1832,7 @@ a few seconds waits a little longer each time (up to 30s). When the tab is close
 opens it again at the front and returns focus to the tab you were on. A lock in
 `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
-**Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
+**Keys.** Every list pane shares one key table (`crates/ob-life/src/keys.rs`), so a key means the same thing in the sidebar, `@prs`,
 `@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
@@ -1849,7 +1849,7 @@ and its footer legend is built from the same table.
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
-**Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
+**Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator, so a new column is one row in its view's list.
 The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item,
 then back to that ranked list with its plain title. By epic, tickets group under their epic's title (A to Z, those with none
 last) and keep their rank inside each group; the epic step is skipped when no ticket has an epic. By priority, tickets order by

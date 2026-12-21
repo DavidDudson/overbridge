@@ -11,7 +11,7 @@ the same window twice is idempotent when a reader keys on them.
 
 ## Live export
 
-While `overbridge serve` runs, it keeps the default output current, so a reader can treat `<meta>/export/overbridge-stats.jsonl` as a live source and doesn't need to run the command. Every 15 seconds the server checks whether an export is due (`src/server-export.ts`):
+While `overbridge serve` runs, it keeps the default output current, so a reader can treat `<meta>/export/overbridge-stats.jsonl` as a live source and doesn't need to run the command. Every 15 seconds the server checks whether an export is due (`crates/obd/src/export.rs`):
 
 - An offline export runs when a history file changed after the last export started, or a links snapshot changed after it finished. Every export rewrites the links snapshots, so a snapshot written during an export doesn't trigger the next one.
 - An online export, which reads `gh`, runs once an hour so that PR state and lifecycle stay current. It waits while `gh` is paused by a rate limit. Offline exports still run during the pause.

@@ -1,23 +1,18 @@
 ---
 paths:
-  - "src/context-stats.ts"
-  - "test/context-track.test.ts"
   - "crates/ob-turn/src/context.rs"
   - "crates/ob-config/src/root_logs.rs"
   - "crates/ob-work/src/skill.rs"
   - "crates/ob-work/tests/golden/skill-begin*"
   - "crates/ob-work/tests/golden/prereqs-missing.txt"
   - "crates/ob-work/src/item/**"
-  - "src/pm/**"
   - "crates/ob-work/tests/golden/item/**"
 ---
 
-- Keep `context-track.ts` pure and importing `json.ts` only; the hook loads it.
 - Never store prompt or command text in a context record. Keep a memory file's path shortened to `~/`.
 - Give each context column one entry in `callColumns`, `RECENT_COLUMNS` and `COMMAND_COLUMNS`.
-- Add a new load source to `loadsOf` with a case in `test/context-track.test.ts`.
+- Add a new load source to `loadsOf` with a case in its table test.
 
-- Keep `log.ts` pure over injected `LogFs` and clock; it imports `request-redact.ts` only. Never import it from the hook.
 - Call `reportError(component, err, ctx)` in every `catch` that swallows an error in periodic work; never drop it silently.
 - Make loggers never throw, and never delete a running process's open files when pruning.
 - Keep `config.schema.json`'s `logs` and the README in step with `LOGS_KEYS`.

@@ -3,8 +3,6 @@ paths:
   - "crates/ob-diff/**"
   - "crates/ob-diffview/**"
   - "crates/ob-git/**"
-  - "src/diff-*.ts"
-  - "src/difft-*.ts"
   - "crates/ob-work/src/viewer/**"
   - "crates/ob-work/src/turns/**"
   - "crates/ob-work/src/local_review/**"

@@ -1,6 +1,5 @@
 ---
 paths:
-  - "src/server-*.ts"
   - "crates/obd/src/**"
   - "crates/obd-cmd/**"
   - "crates/ob/src/lib.rs"
@@ -11,7 +10,6 @@ paths:
   - "proto/fixtures/reclaim/**"
   - "proto/fixtures/watch/**"
   - "crates/obd/src/session_*.rs"
-  - "src/commands.ts"
 ---
 
 - Run one `obd` per root; `server.pid` is the single-instance lock. Remove only files that are still your own.
@@ -35,7 +33,7 @@ paths:
 - Bound every child and `gh` call (`bounded`/`watchdog`). Children: `ob top refresh` 120 s, `ob stats export` 120 s, `ob top sweep` 10 min.
 - Do not make `obd` depend on `ob-gh`'s HTTP client from `webhook` code. The webhook relevance check reads `<meta>/prlist-prs.json` directly.
 - Verify webhook signatures with HMAC-SHA256 in constant time. Keep the answer order of `decide`: 404, 405, 413, secret 503, signature 401, headers 400, duplicate 200, ping, ignored, JSON 400, hint, 500.
-- Own a tick pass only through `obd serve --own-pass <name>` (`SUPPORTED` in `ticker.rs`); `spawnObd` in `src/server-net.ts` passes it. Keep pass order usage, reap, reclaim, priority; a failed pass must not stop the next.
+- Own a tick pass only through `obd serve --own-pass <name>` (`SUPPORTED` in `ticker.rs`). Keep pass order usage, reap, reclaim, priority; a failed pass must not stop the next.
 - Own the watch tick only through `obd serve --watch-arg`. Take the single flight on `State.watch_pid` so two ticks never run; release it when the tick ends. `<meta>/obd-watch.json` and `<meta>/obd-passes.json` are removed on exit only by their owner.
 - Reap: leave every process alone when the state is not a mapping. Count an unreadable workspace folder as held. Write `reap-pending.json` and `reap.log` as the TypeScript reader expects.
 - Reclaim: store the state before running any step; continue stopped pids before killing a tree (TERM, grace, KILL); a dry run touches nothing. A browser panel (command line holds `--class=overbridge-browser-`) is killed whole before any other victim and is never stopped or reniced. On exit continue every recorded sleeper (`Ticker::retire`).

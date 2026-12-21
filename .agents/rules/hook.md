@@ -15,7 +15,6 @@ paths:
   - "crates/ob-hook/src/cpu.rs"
   - "crates/ob-guard/src/suggest.rs"
   - "crates/ob-hook/src/stop.rs"
-  - "src/finish.ts"
   - "crates/ob-hook/src/missing_path.rs"
 ---
 
@@ -25,14 +24,13 @@ paths:
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.
-- Set every hook's timeout in `agentStateHooks` (`src/scaffold.ts`).
+- Set every hook's timeout in `agentStateHooks` (`crates/ob-ws/src/agent_settings.rs`).
 
 - Exit 2 means block. Fail closed on internal errors, including an unreadable config.
 - Read the guard config only from the root `config.yml`; never from a repo file, so a branch cannot loosen the guard.
 - Keep `ob-guard` rule changes and their fixtures in one PR: a rule or reason change edits its case in `proto/fixtures/guard` by hand. `crates/ob-guard/tests/fixtures.rs` replays every case.
 - Pin agy rules with `proto/fixtures/guard/agy-*.json`. `guard --agy` prints nothing to allow a call, because agy reads `{}` as a deny.
-- The hook imports `server-net.ts` lazily, only where it calls the server. Keep it out of static imports (node:http and node:crypto load cost).
-- `crates/ob-hook/src/agy.rs` imports only `json.ts`. Do not add imports to files the hook loads without reading the hook's load list.
+- Do not add imports to files the hook loads without reading the hook's load list.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
 - Scan every shell word that holds a `/` for a foreign path, not only rooted ones, and fail closed on a relative path after a `cd` the guard cannot resolve.
@@ -46,15 +44,15 @@ paths:
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.
-- Keep the recording order in `run.rs` and the file formats and key order in `state.rs`, `history.rs`, `edits.rs`, `classify.rs`: `src/agent-state.ts` and other readers parse them.
+- Keep the recording order in `run.rs` and the file formats and key order in `state.rs`, `history.rs`, `edits.rs`, `classify.rs`: other readers parse them.
 - Replace a nudge rule's text and its case in `proto/fixtures/nudge/corpus.json` together; `src/corpus_tests.rs` replays every case. The corpus is edited by hand.
 - A new hook event or output file needs a case in `proto/fixtures/hook`; `tests/fixtures.rs` replays it byte for byte (times and ids masked).
 - A new nudge gets its own `OVERBRIDGE_NO_*` switch through `Env::is_off(Nudge)`.
 - Every hook-side network call has a time limit (`POST /gh/invalidate` 800 ms). The guard answers after 20 s (`GUARD_DEADLINE_MS`): a read-only tool proceeds with a note, anything else is blocked.
 - A guard payload that is not a JSON object blocks. `--agy` answers in agy's shape (deny as JSON on stdout, exit 0); keep `proto/fixtures/agy` in step.
-- Blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in step with `src/ask-rule.ts`.
+- Blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in `crates/ob-hook/src/stop.rs`.
 - Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else.
-- Run `test/root-config.test.ts`'s `guard hook` block with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.
+- Run the `guard hook` tests with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.
 - Language-server nudges and refusals stay off unless `OVERBRIDGE_LSP_NUDGE` is set, each with its own off switch. `lsp_rules::opted_in` stays silent without `<meta>/lsp-optin/<ws>`, so no advice names a tool that would refuse.
 - The LSP rule event log (`<meta>/lsp-rules/<ws>.jsonl`) never holds text.
 
