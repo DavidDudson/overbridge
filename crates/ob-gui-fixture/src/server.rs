@@ -53,6 +53,20 @@ fn changed_key(path: &str) -> Option<String> {
     Some(rest.replacen('/', ":", 1))
 }
 
+/// The frame a new stream starts with: the current seq and, for each served view, the seq it last changed at. The window reads
+/// every view when it sees one, so a window that connects after a `switch` still shows the scenario.
+fn snapshot_frame(state: &State) -> String {
+    let keys: serde_json::Map<String, serde_json::Value> = state
+        .table
+        .keys()
+        .filter_map(|path| changed_key(path))
+        .map(|key| (key, serde_json::Value::from(state.seq)))
+        .collect();
+    let data = serde_json::json!({ "seq": state.seq, "keys": keys });
+
+    format!("event: snapshot\nid: {}\ndata: {data}\n\n", state.seq)
+}
+
 fn changed_frame(key: &str, seq: u64) -> String {
     let data = serde_json::json!({ "key": key, "seq": seq });
     format!("event: changed\nid: {seq}\ndata: {data}\n\n")
@@ -187,11 +201,16 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
 /// The change stream: the hello frame, then what `switch` sends, with a comment while it is quiet.
 fn follow(mut stream: UnixStream, shared: &Shared) {
     let (tx, rx) = mpsc::channel();
-    locked(shared).streams.push(tx);
+    let snapshot = {
+        let mut state = locked(shared);
+        state.streams.push(tx);
+        snapshot_frame(&state)
+    };
     let head =
         "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\n\r\n";
     if stream.write_all(head.as_bytes()).is_err()
         || stream.write_all(HELLO_FRAME.as_bytes()).is_err()
+        || stream.write_all(snapshot.as_bytes()).is_err()
     {
         return;
     }
@@ -275,11 +294,14 @@ mod tests {
             .write_all(b"GET /events HTTP/1.1\r\nhost: t\r\n\r\n")
             .expect("sends");
         let mut lines = std::io::BufReader::new(stream).lines();
-        while lines
-            .next()
-            .and_then(Result::ok)
-            .is_some_and(|line| !line.contains("schemaVersion"))
-        {}
+        let mut snapshot = String::new();
+        while !snapshot.contains("\"keys\"") {
+            snapshot = lines.next().and_then(Result::ok).expect("a frame line");
+        }
+        assert!(
+            snapshot.contains("\"sidebar\":0"),
+            "the snapshot names the views: {snapshot}"
+        );
 
         server.switch(Scenario::Waiting);
         let mut keys = Vec::new();
