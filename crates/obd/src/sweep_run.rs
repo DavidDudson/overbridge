@@ -178,10 +178,15 @@ impl Inner {
             .map_err(|_late| format!("sweep timed out after {} s", CHILD_LIMIT.as_secs()))?
             .map_err(|err| format!("sweep could not finish: {err}"))?;
 
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        // the child's own lines (one summary per pass, each refusal) are the sweep's only record
+        for line in stderr.lines().filter(|line| !line.trim().is_empty()) {
+            tracing::info!("{}: {line}", args.join(" "));
+        }
         if out.status.success() {
             return Ok(());
         }
-        let stderr = String::from_utf8_lossy(&out.stderr);
 
         Err(stderr
             .lines()
