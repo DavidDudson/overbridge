@@ -134,6 +134,11 @@ impl Real<'_> {
             .unwrap_or(true)
     }
 
+    fn close_fully(&self) -> Option<bool> {
+        ob_cli::config_get::resolve(self.env, &ob_cli::GitCli, Some(&self.dir.to_string_lossy()))
+            .and_then(|found| ob_config::explicit_close_fully(&found))
+    }
+
     fn zero_comments(&self) -> bool {
         if let Some(own) = self
             .workspace()
@@ -189,6 +194,7 @@ impl Real<'_> {
             default_branch: self.default.clone(),
             review_ship_pr: self.review_ship_pr(),
             zero_comments: self.zero_comments(),
+            close_fully: self.close_fully(),
             watch: self.watch(),
         }
     }
