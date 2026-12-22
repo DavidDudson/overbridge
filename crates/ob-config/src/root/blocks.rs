@@ -4,9 +4,10 @@ use serde_json::json;
 
 use super::{
     ConfigError, Obj, Options, Problems, RootLayers, Value, not_false, parse_agent_gate,
-    parse_agent_launch, parse_bindings, parse_check_wake, parse_decorators, parse_gh_bulk,
-    parse_logs, parse_native_tools, parse_perf, parse_prices, parse_reclaim, parse_request,
-    parse_review_env, parse_timeouts, parse_watch, parse_working_hours, validate_config,
+    parse_agent_launch, parse_agent_roles, parse_bindings, parse_check_wake, parse_decorators,
+    parse_gh_bulk, parse_logs, parse_native_tools, parse_perf, parse_prices, parse_reclaim,
+    parse_request, parse_review_env, parse_timeouts, parse_watch, parse_working_hours,
+    validate_config,
 };
 
 /// `finish`: the root layers and the JSON of the whole file, the parsed blocks first.
@@ -60,6 +61,10 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
         "agentLaunch".into(),
         parse_agent_launch(pred, raw.get("agent-launch")),
     );
+
+    if let Some(roles) = parse_agent_roles(pred, raw.get("agent-roles")) {
+        out.insert("agentRoles".into(), roles);
+    }
 
     if let Some(dir) = pred
         .string(raw, "mods-dir", "", false)

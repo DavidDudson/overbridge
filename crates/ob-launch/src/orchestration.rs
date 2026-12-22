@@ -1,16 +1,20 @@
 //! What starts an orchestration tab's Claude: its argv, settings and env (`firstSessionArgs` and `orchestrationArgs` of `src/claude.ts`).
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use ob_cli::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
 use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
-use ob_ws::{CODE_MODE_ENV, code_mode_default, orchestrator_system_prompt, scaffold_orchestration};
+use ob_ws::{
+    CODE_MODE_ENV, code_mode_default, layer_role, orchestrator_system_prompt,
+    scaffold_orchestration,
+};
 use serde_json::Value;
 
 use crate::failure::Failure;
-use crate::invocation::{Vars, mcp_json};
+use crate::invocation::{Vars, mcp_json, role_of};
 use crate::site::{Site, SiteFiles};
 
 const ROOT_TAB: &str = "@root";
@@ -107,11 +111,15 @@ pub fn launch_of(
     for line in warned.take() {
         drop(writeln!(site.err, "{line}"));
     }
+    let flags = role_of(&layers.to_json(), "orchestrator").map_or_else(
+        || first.clone(),
+        |role| layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args,
+    );
     let argv = orchestration_args(
         &settings.display().to_string(),
         &mcp_json(site),
         &prompt,
-        &first,
+        &flags,
     );
 
     Ok(OrchestrationLaunch {
@@ -143,6 +151,24 @@ mod tests {
 
     fn words(items: &[&str]) -> Vec<String> {
         items.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[rstest]
+    #[case::both(r#"{"agentRoles":{"orchestrator":{"model":"m","effort":"low"}}}"#, &["--model", "m", "--effort", "low"])]
+    #[case::effort_only(r#"{"agentRoles":{"orchestrator":{"effort":"max"}}}"#, &["--effort", "max"])]
+    #[case::empty_role(r#"{"agentRoles":{"orchestrator":{}}}"#, &[])]
+    #[case::other_role(r#"{"agentRoles":{"reviewer":{"model":"m"}}}"#, &[])]
+    #[case::unset("{}", &[])]
+    fn a_role_is_read_from_the_root_config(#[case] root: &str, #[case] want: &[&str]) {
+        let found = role_of(
+            &serde_json::from_str(root).unwrap_or_default(),
+            "orchestrator",
+        );
+
+        assert_eq!(
+            found.map(|launch| launch.args).unwrap_or_default(),
+            words(want)
+        );
     }
 
     #[rstest]

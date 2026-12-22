@@ -10,7 +10,8 @@ mod machine;
 mod notify;
 
 use self::agent::{
-    parse_agent_gate, parse_agent_launch, parse_agent_rules, parse_check_wake, parse_native_tools,
+    parse_agent_gate, parse_agent_launch, parse_agent_roles, parse_agent_rules, parse_check_wake,
+    parse_native_tools,
 };
 use self::bindings::parse_bindings;
 use self::blocks::{assemble, parse_blocks, parse_more, validate_layers};
@@ -40,6 +41,7 @@ const ROOT_KEYS: &[&str] = &[
     "agent",
     "agent-rules",
     "agent-launch",
+    "agent-roles",
     "cpu-priority",
     "reap",
     "agent-gate",

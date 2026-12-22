@@ -13,8 +13,8 @@ use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
     CODE_MODE_ENV, GitSite, PreCommit, admin_prompt, agent_git_env, agy_args, agy_trust,
-    claude_trust, code_mode_default, layer_launch, mcp_config, repo_config, scaffold_plugins,
-    scratch_env,
+    claude_trust, code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config,
+    repo_config, role_launch, scaffold_plugins, scratch_env,
 };
 use serde_json::{Value, json};
 
@@ -86,6 +86,15 @@ fn workspace_claude_args(ws: &str, settings: &Path, mcp: &str, extra: &[String])
     argv
 }
 
+/// The root config's `agent-roles` entry for `role` as the flags it makes; none when the role sets neither model nor effort.
+pub(crate) fn role_of(root: &Value, role: &str) -> Option<AgentLaunch> {
+    let entry = root.pointer(&format!("/agentRoles/{role}"))?;
+    let field = |key: &str| entry.get(key).and_then(Value::as_str);
+    let launch = role_launch(field("model"), field("effort"));
+
+    (!is_empty_launch(&launch)).then_some(launch)
+}
+
 /// The root config's `agent-launch` for `agent`, under the workspace's own launch settings (`agentLaunchOf`).
 fn launch_of_workspace(
     site: &Site<'_>,
@@ -99,7 +108,13 @@ fn launch_of_workspace(
         .pointer(&format!("/agentLaunch/{agent}"))
         .and_then(|found| serde_json::from_value(found.clone()).ok());
 
-    Ok(layer_launch(root.as_ref(), Some(&current_launch(record)?)))
+    let own = layer_launch(root.as_ref(), Some(&current_launch(record)?));
+
+    let role = (agent == "claude")
+        .then(|| role_of(&layers.to_json(), "implementer"))
+        .flatten();
+
+    Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
 }
 
 /// The `--mcp-config` JSON: the tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
