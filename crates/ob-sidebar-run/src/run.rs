@@ -74,6 +74,8 @@ pub struct Io<'a> {
     pub ping: Arc<Ping>,
     /// Goes to the next tab that needs the user, through the server's `next` action; it may block, so the pane runs it on a thread.
     pub next: Arc<dyn Fn() + Send + Sync>,
+    /// Kills a workspace, unsaved work and all; the words it was refused with.
+    pub remove: &'a dyn Fn(&str) -> Option<String>,
     pub err: &'a mut dyn Write,
 }
 
@@ -177,17 +179,6 @@ fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
             })
             .collect(),
     )
-}
-
-fn spawn_detached(program: &[String], args: &[&str]) {
-    if let Some((first, rest)) = program.split_first() {
-        // the child outlives the pane; its failure shows in what it was started to change
-        let _started = Command::new(first)
-            .args(rest)
-            .args(args)
-            .env("OVERBRIDGE_CALLER", "tui")
-            .spawn();
-    }
 }
 
 /// Run `overbridge sidebar [--ws name|@tab]`: the exit code, or none for another `sidebar` command.
@@ -489,21 +480,6 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
             let _started = std::thread::spawn(move || next());
         }
     };
-    let remove = {
-        let program = program.clone();
-
-        move |ws: &str| {
-            if ws.starts_with('@') {
-                return Some(format!(
-                    "{ws} is an orchestration tab, which always stays open; it can't be removed or cleaned up"
-                ));
-            }
-
-            spawn_detached(&program, &["rm", ws]);
-
-            None
-        }
-    };
     let cwd = env.root.join(own);
     let cwd_text = cwd.to_string_lossy().into_owned();
     let site = Site {
@@ -512,7 +488,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         own,
         cwd: &cwd_text,
         program: &program,
-        remove: &remove,
+        remove: io.remove,
     };
     let source = binding_source(env.root.join("config.yml"));
     let mut facts = binding_facts(env, mux, &meta, &program, Rc::clone(&source));

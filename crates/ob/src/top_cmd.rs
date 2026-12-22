@@ -48,23 +48,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     let var = |key: &str| std::env::var(key).ok();
     let mux = ob_life::tmux(&var, None);
     let own = super::self_command();
-    let remove = |ws: &str| {
-        let spawn = ob_life::worker_spawner(&env, own.clone());
-        let io = ob_life::BeginIo {
-            now_ms: super::epoch_ms(),
-            mux: &mux,
-            spawn: &spawn,
-        };
-        let begin = ob_life::Begin {
-            previous: None,
-            landing: ob_life::Landing::Always,
-            cause: None,
-        };
-
-        ob_life::begin_removal(&env, ws, &begin, &io)
-            .err()
-            .map(|fault| fault.to_string())
-    };
+    let remove = |ws: &str| super::begin_removal(&env, &mux, &own, ws, None);
     let cleanable =
         |ws: &str| ob_life::workspace_cleanable(&env, ws, std::time::Duration::from_secs(5));
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());

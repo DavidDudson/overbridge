@@ -103,7 +103,11 @@ impl Controller {
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
     /// None when `key` is not part of a chord and goes on to the pane that has focus.
     pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
-        self.armed_kill = None;
+        // every key passes here before `press`, so the kill key must stay armed
+        if self.awaiting_button || resolve(&WORKSPACE_LIST, &key_name(key)) != Some(Action::Delete)
+        {
+            self.armed_kill = None;
+        }
         if self.awaiting_button {
             self.awaiting_button = false;
             let name = key_name(key);
@@ -668,6 +672,29 @@ mod tests {
             press(&mut controller, "enter", Modifiers::NONE, None),
             Outcome::Idle
         );
+    }
+
+    #[test]
+    fn dd_kills_when_keys_arrive_as_the_window_sends_them() {
+        let armed = Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned());
+        let cases = [
+            (vec!["d", "d"], Outcome::Act(kill_call("a"))),
+            (vec!["d", "r", "d"], armed.clone()),
+            (vec!["d"], armed),
+        ];
+
+        for (keys, expected) in cases {
+            let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+            let mut last = Outcome::Idle;
+            for name in &keys {
+                // the window's capture handler asks for a leader chord first
+                last = controller
+                    .leader_press(&key(name, Modifiers::NONE))
+                    .unwrap_or_else(|| press(&mut controller, name, Modifiers::NONE, None));
+            }
+
+            assert_eq!(last, expected, "{keys:?}");
+        }
     }
 
     #[test]
