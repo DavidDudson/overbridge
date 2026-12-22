@@ -25,6 +25,12 @@
    "ok": false
   },
   {
+   "secret": "s3cret",
+   "body": "{}",
+   "header": "sha256=adbde1ce40c89c14215687d5d762a47df6dfaefcfad61e2e86718ffc8498571b0",
+   "ok": false
+  },
+  {
    "secret": "",
    "body": "{}",
    "header": "sha256=22f8eea909400af98adf3681a9f31923ef6b7fcba4abb553d92823a3e9d5c25e",
