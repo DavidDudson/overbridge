@@ -1,4 +1,4 @@
-//! One simulated day of PR list refreshes against a scripted GitHub, priced in GraphQL points: the Rust path of the points bench
+//! A simulated window of PR list refreshes against a scripted GitHub, priced in GraphQL points: the Rust path of the points bench
 //! (`examples/prlist_points.rs` prints it, `tests/prlist_points.rs` pins it).
 //! It replays `crates/ob-gh/tests/fixtures/prlist-day.json` over the four PRs recorded in `prlist-read.json`.
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-//! Every case in `golden/cases.txt` over a fresh fixture root, compared with what the TypeScript CLI printed and left in `state.json`.
+//! Every case in `golden/cases.txt` over a fresh fixture root, compared with the output and `state.json` frozen beside it.
 
 mod common;
 
@@ -393,14 +393,17 @@ fn split_case(line: &str) -> Res<(&str, &str, &str)> {
     ))
 }
 
-#[test]
-fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
+/// The `cases.txt` line of the case named `name`, run over a fresh fixture root and compared with its golden.
+fn check_case(name: &str) -> Res<()> {
     let cases = std::fs::read_to_string(golden_dir().join("cases.txt"))?;
-    let mut ran = 0_u32;
-
-    for line in cases
+    let line = cases
         .lines()
-        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .find(|line| {
+            line.split('|')
+                .next()
+                .is_some_and(|first| first.trim() == name)
+        })
+        .ok_or("no such case in cases.txt")?;
     {
         let (name, bound, args) = split_case(line)?;
         let variant = name.split('-').next().ok_or("case prefix")?;
@@ -499,10 +502,42 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let want = std::fs::read_to_string(golden_dir().join(format!("{name}.txt")))?;
 
         assert_eq!(text.trim_end(), want.trim_end(), "case {name}");
-        ran += 1;
     }
 
-    assert!(ran >= 60, "ran {ran} cases");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn every_case_prints_and_writes_what_the_golden_says(
+    #[files("tests/golden/*.txt")]
+    #[exclude("cases\\.txt$")]
+    path: PathBuf,
+) -> Res<()> {
+    let name = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or("case file name")?;
+
+    check_case(name)
+}
+
+#[test]
+fn every_case_has_a_golden_and_every_golden_a_case() -> Res<()> {
+    let cases = std::fs::read_to_string(golden_dir().join("cases.txt"))?;
+    let mut named: Vec<String> = cases
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| split_case(line).map(|(name, ..)| name.to_owned()))
+        .collect::<Res<_>>()?;
+    let mut files: Vec<String> = std::fs::read_dir(golden_dir())?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter_map(|file| file.strip_suffix(".txt").map(str::to_owned))
+        .filter(|stem| stem != "cases")
+        .collect();
+    named.sort();
+    files.sort();
+
+    assert_eq!(named, files);
 
     Ok(())
 }

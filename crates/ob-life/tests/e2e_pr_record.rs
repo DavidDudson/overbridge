@@ -88,7 +88,7 @@ fn build(world: &World, spec: &Value, bin: &Path) -> Res<()> {
 }
 
 #[test]
-fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
+fn every_case_prints_and_writes_what_the_golden_says() -> Res<()> {
     let dir = golden_dir().join("pr-record");
     let mut names: Vec<String> = std::fs::read_dir(&dir)?
         .filter_map(Result::ok)

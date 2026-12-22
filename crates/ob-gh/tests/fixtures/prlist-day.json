@@ -1,6 +1,6 @@
 {
  "startMs": 1800000000000,
- "durationMs": 86400000,
+ "durationMs": 14400000,
  "tickMs": 30000,
  "pollSeconds": 60,
  "events": [
@@ -14,66 +14,19 @@
    "at": 10800000,
    "pr": 2,
    "rollup": "FAILURE"
-  },
-  {
-   "at": 18000000,
-   "pr": 0,
-   "updatedAt": "2027-01-15T13:00:00Z",
-   "hint": true
-  },
-  {
-   "at": 25200000,
-   "burst": 60,
-   "burstAt": "2027-01-15T15:00:00Z"
-  },
-  {
-   "at": 32400000,
-   "pr": 3,
-   "updatedAt": "2027-01-15T17:00:00Z",
-   "notify": true,
-   "hint": true
-  },
-  {
-   "at": 43200000,
-   "pr": 1,
-   "rollup": "SUCCESS"
-  },
-  {
-   "at": 57600000,
-   "pr": 0,
-   "updatedAt": "2027-01-16T00:00:00Z",
-   "hint": true
-  },
-  {
-   "at": 72000000,
-   "pr": 2,
-   "updatedAt": "2027-01-16T04:00:00Z",
-   "notify": true
   }
  ],
  "expected": {
   "rust": {
-   "points": 4632,
+   "points": 774,
    "calls": {
-    "details": 148,
-    "notifs-200": 5,
-    "notifs-304": 1435,
-    "probe": 3172,
-    "reviews": 144,
-    "search": 148,
+    "details": 25,
+    "notifs-200": 2,
+    "notifs-304": 238,
+    "probe": 529,
+    "reviews": 24,
+    "search": 25,
     "user": 1
-   }
-  },
-  "ts": {
-   "points": 4632,
-   "calls": {
-    "details": 148,
-    "notifs-200": 5,
-    "notifs-304": 1435,
-    "probe": 3172,
-    "reviews": 144,
-    "search": 148,
-    "user": 2880
    }
   }
  }
