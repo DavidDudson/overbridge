@@ -46,8 +46,9 @@ test-mods:
 rust-build:
     cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked
 
+# cargo-nextest: one process per test, a hung test is killed (.config/nextest.toml). The workspace has no doctests.
 rs-test:
-    cargo test --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --profile ci
+    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --cargo-profile ci
 
 rs-fmt:
     cargo fmt --all --check
