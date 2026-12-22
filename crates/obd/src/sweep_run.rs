@@ -132,9 +132,54 @@ impl SweepHandle {
     }
 }
 
+/// Milliseconds of a duration such as `30s`, `1m` or `1m30s`; none for any other text.
+fn parse_ms(text: &str) -> Option<u64> {
+    let mut rest = text.trim();
+    let mut total = 0_u64;
+
+    if rest.is_empty() {
+        return None;
+    }
+    while !rest.is_empty() {
+        let digits = rest.find(|found: char| !found.is_ascii_digit())?;
+        let (count, tail) = rest.split_at(digits);
+        let (unit, ms) = ["ms", "s", "m", "h", "d"]
+            .into_iter()
+            .zip([1_u64, 1_000, 60_000, 3_600_000, 86_400_000])
+            .find(|(unit, _)| {
+                tail.starts_with(unit) && (*unit != "m" || !tail.starts_with("ms"))
+            })?;
+
+        total = total.saturating_add(count.parse::<u64>().ok()?.saturating_mul(ms));
+        rest = tail.strip_prefix(unit)?;
+    }
+
+    Some(total)
+}
+
+/// `life.sweep-interval` of the root config (read each beat, so an edit holds at once); the default when unset or unreadable, never below the beat.
+fn interval_ms(root: &Path) -> u64 {
+    std::fs::read_to_string(root.join("config.yml"))
+        .ok()
+        .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
+        .and_then(|top| {
+            top.pointer("/life/sweep-interval")
+                .and_then(Value::as_str)
+                .and_then(parse_ms)
+        })
+        .unwrap_or(MERGE_SWEEP_MS)
+        .max(
+            crate::daemon::SWEEP_TICK
+                .as_millis()
+                .try_into()
+                .unwrap_or(5_000),
+        )
+}
+
 impl Inner {
     /// Take the interval's claim under the state lock: true once per `MERGE_SWEEP_MS`.
     fn claim(&self, now: u64) -> Result<bool, String> {
+        let every = interval_ms(&self.root);
         let state = self.meta.join("state.json");
         let lock = self.meta.join("state.lock");
         let claimed = ob_fs::update_json(
@@ -145,7 +190,7 @@ impl Inner {
             |value: &mut Value| -> Result<bool, Infallible> {
                 let at = value.get("mergeSweepAt").and_then(Value::as_u64);
 
-                if !is_due(at, now, MERGE_SWEEP_MS) {
+                if !is_due(at, now, every) {
                     return Ok(false);
                 }
                 if let Some(object) = value.as_object_mut() {
@@ -178,10 +223,15 @@ impl Inner {
             .map_err(|_late| format!("sweep timed out after {} s", CHILD_LIMIT.as_secs()))?
             .map_err(|err| format!("sweep could not finish: {err}"))?;
 
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        // the child's own lines (one summary per pass, each refusal) are the sweep's only record
+        for line in stderr.lines().filter(|line| !line.trim().is_empty()) {
+            tracing::info!("{}: {line}", args.join(" "));
+        }
         if out.status.success() {
             return Ok(());
         }
-        let stderr = String::from_utf8_lossy(&out.stderr);
 
         Err(stderr
             .lines()
@@ -237,6 +287,33 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[rstest::rstest]
+    #[case("1m", Some(60_000))]
+    #[case("30s", Some(30_000))]
+    #[case("1m30s", Some(90_000))]
+    #[case("250ms", Some(250))]
+    #[case("2h", Some(7_200_000))]
+    #[case("", None)]
+    #[case("60", None)]
+    #[case("m", None)]
+    #[case("5x", None)]
+    fn a_duration_is_read_in_milliseconds(#[case] text: &str, #[case] want: Option<u64>) {
+        assert_eq!(parse_ms(text), want);
+    }
+
+    #[test]
+    fn the_interval_comes_from_the_root_config_and_never_drops_below_the_beat() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let read = |text: &str| {
+            std::fs::write(dir.path().join("config.yml"), text).expect("config");
+            interval_ms(dir.path())
+        };
+
+        assert_eq!(read("life:\n  sweep-interval: 5m\n"), 300_000);
+        assert_eq!(read("life:\n  sweep-interval: 1s\n"), 5_000);
+        assert_eq!(read("lsp:\n  enabled: false\n"), MERGE_SWEEP_MS);
+    }
 
     fn root_with_state() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -395,9 +395,12 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_perf(PerfHandle::new(&cfg.root));
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
     core.set_view(ViewHandle::new(&cfg.root));
-    let Some(up) = core.upstream().map(|unit| unit.sock().to_path_buf()) else {
-        return;
-    };
+    // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
+    core.set_sweep(SweepHandle::live(&cfg.root));
+    core.set_keep(KeepHandle::live(&cfg.root));
+    core.set_wake(WakeHandle::new(&cfg.root));
+    // the TS server's socket, told about invalidations; with none, nothing is told
+    let up = core.upstream().map(|unit| unit.sock().to_path_buf());
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,
@@ -431,9 +434,6 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
     core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
-    core.set_sweep(SweepHandle::live(&cfg.root));
-    core.set_keep(KeepHandle::live(&cfg.root));
-    core.set_wake(WakeHandle::new(&cfg.root));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
     core.set_batch(live(Arc::new(gh.clone()), Arc::clone(&gate), &cfg.root));
@@ -446,11 +446,11 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         settings,
         Links {
             root: cfg.root.clone(),
-            upstream: Some(up.clone()),
+            upstream: up.clone(),
             also: Arc::new(move |repo, numbers| context.invalidate(repo, numbers)),
         },
     ));
-    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, Some(up));
+    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, up);
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone()));
     core.set_prlist(PrListHandle::new(service));
@@ -465,7 +465,7 @@ mod tests {
     use crate::version::BuildId;
 
     #[tokio::test]
-    async fn perf_and_views_are_served_when_there_is_no_upstream_to_front() {
+    async fn perf_views_sweep_keep_and_wake_are_served_when_there_is_no_upstream_to_front() {
         let dir = tempfile::tempdir().expect("tempdir");
         let id = BuildId {
             version: "v1".to_owned(),
@@ -487,6 +487,15 @@ mod tests {
 
         install(cfg, Arc::clone(&core)).await;
 
-        assert_eq!((core.perf().is_some(), core.view().is_some()), (true, true));
+        assert_eq!(
+            (
+                core.perf().is_some(),
+                core.view().is_some(),
+                core.sweep().is_some(),
+                core.keep().is_some(),
+                core.wake().is_some(),
+            ),
+            (true, true, true, true, true)
+        );
     }
 }

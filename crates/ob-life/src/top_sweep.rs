@@ -443,6 +443,21 @@ fn remove_all(ctx: &mut Ctx<'_>, session: &dyn Session, removals: &[ob_sweep::Re
     }
 }
 
+/// One line per pass: how many workspaces were considered, what became of them, and which checks failed.
+fn summary(outcome: &ob_sweep::SweepOutcome) -> String {
+    let all = outcome.all();
+    let count = |want: Verdict| all.values().filter(|verdict| **verdict == want).count();
+
+    format!(
+        "sweep: considered {}, kept {}, unsaved {}, removing {}, failed reads {}",
+        all.len(),
+        count(Verdict::Keep),
+        count(Verdict::MergedUnsaved),
+        outcome.removals.len(),
+        outcome.faulted.len(),
+    )
+}
+
 /// `overbridge top sweep`: the words after `sweep`. Options are read and ignored, as TypeScript did.
 pub(crate) fn run(
     ctx: &mut Ctx<'_>,
@@ -479,6 +494,7 @@ pub(crate) fn run(
     resolve_blocked(ctx);
     apply_marks(ctx, &state, workspaces, &outcome);
     remove_all(ctx, session, &outcome.removals);
+    log(ctx, &summary(&outcome));
 
     Ok(0)
 }
@@ -487,7 +503,37 @@ pub(crate) fn run(
 mod tests {
     use rstest::rstest;
 
-    use super::is_segment;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use ob_proto::state::CleanupCause;
+    use ob_sweep::{Removal, SweepOutcome, Verdict};
+
+    use super::{is_segment, summary};
+
+    #[test]
+    fn a_pass_says_what_it_considered_kept_and_removed() {
+        let verdicts = BTreeMap::from([
+            ("a".to_owned(), Verdict::Remove),
+            ("b".to_owned(), Verdict::Keep),
+            ("c".to_owned(), Verdict::MergedUnsaved),
+            ("d".to_owned(), Verdict::Keep),
+        ]);
+        let outcome = SweepOutcome {
+            verdicts,
+            marked: BTreeMap::new(),
+            faults: vec!["d: merged-PR check failed: x".to_owned()],
+            faulted: BTreeSet::from(["d".to_owned()]),
+            removals: vec![Removal {
+                ws: "a".to_owned(),
+                cause: CleanupCause::Merged,
+            }],
+        };
+
+        assert_eq!(
+            summary(&outcome),
+            "sweep: considered 4, kept 2, unsaved 1, removing 1, failed reads 1"
+        );
+    }
 
     #[rstest]
     #[case("w1", true)]

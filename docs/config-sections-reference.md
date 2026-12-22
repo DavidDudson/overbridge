@@ -50,6 +50,7 @@ Reload: hot. Set from: the root config.yml only.
 | `life.branches.enabled` | boolean | `true` | Whether the server's sweep runs `branches prune --auto` at all. |
 | `life.branches.interval` | string (such as 30s) | `"6h"` | Least time between two automatic culls. |
 | `life.branches.dry-run-first` | boolean | `true` | Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete. |
+| `life.sweep-interval` | string (such as 30s) | `"1m"` | Least time between two runs of the server's merged-PR sweep (`overbridge top sweep`); the server looks every 5s, so less than that runs every 5s. |
 
 ## lsp
 

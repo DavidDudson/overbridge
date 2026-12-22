@@ -99,7 +99,7 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|err| format!("could not start {program}: {err}"))?;
@@ -120,7 +120,11 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
-            Err(format!("{program} exited with {}", out.status))
+            Err(format!(
+                "{program} exited with {}{}",
+                out.status,
+                crate::job_record::last_line(&out.stderr)
+            ))
         }
     })
 }
@@ -497,7 +501,7 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
             .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
         else {
@@ -508,6 +512,13 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
             .ok()
             .and_then(Result::ok)
             .map_or_else(String::new, |opts| {
+                if !opts.status.success() {
+                    tracing::warn!(
+                        "{program} exited with {}{}",
+                        opts.status,
+                        crate::job_record::last_line(&opts.stderr)
+                    );
+                }
                 String::from_utf8_lossy(&opts.stdout).into_owned()
             })
     })

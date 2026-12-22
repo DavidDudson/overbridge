@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Workspace lifecycle tunables.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct LifeSection {
     /// `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
@@ -20,6 +20,20 @@ pub struct LifeSection {
     pub start_many: StartMany,
     /// `overbridge branches prune`: the regular cull of local branches no workspace holds, which the server's sweep runs.
     pub branches: Branches,
+    /// Least time between two runs of the server's merged-PR sweep (`overbridge top sweep`); the server looks every 5s, so less than that runs every 5s.
+    pub sweep_interval: Duration,
+}
+
+impl Default for LifeSection {
+    fn default() -> Self {
+        Self {
+            cleanup: Cleanup::default(),
+            remove: Remove::default(),
+            start_many: StartMany::default(),
+            branches: Branches::default(),
+            sweep_interval: Duration::from(Millis::from(60_000)),
+        }
+    }
 }
 
 /// The server's regular branch cull. Only the root `config.yml` sets it.
@@ -208,7 +222,8 @@ mod tests {
             }, "start-many": {
                 "max-jobs": 4, "wait": "2m", "stagger": "10s", "max-queue-waiting": 6,
                 "child-timeout": "10m", "poll": "1s", "remove-timeout": "15m",
-            }, "branches": { "enabled": true, "interval": "6h", "dry-run-first": true } })
+            }, "branches": { "enabled": true, "interval": "6h", "dry-run-first": true },
+                "sweep-interval": "1m" })
         );
     }
 

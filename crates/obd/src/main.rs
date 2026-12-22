@@ -3,6 +3,8 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+mod log_file;
+
 use std::process::ExitCode;
 use std::time::SystemTime;
 
@@ -12,6 +14,7 @@ use obd::files::pid_alive;
 use obd::pass;
 use obd::ticker::SUPPORTED;
 use tokio::signal::unix::{SignalKind, signal};
+use tracing_subscriber::fmt::writer::MakeWriterExt as _;
 
 #[derive(Debug, Parser)]
 #[command(name = "obd", version, about = "overbridge daemon")]
@@ -109,14 +112,6 @@ fn run_hold(cli: &Cli) -> Option<ExitCode> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive(tracing::Level::INFO.into()),
-        )
-        .with_writer(std::io::stderr)
-        .init();
-
     let cli = Cli::parse();
     if let Some(code) = run_hold(&cli) {
         return Ok(code);
@@ -129,6 +124,20 @@ async fn main() -> anyhow::Result<ExitCode> {
         rustix::process::getuid().as_raw(),
         &std::env::temp_dir(),
     );
+
+    // the daemon starts with no stderr: its log file is the only place its passes, sweep and watch can be read
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive(tracing::Level::INFO.into()),
+        )
+        .with_ansi(false)
+        .with_writer(std::io::stderr.and(log_file::LogFile::new(
+            &obd::files::meta_dir(&cfg.root).join("logs"),
+            cfg.pid,
+            &cfg.id.version,
+        )))
+        .init();
 
     // an upgrade replaces the binary's path, so its absence says this daemon is old
     cfg.worker_file = std::env::current_exe().ok();
