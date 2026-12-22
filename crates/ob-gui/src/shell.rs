@@ -32,6 +32,7 @@ use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
+use crate::stub;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
@@ -87,6 +88,8 @@ pub(crate) struct Launch {
     pub(crate) options: Options,
     pub(crate) theme: Theme,
     pub(crate) settings: Settings,
+    /// The stub daemon the window runs against, when `OB_GUI_STUB` or `--demo` asked for one.
+    pub(crate) stub: Option<ob_gui_fixture::Server>,
 }
 
 /// The root view of the window.
@@ -108,6 +111,8 @@ pub(crate) struct Shell {
     theme: Theme,
     controller: Controller,
     settings: Settings,
+    /// The stub daemon the window runs against; dropping it removes its socket.
+    stub: Option<ob_gui_fixture::Server>,
     /// The `gui-views` section as the server served it at start.
     section: GuiViewsSection,
     /// Where actions the list keys ask for are posted.
@@ -207,6 +212,7 @@ impl Shell {
             )),
             _list: list,
             started: launch.started,
+            stub: launch.stub,
             requests,
             proposals,
             review,
@@ -988,6 +994,13 @@ impl Shell {
 
     /// A palette choice of a button goes to the pane that is open; with none it is only logged.
     fn press_button(&mut self, button: &str) {
+        if let Some(scenario) = stub::scenario_of(button) {
+            self.notice = self.stub.as_ref().map(|server| {
+                server.switch(scenario);
+                format!("scenario: {}", scenario.name())
+            });
+            return;
+        }
         if let Some(top) = self.top.as_mut() {
             top.host.press(button);
         } else {

@@ -23,6 +23,7 @@ mod review_host;
 mod shell;
 mod sidebar;
 mod stderr_log;
+mod stub;
 mod tabs;
 mod terminals;
 #[cfg(test)]
@@ -54,13 +55,16 @@ const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 700.0;
 
 /// The window's key state: an empty list and the palette commands for the list keys. The server fills the list and the buttons in.
-fn controller() -> Controller {
+fn controller(stubbed: bool) -> Controller {
     let mut commands = action_commands(&WORKSPACE_LIST);
     commands.push(Command {
         title: "Browser: show or hide in the diff pane".to_owned(),
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
     commands.extend(tabs::commands());
+    if stubbed {
+        commands.extend(stub::commands());
+    }
     let window_available = !matches!(
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
@@ -112,8 +116,29 @@ fn main() {
         .unwrap_or_default();
         ob_gui_api::Theme::darcula()
     });
-    let mut controller = controller();
-    let settings = Settings::from_lookup(|name| std::env::var(name).ok());
+    let lookup = |name: &str| std::env::var(name).ok();
+    let scenario = stub::requested(lookup, std::env::args().skip(1)).unwrap_or_else(|message| {
+        writeln!(std::io::stderr(), "ob-gui: {message}").unwrap_or_default();
+        std::process::exit(2);
+    });
+    let stub = scenario.and_then(|scenario| {
+        let sock = stub::socket_path(lookup, std::process::id());
+        ob_gui_fixture::Server::start(&sock, scenario)
+            .map_err(|error| {
+                writeln!(
+                    std::io::stderr(),
+                    "ob-gui: stub {}: {error}",
+                    sock.display()
+                )
+                .unwrap_or_default();
+            })
+            .ok()
+    });
+    let mut controller = controller(stub.is_some());
+    let mut settings = Settings::from_lookup(lookup);
+    if let Some(server) = stub.as_ref() {
+        settings.sock = Some(server.sock().to_path_buf());
+    }
     if options.report_first_frame {
         writeln!(
             std::io::stderr(),
@@ -137,12 +162,13 @@ fn main() {
                 ..WindowOptions::default()
             },
             move |_, cx| {
-                cx.new(|cx| {
+                cx.new(move |cx| {
                     let launch = Launch {
                         started,
                         options,
                         theme,
                         settings,
+                        stub,
                     };
                     Shell::new(launch, controller, cx.focus_handle(), cx)
                 })

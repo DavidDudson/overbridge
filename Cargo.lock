@@ -5024,6 +5024,7 @@ dependencies = [
  "ob-gui-chat",
  "ob-gui-diff",
  "ob-gui-diff-gpui",
+ "ob-gui-fixture",
  "ob-gui-views",
  "ob-proto",
  "ob-section",
@@ -5082,6 +5083,14 @@ dependencies = [
  "tree-sitter-highlight",
  "tree-sitter-json",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "ob-gui-fixture"
+version = "2.2.0"
+dependencies = [
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]
