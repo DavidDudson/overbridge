@@ -1,4 +1,4 @@
-//! GraphQL points per hour of the PR list refresh over one simulated day, Rust path (obd's `LiveDeps` and `PrListService` over a
+//! GraphQL points per hour of the PR list refresh over a simulated window, Rust path (obd's `LiveDeps` and `PrListService` over a
 //! scripted GitHub); it prints one JSON line. Run:
 //! `cargo run --release -p obd --example prlist_points`.
 #[path = "../tests/points/mod.rs"]

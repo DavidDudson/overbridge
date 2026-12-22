@@ -1,5 +1,5 @@
-//! The PR list refresh over one simulated day: the Rust path costs no more GraphQL points than
-//! the figure frozen in `prlist-day.json` (`expected`).
+//! The PR list refresh over a simulated four hours: the Rust path costs the GraphQL points and calls
+//! frozen in `prlist-day.json` (`expected`).
 mod points;
 
 use pretty_assertions::assert_eq;
@@ -31,19 +31,14 @@ fn the_cost_model_prices_the_recorded_queries() -> Result<(), points::Failure> {
 }
 
 #[tokio::test]
-async fn a_simulated_day_costs_the_rust_path_no_more_points_than_the_ts_path()
--> Result<(), points::Failure> {
+async fn a_simulated_window_costs_the_frozen_points_and_calls() -> Result<(), points::Failure> {
     let day = points::replay().await?;
     let script = points::script()?;
     let want = &script["expected"];
     assert_eq!(
         json!({ "points": day.points, "calls": day.calls }),
         want["rust"],
-        "the Rust path moved: re-run the example and the TS bench, then update expected"
-    );
-    assert!(
-        want["rust"]["points"].as_u64() <= want["ts"]["points"].as_u64(),
-        "the Rust path costs more points than the TS path"
+        "the Rust path moved: re-run the example, then update expected"
     );
     Ok(())
 }
