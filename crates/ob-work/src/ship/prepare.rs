@@ -58,7 +58,36 @@ pub(super) struct Plain {
     pub default_branch: String,
     pub review_ship_pr: bool,
     pub zero_comments: bool,
+    pub close_fully: Option<bool>,
     pub watch: bool,
+}
+
+/// The viewer's role on the repo and whether `gh` could read it; a failed read is recorded in `errors`.
+fn viewer_permission(run: &dyn Run, errors: &RefCell<Vec<String>>) -> (String, bool) {
+    let viewed = run.gh(&[
+        "repo",
+        "view",
+        "--json",
+        "viewerPermission",
+        "--jq",
+        ".viewerPermission",
+    ]);
+
+    if !viewed.ok {
+        errors.borrow_mut().push(format!(
+            "gh repo view failed, so ownership is unknown: {}",
+            viewed.why()
+        ));
+    }
+
+    (viewed.stdout.clone(), viewed.ok)
+}
+
+/// The effective close-fully rule and why; a failed permission read counts as an unknown role.
+fn close_fully_value(explicit: Option<bool>, read: bool, permission: &str) -> Value {
+    let close = ob_config::close_fully(explicit, read.then_some(permission));
+
+    json!({"on": close.on, "reason": close.reason})
 }
 
 /// `gh pr view` says this, with a failing exit, when the branch has no PR yet: that is an answer, not a failure.
@@ -158,22 +187,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     let base = below
         .clone()
         .unwrap_or_else(|| format!("origin/{}", plain.default_branch));
-    let viewed = run.gh(&[
-        "repo",
-        "view",
-        "--json",
-        "viewerPermission",
-        "--jq",
-        ".viewerPermission",
-    ]);
-    let permission = viewed.stdout.clone();
-
-    if !viewed.ok {
-        errors.borrow_mut().push(format!(
-            "gh repo view failed, so ownership is unknown: {}",
-            viewed.why()
-        ));
-    }
+    let (permission, permission_read) = viewer_permission(run, &errors);
     let range = format!("{base}..HEAD");
     let ahead = parse_ahead(&git(&["log", "--format=%h%x09%s", &range]));
     let pre_commit = run.pre_commit(&base);
@@ -228,6 +242,10 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("pr".to_owned(), pr);
     out.insert("reviewShipPr".to_owned(), json!(plain.review_ship_pr));
     out.insert("zeroComments".to_owned(), json!(plain.zero_comments));
+    out.insert(
+        "closeFully".to_owned(),
+        close_fully_value(plain.close_fully, permission_read, &permission),
+    );
     out.insert("watch".to_owned(), json!(watch));
 
     out.insert("errors".to_owned(), json!(errors.into_inner()));

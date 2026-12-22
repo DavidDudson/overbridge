@@ -52,6 +52,7 @@ impl World {
             default_branch: self.text("defaultBranch").unwrap_or_default(),
             review_ship_pr: self.flag("reviewShipPr"),
             zero_comments: self.flag("zeroComments"),
+            close_fully: self.0.get("closeFully").and_then(Value::as_bool),
             watch: self.flag("watch"),
         }
     }
@@ -143,7 +144,7 @@ fn every_prepare_prints_what_typescript_printed() {
     names.sort();
     assert_eq!(
         names.len(),
-        26,
+        29,
         "a case went missing or was added without its golden"
     );
 
