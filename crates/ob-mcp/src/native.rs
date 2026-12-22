@@ -401,13 +401,22 @@ mod tests {
     #[rstest]
     #[case("repo", "repo add x y")]
     #[case("repo", "config get")]
-    #[case("status", "status --bogus")]
     fn what_ob_cli_cannot_judge_is_the_childs(#[case] listed: &str, #[case] argv: &str) {
         let (_dir, env) = root_with("");
         let ran = native(listed).with_env(env).run(&words(argv));
 
         assert_eq!(ran.code, 9);
         assert_eq!(ran.stdout, argv);
+    }
+
+    #[test]
+    fn a_ported_command_with_an_unknown_flag_is_refused_here_and_starts_no_child() {
+        let (_dir, env) = root_with("");
+        let ran = native("status").with_env(env).run(&words("status --bogus"));
+
+        assert_eq!(ran.code, 1);
+        assert_eq!(ran.stdout, "");
+        assert!(ran.stderr.starts_with("overbridge: "), "{}", ran.stderr);
     }
 
     #[test]
