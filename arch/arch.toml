@@ -30,7 +30,7 @@ ob-diffview = 1
 ob-gui-diff = 2
 ob-gui-diff-gpui = 3
 ob-fs = 0
-ob-gui-fixture = 0   # a test double: canned obd replies, no workspace dependency
+ob-gui-fixture = 0    # a test double: canned obd replies, no workspace dependency
 ob-feed = 1
 ob-gui-api = 0
 ob-gui = 4            # hosts the panes of ob-gui-views (2) and ob-gui-diff-gpui (3)
@@ -215,7 +215,7 @@ ob-check = 75
 ob-checkq = 215       # +wake store and holder helpers of the agent hold/wake path (#805)
 ob-cli = 130
 ob-comments = 4
-ob-config = 48        # +ConfigError::refusal: the message `ob config` words an error with
+ob-config = 52        # +ConfigError::refusal: the message `ob config` words an error with; +CloseFully, close_fully and explicit_close_fully: the `agent.close-fully` rule and its reason
 ob-diff = 43
 ob-diffview = 20
 ob-gui-diff = 81
@@ -318,7 +318,7 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
-"crates/ob-config/src/repo/mod.rs" = 1284
+"crates/ob-config/src/repo/mod.rs" = 1291
 "crates/ob/src/main.rs" = 1559               # +decide_remote: the review pane forwards a decision to the daemon
 "crates/ob-mux/src/tmux.rs" = 1055
 "crates/ob-checkq/src/run.rs" = 1036         # the typed StopError of #1287

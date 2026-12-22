@@ -152,8 +152,11 @@ icebox:
 
 # Zero-comments mode: agents add no code comments and make no README or docs edits while they work.
 # `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.
+# Close-fully rule: a PR always closes its item, and each gap it leaves becomes a new follow-up ticket.
+# Unset: on when you are the repo's ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.
 # agent:
 #   zero-comments: true
+#   close-fully: true
 
 # Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards, and with `lists` badges and
 # columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints
