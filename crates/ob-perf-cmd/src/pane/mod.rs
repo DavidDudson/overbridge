@@ -7,11 +7,12 @@ use std::time::SystemTime;
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_perf::{
     COMMAND_DEFAULT, CommandSource, DENIAL_DEFAULT, DashboardExtra, DashboardView, ERROR_DEFAULT,
-    ErrorsScreen, FilterNote, ListCursor, MachineFrame, REPO_COLUMNS, REPO_DEFAULT,
-    SESSIONS_CHROME, USAGE_DEFAULT, UsageFrame, VIEW_CHROME, ViewFrame, WORKSPACE_COLUMNS,
-    WORKSPACE_DEFAULT, dashboard_max_offset, dashboard_view, list_commands, list_denials,
-    list_errors, list_repos, list_sessions, list_usage, render_commands, render_dashboard,
-    render_denials, render_errors, render_machine, render_repos, render_sessions, render_usage,
+    ErrorsScreen, FilterNote, ListCursor, MachineFrame, PROC_DEFAULT, ProcsState, REPO_COLUMNS,
+    REPO_DEFAULT, SESSIONS_CHROME, USAGE_DEFAULT, UsageFrame, UsageSnapshot, VIEW_CHROME,
+    ViewFrame, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT, dashboard_max_offset, dashboard_view,
+    list_commands, list_denials, list_errors, list_repos, list_sessions, list_usage, proc_rows,
+    render_commands, render_dashboard, render_denials, render_errors, render_machine, render_procs,
+    render_repos, render_sessions, render_usage,
 };
 use ob_table::{SortState, flip_direction, keep_selected, step_column};
 
@@ -51,6 +52,7 @@ enum View {
     Usage,
     Machine,
     Errors,
+    Procs,
 }
 
 /// What a sessions row is: one workspace, or one repo.
@@ -72,6 +74,11 @@ enum Step {
 pub struct PerfPane<'a> {
     host: &'a mut dyn Host,
     file: PathBuf,
+    usage_file: PathBuf,
+    usage_loaded: Option<SystemTime>,
+    usage: Option<UsageSnapshot>,
+    expanded: Vec<String>,
+    tree: bool,
     loaded: Option<SystemTime>,
     views: Views,
     empty: Window,
@@ -99,10 +106,16 @@ impl<'a> PerfPane<'a> {
     /// A pane over `<meta>/perf.json`, showing what the file holds now.
     pub fn new(meta: &Path, host: &'a mut dyn Host) -> Self {
         let file = meta.join("perf.json");
+        let usage_file = meta.join("usage.json");
         let polled_at = host.now_ms();
         let mut pane = Self {
             host,
             file,
+            usage_file,
+            usage_loaded: None,
+            usage: None,
+            expanded: Vec::new(),
+            tree: false,
             loaded: None,
             views: Views::default(),
             empty: Window::default(),
@@ -174,6 +187,7 @@ impl<'a> PerfPane<'a> {
                 .into_iter()
                 .map(|row| row.rule)
                 .collect(),
+            (View::Procs, _) => self.proc_rows().into_iter().map(|row| row.key).collect(),
             (View::Usage, _) => list_usage(&self.data().usage, None)
                 .into_iter()
                 .map(|row| row.ws)
@@ -184,6 +198,29 @@ impl<'a> PerfPane<'a> {
                 .collect(),
             (_, Grouping::Workspace) => self.workspaces().into_iter().map(|row| row.ws).collect(),
             (_, Grouping::Repo) => self.repos().into_iter().map(|row| row.repo).collect(),
+        }
+    }
+
+    /// The process view's cursor keys, `t` for every tree and space for the row's group.
+    fn procs_key(&mut self, key: &str) {
+        match key {
+            "t" => self.tree = !self.tree,
+            " " | "space" => {
+                let group = self
+                    .proc_rows()
+                    .get(self.selected)
+                    .map(|row| row.group.clone());
+
+                if let Some(name) = group {
+                    match self.expanded.iter().position(|open| *open == name) {
+                        Some(at) => {
+                            self.expanded.remove(at);
+                        }
+                        None => self.expanded.push(name),
+                    }
+                }
+            }
+            other => self.list_key(other),
         }
     }
 
@@ -209,6 +246,8 @@ impl<'a> PerfPane<'a> {
 
     /// Read `perf.json` again when the file changed.
     fn reload(&mut self) {
+        self.reload_usage();
+
         let modified = std::fs::metadata(&self.file)
             .and_then(|meta| meta.modified())
             .ok();
@@ -229,6 +268,34 @@ impl<'a> PerfPane<'a> {
             }
             None => UNREADABLE.clone_into(&mut self.notice),
         }
+    }
+
+    /// Read `usage.json` again when the file changed; a bad file keeps the last sample.
+    fn reload_usage(&mut self) {
+        let modified = std::fs::metadata(&self.usage_file)
+            .and_then(|meta| meta.modified())
+            .ok();
+
+        if modified.is_none() || modified == self.usage_loaded {
+            return;
+        }
+        let read = std::fs::read_to_string(&self.usage_file)
+            .ok()
+            .and_then(|text| serde_json::from_str::<UsageSnapshot>(&text).ok());
+
+        if let Some(snapshot) = read {
+            self.usage = Some(snapshot);
+        }
+        self.usage_loaded = modified;
+    }
+
+    fn proc_rows(&self) -> Vec<ob_perf::ProcRow> {
+        proc_rows(
+            self.usage.as_ref(),
+            self.tree,
+            &self.expanded,
+            Some(PROC_DEFAULT),
+        )
     }
 
     fn cursor(&self, count: usize, chrome: usize, height: usize) -> ListCursor {
@@ -438,6 +505,21 @@ impl Pane for PerfPane<'_> {
                     },
                 )
             }
+            (View::Procs, _) => {
+                let rows = self.proc_rows();
+                let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
+
+                render_procs(
+                    &rows,
+                    cursor,
+                    &frame(Some(PROC_DEFAULT)),
+                    &ProcsState {
+                        snapshot: self.usage.as_ref(),
+                        tree: self.tree,
+                        now: self.host.now_ms(),
+                    },
+                )
+            }
             (View::Denials, _) => {
                 let rows = list_denials(&self.data().denials, None);
                 let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
@@ -472,7 +554,8 @@ impl Pane for PerfPane<'_> {
                     View::Denials => View::Usage,
                     View::Usage => View::Machine,
                     View::Machine => View::Errors,
-                    View::Errors => View::Dashboard,
+                    View::Errors => View::Procs,
+                    View::Procs => View::Dashboard,
                 };
                 self.selected = 0;
                 self.scroll = 0;
@@ -495,6 +578,7 @@ impl Pane for PerfPane<'_> {
                 View::Commands | View::Denials | View::Usage | View::Errors => {
                     self.list_key(other);
                 }
+                View::Procs => self.procs_key(other),
                 View::Machine => {}
             },
         }
