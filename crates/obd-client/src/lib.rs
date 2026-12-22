@@ -26,6 +26,10 @@ use obd::version::BuildId;
 
 pub use obd::handler::{BUILD_HEADER, Reply, VERSION_HEADER};
 pub use obd::upstream::START_LOCK;
+pub use obd::version::Relation;
+
+mod hello;
+pub use hello::{Handshake, Hello};
 
 /// When the calling process started (ms since epoch); servers of older builds used it to decide who may replace them.
 pub(crate) const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
@@ -133,6 +137,30 @@ impl Client {
             },
             opts.timeout.unwrap_or(DEFAULT_TIMEOUT),
         )
+    }
+
+    /// `GET /v1/hello`: none when no server answers or it predates the handshake.
+    #[must_use]
+    pub fn hello(&self) -> Option<Hello> {
+        let reply = self.call(
+            "GET",
+            obd::handler::HELLO,
+            &CallOptions {
+                timeout: Some(Duration::from_millis(500)),
+                body: None,
+            },
+        )?;
+        (reply.status == 200)
+            .then(|| Hello::parse(&reply.body))
+            .flatten()
+    }
+
+    /// Read the hello and judge it against this client's build.
+    #[must_use]
+    pub fn handshake(&self) -> Handshake {
+        self.hello().map_or(Handshake::NoHello, |hello| {
+            Handshake::judge(&self.id, hello)
+        })
     }
 
     /// Whether a start was attempted within `START_LOCK`; if not, records one now.

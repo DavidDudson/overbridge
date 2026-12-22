@@ -34,6 +34,8 @@ pub(crate) trait Probe {
     fn alive(&self, pid: u32) -> bool;
     /// The process's command name.
     fn comm(&self, pid: u32) -> Option<String>;
+    /// The version of this process, the client that asks.
+    fn client_version(&self) -> String;
 }
 
 /// What acts on the daemon.
@@ -233,7 +235,7 @@ fn head_lines(status: &Value) -> Vec<String> {
         ""
     };
 
-    vec![
+    let mut lines = vec![
         format!(
             "overbridge server {}  pid {}  up {}{draining}  subscribers {}",
             text_or(status.get("version"), "?"),
@@ -251,7 +253,23 @@ fn head_lines(status: &Value) -> Vec<String> {
             count(status.get("inFlight")),
             count(status.get("queued")),
         ),
-    ]
+    ];
+    lines.extend(identity_line(status));
+    lines
+}
+
+/// The executable and start of the daemon, and whether its file was replaced on disk.
+fn identity_line(status: &Value) -> Option<String> {
+    let exe = status.get("exe")?.as_str()?;
+    let replaced = if truthy(status.get("exeReplaced")) {
+        "  (replaced on disk: restart it)"
+    } else {
+        ""
+    };
+    Some(format!(
+        "exe: {exe}  protocol {}{replaced}",
+        text_or(status.get("protocol"), "?")
+    ))
 }
 
 /// The text `overbridge server status` prints.
@@ -416,7 +434,11 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
             let text = if json {
                 serde_json::to_string_pretty(&status).unwrap_or_default()
             } else {
-                format_status(&status, host.now_ms())
+                format!(
+                    "client {}\n{}",
+                    host.client_version(),
+                    format_status(&status, host.now_ms())
+                )
             };
 
             say(out, &text);
@@ -539,6 +561,9 @@ mod tests {
         }
         fn comm(&self, _pid: u32) -> Option<String> {
             self.name.map(str::to_owned)
+        }
+        fn client_version(&self) -> String {
+            "v1".to_owned()
         }
     }
 
@@ -702,6 +727,18 @@ mod tests {
 
         assert_eq!(ran(&host, &["bounce"]).0, Err(Refusal::ServerUsage));
         assert_eq!(ran(&host, &[]).0, Err(Refusal::ServerUsage));
+    }
+
+    #[test]
+    fn status_text_names_the_exe_and_flags_a_replaced_one() {
+        let status = json!({ "version": "v2.2.0", "pid": 7, "protocol": 1, "exe": "/nix/store/x/bin/obd", "exeReplaced": true });
+        let text = format_status(&status, 0);
+        assert!(
+            text.contains("exe: /nix/store/x/bin/obd  protocol 1  (replaced on disk: restart it)"),
+            "{text}"
+        );
+        let fresh = json!({ "version": "v2.2.0", "exe": "/x/obd", "exeReplaced": false });
+        assert!(format_status(&fresh, 0).contains("exe: /x/obd  protocol ?"));
     }
 
     #[test]
