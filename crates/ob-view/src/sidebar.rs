@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{Agent, BrowserCard, RepoClaim, Sidebar, SidebarRow, StateCard};
+use ob_state::{GroupFacts, rank_of};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -132,6 +133,42 @@ fn agent_file(agent: Option<&AgentIn>) -> agent::File {
     }
 }
 
+/// The group key and wait start of a workspace, from its card and agent file (`ob_state::rank_of`).
+fn grouping(
+    card: Option<&StateCard>,
+    agent: &agent::File,
+    iceboxed: bool,
+) -> (String, Option<u64>) {
+    let mut pending: Vec<(&str, u64)> = card.map_or_default(|card| {
+        card.pending
+            .iter()
+            .map(|item| (item.kind.as_str(), item.since))
+            .collect()
+    });
+    // A server with no card for the workspace: read the agent file alone.
+    let headline = match (card, &agent.state) {
+        (Some(card), _) => card.headline.key.as_str(),
+        (None, AgentState::Busy) => "run.working",
+        (None, AgentState::Waiting) => {
+            pending.push(("question", agent.since.unwrap_or(u64::MAX)));
+            ""
+        }
+        (None, _) => "",
+    };
+    let rank = rank_of(&GroupFacts {
+        headline,
+        pending: &pending,
+        since: agent.since,
+        iceboxed,
+        ..GroupFacts::default()
+    });
+
+    (
+        rank.group.key().to_owned(),
+        (rank.since != u64::MAX).then_some(rank.since),
+    )
+}
+
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
@@ -140,25 +177,33 @@ pub fn sidebar(input: &Input) -> Sidebar {
             .state
             .workspaces
             .iter()
-            .map(|(ws, work)| SidebarRow {
-                ws: ws.to_owned(),
-                agent: agent_file(input.agents.get(ws)),
-                turn: input.turns.get(ws).cloned(),
-                repos: work
-                    .repos
-                    .iter()
-                    .map(|(repo, claim)| RepoClaim {
-                        repo: repo.to_owned(),
-                        branch: claim.branch.clone(),
-                        pr: claim.pr,
-                    })
-                    .collect(),
-                iceboxed: work.iceboxed.is_some(),
-                blocked: work
-                    .iceboxed
-                    .as_ref()
-                    .is_some_and(|index| index.blocked.is_some()),
-                state: input.cards.get(ws).cloned(),
+            .map(|(ws, work)| {
+                let agent = agent_file(input.agents.get(ws));
+                let card = input.cards.get(ws);
+                let (group, waiting_since) = grouping(card, &agent, work.iceboxed.is_some());
+
+                SidebarRow {
+                    ws: ws.to_owned(),
+                    agent,
+                    turn: input.turns.get(ws).cloned(),
+                    repos: work
+                        .repos
+                        .iter()
+                        .map(|(repo, claim)| RepoClaim {
+                            repo: repo.to_owned(),
+                            branch: claim.branch.clone(),
+                            pr: claim.pr,
+                        })
+                        .collect(),
+                    iceboxed: work.iceboxed.is_some(),
+                    blocked: work
+                        .iceboxed
+                        .as_ref()
+                        .is_some_and(|index| index.blocked.is_some()),
+                    state: card.cloned(),
+                    group: Some(group),
+                    waiting_since,
+                }
             })
             .collect(),
     }

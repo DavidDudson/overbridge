@@ -128,7 +128,7 @@ fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
     assert_eq!(
         got,
         serde_json::json!({ "workspaces": [
-            { "ws": "w", "agent": { "state": "snoozing" }, "repos": [], "iceboxed": true, "blocked": true }
+            { "ws": "w", "agent": { "state": "snoozing" }, "repos": [], "iceboxed": true, "blocked": true, "group": "iceboxed" }
         ] })
     );
     Ok(())
