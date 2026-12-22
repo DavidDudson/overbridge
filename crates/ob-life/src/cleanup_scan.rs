@@ -410,6 +410,73 @@ impl Finding {
     }
 }
 
+/// Why one repo's claim is not finished, in a few words, or none when it is.
+fn repo_unfinished(repo: &RepoFacts) -> Option<String> {
+    let name = &repo.repo;
+
+    match (&repo.pr, repo.stack) {
+        (Some(pr), _) if pr.state == PrState::Open => {
+            Some(format!("{name}: PR #{} is still open", pr.number))
+        }
+        (Some(pr), _) if pr.state == PrState::Closed => {
+            Some(format!("{name}: PR #{} closed without merging", pr.number))
+        }
+        (_, StackState::Unfinished) => Some(format!(
+            "{name}: another layer of its stack has no merged PR"
+        )),
+        (None, _) if repo.claimed() => Some(format!(
+            "{name}: no PR for {}",
+            repo.claim.as_deref().unwrap_or_default()
+        )),
+        _ => None,
+    }
+}
+
+/// The words of `cleanup --explain`: the verdict, then one line for each thing that keeps or holds the workspace.
+pub(crate) fn explain(found: &Finding) -> String {
+    let mut lines = vec![format!(
+        "{}: {} ({}): {}",
+        found.facts.ws,
+        found.verdict.word(),
+        found.reason.word(),
+        found.summary
+    )];
+
+    for blocker in &found.blockers {
+        let repo = blocker.repo.as_deref().map(|name| format!("{name}: "));
+        let detail = blocker.detail.as_deref().unwrap_or_default();
+        let why = match blocker.kind {
+            BlockerKind::Uncommitted => "uncommitted changes".to_owned(),
+            BlockerKind::Unpushed => {
+                format!("unpushed commits not in a merged PR ({detail})")
+            }
+            BlockerKind::Stash => format!("stash: {detail}"),
+            BlockerKind::StrayFiles => format!("stray files: {detail}"),
+            BlockerKind::SessionActive => format!("agent live ({detail})"),
+            BlockerKind::OpenProposals => format!("proposals: {detail}"),
+        };
+
+        lines.push(format!("  kept: {}{why}", repo.unwrap_or_default()));
+    }
+
+    if found.verdict == Verdict::Keep {
+        lines.extend(
+            found
+                .facts
+                .repos
+                .iter()
+                .filter_map(repo_unfinished)
+                .map(|line| format!("  kept: {line}")),
+        );
+    }
+
+    if found.verdict == Verdict::Remove {
+        lines.push("  nothing holds it back".to_owned());
+    }
+
+    lines.into_iter().map(|line| line + "\n").collect()
+}
+
 fn repo_blockers(repo: &RepoFacts) -> Vec<Blocker> {
     let mut found = Vec::new();
     let here = |kind, detail: Option<String>| Blocker {
@@ -765,6 +832,35 @@ mod tests {
             open_proposals: 0,
             problems: Vec::new(),
         }
+    }
+
+    #[rstest]
+    #[case::open_pr(
+        facts(vec![repo(StackState::Alone, Some(PrState::Open))], true),
+        "w1: keep (in-progress): work in progress\n  kept: app: PR #7 is still open\n"
+    )]
+    #[case::stack_layer(
+        facts(vec![repo(StackState::Unfinished, Some(PrState::Merged))], true),
+        "w1: keep (in-progress): work in progress\n  kept: app: another layer of its stack has no merged PR\n"
+    )]
+    #[case::no_pr(
+        facts(vec![repo(StackState::Alone, None)], true),
+        "w1: keep (in-progress): work in progress\n  kept: app: no PR for task/x\n"
+    )]
+    #[case::live_agent(
+        facts(vec![repo(StackState::Alone, Some(PrState::Merged))], false),
+        "w1: review (merged): every claimed PR has merged\n  kept: agent live (done)\n"
+    )]
+    #[case::unpushed(
+        facts(vec![RepoFacts { unpushed: true, ..repo(StackState::Alone, Some(PrState::Merged)) }], true),
+        "w1: review (merged): every claimed PR has merged\n  kept: app: unpushed commits not in a merged PR (3 ahead of the default branch)\n"
+    )]
+    #[case::removable(
+        facts(vec![repo(StackState::Alone, Some(PrState::Merged))], true),
+        "w1: remove (merged): every claimed PR has merged\n  nothing holds it back\n"
+    )]
+    fn explain_says_why_a_workspace_is_kept(#[case] input: WorkspaceFacts, #[case] want: &str) {
+        assert_eq!(explain(&classify(&input)), want);
     }
 
     #[rstest]

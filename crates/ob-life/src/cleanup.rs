@@ -18,7 +18,7 @@ use crate::cleanup_gather::{Claim, LocalDeps, RemoteDeps, Target, TargetRepo, ga
 use crate::cleanup_rounds::{
     Exec, Facts, Limits, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
 };
-use crate::cleanup_scan::{Finding, classify};
+use crate::cleanup_scan::{Finding, classify, explain};
 use crate::cleanup_tracker::Tracker;
 use crate::config::LifeSection;
 use crate::failure::Failure;
@@ -26,7 +26,7 @@ use crate::layout::ORCHESTRATION;
 use crate::next::count_proposals;
 use crate::order::{is_removing, pid_alive};
 
-const USAGE: &str = "usage: overbridge cleanup [--json] [--no-fetch]";
+const USAGE: &str = "usage: overbridge cleanup [--json] [--no-fetch] [--explain <workspace>]";
 
 /// What overbridge and the OS put in a workspace folder beside the worktrees.
 const GENERATED: [&str; 8] = [
@@ -411,7 +411,7 @@ pub(crate) fn root_limits(root: &Path) -> Limits {
 
 /// `overbridge cleanup`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &[], &["json", "no-fetch", "dry-run"])?;
+    let parsed = parse(words, &["explain"], &["json", "no-fetch", "dry-run"])?;
 
     if !parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));
@@ -426,6 +426,18 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .map_err(|fault| Failure::say(fault.to_string()))?
         .unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
     let found = targets(&ctx.env.root, &specs, &state, ctx.now_ms, limits.git);
+    let explain_ws = parsed.value("explain").map(str::to_owned);
+    let found: Vec<_> = match &explain_ws {
+        Some(name) => found
+            .into_iter()
+            .filter(|target| target.ws == *name)
+            .collect(),
+        None => found,
+    };
+
+    if let (Some(name), true) = (&explain_ws, found.is_empty()) {
+        return Err(Failure::say(format!("no workspace '{name}'")));
+    }
     let file = ctx.env.meta().join("cleanup-facts.json");
     let store = RefCell::new(load_facts(&file));
     let path = (ctx.var)("PATH");
@@ -471,6 +483,18 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 rounds.passes, rounds.unanswered
             ),
         );
+    }
+
+    if explain_ws.is_some() {
+        for found in &findings {
+            drop(write!(ctx.out, "{}", explain(found)));
+
+            for problem in &found.facts.problems {
+                log(ctx, &format!("{}: {problem}", found.facts.ws));
+            }
+        }
+
+        return Ok(());
     }
 
     if parsed.flag("json") {
