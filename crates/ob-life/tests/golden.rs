@@ -437,7 +437,19 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
         let agy_settings = format!("{root}/agy-settings.json");
-        let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+        let host_path = std::env::var("PATH").unwrap_or_default();
+        let host_path = if name.starts_with("guimissing") {
+            // The case is "no ob-gui installed": a host with the real one on PATH would launch it.
+            std::env::split_paths(&host_path)
+                .filter(|dir| !dir.join("ob-gui").exists())
+                .collect::<Vec<_>>()
+        } else {
+            std::env::split_paths(&host_path).collect()
+        };
+        let host_path = std::env::join_paths(host_path)?
+            .to_string_lossy()
+            .into_owned();
+        let path = format!("{root}/bin:{host_path}");
         let mut extra: Vec<(&str, &str)> = Vec::new();
 
         if wants_home || is_up {
