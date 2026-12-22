@@ -51,14 +51,37 @@ const GUARD_KEYS: &[&str] = &[
     "browser-mcp",
 ];
 
+/// What each model costs when the config sets no price for it, USD per million tokens, from Anthropic's published
+/// pricing (Opus 5.6 and Sonnet 5.6 overview pages, 2026-12-21). A configured entry for the same key wins; a
+/// model not listed here stays unpriced (n/a), never 0.
+pub(super) fn builtin_prices() -> Value {
+    json!({
+        "claude-opus-5-6": { "input": 4, "output": 20, "cacheWrite5m": 5, "cacheWrite1h": 8, "cacheRead": 0.2 },
+        "claude-sonnet-5-6": { "input": 2, "output": 10, "cacheWrite5m": 2.5, "cacheWrite1h": 4, "cacheRead": 0.1 },
+    })
+}
+
+/// The built-in prices under the configured ones: a configured key keeps its own entry.
+fn with_builtin_prices(configured: Obj) -> Value {
+    let mut out = configured;
+
+    if let Value::Object(builtin) = builtin_prices() {
+        for (model, price) in builtin {
+            out.entry(model).or_insert(price);
+        }
+    }
+
+    Value::Object(out)
+}
+
 pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
-        return json!({});
+        return builtin_prices();
     };
     let Value::Object(raw) = raw else {
         pred.add("prices", "expected a mapping of model name to { input, output, cache-write-5m, cache-write-1h, cache-read }");
 
-        return json!({});
+        return builtin_prices();
     };
     let mut out = Obj::new();
 
@@ -118,7 +141,7 @@ pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
         out.insert(model.clone(), Value::Object(price));
     }
 
-    Value::Object(out)
+    with_builtin_prices(out)
 }
 
 pub(super) fn parse_timeouts(pred: &mut Problems, raw: Option<&Value>) -> Value {

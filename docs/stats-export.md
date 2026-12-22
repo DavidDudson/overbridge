@@ -248,7 +248,7 @@ After the reviewer lines, when the server has recorded usage samples (`perf.usag
 ### Added to version 1 (all optional)
 
 Everything below is additive: a reader of the first version ignores it. A value that is unknown is **absent**, never 0. Cost needs the root `config.yml`'s
-`prices` (USD per million tokens: `input`, `output`, optional `cache-write-5m`, `cache-write-1h`, `cache-read`, per model name or name prefix); a
+`prices` (USD per million tokens: `input`, `output`, optional `cache-write-5m`, `cache-write-1h`, `cache-read`, per model name or name prefix; `claude-opus-5-6` and `claude-sonnet-5-6` are built in); a
 turn is priced only when every kind of token it used has a price.
 
 | Attribute | On | Type | Meaning |

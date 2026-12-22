@@ -16,7 +16,7 @@ use self::bindings::parse_bindings;
 use self::blocks::{assemble, parse_blocks, parse_more, validate_layers};
 use self::decorators::parse_decorators;
 use self::hours::parse_working_hours;
-use self::limits::{parse_gh_bulk, parse_guard, parse_perf, parse_prices, parse_timeouts};
+use self::limits::{builtin_prices, parse_gh_bulk, parse_guard, parse_perf, parse_prices, parse_timeouts};
 use self::machine::{parse_reclaim, parse_request, parse_review_env};
 use self::notify::parse_watch;
 use crate::error::ConfigError;
@@ -177,7 +177,7 @@ fn default_root() -> Obj {
     put("checkWake", default_check_wake());
     put("agentLaunch", json!({}));
     put("bundledMods", true.into());
-    put("prices", json!({}));
+    put("prices", builtin_prices());
     put(
         "perf",
         json!({ "idleDays": 7, "liveExport": true, "usageIntervalSeconds": 60 }),

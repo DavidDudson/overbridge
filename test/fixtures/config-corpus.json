@@ -8109,7 +8109,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -8353,7 +8368,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -8598,7 +8628,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -8832,7 +8877,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -9045,7 +9105,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -9277,7 +9352,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -9522,7 +9612,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -9765,7 +9870,22 @@
           }
         },
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -10005,7 +10125,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -10257,7 +10392,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -10473,7 +10623,22 @@
         },
         "agentLaunch": {},
         "bundledMods": false,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -10690,7 +10855,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -10923,7 +11103,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -11139,7 +11334,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -11371,7 +11581,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -11587,7 +11812,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -11817,6 +12057,20 @@
             "output": 15,
             "cacheWrite5m": 3.75,
             "cacheRead": 0.3
+          },
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
           }
         },
         "perf": {
@@ -12050,7 +12304,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 3,
           "liveExport": false,
@@ -12282,7 +12551,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -12514,7 +12798,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -12738,7 +13037,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -12968,7 +13282,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -13200,7 +13529,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -13418,7 +13762,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -13634,7 +13993,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -13874,7 +14248,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -14090,7 +14479,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -14322,7 +14726,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -14540,7 +14959,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -14780,7 +15214,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -15022,7 +15471,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -15246,7 +15710,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -15470,7 +15949,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -15721,7 +16215,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -15937,7 +16446,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -16207,7 +16731,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -16447,7 +16986,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -16671,7 +17225,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -16887,7 +17456,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -17129,7 +17713,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -17353,7 +17952,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -17569,7 +18183,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -22000,7 +22629,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -22238,7 +22882,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -22598,7 +23257,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -23957,7 +24631,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -24191,7 +24880,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -24407,7 +25111,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -24671,7 +25390,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -25969,7 +26703,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -26649,7 +27398,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -31638,7 +32402,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -31854,7 +32633,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -38305,7 +39099,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -38521,7 +39330,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -38729,7 +39553,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -38945,7 +39784,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -39160,7 +40014,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -39376,7 +40245,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -39648,7 +40532,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -39899,6 +40798,20 @@
           "claude-b": {
             "input": 1,
             "output": 5
+          },
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
           }
         },
         "perf": {
@@ -40140,7 +41053,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -40364,7 +41292,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -40580,7 +41523,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": false,
@@ -40796,7 +41754,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -41012,7 +41985,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -43455,7 +44443,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -43672,7 +44675,22 @@
         },
         "agentLaunch": {},
         "bundledMods": false,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -44817,7 +45835,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -45706,7 +46739,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -48000,7 +49048,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -48890,7 +49953,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
@@ -49450,7 +50528,22 @@
         },
         "agentLaunch": {},
         "bundledMods": true,
-        "prices": {},
+        "prices": {
+          "claude-opus-5-6": {
+            "input": 4,
+            "output": 20,
+            "cacheWrite5m": 5,
+            "cacheWrite1h": 8,
+            "cacheRead": 0.2
+          },
+          "claude-sonnet-5-6": {
+            "input": 2,
+            "output": 10,
+            "cacheWrite5m": 2.5,
+            "cacheWrite1h": 4,
+            "cacheRead": 0.1
+          }
+        },
         "perf": {
           "idleDays": 7,
           "liveExport": true,
