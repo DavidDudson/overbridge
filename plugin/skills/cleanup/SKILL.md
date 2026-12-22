@@ -92,7 +92,7 @@ the next scan.
 
 ## 5. Finish
 
-Run `overbridge branches prune --dry-run`, report what it would delete and what it keeps for unpushed work, then run `overbridge branches prune` for the safe ones (it never touches a claimed branch or unpushed work). Then run `overbridge cleanup` again and report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
+Run `overbridge branches prune --dry-run`, report what it would delete and what it keeps for unpushed work, then run `overbridge branches prune` for the safe ones (it never touches a claimed branch or unpushed work). Then run `overbridge branches prune --remote` (a dry run) and report how many remote branches it would delete and which it flags for review (no PR, closed, commits after the merge); only the user runs it with `--delete`. Then run `overbridge cleanup` again and report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
 
 ## Rules
 

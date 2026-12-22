@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Workspace lifecycle tunables.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct LifeSection {
     /// `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
@@ -37,7 +37,7 @@ impl Default for LifeSection {
 }
 
 /// The server's regular branch cull. Only the root `config.yml` sets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct Branches {
     /// Whether the server's sweep runs `branches prune --auto` at all.
@@ -46,6 +46,8 @@ pub struct Branches {
     pub interval: Duration,
     /// Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.
     pub dry_run_first: bool,
+    /// The remote leftovers of merged PRs, deleted by the same automatic cull (after `enabled` and `dry-run-first`).
+    pub remote: RemoteCull,
 }
 
 impl Default for Branches {
@@ -54,6 +56,29 @@ impl Default for Branches {
             enabled: true,
             interval: Duration::from(Millis::from(21_600_000)),
             dry_run_first: true,
+            remote: RemoteCull::default(),
+        }
+    }
+}
+
+/// The automatic cull of remote branches: `branches prune --remote --delete` for each opted-in repo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct RemoteCull {
+    /// Repos whose remote branches the sweep deletes; empty (the default) deletes none.
+    pub repos: Vec<String>,
+    /// Globs of branch names the cull never deletes, on top of the repo's branch-protection rules.
+    pub keep: Vec<String>,
+    /// How old a merge must be before its branch may go.
+    pub grace: Duration,
+}
+
+impl Default for RemoteCull {
+    fn default() -> Self {
+        Self {
+            repos: Vec::new(),
+            keep: Vec::new(),
+            grace: Duration::from(Millis::from(604_800_000)),
         }
     }
 }
@@ -222,7 +247,8 @@ mod tests {
             }, "start-many": {
                 "max-jobs": 4, "wait": "2m", "stagger": "10s", "max-queue-waiting": 6,
                 "child-timeout": "10m", "poll": "1s", "remove-timeout": "15m",
-            }, "branches": { "enabled": true, "interval": "6h", "dry-run-first": true },
+            }, "branches": { "enabled": true, "interval": "6h", "dry-run-first": true,
+                "remote": { "repos": [], "keep": [], "grace": "7d" } },
                 "sweep-interval": "1m" })
         );
     }
@@ -235,6 +261,31 @@ mod tests {
 
         assert_eq!(got.remove.term_grace, Duration::from(Millis::from(10_000)));
         assert_eq!(got.remove.git_timeout, Remove::default().git_timeout);
+    }
+
+    #[test]
+    fn the_remote_cull_is_off_until_a_repo_opts_in() {
+        let got = LifeSection::from_config(&json!({ "life": { "branches": { "remote": {
+            "repos": ["app"], "keep": ["release/*"], "grace": "14d"
+        } } } }))
+        .expect("loads")
+        .branches
+        .remote;
+
+        assert_eq!(
+            (
+                LifeSection::default().branches.remote.repos.is_empty(),
+                got.repos,
+                got.keep,
+                got.grace
+            ),
+            (
+                true,
+                vec!["app".to_owned()],
+                vec!["release/*".to_owned()],
+                Duration::from(Millis::from(1_209_600_000))
+            )
+        );
     }
 
     #[test]
@@ -260,6 +311,9 @@ mod tests {
     #[case::unknown_start_key(json!({ "start-many": { "jobs": 2 } }))]
     #[case::unknown_branches_key(json!({ "branches": { "every": "1h" } }))]
     #[case::bare_branches_number(json!({ "branches": { "interval": 60 } }))]
+    #[case::unknown_remote_key(json!({ "branches": { "remote": { "enabled": true } } }))]
+    #[case::bare_remote_grace(json!({ "branches": { "remote": { "grace": 7 } } }))]
+    #[case::remote_repo_not_a_list(json!({ "branches": { "remote": { "repos": "app" } } }))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
         LifeSection::from_config(&json!({ "life": section })).unwrap_err();
     }

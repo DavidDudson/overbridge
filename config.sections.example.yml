@@ -84,6 +84,14 @@ life:
     interval: "6h"
     # Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.
     dry-run-first: true
+    # The remote leftovers of merged PRs, deleted by the same automatic cull (after `enabled` and `dry-run-first`).
+    remote:
+      # Repos whose remote branches the sweep deletes; empty (the default) deletes none.
+      repos: []
+      # Globs of branch names the cull never deletes, on top of the repo's branch-protection rules.
+      keep: []
+      # How old a merge must be before its branch may go.
+      grace: "7d"
   # Least time between two runs of the server's merged-PR sweep (`overbridge top sweep`); the server looks every 5s, so less than that runs every 5s.
   sweep-interval: "1m"
 

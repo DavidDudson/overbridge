@@ -50,6 +50,9 @@ Reload: hot. Set from: the root config.yml only.
 | `life.branches.enabled` | boolean | `true` | Whether the server's sweep runs `branches prune --auto` at all. |
 | `life.branches.interval` | string (such as 30s) | `"6h"` | Least time between two automatic culls. |
 | `life.branches.dry-run-first` | boolean | `true` | Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete. |
+| `life.branches.remote.repos` | array | `[]` | Repos whose remote branches the sweep deletes; empty (the default) deletes none. |
+| `life.branches.remote.keep` | array | `[]` | Globs of branch names the cull never deletes, on top of the repo's branch-protection rules. |
+| `life.branches.remote.grace` | string (such as 30s) | `"7d"` | How old a merge must be before its branch may go. |
 | `life.sweep-interval` | string (such as 30s) | `"1m"` | Least time between two runs of the server's merged-PR sweep (`overbridge top sweep`); the server looks every 5s, so less than that runs every 5s. |
 
 ## lsp
