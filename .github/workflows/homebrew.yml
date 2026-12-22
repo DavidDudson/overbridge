@@ -1,0 +1,45 @@
+name: homebrew
+
+# Audits and installs the formula rendered from packaging/homebrew/overbridge.rb.in against the latest published
+# release, on Linux and macOS. Not part of ci-ok: it needs a published release and the network.
+on:
+  pull_request:
+    paths:
+      - packaging/homebrew/**
+      - .github/scripts/render-formula.sh
+      - .github/workflows/homebrew.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formula:
+    name: formula / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # main
+      - name: Render the formula into a local tap
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          mkdir sums
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir sums
+          brew tap-new --no-git local/overbridge
+          brew trust local/overbridge
+          mkdir -p "$(brew --repository local/overbridge)/Formula"
+          .github/scripts/render-formula.sh "${tag#v}" sums > "$(brew --repository local/overbridge)/Formula/overbridge.rb"
+      - run: brew audit --strict --new local/overbridge/overbridge
+      - run: brew install local/overbridge/overbridge
+      - run: brew test local/overbridge/overbridge

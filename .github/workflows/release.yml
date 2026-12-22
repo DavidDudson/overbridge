@@ -155,3 +155,44 @@ jobs:
           gh release create "$tag" assets/*.tar.gz assets/*.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "${{ needs.bump.outputs.sha }}" --generate-notes --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+
+  # Commits the formula for this release to the Homebrew tap. Skipped until the tap exists and HOMEBREW_TAP_TOKEN
+  # (a fine-grained token with contents:write on the tap repo only) is set, so a release never fails for want of it.
+  tap:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAP: DavidDudson/homebrew-tap
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - if: env.TAP_TOKEN == ''
+        run: echo "::notice::HOMEBREW_TAP_TOKEN is not set; the formula was not updated"
+      - if: env.TAP_TOKEN != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.TAP_TOKEN != ''
+        name: Update the formula
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir sums
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir sums
+          # Verify the archives' attestations before their checksums reach the formula.
+          for target in x86_64-linux aarch64-linux aarch64-darwin; do
+            archive="overbridge-v$VERSION-$target.tar.gz"
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir sums
+            gh attestation verify "sums/$archive" --repo "$GITHUB_REPOSITORY"
+            (cd sums && shasum -a 256 -c "$archive.sha256")
+          done
+          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/$TAP.git" tap
+          mkdir -p tap/Formula
+          .github/scripts/render-formula.sh "$VERSION" sums > tap/Formula/overbridge.rb
+          cd tap
+          git add Formula/overbridge.rb
+          if git diff --cached --quiet; then echo "formula already at v$VERSION"; exit 0; fi
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -m "overbridge $VERSION"
+          git push

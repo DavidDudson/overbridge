@@ -9,6 +9,7 @@ Linux (x86_64, aarch64) and macOS (Apple silicon) are supported.
 
 <div class="tabs">
 <input type="radio" name="i" id="i1" checked><label for="i1">Nix</label>
+<input type="radio" name="i" id="i4"><label for="i4">Homebrew</label>
 <input type="radio" name="i" id="i2"><label for="i2">Binary</label>
 <input type="radio" name="i" id="i3"><label for="i3">Source</label>
 <div class="panel">
@@ -18,6 +19,16 @@ nix profile install github:DavidDudson/overbridge
 ```
 
 The package installs `ob`, `obd` and `ob-hook` and an `overbridge` wrapper of `ob` in one folder, so each finds the others.
+
+</div>
+<div class="panel">
+
+```sh
+brew install DavidDudson/tap/overbridge
+export OVERBRIDGE_SELF=overbridge   # in your shell profile
+```
+
+The formula installs the release archive whole and links `overbridge`, `ob`, `obd` and `ob-hook` into `bin`, so `share/overbridge` is found. Intel Macs have no archive: `brew install --HEAD DavidDudson/tap/overbridge` builds from source. If brew refuses an untrusted tap, run `brew trust DavidDudson/tap` and install again.
 
 </div>
 <div class="panel">
@@ -46,7 +57,7 @@ cargo build --release --locked -p ob -p obd -p ob-hook
 
 ## Upgrading
 
-Unpack the new release's archive over the previous one, `share/overbridge` included, and restart running Claude sessions.
+Homebrew: `brew upgrade overbridge`. Otherwise unpack the new release's archive over the previous one, `share/overbridge` included, and restart running Claude sessions.
 
 ## Check the install
 

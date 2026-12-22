@@ -32,6 +32,8 @@ while IFS= read -r p || [ -n "$p" ]; do
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
+    # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.
+    packaging/homebrew/*) ;;
     # Anything unrecognised: run everything rather than skip a gate by accident.
     *) rust=true nix=true gui=true site=true ;;
   esac

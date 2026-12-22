@@ -29,7 +29,7 @@ You need `git`, `gh` and `tmux` on your PATH, and a Nerd Font in your terminal.
 nix profile install github:DavidDudson/overbridge
 ```
 
-Or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and put its folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/docs/start/install/).
+Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and put its folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/docs/start/install/).
 
 ## Documentation
 
