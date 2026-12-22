@@ -696,25 +696,24 @@ fn section_problems(file: &str, text: &str, folder: &str) -> Vec<Problem> {
 }
 
 /// The line without inline code spans and quoted text, which name a phrase rather than use it.
-fn unquoted(line: &str) -> String {
-    let spans = re(r#"`[^`]*`|"[^"]*""#);
-
+fn unquoted(spans: &Pat, line: &str) -> String {
     spans.0.as_ref().map_or_else(
         || line.to_owned(),
         |found| found.replace_all(line, "").into_owned(),
     )
 }
 
-/// An ALL-CAPS directive or a written-reasoning prompt in prose: both can trigger refusals on current models.
+/// An ALL-CAPS directive or a written-reasoning prompt in prose.
 fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
     let shouting = re(r"\b(NEVER|MUST|ALWAYS|IMPORTANT|CRITICAL)\b");
     let reasoning = re(
         r"(?i)<thinking>|think (step[- ]by[- ]step|out loud|aloud)|show your (reasoning|work)|explain your reasoning|write out your reasoning",
     );
+    let spans = re(r#"`[^`]*`|"[^"]*""#);
     let mut out = Vec::new();
 
     for (number, line) in prose_lines(text) {
-        let bare = unquoted(line);
+        let bare = unquoted(&spans, line);
 
         if shouting.is_match(&bare) {
             out.push(Problem::at(
