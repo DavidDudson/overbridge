@@ -73,6 +73,22 @@ rs-doc:
 gui-clippy:
     cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --all-targets --locked --profile ci -- -D warnings
 
+# Develop the window against the stub daemon (no obd, repo or agent; `just gui-scenarios` lists the scenarios). Rebuilds and relaunches
+# on every change under crates/ or proto/fixtures/gui, and re-reads target/gui-dev/theme.json on save: edit its token colours
+# (`{"background": "#101010"}`) and the open window redraws. Needs cargo-watch (the dev shell has it).
+gui-dev scenario="full":
+    mkdir -p target/gui-dev
+    test -e target/gui-dev/theme.json || echo '{}' > target/gui-dev/theme.json
+    OB_GUI_STUB={{scenario}} OB_GUI_THEME="$PWD/target/gui-dev/theme.json" OB_GUI_THEME_WATCH=1 cargo watch -q -c -w crates -w proto/fixtures/gui -i '*.md' -x 'run -p ob-gui'
+
+# One run of the window against the stub daemon, with no rebuild loop.
+gui-run scenario="full":
+    OB_GUI_STUB={{scenario}} cargo run -p ob-gui
+
+# The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
+gui-scenarios:
+    @echo "full empty many long unicode waiting ci-failing errors old-server offline"
+
 gui-test:
     cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --locked --profile ci
 
