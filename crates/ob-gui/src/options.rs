@@ -7,6 +7,9 @@ pub(crate) struct Options {
     pub(crate) report_first_frame: bool,
     /// Hold the window open this many seconds after it settles, then print its render counts on stderr and quit.
     pub(crate) idle_seconds: Option<u64>,
+    /// Reload the `OB_GUI_THEME` file when it is saved. Off by default: it keeps a thread that looks at the file, which a
+    /// window used for work has no need of.
+    pub(crate) watch_theme: bool,
 }
 
 /// A flag is on when it is set to anything but nothing or `0`.
@@ -21,6 +24,7 @@ impl Options {
             exit_after_first_frame: is_on(value("OB_GUI_EXIT")),
             report_first_frame: is_on(value("OB_GUI_BENCH")),
             idle_seconds: value("OB_GUI_IDLE_SECONDS").and_then(|text| text.trim().parse().ok()),
+            watch_theme: is_on(value("OB_GUI_THEME_WATCH")),
         }
     }
 }
