@@ -201,6 +201,68 @@ impl<'a> PerfPane<'a> {
         }
     }
 
+    fn render_usage_view(&self, size: Size) -> Vec<String> {
+        let rows = list_usage(&self.data().usage, None);
+        let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
+
+        render_usage(
+            &rows,
+            &UsageFrame {
+                selected: cursor.selected,
+                offset: cursor.offset,
+                height: size.height,
+                width: size.width,
+                window_label: self.label(),
+                window_ms: window_ms(self.label()),
+                sort: Some(USAGE_DEFAULT),
+                message: &self.notice,
+                now: self.host.now_ms(),
+                limits: self.data().limits.as_ref(),
+            },
+        )
+    }
+
+    fn render_machine_view(&self, size: Size) -> Vec<String> {
+        render_machine(
+            self.data().machine.as_ref(),
+            &MachineFrame {
+                height: size.height,
+                width: size.width,
+                window_label: self.label(),
+                message: &self.notice,
+                now: self.host.now_ms(),
+                limit_lines: &[],
+            },
+        )
+    }
+
+    fn render_errors_view(&self, size: Size) -> Vec<String> {
+        let rows = list_errors(&self.data().errors, None);
+        let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
+
+        render_errors(
+            &rows,
+            &ErrorsScreen {
+                selected: cursor.selected,
+                offset: cursor.offset,
+                height: size.height,
+                width: size.width,
+                window_label: self.label(),
+                sort: Some(ERROR_DEFAULT),
+                message: &self.notice,
+                now: self.host.now_ms(),
+            },
+        )
+    }
+
+    fn toggle_group(&mut self, name: String) {
+        if let Some(at) = self.expanded.iter().position(|open| *open == name) {
+            self.expanded.remove(at);
+        } else {
+            self.expanded.push(name);
+        }
+    }
+
     /// The process view's cursor keys, `t` for every tree and space for the row's group.
     fn procs_key(&mut self, key: &str) {
         match key {
@@ -212,12 +274,7 @@ impl<'a> PerfPane<'a> {
                     .map(|row| row.group.clone());
 
                 if let Some(name) = group {
-                    match self.expanded.iter().position(|open| *open == name) {
-                        Some(at) => {
-                            self.expanded.remove(at);
-                        }
-                        None => self.expanded.push(name),
-                    }
+                    self.toggle_group(name);
                 }
             }
             other => self.list_key(other),
@@ -456,55 +513,9 @@ impl Pane for PerfPane<'_> {
                     &filter,
                 )
             }
-            (View::Usage, _) => {
-                let rows = list_usage(&self.data().usage, None);
-                let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
-
-                render_usage(
-                    &rows,
-                    &UsageFrame {
-                        selected: cursor.selected,
-                        offset: cursor.offset,
-                        height: size.height,
-                        width: size.width,
-                        window_label: self.label(),
-                        window_ms: window_ms(self.label()),
-                        sort: Some(USAGE_DEFAULT),
-                        message: &self.notice,
-                        now: self.host.now_ms(),
-                        limits: self.data().limits.as_ref(),
-                    },
-                )
-            }
-            (View::Machine, _) => render_machine(
-                self.data().machine.as_ref(),
-                &MachineFrame {
-                    height: size.height,
-                    width: size.width,
-                    window_label: self.label(),
-                    message: &self.notice,
-                    now: self.host.now_ms(),
-                    limit_lines: &[],
-                },
-            ),
-            (View::Errors, _) => {
-                let rows = list_errors(&self.data().errors, None);
-                let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
-
-                render_errors(
-                    &rows,
-                    &ErrorsScreen {
-                        selected: cursor.selected,
-                        offset: cursor.offset,
-                        height: size.height,
-                        width: size.width,
-                        window_label: self.label(),
-                        sort: Some(ERROR_DEFAULT),
-                        message: &self.notice,
-                        now: self.host.now_ms(),
-                    },
-                )
-            }
+            (View::Usage, _) => self.render_usage_view(size),
+            (View::Machine, _) => self.render_machine_view(size),
+            (View::Errors, _) => self.render_errors_view(size),
             (View::Procs, _) => {
                 let rows = self.proc_rows();
                 let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
