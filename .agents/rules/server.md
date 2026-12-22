@@ -17,6 +17,8 @@ paths:
 - Pass `start: false` in tests that call a client so no test starts a real server.
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.
 - Keep `OVERBRIDGE_NO_SERVER` honoured by every client.
+- Answer `GET /v1/hello` before every gate (version, removed worker) with the daemon's version, build time, protocol, pid, start time and executable. A client that lives long (`ob mcp`, the GUI, a sidebar) reads it with `Client::handshake` and acts on the verdict: replace an older server, refuse a newer one with a restart message, refuse any other build and leave it running. Bump `PROTOCOL` when a route's shape changes.
+- Never signal an `obd hold` holder or a session when replacing a daemon; replacing obd leaves the agents running (the new daemon adopts the holders).
 - Make a forced get start a fetch after the call.
 - Never pass a workspace's `OVERBRIDGE_NAME` to the server.
 

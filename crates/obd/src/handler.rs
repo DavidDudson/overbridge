@@ -28,11 +28,13 @@ use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
-use crate::version::{BuildId, parse_build_time, should_replace};
+use crate::version::{BuildId, PROTOCOL, parse_build_time, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 
+/// `GET /v1/hello`: the handshake route.
+pub const HELLO: &str = "/v1/hello";
 pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// The caller's build time (seconds since epoch), sent only when it has one.
 pub const BUILD_HEADER: &str = "x-overbridge-build";
@@ -371,6 +373,28 @@ impl Core {
             .map_or(Duration::ZERO, |last| now.saturating_duration_since(*last))
     }
 
+    /// What a client reads before it trusts this daemon: who it is and which executable it runs.
+    /// `exeReplaced` is true when the file this process runs from was deleted or replaced on disk.
+    #[must_use]
+    pub fn identity(&self, now: Instant) -> Value {
+        let uptime = now.saturating_duration_since(self.started);
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        let started_at = u64::try_from(wall.saturating_sub(uptime).as_millis()).unwrap_or(0);
+        let (exe, deleted) = running_exe();
+        let replaced = deleted || self.worker_gone();
+        json!({
+            "version": self.id.version,
+            "buildTime": self.id.build_time,
+            "protocol": PROTOCOL,
+            "pid": self.pid,
+            "startedAtMs": started_at,
+            "exe": exe,
+            "exeReplaced": replaced,
+        })
+    }
+
     /// `GET /status`: the upstream's own status when it answered, with this daemon's identity over it. The daemon is what
     /// a client reached, so its version, pid, uptime, draining and subscribers are the ones that count.
     #[must_use]
@@ -388,6 +412,16 @@ impl Core {
         body.insert("subscribers".into(), json!(self.events.count()));
         Value::Object(body)
     }
+}
+
+/// The path this process runs from, and whether its file was deleted or replaced (Linux marks that in the link).
+fn running_exe() -> (Option<String>, bool) {
+    let Ok(path) = std::fs::read_link("/proc/self/exe") else {
+        return (None, false);
+    };
+    let text = path.to_string_lossy();
+    let name = text.trim_end_matches(" (deleted)");
+    (Some(name.to_owned()), name.len() != text.len())
 }
 
 /// A status and a JSON body.
@@ -498,6 +532,12 @@ fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     None
 }
 
+/// The handshake, answered before any gate so a client of any build can read who this daemon is.
+fn hello_route(core: &Core, method: &Method, path: &str, now: Instant) -> Option<Route> {
+    (method == Method::GET && path == HELLO)
+        .then(|| Route::Reply(Reply::json(200, &core.identity(now))))
+}
+
 /// `POST /gh/read` and `POST /gh/invalidate`, once obd holds the item store.
 fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     core.gh()?;
@@ -565,7 +605,9 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
     core.touch(now);
 
-    if let Some(refused) = refusal(core, path, headers) {
+    if let Some(refused) =
+        hello_route(core, method, path, now).or_else(|| refusal(core, path, headers))
+    {
         return refused;
     }
 
@@ -708,6 +750,22 @@ mod tests {
         #[case] want: Route,
     ) {
         assert_eq!(go(&core("v1", None, upstream), &method, path, &[]), want);
+    }
+
+    #[test]
+    fn hello_answers_any_build_and_a_draining_or_removed_daemon() {
+        let item = core("v2.2.0", Some(1000.0), false);
+        let Route::Reply(reply) = go(&item, &Method::GET, HELLO, &[(VERSION_HEADER, "v9")]) else {
+            panic!("hello must be a reply");
+        };
+        assert_eq!(reply.status, 200);
+        let body: Value = serde_json::from_str(&reply.body).unwrap();
+        assert_eq!(body["version"], "v2.2.0");
+        assert_eq!(body["buildTime"], 1000.0);
+        assert_eq!(body["protocol"], 1);
+        assert_eq!(body["pid"], 42);
+        assert_eq!(body["exeReplaced"], false);
+        assert!(!item.draining(), "reading hello never drains");
     }
 
     #[test]

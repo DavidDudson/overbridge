@@ -167,6 +167,7 @@ impl Daemon {
             )
         });
         let passes = owned_passes(&cfg.passes, crate::export_run::enabled(&cfg.root));
+        log_start(&cfg.id, cfg.pid);
         let mut core = Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream);
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
@@ -428,7 +429,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Reply(result) => reply(&result),
         Route::Status => reply(&Reply::json(
             200,
-            &core.status(now, upstream_status(core.upstream()).await),
+            &with_identity(core, now, upstream_status(core.upstream()).await),
         )),
         Route::Events => Response::builder()
             .header("content-type", "text/event-stream")
@@ -973,3 +974,29 @@ async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Bo
 #[cfg(test)]
 #[path = "daemon_tests.rs"]
 mod tests;
+
+/// `GET /status`: the daemon's status with its identity (protocol, start time, executable) over it.
+fn with_identity(
+    core: &Core,
+    now: Instant,
+    upstream: Option<serde_json::Value>,
+) -> serde_json::Value {
+    let mut body = core.status(now, upstream);
+    if let (Some(map), serde_json::Value::Object(extra)) =
+        (body.as_object_mut(), core.identity(now))
+    {
+        map.extend(extra);
+    }
+    body
+}
+
+/// The line every start leaves in the log: which build is serving.
+fn log_start(id: &BuildId, pid: u32) {
+    tracing::info!(
+        version = %id.version,
+        build_time = ?id.build_time,
+        protocol = version::PROTOCOL,
+        pid,
+        "obd starting"
+    );
+}

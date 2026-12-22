@@ -95,6 +95,13 @@ impl Probe for Process {
         pid_alive(pid)
     }
 
+    fn client_version(&self) -> String {
+        self.identity
+            .iter()
+            .find(|(name, _)| *name == "OVERBRIDGE_VERSION")
+            .map_or_else(|| "dev".to_owned(), |(_, value)| value.clone())
+    }
+
     fn comm(&self, pid: u32) -> Option<String> {
         if let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
             return Some(text.trim().to_owned());
