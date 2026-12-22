@@ -53,6 +53,15 @@ rs-fmt:
     cargo fmt --all --check
     taplo fmt --check
 
+# Point git at .githooks: its pre-commit formats the staged Rust and TOML files.
+hooks:
+    git config core.hooksPath .githooks
+
+# The writing form of rs-fmt: the agent pre-push hook runs it (overbridge.yml `pre-commit.run`).
+rs-fmt-fix:
+    cargo fmt --all
+    taplo fmt
+
 rs-clippy:
     cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --all-targets --all-features --locked --profile ci -- -D warnings
 

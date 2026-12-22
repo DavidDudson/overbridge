@@ -1,0 +1,12 @@
+#!/bin/sh
+# Format what the commit stages (cargo fmt, taplo), then stage the result. Enable with `just hooks`.
+# An agent's commits skip this hook; overbridge runs `pre-commit.run` (overbridge.yml) before each agent push instead.
+set -eu
+
+staged=$(git diff --cached --name-only --diff-filter=ACM -- '*.rs' '*.toml')
+
+[ -z "$staged" ] && exit 0
+
+just rs-fmt-fix
+# shellcheck disable=SC2086
+git add -- $staged
