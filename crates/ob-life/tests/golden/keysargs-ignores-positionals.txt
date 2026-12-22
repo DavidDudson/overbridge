@@ -25,6 +25,7 @@ shared list keys:
   z                  freeze
   r                  refresh
   space              expand
+  c                  fold
   q, ctrl-c          quit
   P                  post
   A                  approve
