@@ -33,6 +33,7 @@ ob-proto = { path = "../ob-proto" }
 ob-terminal = { path = "../ob-terminal" }
 ob-terminal-gpui = { path = "../ob-terminal-gpui" }
 ob-section = { path = "../ob-section" }
+ob-state = { path = "../ob-state" }
 serde.workspace = true
 serde_json.workspace = true
 

@@ -101,6 +101,15 @@ fn row(card: &Card, look: Look, theme: &Theme) -> impl IntoElement {
         )
 }
 
+/// The heading above the first card of a group.
+fn header(text: String, theme: &Theme) -> impl IntoElement {
+    div()
+        .px(px(ROW_PAD_X))
+        .py(px(ROW_PAD_Y))
+        .text_color(rgb(theme.color(Token::MutedForeground).hex()))
+        .child(text)
+}
+
 /// The line that explains an empty or unreachable list: the server's error, else "no workspaces" while there are none.
 pub(crate) fn status(error: Option<&str>, empty: bool) -> Option<String> {
     match (error, empty) {
@@ -113,15 +122,21 @@ pub(crate) fn status(error: Option<&str>, empty: bool) -> Option<String> {
 /// A scrolling column of the cards of `workspaces`.
 pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
     let marked = workspaces.selected().map(|card| card.ws.as_str());
+    let heads = crate::sidebar::group_headers(workspaces.cards());
     let rows: Vec<_> = workspaces
         .cards()
         .iter()
-        .map(|card| {
+        .zip(heads)
+        .map(|(card, head)| {
             let look = Look {
                 selected: marked == Some(card.ws.as_str()),
                 expanded: workspaces.is_expanded(&card.ws),
             };
-            row(card, look, theme)
+            div()
+                .flex()
+                .flex_col()
+                .children(head.map(|text| header(text, theme)))
+                .child(row(card, look, theme))
         })
         .collect();
     div()

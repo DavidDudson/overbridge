@@ -62,6 +62,9 @@ pub struct Card {
     pub claims: Vec<Claim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// The sidebar group's key from the server, and when the wait began; none from a server that predates them.
+    pub group: Option<String>,
+    pub waiting_since: Option<u64>,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -262,6 +265,8 @@ mod tests {
             claims: Vec::new(),
             iceboxed: false,
             blocked: false,
+            group: None,
+            waiting_since: None,
         }
     }
 

@@ -349,6 +349,8 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: false,
                 blocked: false,
+                group: None,
+                waiting_since: None,
             })
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
@@ -542,6 +544,8 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: true,
                 blocked: false,
+                group: None,
+                waiting_since: None,
             }]),
             Vec::new(),
             true,

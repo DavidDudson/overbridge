@@ -5028,6 +5028,7 @@ dependencies = [
  "ob-gui-views",
  "ob-proto",
  "ob-section",
+ "ob-state",
  "ob-terminal",
  "ob-terminal-gpui",
  "pretty_assertions",
