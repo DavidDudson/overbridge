@@ -1,5 +1,7 @@
 //! What a key press does to the window's state: pure, so the bindings are tested without a window.
 
+use std::time::{Duration, Instant};
+
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
     Action, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name,
@@ -58,6 +60,9 @@ impl Leader {
     }
 }
 
+/// A second `d` this long after the first still kills, as in the tmux sidebar.
+const KILL_ARM: Duration = Duration::from_secs(5);
+
 pub(crate) struct Controller {
     workspaces: Workspaces,
     commands: Vec<Command>,
@@ -65,8 +70,10 @@ pub(crate) struct Controller {
     buttons: Vec<Command>,
     palette: Option<Palette>,
     slot: DiffSlot,
-    /// The workspace whose kill the last key armed; any other key disarms it.
-    armed_kill: Option<String>,
+    /// The workspace whose kill the last key armed, and when; any other key disarms it.
+    armed_kill: Option<(String, Instant)>,
+    /// Times the kill's second press.
+    clock: fn() -> Instant,
     /// The text of the open new-workspace prompt, `<repo> <id>`; none when it is closed.
     prompt: Option<String>,
     leader: Option<Leader>,
@@ -88,6 +95,7 @@ impl Controller {
             palette: None,
             slot: DiffSlot::new(window_available),
             armed_kill: None,
+            clock: Instant::now,
             prompt: None,
             leader: None,
             awaiting_button: false,
@@ -103,7 +111,11 @@ impl Controller {
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
     /// None when `key` is not part of a chord and goes on to the pane that has focus.
     pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
-        self.armed_kill = None;
+        // every key passes here before `press`, so the kill key must stay armed
+        if self.awaiting_button || resolve(&WORKSPACE_LIST, &key_name(key)) != Some(Action::Delete)
+        {
+            self.armed_kill = None;
+        }
         if self.awaiting_button {
             self.awaiting_button = false;
             let name = key_name(key);
@@ -313,11 +325,16 @@ impl Controller {
         let Some(ws) = self.workspaces.selected().map(|card| card.ws.clone()) else {
             return Outcome::Idle;
         };
-        if self.armed_kill.take().as_deref() == Some(ws.as_str()) {
+        let now = (self.clock)();
+        let confirmed = self
+            .armed_kill
+            .take()
+            .is_some_and(|(armed, at)| armed == ws && now.duration_since(at) <= KILL_ARM);
+        if confirmed {
             return Outcome::Act(kill_call(&ws));
         }
         let notice = format!("press d again to kill {ws}; unsaved work is lost");
-        self.armed_kill = Some(ws);
+        self.armed_kill = Some((ws, now));
 
         Outcome::Notice(notice)
     }
@@ -325,6 +342,9 @@ impl Controller {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+    use std::time::{Duration, Instant};
+
     use ob_browser::{Backing, SlotAction};
     use ob_gui_api::{
         Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
@@ -668,6 +688,56 @@ mod tests {
             press(&mut controller, "enter", Modifiers::NONE, None),
             Outcome::Idle
         );
+    }
+
+    #[test]
+    fn dd_kills_when_keys_arrive_as_the_window_sends_them() {
+        let armed = Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned());
+        let cases = [
+            (vec!["d", "d"], Outcome::Act(kill_call("a"))),
+            (vec!["d", "r", "d"], armed.clone()),
+            (vec!["d"], armed),
+        ];
+
+        for (keys, expected) in cases {
+            let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+            let mut last = Outcome::Idle;
+            for name in &keys {
+                // the window's capture handler asks for a leader chord first
+                last = controller
+                    .leader_press(&key(name, Modifiers::NONE))
+                    .unwrap_or_else(|| press(&mut controller, name, Modifiers::NONE, None));
+            }
+
+            assert_eq!(last, expected, "{keys:?}");
+        }
+    }
+
+    fn start_of_time() -> Instant {
+        static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+        *START
+    }
+
+    #[test]
+    fn a_second_d_kills_only_within_five_seconds_of_the_first() {
+        let armed = Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned());
+        let cases: [(fn() -> Instant, Outcome); 2] = [
+            (
+                || start_of_time() + Duration::from_secs(5),
+                Outcome::Act(kill_call("a")),
+            ),
+            (|| start_of_time() + Duration::from_secs(6), armed),
+        ];
+
+        for (later, expected) in cases {
+            let mut controller = controller();
+            controller.clock = start_of_time;
+            press(&mut controller, "d", Modifiers::NONE, None);
+            controller.clock = later;
+
+            assert_eq!(press(&mut controller, "d", Modifiers::NONE, None), expected);
+        }
     }
 
     #[test]

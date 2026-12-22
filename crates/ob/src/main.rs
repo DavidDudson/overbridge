@@ -705,6 +705,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
     let mux = ob_life::tmux(&var, None);
     let own = self_command();
     let mut stderr = std::io::stderr();
+    let remove = |ws: &str| begin_removal(&env, &mux, &own, ws, Some("kill"));
 
     ob_sidebar_run::run(
         &env,
@@ -716,9 +717,35 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             events: server_socket(),
             ping: presence_ping(&own),
             next: next_tab(),
+            remove: &remove,
             err: &mut stderr,
         },
     )
+}
+
+/// Begin removing `ws` in the background and leave its tab; the words it was refused with. The `kill` cause discards unsaved work.
+fn begin_removal(
+    env: &Env,
+    mux: &dyn ob_life::Session,
+    own: &[String],
+    ws: &str,
+    cause: Option<&str>,
+) -> Option<String> {
+    let spawn = ob_life::worker_spawner(env, own.to_vec());
+    let io = ob_life::BeginIo {
+        now_ms: epoch_ms(),
+        mux,
+        spawn: &spawn,
+    };
+    let begin = ob_life::Begin {
+        previous: None,
+        landing: ob_life::Landing::Always,
+        cause,
+    };
+
+    ob_life::begin_removal(env, ws, &begin, &io)
+        .err()
+        .map(|fault| fault.to_string())
 }
 
 /// The server's socket, for a pane that follows its change stream; none when the server is switched off.
