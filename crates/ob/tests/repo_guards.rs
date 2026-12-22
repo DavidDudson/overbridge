@@ -279,6 +279,7 @@ fn needs(results: &[(&str, &str)]) -> String {
 
 #[rstest]
 #[case::intended_skips_pass(&[("changes", "success"), ("rs-test", "skipped"), ("nix-linux", "skipped")], "success", "false", 0)]
+#[case::the_version_check_skips_with_the_rust_area(&[("changes", "success"), ("version-check", "skipped")], "success", "false", 0)]
 #[case::a_failed_job_fails(&[("changes", "success"), ("rs-test", "failure")], "success", "true", 1)]
 #[case::a_cancelled_job_fails(&[("changes", "success"), ("rs-test", "cancelled")], "success", "true", 1)]
 #[case::a_skipped_job_in_a_changed_area_fails(&[("changes", "success"), ("rs-test", "skipped")], "success", "true", 1)]
