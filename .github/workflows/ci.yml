@@ -1,7 +1,7 @@
 name: ci
 
 # Pull requests run only the areas their diff touches (.github/scripts/changes.sh); pushes to main
-# run everything and are never cancelled. Branch protection
+# run everything. Branch protection
 # requires only `ci-ok`, which fails on a failed or cancelled job and on a skipped job whose area
 # changed (.github/scripts/ci-ok.sh). Add or rename shards freely behind it.
 #
