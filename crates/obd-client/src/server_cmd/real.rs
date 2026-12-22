@@ -167,7 +167,8 @@ impl Control for Process {
         let mut item = Command::new(program);
 
         // a blank workspace name: the CPU priority pass must never count the server as a workspace's
-        item.args(args)
+        ob_spawn::scrub_command(&mut item)
+            .args(args)
             .envs(self.identity.iter().map(|(name, value)| (*name, value)))
             .env("OVERBRIDGE_NAME", "")
             .stdin(Stdio::null())
@@ -237,7 +238,8 @@ pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
     let bin = host.obd.as_deref().ok_or(Refusal::NoObd)?;
     let cmd = obd_command(bin, &host.self_cmd);
     let (program, rest) = cmd.split_first().ok_or(Refusal::NoObd)?;
-    let status = Command::new(program)
+    let mut command = Command::new(program);
+    let status = ob_spawn::scrub_command(&mut command)
         .args(rest)
         .envs(host.identity.iter().map(|(name, value)| (*name, value)))
         .status()

@@ -3,6 +3,10 @@
 //! `std` has no timed wait, so every caller used to hand-roll a `try_wait` poll. Callers keep their own pipe readers: start
 //! them before the wait and join them after, since a kill closes the pipes and ends the readers.
 
+mod agent_env;
+
+pub use agent_env::{is_session_marker, scrub_command, scrub_env};
+
 use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;

@@ -5482,6 +5482,7 @@ dependencies = [
  "ob-config",
  "ob-frame",
  "ob-fs",
+ "ob-spawn",
  "portable-pty",
  "pretty_assertions",
  "rstest",
@@ -6019,6 +6020,7 @@ version = "2.2.1"
 dependencies = [
  "ob-action",
  "ob-fs",
+ "ob-spawn",
  "obd",
  "percent-encoding",
  "pretty_assertions",

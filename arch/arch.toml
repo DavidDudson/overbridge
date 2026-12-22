@@ -112,6 +112,8 @@ default = 3
 [fan-out.crates]
 ob-launch = 9        # the launch reads state, config, the dev shell, the pty command, spawn, ws and the CLI env
 ob-checks = 5
+ob-pty = 4           # +ob-spawn: the hosted terminal starts without the parent session's markers
+obd-client = 4       # +ob-spawn: a server it starts keeps none of the parent session's markers
 ob-prs-cmd = 4       # +ob-pane: the terminal loop the PR pane runs on; +ob-bindings: the bound keys; ob-decor, ob-termtext
 ob-mux = 5           # ob-fs, ob-shellview, ob-spawn, ob-section and ob-units (the `mux` config section)
 ob-sidebar-run = 21  # the host: ob-git (the finish facts), ob-gh (removal times), ob-watch (the watched workspaces), ob-checkq (the check queue), ob-history (the engine-error hint), ob-config (the root config's decorators and working hours), ob-decor (when a decorator is due); ob-fs (history file), ob-feed (the change stream that wakes the pane), ob-mux (tabs), ob-pane (loop), ob-sidebar (core), ob-ws (agent pane lookup); ob-section and ob-units (the `sidebar-run` section); the card readers add more
@@ -241,7 +243,7 @@ ob-propose-ui = 7     # +decide: `propose-ui decide`
 ob-proto = 132        # +gui::ProposalRow and gui::Proposals, the proposals a person decides; +state::LspOptIn, the per-workspace language server opt-in; +gui::BrowserCard; +gui::Snapshot and gui::Resync, the event stream frames
 ob-pty = 103          # +10 for holders: Holders, Holding, Launch, hold, adopt_all, LINGER, Backend::spawn_named, Session::start_named and run, Host::adopt; +5 for control and view attach: the input and size owner of a session; +belongs_to, Host::restart and Host::reap_workspace: ending a workspace removes its sessions and no supervisor restarts them; +SPAWN_RETRY, RELAUNCH_KILL and ended_for_good, which the Rust `claude` supervisor reads
 ob-shellview = 38
-ob-spawn = 3
+ob-spawn = 6          # +is_session_marker, scrub_env, scrub_command: the parent-session markers no agent spawn may inherit
 ob-stacks = 18
 ob-sidebar = 225      # the view cycles and group view; the card text, rows, limit rows, frame, one draw, one poll, the cache links, the workspace order, the card label, its assembly, the cache file check, the state record check, the state file read, the agent record, the meters, the card hints, the cleanup mark, the side files and the card list (layers 3 to 8) of the terminal sidebar port
 ob-stack = 15

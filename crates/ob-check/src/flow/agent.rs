@@ -399,9 +399,9 @@ fn spawn_holder(
     let cwd = std::env::current_dir().map_err(HolderError::Env)?;
     let mut cmd = Command::new(first);
 
-    cmd.args(rest)
+    ob_spawn::scrub_command(&mut cmd)
+        .args(rest)
         .current_dir(&cwd)
-        .env_remove("CLAUDECODE")
         .env(HOLD_ENV, stamped.to_env())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
