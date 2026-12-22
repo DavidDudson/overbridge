@@ -909,14 +909,17 @@ pub fn header_at(list: &[Entry], index: usize, inner: usize) -> String {
     let count = list
         .iter()
         .filter(|other| heading_of(other) == heading)
-        .count();
+        .count()
+        .saturating_add(entry.folded);
     let (glyph, name) = match &heading {
         Some(Heading::Group(group)) => (GROUP_GLYPH, group.as_str()),
         Some(Heading::Lane(lane)) => (lane_glyph(*lane), lane.label()),
         None => return String::new(),
     };
 
-    group_header(glyph, &format!("{name} ({count})"), inner)
+    let fold = if entry.folded > 0 { " ▸" } else { "" };
+
+    group_header(glyph, &format!("{name} ({count}){fold}"), inner)
 }
 
 /// Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header.

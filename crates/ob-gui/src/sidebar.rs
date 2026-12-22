@@ -74,9 +74,11 @@ pub(crate) fn group_headers(cards: &[Card]) -> Vec<Option<String>> {
             let count = cards
                 .iter()
                 .filter(|other| other.group == card.group)
-                .count();
+                .count()
+                .saturating_add(card.folded);
+            let fold = if card.folded > 0 { " ▸" } else { "" };
 
-            Some(format!("{} ({count})", group.label()))
+            Some(format!("{} ({count}){fold}", group.label()))
         })
         .collect()
 }
@@ -101,6 +103,7 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         blocked: row.blocked,
         group: row.group.clone(),
         waiting_since: row.waiting_since,
+        folded: 0,
     }
 }
 
@@ -171,6 +174,7 @@ mod tests {
             blocked: false,
             group: Some(group.to_owned()),
             waiting_since: since,
+            folded: 0,
         }
     }
 

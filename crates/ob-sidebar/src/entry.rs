@@ -162,6 +162,9 @@ pub struct Entry {
     /// The work item and title when known, else the workspace name.
     #[serde(default)]
     pub label: String,
+    /// How many cards of this one's group a fold left out; the group header shows it.
+    #[serde(skip)]
+    pub folded: usize,
     /// The agent's live cleanup recommendation.
     #[serde(default)]
     pub cleanup: Option<String>,

@@ -98,16 +98,14 @@ mod cases {
         // drop the colour codes: ESC [ ... m
         let plain = |text: String| {
             let mut out = String::new();
-            let mut skipping = false;
+            let mut rest = text.as_str();
 
-            for letter in text.chars() {
-                match (skipping, letter) {
-                    (_, '\u{1b}') => skipping = true,
-                    (true, 'm') => skipping = false,
-                    (false, other) => out.push(other),
-                    (true, _) => {}
-                }
+            while let Some((before, after)) = rest.split_once('\u{1b}') {
+                out.push_str(before);
+                rest = after.split_once('m').map_or("", |(_, tail)| tail);
             }
+
+            out.push_str(rest);
 
             out
         };
@@ -119,6 +117,16 @@ mod cases {
         assert_eq!(
             plain(header_at(&list, 2, 30)),
             "── ■ Idle (1) ────────────────"
+        );
+
+        let mut folded = list;
+
+        folded.remove(1);
+        folded[0].folded = 1;
+
+        assert_eq!(
+            plain(header_at(&folded, 0, 30)),
+            "── \u{f0493} Working (2) ▸ ───────────"
         );
     }
 }

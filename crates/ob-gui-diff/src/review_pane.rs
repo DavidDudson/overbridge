@@ -323,6 +323,7 @@ impl ReviewPane {
             | Action::Open
             | Action::Silence
             | Action::Expand
+            | Action::Fold
             | Action::Quit
             | Action::Post
             | Action::Approve

@@ -18,6 +18,7 @@ const FREEZE_KEY: &str = "z";
 const SORT_KEY: &str = "s";
 const GROUP_KEY: &str = "b";
 const FOCUS_KEY: &str = "f";
+const FOLD_KEY: &str = "c";
 const LAYOUT_KEY: &str = "v";
 const EXPAND_KEY: &str = " ";
 const PERF_TAB: &str = "@perf";
@@ -48,6 +49,8 @@ pub trait ViewHost {
     fn cycle_sort(&mut self);
     fn cycle_group(&mut self);
     fn toggle_focus(&mut self);
+    /// Folds the group with this key to its first card, or opens it again.
+    fn toggle_fold(&mut self, group: &str);
     fn reload_bindings(&mut self);
 }
 
@@ -363,6 +366,7 @@ impl Pane {
             SORT_KEY,
             GROUP_KEY,
             FOCUS_KEY,
+            FOLD_KEY,
             LAYOUT_KEY,
             EXPAND_KEY,
         ];
@@ -383,6 +387,16 @@ impl Pane {
             SORT_KEY => host.cycle_sort(),
             GROUP_KEY => host.cycle_group(),
             FOCUS_KEY => host.toggle_focus(),
+            FOLD_KEY => {
+                if let Some(group) = scene
+                    .list
+                    .iter()
+                    .find(|entry| entry.tab == scene.own)
+                    .and_then(crate::lane::group_key)
+                {
+                    host.toggle_fold(group);
+                }
+            }
             LAYOUT_KEY => host.toggle_layout(),
             EXPAND_KEY => self.toggle_expanded(),
             _ => {}

@@ -29,6 +29,7 @@ pub enum Action {
     Freeze,
     Refresh,
     Expand,
+    Fold,
     Quit,
     Post,
     Approve,
@@ -36,7 +37,7 @@ pub enum Action {
 }
 
 /// Every binding, in table order; the first key of an action is the one a legend shows.
-const KEYS: [(Action, &[&str]); 27] = [
+const KEYS: [(Action, &[&str]); 28] = [
     (Action::Down, &["j", "down"]),
     (Action::Up, &["k", "up"]),
     (Action::Top, &["g"]),
@@ -60,6 +61,7 @@ const KEYS: [(Action, &[&str]); 27] = [
     (Action::Freeze, &["z"]),
     (Action::Refresh, &["r"]),
     (Action::Expand, &[" "]),
+    (Action::Fold, &["c"]),
     (Action::Quit, &["q", "ctrl-c"]),
     (Action::Post, &["P"]),
     (Action::Approve, &["A"]),
@@ -67,7 +69,7 @@ const KEYS: [(Action, &[&str]); 27] = [
 ];
 
 /// What the workspace list supports, in legend order.
-pub const WORKSPACE_LIST: [Action; 10] = [
+pub const WORKSPACE_LIST: [Action; 11] = [
     Action::Down,
     Action::Up,
     Action::Top,
@@ -77,6 +79,7 @@ pub const WORKSPACE_LIST: [Action; 10] = [
     Action::Delete,
     Action::Freeze,
     Action::Expand,
+    Action::Fold,
     Action::Quit,
 ];
 
@@ -118,6 +121,7 @@ impl Action {
             | Self::Freeze
             | Self::Refresh
             | Self::Expand
+            | Self::Fold
             | Self::Quit
             | Self::Post
             | Self::Approve
@@ -190,6 +194,7 @@ mod tests {
             ("z", Some(Action::Freeze)),
             ("n", Some(Action::New)),
             (" ", Some(Action::Expand)),
+            ("c", Some(Action::Fold)),
             ("o", None),
             ("v", None),
             ("zz", None),

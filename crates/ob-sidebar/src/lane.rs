@@ -96,6 +96,15 @@ pub fn wants_you(entry: &Entry) -> bool {
 
 /// The group `entry` sits in; none for an orchestration tab.
 #[must_use]
+pub fn group_key(entry: &Entry) -> Option<&'static str> {
+    match lane_of(entry)? {
+        Lane::Group(group) => Some(group.key()),
+        Lane::Reviews => None,
+    }
+}
+
+/// The lane `entry` sits in.
+#[must_use]
 pub fn lane_of(entry: &Entry) -> Option<Lane> {
     match entry.section {
         Section::Orchestration => None,
