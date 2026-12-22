@@ -2911,6 +2911,48 @@
    },
    "sample": {
     "at": 1000000,
+    "memUsedPercent": 50,
+    "memAvailKb": 8000000,
+    "memTotalKb": 16000000,
+    "swapUsedPercent": 0,
+    "swapRate": 0,
+    "psi": {
+     "cpu": 0,
+     "memory": 0,
+     "memoryFull": 0,
+     "io": 0
+    }
+   },
+   "assessment": {
+    "cpuHot": false,
+    "memHot": false,
+    "critical": false,
+    "calm": true,
+    "reasons": []
+   },
+   "line": "memory 50% used, memory stall 0%"
+  },
+  {
+   "config": {
+    "enabled": true,
+    "dryRun": false,
+    "cpuLimit": 90,
+    "memoryPercent": 92,
+    "memoryCritical": 97,
+    "swapRate": 500,
+    "psiMemory": 25,
+    "psiCpu": 0,
+    "samples": 3,
+    "clearSamples": 4,
+    "cooldownSeconds": 60,
+    "sleepMaxSeconds": 600,
+    "pause": true,
+    "pauseDieSeconds": 3600,
+    "minShare": 3,
+    "protect": []
+   },
+   "sample": {
+    "at": 1000000,
     "cpuPercent": 72,
     "memUsedPercent": 86.9,
     "memAvailKb": 8000000,
@@ -3151,6 +3193,49 @@
     ]
    },
    "line": "CPU 40%, memory 60% used, memory stall 30%"
+  },
+  {
+   "config": {
+    "enabled": true,
+    "dryRun": false,
+    "cpuLimit": 90,
+    "memoryPercent": 92,
+    "memoryCritical": 97,
+    "swapRate": 100,
+    "psiMemory": 0,
+    "psiCpu": 0,
+    "samples": 3,
+    "clearSamples": 4,
+    "cooldownSeconds": 60,
+    "sleepMaxSeconds": 600,
+    "pause": true,
+    "pauseDieSeconds": 3600,
+    "minShare": 3,
+    "protect": []
+   },
+   "sample": {
+    "at": 1000000,
+    "cpuPercent": 40,
+    "memUsedPercent": 50,
+    "memAvailKb": 8000000,
+    "memTotalKb": 16000000,
+    "swapUsedPercent": 0,
+    "swapRate": 0,
+    "psi": {
+     "cpu": 0,
+     "memory": 0,
+     "memoryFull": 0,
+     "io": 0
+    }
+   },
+   "assessment": {
+    "cpuHot": false,
+    "memHot": false,
+    "critical": false,
+    "calm": true,
+    "reasons": []
+   },
+   "line": "CPU 40%, memory 50% used, memory stall 0%"
   }
  ],
  "victims": [
