@@ -129,6 +129,9 @@ fn seed(root: &Path, repo: &str, id: &str, rec: &Record) {
 
 #[test]
 fn stopping_takes_down_the_whole_process_tree() {
+    let _held = PORTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let host = Reaping(System);
     let child_pid = dir.path().join("child.pid");
@@ -154,6 +157,9 @@ fn stopping_takes_down_the_whole_process_tree() {
 
 #[test]
 fn an_app_whose_process_is_gone_reads_as_exited() {
+    let _held = PORTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let host = Reaping(System);
     let pid = host
@@ -170,6 +176,9 @@ fn an_app_whose_process_is_gone_reads_as_exited() {
 
 #[test]
 fn a_record_alone_stops_an_app_and_is_dropped() {
+    let _held = PORTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let host = Reaping(System);
     let pid = host
@@ -185,6 +194,9 @@ fn a_record_alone_stops_an_app_and_is_dropped() {
 
 #[test]
 fn closing_browsers_ends_every_repos_panel_and_leaves_apps_alone() {
+    let _held = PORTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let host = Reaping(System);
     let log = log_in(dir.path());
@@ -230,7 +242,7 @@ fn an_http_ready_check_counts_any_answer_and_a_tcp_one_a_connection() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = thread::spawn(move || {
-        for stream in listener.incoming().take(2) {
+        for stream in listener.incoming().take(3) {
             let mut stream: TcpStream = stream.unwrap();
             let mut seen = [0_u8; 64];
 
