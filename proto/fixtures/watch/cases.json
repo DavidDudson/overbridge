@@ -61,6 +61,15 @@
         "nowMs": 1797330615000
       },
       "hold": "open"
+    },
+    {
+      "input": {
+        "draft": true,
+        "headPushedAt": "2027-01-01T00:00:00Z",
+        "holdHours": 24,
+        "nowMs": 1797330615000
+      },
+      "hold": "open"
     }
   ],
   "onlyWithMain": [
@@ -2030,7 +2039,44 @@
       "input": {
         "record": {
           "hash": "h",
+          "at": "2026-12-15T08:00:00Z",
+          "count": 1,
+          "failedAt": "2026-12-15T09:00:00Z"
+        },
+        "hash": "h",
+        "nowMs": 1797330615000,
+        "settings": {
+          "cooldownMinutes": 30,
+          "maxNudges": 3
+        }
+      },
+      "decision": {
+        "act": "send"
+      }
+    },
+    {
+      "input": {
+        "record": {
+          "hash": "h",
           "at": "2026-12-15T09:00:00Z",
+          "count": 3
+        },
+        "hash": "h",
+        "nowMs": 1797330615000,
+        "settings": {
+          "cooldownMinutes": 30,
+          "maxNudges": 3
+        }
+      },
+      "decision": {
+        "act": "flag"
+      }
+    },
+    {
+      "input": {
+        "record": {
+          "hash": "h",
+          "at": "never",
           "count": 3
         },
         "hash": "h",
@@ -7534,6 +7580,10 @@
     },
     {
       "ref": "owner/name#",
+      "blocker": null
+    },
+    {
+      "ref": "owner#1",
       "blocker": null
     },
     {
