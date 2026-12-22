@@ -35,7 +35,11 @@ pub fn is_session_marker(name: &str) -> bool {
 
 /// Drop the parent-session markers from `env`; the names dropped.
 pub fn scrub_env(env: &mut BTreeMap<String, String>) -> Vec<String> {
-    let gone: Vec<String> = env.keys().filter(|name| is_session_marker(name)).cloned().collect();
+    let gone: Vec<String> = env
+        .keys()
+        .filter(|name| is_session_marker(name))
+        .cloned()
+        .collect();
 
     for name in &gone {
         env.remove(name);
@@ -101,7 +105,11 @@ mod tests {
 
         assert_eq!(
             gone,
-            ["CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN"]
+            [
+                "CLAUDECODE",
+                "CLAUDE_CODE_CHILD_SESSION",
+                "CLAUDE_CODE_MESSAGING_TOKEN"
+            ]
         );
         assert_eq!(
             env.keys().map(String::as_str).collect::<Vec<_>>(),
