@@ -1,5 +1,6 @@
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use ob_gui_api::{Theme, ThemeError};
 
@@ -56,6 +57,47 @@ pub(crate) fn load(path: Option<&Path>) -> Result<Theme, LoadError> {
     }
 }
 
+/// Follows a theme file's modification time, so a save is applied once and a file that did not change costs one `stat`.
+#[derive(Debug)]
+pub(crate) struct Watch {
+    path: PathBuf,
+    seen: Option<SystemTime>,
+}
+
+impl Watch {
+    /// Starts watching `path`; the file as it is now counts as already applied.
+    pub(crate) fn new(path: PathBuf) -> Self {
+        let seen = stamp(&path);
+
+        Self { path, seen }
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The theme of the file when it was saved since the last call: `Err` for a bad file, which the caller reports and
+    /// ignores so the theme in use stays whole. None when the file did not change.
+    pub(crate) fn poll(&mut self) -> Option<Result<Theme, LoadError>> {
+        self.poll_at(stamp(&self.path))
+    }
+
+    fn poll_at(&mut self, now: Option<SystemTime>) -> Option<Result<Theme, LoadError>> {
+        if now == self.seen {
+            return None;
+        }
+        self.seen = now;
+
+        Some(load(Some(&self.path)))
+    }
+}
+
+fn stamp(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use ob_gui_api::{Rgb, Token};
@@ -98,5 +140,42 @@ mod tests {
                 .map_or_else(String::new, |error| error.to_string());
             assert!(message.contains(mention), "{text} gave '{message}'");
         }
+    }
+
+    #[test]
+    fn a_save_is_applied_once_and_a_bad_save_is_an_error_not_a_theme() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-theme-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = dir.join("theme.json");
+        std::fs::write(&file, r##"{"background": "#101010"}"##).expect("writes");
+        let mut watch = Watch::new(file.clone());
+        let at = |secs| Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs));
+        let first = watch.seen;
+
+        assert!(
+            watch.poll_at(first).is_none(),
+            "the file as started is not reapplied"
+        );
+        let applied = watch
+            .poll_at(at(1))
+            .expect("a new stamp reloads")
+            .expect("a good file");
+        assert_eq!(applied.color(Token::Background), Rgb::from_hex(0x0010_1010));
+        assert!(
+            watch.poll_at(at(1)).is_none(),
+            "the same stamp is not read again"
+        );
+
+        std::fs::write(&file, r#"{"background": "nope"}"#).expect("writes");
+        let _refused = watch
+            .poll_at(at(2))
+            .expect("a new stamp reloads")
+            .unwrap_err();
+        std::fs::remove_file(&file).expect("removes");
+        let _gone = watch
+            .poll_at(None)
+            .expect("a deleted file reloads")
+            .unwrap_err();
+        assert_eq!(watch.path(), file.as_path());
     }
 }

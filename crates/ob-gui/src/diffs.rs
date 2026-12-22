@@ -82,6 +82,12 @@ impl Diffs {
         }
     }
 
+    /// Draws the panes opened from now on with `theme`, and drops those open so each reopens with it.
+    pub(crate) fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+        self.panes.clear();
+    }
+
     /// A reader of the diff of `workspace` that can run off the UI thread.
     pub(crate) fn loader(&self, workspace: &str) -> Loader {
         Loader {

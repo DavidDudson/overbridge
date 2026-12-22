@@ -70,6 +70,20 @@ fn show_loaded(
     })
 }
 
+/// Applies each saved theme to the shell, until the shell is gone or the watch ends.
+fn watch_themes(changes: async_channel::Receiver<Theme>, cx: &Context<'_, Shell>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+        while let Ok(theme) = changes.recv().await {
+            if this
+                .update(cx, |shell, cx| shell.apply_theme(theme, cx))
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+}
+
 /// Hands each event of the pane's threads to the shell, until the shell is gone or the threads end.
 fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Task<()> {
     cx.spawn(async move |this, cx| {
@@ -90,6 +104,8 @@ pub(crate) struct Launch {
     pub(crate) settings: Settings,
     /// The stub daemon the window runs against, when `OB_GUI_STUB` or `--demo` asked for one.
     pub(crate) stub: Option<ob_gui_fixture::Server>,
+    /// Each good save of the theme file, when the watch is on.
+    pub(crate) theme_changes: Option<async_channel::Receiver<Theme>>,
 }
 
 /// The root view of the window.
@@ -113,6 +129,8 @@ pub(crate) struct Shell {
     settings: Settings,
     /// The stub daemon the window runs against; dropping it removes its socket.
     stub: Option<ob_gui_fixture::Server>,
+    /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
+    _theme_task: Option<Task<()>>,
     /// The `gui-views` section as the server served it at start.
     section: GuiViewsSection,
     /// Where actions the list keys ask for are posted.
@@ -213,6 +231,7 @@ impl Shell {
             _list: list,
             started: launch.started,
             stub: launch.stub,
+            _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
             review,
@@ -993,6 +1012,13 @@ impl Shell {
     }
 
     /// A palette choice of a button goes to the pane that is open; with none it is only logged.
+    /// Draws with `theme` from the next frame: the shell's own colours at once, and each diff pane the next time it opens.
+    fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
+        self.diffs.set_theme(theme.clone());
+        self.theme = theme;
+        cx.notify();
+    }
+
     fn press_button(&mut self, button: &str) {
         if let Some(scenario) = stub::scenario_of(button) {
             self.notice = self.stub.as_ref().map(|server| {
