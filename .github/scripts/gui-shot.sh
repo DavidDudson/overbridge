@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Renders the window against a stub scenario inside a headless Wayland compositor and saves a PNG, so no display is needed and
+# CI can do it too. Needs cage, grim and wlr-randr on PATH (the dev shell has them) and a Vulkan driver: lavapipe, the CPU one, so
+# the pixels do not depend on a GPU (OB_GUI_ICD names its ICD json; /run/opengl-driver on NixOS has one).
+#
+#   gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [path to ob-gui]
+#
+# The stub daemon is in-process and the window touches no real server, repo or agent.
+set -euo pipefail
+
+scenario=${1:?usage: gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [ob-gui]}
+out=${2:?usage: gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [ob-gui]}
+size=${3:-1280x720}
+bin=${4:-target/debug/ob-gui}
+
+icd=${OB_GUI_ICD:-$(ls /run/opengl-driver/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
+if [ -z "$icd" ] || [ ! -e "$icd" ]; then
+  echo "gui-shot: no lavapipe ICD; set OB_GUI_ICD to lvp_icd.<arch>.json" >&2
+  exit 1
+fi
+for tool in cage grim wlr-randr; do
+  command -v "$tool" >/dev/null || { echo "gui-shot: $tool is not on PATH (use the dev shell)" >&2; exit 1; }
+done
+[ -x "$bin" ] || { echo "gui-shot: $bin is not built; run cargo build -p ob-gui" >&2; exit 1; }
+
+work=$(mktemp -d /tmp/obgs-XXXXXX) # short: the compositor socket lives here and a unix socket path holds 108 bytes
+trap 'rm -rf "$work"' EXIT
+out=$(realpath -m "$out")
+mkdir -p "$(dirname "$out")"
+
+# What runs inside the compositor: start the window, wait for its first frame, let it settle, take the picture, stop it.
+cat >"$work/inside.sh" <<'INSIDE'
+#!/usr/bin/env bash
+set -euo pipefail
+output=$(wlr-randr | head -1 | cut -d' ' -f1)
+wlr-randr --output "$output" --custom-mode "$GUI_SHOT_SIZE" >/dev/null 2>&1 || true
+"$GUI_SHOT_BIN" 2>"$GUI_SHOT_LOG" &
+window=$!
+for _ in $(seq 1 300); do
+  grep -q first_frame_ms "$GUI_SHOT_LOG" 2>/dev/null && break
+  kill -0 "$window" 2>/dev/null || { cat "$GUI_SHOT_LOG" >&2; exit 1; }
+  sleep 0.1
+done
+sleep "$GUI_SHOT_SETTLE"
+grim "$GUI_SHOT_OUT"
+kill "$window" 2>/dev/null || true
+INSIDE
+chmod +x "$work/inside.sh"
+
+export XDG_RUNTIME_DIR="$work"
+chmod 700 "$work"
+unset WAYLAND_DISPLAY DISPLAY
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
+export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1
+export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out"
+
+cage -- "$work/inside.sh"
+[ -s "$out" ] || { echo "gui-shot: no picture was written" >&2; exit 1; }
+echo "gui-shot: $scenario $size -> $out"

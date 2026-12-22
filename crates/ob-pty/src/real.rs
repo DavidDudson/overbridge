@@ -100,6 +100,12 @@ impl Backend for NativePty {
             cmd.arg(arg);
         }
         cmd.cwd(&spec.cwd);
+        // the host may hold its parent session's markers; the spec's own env follows and wins
+        for (name, _value) in std::env::vars_os() {
+            if name.to_str().is_some_and(ob_spawn::is_session_marker) {
+                cmd.env_remove(name);
+            }
+        }
         for (key, value) in &spec.env {
             cmd.env(key, value);
         }

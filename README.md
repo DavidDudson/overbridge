@@ -37,7 +37,7 @@ Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](http
 |---|---|
 | [Start](https://daviddudson.github.io/overbridge/hangar/) | install, first workspace |
 | [Concepts](https://daviddudson.github.io/overbridge/docs/concepts/) | workspaces and claims, orchestrator, guard, watch, daemon |
-| [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, agents, GUI, sandbox, stats export |
+| [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, agents, GUI, [GUI development](https://daviddudson.github.io/overbridge/docs/guides/gui-development/), sandbox, stats export |
 | [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration, environment |
 | [Full manual](docs/manual.md) | every key, pane and command in one file |
 

@@ -77,7 +77,9 @@ impl Exec for System {
             return 1;
         };
 
-        match Command::new(program).args(args).status() {
+        let mut command = Command::new(program);
+
+        match ob_spawn::scrub_command(&mut command).args(args).status() {
             // a child ended by a signal exits as a shell reports it
             Ok(status) => status
                 .code()
@@ -99,7 +101,8 @@ impl Exec for System {
             return Outcome::failure("empty command");
         };
 
-        let Ok(mut child) = Command::new(program)
+        let mut command = Command::new(program);
+        let Ok(mut child) = ob_spawn::scrub_command(&mut command)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

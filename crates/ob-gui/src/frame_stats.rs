@@ -27,6 +27,11 @@ impl FrameStats {
         }
     }
 
+    /// How many renders the window has done.
+    pub(crate) const fn renders(&self) -> u64 {
+        self.renders
+    }
+
     /// Starts the idle hold: renders so far (the startup ones) are not idle.
     pub(crate) const fn settle(&mut self) {
         self.settled_at = Some(self.renders);

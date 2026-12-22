@@ -1,0 +1,392 @@
+//! The replies of each scenario, built from the frozen fixtures.
+
+use serde_json::{Value, json};
+
+use crate::reply::{Reply, Table};
+use crate::scenario::Scenario;
+
+const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+const TURNS: &str = include_str!("../../../proto/fixtures/gui/gui-turns.full.json");
+const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
+const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
+const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
+const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
+const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
+const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
+const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
+const WORKLIST_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.empty.json");
+const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.json");
+const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-requests.empty.json");
+const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
+const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
+
+/// A long run of words with no break the row could use but its spaces.
+const LONG_TEXT: &str = "Reconcile the notification preferences migration with the legacy account settings export, \
+    backfill the audit trail for every tenant that opted out before the schema change, and keep the rollout behind a flag \
+    until the dashboards stop disagreeing";
+const UNICODE_TEXT: &str = "修复登录页面 🚀 バグ修正 — исправить ошибку · إصلاح الخطأ ✔ café ñandú";
+/// The keys whose strings are free text an agent or a person wrote.
+const TEXT_KEYS: [&str; 6] = ["goal", "title", "headline", "why", "prompt", "message"];
+const MANY: u32 = 80;
+
+/// The models behind one scenario, before they are split into the paths the daemon serves.
+struct Views {
+    sidebar: Value,
+    top: Value,
+    turns: Value,
+    worklist: Value,
+    prs: Value,
+    stats: Value,
+    requests: Value,
+    proposals: Value,
+    review: Value,
+}
+
+fn load(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or(Value::Null)
+}
+
+fn full() -> Views {
+    Views {
+        sidebar: load(SIDEBAR),
+        top: load(TOP),
+        turns: load(TURNS),
+        worklist: load(WORKLIST),
+        prs: load(PRS),
+        stats: load(STATS),
+        requests: load(REQUESTS),
+        proposals: load(PROPOSALS),
+        review: load(REVIEW),
+    }
+}
+
+fn empty() -> Views {
+    Views {
+        sidebar: load(SIDEBAR_EMPTY),
+        worklist: load(WORKLIST_EMPTY),
+        prs: load(PRS_EMPTY),
+        requests: load(REQUESTS_EMPTY),
+        proposals: load(PROPOSALS_EMPTY),
+        review: load(REVIEW_EMPTY),
+        ..full()
+    }
+}
+
+fn set(value: &mut Value, key: &str, new: Value) {
+    if let Some(map) = value.as_object_mut() {
+        map.insert(key.to_owned(), new);
+    }
+}
+
+fn rows(value: &Value, key: &str) -> Vec<Value> {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Replaces every string under one of `keys`, at any depth, with `text`.
+fn replace_text(value: &mut Value, keys: &[&str], text: &str) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map.iter_mut() {
+                if inner.is_string() && keys.contains(&key.as_str()) {
+                    *inner = Value::String(text.to_owned());
+                } else {
+                    replace_text(inner, keys, text);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                replace_text(item, keys, text);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+fn each_view(views: &mut Views, apply: impl Fn(&mut Value)) {
+    for value in [
+        &mut views.sidebar,
+        &mut views.top,
+        &mut views.turns,
+        &mut views.worklist,
+        &mut views.prs,
+        &mut views.requests,
+        &mut views.proposals,
+        &mut views.review,
+    ] {
+        apply(value);
+    }
+}
+
+/// `count` copies of the items in `templates`, each given a number-bearing name by `name`.
+fn repeat(templates: &[Value], count: u32, name: impl Fn(u32, &mut Value)) -> Vec<Value> {
+    (0..count)
+        .filter_map(|number| {
+            let slot = usize::try_from(number).ok()?.checked_rem(templates.len())?;
+            let mut item = templates.get(slot)?.clone();
+            name(number, &mut item);
+            Some(item)
+        })
+        .collect()
+}
+
+fn many(views: &mut Views) {
+    let workspaces = repeat(&rows(&views.sidebar, "workspaces"), MANY, |number, item| {
+        set(item, "ws", json!(format!("ws-{number:02}")));
+    });
+    set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
+    let prs = repeat(&rows(&views.prs, "rows"), MANY / 2, |number, item| {
+        set(item, "number", json!(100_u32.saturating_add(number)));
+        set(
+            item,
+            "title",
+            json!(format!("feat: change number {number}")),
+        );
+    });
+    set(&mut views.prs, "rows", Value::Array(prs));
+    let items = repeat(&rows(&views.worklist, "rows"), MANY / 2, |number, item| {
+        set(item, "id", json!(number.to_string()));
+        set(item, "title", json!(format!("work item {number}")));
+    });
+    set(&mut views.worklist, "rows", Value::Array(items));
+}
+
+fn waiting(views: &mut Views) {
+    let mut workspaces = rows(&views.sidebar, "workspaces");
+    for item in &mut workspaces {
+        set(
+            item,
+            "agent",
+            json!({"state": "waiting", "since": 1_759_999_991_000_u64, "tool": "Bash"}),
+        );
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
+}
+
+fn ci_failing(views: &mut Views) {
+    let mut prs = rows(&views.prs, "rows");
+    for row in &mut prs {
+        set(row, "ci", json!("failure"));
+        set(row, "failing", json!(["lint", "unit tests"]));
+        set(row, "mergeable", json!("CONFLICTING"));
+        set(row, "decision", json!("CHANGES_REQUESTED"));
+    }
+    if let Some(mut merged) = prs.first().cloned() {
+        set(&mut merged, "number", json!(9));
+        set(&mut merged, "merged", json!(true));
+        set(&mut merged, "ci", json!("success"));
+        set(&mut merged, "failing", json!([]));
+        prs.push(merged);
+    }
+    set(&mut views.prs, "rows", Value::Array(prs));
+}
+
+fn reply(body: &Value) -> Reply {
+    Reply {
+        status: 200,
+        body: body.to_string(),
+    }
+}
+
+/// Splits `views` into the paths obd serves: the workspace-scoped views once per workspace of the sidebar.
+fn serve(views: &Views) -> Table {
+    let mut table = Table::new();
+    let mut put = |path: String, body: &Value| table.insert(path, reply(body));
+    put("/view/sidebar".to_owned(), &views.sidebar);
+    put("/view/worklist".to_owned(), &views.worklist);
+    put("/view/prs/prs".to_owned(), &views.prs);
+    let mut reviews = views.prs.clone();
+    set(&mut reviews, "kind", json!("reviews"));
+    put("/view/prs/reviews".to_owned(), &reviews);
+    put("/view/stats".to_owned(), &views.stats);
+    put("/view/requests".to_owned(), &views.requests);
+    put("/view/proposals".to_owned(), &views.proposals);
+    put("/view/review".to_owned(), &views.review);
+    for item in rows(&views.sidebar, "workspaces") {
+        let Some(ws) = item.get("ws").and_then(Value::as_str) else {
+            continue;
+        };
+        let headline = views
+            .top
+            .get("headline")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let mut top = views.top.clone();
+        set(&mut top, "ws", json!(ws));
+        set(&mut top, "headline", json!(format!("{ws}: {headline}")));
+        let mut turns = views.turns.clone();
+        set(&mut turns, "ws", json!(ws));
+        let agent = json!({"ws": ws, "agent": item.get("agent"), "turn": item.get("turn")});
+        put(format!("/view/top/{ws}"), &top);
+        put(format!("/view/turns/{ws}"), &turns);
+        put(format!("/view/agent/{ws}"), &agent);
+    }
+    table
+}
+
+/// A table whose every view answers `status` with `message`.
+fn failing(status: u16, message: &str) -> Table {
+    let mut table = Table::new();
+    let body = json!({ "error": message }).to_string();
+    for path in [
+        "/view/sidebar",
+        "/view/worklist",
+        "/view/prs/prs",
+        "/view/prs/reviews",
+        "/view/stats",
+        "/view/requests",
+        "/view/proposals",
+        "/view/review",
+        "/view/top/ws1",
+        "/view/turns/ws1",
+        "/view/agent/ws1",
+    ] {
+        table.insert(
+            path.to_owned(),
+            Reply {
+                status,
+                body: body.clone(),
+            },
+        );
+    }
+    table
+}
+
+/// What `scenario` serves.
+pub(crate) fn table(scenario: Scenario) -> Table {
+    let mut views = full();
+    match scenario {
+        Scenario::Full => {}
+        Scenario::Empty => views = empty(),
+        Scenario::Many => many(&mut views),
+        Scenario::Long => each_view(&mut views, |value| {
+            replace_text(value, &TEXT_KEYS, LONG_TEXT);
+        }),
+        Scenario::Unicode => each_view(&mut views, |value| {
+            replace_text(value, &TEXT_KEYS, UNICODE_TEXT);
+        }),
+        Scenario::Waiting => waiting(&mut views),
+        Scenario::CiFailing => ci_failing(&mut views),
+        Scenario::Errors => return failing(500, "the fixture server fails every read on purpose"),
+        Scenario::OldServer => return failing(404, "not found"),
+        Scenario::Offline => return Table::new(),
+    }
+    serve(&views)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn body(table: &Table, path: &str) -> Value {
+        table
+            .get(path)
+            .and_then(|reply| serde_json::from_str(&reply.body).ok())
+            .unwrap_or(Value::Null)
+    }
+
+    #[test]
+    fn the_full_scenario_serves_every_view_and_each_workspace() {
+        let table = table(Scenario::Full);
+        let paths: Vec<&str> = table.keys().map(String::as_str).collect();
+
+        assert_eq!(
+            paths,
+            vec![
+                "/view/agent/ws1",
+                "/view/agent/ws2",
+                "/view/proposals",
+                "/view/prs/prs",
+                "/view/prs/reviews",
+                "/view/requests",
+                "/view/review",
+                "/view/sidebar",
+                "/view/stats",
+                "/view/top/ws1",
+                "/view/top/ws2",
+                "/view/turns/ws1",
+                "/view/turns/ws2",
+                "/view/worklist",
+            ]
+        );
+        assert_eq!(
+            body(&table, "/view/top/ws2")["headline"],
+            "ws2: ENG-1: do it"
+        );
+        assert_eq!(body(&table, "/view/prs/reviews")["kind"], "reviews");
+    }
+
+    #[test]
+    fn many_has_eighty_workspaces_with_distinct_names() {
+        let table = table(Scenario::Many);
+        let sidebar = body(&table, "/view/sidebar");
+        let names: Vec<&str> = sidebar["workspaces"]
+            .as_array()
+            .map_or_default(|rows| rows.iter().filter_map(|row| row["ws"].as_str()).collect());
+
+        assert_eq!(
+            (names.len(), names.first(), names.last()),
+            (80, Some(&"ws-00"), Some(&"ws-79"))
+        );
+        assert!(
+            table.contains_key("/view/top/ws-79"),
+            "each workspace has its own top view"
+        );
+    }
+
+    #[test]
+    fn long_and_unicode_text_replace_every_title() {
+        let long = table(Scenario::Long);
+        let unicode = table(Scenario::Unicode);
+
+        assert_eq!(body(&long, "/view/worklist")["rows"][0]["title"], LONG_TEXT);
+        assert_eq!(
+            body(&unicode, "/view/sidebar")["workspaces"][0]["agent"]["goal"],
+            UNICODE_TEXT
+        );
+    }
+
+    #[test]
+    fn ci_failing_adds_a_merged_pr_and_fails_the_rest() {
+        let prs = body(&table(Scenario::CiFailing), "/view/prs/prs");
+        let ci: Vec<&str> = prs["rows"]
+            .as_array()
+            .map_or_default(|rows| rows.iter().filter_map(|row| row["ci"].as_str()).collect());
+
+        assert_eq!(ci, vec!["failure", "failure", "success"]);
+        assert_eq!(prs["rows"][2]["merged"], true);
+    }
+
+    #[test]
+    fn failure_scenarios_answer_one_status_everywhere_and_offline_serves_nothing() {
+        let statuses =
+            |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
+
+        assert_eq!(statuses(Scenario::Errors), vec![500; 11]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 11]);
+        assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
+    }
+
+    #[test]
+    fn empty_has_no_workspaces_and_so_no_workspace_views() {
+        let table = table(Scenario::Empty);
+
+        assert_eq!(
+            body(&table, "/view/sidebar")["workspaces"]
+                .as_array()
+                .map(Vec::len),
+            Some(0)
+        );
+        assert!(
+            !table.keys().any(|path| path.starts_with("/view/top/")),
+            "no workspace views"
+        );
+    }
+}

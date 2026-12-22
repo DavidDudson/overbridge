@@ -5024,6 +5024,7 @@ dependencies = [
  "ob-gui-chat",
  "ob-gui-diff",
  "ob-gui-diff-gpui",
+ "ob-gui-fixture",
  "ob-gui-views",
  "ob-proto",
  "ob-section",
@@ -5082,6 +5083,14 @@ dependencies = [
  "tree-sitter-highlight",
  "tree-sitter-json",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "ob-gui-fixture"
+version = "2.2.1"
+dependencies = [
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]
@@ -5482,6 +5491,7 @@ dependencies = [
  "ob-config",
  "ob-frame",
  "ob-fs",
+ "ob-spawn",
  "portable-pty",
  "pretty_assertions",
  "rstest",
@@ -6019,6 +6029,7 @@ version = "2.2.1"
 dependencies = [
  "ob-action",
  "ob-fs",
+ "ob-spawn",
  "obd",
  "percent-encoding",
  "pretty_assertions",

@@ -74,6 +74,51 @@ rs-doc:
 gui-clippy:
     cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --all-targets --locked --profile ci -- -D warnings
 
+# Develop the window against the stub daemon (no obd, repo or agent; `just gui-scenarios` lists the scenarios). Rebuilds and relaunches
+# on every change under crates/ or proto/fixtures/gui, and re-reads target/gui-dev/theme.json on save: edit its token colours
+# (`{"background": "#101010"}`) and the open window redraws. Needs cargo-watch (the dev shell has it).
+gui-dev scenario="full":
+    mkdir -p target/gui-dev
+    test -e target/gui-dev/theme.json || echo '{}' > target/gui-dev/theme.json
+    OB_GUI_STUB={{scenario}} OB_GUI_THEME="$PWD/target/gui-dev/theme.json" OB_GUI_THEME_WATCH=1 cargo watch -q -c -w crates -w proto/fixtures/gui -i '*.md' -x 'run -p ob-gui'
+
+# One run of the window against the stub daemon, with no rebuild loop.
+gui-run scenario="full":
+    OB_GUI_STUB={{scenario}} cargo run -p ob-gui
+
+# The window against the real obd on a throwaway root: seeded workspaces and agents, a gh shim that refuses writes, no tmux or
+# network, nothing of yours touched. Slower to start than the stub; use it to see the real daemon's shapes and change stream.
+gui-dev-live:
+    cargo build -p obd -p ob-gui
+    .github/scripts/gui-live.sh target/debug/obd target/debug/ob-gui
+
+# The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
+gui-scenarios:
+    @echo "full empty many long unicode waiting ci-failing errors old-server offline"
+
+# A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
+# `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
+# the lavapipe ICD when /run/opengl-driver has none.
+gui-shot scenario="full" size="1280x720":
+    cargo build -p ob-gui
+    .github/scripts/gui-shot.sh {{scenario}} target/gui-shots/{{scenario}}-{{size}}.png {{size}}
+
+# A PNG of each scenario at the default size, for a look at all of them at once.
+gui-shots:
+    cargo build -p ob-gui
+    for scenario in full empty many long unicode waiting ci-failing errors old-server offline; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png"; done
+
+# The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
+# machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.
+gui-golden:
+    cargo build -p ob-gui
+    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" && cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
+
+gui-golden-bless:
+    cargo build -p ob-gui
+    mkdir -p test/gui-golden
+    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png"; done
+
 gui-test:
     cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --locked --profile ci
 

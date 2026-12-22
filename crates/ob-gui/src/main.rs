@@ -14,6 +14,7 @@ mod daemon;
 mod diffs;
 mod fonts;
 mod frame_stats;
+mod gallery;
 mod lines_view;
 mod options;
 mod palette_view;
@@ -23,6 +24,7 @@ mod review_host;
 mod shell;
 mod sidebar;
 mod stderr_log;
+mod stub;
 mod tabs;
 mod terminals;
 #[cfg(test)]
@@ -52,15 +54,24 @@ use worker::Settings;
 
 const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 700.0;
+/// How often the theme watch looks at the file.
+const THEME_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The window's key state: an empty list and the palette commands for the list keys. The server fills the list and the buttons in.
-fn controller() -> Controller {
+fn controller(stubbed: bool) -> Controller {
     let mut commands = action_commands(&WORKSPACE_LIST);
     commands.push(Command {
         title: "Browser: show or hide in the diff pane".to_owned(),
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
     commands.extend(tabs::commands());
+    commands.push(Command {
+        title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
+        target: Target::Button(gallery::TOGGLE.to_owned()),
+    });
+    if stubbed {
+        commands.extend(stub::commands());
+    }
     let window_available = !matches!(
         detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
         Session::Unsupported(_)
@@ -94,6 +105,44 @@ fn report_palette_open(controller: &mut Controller) {
     writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
 }
 
+/// Sends the theme of a saved file to the window; false once the window is gone. A bad file is reported and ignored.
+fn forward_theme(
+    watch: &mut theme_file::Watch,
+    sender: &async_channel::Sender<ob_gui_api::Theme>,
+) -> bool {
+    match watch.poll() {
+        None => true,
+        Some(Ok(theme)) => sender.send_blocking(theme).is_ok(),
+        Some(Err(error)) => {
+            writeln!(
+                std::io::stderr(),
+                "ob-gui: theme {}: {error}; keeping the current theme",
+                watch.path().display()
+            )
+            .unwrap_or_default();
+            true
+        }
+    }
+}
+
+/// Looks at the theme file on a thread of its own and sends each good save to the window. A bad save is written to stderr and
+/// dropped, so the theme in use stays whole.
+fn watch_theme(mut watch: theme_file::Watch) -> async_channel::Receiver<ob_gui_api::Theme> {
+    let (sender, receiver) = async_channel::unbounded();
+    std::thread::spawn(move || {
+        // Nothing is ever sent on this channel: its timeout is the wait between looks, and the loop ends with the window.
+        let (_held, idle) = std::sync::mpsc::channel::<()>();
+        while !sender.is_closed() {
+            let _timed_out = idle.recv_timeout(THEME_POLL);
+            if !forward_theme(&mut watch, &sender) {
+                return;
+            }
+        }
+    });
+
+    receiver
+}
+
 fn main() {
     let started = Instant::now();
     stderr_log::init(std::env::var("OB_GUI_LOG").ok().as_deref());
@@ -112,8 +161,33 @@ fn main() {
         .unwrap_or_default();
         ob_gui_api::Theme::darcula()
     });
-    let mut controller = controller();
-    let settings = Settings::from_lookup(|name| std::env::var(name).ok());
+    let theme_changes = theme_file
+        .filter(|_| options.watch_theme)
+        .map(theme_file::Watch::new)
+        .map(watch_theme);
+    let lookup = |name: &str| std::env::var(name).ok();
+    let scenario = stub::requested(lookup, std::env::args().skip(1)).unwrap_or_else(|message| {
+        writeln!(std::io::stderr(), "ob-gui: {message}").unwrap_or_default();
+        std::process::exit(2);
+    });
+    let stub = scenario.and_then(|scenario| {
+        let sock = stub::socket_path(lookup, std::process::id());
+        ob_gui_fixture::Server::start(&sock, scenario)
+            .map_err(|error| {
+                writeln!(
+                    std::io::stderr(),
+                    "ob-gui: stub {}: {error}",
+                    sock.display()
+                )
+                .unwrap_or_default();
+            })
+            .ok()
+    });
+    let mut controller = controller(stub.is_some());
+    let mut settings = Settings::from_lookup(lookup);
+    if let Some(server) = stub.as_ref() {
+        settings.sock = Some(server.sock().to_path_buf());
+    }
     if options.report_first_frame {
         writeln!(
             std::io::stderr(),
@@ -137,12 +211,14 @@ fn main() {
                 ..WindowOptions::default()
             },
             move |_, cx| {
-                cx.new(|cx| {
+                cx.new(move |cx| {
                     let launch = Launch {
                         started,
                         options,
                         theme,
                         settings,
+                        stub,
+                        theme_changes,
                     };
                     Shell::new(launch, controller, cx.focus_handle(), cx)
                 })
