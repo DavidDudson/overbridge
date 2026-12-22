@@ -284,8 +284,7 @@ needless_pass_by_ref_mut = "warn"
 # Pedantic/nursery noise we choose not to follow.
 redundant_pub_crate = "allow" # clashes with rustc unreachable_pub
 
-# clippy and test in CI: no debug info, smaller target dir, faster link.
-# Speed knobs (measured in the PR that added them; `just build-timings` reports per-crate time).
+# Speed knobs (`just build-timings` reports per-crate time).
 # Dev and test: workspace crates keep line tables (backtraces, panics), dependencies carry no debug info.
 # The linker is lld already: rustc uses rust-lld on x86_64-unknown-linux-gnu since 1.90, so no .cargo/config.toml flag is needed.
 [profile.dev]
@@ -295,6 +294,7 @@ split-debuginfo = "unpacked"
 [profile.dev.package."*"]
 debug = false
 
+# clippy and test in CI: no debug info, smaller target dir, faster link.
 [profile.ci]
 inherits = "dev"
 debug = false
