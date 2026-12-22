@@ -675,7 +675,7 @@ major. When `[workspace.package] version` in the root `Cargo.toml` is ahead of t
 into `Cargo.toml` and `Cargo.lock` (and any `version` in the plugin JSON files) in one `chore(release): vX.Y.Z` commit on main, builds from it
 and tags it, so main never needs a manual edit. A release tags the commit and attaches
 `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`)
-with a `.sha256` file each.
+with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
 
 ## Platforms
 
