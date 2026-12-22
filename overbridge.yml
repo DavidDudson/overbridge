@@ -15,6 +15,11 @@ commands:
   lint: just lint
   test: just rs-test
 
+# Before each agent push, format what the branch changed. The push stops when this changes files, so the fix is
+# committed first. Equal to `rs-fmt` that writes.
+pre-commit:
+  run: just rs-fmt-fix
+
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:
   prune: [target]

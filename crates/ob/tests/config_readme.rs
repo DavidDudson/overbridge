@@ -52,6 +52,9 @@ fn the_manual_names_every_schema_key() -> Result<(), String> {
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(format!("docs/manual.md does not name: {}", missing.join(", ")))
+        Err(format!(
+            "docs/manual.md does not name: {}",
+            missing.join(", ")
+        ))
     }
 }
