@@ -15,8 +15,7 @@ use crate::cleanup_scan::PrState;
 /// How long the pass waits between two delete batches, to spare the API's rate limit.
 const PAUSE: Duration = Duration::from_secs(2);
 
-const PR_FIELDS: &str =
-    "associatedPullRequests(first: 10) { nodes { state headRefName headRefOid mergedAt } }";
+const PR_FIELDS: &str = "associatedPullRequests(first: 10) { pageInfo { hasNextPage } nodes { state headRefName headRefOid mergedAt } }";
 
 const LIST: &str = "query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { \
     branchProtectionRules(first: 100) { nodes { pattern } } \
@@ -94,6 +93,10 @@ fn branch_of(node: &Value) -> Option<RemoteBranch> {
         name: name.to_owned(),
         tip: node.pointer("/target/oid")?.as_str()?.to_owned(),
         prs,
+        more_prs: node
+            .pointer("/associatedPullRequests/pageInfo/hasNextPage")
+            .and_then(Value::as_bool)
+            != Some(false),
     })
 }
 
@@ -268,7 +271,7 @@ mod tests {
     fn a_pr_of_another_head_does_not_count() {
         let node = serde_json::json!({
             "name": "feat/a", "target": { "oid": "c1" },
-            "associatedPullRequests": { "nodes": [
+            "associatedPullRequests": { "pageInfo": { "hasNextPage": false }, "nodes": [
                 { "state": "MERGED", "headRefName": "feat/a", "headRefOid": "c1", "mergedAt": "1970-01-02T00:00:00Z" },
                 { "state": "OPEN", "headRefName": "other", "headRefOid": "c1", "mergedAt": null }
             ] }
@@ -284,6 +287,7 @@ mod tests {
                     oid: "c1".to_owned(),
                     merged_ms: Some(86_400_000)
                 }],
+                more_prs: false,
             })
         );
     }

@@ -172,7 +172,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             delete: !dry_run,
         };
 
-        all.push_str(&remote_pass(ctx, &job)?);
+        all.push_str(&remote_pass(ctx, &job));
     }
     drop(write!(ctx.out, "{all}"));
 
@@ -245,7 +245,7 @@ struct RemoteJob<'job> {
 }
 
 /// Run the remote pass over the repos the job names; the report text, and each deletion logged (with the tip to restore it from).
-fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> Result<String, Failure> {
+fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> String {
     let limits = root_limits(&ctx.env.root);
     let run = Processes {
         path: (ctx.var)("PATH"),
@@ -254,18 +254,30 @@ fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> Result<String, Failure> {
     let mut all = String::new();
     let mut log = String::new();
 
-    for spec in read_repos(&ctx.env.root)? {
+    let specs = match read_repos(&ctx.env.root) {
+        Ok(specs) => specs,
+        Err(fault) => return format!("remote: skipped, {fault}\n"),
+    };
+
+    for spec in specs {
         if job.only.is_some_and(|only| only != spec.name)
             || job.repos.is_some_and(|names| !names.contains(&spec.name))
             || !ob_git::bare_path(&ctx.env.root, &spec.name).exists()
         {
             continue;
         }
+        let claimed = match claimed_by_others(ctx.env, &spec.name, None) {
+            Ok(claimed) => claimed,
+            Err(fault) => {
+                all.push_str(&describe_skip(&spec.name, &fault.why));
+
+                continue;
+            }
+        };
         let real = Real {
             root: &ctx.env.root,
             spec: &spec,
-            claimed: claimed_by_others(ctx.env, &spec.name, None)
-                .map_err(|fault| Failure::say(fault.why))?,
+            claimed,
             run: &run,
             limits,
         };
@@ -289,7 +301,7 @@ fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> Result<String, Failure> {
         append_log(&ctx.env.meta().join("branches-remote-prune.log"), &log);
     }
 
-    Ok(all)
+    all
 }
 
 /// `branches prune --remote`: dry run unless `--delete`.
@@ -312,7 +324,7 @@ fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
         grace_ms: days.saturating_mul(86_400_000),
         delete: parsed.flag("delete"),
     };
-    let all = remote_pass(ctx, &job)?;
+    let all = remote_pass(ctx, &job);
 
     drop(write!(ctx.out, "{all}"));
 

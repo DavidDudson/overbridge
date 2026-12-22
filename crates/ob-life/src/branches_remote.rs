@@ -29,6 +29,8 @@ pub(crate) struct RemoteBranch {
     pub(crate) name: String,
     pub(crate) tip: String,
     pub(crate) prs: Vec<RemotePr>,
+    /// The forge has more PRs of this head than were read, so an open one may be missing.
+    pub(crate) more_prs: bool,
 }
 
 /// Why a branch stays.
@@ -91,6 +93,10 @@ pub(crate) fn judge(branch: &RemoteBranch, policy: &Policy<'_>) -> Verdict {
 
     if branch.prs.iter().any(|pr| pr.state == PrState::Open) {
         return Verdict::Keep(Hold::OpenPr);
+    }
+
+    if branch.more_prs {
+        return Verdict::Keep(Hold::Unsure);
     }
     let merged: Vec<&RemotePr> = branch
         .prs
@@ -249,6 +255,7 @@ mod tests {
             name: name.to_owned(),
             tip: tip.to_owned(),
             prs,
+            more_prs: false,
         }
     }
 
@@ -372,6 +379,23 @@ mod tests {
         assert_eq!(
             (report.deleted.len(), git.deleted.take()),
             (1, Vec::<String>::new())
+        );
+    }
+
+    #[test]
+    fn a_branch_with_unread_prs_is_kept() {
+        let mut one = merged("feat/a", "c1", 30);
+
+        one.more_prs = true;
+        let git = Fake {
+            branches: vec![one],
+            ..Fake::default()
+        };
+        let report = run(&git, false);
+
+        assert_eq!(
+            (git.deleted.take(), report.kept[0].1),
+            (Vec::<String>::new(), Hold::Unsure)
         );
     }
 
