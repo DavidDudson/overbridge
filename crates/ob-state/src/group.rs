@@ -210,11 +210,15 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
     }
 
     match facts.headline {
-        "failure.unsaved" => Group::Stuck,
+        "pending.comments" => Group::CommentProposals,
+        "pending.permission" | "pending.question" => Group::WaitingForInput,
+        "pending.plan" => Group::PlanToApprove,
+        "pending.request" => Group::Requests,
+        "pending.stuck" | "failure.unsaved" => Group::Stuck,
         "failure.ci" => Group::CiFailing,
         "failure.conflict" => Group::Conflict,
         "failure.changes" => Group::ChangesRequested,
-        "ready.mergeable" => Group::ReviewReady,
+        "pending.review" | "ready.mergeable" => Group::ReviewReady,
         key if key.starts_with("run.") || key.starts_with("fixing.") => Group::Working,
         key if key.starts_with("wait.") => Group::WaitingOnOthers,
         "rest.merged" | "rest.closed" => Group::Done,
@@ -271,7 +275,8 @@ mod tests {
 
     #[test]
     fn a_state_lands_in_its_group() {
-        let table: [Case<'_>; 16] = [
+        let table: [Case<'_>; 17] = [
+            ("pending.plan", &[], Group::PlanToApprove),
             (
                 "run.working",
                 &[("comment-approval", 5)],
