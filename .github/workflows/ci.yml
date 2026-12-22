@@ -1,7 +1,7 @@
 name: ci
 
 # Pull requests run only the areas their diff touches (.github/scripts/changes.sh); pushes to main
-# run everything, and a newer push cancels the run it supersedes (the newest commit covers the older). Branch protection
+# run everything. Branch protection
 # requires only `ci-ok`, which fails on a failed or cancelled job and on a skipped job whose area
 # changed (.github/scripts/ci-ok.sh). Add or rename shards freely behind it.
 #
@@ -16,10 +16,11 @@ on:
 permissions:
   contents: read
 
-# Cancel superseded runs of the same ref, so merges in a burst leave one full run, not one each.
+# A newer push to a pull request cancels the run it supersedes. A push to main is never cancelled: each commit
+# on main keeps its own run, so a burst of merges leaves a result for every commit.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -85,6 +86,8 @@ jobs:
       - uses: extractions/setup-just@v4
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just lint-skills
 
   lint-config:
@@ -130,6 +133,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.149
       - run: just rs-test
 
   gui:
@@ -150,7 +156,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          tool: cargo-deny@0.20.2
       - run: just gui-clippy
       - run: just gui-test
       - run: just gui-deny
@@ -181,7 +187,7 @@ jobs:
       - run: rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:
-          tool: taplo-cli
+          tool: taplo-cli@0.10.0
       - run: just rs-fmt
 
   rs-clippy:
@@ -226,7 +232,7 @@ jobs:
       - run: rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          tool: cargo-deny@0.20.2
       - run: just rs-deny
 
   rs-machete:
@@ -241,7 +247,7 @@ jobs:
       - run: rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-machete
+          tool: cargo-machete@0.9.2
       - run: just rs-machete
 
   rs-arch:
@@ -256,6 +262,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: xtask
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-arch
 
@@ -274,7 +281,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny,cargo-machete,taplo-cli
+          tool: cargo-deny@0.20.2,cargo-machete@0.9.2,taplo-cli@0.10.0
       - run: just rs-fixture
 
   rust-budget:
@@ -301,6 +308,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: xtask
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just version-check
 

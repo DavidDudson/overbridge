@@ -1,0 +1,4 @@
+[profile.default]
+# A hung test is killed after period * terminate-after instead of holding the job until its timeout.
+slow-timeout = { period = "60s", terminate-after = 3 }
+fail-fast = false
