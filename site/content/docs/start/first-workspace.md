@@ -3,6 +3,8 @@ title = "First workspace"
 weight = 2
 +++
 
+Install overbridge first: see the [Hangar](@/hangar.md).
+
 ```sh
 overbridge init                          # creates ~/workspaces (or $OVERBRIDGE_ROOT)
 overbridge repo add app git@github.com:you/app.git
