@@ -367,6 +367,9 @@ mdlcfg-prints-root-model | - | model w1
 mdlws-prints-own-model | - | model w1
 mdlbadcfg-config-error | - | model w1
 mdl-bad-model | - | model w1 'bad model'
+mdlchk-reports-unrecognized | - | model w1 --check
+mdl-check-none-configured | - | model w1 --check
+mdl-check-with-model | - | model w1 opus --check
 mdl-too-many | - | model w1 a b
 mdl-no-args | - | model
 mdl-ghost | - | model ghost sonnet

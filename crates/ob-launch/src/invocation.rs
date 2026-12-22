@@ -111,7 +111,7 @@ fn launch_of_workspace(
     let own = layer_launch(root.as_ref(), Some(&current_launch(record)?));
 
     let role = (agent == "claude")
-        .then(|| role_of(&layers.to_json(), "implementer"))
+        .then(|| role_of(layers.to_json(), "implementer"))
         .flatten();
 
     Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))

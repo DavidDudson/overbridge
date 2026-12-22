@@ -431,7 +431,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
-        let wants_path = ["checkout", "cleanup", "rm", "start"]
+        let wants_path = ["checkout", "cleanup", "rm", "start", "mdlchk"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
         let home = format!("{root}/home");

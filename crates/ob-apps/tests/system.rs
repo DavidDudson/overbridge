@@ -230,7 +230,7 @@ fn an_http_ready_check_counts_any_answer_and_a_tcp_one_a_connection() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = thread::spawn(move || {
-        for stream in listener.incoming().take(2) {
+        for stream in listener.incoming().take(3) {
             let mut stream: TcpStream = stream.unwrap();
             let mut seen = [0_u8; 64];
 

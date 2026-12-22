@@ -71,6 +71,11 @@ case "${2:-}" in
   nextroot) agent @root "{\"state\":\"waiting\",\"at\":$future}" ;;
   rlbusy | mdlbusy) agent w1 "{\"state\":\"busy\",\"at\":$future}" ;;
   mdlcfg) printf 'agent-launch:\n  claude:\n    args: ["--model", "opus"]\n' > "$root/config.yml" ;;
+  mdlchk) mkdir -p "$root/bin"
+    printf '#!/bin/sh\ncase "$2" in bogus) echo "[claude-code:unrecognized_model] {}" >&2; exit 1 ;; esac\necho ok\n' > "$root/bin/claude"
+    chmod +x "$root/bin/claude"
+    printf 'agent-launch:\n  claude:\n    args: ["--model", "opus"]\n' > "$root/config.yml"
+    jq '.workspaces.w1.launch = {env: {}, args: ["--model", "bogus"]}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   mdlbadcfg) printf 'agent-launch: 5\n' > "$root/config.yml" ;;
   mdlws) jq '.workspaces.w1.launch = {env: {}, args: ["--model", "haiku"]}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac

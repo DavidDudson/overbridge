@@ -48,10 +48,11 @@ pub use keep::{
     pane_title, placement, plan_reopen,
 };
 pub use launch::{
-    CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, code_mode_default,
-    env_name_fault, is_empty_launch, launch_fault, launch_from_flags, launch_model, launch_of,
-    layer_launch, layer_role, merge_launch, model_fault, only_model_changed, only_shorthands,
-    parse_env_pairs, role_launch, uses_claude_only, with_model,
+    CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, ModelVerdict, ProbeRun,
+    code_mode_default, env_name_fault, is_empty_launch, launch_fault, launch_from_flags,
+    launch_model, launch_of, layer_launch, layer_role, merge_launch, model_fault,
+    only_model_changed, only_shorthands, parse_env_pairs, probe_models, role_launch,
+    uses_claude_only, with_model,
 };
 pub use ob_config::ConfigError;
 pub use plugins::{
