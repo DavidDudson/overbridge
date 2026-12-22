@@ -32,7 +32,7 @@ paths:
 - Exit the daemon when its own executable was removed (`worker_file`) or, on the second reading in a row, when another start took its pid file or socket (`HoldTracker`). `obd serve` exits 0 when a live holder has the pid file.
 - Keep daemon logic pure over injected ports (`Deps`, `Os`, `Effects`, `WatchPort`, `Cargo`-style traits); put I/O in the `*_run.rs` shell. Keep each port trait at five methods or fewer (`trait-size`).
 - Build the `/ws/<ws>/spawn/agent` spec in process with `ob_launch::spawn_spec` on a blocking thread under a 30 s limit, never in a child. Keep the answers 400 `bad workspace name`, 404 `no workspace <ws>`, 502 `{error}`.
-- Install the sweep, keep and wake handles before the upstream and `gh` gates in `prlist_run::install`: obd runs with no upstream, and a handle behind a gate is a duty that never runs. A new duty that needs neither goes before the gate too, with a case in the `install` test.
+- Never gate a handle in `prlist_run::install` on the upstream: obd runs with none, and a handle behind it is a duty that never runs. Install a duty that needs no `gh` token (sweep, keep, wake) before the `gh` gate, with a case in the `install` test.
 - Write every `tracing` event to `<meta>/logs/server.<pid>.<seq>.log` (`log_file.rs`); obd has no stderr. Log each child's own lines (`sweep_run.rs`) and one summary line per pass.
 - Bound every child and `gh` call (`bounded`/`watchdog`). Children: `ob top refresh` 120 s, `ob stats export` 120 s, `ob top sweep` 10 min.
 - Do not make `obd` depend on `ob-gh`'s HTTP client from `webhook` code. The webhook relevance check reads `<meta>/prlist-prs.json` directly.

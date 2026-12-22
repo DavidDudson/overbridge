@@ -102,7 +102,7 @@ on the next `overbridge up`. If you're on another tab when it goes, you stay the
 
 **Removal once the PR merges.** When a single-claim workspace's PR has merged (a stack's layers count as one claim),
 overbridge removes the workspace through the same background flow, without a key press. The server runs the
-check (`overbridge top sweep`) once a minute, and an open sidebar runs it only when the server does not, so it works whether or not a sidebar or the workspace's tab
+check (`overbridge top sweep`) every `life.sweep-interval` (1m; the root `config.yml`, reference: `docs/config-sections-reference.md`), and an open sidebar runs it only when the server does not, so it works whether or not a sidebar or the workspace's tab
 is open. Each pass logs one line to `overbridge logs tail server`: workspaces considered, kept, unsaved, removing and failed reads. A workspace holding more than one claim is left to you. The workspace stays if a repo has uncommitted changes,
 a stash made on its branch, or a HEAD that is not the merged PR's head commit, and its sidebar card reads "merged ·
 unsaved work". The check compares HEAD with the PR's head rather than the default branch, because a squash merge leaves

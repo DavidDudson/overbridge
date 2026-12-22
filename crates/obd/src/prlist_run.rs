@@ -395,14 +395,12 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_perf(PerfHandle::new(&cfg.root));
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
     core.set_view(ViewHandle::new(&cfg.root));
-    // the merged-PR sweep, the keepers and the wake run children of `ob`: with no upstream (the only launch since the TS server went)
-    // they must still be installed, or no workspace is ever marked or removed
+    // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_sweep(SweepHandle::live(&cfg.root));
     core.set_keep(KeepHandle::live(&cfg.root));
     core.set_wake(WakeHandle::new(&cfg.root));
-    let Some(up) = core.upstream().map(|unit| unit.sock().to_path_buf()) else {
-        return;
-    };
+    // the TS server's socket, told about invalidations; with none, nothing is told
+    let up = core.upstream().map(|unit| unit.sock().to_path_buf());
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,
@@ -448,11 +446,11 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         settings,
         Links {
             root: cfg.root.clone(),
-            upstream: Some(up.clone()),
+            upstream: up.clone(),
             also: Arc::new(move |repo, numbers| context.invalidate(repo, numbers)),
         },
     ));
-    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, Some(up));
+    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, up);
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone()));
     core.set_prlist(PrListHandle::new(service));

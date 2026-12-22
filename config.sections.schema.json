@@ -404,6 +404,15 @@
             "interval": "6h",
             "dry-run-first": true
           }
+        },
+        "sweep-interval": {
+          "description": "Least time between two runs of the server's merged-PR sweep (`overbridge top sweep`); the server looks every 5s, so less than that runs every 5s.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "1m"
         }
       },
       "x-reload": "hot",

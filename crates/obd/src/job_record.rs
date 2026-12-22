@@ -12,6 +12,15 @@ use crate::pass;
 
 /// The record of one finished run of `pass` that took `ms` and ended `ok` or `error`, at epoch ms `at`.
 #[must_use]
+/// What a failed child last said on stderr, as `: <line>`; empty when it said nothing.
+pub(crate) fn last_line(stderr: &[u8]) -> String {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map_or_else(String::new, |line| format!(": {line}"))
+}
+
 pub(crate) fn record(pass: pass::Name, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
     ob_job::record(pass.name(), ms, ok, at, used)
 }

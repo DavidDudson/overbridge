@@ -84,6 +84,8 @@ life:
     interval: "6h"
     # Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.
     dry-run-first: true
+  # Least time between two runs of the server's merged-PR sweep (`overbridge top sweep`); the server looks every 5s, so less than that runs every 5s.
+  sweep-interval: "1m"
 
 # The language server host.
 lsp:
