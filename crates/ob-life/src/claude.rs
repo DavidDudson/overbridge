@@ -304,7 +304,8 @@ fn unsupervised(
     inherited: &Vars,
 ) -> Result<i32, Failure> {
     let launch = invoke(ctx, ws, first, inherited)?;
-    let status = std::process::Command::new(launch.cmd.first().map_or("", String::as_str))
+    let mut command = std::process::Command::new(launch.cmd.first().map_or("", String::as_str));
+    let status = ob_spawn::scrub_command(&mut command)
         .args(launch.cmd.get(1..).unwrap_or_default())
         .current_dir(&launch.cwd)
         .envs(&launch.env)

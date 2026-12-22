@@ -13,6 +13,7 @@ publish.workspace = true
 ob-frame = { path = "../ob-frame" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-spawn = { path = "../ob-spawn" }
 portable-pty.workspace = true
 rustix.workspace = true
 serde.workspace = true

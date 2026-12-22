@@ -324,7 +324,9 @@ async fn run_agent(
         .cmd
         .split_first()
         .ok_or_else(|| io::Error::other("the launch has no command"))?;
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    ob_spawn::scrub_command(command.as_std_mut());
+    let mut child = command
         .args(args)
         .current_dir(run.cwd)
         .envs(run.env)

@@ -28,7 +28,8 @@ pub struct ProcessLaunch {
 
 impl Launch for ProcessLaunch {
     fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()> {
-        let mut child = Command::new(&self.exe)
+        let mut command = Command::new(&self.exe);
+        let mut child = ob_spawn::scrub_command(&mut command)
             .arg("hold")
             .arg("--dir")
             .arg(dir)
