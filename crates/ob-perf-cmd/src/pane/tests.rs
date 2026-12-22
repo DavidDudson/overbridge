@@ -151,6 +151,32 @@ fn v_reaches_the_commands_and_denials_views_and_an_empty_one_says_so() {
 }
 
 #[test]
+fn v_reaches_usage_machine_and_errors_and_an_empty_file_never_renders_blank() {
+    let golden = include_str!("../../../ob-history/tests/golden/perf/perf.json");
+
+    for (file, expect) in [
+        (golden, ["beta", "Machine · 24h", "boom 0"]),
+        (PERF, ["no ", "no machine samples yet", "no "]),
+    ] {
+        let dir = meta(file);
+        let (mut host, _) = fake(true);
+        let mut pane = PerfPane::new(dir.path(), &mut host);
+        let mut seen = Vec::new();
+
+        press(&mut pane, &["v", "v", "v", "v"]);
+        for _view in 0..3 {
+            seen.push(screen(&pane));
+            press(&mut pane, &["v"]);
+        }
+
+        for (text, want) in seen.iter().zip(expect) {
+            assert!(!text.trim().is_empty(), "blank view");
+            assert!(text.contains(want), "{want}: {text}");
+        }
+    }
+}
+
+#[test]
 fn a_sort_key_resorts_and_keeps_the_cursor_on_its_row() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
