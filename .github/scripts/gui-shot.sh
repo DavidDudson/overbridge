@@ -23,7 +23,7 @@ for tool in cage grim wlr-randr; do
 done
 [ -x "$bin" ] || { echo "gui-shot: $bin is not built; run cargo build -p ob-gui" >&2; exit 1; }
 
-work=$(mktemp -d)
+work=$(mktemp -d /tmp/obgs-XXXXXX) # short: the compositor socket lives here and a unix socket path holds 108 bytes
 trap 'rm -rf "$work"' EXIT
 out=$(realpath -m "$out")
 mkdir -p "$(dirname "$out")"

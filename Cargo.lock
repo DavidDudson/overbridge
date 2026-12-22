@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "ob-gui-fixture"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "pretty_assertions",
  "serde_json",
