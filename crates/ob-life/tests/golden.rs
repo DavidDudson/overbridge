@@ -393,116 +393,119 @@ fn split_case(line: &str) -> Res<(&str, &str, &str)> {
     ))
 }
 
-/// The `cases.txt` line of the case named `name`, run over a fresh fixture root and compared with its golden.
-fn check_case(name: &str) -> Res<()> {
-    let cases = std::fs::read_to_string(golden_dir().join("cases.txt"))?;
-    let line = cases
+/// The `cases.txt` line of the case named `name`.
+fn case_line(name: &str) -> Res<String> {
+    std::fs::read_to_string(golden_dir().join("cases.txt"))?
         .lines()
         .find(|line| {
             line.split('|')
                 .next()
                 .is_some_and(|first| first.trim() == name)
         })
-        .ok_or("no such case in cases.txt")?;
-    {
-        let (name, bound, args) = split_case(line)?;
-        let variant = name.split('-').next().ok_or("case prefix")?;
-        let world = world(variant)?;
-        let is_tab = name.starts_with("newtab");
-        let gone = Client::new(
-            GoneTmux,
-            Options {
-                session: "ob-golden-none".to_owned(),
-                in_session: true,
-                ..Options::default()
-            },
-        )
-        .with_pause(|_ms| {});
-        let none = Client::new(NoTmux, Options::default());
-        let root = world.root.to_str().ok_or("root is not UTF-8")?;
-        let is_up = name.starts_with("up") || name.starts_with("gui");
-        let (stub, heard) = stub_tmux(name, &world.root);
-        let mux: &dyn ob_life::Session = if is_up {
-            &stub
-        } else if is_tab {
-            &gone
-        } else {
-            &none
-        };
-        let package = package_dir().canonicalize()?;
-        let package = package.to_str().ok_or("package is not UTF-8")?;
-        let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix));
-        let wants_path = ["checkout", "cleanup", "rm", "start", "mdlchk"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix));
-        let home = format!("{root}/home");
-        let cache = format!("{root}/cache");
-        let agy_settings = format!("{root}/agy-settings.json");
-        let host_path = std::env::var("PATH").unwrap_or_default();
-        let host_path = if name.starts_with("guimissing") {
-            // The case is "no ob-gui installed": a host with the real one on PATH would launch it.
-            std::env::split_paths(&host_path)
-                .filter(|dir| !dir.join("ob-gui").exists())
-                .collect::<Vec<_>>()
-        } else {
-            std::env::split_paths(&host_path).collect()
-        };
-        let host_path = std::env::join_paths(host_path)?
-            .to_string_lossy()
-            .into_owned();
-        let path = format!("{root}/bin:{host_path}");
-        let mut extra: Vec<(&str, &str)> = Vec::new();
+        .map(str::to_owned)
+        .ok_or_else(|| "no such case in cases.txt".into())
+}
 
-        if wants_home || is_up {
-            extra.extend([
-                ("HOME", home.as_str()),
-                ("XDG_CACHE_HOME", cache.as_str()),
-                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-                ("OVERBRIDGE_PACKAGE", package),
-                ("OVERBRIDGE_AGY_SETTINGS", agy_settings.as_str()),
-            ]);
-        }
+/// The case named `name`, run over a fresh fixture root and compared with its golden.
+fn check_case(name: &str) -> Res<()> {
+    let line = case_line(name)?;
+    let (name, bound, args) = split_case(&line)?;
+    let variant = name.split('-').next().ok_or("case prefix")?;
+    let world = world(variant)?;
+    let is_tab = name.starts_with("newtab");
+    let gone = Client::new(
+        GoneTmux,
+        Options {
+            session: "ob-golden-none".to_owned(),
+            in_session: true,
+            ..Options::default()
+        },
+    )
+    .with_pause(|_ms| {});
+    let none = Client::new(NoTmux, Options::default());
+    let root = world.root.to_str().ok_or("root is not UTF-8")?;
+    let is_up = name.starts_with("up") || name.starts_with("gui");
+    let (stub, heard) = stub_tmux(name, &world.root);
+    let mux: &dyn ob_life::Session = if is_up {
+        &stub
+    } else if is_tab {
+        &gone
+    } else {
+        &none
+    };
+    let package = package_dir().canonicalize()?;
+    let package = package.to_str().ok_or("package is not UTF-8")?;
+    let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix));
+    let wants_path = ["checkout", "cleanup", "rm", "start", "mdlchk"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix));
+    let home = format!("{root}/home");
+    let cache = format!("{root}/cache");
+    let agy_settings = format!("{root}/agy-settings.json");
+    let host_path = std::env::var("PATH").unwrap_or_default();
+    let host_path = if name.starts_with("guimissing") {
+        // The case is "no ob-gui installed": a host with the real one on PATH would launch it.
+        std::env::split_paths(&host_path)
+            .filter(|dir| !dir.join("ob-gui").exists())
+            .collect::<Vec<_>>()
+    } else {
+        std::env::split_paths(&host_path).collect()
+    };
+    let host_path = std::env::join_paths(host_path)?
+        .to_string_lossy()
+        .into_owned();
+    let path = format!("{root}/bin:{host_path}");
+    let mut extra: Vec<(&str, &str)> = Vec::new();
 
-        if name.ends_with("-for-the-user") {
-            extra.push(("CLAUDECODE", "1"));
-        }
-
-        if wants_path || is_up || name.starts_with("frzblkgh") {
-            extra.push(("PATH", path.as_str()));
-        }
-
-        // the claudecode cases run as an agent's shell does
-        extra.extend(
-            name.contains("-claudecode-")
-                .then_some([("CLAUDECODE", "1"), ("OVERBRIDGE_NAME", bound)])
-                .into_iter()
-                .flatten(),
-        );
-        let got = drive(
-            &world,
-            (bound != "-").then_some(bound),
-            &words(args),
-            mux,
-            &extra,
-        )?;
-        let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let files = case_files(name, &world.root, &heard.borrow())?;
-        let text = redact(
-            &format!(
-                "exit {}\n{}\n{}--- state\n{state}{files}",
-                got.code,
-                got.err,
-                out_section(&got.out)
-            ),
-            root,
-            package,
-        )?;
-        let want = std::fs::read_to_string(golden_dir().join(format!("{name}.txt")))?;
-
-        assert_eq!(text.trim_end(), want.trim_end(), "case {name}");
+    if wants_home || is_up {
+        extra.extend([
+            ("HOME", home.as_str()),
+            ("XDG_CACHE_HOME", cache.as_str()),
+            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ("OVERBRIDGE_PACKAGE", package),
+            ("OVERBRIDGE_AGY_SETTINGS", agy_settings.as_str()),
+        ]);
     }
+
+    if name.ends_with("-for-the-user") {
+        extra.push(("CLAUDECODE", "1"));
+    }
+
+    if wants_path || is_up || name.starts_with("frzblkgh") {
+        extra.push(("PATH", path.as_str()));
+    }
+
+    // the claudecode cases run as an agent's shell does
+    extra.extend(
+        name.contains("-claudecode-")
+            .then_some([("CLAUDECODE", "1"), ("OVERBRIDGE_NAME", bound)])
+            .into_iter()
+            .flatten(),
+    );
+    let got = drive(
+        &world,
+        (bound != "-").then_some(bound),
+        &words(args),
+        mux,
+        &extra,
+    )?;
+    let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    let files = case_files(name, &world.root, &heard.borrow())?;
+    let text = redact(
+        &format!(
+            "exit {}\n{}\n{}--- state\n{state}{files}",
+            got.code,
+            got.err,
+            out_section(&got.out)
+        ),
+        root,
+        package,
+    )?;
+    let want = std::fs::read_to_string(golden_dir().join(format!("{name}.txt")))?;
+
+    assert_eq!(text.trim_end(), want.trim_end(), "case {name}");
 
     Ok(())
 }
