@@ -146,9 +146,11 @@
           docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq ]; };
           default = pkgs.mkShell {
             packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.taplo pkgs.cargo-watch ]
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux guiNative;
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr ]);
             # The GUI crate's native libraries are found at build time through pkg-config and loaded at run time from the library path.
             LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (pkgs.lib.makeLibraryPath guiNative);
+            # The CPU Vulkan driver `just gui-shot` renders with, so a screenshot does not depend on the GPU.
+            OB_GUI_ICD = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
             LIBCLANG_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "${pkgs.libclang.lib}/lib";
           };
         });
