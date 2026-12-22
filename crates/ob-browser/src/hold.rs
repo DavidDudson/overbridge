@@ -412,20 +412,22 @@ mod tests {
             "Page.setDownloadBehavior",
             "Browser.setDownloadBehavior",
         ];
-        let requests: String = methods
+        let requests = methods
             .iter()
             .enumerate()
             .map(|(id, method)| {
                 format!("{{\"id\":{id},\"method\":\"{method}\",\"params\":{{}}}}\0")
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         let (mut sent, mut answered) = (Vec::new(), Vec::new());
 
         guard_requests(requests.as_bytes(), &mut sent, &mut answered);
 
-        let want: String = (0..methods.len())
+        let want = (0..methods.len())
             .map(|id| format!("{{\"id\":{id},\"error\":{{\"code\":-32000,\"message\":\"this method names a path on disk and is refused\"}}}}\0"))
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
 
         assert_eq!(sent, Vec::<u8>::new());
         assert_eq!(String::from_utf8(answered).unwrap(), want);

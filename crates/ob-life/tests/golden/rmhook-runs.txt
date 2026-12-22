@@ -1,6 +1,7 @@
 exit 0
 pre-remove (w1/app): echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH" >&2
 hooked w1 app feat/x
+deleted branch feat/x of app (pushed, was <sha>)
 removed w1
 --- state
 {

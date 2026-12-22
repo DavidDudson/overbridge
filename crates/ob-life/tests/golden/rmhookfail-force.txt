@@ -2,6 +2,7 @@ exit 0
 pre-remove (w1/app): echo nope >&2; exit 3
 nope
 pre-remove hook failed with exit code 3: echo nope >&2; exit 3
+deleted branch feat/x of app (pushed, was <sha>)
 removed w1
 --- state
 {
