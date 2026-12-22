@@ -197,7 +197,7 @@ ob-sidebar-run = 175  # the pane over a world (App and its facets), the tab hist
 ob-action = 46        # +DiffHost::branch_view, the committed changes against the merge base; +16 for the diff host: Failure, Git, SystemGit, DiffHost, DiffView, RepoDiff, PatchArgs, PatchKind and their methods; +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate; +Ledger snapshot, restore, Entry, Snapshot and LEDGER_FILE: the kept ledger
 ob-argv = 7
 ob-frame = 12
-ob-gui-api = 92
+ob-gui-api = 95
 ob-gui-views = 135    # +thaw_call and review_approve_call; +ProposalsPane and its Verdict calls; the requests pane and calls; +WorklistPane, PrsPane, ReviewPane: the ticket, PR and local review lists
 ob-feed = 18          # Backoff, Feed, Frame, Frames, Update, link::{request, follow, pump} and what they carry
 ob-gui-chat = 54      # +ChatEvent, Transcript, Block and Tool: the chat events and the transcript they build
@@ -325,7 +325,7 @@ max = 1000
 "crates/ob-state/src/progress.rs" = 1037     # the progress bar and stages of #1226
 "crates/ob-action/src/request.rs" = 1123
 "crates/ob-check/src/args_tests.rs" = 1124
-"crates/ob-gui/src/shell.rs" = 1467
+"crates/ob-gui/src/shell.rs" = 1539
 "crates/ob-request-cmd/src/store.rs" = 1145
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
@@ -350,7 +350,7 @@ ob-perf-cmd = 1   # Host::refresh reports a failure in words, as the pane shows 
 ob-propose-ui = 3 # decide reports a refusal in words, as the pane's act does
 ob-testkit = 2
 obd = 20          # +lsp_run::resolve, which refuses with an HTTP status and words
-ob-gui = 15       # the diff and terminal panes (diffs.rs, terminals.rs) refuse with words; typing them is a follow-up
+ob-gui = 16       # +stub::requested: an unknown OB_GUI_STUB name is reported to the user as words; the diff and terminal panes (diffs.rs, terminals.rs) refuse with words; typing them is a follow-up
 ob-check = 4
 ob-guardprop = 1
 ob-life = 1

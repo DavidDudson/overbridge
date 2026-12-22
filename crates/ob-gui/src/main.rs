@@ -14,6 +14,7 @@ mod daemon;
 mod diffs;
 mod fonts;
 mod frame_stats;
+mod gallery;
 mod lines_view;
 mod options;
 mod palette_view;
@@ -64,6 +65,10 @@ fn controller(stubbed: bool) -> Controller {
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
     commands.extend(tabs::commands());
+    commands.push(Command {
+        title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
+        target: Target::Button(gallery::TOGGLE.to_owned()),
+    });
     if stubbed {
         commands.extend(stub::commands());
     }

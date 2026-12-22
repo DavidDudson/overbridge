@@ -321,6 +321,107 @@ impl Theme {
         self.colors.insert(token, value);
         Ok(())
     }
+
+    /// The pairs of text and surface a theme has to keep readable. ANSI black (0) and bright black (8) are meant to be dark and
+    /// are left out.
+    #[must_use]
+    pub fn contrast_checks() -> Vec<ContrastCheck> {
+        let check = |what, text, surface, floor| ContrastCheck {
+            what,
+            text,
+            surface,
+            floor,
+        };
+        let mut checks = vec![
+            check(
+                "foreground on background",
+                Token::Foreground,
+                Token::Background,
+                4.5,
+            ),
+            check(
+                "secondary text",
+                Token::MutedForeground,
+                Token::Background,
+                3.0,
+            ),
+            check(
+                "text on accent",
+                Token::AccentForeground,
+                Token::Accent,
+                4.5,
+            ),
+            check(
+                "terminal text",
+                Token::TerminalForeground,
+                Token::TerminalBackground,
+                4.5,
+            ),
+            check(
+                "added line",
+                Token::Foreground,
+                Token::DiffAddedBackground,
+                4.5,
+            ),
+            check(
+                "removed line",
+                Token::Foreground,
+                Token::DiffRemovedBackground,
+                4.5,
+            ),
+            check("added words", Token::Foreground, Token::DiffAddedWord, 3.0),
+            check(
+                "removed words",
+                Token::Foreground,
+                Token::DiffRemovedWord,
+                3.0,
+            ),
+        ];
+        for token in [
+            Token::SyntaxKeyword,
+            Token::SyntaxString,
+            Token::SyntaxNumber,
+            Token::SyntaxComment,
+            Token::SyntaxFunction,
+            Token::SyntaxType,
+            Token::SyntaxConstant,
+            Token::SyntaxAttribute,
+        ] {
+            checks.push(check("syntax", token, Token::Background, 3.0));
+        }
+        for index in (1..ANSI_COUNT).filter(|index| *index != 8) {
+            checks.push(check(
+                "ansi",
+                Token::Ansi(index),
+                Token::TerminalBackground,
+                3.0,
+            ));
+        }
+
+        checks
+    }
+
+    /// The contrast ratio of `check`'s text on its surface in this theme.
+    #[must_use]
+    pub fn ratio(&self, check: &ContrastCheck) -> f64 {
+        self.color(check.text).contrast(self.color(check.surface))
+    }
+}
+
+/// A text colour that has to stay readable on the surface it is drawn on.
+///
+/// The floor is 4.5:1 for body, diff and terminal text and 3:1 for secondary text, syntax, word marks and ANSI colours. The gallery
+/// lists these and a test holds the built-in theme to them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ContrastCheck {
+    /// What is drawn.
+    pub what: &'static str,
+    /// The text colour.
+    pub text: Token,
+    /// The surface under it.
+    pub surface: Token,
+    /// The least contrast ratio it may have.
+    pub floor: f64,
 }
 
 #[cfg(test)]
@@ -356,81 +457,34 @@ mod tests {
 
     #[test]
     fn text_stays_readable_on_the_surface_it_is_drawn_on() {
-        let background = darcula(Token::Background);
-        let terminal = darcula(Token::TerminalBackground);
-        let mut cases = vec![
-            (
-                "foreground on background",
-                darcula(Token::Foreground),
-                background,
-                4.5,
-            ),
-            (
-                "secondary text",
-                darcula(Token::MutedForeground),
-                background,
-                3.0,
-            ),
-            (
-                "text on accent",
-                darcula(Token::AccentForeground),
-                darcula(Token::Accent),
-                4.5,
-            ),
-            (
-                "terminal text",
-                darcula(Token::TerminalForeground),
-                terminal,
-                4.5,
-            ),
-            (
-                "added line",
-                darcula(Token::Foreground),
-                darcula(Token::DiffAddedBackground),
-                4.5,
-            ),
-            (
-                "removed line",
-                darcula(Token::Foreground),
-                darcula(Token::DiffRemovedBackground),
-                4.5,
-            ),
-            (
-                "added words",
-                darcula(Token::Foreground),
-                darcula(Token::DiffAddedWord),
-                3.0,
-            ),
-            (
-                "removed words",
-                darcula(Token::Foreground),
-                darcula(Token::DiffRemovedWord),
-                3.0,
-            ),
-        ];
-        for token in [
-            Token::SyntaxKeyword,
-            Token::SyntaxString,
-            Token::SyntaxNumber,
-            Token::SyntaxComment,
-            Token::SyntaxFunction,
-            Token::SyntaxType,
-            Token::SyntaxConstant,
-            Token::SyntaxAttribute,
-        ] {
-            cases.push(("syntax", darcula(token), background, 3.0));
-        }
-        // ANSI black is meant to be dark; every other ANSI colour has to show on the terminal background
-        for index in (1..ANSI_COUNT).filter(|index| *index != 8) {
-            cases.push(("ansi", darcula(Token::Ansi(index)), terminal, 3.0));
-        }
-        for (what, front, back, least) in cases {
-            let ratio = front.contrast(back);
+        let theme = Theme::darcula();
+        for check in Theme::contrast_checks() {
+            let ratio = theme.ratio(&check);
             assert!(
-                ratio >= least,
-                "{what} {front:?} on {back:?} is {ratio:.2}:1, below {least}:1"
+                ratio >= check.floor,
+                "{} ({:?} on {:?}) is {ratio:.2}:1, below {}:1",
+                check.what,
+                check.text,
+                check.surface,
+                check.floor
             );
         }
+    }
+
+    #[test]
+    fn the_floors_cover_text_diffs_syntax_and_fifteen_ansi_colours() {
+        let checks = Theme::contrast_checks();
+        let count = |what: &str| checks.iter().filter(|check| check.what == what).count();
+
+        assert_eq!(
+            (
+                checks.len(),
+                count("syntax"),
+                count("ansi"),
+                count("terminal text")
+            ),
+            (30, 8, 14, 1)
+        );
     }
 
     #[test]

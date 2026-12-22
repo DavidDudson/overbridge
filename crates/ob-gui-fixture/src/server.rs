@@ -67,6 +67,15 @@ fn snapshot_frame(state: &State) -> String {
     format!("event: snapshot\nid: {}\ndata: {data}\n\n", state.seq)
 }
 
+impl State {
+    /// Adds a change stream and returns the snapshot frame it starts with, so no change falls between the two.
+    fn subscribe(&mut self, stream: mpsc::Sender<String>) -> String {
+        self.streams.push(stream);
+
+        snapshot_frame(self)
+    }
+}
+
 fn changed_frame(key: &str, seq: u64) -> String {
     let data = serde_json::json!({ "key": key, "seq": seq });
     format!("event: changed\nid: {seq}\ndata: {data}\n\n")
@@ -201,11 +210,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
 /// The change stream: the hello frame, then what `switch` sends, with a comment while it is quiet.
 fn follow(mut stream: UnixStream, shared: &Shared) {
     let (tx, rx) = mpsc::channel();
-    let snapshot = {
-        let mut state = locked(shared);
-        state.streams.push(tx);
-        snapshot_frame(&state)
-    };
+    let snapshot = locked(shared).subscribe(tx);
     let head =
         "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\n\r\n";
     if stream.write_all(head.as_bytes()).is_err()
