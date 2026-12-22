@@ -124,6 +124,17 @@ pub fn should_replace(client: &BuildId, server: &BuildId) -> bool {
     }
 }
 
+/// The line every start leaves in the log: which build is serving.
+pub(crate) fn log_start(id: &BuildId, pid: u32) {
+    tracing::info!(
+        version = %id.version,
+        build_time = ?id.build_time,
+        protocol = PROTOCOL,
+        pid,
+        "obd starting"
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -167,7 +167,7 @@ impl Daemon {
             )
         });
         let passes = owned_passes(&cfg.passes, crate::export_run::enabled(&cfg.root));
-        log_start(&cfg.id, cfg.pid);
+        version::log_start(&cfg.id, cfg.pid);
         let mut core = Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream);
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
@@ -988,15 +988,4 @@ fn with_identity(
         map.extend(extra);
     }
     body
-}
-
-/// The line every start leaves in the log: which build is serving.
-fn log_start(id: &BuildId, pid: u32) {
-    tracing::info!(
-        version = %id.version,
-        build_time = ?id.build_time,
-        protocol = version::PROTOCOL,
-        pid,
-        "obd starting"
-    );
 }
