@@ -177,6 +177,26 @@ fn v_reaches_usage_machine_and_errors_and_an_empty_file_never_renders_blank() {
 }
 
 #[test]
+fn v_reaches_procs_from_usage_json_and_without_one_says_no_sample() {
+    let usage = r#"{"at":1,"groups":[{"name":"alpha","kind":"workspace","cpuPercent":12.5,"rssKb":2048,"procs":2,"roots":[],"subagents":[]}]}"#;
+
+    for (sample, expect) in [(Some(usage), "alpha"), (None, "no sample yet")] {
+        let dir = meta(PERF);
+        if let Some(text) = sample {
+            std::fs::write(dir.path().join("usage.json"), text)
+                .unwrap_or_else(|err| panic!("{err}"));
+        }
+        let (mut host, _) = fake(true);
+        let mut pane = PerfPane::new(dir.path(), &mut host);
+
+        press(&mut pane, &["v", "v", "v", "v", "v", "v", "v"]);
+        let text = screen(&pane);
+
+        assert!(text.contains(expect), "{expect}: {text}");
+    }
+}
+
+#[test]
 fn a_sort_key_resorts_and_keeps_the_cursor_on_its_row() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
