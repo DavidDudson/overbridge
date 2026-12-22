@@ -118,6 +118,17 @@
         };
       } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });
 
+      # `nix run .#gui-dev [scenario]`: the packaged window against the stub daemon, so it touches no server, repo or agent.
+      apps = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (s: {
+        gui-dev = {
+          type = "app";
+          program = "${(withRust s).writeShellScript "gui-dev" ''
+            export OB_GUI_STUB="''${1:-full}"
+            exec ${self.packages.${s}.gui}/bin/ob-gui
+          ''}";
+        };
+      });
+
       # `nix flake check` runs the Rust fmt, clippy and test checks on each system.
       checks = nixpkgs.lib.genAttrs systems (s:
         let r = rustFor s; in {
@@ -134,7 +145,7 @@
           # The docs site only: Zola and just, so its CI job skips the GUI libraries.
           docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq ]; };
           default = pkgs.mkShell {
-            packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.taplo ]
+            packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.taplo pkgs.cargo-watch ]
               ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux guiNative;
             # The GUI crate's native libraries are found at build time through pkg-config and loaded at run time from the library path.
             LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (pkgs.lib.makeLibraryPath guiNative);
