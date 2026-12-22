@@ -79,7 +79,7 @@ const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
-const AGENT_SETTING_KEYS: &[&str] = &["zero-comments"];
+const AGENT_SETTING_KEYS: &[&str] = &["zero-comments", "close-fully"];
 const REVIEW_KEYS: &[&str] = &[
     "personas",
     "exclude",
@@ -650,6 +650,13 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         match zero.as_bool() {
             Some(right) => put_in(config, &["agent", "zeroComments"], right.into()),
             None => pred.add("agent.zero-comments", "expected true or false"),
+        }
+    }
+
+    if let Some(close) = def(settings, "close-fully") {
+        match close.as_bool() {
+            Some(right) => put_in(config, &["agent", "closeFully"], right.into()),
+            None => pred.add("agent.close-fully", "expected true or false"),
         }
     }
 }

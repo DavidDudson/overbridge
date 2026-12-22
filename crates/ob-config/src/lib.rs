@@ -9,6 +9,7 @@
 //! ("cannot judge this config").
 
 mod bindings;
+mod close_fully;
 mod error;
 mod gates;
 mod js;
@@ -29,6 +30,7 @@ mod set;
 mod validate;
 
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
+pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
 pub use error::ConfigError;
 pub use gates::{gate_lookup, registry};
 pub use js::Json;

@@ -3950,6 +3950,14 @@
     }
   },
   {
+    "name": "agent close fully bad",
+    "kind": "repo",
+    "yaml": "agent:\n  close-fully: 1\n",
+    "expect": {
+      "err": "f.yml:\n  agent.close-fully: expected true or false"
+    }
+  },
+  {
     "name": "agent bad",
     "kind": "repo",
     "yaml": "agent:\n  zero-comments: 1\n",
@@ -3962,7 +3970,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with zero-comments"
+      "err": "f.yml:\n  agent: expected a mapping with zero-comments, close-fully"
     }
   },
   {
@@ -9397,6 +9405,14 @@
           "promptTimeoutSeconds": 300
         }
       }
+    }
+  },
+  {
+    "name": "agent close fully bad",
+    "kind": "repo",
+    "yaml": "agent:\n  close-fully: 1\n",
+    "expect": {
+      "err": "f.yml:\n  agent.close-fully: expected true or false"
     }
   },
   {
@@ -23511,7 +23527,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with zero-comments"
+      "err": "f.yml:\n  agent: expected a mapping with zero-comments, close-fully"
     }
   },
   {
