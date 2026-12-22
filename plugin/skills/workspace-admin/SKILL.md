@@ -59,6 +59,7 @@ overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--
                                                   # the flags replace the workspace's launch settings, which up, tab and thaw keep; no flags go back to config.yml's agent-launch
                                                   # refuses a mid-turn agent unless --force; an agent can relaunch its own workspace, never another; an agent may not pass --env or agent args after --
 overbridge model <name> [<model>|default] [--fresh] [--force]
+overbridge model <name> --check                   # run the models its agent starts on (root config and own) through the installed claude; exit 1 on unrecognized_model
                                                   # relaunch the agent on <model>, keeping its other launch settings; sticks for up, tab and thaw; default drops it
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
 overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls

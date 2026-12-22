@@ -216,6 +216,49 @@ pub fn model_fault(name: &str) -> Option<String> {
     })
 }
 
+/// What the installed agent said to a model probe, or why it could not run.
+pub type ProbeRun = Result<(bool, String), String>;
+
+/// How one model id fared against the installed agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelVerdict {
+    Accepted,
+    Unrecognized,
+    Unknown(String),
+}
+
+const UNRECOGNIZED_MODEL: &str = "unrecognized_model";
+
+/// Each distinct id in `ids`, in order, with what `probe` says of it: `unrecognized_model` in its output rejects it; a failed run
+/// without that marker, or one that could not run, leaves it unknown.
+pub fn probe_models(
+    ids: &[String],
+    mut probe: impl FnMut(&str) -> ProbeRun,
+) -> Vec<(String, ModelVerdict)> {
+    let mut seen: Vec<&String> = Vec::new();
+
+    ids.iter()
+        .filter(|id| {
+            let fresh = !seen.contains(id);
+
+            seen.push(id);
+            fresh
+        })
+        .map(|id| {
+            let verdict = match probe(id) {
+                Ok((_, text)) if text.contains(UNRECOGNIZED_MODEL) => ModelVerdict::Unrecognized,
+                Ok((true, _)) => ModelVerdict::Accepted,
+                Ok((false, text)) => ModelVerdict::Unknown(
+                    text.lines().next().unwrap_or("the agent failed").to_owned(),
+                ),
+                Err(why) => ModelVerdict::Unknown(why),
+            };
+
+            (id.clone(), verdict)
+        })
+        .collect()
+}
+
 /// The arguments split at the first `--`: the agent's flags, and the separator with what follows it (prompt text, never a flag).
 fn split_flags(args: &[String]) -> (&[String], &[String]) {
     let cut = args
@@ -303,6 +346,30 @@ mod tests {
 
     fn strings(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[test]
+    fn probe_models_reads_each_id_once() {
+        let ids = strings(&["a", "b", "a", "c", "d"]);
+        let got = probe_models(&ids, |id| match id {
+            "a" => Ok((true, "hi".to_owned())),
+            "b" => Ok((false, "[claude-code:unrecognized_model] x".to_owned())),
+            "c" => Ok((false, "401\nlogin".to_owned())),
+            _ => Err("claude timed out after 10s".to_owned()),
+        });
+
+        assert_eq!(
+            got,
+            vec![
+                ("a".to_owned(), ModelVerdict::Accepted),
+                ("b".to_owned(), ModelVerdict::Unrecognized),
+                ("c".to_owned(), ModelVerdict::Unknown("401".to_owned())),
+                (
+                    "d".to_owned(),
+                    ModelVerdict::Unknown("claude timed out after 10s".to_owned())
+                ),
+            ]
+        );
     }
 
     fn launch(env: &[(&str, &str)], args: &[&str]) -> AgentLaunch {
