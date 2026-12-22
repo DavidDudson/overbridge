@@ -1829,7 +1829,9 @@ workspace name so the order never shifts between redraws, and the Orchestration 
 sidebar follow the order shown; the multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order
 when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
 When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also steps through one order per such decorator,
-and `b` switches the Workspaces frame between its lanes and each decorator's groups; with no decorator giving groups, `b` does nothing.
+and `b` switches the Workspaces frame between its state groups and each decorator's groups; with no decorator giving groups, `b` does nothing.
+
+**State groups.** The Workspaces frame heads its cards by the workspace's lifecycle state, each header with its count, in four blocks. Needs you: comment proposals, waiting for input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested. Active: working (a turn, a check, CI or mob review running, or an agent fixing a failure), waiting on others (a queued check or CI, a reviewer, the merge queue, a draft). Quiet: idle (an agent at rest, a watched PR), done (merged, closed, marked for cleanup). The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`; the GUI lists iceboxed workspaces last under Iceboxed. A workspace in two states sits in the first group listed here, so open comment proposals put it under Comment proposals even while its agent works. Inside a group the workspace waiting longest on you comes first, then the name. Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block.
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state
 and sidebar files never share a name with a workspace's.
 
@@ -2029,7 +2031,7 @@ minutes old). The selected card shows a last-turn receipt (`last turn 2m14s · 3
 compaction. Both files are read mtime-cached; the sidebar never reads the history.
 
 `overbridge next` (the `a` key in the sidebar, and a tmux binding) goes to the next tab that needs you:
-waiting for input first, then finished, then finished with background tasks running, cycling from the current tab.
+pending comment proposals first, then waiting for input, then finished, then finished with background tasks running, cycling from the current tab.
 
 `overbridge go <n>|<name>|next|prev` switches tab by its sidebar number (`go 1` is the first workspace, like `⌥1`), by name (`go root` is the Orchestrator),
 or to the neighbouring tab (wrapping), and lands on that tab's Claude pane. It works from outside the session too,
