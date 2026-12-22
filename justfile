@@ -82,6 +82,11 @@ rs-deny:
 gui-deny:
     cargo deny --locked --manifest-path crates/ob-gui/Cargo.toml --config deny.gui.toml check
 
+# Per-crate build timings: run `cargo clean` first for a cold report (a warm target dir shows near-zero times). Writes target/cargo-timings/cargo-timing.html (open it to see the critical path).
+# Speed knobs live in Cargo.toml: [profile.dev], [profile.dev.package."*"], [profile.ci] and [profile.release].
+build-timings:
+    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --timings
+
 # Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Crate count and proc-macros block; the time cap follows `time-mode`.
 # Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)
 rust-budget *args:
