@@ -154,6 +154,24 @@ mod tests {
     }
 
     #[rstest]
+    #[case::both(r#"{"agentRoles":{"orchestrator":{"model":"m","effort":"low"}}}"#, &["--model", "m", "--effort", "low"])]
+    #[case::effort_only(r#"{"agentRoles":{"orchestrator":{"effort":"max"}}}"#, &["--effort", "max"])]
+    #[case::empty_role(r#"{"agentRoles":{"orchestrator":{}}}"#, &[])]
+    #[case::other_role(r#"{"agentRoles":{"reviewer":{"model":"m"}}}"#, &[])]
+    #[case::unset("{}", &[])]
+    fn a_role_is_read_from_the_root_config(#[case] root: &str, #[case] want: &[&str]) {
+        let found = role_of(
+            &serde_json::from_str(root).unwrap_or_default(),
+            "orchestrator",
+        );
+
+        assert_eq!(
+            found.map(|launch| launch.args).unwrap_or_default(),
+            words(want)
+        );
+    }
+
+    #[rstest]
     #[case::plain("@root", &[], &["--", ORCHESTRATOR_LAUNCH_PROMPT])]
     #[case::flags("@root", &["--continue"], &["--continue", "--", ORCHESTRATOR_LAUNCH_PROMPT])]
     #[case::a_flag_value_counts_as_a_prompt("@root", &["--model", "opus"], &["--model", "opus"])]
