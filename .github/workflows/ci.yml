@@ -320,7 +320,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.nix == 'true' }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -331,7 +331,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@v23
       - uses: DeterminateSystems/magic-nix-cache-action@v15
-      - run: nix build .#checks.${{ matrix.system }}.rust-test .#packages.${{ matrix.system }}.rust --print-build-logs
+        with:
+          # Only main uploads: concurrent PR runs hit the GitHub cache rate limit (429), missed every path and rebuilt 1337 derivations.
+          use-gha-cache: ${{ github.ref == 'refs/heads/main' }}
+      - run: nix build .#checks.${{ matrix.system }}.rust-test --print-build-logs
       # The package names and the binaries report the Cargo.toml version, never 0.0.0.
       - name: Packages report the source version
         run: |
