@@ -8,6 +8,7 @@ test: lint-config test-mods
 
 lint:
     bash .github/scripts/docs-allowlist.sh
+    bash .github/scripts/prompt-lint.sh
 
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
 docs-gen:
