@@ -69,6 +69,9 @@ mod cases {
         fn toggle_focus(&mut self) {
             self.calls.push("focus".to_owned());
         }
+        fn toggle_fold(&mut self, group: &str) {
+            self.calls.push(format!("fold {group}"));
+        }
         fn reload_bindings(&mut self) {
             self.calls.push("reload".to_owned());
         }
@@ -186,6 +189,15 @@ mod cases {
         );
         run(&mut pane, &mut host, &keys("d d"), 3000.0);
         assert_eq!(host.calls.last().map(String::as_str), Some("kill"));
+    }
+
+    #[test]
+    fn the_fold_key_folds_the_group_of_the_own_tab() {
+        let (mut pane, mut host) = (Pane::default(), Recorder::default());
+
+        run(&mut pane, &mut host, &keys("c"), 0.0);
+
+        assert_eq!(host.calls.last().map(String::as_str), Some("fold idle"));
     }
 
     #[test]

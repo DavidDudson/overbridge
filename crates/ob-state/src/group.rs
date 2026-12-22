@@ -1,0 +1,482 @@
+//! The group a workspace sits in on the sidebar, derived from its card: the one place the order of the list comes from.
+
+use serde::{Deserialize, Serialize};
+
+/// A run of groups the sidebar divides into, top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Block {
+    /// Waits on the user.
+    NeedsYou,
+    /// Something is running or queued.
+    Active,
+    /// At rest.
+    Quiet,
+    /// Iceboxed.
+    Frozen,
+}
+
+impl Block {
+    /// The block's name as the sidebar prints it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "needs you",
+            Self::Active => "active",
+            Self::Quiet => "quiet",
+            Self::Frozen => "frozen",
+        }
+    }
+}
+
+/// A group of the sidebar, in list order: the variant order is the precedence when a workspace is in two states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Group {
+    CommentProposals,
+    WaitingForInput,
+    PlanToApprove,
+    Requests,
+    Stuck,
+    ReviewReady,
+    CiFailing,
+    Conflict,
+    ChangesRequested,
+    Working,
+    WaitingOnOthers,
+    Idle,
+    Done,
+    Iceboxed,
+}
+
+impl Group {
+    /// Every group in list order.
+    pub const ALL: [Self; 14] = [
+        Self::CommentProposals,
+        Self::WaitingForInput,
+        Self::PlanToApprove,
+        Self::Requests,
+        Self::Stuck,
+        Self::ReviewReady,
+        Self::CiFailing,
+        Self::Conflict,
+        Self::ChangesRequested,
+        Self::Working,
+        Self::WaitingOnOthers,
+        Self::Idle,
+        Self::Done,
+        Self::Iceboxed,
+    ];
+
+    /// The id the wire and the collapse file carry.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::CommentProposals => "comment-proposals",
+            Self::WaitingForInput => "waiting-for-input",
+            Self::PlanToApprove => "plan-to-approve",
+            Self::Requests => "requests",
+            Self::Stuck => "stuck",
+            Self::ReviewReady => "review-ready",
+            Self::CiFailing => "ci-failing",
+            Self::Conflict => "conflict",
+            Self::ChangesRequested => "changes-requested",
+            Self::Working => "working",
+            Self::WaitingOnOthers => "waiting-on-others",
+            Self::Idle => "idle",
+            Self::Done => "done",
+            Self::Iceboxed => "iceboxed",
+        }
+    }
+
+    /// The group named by `key`.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|group| group.key() == key)
+    }
+
+    /// The header text.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CommentProposals => "Comment proposals",
+            Self::WaitingForInput => "Waiting for input",
+            Self::PlanToApprove => "Plan to approve",
+            Self::Requests => "Requests",
+            Self::Stuck => "Stuck",
+            Self::ReviewReady => "Review ready",
+            Self::CiFailing => "CI failing",
+            Self::Conflict => "Conflict",
+            Self::ChangesRequested => "Changes requested",
+            Self::Working => "Working",
+            Self::WaitingOnOthers => "Waiting on others",
+            Self::Idle => "Idle",
+            Self::Done => "Done",
+            Self::Iceboxed => "Iceboxed",
+        }
+    }
+
+    /// The registry row whose glyph and colour head the group.
+    #[must_use]
+    pub const fn look(self) -> &'static str {
+        match self {
+            Self::CommentProposals => "pending.comments",
+            Self::WaitingForInput => "pending.question",
+            Self::PlanToApprove => "pending.plan",
+            Self::Requests => "pending.request",
+            Self::Stuck => "pending.stuck",
+            Self::ReviewReady => "pending.review",
+            Self::CiFailing => "failure.ci",
+            Self::Conflict => "failure.conflict",
+            Self::ChangesRequested => "failure.changes",
+            Self::Working => "run.working",
+            Self::WaitingOnOthers => "wait.reviewer",
+            Self::Idle => "rest.idle",
+            Self::Done => "rest.merged",
+            Self::Iceboxed => "rest.paused",
+        }
+    }
+
+    /// The block the group is in.
+    #[must_use]
+    pub const fn block(self) -> Block {
+        match self {
+            Self::CommentProposals
+            | Self::WaitingForInput
+            | Self::PlanToApprove
+            | Self::Requests
+            | Self::Stuck
+            | Self::ReviewReady
+            | Self::CiFailing
+            | Self::Conflict
+            | Self::ChangesRequested => Block::NeedsYou,
+            Self::Working | Self::WaitingOnOthers => Block::Active,
+            Self::Idle | Self::Done => Block::Quiet,
+            Self::Iceboxed => Block::Frozen,
+        }
+    }
+}
+
+/// What the grouping reads of one workspace.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GroupFacts<'a> {
+    /// The card headline's registry key, such as `run.working`; empty when the server sent no card.
+    pub headline: &'a str,
+    /// Each pending kind of the card (`comment-approval`, `permission`, ...) with the epoch ms its first item appeared.
+    pub pending: &'a [(&'a str, u64)],
+    /// When the headline began, epoch ms, for a group with no pending item.
+    pub since: Option<u64>,
+    pub iceboxed: bool,
+    pub removing: bool,
+    /// The agent marked the workspace ready for cleanup.
+    pub cleanup_marked: bool,
+}
+
+/// Where a workspace sorts: its group, then how long it has waited (oldest first, none last). Callers break ties by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Rank {
+    pub group: Group,
+    pub since: u64,
+}
+
+fn has(facts: &GroupFacts<'_>, kinds: &[&str]) -> bool {
+    facts.pending.iter().any(|(kind, _)| kinds.contains(kind))
+}
+
+/// The group of a workspace. Iceboxed and removing override all; an open pending item then outranks the headline, so a
+/// workspace with comment proposals sits in `CommentProposals` while its agent works.
+#[must_use]
+pub fn group_of(facts: &GroupFacts<'_>) -> Group {
+    if facts.iceboxed {
+        return Group::Iceboxed;
+    }
+
+    if facts.removing {
+        return Group::Done;
+    }
+
+    let table: [(&[&str], Group); 6] = [
+        (&["comment-approval"], Group::CommentProposals),
+        (&["permission", "question"], Group::WaitingForInput),
+        (&["plan-approval"], Group::PlanToApprove),
+        (&["request"], Group::Requests),
+        (&["stuck-failure"], Group::Stuck),
+        (&["review-to-read"], Group::ReviewReady),
+    ];
+    let by_pending = table.into_iter().find(|(kinds, _)| has(facts, kinds));
+
+    if let Some((_, group)) = by_pending {
+        return group;
+    }
+
+    match facts.headline {
+        "pending.comments" => Group::CommentProposals,
+        "pending.permission" | "pending.question" => Group::WaitingForInput,
+        "pending.plan" => Group::PlanToApprove,
+        "pending.request" => Group::Requests,
+        "pending.stuck" | "failure.unsaved" => Group::Stuck,
+        "failure.ci" => Group::CiFailing,
+        "failure.conflict" => Group::Conflict,
+        "failure.changes" => Group::ChangesRequested,
+        "pending.review" | "ready.mergeable" => Group::ReviewReady,
+        key if key.starts_with("run.") || key.starts_with("fixing.") => Group::Working,
+        key if key.starts_with("wait.") => Group::WaitingOnOthers,
+        "rest.merged" | "rest.closed" => Group::Done,
+        _ if facts.cleanup_marked => Group::Done,
+        _ => Group::Idle,
+    }
+}
+
+/// The rank of a workspace: its group and, for a pending group, the oldest pending item; else when its headline began.
+#[must_use]
+pub fn rank_of(facts: &GroupFacts<'_>) -> Rank {
+    let group = group_of(facts);
+    let oldest = facts.pending.iter().map(|(_, since)| *since).min();
+    let since = if group.block() == Block::NeedsYou {
+        oldest.or(facts.since)
+    } else {
+        facts.since
+    };
+
+    Rank {
+        group,
+        since: since.unwrap_or(u64::MAX),
+    }
+}
+
+/// The names of `items` in list order: by rank, then `names` (the caller's name rule). The one sort every sidebar uses.
+#[must_use]
+pub fn order<'a>(
+    items: &[(&'a str, Rank)],
+    names: impl Fn(&str, &str) -> std::cmp::Ordering,
+) -> Vec<&'a str> {
+    let mut sorted = items.to_vec();
+
+    sorted.sort_by(|(left, one), (right, two)| one.cmp(two).then_with(|| names(left, right)));
+
+    sorted.into_iter().map(|(name, _)| name).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    type Case<'a> = (&'a str, &'a [(&'a str, u64)], Group);
+
+    fn facts<'a>(headline: &'a str, pending: &'a [(&'a str, u64)]) -> GroupFacts<'a> {
+        GroupFacts {
+            headline,
+            pending,
+            ..GroupFacts::default()
+        }
+    }
+
+    #[test]
+    fn a_state_lands_in_its_group() {
+        let table: [Case<'_>; 17] = [
+            ("pending.plan", &[], Group::PlanToApprove),
+            (
+                "run.working",
+                &[("comment-approval", 5)],
+                Group::CommentProposals,
+            ),
+            (
+                "pending.question",
+                &[("question", 5), ("request", 1)],
+                Group::WaitingForInput,
+            ),
+            (
+                "pending.permission",
+                &[("permission", 5)],
+                Group::WaitingForInput,
+            ),
+            (
+                "pending.plan",
+                &[("plan-approval", 5)],
+                Group::PlanToApprove,
+            ),
+            ("pending.request", &[("request", 5)], Group::Requests),
+            ("pending.stuck", &[("stuck-failure", 5)], Group::Stuck),
+            ("failure.unsaved", &[], Group::Stuck),
+            (
+                "pending.review",
+                &[("review-to-read", 5)],
+                Group::ReviewReady,
+            ),
+            ("ready.mergeable", &[], Group::ReviewReady),
+            ("failure.ci", &[], Group::CiFailing),
+            ("failure.conflict", &[], Group::Conflict),
+            ("failure.changes", &[], Group::ChangesRequested),
+            ("fixing.ci", &[], Group::Working),
+            ("wait.reviewer", &[], Group::WaitingOnOthers),
+            ("rest.merged", &[], Group::Done),
+            ("", &[], Group::Idle),
+        ];
+
+        for (headline, pending, want) in table {
+            assert_eq!(group_of(&facts(headline, pending)), want, "{headline}");
+        }
+    }
+
+    #[test]
+    fn precedence_when_in_two_states() {
+        let both = [
+            ("question", 9),
+            ("comment-approval", 9),
+            ("plan-approval", 9),
+        ];
+
+        assert_eq!(
+            group_of(&facts("failure.ci", &both)),
+            Group::CommentProposals
+        );
+        assert_eq!(
+            group_of(&facts("failure.ci", &[("question", 1), ("request", 1)])),
+            Group::WaitingForInput
+        );
+        assert_eq!(
+            group_of(&GroupFacts {
+                iceboxed: true,
+                ..facts("pending.plan", &[("plan-approval", 1)])
+            }),
+            Group::Iceboxed
+        );
+        assert_eq!(
+            group_of(&GroupFacts {
+                removing: true,
+                ..facts("pending.plan", &[("plan-approval", 1)])
+            }),
+            Group::Done
+        );
+        assert_eq!(
+            group_of(&GroupFacts {
+                cleanup_marked: true,
+                ..facts("rest.idle", &[])
+            }),
+            Group::Done
+        );
+        assert_eq!(
+            group_of(&GroupFacts {
+                cleanup_marked: true,
+                ..facts("failure.ci", &[])
+            }),
+            Group::CiFailing
+        );
+    }
+
+    #[test]
+    fn the_oldest_wait_ranks_first_and_no_start_ranks_last() {
+        let old = rank_of(&facts("x", &[("question", 10), ("request", 4)]));
+        let new = rank_of(&facts("x", &[("question", 20)]));
+        let none = rank_of(&facts("run.working", &[]));
+
+        assert!(old < new);
+        assert_eq!(old.since, 4);
+        assert_eq!(none.since, u64::MAX);
+        assert!(new < none);
+    }
+
+    /// (name, headline, pending, since, iceboxed)
+    type Row<'a> = (&'a str, &'a str, &'a [(&'a str, u64)], Option<u64>, bool);
+
+    #[test]
+    fn fifteen_mixed_workspaces_list_in_group_then_wait_then_name_order() {
+        let rows: [Row<'_>; 15] = [
+            ("idle-b", "rest.idle", &[], Some(5), false),
+            ("work-b", "run.working", &[], Some(200), false),
+            ("frozen", "rest.idle", &[], Some(1), true),
+            ("ci-red", "failure.ci", &[], Some(50), false),
+            (
+                "plan-a",
+                "pending.plan",
+                &[("plan-approval", 300)],
+                None,
+                false,
+            ),
+            (
+                "ask-new",
+                "pending.question",
+                &[("question", 900)],
+                None,
+                false,
+            ),
+            (
+                "ask-old",
+                "pending.question",
+                &[("question", 100)],
+                None,
+                false,
+            ),
+            ("merged", "rest.merged", &[], Some(7), false),
+            (
+                "props-working",
+                "run.working",
+                &[("comment-approval", 800)],
+                Some(1),
+                false,
+            ),
+            ("work-a", "run.working", &[], Some(200), false),
+            ("queued", "wait.ci", &[], Some(9), false),
+            ("conflict", "failure.conflict", &[], Some(60), false),
+            (
+                "review",
+                "pending.review",
+                &[("review-to-read", 400)],
+                None,
+                false,
+            ),
+            ("idle-a", "rest.idle", &[], Some(5), false),
+            ("nocard", "", &[], None, false),
+        ];
+        let ranked: Vec<(&str, Rank)> = rows
+            .iter()
+            .map(|(name, headline, pending, since, iceboxed)| {
+                let facts = GroupFacts {
+                    headline,
+                    pending,
+                    since: *since,
+                    iceboxed: *iceboxed,
+                    ..GroupFacts::default()
+                };
+
+                (*name, rank_of(&facts))
+            })
+            .collect();
+
+        assert_eq!(
+            order(&ranked, str::cmp),
+            [
+                "props-working",
+                "ask-old",
+                "ask-new",
+                "plan-a",
+                "review",
+                "ci-red",
+                "conflict",
+                "work-a",
+                "work-b",
+                "queued",
+                "idle-a",
+                "idle-b",
+                "nocard",
+                "merged",
+                "frozen",
+            ]
+        );
+    }
+
+    #[test]
+    fn keys_round_trip_and_blocks_follow_the_order() {
+        for group in Group::ALL {
+            assert_eq!(Group::from_key(group.key()), Some(group));
+        }
+
+        assert!(
+            Group::ALL
+                .windows(2)
+                .all(|pair| pair[0].block() <= pair[1].block())
+        );
+    }
+}

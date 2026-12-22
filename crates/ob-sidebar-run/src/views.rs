@@ -1,12 +1,13 @@
 //! How the list is shown: its sort, group view and focus, and the card layout (`cycleSort`, `cycleGroup`, `toggleFocus` and `toggleLayout` of `src/sidebar.ts`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use ob_fs::{read_json, write_json};
 use ob_sidebar::{
-    Arranged, Entry, Grouping, Layout, SidebarSort, ViewHost, arrange_entries, next_grouping,
-    next_sort, offered_grouping, offered_sort,
+    Arranged, Entry, Grouping, Layout, SidebarSort, ViewHost, arrange_entries, fold_entries,
+    next_grouping, next_sort, offered_grouping, offered_sort,
 };
 
 impl std::fmt::Debug for Reach {
@@ -14,6 +15,9 @@ impl std::fmt::Debug for Reach {
         out.debug_struct("Reach").finish_non_exhaustive()
     }
 }
+
+/// The file beside the layout choice that remembers the folded groups.
+const FOLDS_FILE: &str = "sidebar-groups.json";
 
 /// Reads the groups a decorator's config lists, in order.
 type Groups = dyn Fn(&str) -> Vec<String>;
@@ -45,6 +49,10 @@ pub struct Views {
     choice: PathBuf,
     width: Cell<usize>,
     hidden: Cell<Option<usize>>,
+    /// The folded groups (key to the cards each had when folded), kept beside `choice` so every sidebar folds alike.
+    folds: RefCell<BTreeMap<String, usize>>,
+    /// How many cards each group had on the last draw.
+    counts: RefCell<BTreeMap<String, usize>>,
     reach: Reach,
 }
 
@@ -61,7 +69,12 @@ impl std::fmt::Debug for Views {
 impl Views {
     /// The views of a sidebar whose `[sidebar] layout` is `setting`, with the view key's choice kept in `choice`.
     #[must_use]
-    pub const fn new(setting: Layout, choice: PathBuf, reach: Reach) -> Self {
+    pub fn new(setting: Layout, choice: PathBuf, reach: Reach) -> Self {
+        let folds = read_json::<BTreeMap<String, usize>>(&choice.with_file_name(FOLDS_FILE))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+
         Self {
             sort: SidebarSort::Alpha,
             grouping: None,
@@ -75,6 +88,8 @@ impl Views {
             choice,
             width: Cell::new(0),
             hidden: Cell::new(None),
+            folds: RefCell::new(folds),
+            counts: RefCell::new(BTreeMap::new()),
             reach,
         }
     }
@@ -98,7 +113,30 @@ impl Views {
 
         self.hidden.set(self.focused.then_some(arranged.hidden));
 
-        arranged
+        let folded = fold_entries(&arranged.list, &self.folds.borrow(), Some(own));
+
+        *self.counts.borrow_mut() = folded.counts;
+
+        // a group that gained a card opens again and stays open
+        if !folded.grown.is_empty() {
+            self.folds
+                .borrow_mut()
+                .retain(|key, _| !folded.grown.contains(key));
+            self.save_folds();
+        }
+
+        Arranged {
+            list: folded.list,
+            hidden: arranged.hidden,
+        }
+    }
+
+    /// A fold that cannot be saved still holds for this run.
+    fn save_folds(&self) {
+        let _saved = write_json(
+            &self.choice.with_file_name(FOLDS_FILE),
+            &*self.folds.borrow(),
+        );
     }
 
     #[must_use]
@@ -179,6 +217,20 @@ impl ViewHost for Views {
 
     fn toggle_focus(&mut self) {
         self.focused = !self.focused;
+    }
+
+    fn toggle_fold(&mut self, group: &str) {
+        let count = self.counts.borrow().get(group).copied().unwrap_or(0);
+
+        {
+            let mut folds = self.folds.borrow_mut();
+
+            if folds.remove(group).is_none() {
+                folds.insert(group.to_owned(), count);
+            }
+        }
+
+        self.save_folds();
     }
 
     fn reload_bindings(&mut self) {

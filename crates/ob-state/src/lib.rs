@@ -8,6 +8,7 @@ mod adapt;
 mod card;
 mod config;
 mod event;
+mod group;
 mod model;
 mod progress;
 mod registry;
@@ -22,6 +23,7 @@ pub use event::{
     CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent,
     WatchEvent,
 };
+pub use group::{Block, Group, GroupFacts, Rank, group_of, order, rank_of};
 pub use model::{
     Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
     Watch,

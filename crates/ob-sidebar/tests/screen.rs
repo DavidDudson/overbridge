@@ -43,6 +43,7 @@ mod cases {
         fn cycle_sort(&mut self) {}
         fn cycle_group(&mut self) {}
         fn toggle_focus(&mut self) {}
+        fn toggle_fold(&mut self, _group: &str) {}
         fn reload_bindings(&mut self) {}
     }
 

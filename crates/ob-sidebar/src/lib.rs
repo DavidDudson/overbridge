@@ -13,6 +13,7 @@ mod entries;
 mod entry;
 mod finished;
 mod focus;
+mod fold;
 mod footer;
 mod frame;
 mod gather;
@@ -51,7 +52,8 @@ pub use cache::{
     Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry, sidebar_label,
 };
 pub use card::{
-    CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane,
+    CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_at, header_for,
+    starts_lane,
 };
 pub use cleanmark::{
     HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review,
@@ -66,6 +68,7 @@ pub use entry::{
 };
 pub use finished::{Finished, finished_rows};
 pub use focus::{Arranged, arrange_entries, focus_entries};
+pub use fold::{Folded, fold_entries};
 pub use footer::{BusyVerb, Footer, Prompt, footer_rows};
 pub use frame::{Frame, render_sidebar, workspaces_title};
 pub use gather::{Decorated, Extras, Judge, Model, Readers, Source, StateRead, gather};
@@ -80,7 +83,7 @@ pub use input::{
     HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step,
     hits_help_hint, step_for, target_for,
 };
-pub use lane::{Lane, lane_of, wants_you};
+pub use lane::{Lane, group_key, lane_of, wants_you};
 pub use limits::{Hours, Limit, Limits, limit_rows};
 pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
 pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};

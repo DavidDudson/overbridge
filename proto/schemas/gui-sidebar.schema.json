@@ -124,6 +124,13 @@
         "blocked": {
           "type": "boolean"
         },
+        "group": {
+          "description": "The sidebar group's key (`comment-proposals`, `working`, ...); absent from a server that predates it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "iceboxed": {
           "type": "boolean"
         },
@@ -152,6 +159,15 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "waitingSince": {
+          "description": "Epoch ms the workspace began waiting on the user, or its headline began; the order inside a group.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
           ]
         },
         "ws": {

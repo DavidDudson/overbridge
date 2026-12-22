@@ -132,6 +132,10 @@ impl<So, Ju, Ex> ViewHost for Sidebar<'_, So, Ju, Ex> {
         self.parts.views.toggle_focus();
     }
 
+    fn toggle_fold(&mut self, group: &str) {
+        self.parts.views.toggle_fold(group);
+    }
+
     fn reload_bindings(&mut self) {
         self.parts.views.reload_bindings();
     }

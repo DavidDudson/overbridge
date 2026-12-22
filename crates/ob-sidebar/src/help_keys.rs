@@ -43,6 +43,7 @@ const WORKSPACE: Pairs = &[
 const LIST: Pairs = &[
     ("s", "sort order"),
     ("f", "focus: needs-you only"),
+    ("c", "fold / open this group"),
     ("v", "compact / wide cards"),
 ];
 const OTHER: Pairs = &[

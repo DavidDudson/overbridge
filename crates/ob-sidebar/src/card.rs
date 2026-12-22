@@ -5,6 +5,8 @@ use ob_termtext::{Color, bold, colorize, dim, fit, inverse, strip_control, text_
 use serde::Deserialize;
 
 use crate::entry::{Entry, Section, Stack};
+use ob_state::Group;
+
 use crate::lane::{Lane, lane_of};
 use crate::look::{
     Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, receipt_text, status_icon, title_tone,
@@ -853,13 +855,22 @@ pub fn starts_lane(list: &[Entry], index: usize) -> bool {
 
 const fn lane_glyph(lane: Lane) -> &'static str {
     match lane {
-        Lane::Waiting => "\u{f051f}",
-        Lane::Checking => "▶",
-        Lane::Watching => "\u{f06d0}",
-        Lane::Working => "\u{f0493}",
-        Lane::NeedsYou => "\u{f0e47}",
-        Lane::LocalReview => "◇",
-        Lane::Stopped => "■",
+        Lane::Group(group) => match group {
+            Group::Working => "\u{f0493}",
+            Group::WaitingOnOthers => "\u{f051f}",
+            Group::Idle => "■",
+            Group::Done => "◇",
+            Group::Iceboxed => "\u{f06d0}",
+            Group::CommentProposals
+            | Group::WaitingForInput
+            | Group::PlanToApprove
+            | Group::Requests
+            | Group::Stuck
+            | Group::ReviewReady
+            | Group::CiFailing
+            | Group::Conflict
+            | Group::ChangesRequested => "\u{f0e47}",
+        },
         Lane::Reviews => "◎",
     }
 }
@@ -886,6 +897,29 @@ pub fn header_for(entry: &Entry, inner: usize) -> String {
         },
         |group| group_header(GROUP_GLYPH, group, inner),
     )
+}
+
+/// The header row of the heading that starts at `list[index]`, with how many cards sit under it.
+#[must_use]
+pub fn header_at(list: &[Entry], index: usize, inner: usize) -> String {
+    let Some(entry) = list.get(index) else {
+        return String::new();
+    };
+    let heading = heading_of(entry);
+    let count = list
+        .iter()
+        .filter(|other| heading_of(other) == heading)
+        .count()
+        .saturating_add(entry.folded);
+    let (glyph, name) = match &heading {
+        Some(Heading::Group(group)) => (GROUP_GLYPH, group.as_str()),
+        Some(Heading::Lane(lane)) => (lane_glyph(*lane), lane.label()),
+        None => return String::new(),
+    };
+
+    let fold = if entry.folded > 0 { " ▸" } else { "" };
+
+    group_header(glyph, &format!("{name} ({count}){fold}"), inner)
 }
 
 /// Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header.

@@ -1,5 +1,7 @@
 //! The workspace list and the tabs opened from it: pure state, no toolkit and no I/O.
 
+use std::collections::BTreeMap;
+
 /// What the agent in a workspace is doing, as a card shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Activity {
@@ -62,6 +64,11 @@ pub struct Card {
     pub claims: Vec<Claim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// The sidebar group's key from the server, and when the wait began; none from a server that predates them.
+    pub group: Option<String>,
+    pub waiting_since: Option<u64>,
+    /// How many cards of this one's group a fold left out.
+    pub folded: usize,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -76,7 +83,12 @@ pub enum Step {
 /// The cards, the selected one, and the workspaces opened as tabs with the one in focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspaces {
+    /// What the list shows: `all` with the folded groups cut to their first card.
     cards: Vec<Card>,
+    /// Every card, in the order the server's groups give.
+    all: Vec<Card>,
+    /// The folded groups: a group key to how many cards it had when folded.
+    folds: BTreeMap<String, usize>,
     selected: usize,
     tabs: Vec<String>,
     focus: Option<String>,
@@ -85,9 +97,11 @@ pub struct Workspaces {
 
 impl Workspaces {
     #[must_use]
-    pub const fn new(cards: Vec<Card>) -> Self {
+    pub fn new(cards: Vec<Card>) -> Self {
         Self {
+            all: cards.clone(),
             cards,
+            folds: BTreeMap::new(),
             selected: 0,
             tabs: Vec::new(),
             focus: None,
@@ -145,7 +159,8 @@ impl Workspaces {
     /// nearest row; tabs of workspaces that are gone close, and focus moves to the last tab if its own closed.
     pub fn replace(&mut self, cards: Vec<Card>) {
         let name = self.selected().map(|card| card.ws.clone());
-        self.cards = cards;
+        self.all = cards;
+        self.show(name.as_deref());
         let kept = &self.cards;
         self.expanded
             .take_if(|open| !kept.iter().any(|card| &card.ws == open));
@@ -163,6 +178,72 @@ impl Workspaces {
         {
             self.focus = self.tabs.last().cloned();
         }
+    }
+
+    /// Folds the selected card's group to its first card, or opens it again; the selected card stays in view.
+    pub fn toggle_fold(&mut self) {
+        let Some(card) = self.selected() else {
+            return;
+        };
+        let (name, Some(group)) = (card.ws.clone(), card.group.clone()) else {
+            return;
+        };
+        let count = self
+            .all
+            .iter()
+            .filter(|other| other.group.as_deref() == Some(group.as_str()))
+            .count();
+
+        if self.folds.remove(&group).is_none() {
+            self.folds.insert(group, count);
+        }
+
+        self.show(Some(&name));
+        self.selected = self
+            .cards
+            .iter()
+            .position(|card| card.ws == name)
+            .unwrap_or(0);
+    }
+
+    /// Rebuilds the shown cards from `all`. A folded group that gained a card opens again and stays open.
+    fn show(&mut self, keep: Option<&str>) {
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+
+        for group in self.all.iter().filter_map(|card| card.group.as_deref()) {
+            let count = counts.entry(group).or_default();
+
+            *count = count.saturating_add(1);
+        }
+
+        self.folds
+            .retain(|group, was| counts.get(group.as_str()).is_none_or(|now| now <= was));
+
+        let mut shown: Vec<Card> = Vec::with_capacity(self.all.len());
+        let mut firsts: BTreeMap<&str, usize> = BTreeMap::new();
+
+        for card in &self.all {
+            let group = card.group.as_deref();
+            let folded = group.is_some_and(|group| self.folds.contains_key(group));
+
+            let hidden_under = group
+                .and_then(|group| firsts.get(group).copied())
+                .filter(|_| folded && keep != Some(card.ws.as_str()));
+
+            if let Some(head) = hidden_under.and_then(|first| shown.get_mut(first)) {
+                head.folded = head.folded.saturating_add(1);
+                continue;
+            }
+
+            let _first = group.map(|group| *firsts.entry(group).or_insert(shown.len()));
+
+            shown.push(Card {
+                folded: 0,
+                ..card.clone()
+            });
+        }
+
+        self.cards = shown;
     }
 
     /// Open the selected workspace as a tab (once) and focus it; returns its name.
@@ -262,6 +343,9 @@ mod tests {
             claims: Vec::new(),
             iceboxed: false,
             blocked: false,
+            group: None,
+            waiting_since: None,
+            folded: 0,
         }
     }
 
@@ -271,6 +355,73 @@ mod tests {
 
     fn selected(list: &Workspaces) -> Option<&str> {
         list.selected().map(|card| card.ws.as_str())
+    }
+
+    fn in_group(ws: &str, group: &str) -> Card {
+        Card {
+            group: Some(group.to_owned()),
+            ..card(ws)
+        }
+    }
+
+    fn names(list: &Workspaces) -> Vec<&str> {
+        list.cards().iter().map(|card| card.ws.as_str()).collect()
+    }
+
+    #[test]
+    fn a_fold_keeps_the_first_card_and_the_selected_one_and_opens_when_the_group_grows() {
+        let mut list = Workspaces::new(vec![
+            in_group("a", "working"),
+            in_group("b", "working"),
+            in_group("c", "working"),
+            in_group("z", "idle"),
+        ]);
+
+        list.select(Step::Next);
+        list.select(Step::Next);
+        list.toggle_fold();
+        assert_eq!(names(&list), ["a", "c", "z"]);
+        assert_eq!(selected(&list), Some("c"));
+        assert_eq!(list.cards().first().map(|card| card.folded), Some(1));
+
+        // moving the selection keeps the rows still until the next refresh
+        list.select(Step::Last);
+        assert_eq!(names(&list), ["a", "c", "z"]);
+
+        // a refresh keeps the fold and the selection, and drops the card the selection left
+        list.replace(vec![
+            in_group("a", "working"),
+            in_group("b", "working"),
+            in_group("c", "working"),
+            in_group("z", "idle"),
+        ]);
+        assert_eq!((names(&list), selected(&list)), (vec!["a", "z"], Some("z")));
+
+        // a card joins the group: it opens again and stays open
+        list.replace(vec![
+            in_group("a", "working"),
+            in_group("b", "working"),
+            in_group("c", "working"),
+            in_group("d", "working"),
+            in_group("z", "idle"),
+        ]);
+        assert_eq!(names(&list), ["a", "b", "c", "d", "z"]);
+        list.replace(vec![
+            in_group("a", "working"),
+            in_group("b", "working"),
+            in_group("c", "working"),
+            in_group("z", "idle"),
+        ]);
+        assert_eq!(names(&list), ["a", "b", "c", "z"]);
+
+        // folding a card with no group does nothing
+        let mut plain = list_of(&["x", "y"]);
+        plain.toggle_fold();
+        assert_eq!(names(&plain), ["x", "y"]);
+    }
+
+    fn list_of(names: &[&str]) -> Workspaces {
+        list(names)
     }
 
     #[test]

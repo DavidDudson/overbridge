@@ -2,13 +2,84 @@
 
 use ob_gui_api::{Activity, Card, Ci, Claim, Command, Target};
 use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
+use ob_state::{Group, Rank, order};
 
 /// The cards of `sidebar` in its order; a claim's PR takes its check result from `prs` when that lists it.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
-    sidebar
+    let list: Vec<Card> = sidebar
         .workspaces
         .iter()
         .map(|row| card(row, prs))
+        .collect();
+
+    arranged(list)
+}
+
+/// The group of a card and how long it has waited; none when the server sent no group or one this build does not know.
+fn rank(card: &Card) -> Option<Rank> {
+    let group = card.group.as_deref().and_then(Group::from_key)?;
+
+    Some(Rank {
+        group,
+        since: card.waiting_since.unwrap_or(u64::MAX),
+    })
+}
+
+/// `list` in the order every sidebar shares (`ob_state::order`: group, longest wait, name). A list with a card that has no
+/// rank keeps the server's order.
+fn arranged(list: Vec<Card>) -> Vec<Card> {
+    let ranked: Option<Vec<(&str, Rank)>> = list
+        .iter()
+        .map(|card| rank(card).map(|found| (card.ws.as_str(), found)))
+        .collect();
+    let Some(ranked) = ranked else {
+        return list;
+    };
+    let names: Vec<String> = order(&ranked, str::cmp)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let mut slots: Vec<Option<Card>> = list.into_iter().map(Some).collect();
+    let mut sorted = Vec::with_capacity(slots.len());
+
+    for name in names {
+        if let Some(found) = slots
+            .iter_mut()
+            .find(|slot| slot.as_ref().is_some_and(|card| card.ws == name))
+            .and_then(Option::take)
+        {
+            sorted.push(found);
+        }
+    }
+
+    sorted
+}
+
+/// The header above each card that starts a group (`Working (2)`); none for the others and for a list the server did not group.
+pub(crate) fn group_headers(cards: &[Card]) -> Vec<Option<String>> {
+    cards
+        .iter()
+        .enumerate()
+        .map(|(at, card)| {
+            let group = card.group.as_deref().and_then(Group::from_key)?;
+            let before = at
+                .checked_sub(1)
+                .and_then(|previous| cards.get(previous))
+                .and_then(|other| other.group.as_deref());
+
+            if before == card.group.as_deref() {
+                return None;
+            }
+
+            let count = cards
+                .iter()
+                .filter(|other| other.group == card.group)
+                .count()
+                .saturating_add(card.folded);
+            let fold = if card.folded > 0 { " ▸" } else { "" };
+
+            Some(format!("{} ({count}){fold}", group.label()))
+        })
         .collect()
 }
 
@@ -30,6 +101,9 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         claims: row.repos.iter().map(|claim| claim_of(claim, prs)).collect(),
         iceboxed: row.iceboxed,
         blocked: row.blocked,
+        group: row.group.clone(),
+        waiting_since: row.waiting_since,
+        folded: 0,
     }
 }
 
@@ -56,7 +130,7 @@ mod tests {
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
 
-    use super::{buttons, cards};
+    use super::{arranged, buttons, cards, group_headers};
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
@@ -89,6 +163,61 @@ mod tests {
         assert_eq!(first.map(|claim| claim.pr), Some(Some(7)));
         assert_eq!(first.map(|claim| claim.ci), Some(None));
         Ok(())
+    }
+
+    fn grouped(ws: &str, group: &str, since: Option<u64>) -> ob_gui_api::Card {
+        ob_gui_api::Card {
+            ws: ws.to_owned(),
+            activity: Activity::Idle,
+            claims: Vec::new(),
+            iceboxed: false,
+            blocked: false,
+            group: Some(group.to_owned()),
+            waiting_since: since,
+            folded: 0,
+        }
+    }
+
+    #[test]
+    fn grouped_cards_list_by_group_then_wait_then_name_and_get_headers() {
+        let list = arranged(vec![
+            grouped("idle", "idle", None),
+            grouped("work-b", "working", Some(5)),
+            grouped("ask-new", "waiting-for-input", Some(900)),
+            grouped("props", "comment-proposals", Some(800)),
+            grouped("ask-old", "waiting-for-input", Some(100)),
+            grouped("work-a", "working", Some(5)),
+        ]);
+        let names: Vec<&str> = list.iter().map(|card| card.ws.as_str()).collect();
+        let heads = group_headers(&list);
+
+        assert_eq!(
+            names,
+            ["props", "ask-old", "ask-new", "work-a", "work-b", "idle"]
+        );
+        assert_eq!(
+            heads,
+            [
+                Some("Comment proposals (1)".to_owned()),
+                Some("Waiting for input (2)".to_owned()),
+                None,
+                Some("Working (2)".to_owned()),
+                None,
+                Some("Idle (1)".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_with_an_unranked_card_keeps_the_servers_order() {
+        let mut plain = grouped("a", "idle", None);
+        plain.group = None;
+        let list = arranged(vec![grouped("z", "working", Some(1)), plain]);
+
+        assert_eq!(
+            list.iter().map(|card| card.ws.as_str()).collect::<Vec<_>>(),
+            ["z", "a"]
+        );
     }
 
     #[test]

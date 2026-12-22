@@ -95,8 +95,48 @@ mod cases {
 
         assert_eq!(
             (tabs, shown.hidden()),
-            (vec!["b".to_owned(), "c".to_owned()], Some(1))
+            (vec!["c".to_owned(), "b".to_owned()], Some(1))
         );
+    }
+
+    #[test]
+    fn a_fold_keeps_the_first_card_survives_a_restart_and_opens_when_the_group_grows() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut shown = views(dir.path(), Layout::Auto, &Rc::new(Cell::new(0)));
+        let mut list = vec![
+            entry("a", "busy", "run.turn", "running"),
+            entry("b", "busy", "run.turn", "running"),
+            entry("c", "busy", "run.turn", "running"),
+            entry("z", "waiting", "pending.plan", "pending"),
+        ];
+        let tabs = |shown: &Views, list: &[Entry], own: &str| -> Vec<String> {
+            shown
+                .arrange(list, own)
+                .list
+                .into_iter()
+                .map(|each| each.tab)
+                .collect()
+        };
+
+        // the draw before the key tells the view how many cards the group has
+        assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c"]);
+        shown.toggle_fold("working");
+        assert_eq!(tabs(&shown, &list, "z"), ["z", "a"]);
+        assert_eq!(tabs(&shown, &list, "c"), ["z", "a", "c"]);
+
+        let restarted = views(dir.path(), Layout::Auto, &Rc::new(Cell::new(0)));
+
+        assert_eq!(tabs(&restarted, &list, "z"), ["z", "a"]);
+
+        list.push(entry("d", "busy", "run.turn", "running"));
+        assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c", "d"]);
+        list.pop();
+        assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c"]);
+
+        shown.toggle_fold("working");
+        assert_eq!(tabs(&shown, &list, "z"), ["z", "a"]);
+        shown.toggle_fold("working");
+        assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c"]);
     }
 
     #[test]

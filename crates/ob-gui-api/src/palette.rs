@@ -157,6 +157,7 @@ const fn title_of(action: Action) -> &'static str {
         Action::Freeze => "Freeze",
         Action::Refresh => "Refresh",
         Action::Expand => "Show more",
+        Action::Fold => "Fold or open group",
         Action::Quit => "Quit",
         Action::Post => "Post",
         Action::Approve => "Approve",
@@ -265,6 +266,7 @@ mod tests {
                 ("Kill (d)", &Target::Action(Action::Delete)),
                 ("Freeze (z)", &Target::Action(Action::Freeze)),
                 ("Show more ( )", &Target::Action(Action::Expand)),
+                ("Fold or open group (c)", &Target::Action(Action::Fold)),
                 ("Quit (q)", &Target::Action(Action::Quit)),
             ]
         );

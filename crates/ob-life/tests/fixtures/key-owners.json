@@ -146,6 +146,12 @@
       ]
     ],
     [
+      "fold",
+      [
+        "c"
+      ]
+    ],
+    [
       "quit",
       [
         "q",
@@ -213,6 +219,7 @@
       "R": "review proposals",
       "a": "next tab needing you",
       "b": "group by decorator / lanes",
+      "c": "fold / open this group",
       "d": "kill",
       "f": "focus",
       "h": "tab history back",

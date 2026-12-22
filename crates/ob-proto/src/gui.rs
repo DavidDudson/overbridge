@@ -199,6 +199,16 @@ pub struct SidebarRow {
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
+    /// The sidebar group's key (`comment-proposals`, `working`, ...); absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Epoch ms the workspace began waiting on the user, or its headline began; the order inside a group.
+    #[serde(
+        default,
+        rename = "waitingSince",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub waiting_since: Option<u64>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.

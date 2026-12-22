@@ -1,8 +1,8 @@
 //! `next`: go to the next tab that needs the user.
 //!
 //! The first tab after the current one (wrapping, the current one last) in the most urgent attention state any tab is in:
-//! waiting for input, then finished, then finished with background work still running. A tab with a pending change
-//! proposal counts as waiting. The list is the sidebar's (`order.rs`).
+//! pending change proposals (the sidebar's first group, even while the agent works), then waiting for input, then finished,
+//! then finished with background work still running. The list is the sidebar's (`order.rs`).
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -20,6 +20,7 @@ const SUBAGENT_MAX_MS: i128 = 6 * 3_600_000;
 /// What a tab's agent is doing, as far as `next` tells the states apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Attention {
+    Proposals,
     Waiting,
     Done,
     Background,
@@ -27,7 +28,12 @@ pub(crate) enum Attention {
 }
 
 /// The states that want the user, most urgent first (`ATTENTION`).
-const URGENCY: [Attention; 3] = [Attention::Waiting, Attention::Done, Attention::Background];
+const URGENCY: [Attention; 4] = [
+    Attention::Proposals,
+    Attention::Waiting,
+    Attention::Done,
+    Attention::Background,
+];
 
 /// How long a recorded state stays believable, in milliseconds (`STALE_MS`); `end` never goes stale.
 fn stale_ms(state: &str) -> Option<i128> {
@@ -116,7 +122,7 @@ fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
     }
 }
 
-/// Every tab of the sidebar's list with what its agent is doing; a pending proposal counts as waiting.
+/// Every tab of the sidebar's list with what its agent is doing; a pending proposal outranks waiting.
 pub(crate) fn attention_tabs(ctx: &Ctx<'_>) -> Result<Vec<(String, Attention)>, Failure> {
     let meta = ctx.env.meta();
     let now = i128::from(ctx.now_ms);
@@ -125,7 +131,7 @@ pub(crate) fn attention_tabs(ctx: &Ctx<'_>) -> Result<Vec<(String, Attention)>, 
         .into_iter()
         .map(|tab| {
             let state = if has_pending_proposal(&meta, &tab) {
-                Attention::Waiting
+                Attention::Proposals
             } else {
                 agent_state(&meta, &tab, now)
             };
@@ -281,6 +287,7 @@ mod tests {
     }
 
     #[rstest]
+    #[case::proposals_before_waiting(&[("a", Attention::Waiting), ("b", Attention::Proposals)], None, Some("b"))]
     #[case::waiting_before_done(&[("a", Attention::Done), ("b", Attention::Waiting)], None, Some("b"))]
     #[case::done_before_background(&[("a", Attention::Background), ("b", Attention::Done)], None, Some("b"))]
     #[case::after_the_current_one(&[("a", Attention::Waiting), ("b", Attention::Other), ("c", Attention::Waiting)], Some("a"), Some("c"))]

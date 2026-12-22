@@ -282,6 +282,8 @@ impl Controller {
             self.prompt = Some(String::new());
         } else if action == Action::Expand {
             self.workspaces.toggle_expand();
+        } else if action == Action::Fold {
+            self.workspaces.toggle_fold();
         } else if action == Action::Quit {
             return Outcome::Quit;
         } else if action == Action::Freeze {
@@ -349,6 +351,9 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: false,
                 blocked: false,
+                group: None,
+                waiting_since: None,
+                folded: 0,
             })
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
@@ -542,6 +547,9 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: true,
                 blocked: false,
+                group: None,
+                waiting_since: None,
+                folded: 0,
             }]),
             Vec::new(),
             true,

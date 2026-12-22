@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        CardView, Entry, Section, entry_height, entry_lines, header_for, starts_lane,
+        CardView, Entry, Section, entry_height, entry_lines, header_at, header_for, starts_lane,
     };
     use pretty_assertions::assert_eq;
     use serde_json::Value;
@@ -78,5 +78,55 @@ mod cases {
                 );
             }
         }
+    }
+
+    fn headed(tab: &str, headline: &str) -> Entry {
+        serde_json::from_value(serde_json::json!({
+            "tab": tab, "section": "workspaces", "glyph": "g", "label": tab, "state": "busy",
+            "card": { "headline": { "key": headline, "class": "running", "glyph": "g", "color": "grey", "text": headline }, "chips": [], "pending": [] }
+        }))
+        .expect("entry")
+    }
+
+    #[test]
+    fn a_group_header_carries_its_count() {
+        let list = vec![
+            headed("a", "run.working"),
+            headed("b", "run.working"),
+            headed("c", "rest.idle"),
+        ];
+        // drop the colour codes: ESC [ ... m
+        let plain = |text: String| {
+            let mut out = String::new();
+            let mut rest = text.as_str();
+
+            while let Some((before, after)) = rest.split_once('\u{1b}') {
+                out.push_str(before);
+                rest = after.split_once('m').map_or("", |(_, tail)| tail);
+            }
+
+            out.push_str(rest);
+
+            out
+        };
+
+        assert_eq!(
+            plain(header_at(&list, 0, 30)),
+            "── \u{f0493} Working (2) ─────────────"
+        );
+        assert_eq!(
+            plain(header_at(&list, 2, 30)),
+            "── ■ Idle (1) ────────────────"
+        );
+
+        let mut folded = list;
+
+        folded.remove(1);
+        folded[0].folded = 1;
+
+        assert_eq!(
+            plain(header_at(&folded, 0, 30)),
+            "── \u{f0493} Working (2) ▸ ───────────"
+        );
     }
 }
