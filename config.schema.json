@@ -63,6 +63,19 @@
       "additionalProperties": false,
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" }, "agy": { "$ref": "#/$defs/agent-launch" } }
     },
+    "agent-roles": {
+      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake, summaries, dependency-bumps. Applied by `start`, `relaunch` and `up` when an agent launches, never to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "orchestrator": { "$ref": "#/$defs/agent-role" },
+        "implementer": { "$ref": "#/$defs/agent-role" },
+        "reviewer": { "$ref": "#/$defs/agent-role" },
+        "check-wake": { "$ref": "#/$defs/agent-role" },
+        "summaries": { "$ref": "#/$defs/agent-role" },
+        "dependency-bumps": { "$ref": "#/$defs/agent-role" }
+      }
+    },
     "mods-dir": {
       "description": "The folder `overbridge mods` installs Claude Code mods into; every workspace Claude loads each mod in it. Absolute, ~/-relative or relative to the root. Root-only. Default: mods in Claude's config folder (~/.claude/mods).",
       "type": "string",
@@ -462,6 +475,14 @@
       "properties": {
         "zero-comments": { "description": "Zero-comments mode: agents add no code comments and make no README or docs edits while they work. `overbridge start --zero-comments` or `--no-zero-comments` sets it per workspace and wins.", "type": "boolean", "default": false },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each gap the PR leaves becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
+      }
+    },
+    "agent-role": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "description": "Model name or alias, such as opus or claude-opus-5-6.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/\\[\\]-]*$" },
+        "effort": { "description": "Effort level passed as --effort.", "enum": ["low", "medium", "high", "xhigh", "max"] }
       }
     },
     "agent-launch": {

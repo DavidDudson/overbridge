@@ -22,6 +22,9 @@ const MODEL_ARG: &str = "--model";
 
 const MODEL_PREFIX: &str = "--model=";
 
+/// The agent flag that sets its effort level.
+const EFFORT_ARG: &str = "--effort";
+
 /// A launch with this env and these arguments.
 #[must_use]
 pub fn launch_of(env: BTreeMap<String, String>, args: Vec<String>) -> AgentLaunch {
@@ -271,6 +274,68 @@ pub fn with_model(launch: &AgentLaunch, model: Option<&str>) -> AgentLaunch {
     launch_of(launch.env.clone(), args)
 }
 
+/// The launch a role's `model` and `effort` make; empty when it sets neither.
+#[must_use]
+pub fn role_launch(model: Option<&str>, effort: Option<&str>) -> AgentLaunch {
+    let args = model
+        .map(|name| [MODEL_ARG, name])
+        .into_iter()
+        .chain(effort.map(|level| [EFFORT_ARG, level]))
+        .flatten()
+        .map(str::to_owned)
+        .collect();
+
+    launch_of(BTreeMap::new(), args)
+}
+
+/// Whether the flags (before any `--`) set `arg`, as `arg value` or `arg=value`.
+fn sets_flag(flags: &[String], arg: &str) -> bool {
+    flags.iter().any(|found| {
+        found == arg
+            || found
+                .strip_prefix(arg)
+                .is_some_and(|rest| rest.starts_with('='))
+    })
+}
+
+/// `args` without the flag `arg` and its value; the arguments after a `--` stay.
+fn without_flag(args: &[String], arg: &str) -> Vec<String> {
+    let (flags, tail) = split_flags(args);
+    let mut kept = Vec::new();
+    let mut skip = false;
+
+    for found in flags {
+        if skip {
+            skip = false;
+        } else if found == arg {
+            skip = true;
+        } else if !found
+            .strip_prefix(arg)
+            .is_some_and(|rest| rest.starts_with('='))
+        {
+            kept.push(found.clone());
+        }
+    }
+    kept.extend(tail.iter().cloned());
+
+    kept
+}
+
+/// `role` under `over`: a model or effort that `over` sets replaces the role's, so the agent never gets two. Roles apply at launch only; a running session keeps its settings until it is relaunched.
+#[must_use]
+pub fn layer_role(role: &AgentLaunch, over: &AgentLaunch) -> AgentLaunch {
+    let (flags, _prompt) = split_flags(&over.args);
+    let mut args = role.args.clone();
+
+    for arg in [MODEL_ARG, EFFORT_ARG] {
+        if sets_flag(flags, arg) {
+            args = without_flag(&args, arg);
+        }
+    }
+
+    merge_launch(&[Some(&launch_of(role.env.clone(), args)), Some(over)])
+}
+
 /// Whether `next` is exactly what `overbridge model` builds from `current`: the same settings, with a valid model or none.
 #[must_use]
 pub fn only_model_changed(next: &AgentLaunch, current: &AgentLaunch) -> bool {
@@ -356,6 +421,34 @@ mod tests {
         #[case] want: AgentLaunch,
     ) {
         assert_eq!(layer_launch(Some(&root), own.as_ref()), want);
+    }
+
+    #[rstest]
+    #[case::both(Some("opus"), Some("high"), &["--model", "opus", "--effort", "high"])]
+    #[case::effort_only(None, Some("low"), &["--effort", "low"])]
+    #[case::neither(None, None, &[])]
+    fn a_role_becomes_model_and_effort_flags(
+        #[case] model: Option<&str>,
+        #[case] effort: Option<&str>,
+        #[case] want: &[&str],
+    ) {
+        assert_eq!(role_launch(model, effort), launch(&[], want));
+    }
+
+    #[rstest]
+    #[case::role_alone(&["--model", "r", "--effort", "low"], &["--chrome"], &["--model", "r", "--effort", "low", "--chrome"])]
+    #[case::model_replaced(&["--model", "r", "--effort", "low"], &["--model=w"], &["--effort", "low", "--model=w"])]
+    #[case::effort_replaced(&["--model", "r", "--effort", "low"], &["--effort", "max"], &["--model", "r", "--effort", "max"])]
+    #[case::prompt_flags_ignored(&["--model", "r"], &["--", "--model", "p"], &["--model", "r", "--", "--model", "p"])]
+    fn a_launch_setting_replaces_the_roles(
+        #[case] role: &[&str],
+        #[case] over: &[&str],
+        #[case] want: &[&str],
+    ) {
+        assert_eq!(
+            layer_role(&launch(&[], role), &launch(&[("A", "1")], over)),
+            launch(&[("A", "1")], want)
+        );
     }
 
     #[test]

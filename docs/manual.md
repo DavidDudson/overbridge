@@ -286,6 +286,19 @@ agent-launch:
 Builds older than this one reject `agent-launch`, and the guard then blocks every tool call, so remove the key before
 installing an older build.
 
+**Roles.** The root `config.yml`'s `agent-roles` gives each role a `model` and an `effort` (`low`, `medium`, `high`, `xhigh` or `max`), passed as `--model` and `--effort`:
+
+```yaml
+agent-roles:
+  orchestrator: { model: claude-opus-5-6, effort: high }
+  implementer: { model: claude-opus-5-6, effort: high }
+  reviewer: { model: claude-opus-5-6, effort: high }
+  check-wake: { model: claude-sonnet-5-6, effort: low }
+  summaries: { model: claude-sonnet-5-6, effort: low }
+```
+
+`orchestrator` applies when an orchestration tab starts, `implementer` to every workspace agent (`start`, `relaunch`, `up`, `tab`, `thaw`) and `reviewer` to the `default`-model personas of a review panel (`review plan` prints it as `reviewerRole`). `check-wake`, `summaries` and `dependency-bumps` are read by the launchers that start those agents. A model or effort from `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replaces the role's. A role takes effect when an agent starts: change it, then relaunch, never mid-session, since thinking blocks carry over only between models of the same family. Unset roles change nothing. Builds older than the one that added `agent-roles` reject the key.
+
 `overbridge claude <name>` supervises the agent. A relaunch signals the supervisor, which stops the agent and every
 process under it (SIGTERM, then SIGKILL after 10 seconds) and starts it again. A tab whose agent was started by an older
 overbridge build has no supervisor, so the relaunch closes that tab and opens it again. Set

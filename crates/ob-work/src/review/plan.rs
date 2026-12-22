@@ -154,6 +154,9 @@ struct Plan {
     item: Option<String>,
     panel: &'static str,
     personas: Vec<Entry>,
+    /// The root config's `agent-roles.reviewer`: the model and effort for the `default`-model personas; left out when unset.
+    #[serde(rename = "reviewerRole", skip_serializing_if = "Option::is_none")]
+    reviewer_role: Option<Value>,
     skipped: Vec<Skipped>,
     #[serde(rename = "codeReview")]
     code_review: Flag,
@@ -764,6 +767,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
         item,
         panel: panel.from,
         personas: panel.personas,
+        reviewer_role: layers.to_json().pointer("/agentRoles/reviewer").cloned(),
         skipped: panel.skipped,
         code_review: Flag(panel.code_review),
         coderabbit: Flag(panel.coderabbit),

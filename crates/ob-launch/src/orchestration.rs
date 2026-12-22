@@ -1,16 +1,20 @@
 //! What starts an orchestration tab's Claude: its argv, settings and env (`firstSessionArgs` and `orchestrationArgs` of `src/claude.ts`).
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use ob_cli::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
 use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
-use ob_ws::{CODE_MODE_ENV, code_mode_default, orchestrator_system_prompt, scaffold_orchestration};
+use ob_ws::{
+    CODE_MODE_ENV, code_mode_default, layer_role, orchestrator_system_prompt,
+    scaffold_orchestration,
+};
 use serde_json::Value;
 
 use crate::failure::Failure;
-use crate::invocation::{Vars, mcp_json};
+use crate::invocation::{Vars, mcp_json, role_of};
 use crate::site::{Site, SiteFiles};
 
 const ROOT_TAB: &str = "@root";
@@ -107,11 +111,15 @@ pub fn launch_of(
     for line in warned.take() {
         drop(writeln!(site.err, "{line}"));
     }
+    let flags = role_of(&layers.to_json(), "orchestrator").map_or_else(
+        || first.clone(),
+        |role| layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args,
+    );
     let argv = orchestration_args(
         &settings.display().to_string(),
         &mcp_json(site),
         &prompt,
-        &first,
+        &flags,
     );
 
     Ok(OrchestrationLaunch {
