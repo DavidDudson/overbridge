@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Violation;
 use crate::config::Arch;
-use crate::rules::ratchet::{self, Counted};
 
 /// Rule id: a crate depends on one that is not in a lower layer.
 pub const EDGE: &str = "layer-edge";
@@ -15,10 +14,6 @@ pub const STALE: &str = "layer-stale";
 
 /// Rule id: a layer number has no name in `[layer-names]`.
 pub const UNNAMED: &str = "layer-unnamed";
-/// Rule id: a crate depends on more workspace crates than its ceiling.
-pub const FAN_OUT: &str = "fan-out";
-/// Rule id: a fan-out ceiling is higher than the crate's real count.
-pub const FAN_OUT_STALE: &str = "fan-out-stale";
 
 /// One workspace crate as `cargo metadata` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,27 +83,6 @@ pub fn check(
         }
     }
     out
-}
-
-/// Checks every crate's workspace dependency count against `[fan-out]`.
-#[must_use]
-pub fn fan_out(crates: &[CrateInfo], config: &Arch) -> Vec<Violation> {
-    let counted: Vec<Counted<'_>> = crates
-        .iter()
-        .map(|member| Counted {
-            krate: &member.name,
-            manifest: &member.manifest,
-            actual: member.deps.len(),
-            detail: format!("; depends on {}", member.deps.join(", ")),
-        })
-        .collect();
-    ratchet::check(
-        (FAN_OUT, FAN_OUT_STALE),
-        "workspace dependencies",
-        "fan-out",
-        &counted,
-        &config.fan_out,
-    )
 }
 
 fn dep_line(manifest: &str, dep: &str) -> usize {
