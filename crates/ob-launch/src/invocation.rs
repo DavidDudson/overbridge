@@ -110,8 +110,11 @@ fn launch_of_workspace(
 
     let own = layer_launch(root.as_ref(), Some(&current_launch(record)?));
 
-    Ok(role_of(&layers.to_json(), "implementer")
-        .map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
+    let role = (agent == "claude")
+        .then(|| role_of(&layers.to_json(), "implementer"))
+        .flatten();
+
+    Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
 }
 
 /// The `--mcp-config` JSON: the tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.

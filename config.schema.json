@@ -64,7 +64,7 @@
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" }, "agy": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake, summaries, dependency-bumps. Applied by `start`, `relaunch` and `up` when an agent launches, never to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake, summaries, dependency-bumps. orchestrator, implementer (Claude agents only) and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts; check-wake, summaries and dependency-bumps are accepted and reserved, nothing reads them yet. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
