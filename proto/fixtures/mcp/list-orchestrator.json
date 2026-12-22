@@ -401,6 +401,38 @@
                 "dry-run": {
                   "type": "boolean",
                   "description": "List what would be deleted and delete nothing [boolean, e.g. true]"
+                },
+                "remote": {
+                  "type": "boolean",
+                  "description": "Judge the remote branches instead (a dry run: only the user deletes them, from the CLI with --delete): a merged PR whose head is the branch tip, no open PR, no workspace holds it, past the grace period [boolean, e.g. true]"
+                },
+                "keep": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "With --remote: a glob of branch names never to delete, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"release/*\"]]"
+                },
+                "grace-days": {
+                  "type": "string",
+                  "description": "With --remote: days a merge must be old before its branch may go (default 7) [string, e.g. \"14\"]"
                 }
               },
               "required": [],

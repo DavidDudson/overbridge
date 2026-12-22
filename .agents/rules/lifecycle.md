@@ -19,6 +19,7 @@ paths:
 - Undo a half-made workspace with `rm::remove_workspace` (forced). A failed `start` child leaves no workspace behind.
 - `start --many` runs children through `ob_spawn::capture` with the `life.start-many.*` limits. Keep the scheduling pure in `start_many.rs`, tested on a virtual clock.
 - `branches` never force-deletes: keep unique unpushed work and report it. Keep claimed branches, their stack layers, checked-out branches and the default.
+- `branches prune --remote` is a dry run unless `--delete`. It deletes a remote branch only when a merged PR's head is the branch tip, no PR of it is open, no workspace holds it, no protection rule or `--keep` glob names it and the merge is past the grace. A branch with no PR, a closed PR or commits after the merge is reported, never deleted. It re-reads the tip and PRs before each batch, deletes with a lease on that tip, and logs each deletion with its restore command. The agent tool is a dry run only.
 - `admin start` refuses a bound or agent caller before it reads arguments.
 - Time-bound every `gh`, git and tmux call in this crate. `life.remove` and `life.start-many` hold the limits.
 

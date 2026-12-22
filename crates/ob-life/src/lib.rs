@@ -17,6 +17,8 @@ mod args;
 mod block;
 mod branches;
 mod branches_cmd;
+mod branches_remote;
+mod branches_remote_run;
 mod branches_run;
 mod caller;
 mod checkout;

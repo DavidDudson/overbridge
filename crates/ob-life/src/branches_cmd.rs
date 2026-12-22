@@ -1,4 +1,4 @@
-//! `overbridge branches prune [--repo <name>] [--dry-run] [--auto]`.
+//! `overbridge branches prune [--repo <name>] [--dry-run] [--auto]` and `overbridge branches prune --remote [--repo <name>] [--delete] [--keep <glob>]... [--grace-days <n>]`.
 //!
 //! `--auto` is what the server's sweep runs: it does nothing unless `life.branches` is enabled and its interval has passed, and its first run
 //! only reports when `dry-run-first` is set. Each run of a repo also runs `git worktree prune` and `git remote prune origin`.
@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 
 use crate::Ctx;
 use crate::add::read_repos;
-use crate::args::parse;
+use crate::args::{Parsed, parse};
 use crate::branches::{Keep, Report, prune};
+use crate::branches_remote::{Hold, RemoteReport, prune_remote};
+use crate::branches_remote_run::RealRemote;
 use crate::branches_run::{Real, word};
 use crate::cleanup::root_limits;
 use crate::cleanup_rounds::Processes;
@@ -19,7 +21,10 @@ use crate::config::LifeSection;
 use crate::failure::Failure;
 use crate::rm::claimed_by_others;
 
-const USAGE: &str = "usage: overbridge branches prune [--repo <name>] [--dry-run] [--auto]";
+const USAGE: &str = "usage: overbridge branches prune [--repo <name>] [--dry-run] [--auto]\n       overbridge branches prune --remote [--repo <name>] [--delete] [--keep <glob>]... [--grace-days <n>]";
+
+/// A merge must be this old before its remote branch may go, unless `--grace-days` says otherwise.
+const GRACE_DAYS: u64 = 7;
 
 /// The report of one repo as lines: a summary, then each culled branch with its tip (so it can be recovered) and each branch kept for unpushed work.
 fn describe(repo: &str, report: &Report, dry_run: bool, extra: &str) -> String {
@@ -83,10 +88,27 @@ fn describe_skip(repo: &str, why: &str) -> String {
 
 /// `overbridge branches prune`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &["repo"], &["dry-run", "auto"])?;
+    let parsed = parse(
+        words,
+        &["repo", "keep", "grace-days"],
+        &["dry-run", "auto", "remote", "delete"],
+    )?;
 
     if !parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));
+    }
+
+    if parsed.flag("remote") {
+        return remote(ctx, &parsed);
+    }
+
+    if parsed.flag("delete")
+        || parsed.value("keep").is_some()
+        || parsed.value("grace-days").is_some()
+    {
+        return Err(Failure::say(
+            "--delete, --keep and --grace-days need --remote",
+        ));
     }
     let section = LifeSection::from_root(&ctx.env.root)
         .map_err(|fault| Failure::say(fault.to_string()))?
@@ -151,4 +173,132 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
 
     Ok(())
+}
+
+/// One repo's remote report as lines: a summary, then each branch deleted with the command that restores it, and each kept for a person to look at.
+fn describe_remote(repo: &str, report: &RemoteReport, delete: bool) -> String {
+    let count = |want: Hold| report.kept.iter().filter(|(_, why)| *why == want).count();
+    let mut lines = vec![format!(
+        "{repo}: {} {}, {} with no PR, {} closed unmerged, {} with commits after the merge, {} held or protected, {} with an open PR, {} too young, {} failed",
+        report.deleted.len(),
+        if delete { "deleted" } else { "to delete" },
+        count(Hold::NoPr),
+        count(Hold::Closed),
+        count(Hold::Moved),
+        count(Hold::Held).saturating_add(count(Hold::Pattern)),
+        count(Hold::OpenPr),
+        count(Hold::Young).saturating_add(count(Hold::Unsure)),
+        report.failed.len(),
+    )];
+
+    lines.extend(report.deleted.iter().map(|branch| {
+        format!(
+            "  {} {} {}  restore: git push origin {}:refs/heads/{}",
+            if delete { "deleted" } else { "delete" },
+            branch.name,
+            branch.tip,
+            branch.tip,
+            branch.name
+        )
+    }));
+    lines.extend(report.kept.iter().filter_map(|(branch, why)| {
+        let word = match why {
+            Hold::NoPr => "no-pr",
+            Hold::Closed => "closed",
+            Hold::Moved => "moved",
+            Hold::Unsure => "changed-or-unknown",
+            Hold::Held | Hold::Pattern | Hold::OpenPr | Hold::Young => return None,
+        };
+
+        Some(format!("  review {} {} {word}", branch.name, branch.tip))
+    }));
+    lines.extend(report.failed.iter().map(|(name, fault)| {
+        format!(
+            "  failed {name}: {}",
+            fault.why.lines().next().unwrap_or_default()
+        )
+    }));
+    lines.push(String::new());
+
+    lines.join("\n")
+}
+
+/// `branches prune --remote`: dry run unless `--delete`.
+fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
+    if parsed.flag("auto") || parsed.flag("dry-run") && parsed.flag("delete") {
+        return Err(Failure::say(
+            "--remote takes --delete or nothing (a dry run), not --auto or --dry-run",
+        ));
+    }
+    let delete = parsed.flag("delete");
+    let days = match parsed.value("grace-days") {
+        Some(text) => text
+            .parse::<u64>()
+            .map_err(|fault| Failure::say(format!("--grace-days: {fault}")))?,
+        None => GRACE_DAYS,
+    };
+    let keep = parsed.all("keep").to_vec();
+    let limits = root_limits(&ctx.env.root);
+    let run = Processes {
+        path: (ctx.var)("PATH"),
+        limits,
+    };
+    let mut all = String::new();
+    let mut log = String::new();
+
+    for spec in read_repos(&ctx.env.root)? {
+        if parsed.value("repo").is_some_and(|only| only != spec.name)
+            || !ob_git::bare_path(&ctx.env.root, &spec.name).exists()
+        {
+            continue;
+        }
+        let real = Real {
+            root: &ctx.env.root,
+            spec: &spec,
+            claimed: claimed_by_others(ctx.env, &spec.name, None)
+                .map_err(|fault| Failure::say(fault.why))?,
+            run: &run,
+            limits,
+        };
+        let remote = RealRemote { local: &real };
+
+        match prune_remote(
+            &remote,
+            &keep,
+            days.saturating_mul(86_400_000),
+            ctx.now_ms,
+            !delete,
+        ) {
+            Ok(report) => {
+                all.push_str(&describe_remote(&spec.name, &report, delete));
+                log.extend(report.deleted.iter().filter(|_| delete).map(|branch| {
+                    format!(
+                        "{} {} deleted {} {}\n",
+                        ctx.now_ms, spec.name, branch.name, branch.tip
+                    )
+                }));
+            }
+            Err(why) => all.push_str(&describe_skip(&spec.name, &why.why)),
+        }
+    }
+    drop(write!(ctx.out, "{all}"));
+
+    if !log.is_empty() {
+        append_log(&ctx.env.meta().join("branches-remote-prune.log"), &log);
+    }
+
+    Ok(())
+}
+
+/// Add lines to the deletion log (it is a record, so it is never overwritten).
+fn append_log(path: &Path, text: &str) {
+    use std::io::Write as _;
+
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        drop(file.write_all(text.as_bytes()));
+    }
 }
