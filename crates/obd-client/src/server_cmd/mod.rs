@@ -486,7 +486,8 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
 }
 
 /// The argv that runs obd in the foreground: obd is the server, and a second one exits at once. `self_cmd` is what obd runs
-/// for the watch effects it has no port for.
+/// for the watch effects it has no port for and for the actions it serves (`POST /v1/action`, which the review pane and the
+/// GUI send human decisions to).
 #[must_use]
 pub(crate) fn obd_command(bin: &str, self_cmd: &[String]) -> Vec<String> {
     let mut cmd = vec![bin.to_owned(), "--stem".to_owned(), "server".to_owned()];
@@ -496,6 +497,9 @@ pub(crate) fn obd_command(bin: &str, self_cmd: &[String]) -> Vec<String> {
     }
     for word in self_cmd {
         cmd.extend(["--watch-arg".to_owned(), word.clone()]);
+    }
+    for word in self_cmd {
+        cmd.extend(["--action-arg".to_owned(), word.clone()]);
     }
     cmd.push("serve".to_owned());
     cmd
@@ -778,10 +782,10 @@ mod tests {
     }
 
     #[test]
-    fn obd_runs_the_passes_and_the_watch_command() {
+    fn obd_runs_the_passes_the_watch_command_and_the_actions() {
         assert_eq!(
             obd_command("/bin/obd", &["/bin/ob".to_owned()]).join(" "),
-            "/bin/obd --stem server --own-pass usage --own-pass reap --own-pass reclaim --own-pass priority --watch-arg /bin/ob serve"
+            "/bin/obd --stem server --own-pass usage --own-pass reap --own-pass reclaim --own-pass priority --watch-arg /bin/ob --action-arg /bin/ob serve"
         );
     }
 }

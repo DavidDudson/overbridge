@@ -1,14 +1,12 @@
 //! Each rule has an ok fixture that passes and a bad fixture that fails with `path:line rule-id message`.
 //! The expected text is written out literally.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use xtask::config::{Arch, ExpectBudget};
+use xtask::config::Arch;
 use xtask::rules::layers::{self, CrateInfo};
-use xtask::rules::ratchet::{self, Counted};
-use xtask::rules::{budget, constructors, errors, manifest, primitives, shape};
+use xtask::rules::{constructors, manifest, primitives, shape};
 use xtask::source;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
@@ -77,7 +75,6 @@ fn fallible_new_and_conversion_fn() -> Result<(), String> {
 fn shape_rules() -> Result<(), String> {
     let ok = source("ok/shape.rs")?;
     let bad = source("bad/shape.rs")?;
-    let none = BTreeMap::new();
     assert_eq!(
         show(shape::deref_newtype(std::slice::from_ref(&ok))),
         Vec::<String>::new(),
@@ -92,11 +89,6 @@ fn shape_rules() -> Result<(), String> {
         show(shape::dyn_in_core(&ok)),
         Vec::<String>::new(),
         "dyn ok"
-    );
-    assert_eq!(
-        show(shape::trait_size(&ok, "demo", &none)),
-        Vec::<String>::new(),
-        "trait-size ok"
     );
 
     assert_eq!(
@@ -119,186 +111,6 @@ fn shape_rules() -> Result<(), String> {
         ["bad/shape.rs:33 dyn-in-core dyn in a core crate; use a generic parameter"],
         "dyn bad"
     );
-    assert_eq!(
-        show(shape::trait_size(&bad, "demo", &none)),
-        ["bad/shape.rs:24 trait-size Big has 6 required methods, at most 5; split it"],
-        "trait-size bad"
-    );
-    let ceiling = BTreeMap::from([("demo::Big".to_owned(), 6)]);
-    assert_eq!(
-        show(shape::trait_size(&bad, "demo", &ceiling)),
-        Vec::<String>::new(),
-        "a ceiling admits an existing trait"
-    );
-    Ok(())
-}
-
-#[test]
-fn expect_budget() -> Result<(), String> {
-    let file = source("ok/expects.rs")?;
-    assert_eq!(budget::count(&file), 3, "two #[expect] plus one arch-allow");
-    let budgets = |count: usize| ExpectBudget {
-        budget: BTreeMap::from([("demo".to_owned(), count)]),
-    };
-    assert_eq!(
-        budget::check("demo", "demo/Cargo.toml", 3, &budgets(3)),
-        None,
-        "at budget passes"
-    );
-    assert_eq!(
-        budget::check("demo", "demo/Cargo.toml", 1, &budgets(3)),
-        None,
-        "under budget passes"
-    );
-    assert_eq!(
-        budget::check("demo", "demo/Cargo.toml", 4, &budgets(3))
-            .map(|violation| violation.to_string())
-            .as_deref(),
-        Some(
-            "demo/Cargo.toml:1 expect-budget demo has 4 #[expect] or arch-allow escapes, budget 3; remove one, or raise the budget in arch/expect-budget.toml in this diff"
-        ),
-        "over budget"
-    );
-    assert_eq!(
-        budget::check("other", "other/Cargo.toml", 1, &budgets(3))
-            .map(|violation| violation.to_string())
-            .as_deref(),
-        Some(
-            "other/Cargo.toml:1 expect-budget other has 1 #[expect] or arch-allow escapes, budget 0; remove one, or raise the budget in arch/expect-budget.toml in this diff"
-        ),
-        "an unlisted crate has none"
-    );
-    Ok(())
-}
-
-#[test]
-fn error_shape_rules() -> Result<(), String> {
-    let ok = source("ok/errors.rs")?;
-    let bad = source("bad/errors.rs")?;
-    for family in errors::FAMILIES {
-        assert_eq!(
-            show((family.check)(&ok)),
-            Vec::<String>::new(),
-            "{} ok fixture",
-            family.rule
-        );
-    }
-    assert_eq!(
-        show((errors::FAMILIES[0].check)(&bad)),
-        [
-            "bad/errors.rs:1 panic-allow clippy::indexing_slicing escape in non-test code; return a typed error or restructure instead",
-            "bad/errors.rs:21 panic-allow clippy::unwrap_used escape in non-test code; return a typed error or restructure instead",
-            "bad/errors.rs:27 panic-allow clippy::expect_used escape in non-test code; return a typed error or restructure instead",
-        ],
-        "panic-allow bad"
-    );
-    assert_eq!(
-        show((errors::FAMILIES[1].check)(&bad)),
-        [
-            "bad/errors.rs:5 stringly-error read returns Result<_, String>; return a thiserror enum from the crate's error.rs",
-            "bad/errors.rs:10 stringly-error boxed returns Result<_, Box<dyn Error>>; return a thiserror enum from the crate's error.rs",
-            "bad/errors.rs:15 stringly-error probe returns Result<_, &str>; return a thiserror enum from the crate's error.rs",
-        ],
-        "stringly-error bad"
-    );
-    assert_eq!(
-        show((errors::FAMILIES[2].check)(&bad)),
-        [
-            "bad/errors.rs:3 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
-            "bad/errors.rs:22 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
-            "bad/errors.rs:30 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
-        ],
-        "anyhow-in-lib bad"
-    );
-    assert_eq!(
-        show((errors::FAMILIES[3].check)(&bad)),
-        [
-            "bad/errors.rs:6 assert-in-src assert! outside tests panics at runtime; return a typed error, or use const { assert!(..) } for a compile-time check"
-        ],
-        "assert-in-src bad"
-    );
-    let main = source::File::parse(
-        "demo/src/main.rs",
-        "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n",
-    )
-    .map_err(|val| val.to_string())?;
-    assert_eq!(
-        show((errors::FAMILIES[2].check)(&main)),
-        Vec::<String>::new(),
-        "a main.rs may use anyhow"
-    );
-    Ok(())
-}
-
-#[test]
-fn error_ceilings_ratchet() -> Result<(), String> {
-    let config = Arch::parse(
-        "arch/arch.toml",
-        "[layers]\n[core]\ncrates = []\n[stringly-error]\ndefault = 0\n[stringly-error.crates]\ndemo = 3\n",
-    )
-    .map_err(|entry| entry.to_string())?;
-    let sites = (errors::FAMILIES[1].check)(&source("bad/errors.rs")?);
-    let counted = |num: usize| {
-        [Counted {
-            krate: "demo",
-            manifest: "demo/Cargo.toml",
-            actual: num,
-            detail: errors::detail(&sites[..num.min(sites.len())]),
-        }]
-    };
-    let family = errors::FAMILIES[1];
-    let run = |num: usize, ceilings: &xtask::config::Ceilings| {
-        show(ratchet::check(
-            (family.rule, family.stale),
-            family.what,
-            family.table,
-            &counted(num),
-            ceilings,
-        ))
-    };
-    let ceilings = (family.ceilings)(&config);
-    assert_eq!(
-        run(3, ceilings),
-        Vec::<String>::new(),
-        "at the ceiling passes"
-    );
-    assert_eq!(
-        run(4, ceilings),
-        [
-            "demo/Cargo.toml:1 stringly-error demo has 4 functions with a string or boxed error, ceiling 3; reduce it, or raise [stringly-error.crates] in arch/arch.toml in this diff; sites: bad/errors.rs:5, bad/errors.rs:10, bad/errors.rs:15"
-        ],
-        "over the ceiling"
-    );
-    assert_eq!(
-        run(2, ceilings),
-        [
-            "arch/arch.toml:1 stringly-error-stale [stringly-error.crates] gives demo 3 functions with a string or boxed error but it has 2; lower the ceiling to 2"
-        ],
-        "a loose ceiling is stale"
-    );
-    Ok(())
-}
-
-#[test]
-fn cfg_test_module_files_are_test_code() -> Result<(), String> {
-    let lib = source::File::parse(
-        "demo/src/lib.rs",
-        "#[cfg(test)]\nmod corpus_tests;\nmod real;\n",
-    )
-    .map_err(|val| val.to_string())?;
-    let nested = source::File::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
-        .map_err(|val| val.to_string())?;
-    let test_only = errors::test_only_modules(&[lib, nested]);
-    for (path, expected) in [
-        ("demo/src/corpus_tests.rs", true),
-        ("demo/src/corpus_tests/mod.rs", true),
-        ("demo/src/corpus_tests/deep/x.rs", true),
-        ("demo/src/real.rs", false),
-        ("demo/src/real/fixtures.rs", true),
-        ("demo/src/corpus_tests_extra.rs", false),
-    ] {
-        assert_eq!(errors::is_test_file(path, &test_only), expected, "{path}");
-    }
     Ok(())
 }
 

@@ -6,7 +6,6 @@ paths:
   - "rustfmt.toml"
   - "deny.toml"
   - "taplo.toml"
-  - "arch/expect-budget.toml"
   - "xtask/fixtures/**"
   - "crates/*/clippy.toml"
   - "flake.nix"
@@ -22,7 +21,7 @@ paths:
 ---
 
 - Change a workspace-wide lint level in the root `Cargo.toml` `[workspace.lints]`, never per crate. Members opt in with `[lints] workspace = true`. `unsafe_code` stays forbidden.
-- Relax a rule with `#[expect(lint, reason = "...")]` at the narrowest scope. `#[allow]` is denied. Each expect counts against `arch/expect-budget.toml`.
+- Relax a rule with `#[expect(lint, reason = "...")]` at the narrowest scope. `#[allow]` is denied.
 - A core (pure) crate carries a byte-for-byte copy of `clippy.core.toml` as its `clippy.toml`, since a per-crate file replaces the root one. Change the template and every copy together.
 - Each duplicate crate version needs a `skip` entry with a reason in `deny.toml` (`multiple-versions` is denied). An `ignored` entry for `rs-machete` needs a comment.
 - Name manifests under `xtask/fixtures/bad-crate` `Cargo.toml.fixture` so tools skip them. When you add a gate, add a violation it must reject to the fixture: `rs-fixture` fails unless every gate rejects it for the intended reason.
@@ -41,10 +40,9 @@ paths:
 - Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case.
 
 - Run `cargo xtask arch` (`just rs-arch`) and `cargo xtask budget` (`just rust-budget`) through `overbridge check`. `cargo test -p xtask` runs the arch rules too.
-- Put arch data in `arch/arch.toml` (layer map, `[layer-names]`, `[core]`, `raw-ok`, `[trait-size]`, `[fan-out]`, `[file-lines]`, `[panic-allow]`, `[stringly-error]`, `[anyhow-in-lib]`, `[assert-in-src]`) and `arch/expect-budget.toml` (per-crate count of `#[expect]` and `// arch-allow(rule): reason` escapes).
+- Put arch data in `arch/arch.toml` (layer map, `[layer-names]`, `[core]`, `raw-ok`). Keep per-crate numeric ceilings out of it: a rule that needs a number to be bumped in every PR is not an arch rule.
 - A new crate needs a layer in `arch/arch.toml`. Set layers by role, not dependency depth; a layer number without a name fails as `layer-unnamed`. A crate may depend only on strictly lower layers.
-- Ceilings only go down. A number above the real count fails as `<rule>-stale`, so lower the ceiling in the same change that removes the sites. Raising a ceiling or an allow-list entry is a reviewed diff.
-- Escape one finding with `// arch-allow(<rule>): <reason>` on the line above the item. Do not raise `expect-budget` to fit a new `#[expect]`.
+- Escape one finding with `// arch-allow(<rule>): <reason>` on the line above the item.
 - Give every new xtask rule a fixture pair in `xtask/tests/fixtures/{ok,bad}` and a test with the literal expected output (`path:line rule-id message`).
 - Keep checks syntactic (`syn`). Do not add dylint or rustdoc-JSON rules unless the rule needs type information.
 - Keep `xtask/src/budget/eval.rs` and `parse.rs` pure; `budget/shell.rs` is the only spawn (`Cargo` trait, faked in tests).

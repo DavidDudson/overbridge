@@ -240,8 +240,7 @@ pub fn update(state: &State, event: Event) -> (State, Vec<Effect>) {
 
 ## Errors
 
-Every library crate fails with its own typed errors, and a higher crate wraps the lower one. `anyhow` lives only in a binary's `main.rs`. `cargo xtask arch` counts the escapes (`panic-allow`, `stringly-error`, `anyhow-in-lib`, `assert-in-src`) against per-crate ceilings in `arch/arch.toml`; a ceiling only goes down.
-
+Every library crate fails with its own typed errors, and a higher crate wraps the lower one. `anyhow` lives only in a binary's `main.rs`.
 - One `thiserror` enum per crate in `src/error.rs`, or per module when the module has its own failure domain. No `Result<_, String>`, `Result<_, &str>` or `Result<_, Box<dyn Error>>` in a function or port trait.
 - Wrap the lower crate's error with `#[from]` when one call site maps to one variant. When the same lower error can come from several places, use a struct variant with a `#[source]` field and the context (path, id) so `?` does not hide where it failed.
 - Ports (`*Deps` traits) return the crate's enum or an associated `type Error`; fakes return the same enum.

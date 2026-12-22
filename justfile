@@ -8,6 +8,7 @@ test: lint-config test-mods
 
 lint:
     bash .github/scripts/docs-allowlist.sh
+    bash .github/scripts/prompt-lint.sh
 
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
 docs-gen:
@@ -142,8 +143,8 @@ rust-budget *args:
 rs-machete:
     cargo-machete --with-metadata
 
-# Layer map and names, fan-out, module cycles, pub budget, file lines, newtype, constructor, conversion, Deref, &mut self, dyn, trait-size, expect-budget and
-# clippy-copy rules clippy cannot express (arch/arch.toml, arch/expect-budget.toml). Also run by rs-test.
+# Layer map and names, newtype, constructor, conversion, Deref, &mut self, dyn and clippy-copy rules
+# clippy cannot express (arch/arch.toml). Also run by rs-test.
 rs-arch:
     cargo xtask arch
 

@@ -13,6 +13,17 @@ const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 
 const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
 
+const ROLES: &[&str] = &[
+    "orchestrator",
+    "implementer",
+    "reviewer",
+    "check-wake",
+    "summaries",
+    "dependency-bumps",
+];
+
+const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+
 const RULE_CRITERIA: &[&str] = &["priority", "labels", "parent"];
 
 pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
@@ -239,6 +250,71 @@ pub(super) fn parse_agent_launch(pred: &mut Problems, raw: Option<&Value>) -> Va
     }
 
     Value::Object(out)
+}
+
+/// Why `name` cannot be a model name; the same rule as `ob_ws::model_fault`.
+fn model_name_fault(name: &str) -> Option<&'static str> {
+    let mut chars = name.chars();
+    let fits = chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphanumeric())
+        && chars.all(|found| {
+            found.is_ascii_alphanumeric()
+                || matches!(found, '.' | '_' | ':' | '/' | '[' | ']' | '-')
+        });
+
+    (!fits).then_some(
+        "expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit",
+    )
+}
+
+/// `agent-roles`: role name to `{ model, effort }`. Left out of the result when unset, so no role changes how an agent starts.
+pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let raw = raw.filter(|result| !result.is_null())?;
+    let Value::Object(raw) = raw else {
+        pred.add(
+            "agent-roles",
+            &format!(
+                "expected a mapping of role ({}) to model and effort",
+                ROLES.join(", ")
+            ),
+        );
+
+        return None;
+    };
+
+    pred.unknown_keys(raw, ROLES, "agent-roles");
+    let mut out = Obj::new();
+
+    for role in ROLES {
+        let Some(layer) = def(raw, role) else {
+            continue;
+        };
+        let at = format!("agent-roles.{role}");
+        let Value::Object(layer) = layer else {
+            pred.add(&at, "expected a mapping with model and effort");
+
+            continue;
+        };
+
+        pred.unknown_keys(layer, &["model", "effort"], &at);
+        let mut entry = Obj::new();
+
+        if let Some(model) = pred.string(layer, "model", &at, false) {
+            match model_name_fault(&model) {
+                Some(fault) => pred.add(&format!("{at}.model"), fault),
+                None => drop(entry.insert("model".into(), model.into())),
+            }
+        }
+        let effort = pred.string(layer, "effort", &at, false);
+
+        if let Some(level) = pred.one_of(effort.as_deref(), EFFORTS, &format!("{at}.effort")) {
+            entry.insert("effort".into(), level.into());
+        }
+        out.insert((*role).into(), Value::Object(entry));
+    }
+
+    Some(Value::Object(out))
 }
 
 /// The valid entries of an `agent-launch.<kind>.env` mapping; a bad name or value is reported at `at`.
