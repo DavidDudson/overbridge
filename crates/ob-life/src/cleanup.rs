@@ -265,11 +265,21 @@ impl RemoteDeps for Reads<'_> {
         self.limits.pr_search_limit
     }
 
-    fn stacked(&self, repo: &str, branch: Option<&str>) -> bool {
-        ob_stacks::local_stacks(&self.env.root, repo).is_ok_and(|stacks| {
-            ob_stacks::containing(&stacks, branch.unwrap_or_default())
-                .is_some_and(|stack| stack.layers.len() > 1)
-        })
+    fn stack_layers(&self, repo: &str, branch: Option<&str>) -> Vec<(String, Option<u64>)> {
+        ob_stacks::local_stacks(&self.env.root, repo)
+            .ok()
+            .and_then(|stacks| {
+                ob_stacks::containing(&stacks, branch.unwrap_or_default())
+                    .filter(|stack| stack.layers.len() > 1)
+                    .map(|stack| {
+                        stack
+                            .layers
+                            .iter()
+                            .map(|layer| (layer.branch.clone(), layer.pr))
+                            .collect()
+                    })
+            })
+            .unwrap_or_default()
     }
 }
 

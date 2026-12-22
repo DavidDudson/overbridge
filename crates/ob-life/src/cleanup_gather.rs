@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cleanup_rounds::{Exec, ReadError};
-use crate::cleanup_scan::{ClaimKind, ItemFact, PrFact, PrState, RepoFacts, WorkspaceFacts};
+use crate::cleanup_scan::{
+    ClaimKind, ItemFact, PrFact, PrState, RepoFacts, StackState, WorkspaceFacts,
+};
 use crate::cleanup_tracker::Tracker;
 
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
@@ -22,8 +24,8 @@ pub(crate) trait RemoteDeps {
     fn tracker(&self, repo: &str, wt: &Path) -> Option<Tracker>;
     /// The remote default branch, such as `origin/main`.
     fn default_ref(&self, repo: &str) -> Result<String, ReadError>;
-    /// Whether `branch` is a layer of a gh stack with more than one layer.
-    fn stacked(&self, repo: &str, branch: Option<&str>) -> bool;
+    /// The layers (branch, PR) of the gh stack `branch` is in, this one included; empty unless the stack has more than one layer.
+    fn stack_layers(&self, repo: &str, branch: Option<&str>) -> Vec<(String, Option<u64>)>;
     /// PRs searched per work item.
     fn pr_search_limit(&self) -> usize;
 }
@@ -382,6 +384,35 @@ fn commit_facts(repo: &str, wt: &Path, deps: &dyn Deps) -> Result<Read<Commits>,
     ))
 }
 
+/// Whether every other layer of the stack has a merged PR. A layer with no PR, an open one or one that cannot be read is not merged.
+fn stack_merged(
+    layers: &[(String, Option<u64>)],
+    own: (Option<&str>, Option<u64>),
+    wt: &Path,
+    deps: &dyn Deps,
+    tracker: Option<&Tracker>,
+) -> Read<bool> {
+    let (branch, own_pr) = own;
+    let mut merged = true;
+    let mut problems = Vec::new();
+
+    for (layer, pr) in layers {
+        if Some(layer.as_str()) == branch || (pr.is_some() && *pr == own_pr) {
+            continue;
+        }
+        let Some(number) = pr else {
+            merged = false;
+            continue;
+        };
+        let (read, more) = read_pr_number(*number, wt, deps, tracker);
+
+        problems.extend(more);
+        merged &= read.is_some_and(|found| found.state == PrState::Merged);
+    }
+
+    (merged, problems)
+}
+
 fn repo_facts(
     target: &TargetRepo,
     item_id: Option<&str>,
@@ -405,6 +436,14 @@ fn repo_facts(
     };
     problems.extend(searched.1);
     let own = pr.as_ref().map(|read| read.number);
+    let layers = deps.stack_layers(repo, branch);
+    let (peers_merged, unread) = stack_merged(&layers, (branch, own), wt, deps, tracker);
+    problems.extend(unread);
+    let stack = match (layers.is_empty(), peers_merged) {
+        (true, _) => StackState::Alone,
+        (false, true) => StackState::Merged,
+        (false, false) => StackState::Unfinished,
+    };
 
     Ok((
         RepoFacts {
@@ -417,7 +456,7 @@ fn repo_facts(
             } else {
                 ClaimKind::Other
             },
-            stacked: deps.stacked(repo, branch),
+            stack,
             dirty: commits.dirty,
             ahead: commits.ahead,
             unpushed: commits.unpushed,
@@ -559,8 +598,8 @@ mod tests {
             Ok("origin/main".to_owned())
         }
 
-        fn stacked(&self, _repo: &str, _branch: Option<&str>) -> bool {
-            false
+        fn stack_layers(&self, _repo: &str, _branch: Option<&str>) -> Vec<(String, Option<u64>)> {
+            Vec::new()
         }
 
         fn pr_search_limit(&self) -> usize {
