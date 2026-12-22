@@ -31,7 +31,7 @@ Invoking this skill approves committing, pushing, opening the PR as a draft and 
 overbridge ship prepare
 ```
 
-One JSON blob for steps 1 and 2: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `zeroComments` (the workspace is in zero-comments mode: the diff and PR add no comments or README/docs edits), `watch` (steps 10-11), `preCommit` (step 5a; absent when commits run the repo's pre-commit hook) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
+One JSON blob for steps 1 and 2: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `zeroComments` (the workspace is in zero-comments mode: the diff and PR add no comments or README/docs edits), `closeFully` (`{on, reason}`: when `on`, the PR closes its item and each gap becomes a follow-up ticket; read "Close fully" below), `watch` (steps 10-11), `preCommit` (step 5a; absent when commits run the repo's pre-commit hook) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
 
 Confirm `claimed` is true (a branch, not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR that must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
@@ -119,8 +119,20 @@ When `watch` is false (the watch is off, the repo's owner is outside `github-org
 
 `overbridge item close` is not for this flow, which has no merge yet. Instead:
 
-- **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. Add it unless the PR is one slice of a larger item (then `Refs #<n>`).
+- **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. With `closeFully.on` false, add it unless the PR is one slice of a larger item (then `Refs #<n>`). With it true, always add it: see "Close fully".
 - **Jira**: the key in the PR title or the commit body links it. Moving the ticket to review is the Jira integration's or the user's job; offer `jira issue move <key> "<status>"` only when asked, and look up the status names first rather than guessing.
+
+## Close fully
+
+Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` or `Part of` wording, and no PR that closes only part of an item.
+
+1. At step 3, list the gaps: acceptance criteria the diff does not meet, unticked task-list boxes on the item, "follow-up" or TODO notes in the commits, review threads and item comments, and slices a `SPLIT` from `scope-item` left over. None: nothing else changes.
+2. For each gap, draft one self-contained ticket: a title; context that links the item and this PR; the exact remaining acceptance criteria; the repo's labels; the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion` and file each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing: put the drafts in the PR body under "Follow-up (not filed)" and say so in the summary.
+3. File before step 8, so the body can link every ticket: one `**Follow-up:**` line each (`TEMPLATE.md`).
+4. Edit the item so no box is left unticked on it: tick what the PR covers, and turn each gap's box into a link to its ticket (`- [x] <criterion> (moved to #<n>)`).
+5. Close the item. GitHub: `Closes #<n>` at the end of the body. Jira: the key in the title as above; the done transition is the merge flow's `overbridge item close`.
+6. An epic with open children is never closed: close the child this PR implements. On a stack only the top layer's body carries `Closes`; lower layers name the item without a closing keyword.
+7. A PR closed without merge closes nothing. Name the follow-ups it filed to the user, so they keep or close them.
 
 ## Stacked PRs and splitting
 
