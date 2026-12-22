@@ -74,7 +74,18 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -qam "chore(release): v$VERSION"
-            git push origin HEAD:main
+            # Merges land on main while this job runs, so the push can be rejected (fetch first). Rebase the
+            # release commit onto the latest main, redo the bump there and retry a bounded number of times.
+            for attempt in 1 2 3 4 5; do
+              git push origin HEAD:main && break
+              if [ "$attempt" = 5 ]; then echo "::error::push to main rejected $attempt times"; exit 1; fi
+              git fetch -q origin main
+              git reset -q --hard origin/main
+              cargo run --locked -q -p xtask -- version-set "$VERSION"
+              cargo run --locked -q -p xtask -- version-check
+              if git diff --quiet; then break; fi
+              git commit -qam "chore(release): v$VERSION"
+            done
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
