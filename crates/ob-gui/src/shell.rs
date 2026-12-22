@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, IntoElement, KeyDownEvent,
     Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
@@ -32,7 +32,6 @@ use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
-use crate::stub;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
@@ -41,6 +40,7 @@ use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
+use crate::{gallery, stub};
 use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
@@ -129,6 +129,8 @@ pub(crate) struct Shell {
     settings: Settings,
     /// The stub daemon the window runs against; dropping it removes its socket.
     stub: Option<ob_gui_fixture::Server>,
+    /// Whether the gallery is drawn over the window.
+    gallery: bool,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as the server served it at start.
@@ -231,6 +233,7 @@ impl Shell {
             _list: list,
             started: launch.started,
             stub: launch.stub,
+            gallery: false,
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
@@ -1012,6 +1015,30 @@ impl Shell {
     }
 
     /// A palette choice of a button goes to the pane that is open; with none it is only logged.
+    /// The command palette while it is open.
+    fn palette_layer(&self) -> Option<impl IntoElement + use<'_>> {
+        self.controller
+            .palette()
+            .map(|palette| palette_view::view(palette, &self.theme))
+    }
+
+    /// The gallery over the whole window while it is open.
+    fn gallery_layer(&self) -> Option<Div> {
+        self.gallery.then(|| {
+            let rows = gallery::rows(
+                &self.theme,
+                self.stub.is_some(),
+                self.stats.renders(),
+                self.stats.p95_micros(),
+            );
+            div()
+                .absolute()
+                .size_full()
+                .bg(rgb(self.theme.color(Token::Background).hex()))
+                .child(lines_view::lines(&rows, &self.theme))
+        })
+    }
+
     /// Draws with `theme` from the next frame: the shell's own colours at once, and each diff pane the next time it opens.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
@@ -1020,6 +1047,10 @@ impl Shell {
     }
 
     fn press_button(&mut self, button: &str) {
+        if button == gallery::TOGGLE {
+            self.gallery = !self.gallery;
+            return;
+        }
         if let Some(scenario) = stub::scenario_of(button) {
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
@@ -1200,6 +1231,11 @@ impl Shell {
         }
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
+        if self.gallery && self.controller.palette().is_none() && key.name == "escape" {
+            self.gallery = false;
+            cx.notify();
+            return;
+        }
         if self.overlay == Overlay::Composer
             && self.controller.palette().is_none()
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
@@ -1312,7 +1348,7 @@ impl Shell {
     }
 
     /// The line above the workspace list that says why it is empty: connecting, the server's error, or no workspaces.
-    fn list_status(&self) -> Option<impl IntoElement + use<>> {
+    fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let text = workspace_list::status(
             self.link_error.as_deref(),
             self.controller.workspaces().cards().is_empty(),
@@ -1351,10 +1387,6 @@ impl Shell {
         } else {
             Token::Border
         };
-        let palette = self
-            .controller
-            .palette()
-            .map(|palette| palette_view::view(palette, &self.theme));
         div()
             .size_full()
             .font_family(crate::fonts::UI)
@@ -1426,7 +1458,8 @@ impl Shell {
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
-            .children(palette)
+            .children(self.gallery_layer())
+            .children(self.palette_layer())
             .into_any_element()
     }
 }
