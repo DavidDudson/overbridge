@@ -85,6 +85,12 @@ gui-dev scenario="full":
 gui-run scenario="full":
     OB_GUI_STUB={{scenario}} cargo run -p ob-gui
 
+# The window against the real obd on a throwaway root: seeded workspaces and agents, a gh shim that refuses writes, no tmux or
+# network, nothing of yours touched. Slower to start than the stub; use it to see the real daemon's shapes and change stream.
+gui-dev-live:
+    cargo build -p obd -p ob-gui
+    .github/scripts/gui-live.sh target/debug/obd target/debug/ob-gui
+
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
     @echo "full empty many long unicode waiting ci-failing errors old-server offline"

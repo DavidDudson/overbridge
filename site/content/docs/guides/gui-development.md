@@ -24,6 +24,14 @@ just gui-run waiting    # one build, no watcher
 
 Window size is the window's own; `just gui-shot <scenario> 800x600` renders a narrow one.
 
+## Against the real daemon
+
+```sh
+just gui-dev-live
+```
+
+Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/tmp` with its own socket. The root is seeded from the sidebar fixture (two workspaces, their agent and turn files). A `gh` shim on PATH answers reads with an empty list and refuses writes, and the daemon runs with a clean environment, so nothing of yours is read or changed. The root is removed when the window closes. The pane views that need caches or a request store (PRs, requests, proposals, review) are empty here: use the stub for those. There is no tmux or session host, so terminal panes cannot attach.
+
 ## Theme
 
 `just gui-dev` sets `OB_GUI_THEME=target/gui-dev/theme.json` and `OB_GUI_THEME_WATCH=1`. Save a token colour in that file and the window redraws. A bad file keeps the theme in use and prints why on stderr. Open the palette's `Gallery` entry to see every token, each WCAG contrast floor with its ratio now, and the render count against the limit of 30 idle renders.

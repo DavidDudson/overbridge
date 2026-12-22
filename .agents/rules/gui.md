@@ -33,6 +33,7 @@ paths:
 - Keep idle renders of the window at 30 or fewer.
 - Add a text/surface pair that must stay readable to `Theme::contrast_checks`; the contrast test and the palette's `Gallery` view (`gallery.rs`, which also lists every token and the frame stats) both read it.
 - Keep the dev recipes in step with the stub: `gui-dev`, `gui-run`, `gui-scenarios`, `gui-shot`, `gui-shots`, `gui-golden` in `justfile`, `.github/scripts/gui-shot.sh`, and `nix run .#gui-dev` in `flake.nix`. A change that moves pixels re-blesses `test/gui-golden` with `just gui-golden-bless` in the same PR and says why.
+- Keep `just gui-dev-live` (`.github/scripts/gui-live.sh`) to a temp root, a clean obd environment and a `gh` shim that refuses writes; it never reads your root, tmux or the network.
 - Develop the window against `ob-gui-fixture`, never a real obd: `OB_GUI_STUB=<scenario>` or `--demo` serves canned replies on a private socket, and the palette `Scenario: <name>` entries switch it. Add a scenario as a variant of `Scenario` with its table in `crates/ob-gui-fixture/src/data.rs`; build it from `proto/fixtures/gui` so it stays a valid model. `ob-gui-fixture` stays toolkit-free and reads no clock, repo or network.
 - The `rust / gui` and `gui / nix` jobs run only when `.github/scripts/changes.sh` reports `gui`. Add a new GUI path to that script. `gui / nix` is not in `ci-ok`.
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
