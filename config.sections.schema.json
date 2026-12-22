@@ -396,13 +396,55 @@
               "description": "Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.",
               "type": "boolean",
               "default": true
+            },
+            "remote": {
+              "description": "The remote leftovers of merged PRs, deleted by the same automatic cull (after `enabled` and `dry-run-first`).",
+              "type": "object",
+              "properties": {
+                "repos": {
+                  "description": "Repos whose remote branches the sweep deletes; empty (the default) deletes none.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": []
+                },
+                "keep": {
+                  "description": "Globs of branch names the cull never deletes, on top of the repo's branch-protection rules.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": []
+                },
+                "grace": {
+                  "description": "How old a merge must be before its branch may go.",
+                  "type": "string",
+                  "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+                  "examples": [
+                    "30s"
+                  ],
+                  "default": "7d"
+                }
+              },
+              "additionalProperties": false,
+              "default": {
+                "repos": [],
+                "keep": [],
+                "grace": "7d"
+              }
             }
           },
           "additionalProperties": false,
           "default": {
             "enabled": true,
             "interval": "6h",
-            "dry-run-first": true
+            "dry-run-first": true,
+            "remote": {
+              "repos": [],
+              "keep": [],
+              "grace": "7d"
+            }
           }
         },
         "sweep-interval": {

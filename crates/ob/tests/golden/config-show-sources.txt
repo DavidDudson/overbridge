@@ -29,6 +29,9 @@ life.start-many.remove-timeout: 15m  # default
 life.branches.enabled: true  # default
 life.branches.interval: 6h  # default
 life.branches.dry-run-first: true  # default
+life.branches.remote.repos: []  # default
+life.branches.remote.keep: []  # default
+life.branches.remote.grace: 7d  # default
 life.sweep-interval: 1m  # default
 lsp.enabled: false  # default
 lsp.max-servers: 2  # default

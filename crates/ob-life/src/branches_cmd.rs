@@ -163,6 +163,17 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             }
         }
     }
+    if parsed.flag("auto") && !section.remote.repos.is_empty() {
+        let job = RemoteJob {
+            only: parsed.value("repo"),
+            repos: Some(&section.remote.repos),
+            keep: &section.remote.keep,
+            grace_ms: u64::from(ob_units::Millis::from(section.remote.grace)),
+            delete: !dry_run,
+        };
+
+        all.push_str(&remote_pass(ctx, &job)?);
+    }
     drop(write!(ctx.out, "{all}"));
 
     if parsed.flag("auto") {
@@ -223,21 +234,18 @@ fn describe_remote(repo: &str, report: &RemoteReport, delete: bool) -> String {
     lines.join("\n")
 }
 
-/// `branches prune --remote`: dry run unless `--delete`.
-fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
-    if parsed.flag("auto") || parsed.flag("dry-run") && parsed.flag("delete") {
-        return Err(Failure::say(
-            "--remote takes --delete or nothing (a dry run), not --auto or --dry-run",
-        ));
-    }
-    let delete = parsed.flag("delete");
-    let days = match parsed.value("grace-days") {
-        Some(text) => text
-            .parse::<u64>()
-            .map_err(|fault| Failure::say(format!("--grace-days: {fault}")))?,
-        None => GRACE_DAYS,
-    };
-    let keep = parsed.all("keep").to_vec();
+/// What one remote pass is told: which repos, what to keep, how old a merge must be, and whether to delete.
+struct RemoteJob<'job> {
+    only: Option<&'job str>,
+    /// Only these repos when given.
+    repos: Option<&'job [String]>,
+    keep: &'job [String],
+    grace_ms: u64,
+    delete: bool,
+}
+
+/// Run the remote pass over the repos the job names; the report text, and each deletion logged (with the tip to restore it from).
+fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> Result<String, Failure> {
     let limits = root_limits(&ctx.env.root);
     let run = Processes {
         path: (ctx.var)("PATH"),
@@ -247,7 +255,8 @@ fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     let mut log = String::new();
 
     for spec in read_repos(&ctx.env.root)? {
-        if parsed.value("repo").is_some_and(|only| only != spec.name)
+        if job.only.is_some_and(|only| only != spec.name)
+            || job.repos.is_some_and(|names| !names.contains(&spec.name))
             || !ob_git::bare_path(&ctx.env.root, &spec.name).exists()
         {
             continue;
@@ -262,16 +271,10 @@ fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
         };
         let remote = RealRemote { local: &real };
 
-        match prune_remote(
-            &remote,
-            &keep,
-            days.saturating_mul(86_400_000),
-            ctx.now_ms,
-            !delete,
-        ) {
+        match prune_remote(&remote, job.keep, job.grace_ms, ctx.now_ms, !job.delete) {
             Ok(report) => {
-                all.push_str(&describe_remote(&spec.name, &report, delete));
-                log.extend(report.deleted.iter().filter(|_| delete).map(|branch| {
+                all.push_str(&describe_remote(&spec.name, &report, job.delete));
+                log.extend(report.deleted.iter().filter(|_| job.delete).map(|branch| {
                     format!(
                         "{} {} deleted {} {}\n",
                         ctx.now_ms, spec.name, branch.name, branch.tip
@@ -281,11 +284,37 @@ fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
             Err(why) => all.push_str(&describe_skip(&spec.name, &why.why)),
         }
     }
-    drop(write!(ctx.out, "{all}"));
 
     if !log.is_empty() {
         append_log(&ctx.env.meta().join("branches-remote-prune.log"), &log);
     }
+
+    Ok(all)
+}
+
+/// `branches prune --remote`: dry run unless `--delete`.
+fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
+    if parsed.flag("auto") || parsed.flag("dry-run") && parsed.flag("delete") {
+        return Err(Failure::say(
+            "--remote takes --delete or nothing (a dry run), not --auto or --dry-run",
+        ));
+    }
+    let days = match parsed.value("grace-days") {
+        Some(text) => text
+            .parse::<u64>()
+            .map_err(|fault| Failure::say(format!("--grace-days: {fault}")))?,
+        None => GRACE_DAYS,
+    };
+    let job = RemoteJob {
+        only: parsed.value("repo"),
+        repos: None,
+        keep: parsed.all("keep"),
+        grace_ms: days.saturating_mul(86_400_000),
+        delete: parsed.flag("delete"),
+    };
+    let all = remote_pass(ctx, &job)?;
+
+    drop(write!(ctx.out, "{all}"));
 
     Ok(())
 }
