@@ -118,7 +118,9 @@ fn wait(
     timeout_seconds: u64,
     clock: &Clock<'_>,
 ) -> Result<Reviewed, ReviewError> {
-    if (clock.pane_open)() != Some(true)
+    let first = (clock.pane_open)();
+
+    if first != Some(true)
         && let Some(error) = (clock.open)()
     {
         return Err(ReviewError(error));
@@ -126,8 +128,8 @@ fn wait(
 
     let started = (clock.now_ms)();
     let deadline = started.saturating_add(timeout_seconds.saturating_mul(1000));
-    let mut seen_ui = false;
-    let mut was_live = false;
+    let mut seen_ui = first == Some(true);
+    let mut was_live = seen_ui;
 
     loop {
         let batch = read_batch(meta, ws);
@@ -179,19 +181,31 @@ pub fn show_review(
     cwd: &Path,
     open: bool,
 ) -> Option<String> {
-    if open {
-        return None;
-    }
     let panes = mux.list_panes();
     let title = review_title(ws);
+    let column = find_pane(&panes, ws, "diff");
 
-    if let Some(column) = find_pane(&panes, ws, "diff") {
+    // the pane that shows the review is selected in every case, or the user's keys never reach it
+    if open {
+        if let Some(column) = column {
+            mux.focus_pane(&column.id);
+        }
+
+        return None;
+    }
+
+    if let Some(column) = column {
         let mut command = own.to_vec();
 
         command.extend(["propose-ui", "--ws", ws, "--pane"].map(str::to_owned));
 
-        return (!mux.respawn_pane(&column.id, &command))
-            .then(|| "could not open the review in the diff column".to_owned());
+        if !mux.respawn_pane(&column.id, &command) {
+            return Some("could not open the review in the diff column".to_owned());
+        }
+
+        mux.focus_pane(&column.id);
+
+        return None;
     }
 
     let anchor = mux
