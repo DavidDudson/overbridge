@@ -1,5 +1,5 @@
 exit 1
-overbridge: model 'bad model': expected a model name or alias such as opus or claude-opus-5-5: letters, digits and . _ : / [ ] -, starting with a letter or digit
+overbridge: model 'bad model': expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit
 --- state
 {
   "version": 1,

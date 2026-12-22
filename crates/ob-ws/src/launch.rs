@@ -211,7 +211,7 @@ pub fn model_fault(name: &str) -> Option<String> {
         });
 
     (!fits).then(|| {
-        "expected a model name or alias such as opus or claude-opus-5-5: letters, digits and . _ : / [ ] -, starting with a letter or digit"
+        "expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit"
             .to_owned()
     })
 }
@@ -409,7 +409,7 @@ mod tests {
 
     #[rstest]
     #[case("opus", true)]
-    #[case("claude-opus-5-5", true)]
+    #[case("claude-opus-5-6", true)]
     #[case("a[1m]", true)]
     #[case("x:y/z", true)]
     #[case("-x", false)]
