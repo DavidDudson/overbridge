@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ob_perf::{
-    CheckPressure, CommandRow, CycleRow, DenialRow, IdleWorkspace, PrRow, ReclaimRow, RepoSummary,
-    StageTally, Summary, WorkspaceSummary,
+    CheckPressure, CommandRow, CycleRow, DenialRow, ErrorRow, IdleWorkspace, LimitsView,
+    MachineView, PrRow, ReclaimRow, RepoSummary, StageTally, Summary, UsageRow, WorkspaceSummary,
 };
 use serde::Deserialize;
 
@@ -23,6 +23,10 @@ pub(crate) struct Window {
     pub(crate) stages: Vec<StageTally>,
     pub(crate) reclaims: Vec<ReclaimRow>,
     pub(crate) denials: Vec<DenialRow>,
+    pub(crate) usage: Vec<UsageRow>,
+    pub(crate) machine: Option<MachineView>,
+    pub(crate) limits: Option<LimitsView>,
+    pub(crate) errors: Vec<ErrorRow>,
 }
 
 /// The file: every window by its label, and the claims with no recent turn.
