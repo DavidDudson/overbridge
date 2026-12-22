@@ -1,5 +1,5 @@
 //! `overbridge perf`: the @perf Stats pane (a port of `src/perf-run.ts`). It reads `<meta>/perf.json`, which obd writes, and draws it
-//! with the views of `ob-perf`. This part has the dashboard and sessions views; the TypeScript pane keeps the rest until they move.
+//! with the views of `ob-perf`. Views, switched with `v`: dashboard, sessions, commands, denials. The usage, machine, hooks, timeouts, errors, procs, findings and human views of `ob-perf` are not mounted yet.
 
 mod pane;
 mod views;

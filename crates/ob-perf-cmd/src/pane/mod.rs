@@ -6,9 +6,11 @@ use std::time::SystemTime;
 
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_perf::{
-    DashboardExtra, DashboardView, ListCursor, REPO_COLUMNS, REPO_DEFAULT, SESSIONS_CHROME,
-    VIEW_CHROME, ViewFrame, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT, dashboard_max_offset,
-    dashboard_view, list_repos, list_sessions, render_dashboard, render_repos, render_sessions,
+    COMMAND_DEFAULT, CommandSource, DENIAL_DEFAULT, DashboardExtra, DashboardView, FilterNote,
+    ListCursor, REPO_COLUMNS, REPO_DEFAULT, SESSIONS_CHROME, VIEW_CHROME, ViewFrame,
+    WORKSPACE_COLUMNS, WORKSPACE_DEFAULT, dashboard_max_offset, dashboard_view, list_commands,
+    list_denials, list_repos, list_sessions, render_commands, render_dashboard, render_denials,
+    render_repos, render_sessions,
 };
 use ob_table::{SortState, flip_direction, keep_selected, step_column};
 
@@ -43,6 +45,8 @@ pub trait Host {
 enum View {
     Dashboard,
     Sessions,
+    Commands,
+    Denials,
 }
 
 /// What a sessions row is: one workspace, or one repo.
@@ -157,9 +161,30 @@ impl<'a> PerfPane<'a> {
 
     /// What names each row of the list on screen, so the cursor stays on its row across a re-sort or a reload.
     fn keys(&self) -> Vec<String> {
-        match self.grouping {
-            Grouping::Workspace => self.workspaces().into_iter().map(|row| row.ws).collect(),
-            Grouping::Repo => self.repos().into_iter().map(|row| row.repo).collect(),
+        match (self.view, self.grouping) {
+            (View::Commands, _) => list_commands(&self.data().commands, CommandSource::All, None)
+                .into_iter()
+                .map(|row| row.label)
+                .collect(),
+            (View::Denials, _) => list_denials(&self.data().denials, None)
+                .into_iter()
+                .map(|row| row.rule)
+                .collect(),
+            (_, Grouping::Workspace) => self.workspaces().into_iter().map(|row| row.ws).collect(),
+            (_, Grouping::Repo) => self.repos().into_iter().map(|row| row.repo).collect(),
+        }
+    }
+
+    /// The cursor keys of the commands and denials lists.
+    fn list_key(&mut self, key: &str) {
+        let last = self.keys().len().saturating_sub(1);
+
+        match key {
+            "j" | "down" => self.selected = self.selected.saturating_add(1).min(last),
+            "k" | "up" => self.selected = self.selected.saturating_sub(1),
+            "g" => self.selected = 0,
+            "G" => self.selected = last,
+            _ => {}
         }
     }
 
@@ -325,6 +350,34 @@ impl Pane for PerfPane<'_> {
 
                 render_repos(&rows, cursor, &frame(self.repo_sort))
             }
+            (View::Commands, _) => {
+                let all = &self.data().commands;
+                let rows = list_commands(all, CommandSource::All, None);
+                let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
+                let filter = FilterNote {
+                    note: "",
+                    total: all.len(),
+                };
+
+                render_commands(
+                    &rows,
+                    cursor,
+                    &frame(Some(COMMAND_DEFAULT)),
+                    CommandSource::All,
+                    &filter,
+                )
+            }
+            (View::Denials, _) => {
+                let rows = list_denials(&self.data().denials, None);
+                let cursor = self.cursor(rows.len(), VIEW_CHROME, size.height);
+
+                render_denials(
+                    &rows,
+                    cursor,
+                    &frame(Some(DENIAL_DEFAULT)),
+                    self.host.now_ms(),
+                )
+            }
         }
     }
 
@@ -343,7 +396,9 @@ impl Pane for PerfPane<'_> {
             "v" => {
                 self.view = match self.view {
                     View::Dashboard => View::Sessions,
-                    View::Sessions => View::Dashboard,
+                    View::Sessions => View::Commands,
+                    View::Commands => View::Denials,
+                    View::Denials => View::Dashboard,
                 };
                 self.selected = 0;
                 self.scroll = 0;
@@ -363,6 +418,7 @@ impl Pane for PerfPane<'_> {
             other => match self.view {
                 View::Dashboard => self.dashboard_key(other, size),
                 View::Sessions => self.sessions_key(other),
+                View::Commands | View::Denials => self.list_key(other),
             },
         }
 

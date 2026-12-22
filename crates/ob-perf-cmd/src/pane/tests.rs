@@ -125,6 +125,32 @@ fn v_shows_sessions_by_time_in_turns_and_b_the_repos() {
 }
 
 #[test]
+fn v_reaches_the_commands_and_denials_views_and_an_empty_one_says_so() {
+    let rich = r#"{"at":1,"idle":[],"windows":{"24h":{
+  "commands":[{"source":"bash","label":"cargo test","cls":"test","count":3,"ms":9000,"maxMs":4000,"failed":0,"queuedMs":0,"fulls":[],"ctx":0,"ctxN":0}],
+  "denials":[{"source":"guard","rule":"no-git-switch","reason":"r","count":7,"workspaces":["alpha"],"tools":["Bash"],"commandClasses":[],"firstAt":1,"lastAt":2}]}}}"#;
+
+    for (file, expect) in [
+        (rich, ["cargo test", "no-git-switch"]),
+        (PERF, ["no commands yet", "no denials:"]),
+    ] {
+        let dir = meta(file);
+        let (mut host, _) = fake(true);
+        let mut pane = PerfPane::new(dir.path(), &mut host);
+
+        press(&mut pane, &["v", "v"]);
+        let commands = screen(&pane);
+        press(&mut pane, &["v"]);
+        let denials = screen(&pane);
+
+        assert!(!commands.trim().is_empty(), "commands blank");
+        assert!(!denials.trim().is_empty(), "denials blank");
+        assert!(commands.contains(expect[0]), "{commands}");
+        assert!(denials.contains(expect[1]), "{denials}");
+    }
+}
+
+#[test]
 fn a_sort_key_resorts_and_keeps_the_cursor_on_its_row() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
