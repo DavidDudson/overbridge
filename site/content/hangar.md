@@ -1,9 +1,9 @@
 +++
-title = "Install"
-weight = 1
+title = "Hangar"
+template = "page.html"
 +++
 
-You need `git`, `gh` and `tmux` on your PATH. The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) glyphs, so use a Nerd Font in your terminal. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
+Everything you need to get overbridge aboard. You need `git`, `gh` and `tmux` on your PATH. The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) glyphs, so use a Nerd Font in your terminal. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
 
 Linux (x86_64, aarch64) and macOS (Apple silicon) are supported.
 
@@ -66,3 +66,7 @@ overbridge --version
 ```
 
 The version matches the one shown in this site's header.
+
+## Next
+
+Open your [first workspace](@/docs/start/first-workspace.md), or read the [Manual](@/docs/_index.md).

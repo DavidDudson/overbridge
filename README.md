@@ -2,7 +2,7 @@
 
 **One agent per task, each in its own workspace.** overbridge gives every issue or ticket its own git worktree, tmux tab and Claude Code session, and the session cannot touch any other workspace.
 
-[Manual](https://daviddudson.github.io/overbridge/docs/) · [Install](https://daviddudson.github.io/overbridge/docs/start/install/) · [Changelog](https://daviddudson.github.io/overbridge/changelog/)
+[Manual](https://daviddudson.github.io/overbridge/docs/) · [Install](https://daviddudson.github.io/overbridge/hangar/) · [Changelog](https://daviddudson.github.io/overbridge/changelog/)
 
 ## Why
 
@@ -29,13 +29,13 @@ You need `git`, `gh` and `tmux` on your PATH, and a Nerd Font in your terminal.
 nix profile install github:DavidDudson/overbridge
 ```
 
-Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and put its folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/docs/start/install/).
+Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and put its folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
 
 ## Documentation
 
 | | |
 |---|---|
-| [Start](https://daviddudson.github.io/overbridge/docs/start/install/) | install, first workspace |
+| [Start](https://daviddudson.github.io/overbridge/hangar/) | install, first workspace |
 | [Concepts](https://daviddudson.github.io/overbridge/docs/concepts/) | workspaces and claims, orchestrator, guard, watch, daemon |
 | [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, agents, GUI, sandbox, stats export |
 | [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration, environment |
