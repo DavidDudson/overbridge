@@ -372,6 +372,10 @@
                   "type": "boolean",
                   "description": "Skip the fetch [boolean, e.g. true]"
                 },
+                "explain": {
+                  "type": "string",
+                  "description": "Say why this workspace is kept or removable, one line per reason [string, e.g. \"gui-dev-env-1222\"]"
+                },
                 "json": {
                   "type": "boolean",
                   "description": "Accepted and ignored: this tool always answers in JSON"

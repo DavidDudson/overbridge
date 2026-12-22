@@ -168,6 +168,17 @@ pub(crate) enum ClaimKind {
     Other,
 }
 
+/// Where a claim stands in a gh stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StackState {
+    /// Not a layer of a stack with more than one layer.
+    Alone,
+    /// A layer whose peers have not all merged (a layer with no PR, an open one or an unreadable one counts as unmerged).
+    Unfinished,
+    /// A layer whose peers all merged.
+    Merged,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RepoFacts {
     pub(crate) repo: String,
@@ -179,8 +190,8 @@ pub(crate) struct RepoFacts {
     pub(crate) sha: Option<String>,
     /// What the claim is for.
     pub(crate) kind: ClaimKind,
-    /// The claim is a layer of a gh stack with more than one layer.
-    pub(crate) stacked: bool,
+    /// Whether the claim is a layer of a gh stack, and if so whether every other layer merged.
+    pub(crate) stack: StackState,
     pub(crate) dirty: bool,
     /// Commits on HEAD that the default branch does not have.
     pub(crate) ahead: u64,
@@ -210,7 +221,7 @@ impl RepoFacts {
         out.insert("ahead".to_owned(), json!(self.ahead));
         out.insert("unpushed".to_owned(), json!(self.unpushed));
         out.insert("task".to_owned(), json!(self.kind == ClaimKind::Task));
-        out.insert("stacked".to_owned(), json!(self.stacked));
+        out.insert("stacked".to_owned(), json!(self.stack != StackState::Alone));
         out.insert("stashes".to_owned(), json!(self.stashes));
         out.insert(
             "itemPrs".to_owned(),
@@ -399,6 +410,73 @@ impl Finding {
     }
 }
 
+/// Why one repo's claim is not finished, in a few words, or none when it is.
+fn repo_unfinished(repo: &RepoFacts) -> Option<String> {
+    let name = &repo.repo;
+
+    match (&repo.pr, repo.stack) {
+        (Some(pr), _) if pr.state == PrState::Open => {
+            Some(format!("{name}: PR #{} is still open", pr.number))
+        }
+        (Some(pr), _) if pr.state == PrState::Closed => {
+            Some(format!("{name}: PR #{} closed without merging", pr.number))
+        }
+        (_, StackState::Unfinished) => Some(format!(
+            "{name}: another layer of its stack has no merged PR"
+        )),
+        (None, _) if repo.claimed() => Some(format!(
+            "{name}: no PR for {}",
+            repo.claim.as_deref().unwrap_or_default()
+        )),
+        _ => None,
+    }
+}
+
+/// The words of `cleanup --explain`: the verdict, then one line for each thing that keeps or holds the workspace.
+pub(crate) fn explain(found: &Finding) -> String {
+    let mut lines = vec![format!(
+        "{}: {} ({}): {}",
+        found.facts.ws,
+        found.verdict.word(),
+        found.reason.word(),
+        found.summary
+    )];
+
+    for blocker in &found.blockers {
+        let repo = blocker.repo.as_deref().map(|name| format!("{name}: "));
+        let detail = blocker.detail.as_deref().unwrap_or_default();
+        let why = match blocker.kind {
+            BlockerKind::Uncommitted => "uncommitted changes".to_owned(),
+            BlockerKind::Unpushed => {
+                format!("unpushed commits not in a merged PR ({detail})")
+            }
+            BlockerKind::Stash => format!("stash: {detail}"),
+            BlockerKind::StrayFiles => format!("stray files: {detail}"),
+            BlockerKind::SessionActive => format!("agent live ({detail})"),
+            BlockerKind::OpenProposals => format!("proposals: {detail}"),
+        };
+
+        lines.push(format!("  kept: {}{why}", repo.unwrap_or_default()));
+    }
+
+    if found.verdict == Verdict::Keep {
+        lines.extend(
+            found
+                .facts
+                .repos
+                .iter()
+                .filter_map(repo_unfinished)
+                .map(|line| format!("  kept: {line}")),
+        );
+    }
+
+    if found.verdict == Verdict::Remove {
+        lines.push("  nothing holds it back".to_owned());
+    }
+
+    lines.into_iter().map(|line| line + "\n").collect()
+}
+
 fn repo_blockers(repo: &RepoFacts) -> Vec<Blocker> {
     let mut found = Vec::new();
     let here = |kind, detail: Option<String>| Blocker {
@@ -482,8 +560,13 @@ fn other_item_pr(facts: &WorkspaceFacts) -> Option<&PrFact> {
 fn finished_reason(facts: &WorkspaceFacts) -> Option<Reason> {
     let claimed: Vec<&RepoFacts> = facts.repos.iter().filter(|repo| repo.claimed()).collect();
 
-    // a stack's other layers may still be open, and the scan reads one PR per claim
-    if facts.repos.is_empty() || facts.repos.iter().any(|repo| repo.stacked) {
+    // a stack is finished only when every one of its layers has merged
+    if facts.repos.is_empty()
+        || facts
+            .repos
+            .iter()
+            .any(|repo| repo.stack == StackState::Unfinished)
+    {
         return None;
     }
 
@@ -531,10 +614,9 @@ fn finished_reason(facts: &WorkspaceFacts) -> Option<Reason> {
 
 fn never_started(facts: &WorkspaceFacts) -> bool {
     !facts.repos.is_empty()
-        && facts
-            .repos
-            .iter()
-            .all(|repo| !repo.stacked && repo.ahead == 0 && repo.prs().next().is_none())
+        && facts.repos.iter().all(|repo| {
+            repo.stack == StackState::Alone && repo.ahead == 0 && repo.prs().next().is_none()
+        })
 }
 
 /// Whether the agent's mark still describes the workspace: every repo it names is at the recorded commit with no PR.
@@ -703,4 +785,126 @@ pub(crate) fn classify(facts: &WorkspaceFacts) -> Finding {
     }
 
     found(Verdict::Keep, Reason::InProgress)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    fn repo(stack: StackState, pr: Option<PrState>) -> RepoFacts {
+        RepoFacts {
+            repo: "app".to_owned(),
+            claim: Some("task/x".to_owned()),
+            head: Some("task/x".to_owned()),
+            sha: Some("abc".to_owned()),
+            kind: ClaimKind::Task,
+            stack,
+            dirty: false,
+            ahead: 3,
+            unpushed: false,
+            stashes: 0,
+            pr: pr.map(|state| PrFact {
+                number: 7,
+                state,
+                branch: "task/x".to_owned(),
+                url: "u".to_owned(),
+                item: None,
+            }),
+            item_prs: Vec::new(),
+        }
+    }
+
+    fn facts(repos: Vec<RepoFacts>, at_rest: bool) -> WorkspaceFacts {
+        WorkspaceFacts {
+            ws: "w1".to_owned(),
+            orphan: false,
+            repos,
+            item: None,
+            named: None,
+            mark: None,
+            marked: None,
+            agent: Some("done".to_owned()),
+            agent_at_rest: at_rest,
+            stray_files: Vec::new(),
+            open_proposals: 0,
+            problems: Vec::new(),
+        }
+    }
+
+    #[rstest]
+    #[case::open_pr(
+        facts(vec![repo(StackState::Alone, Some(PrState::Open))], true),
+        "w1: keep (in-progress): work in progress\n  kept: app: PR #7 is still open\n"
+    )]
+    #[case::stack_layer(
+        facts(vec![repo(StackState::Unfinished, Some(PrState::Merged))], true),
+        "w1: keep (in-progress): work in progress\n  kept: app: another layer of its stack has no merged PR\n"
+    )]
+    #[case::no_pr(
+        facts(vec![repo(StackState::Alone, None)], true),
+        "w1: keep (in-progress): work in progress\n  kept: app: no PR for task/x\n"
+    )]
+    #[case::live_agent(
+        facts(vec![repo(StackState::Alone, Some(PrState::Merged))], false),
+        "w1: review (merged): every claimed PR has merged\n  kept: agent live (done)\n"
+    )]
+    #[case::unpushed(
+        facts(vec![RepoFacts { unpushed: true, ..repo(StackState::Alone, Some(PrState::Merged)) }], true),
+        "w1: review (merged): every claimed PR has merged\n  kept: app: unpushed commits not in a merged PR (3 ahead of the default branch)\n"
+    )]
+    #[case::removable(
+        facts(vec![repo(StackState::Alone, Some(PrState::Merged))], true),
+        "w1: remove (merged): every claimed PR has merged\n  nothing holds it back\n"
+    )]
+    fn explain_says_why_a_workspace_is_kept(#[case] input: WorkspaceFacts, #[case] want: &str) {
+        assert_eq!(explain(&classify(&input)), want);
+    }
+
+    #[rstest]
+    #[case::plain_merged(
+        repo(StackState::Alone, Some(PrState::Merged)),
+        true,
+        "remove",
+        "merged"
+    )]
+    #[case::stack_all_merged(
+        repo(StackState::Merged, Some(PrState::Merged)),
+        true,
+        "remove",
+        "merged"
+    )]
+    #[case::stack_layer_open(
+        repo(StackState::Unfinished, Some(PrState::Merged)),
+        true,
+        "keep",
+        "in-progress"
+    )]
+    #[case::own_pr_open(
+        repo(StackState::Merged, Some(PrState::Open)),
+        true,
+        "keep",
+        "in-progress"
+    )]
+    #[case::live_agent(
+        repo(StackState::Merged, Some(PrState::Merged)),
+        false,
+        "review",
+        "merged"
+    )]
+    fn a_stack_is_finished_only_when_every_layer_merged(
+        #[case] one: RepoFacts,
+        #[case] at_rest: bool,
+        #[case] verdict: &str,
+        #[case] reason: &str,
+    ) {
+        let found = classify(&facts(vec![one], at_rest));
+
+        assert_eq!(
+            (found.verdict.word(), found.reason.word()),
+            (verdict, reason)
+        );
+    }
 }

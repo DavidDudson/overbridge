@@ -1,5 +1,5 @@
 exit 1
-overbridge: usage: overbridge cleanup [--json] [--no-fetch]
+overbridge: usage: overbridge cleanup [--json] [--no-fetch] [--explain <workspace>]
 --- state
 {
   "version": 1,

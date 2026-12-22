@@ -54,3 +54,11 @@
 {"kind":"call","at":1797892378859,"ms":0,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--ws"],"argc":2,"route":"rust","exit":1,"outcome":"error"}
 {"kind":"call","at":1797892378861,"ms":2,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--offline","--out"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
 {"kind":"call","at":1797892378861,"ms":2,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--by"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
+{"kind":"call","at":1797915773325,"ms":0,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--ws","--out"],"argc":3,"route":"rust","exit":1,"outcome":"error"}
+{"kind":"call","at":1797915773326,"ms":0,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--ws"],"argc":2,"route":"rust","exit":1,"outcome":"error"}
+{"kind":"call","at":1797915773327,"ms":2,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--by"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
+{"kind":"call","at":1797915773329,"ms":3,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--offline","--out"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
+{"kind":"call","at":1797915898494,"ms":0,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--ws","--out"],"argc":3,"route":"rust","exit":1,"outcome":"error"}
+{"kind":"call","at":1797915898494,"ms":0,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--ws"],"argc":2,"route":"rust","exit":1,"outcome":"error"}
+{"kind":"call","at":1797915898496,"ms":4,"surface":"cli","caller":"agent","cmd":["stats"],"flags":["--offline","--out"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
+{"kind":"call","at":1797915898496,"ms":4,"surface":"cli","caller":"agent","cmd":["history"],"flags":["--by"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}

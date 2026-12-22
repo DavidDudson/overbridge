@@ -336,6 +336,12 @@
           "name": "no-fetch",
           "description": "Skip the fetch",
           "type": "boolean"
+        },
+        {
+          "name": "explain",
+          "description": "Say why this workspace is kept or removable, one line per reason",
+          "type": "string",
+          "example": "gui-dev-env-1222"
         }
       ],
       "readOnly": true,

@@ -29,7 +29,7 @@ with `;`. Never try to work around the guard.
 overbridge cleanup --json
 ```
 
-It fetches every repo and prints one finding per workspace and orphan folder (`ws`, `orphan`, `verdict`, `reason`, `summary`, `blockers`, `repos`, `item`, `named`, `agent`, `problems`; `overbridge cleanup` without `--json` prints the same as a table). It removes nothing. `blockers` is what removing would lose or cut off (`uncommitted`, `unpushed`, `stash`, `stray-files`, `session-active`, `open-proposals`), each with its `repo`. `problems` are reads that failed: a workspace with any is always `keep`.
+It fetches every repo and prints one finding per workspace and orphan folder (`ws`, `orphan`, `verdict`, `reason`, `summary`, `blockers`, `repos`, `item`, `named`, `agent`, `problems`; `overbridge cleanup` without `--json` prints the same as a table). It removes nothing. `blockers` is what removing would lose or cut off (`uncommitted`, `unpushed`, `stash`, `stray-files`, `session-active`, `open-proposals`), each with its `repo`. `problems` are reads that failed: a workspace with any is always `keep`. `overbridge cleanup --explain <workspace>` scans one workspace and prints why it is kept, one `kept:` line per reason (an open PR, an unmerged stack layer, an unpushed commit, a live agent), or that nothing holds it back.
 
 ## 2. Read the verdicts
 
