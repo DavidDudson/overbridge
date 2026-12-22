@@ -94,6 +94,22 @@ fn waiting_on_ci_is_refused_in_prose_and_in_a_code_block() {
 }
 
 #[test]
+fn shouting_and_written_reasoning_are_refused_in_bare_prose_only() {
+    let text = "You MUST push.\nSay \"NEVER\" or `ALWAYS`.\nThink step by step first.\nUse <thinking> tags.\n```\nCRITICAL\n```\nPush the branch.\n";
+    let caps = "ALL-CAPS directive: write the plain imperative";
+    let why = "asks for written-out reasoning: state the task, not the thinking";
+
+    assert_eq!(
+        lint_files(plus(base(), "r/skills/s/SKILL.md", text)),
+        [
+            format!("r/skills/s/SKILL.md:1: {caps}"),
+            format!("r/skills/s/SKILL.md:3: {why}"),
+            format!("r/skills/s/SKILL.md:4: {why}"),
+        ]
+    );
+}
+
+#[test]
 fn links_inside_code_fences_are_not_checked() {
     let files = plus(base(), "r/skills/s/SKILL.md", "```\n[a](nope.md)\n```\n");
 

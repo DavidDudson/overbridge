@@ -17,5 +17,6 @@ paths:
 - Write `<mods>/.claude-plugin/marketplace.json` only in install, update and rm, after `install::check_mod`. A launch only reads it.
 - Run every `ob-mods` process through the injected `Runner`. `mods` refuses all but `ls` under an agent.
 - Call the command in a skill step instead of describing the shell for it. `ci wait` does not exist; the skills lint (`RETIRED`) refuses it.
+- Write plain imperatives in skills, personas and rules: no ALL-CAPS directives and no prompts for written-out reasoning. `skills lint` and `.github/scripts/prompt-lint.sh` refuse both outside code and quotes.
 - Nothing waits on CI: every watch task ends with `PUSH_AND_STOP`.
 - Ship plugin directories in the flake and `package.json` `files`.

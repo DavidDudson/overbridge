@@ -695,6 +695,47 @@ fn section_problems(file: &str, text: &str, folder: &str) -> Vec<Problem> {
     out
 }
 
+/// The line without inline code spans and quoted text, which name a phrase rather than use it.
+fn unquoted(line: &str) -> String {
+    let spans = re(r#"`[^`]*`|"[^"]*""#);
+
+    spans.0.as_ref().map_or_else(
+        || line.to_owned(),
+        |found| found.replace_all(line, "").into_owned(),
+    )
+}
+
+/// An ALL-CAPS directive or a written-reasoning prompt in prose: both can trigger refusals on current models.
+fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
+    let shouting = re(r"\b(NEVER|MUST|ALWAYS|IMPORTANT|CRITICAL)\b");
+    let reasoning = re(
+        r"(?i)<thinking>|think (step[- ]by[- ]step|out loud|aloud)|show your (reasoning|work)|explain your reasoning|write out your reasoning",
+    );
+    let mut out = Vec::new();
+
+    for (number, line) in prose_lines(text) {
+        let bare = unquoted(line);
+
+        if shouting.is_match(&bare) {
+            out.push(Problem::at(
+                file,
+                number,
+                "ALL-CAPS directive: write the plain imperative",
+            ));
+        }
+
+        if reasoning.is_match(&bare) {
+            out.push(Problem::at(
+                file,
+                number,
+                "asks for written-out reasoning: state the task, not the thinking",
+            ));
+        }
+    }
+
+    out
+}
+
 /// Every problem in `input`, ordered by file and line.
 fn lint(input: &Input<'_>) -> Vec<Problem> {
     let panel_file = input
@@ -714,6 +755,7 @@ fn lint(input: &Input<'_>) -> Vec<Problem> {
         out.extend(link_problems(input, file, text));
         out.extend(step_problems(input, &steps, file, text));
         out.extend(persona_problems(input, file, text, panel));
+        out.extend(prompt_problems(file, text));
         out.extend(retired.starts(text).into_iter().map(|start| {
             Problem::at(
                 file,
