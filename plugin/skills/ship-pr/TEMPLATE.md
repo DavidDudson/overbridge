@@ -71,6 +71,8 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 </details>
 ````
 
+With `closeFully.on` (ship-pr, "Close fully"), each follow-up ticket gets a `**Follow-up:**` line in the item block above (the ticket as a link, then the gap it covers, as in **Relationship**), and the item is always closed.
+
 Closing keywords go on a line of their own at the very end of the body (`Closes #123` on GitHub). A Jira key goes in the PR title or the commit body instead, where the Jira integration picks it up.
 
 ## Filling rules
