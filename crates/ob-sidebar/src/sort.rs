@@ -4,10 +4,11 @@ use std::cmp::Ordering;
 
 use ob_cli::natural;
 use ob_decor::clean_text;
-use ob_proto::agent::AgentState;
 
 use crate::entry::{Entry, Section};
-use crate::lane::{Lane, lane_of, wants_you};
+use ob_state::Group;
+
+use crate::lane::{Lane, lane_of, rank_of_entry};
 
 /// How the list is ordered: a built-in mode, or a decorator's sort values.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,17 +72,9 @@ impl Names {
     }
 }
 
-/// Where a card sorts by status: the agents that want you first, then busy, then the rest.
-fn status_rank(entry: &Entry) -> u8 {
-    if entry.failed() {
-        0
-    } else if wants_you(entry) {
-        1
-    } else if matches!(entry.state, Some(AgentState::Busy)) {
-        2
-    } else {
-        3
-    }
+/// How long a card has waited (see `ob_state::rank_of`): the longest first, a card with none last.
+fn waited(entry: &Entry) -> u64 {
+    rank_of_entry(entry).map_or(u64::MAX, |rank| rank.since)
 }
 
 /// Old first; a card with no start time last.
@@ -111,8 +104,8 @@ fn order_by(items: &mut [Entry], mode: &SidebarSort, names: Names) {
     match mode {
         SidebarSort::Alpha => items.sort_by(|left, right| names.compare(&left.tab, &right.tab)),
         SidebarSort::Status => items.sort_by(|left, right| {
-            status_rank(left)
-                .cmp(&status_rank(right))
+            waited(left)
+                .cmp(&waited(right))
                 .then_with(|| names.compare(&left.tab, &right.tab))
         }),
         SidebarSort::Age => items.sort_by(|left, right| {
@@ -228,7 +221,12 @@ pub fn sort_entries(list: &[Entry], mode: &SidebarSort, grouping: Option<&Groupi
         return sorted;
     }
 
-    for lane in Lane::ORDER {
+    let lanes = Group::ALL
+        .into_iter()
+        .map(Lane::Group)
+        .chain([Lane::Reviews]);
+
+    for lane in lanes {
         let mut group: Vec<Entry> = list
             .iter()
             .filter(|entry| lane_of(entry) == Some(lane))

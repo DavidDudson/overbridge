@@ -95,7 +95,7 @@ mod cases {
 
         assert_eq!(
             (tabs, shown.hidden()),
-            (vec!["b".to_owned(), "c".to_owned()], Some(1))
+            (vec!["c".to_owned(), "b".to_owned()], Some(1))
         );
     }
 

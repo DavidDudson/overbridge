@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        CardView, Entry, Section, entry_height, entry_lines, header_for, starts_lane,
+        CardView, Entry, Section, entry_height, entry_lines, header_at, header_for, starts_lane,
     };
     use pretty_assertions::assert_eq;
     use serde_json::Value;
@@ -78,5 +78,47 @@ mod cases {
                 );
             }
         }
+    }
+
+    fn headed(tab: &str, headline: &str) -> Entry {
+        serde_json::from_value(serde_json::json!({
+            "tab": tab, "section": "workspaces", "glyph": "g", "label": tab, "state": "busy",
+            "card": { "headline": { "key": headline, "class": "running", "glyph": "g", "color": "grey", "text": headline }, "chips": [], "pending": [] }
+        }))
+        .expect("entry")
+    }
+
+    #[test]
+    fn a_group_header_carries_its_count() {
+        let list = vec![
+            headed("a", "run.working"),
+            headed("b", "run.working"),
+            headed("c", "rest.idle"),
+        ];
+        // drop the colour codes: ESC [ ... m
+        let plain = |text: String| {
+            let mut out = String::new();
+            let mut skipping = false;
+
+            for letter in text.chars() {
+                match (skipping, letter) {
+                    (_, '\u{1b}') => skipping = true,
+                    (true, 'm') => skipping = false,
+                    (false, other) => out.push(other),
+                    (true, _) => {}
+                }
+            }
+
+            out
+        };
+
+        assert_eq!(
+            plain(header_at(&list, 0, 30)),
+            "── \u{f0493} Working (2) ─────────────"
+        );
+        assert_eq!(
+            plain(header_at(&list, 2, 30)),
+            "── ■ Idle (1) ────────────────"
+        );
     }
 }

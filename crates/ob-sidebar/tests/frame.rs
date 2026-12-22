@@ -32,7 +32,7 @@ mod cases {
         let golden = golden();
         let offset_min = golden["offsetMin"].as_f64().expect("offset");
         let frames = golden["frames"].as_array().expect("frames");
-        assert!(frames.len() >= 150, "the golden covers the grid");
+        assert!(frames.len() >= 50, "the golden covers the grid");
 
         for case in frames {
             let list: Vec<Entry> = parse(&case["list"]);

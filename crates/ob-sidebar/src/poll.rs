@@ -3,7 +3,7 @@
 use ob_proto::gui::StateCard;
 
 use crate::entry::{Counts, Entry, Finish, Progress, Section};
-use crate::lane::{Lane, lane_of, wants_you};
+use crate::lane::wants_you;
 
 /// The glyph of a stopped agent that stalled with work left.
 const STALLED_GLYPH: &str = "\u{f0e47}";
@@ -68,7 +68,11 @@ pub fn with_finish(mut judged: Entry, finish: Option<Finish>) -> Entry {
 /// `entry` with the hourglass when it waits on a check.
 #[must_use]
 pub fn with_waiting_glyph(mut entry: Entry) -> Entry {
-    if lane_of(&entry) == Some(Lane::Waiting) {
+    if entry
+        .card
+        .as_ref()
+        .is_some_and(|card| card.headline.key == "wait.check")
+    {
         WAITING_GLYPH.clone_into(&mut entry.glyph);
     }
 

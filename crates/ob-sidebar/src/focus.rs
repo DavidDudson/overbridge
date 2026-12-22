@@ -1,16 +1,18 @@
 //! The focused view (`focusEntries`, `arrangeEntries` of `src/sidebar.ts`).
 
 use crate::entry::Entry;
+use ob_state::Block;
+
 use crate::lane::{Lane, lane_of};
 use crate::sort::{Grouping, SidebarSort, sort_entries};
 
-/// The groups the focused view keeps: what wants you, what has stopped, and review environments.
-const FOCUS_LANES: [Lane; 4] = [
-    Lane::NeedsYou,
-    Lane::LocalReview,
-    Lane::Stopped,
-    Lane::Reviews,
-];
+/// Whether the focused view keeps a group: all but what is running or waiting on others.
+const fn in_focus(lane: Lane) -> bool {
+    match lane {
+        Lane::Group(group) => !matches!(group.block(), Block::Active),
+        Lane::Reviews => true,
+    }
+}
 
 /// `list` without the workspaces that are working, checking, waiting or watching. Orchestration tabs and `keep` (the pane's
 /// own tab, so the list never loses its place) stay.
@@ -18,8 +20,7 @@ const FOCUS_LANES: [Lane; 4] = [
 pub fn focus_entries(list: &[Entry], keep: Option<&str>) -> Vec<Entry> {
     list.iter()
         .filter(|entry| {
-            lane_of(entry)
-                .is_none_or(|lane| keep == Some(entry.tab.as_str()) || FOCUS_LANES.contains(&lane))
+            lane_of(entry).is_none_or(|lane| keep == Some(entry.tab.as_str()) || in_focus(lane))
         })
         .cloned()
         .collect()

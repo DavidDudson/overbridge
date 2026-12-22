@@ -1,20 +1,15 @@
-//! The group a card sits in (`laneOf`, `wantsYou` of `src/sidebar.ts`).
+//! The group a card sits in: `ob_state`'s grouping over the card the server sent, plus what only the sidebar knows (a failed
+//! read, a kept merge, a stalled stop, a local review waiting).
 
 use ob_proto::agent::AgentState;
-use ob_proto::gui::StateCard;
+use ob_state::{Block, Group, GroupFacts, Rank, rank_of};
 
 use crate::entry::{Entry, Finish, Section};
 
-/// The divided groups of the Workspaces frame.
+/// The divided groups of the Workspaces frame: a group of the state machine, or the review environments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lane {
-    Waiting,
-    Checking,
-    Watching,
-    Working,
-    NeedsYou,
-    LocalReview,
-    Stopped,
+    Group(Group),
     Reviews,
 }
 
@@ -23,47 +18,9 @@ impl Lane {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Waiting => "waiting",
-            Self::Checking => "checking",
-            Self::Watching => "watching",
-            Self::Working => "working",
-            Self::NeedsYou => "needs you",
-            Self::LocalReview => "awaiting local review",
-            Self::Stopped => "stopped",
-            Self::Reviews => "reviews",
+            Self::Group(group) => group.label(),
+            Self::Reviews => "Reviews",
         }
-    }
-
-    /// The groups top to bottom.
-    pub(crate) const ORDER: [Self; 8] = [
-        Self::Waiting,
-        Self::Checking,
-        Self::Watching,
-        Self::Working,
-        Self::NeedsYou,
-        Self::LocalReview,
-        Self::Stopped,
-        Self::Reviews,
-    ];
-}
-
-/// The group the server's card puts a workspace in (`cardLane` of `src/state-card.ts`).
-fn card_lane(card: &StateCard) -> Lane {
-    let key = card.headline.key.as_str();
-    let class = card.headline.class.as_str();
-
-    if class == "pending" || class == "failure" {
-        Lane::NeedsYou
-    } else if key == "run.check" {
-        Lane::Checking
-    } else if key == "wait.check" {
-        Lane::Waiting
-    } else if class == "running" {
-        Lane::Working
-    } else if class == "waiting" || key == "rest.watching" || key == "rest.merged" {
-        Lane::Watching
-    } else {
-        Lane::Stopped
     }
 }
 
@@ -75,64 +32,76 @@ pub(crate) const fn is_resting(state: Option<&AgentState>) -> bool {
     )
 }
 
-fn rests_in_local_review(entry: &Entry) -> bool {
-    entry.section == Section::LocalReview && is_resting(entry.state.as_ref())
+/// The agent's start in epoch ms; a fractional or negative one reads as none.
+fn epoch(entry: &Entry) -> Option<u64> {
+    entry
+        .since
+        .filter(|since| *since >= 0.0)
+        .and_then(|since| format!("{since:.0}").parse().ok())
 }
 
-/// Whether the agent wants you: its card heads with something pending or failing, or it stopped with work left. A card in
-/// local review rests there.
+/// The rank of `entry` in the list; none for an orchestration tab or a review environment.
 #[must_use]
-pub fn wants_you(entry: &Entry) -> bool {
-    if rests_in_local_review(entry) {
-        return false;
-    }
-
-    entry.finish == Some(Finish::Stalled)
-        || entry
-            .card
-            .as_ref()
-            .is_some_and(|card| card_lane(card) == Lane::NeedsYou)
-}
-
-/// The group `entry` sits in; none for an orchestration tab.
-///
-/// What wants you comes first, then the card's own group; a watched workspace that is working or stopped stays under
-/// Watching. A card the server has not sent sits with the stopped.
-#[must_use]
-pub fn lane_of(entry: &Entry) -> Option<Lane> {
-    if entry.section == Section::Orchestration {
+pub(crate) fn rank_of_entry(entry: &Entry) -> Option<Rank> {
+    if matches!(entry.section, Section::Orchestration | Section::Reviews) {
         return None;
     }
 
-    if entry.section == Section::Reviews {
-        return Some(Lane::Reviews);
+    let since = epoch(entry);
+    let mut pending: Vec<(&str, u64)> = entry.card.as_ref().map_or_else(Vec::new, |card| {
+        card.pending
+            .iter()
+            .map(|item| (item.kind.as_str(), item.since))
+            .collect()
+    });
+    let at = since.unwrap_or(0);
+    let blocked = entry
+        .blocked
+        .as_deref()
+        .is_some_and(|text| !text.is_empty());
+
+    if entry.failed() || blocked || entry.marks.unsaved || entry.finish == Some(Finish::Stalled) {
+        pending.push(("stuck-failure", at));
     }
 
-    let flagged = entry.failed()
-        || entry
-            .blocked
-            .as_deref()
-            .is_some_and(|text| !text.is_empty());
-
-    if flagged || entry.marks.unsaved {
-        return Some(Lane::NeedsYou);
+    if entry.section == Section::LocalReview {
+        pending.push(("review-to-read", at));
     }
 
-    if rests_in_local_review(entry) {
-        return Some(Lane::LocalReview);
+    let headline = match (&entry.card, &entry.state) {
+        (Some(card), _) => card.headline.key.as_str(),
+        (None, Some(AgentState::Busy)) => "run.working",
+        (None, Some(AgentState::Waiting)) => {
+            pending.push(("question", at));
+            ""
+        }
+        (None, _) => "",
+    };
+
+    Some(rank_of(&GroupFacts {
+        headline,
+        pending: &pending,
+        since,
+        iceboxed: false,
+        removing: false,
+        cleanup_marked: entry.cleanup.is_some(),
+    }))
+}
+
+/// Whether the agent wants you: its group is in the needs-you block.
+#[must_use]
+pub fn wants_you(entry: &Entry) -> bool {
+    rank_of_entry(entry).is_some_and(|rank| rank.group.block() == Block::NeedsYou)
+}
+
+/// The group `entry` sits in; none for an orchestration tab.
+#[must_use]
+pub fn lane_of(entry: &Entry) -> Option<Lane> {
+    match entry.section {
+        Section::Orchestration => None,
+        Section::Reviews => Some(Lane::Reviews),
+        Section::Workspaces | Section::LocalReview | Section::Watching => {
+            rank_of_entry(entry).map(|rank| Lane::Group(rank.group))
+        }
     }
-
-    if wants_you(entry) {
-        return Some(Lane::NeedsYou);
-    }
-
-    let lane = entry.card.as_ref().map_or(Lane::Stopped, card_lane);
-
-    Some(
-        if entry.section == Section::Watching && matches!(lane, Lane::Working | Lane::Stopped) {
-            Lane::Watching
-        } else {
-            lane
-        },
-    )
 }

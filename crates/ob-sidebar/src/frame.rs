@@ -2,7 +2,7 @@
 
 use ob_termtext::{Color, box_bottom, box_divider, box_row, box_top};
 
-use crate::card::{CardView, entry_lines, header_for, starts_lane};
+use crate::card::{CardView, entry_lines, header_at, starts_lane};
 use crate::entry::{Entry, Section};
 use crate::finished::{Finished, finished_rows};
 use crate::footer::{Footer, footer_rows};
@@ -91,7 +91,7 @@ fn cards(
         .skip(from)
         .take(to.saturating_sub(from))
         .flat_map(|(position, entry)| {
-            let header = starts_lane(list, position).then(|| header_for(entry, inner));
+            let header = starts_lane(list, position).then(|| header_at(list, position, inner));
             let index = i64::try_from(position)
                 .unwrap_or(0)
                 .saturating_sub(i64::try_from(pinned).unwrap_or(0));
