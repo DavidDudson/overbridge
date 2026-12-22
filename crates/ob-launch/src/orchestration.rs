@@ -111,7 +111,7 @@ pub fn launch_of(
     for line in warned.take() {
         drop(writeln!(site.err, "{line}"));
     }
-    let flags = role_of(&layers.to_json(), "orchestrator").map_or_else(
+    let flags = role_of(layers.to_json(), "orchestrator").map_or_else(
         || first.clone(),
         |role| layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args,
     );
@@ -165,10 +165,7 @@ mod tests {
             "orchestrator",
         );
 
-        assert_eq!(
-            found.map(|launch| launch.args).unwrap_or_default(),
-            words(want)
-        );
+        assert_eq!(found.map_or_default(|launch| launch.args), words(want));
     }
 
     #[rstest]
