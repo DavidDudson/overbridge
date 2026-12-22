@@ -38,16 +38,21 @@ fn root_layer(ctx: &Ctx<'_>, kind: &str) -> Result<Option<AgentLaunch>, Failure>
         .map_err(|odd| Failure::say(odd.to_string()))
 }
 
-/// `overbridge model <name> --check`: run the model the workspace's agent starts on, and the root config's, through the installed
-/// `claude`, and fail when it does not recognise one.
+/// `overbridge model <name> --check`: run the model the workspace's claude starts on through the installed `claude` with its
+/// launch env, and fail when it does not recognise it.
 fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
-    let own = current_launch(record)?;
-    let root = root_layer(ctx, &agent_of(record)?)?;
-    let ids: Vec<String> = [root.as_ref(), Some(&own)]
-        .into_iter()
-        .flatten()
-        .filter_map(launch_model)
-        .collect();
+    let kind = agent_of(record)?;
+
+    if kind != "claude" {
+        return Err(Failure::say(format!(
+            "--check probes the installed claude; this workspace's agent is {kind}"
+        )));
+    }
+    let launch = layer_launch(
+        root_layer(ctx, &kind)?.as_ref(),
+        Some(&current_launch(record)?),
+    );
+    let ids: Vec<String> = launch_model(&launch).into_iter().collect();
 
     if ids.is_empty() {
         drop(writeln!(
@@ -62,6 +67,8 @@ fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
         let mut claude = Command::new("claude");
 
         claude.args(["--model", id, "-p", "ok", "--max-turns", "1"]);
+
+        claude.envs(&launch.env).current_dir(std::env::temp_dir());
 
         if let Some(path) = &path {
             claude.env("PATH", path);

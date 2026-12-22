@@ -246,10 +246,15 @@ pub fn probe_models(
         })
         .map(|id| {
             let verdict = match probe(id) {
-                Ok((_, text)) if text.contains(UNRECOGNIZED_MODEL) => ModelVerdict::Unrecognized,
                 Ok((true, _)) => ModelVerdict::Accepted,
+                Ok((false, text)) if text.contains(UNRECOGNIZED_MODEL) => {
+                    ModelVerdict::Unrecognized
+                }
                 Ok((false, text)) => ModelVerdict::Unknown(
-                    text.lines().next().unwrap_or("the agent failed").to_owned(),
+                    text.lines()
+                        .find(|line| !line.trim().is_empty())
+                        .unwrap_or("the agent failed")
+                        .to_owned(),
                 ),
                 Err(why) => ModelVerdict::Unknown(why),
             };
@@ -346,6 +351,15 @@ mod tests {
 
     fn strings(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[test]
+    fn probe_models_ignores_the_marker_on_success() {
+        let got = probe_models(&strings(&["a"]), |_| {
+            Ok((true, "unrecognized_model".to_owned()))
+        });
+
+        assert_eq!(got, vec![("a".to_owned(), ModelVerdict::Accepted)]);
     }
 
     #[test]

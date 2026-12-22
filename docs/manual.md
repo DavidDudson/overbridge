@@ -305,8 +305,8 @@ and agy both take it), so the model sticks for `up`, `tab`, and `thaw`, where `/
 A workspace model replaces any `--model` in the root `config.yml`'s `agent-launch`. `default` drops the workspace's
 model, and `overbridge model <name>` with no model prints the one its agent starts on. Agents may run it: the
 orchestrator for any workspace, a workspace's agent for its own. A later `relaunch` replaces every setting, the model
-included. `overbridge model <name> --check` runs the model ids the workspace's agent would start on (the root `agent-launch` one and its own)
-through the installed `claude` once each, with a 20 s limit, and prints `ok`, `unrecognized_model` or `unknown (<why>)`; it exits 1 on
+included. `overbridge model <name> --check` runs the model its claude agent starts on (root `agent-launch` layered under its own, with its launch env)
+through the installed `claude` once, with a 20 s limit, and prints `ok`, `unrecognized_model` or `unknown (<why>)`; it exits 1 on
 `unrecognized_model`. It makes one short real request per id, so it is opt-in.
 
 **Seeing what was removed.** `state.json` keeps the last 20 removals under `cleanups`, each with its outcome and cause.

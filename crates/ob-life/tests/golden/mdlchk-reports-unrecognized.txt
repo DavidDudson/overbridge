@@ -1,7 +1,6 @@
 exit 1
 overbridge: 1 model id(s) not recognized by the installed claude
 --- out
-opus: ok
 bogus: unrecognized_model
 --- state
 {
