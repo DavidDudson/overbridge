@@ -27,13 +27,23 @@ pub(crate) fn requested(
     })
 }
 
-/// Where the stub listens: the runtime directory when there is one, else the temporary directory.
+/// The longest socket path that fits `sockaddr_un` on every platform (104 bytes on macOS, with the terminating null).
+const MAX_SOCKET_PATH: usize = 103;
+
+/// Where the stub listens: the runtime directory when there is one, else the temporary directory, and `/tmp` when either is
+/// too deep for a unix socket path (a long `TMPDIR` or runtime directory otherwise makes the server unavailable).
 pub(crate) fn socket_path(value: impl Fn(&str) -> Option<String>, pid: u32) -> PathBuf {
+    let name = format!("ob-gui-stub-{pid}.sock");
     let dir = value("XDG_RUNTIME_DIR")
         .filter(|text| !text.is_empty())
         .map_or_else(std::env::temp_dir, PathBuf::from);
+    let path = dir.join(&name);
 
-    dir.join(format!("ob-gui-stub-{pid}.sock"))
+    if path.as_os_str().len() > MAX_SOCKET_PATH {
+        PathBuf::from("/tmp").join(name)
+    } else {
+        path
+    }
 }
 
 /// The palette entries that switch scenario.
@@ -94,6 +104,16 @@ mod tests {
         assert_eq!(
             socket_path(lookup(&[]), 7),
             std::env::temp_dir().join("ob-gui-stub-7.sock")
+        );
+    }
+
+    #[test]
+    fn a_directory_too_deep_for_a_unix_socket_falls_back_to_tmp() {
+        let deep = format!("/run/user/{}", "d".repeat(100));
+
+        assert_eq!(
+            socket_path(|name| (name == "XDG_RUNTIME_DIR").then(|| deep.clone()), 7),
+            PathBuf::from("/tmp/ob-gui-stub-7.sock")
         );
     }
 
