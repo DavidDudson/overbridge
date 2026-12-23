@@ -81,7 +81,7 @@ mod cases {
         for (fields, want) in [
             (
                 json!({ "state": "idle", "task": "review", "tasks": "2 left" }),
-                Some(" - review · 2 left"),
+                Some(" · 2 left - review"),
             ),
             (json!({ "tasks": "AC 1/2" }), Some("no session · AC 1/2")),
             (json!({}), None),

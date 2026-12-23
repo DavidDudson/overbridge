@@ -321,28 +321,27 @@ fn card_text(card: &StateCard, entry: &Entry, now: f64) -> StatusLine {
     line
 }
 
-/// `with_task`, then the task counts.
-fn with_counts(line: StatusLine, entry: &Entry) -> StatusLine {
-    let line = with_task(line, entry);
-    let Some(counts) = non_empty(entry.tasks.as_ref()) else {
-        return line;
-    };
-    let text = format!("{} · {counts}", line.text);
-
-    StatusLine { text, ..line }
-}
-
-/// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`.
+/// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. Task
+/// counts follow the words as `words · counts - task`, ahead of the title so that a narrow card trims the title first.
 fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
     let task = non_empty(entry.task.as_ref()).unwrap_or("");
+    let counts = non_empty(entry.tasks.as_ref());
 
     if let Some(progress) = &entry.progress {
         let bar = bar_text(&progress.bar);
+        let counted = counts.map(|counts| {
+            if task.is_empty() {
+                format!("· {counts}")
+            } else {
+                format!("· {counts} -")
+            }
+        });
         let text = join_filled(
             [
                 bar.as_str(),
                 line.time.as_deref().unwrap_or(""),
                 line.text.as_str(),
+                counted.as_deref().unwrap_or(""),
                 task,
             ],
             " ",
@@ -355,7 +354,10 @@ fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
         };
     }
 
-    let plain = line.plain_text();
+    let mut plain = line.plain_text();
+    if let Some(counts) = counts {
+        plain = format!("{plain} · {counts}");
+    }
     let text = if task.is_empty() {
         plain
     } else {
@@ -440,21 +442,21 @@ pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
     }
 
     if entry.marks.asleep {
-        return Some(with_counts(
+        return Some(with_task(
             StatusLine::plain("asleep · machine busy", Color::Yellow),
             entry,
         ));
     }
 
     if entry.state == Some(AgentState::Done) && entry.finish == Some(Finish::Stalled) {
-        return Some(with_counts(
+        return Some(with_task(
             StatusLine::plain("stopped · work left", Color::Yellow),
             entry,
         ));
     }
 
     if let Some(card) = &entry.card {
-        return Some(with_counts(card_text(card, entry, now), entry));
+        return Some(with_task(card_text(card, entry, now), entry));
     }
 
     // an orchestration tab has no task, so no suffix
@@ -467,7 +469,7 @@ pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
         return None;
     };
 
-    Some(with_counts(claude, entry))
+    Some(with_task(claude, entry))
 }
 
 pub(crate) fn is_js_space(letter: char) -> bool {

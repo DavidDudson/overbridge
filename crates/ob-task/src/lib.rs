@@ -3,6 +3,7 @@
 use ob_proto::Extra;
 use ob_proto::gui::{TaskAcs, TaskCounts, TaskLeft, TaskNoted, TaskStatus};
 use ob_proto::state::{Resolution, Task, TaskKind, TaskResult};
+use serde::Deserialize as _;
 use serde_json::Value;
 
 #[cfg(test)]
@@ -305,7 +306,7 @@ pub fn counts(status: &TaskStatus) -> TaskCounts {
 pub fn counts_of(rows: &[Value]) -> Option<TaskCounts> {
     let tasks: Vec<Task> = rows
         .iter()
-        .filter_map(|row| serde_json::from_value(row.clone()).ok())
+        .filter_map(|row| Task::deserialize(row).ok())
         .collect();
 
     (!tasks.is_empty()).then(|| counts(&status("", &tasks)))
