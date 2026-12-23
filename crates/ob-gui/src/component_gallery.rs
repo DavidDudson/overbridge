@@ -53,7 +53,7 @@ const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
 const CARD_WIDTH: f32 = 300.0;
-const TREE_HEIGHT: f32 = 200.0;
+const TREE_HEIGHT: f32 = 300.0;
 const STRIP_WIDTH: f32 = 520.0;
 const WINDOW_WIDTH: f32 = 800.0;
 const FRAME_HEIGHT: f32 = 240.0;
@@ -990,7 +990,7 @@ fn agent_cards(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn sample_fleet() -> Vec<Project> {
-    use AgentState::{Done, NeedsYou, Running};
+    use AgentState::{Done, Failed, Idle, NeedsYou, Queued, Running};
 
     let thread = |id: &'static str, title: &'static str, state, idle_secs| Thread {
         id: id.into(),
@@ -1010,6 +1010,9 @@ fn sample_fleet() -> Vec<Project> {
                 thread("retry", "Fix retry backoff", NeedsYou, Some(5)),
                 thread("charts", "Cache star charts", Running, Some(240)),
                 thread("vec3", "Rename Vec3 helpers", Done, Some(720)),
+                thread("lint", "Lint the autopilot", Failed, Some(900)),
+                thread("docs", "Draft the flight docs", Queued, None),
+                thread("spike", "Spike a new router", Idle, Some(90_000)),
             ],
         ),
         project(

@@ -52,7 +52,7 @@ pub(crate) fn sorted(mut projects: Vec<Project>) -> Vec<Project> {
     projects
 }
 
-/// `latest` in the order of `shown`, so that no row moves under the pointer. What `shown` lacks goes last.
+/// `latest` with the rows of `shown` kept in their order. What `shown` lacks goes last in its group.
 pub(crate) fn held(shown: &[Project], mut latest: Vec<Project>) -> Vec<Project> {
     latest.sort_by_key(|project| {
         let at = shown.iter().position(|old| old.id == project.id);

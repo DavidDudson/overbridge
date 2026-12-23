@@ -113,8 +113,9 @@ impl FleetTree {
     pub(crate) fn select(&self, thread: &str, cx: &mut Context<'_, Self>) {
         let key = thread_key(thread);
         self.state.update(cx, |state, cx| {
-            let index = state.index_of(&key);
-            state.set_selected_index(index, cx);
+            if let Some(index) = state.index_of(&key) {
+                state.set_selected_index(Some(index), cx);
+            }
         });
     }
 
