@@ -139,7 +139,12 @@ pub(crate) fn apply(theme: &Theme, cx: &mut App) {
     match config(theme) {
         Ok(config) => {
             let config = Rc::new(config);
-            gpui_component::Theme::update(cx, |current| current.apply_config(&config));
+            gpui_component::Theme::update(cx, |current| {
+                current.apply_config(&config);
+                // The library's ring is 3px at half opacity; `controls` draws its own, and `ToggleGroup` items take no
+                // per-widget switch.
+                current.focus_ring = false;
+            });
         }
         Err(error) => {
             writeln!(std::io::stderr(), "ob-gui: component theme: {error}").unwrap_or_default();

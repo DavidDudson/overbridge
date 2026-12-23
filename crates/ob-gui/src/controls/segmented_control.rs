@@ -1,0 +1,168 @@
+//! `SegmentedControl`: switches between two to four views of the same content.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, ElementId, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, Window, div, px,
+};
+use gpui_component::button::{Toggle, ToggleGroup};
+use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Theme, Token};
+
+use super::{focus_within, paint, ringed};
+
+type OnSelect = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// The outline's width on each side.
+const OUTLINE: u16 = 1;
+
+/// The segment Left or Right moves to; none at an end, or for another key.
+fn step(selected: usize, count: usize, key: &str) -> Option<usize> {
+    match key {
+        "left" => selected.checked_sub(1),
+        "right" => selected.checked_add(1).filter(|next| *next < count),
+        _ => None,
+    }
+}
+
+/// The segment a click turned on. A click on the selected one only turns it off, which changes nothing.
+fn picked(states: &[bool], selected: usize) -> Option<usize> {
+    states
+        .iter()
+        .enumerate()
+        .find_map(|(index, on)| (*on && index != selected).then_some(index))
+}
+
+#[derive(IntoElement)]
+pub(crate) struct SegmentedControl {
+    id: SharedString,
+    options: Vec<SharedString>,
+    selected: usize,
+    theme: Theme,
+    show_focus: bool,
+    on_select: Option<OnSelect>,
+}
+
+impl SegmentedControl {
+    /// Two to four `options`; five or more take a select.
+    pub(crate) fn new(
+        id: impl Into<SharedString>,
+        options: impl IntoIterator<Item = impl Into<SharedString>>,
+        selected: usize,
+        theme: &Theme,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            options: options.into_iter().map(Into::into).collect(),
+            selected,
+            theme: theme.clone(),
+            show_focus: false,
+            on_select: None,
+        }
+    }
+
+    /// Draws the focus ring without focus, for the gallery.
+    pub(crate) const fn show_focus(mut self, show: bool) -> Self {
+        self.show_focus = show;
+        self
+    }
+
+    pub(crate) fn on_select(
+        mut self,
+        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_select = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for SegmentedControl {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (focus, focused) = focus_within(ElementId::from(self.id.clone()), window, cx);
+        let colour = |token| paint(&self.theme, Some(token));
+        let (selected, count) = (self.selected, self.options.len());
+        let height = px(f32::from(size::CONTROL - 2 * OUTLINE));
+        let items = self.options.into_iter().enumerate().map(|(index, label)| {
+            let on = index == selected;
+            let (fill, ink) = if on {
+                (Token::Selected, Token::InkBright)
+            } else {
+                (Token::Deck, Token::Ink)
+            };
+            Toggle::new(index)
+                .label(label)
+                .checked(on)
+                .h(height)
+                .px(px(f32::from(space::S12)))
+                .rounded_none()
+                .text_size(px(f32::from(text::LABEL.size)))
+                .bg(colour(fill))
+                .text_color(colour(ink))
+        });
+        let group = ToggleGroup::new(self.id)
+            .segmented()
+            .single()
+            .children(items);
+        let group = match self.on_select.clone() {
+            Some(handler) => group.on_click(move |states, window, cx| {
+                if let Some(index) = picked(states, selected) {
+                    handler(index, window, cx);
+                }
+            }),
+            None => group,
+        };
+        let outline = div()
+            .flex()
+            .rounded(px(f32::from(radius::CONTROL)))
+            .border(px(f32::from(OUTLINE)))
+            .border_color(colour(Token::Edge))
+            .overflow_hidden()
+            .child(group);
+        let ring = (self.show_focus || focused).then(|| colour(Token::Focus));
+        let on_select = self.on_select;
+        ringed(outline, ring).track_focus(&focus).on_key_down(
+            move |event: &KeyDownEvent, window, cx| {
+                let next = step(selected, count, &event.keystroke.key);
+                if let (Some(handler), Some(index)) = (&on_select, next) {
+                    handler(index, window, cx);
+                }
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn left_and_right_move_the_selection_and_stop_at_the_ends() {
+        let cases = [
+            (0, "right", Some(1)),
+            (1, "left", Some(0)),
+            (0, "left", None),
+            (2, "right", None),
+            (1, "up", None),
+        ];
+
+        for (selected, key, next) in cases {
+            assert_eq!(step(selected, 3, key), next, "{selected} {key}");
+        }
+    }
+
+    #[test]
+    fn a_click_picks_the_other_segment_and_the_selected_one_stays() {
+        let cases: [(&[bool], Option<usize>); 3] = [
+            (&[true, true, false], Some(1)),
+            (&[false, false, false], None),
+            (&[true, false, false], None),
+        ];
+
+        for (states, expected) in cases {
+            assert_eq!(picked(states, 0), expected, "{states:?}");
+        }
+    }
+}

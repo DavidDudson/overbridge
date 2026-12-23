@@ -1,9 +1,15 @@
 //! The form controls screens are composed from. Each is one module, drawn from [`Theme`] tokens and shown in the gallery.
 
 pub(crate) mod button;
+pub(crate) mod checkbox;
 pub(crate) mod icon_button;
+pub(crate) mod segmented_control;
+pub(crate) mod switch;
 
-use gpui::{Div, Hsla, ParentElement as _, Styled as _, div, px, rgb, transparent_black};
+use gpui::{
+    App, Div, ElementId, FocusHandle, Hsla, ParentElement as _, Styled as _, Window, div, px, rgb,
+    transparent_black,
+};
 use ob_gui_api::metrics::{radius, space};
 use ob_gui_api::{Theme, Token};
 
@@ -40,6 +46,21 @@ pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div
     };
     // A column parent stretches its children. The frame inside this row keeps the control's width, and the ring with it.
     div().flex().flex_none().child(frame)
+}
+
+/// The focus handle of a wrapper around a library widget that keeps its own to itself, and whether the keyboard has
+/// focus inside it. The wrapper tracks the handle.
+pub(crate) fn focus_within(
+    id: ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> (FocusHandle, bool) {
+    let handle = window
+        .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    let focused = handle.contains_focused(window, cx) && window.last_input_was_keyboard();
+    (handle, focused)
 }
 
 #[cfg(test)]
