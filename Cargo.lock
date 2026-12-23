@@ -6004,6 +6004,7 @@ dependencies = [
  "ob-proto",
  "ob-request",
  "ob-state",
+ "ob-task",
  "ob-testkit",
  "ob-turn",
  "pretty_assertions",
