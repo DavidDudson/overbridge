@@ -28,7 +28,7 @@ use crate::rm_orphan::remove_orphan;
 use crate::rm_sessions::reap_sessions;
 use crate::rm_stop::{report_leftover, stop_agent, stop_leftover};
 pub use crate::rm_types::RemoveError;
-use crate::rm_types::{Claim, Plan, failed, from_failure, orchestration_refusal, tree};
+use crate::rm_types::{Claim, Guard, Plan, failed, from_failure, orchestration_refusal, tree};
 use crate::rm_unsaved::{Site, refuse_unsaved};
 use crate::state::update_state;
 
@@ -208,7 +208,7 @@ fn run_pre_remove(
             &context,
         );
 
-        if !report.ok && !plan.force {
+        if !report.ok && !matches!(plan.guard, Guard::Force) {
             return Err(failed(format!(
                 "a pre-remove hook for {}/{} failed; nothing was removed (use --force to remove anyway): {}",
                 plan.ws, claim.repo, report.detail
@@ -231,7 +231,7 @@ fn remove_worktrees(plan: &Plan<'_>, claims: &[Claim], stopped: &str) -> Result<
                     &plan.env.root,
                     &spec,
                     &tree(&plan.env.root, plan.ws, &claim.repo),
-                    plan.force,
+                    plan.guard.discards(),
                     plan.git_limit,
                 )
                 .map_err(|fault| fault.to_string())
@@ -268,7 +268,7 @@ fn remove_listed(
     let claims = claims_of(plan.ws, record)?;
     let (env, ws) = (plan.env, plan.ws);
 
-    if !plan.force {
+    if matches!(plan.guard, Guard::Check) {
         refuse_unsaved(
             &Site {
                 env,
@@ -292,6 +292,9 @@ fn remove_listed(
     };
     let leftovers = candidates(&env.root, &claims);
 
+    if let Guard::Backed(verify) = plan.guard {
+        verify()?;
+    }
     remove_worktrees(plan, &claims, stopped)?;
     cull_after_rm(
         plan,
@@ -352,6 +355,18 @@ pub fn remove_workspace(
     force: bool,
     io: &mut RemoveIo<'_>,
 ) -> Result<(), RemoveError> {
+    let guard = if force { Guard::Force } else { Guard::Check };
+
+    remove_guarded(env, ws, guard, io)
+}
+
+/// [`remove_workspace`] with the guard spelt out.
+pub(crate) fn remove_guarded(
+    env: &Env,
+    ws: &str,
+    guard: Guard<'_>,
+    io: &mut RemoveIo<'_>,
+) -> Result<(), RemoveError> {
     if is_orchestration_tab(ws) {
         return Err(failed(orchestration_refusal(ws)));
     }
@@ -360,7 +375,7 @@ pub fn remove_workspace(
         env,
         var: io.var,
         ws,
-        force,
+        guard,
         git_limit: millis(section.git_timeout),
         grace: millis(section.term_grace),
     };
