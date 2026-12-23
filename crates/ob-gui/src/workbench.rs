@@ -66,6 +66,7 @@ pub(crate) struct Workbench {
     work: Option<WorkSlot>,
     status: Option<AnyElement>,
     side: Side,
+    keyboard: bool,
     on_side: Option<OnSide>,
 }
 
@@ -82,6 +83,7 @@ impl Workbench {
             work: None,
             status: None,
             side: Side::Thread,
+            keyboard: false,
             on_side: None,
         }
     }
@@ -141,6 +143,12 @@ impl Workbench {
     /// Which side shows while the work column is a tab.
     pub(crate) const fn side(mut self, side: Side) -> Self {
         self.side = side;
+        self
+    }
+
+    /// Whether the tab that shows has the keyboard.
+    pub(crate) const fn keyboard(mut self, keyboard: bool) -> Self {
+        self.keyboard = keyboard;
         self
     }
 
@@ -204,7 +212,8 @@ impl RenderOnce for Workbench {
                 let tabs = vec![TabItem::new("Thread"), TabItem::new(slot.title)];
                 let active = usize::from(self.side == Side::Work);
                 let strip = side_tabs(
-                    TabStrip::new("workbench-side", tabs, active, &self.theme),
+                    TabStrip::new("workbench-side", tabs, active, &self.theme)
+                        .keyboard(self.keyboard),
                     self.on_side,
                 );
                 let shown = match self.side {

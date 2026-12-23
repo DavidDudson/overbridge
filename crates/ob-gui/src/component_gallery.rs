@@ -458,11 +458,11 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
             );
         let mut bench = Workbench::new(theme)
             .at_width(width)
-            .title(TitleBar::new(
-                vec![TabItem::new("Fleet").hint("F2")],
-                0,
-                theme,
-            ))
+            .title(
+                TitleBar::new(vec![TabItem::new("Fleet").hint("F2")], 0, theme)
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
             .sidebar(size::SIDEBAR, pane("Sidebar"))
             .rail(plates)
             .thread(pane("Thread"))
@@ -477,6 +477,7 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
                 theme,
             ))
             .side(side)
+            .keyboard(side == Side::Work)
             .on_side(|_, _, _| {});
         if banner {
             bench = bench.banner(
