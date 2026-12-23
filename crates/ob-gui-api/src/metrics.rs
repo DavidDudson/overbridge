@@ -110,6 +110,10 @@ values! {
     TITLE_BAR = 36,
     /// A pane header.
     PANE_HEADER = 32,
+    /// The head of a foldable block of the sidebar.
+    BLOCK_HEAD = 32,
+    /// A folded block's badge for one state.
+    BADGE = 20,
     /// The sidebar as it opens.
     SIDEBAR = 304,
     /// The narrowest the sidebar drags to.

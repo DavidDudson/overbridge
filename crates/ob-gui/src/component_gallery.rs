@@ -38,6 +38,7 @@ use crate::overlays::key_hint::KeyHint;
 use crate::overlays::notification::{NoticeStack, card};
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
+use crate::sidebar::Badge;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
@@ -45,6 +46,8 @@ use crate::terminals;
 use crate::thread::samples;
 use crate::title_bar::TitleBar;
 use crate::workbench::{Side, Workbench};
+use crate::workspace_list::{self, Head};
+use ob_state::Group as SidebarGroup;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -67,7 +70,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 33] = [
+const WIDGETS: [Widget; 34] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -82,6 +85,7 @@ const WIDGETS: [Widget; 33] = [
     ("Hatch", hatches),
     ("ContextGauge", gauges),
     ("StatePlate", plates),
+    ("BlockHead", block_heads),
     ("TabStrip", tab_strips),
     ("TitleBar", title_bars),
     ("StatusBar", status_bars),
@@ -359,6 +363,41 @@ fn gauges(theme: &Theme) -> Vec<AnyElement> {
         ContextGauge::new(theme, 62_000, 200_000, "31%")
             .card()
             .into_any_element(),
+    ]
+}
+
+fn block_heads(theme: &Theme) -> Vec<AnyElement> {
+    let shown = |block, open, selected, badges| {
+        let head = Head {
+            block,
+            open,
+            count: 2,
+            selected,
+            badges,
+        };
+
+        div()
+            .w(px(f32::from(size::SIDEBAR)))
+            .child(workspace_list::head(&head, theme))
+            .into_any_element()
+    };
+    let badges = || {
+        vec![
+            Badge {
+                group: SidebarGroup::Working,
+                names: vec!["ws1".to_owned(), "ws2".to_owned()],
+            },
+            Badge {
+                group: SidebarGroup::WaitingOnOthers,
+                names: vec!["ws3".to_owned()],
+            },
+        ]
+    };
+
+    vec![
+        shown("needs you", true, false, Vec::new()),
+        shown("active", false, false, badges()),
+        shown("quiet", false, true, badges()),
     ]
 }
 
