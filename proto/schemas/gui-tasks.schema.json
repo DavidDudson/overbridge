@@ -1,0 +1,142 @@
+{
+  "$defs": {
+    "TaskAcs": {
+      "description": "The `ac` tasks by state.",
+      "properties": {
+        "met": {
+          "items": {
+            "$ref": "#/$defs/TaskNoted"
+          },
+          "type": "array"
+        },
+        "open": {
+          "items": {
+            "$ref": "#/$defs/TaskNoted"
+          },
+          "type": "array"
+        },
+        "skipped": {
+          "items": {
+            "$ref": "#/$defs/TaskNoted"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "met",
+        "skipped",
+        "open"
+      ],
+      "type": "object"
+    },
+    "TaskKind": {
+      "examples": [
+        "impl",
+        "commit",
+        "ack",
+        "ci",
+        "conflict",
+        "ac"
+      ],
+      "type": "string"
+    },
+    "TaskLeft": {
+      "description": "A task still to do.",
+      "properties": {
+        "failed": {
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/TaskKind"
+        },
+        "started": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "waitingOn": {
+          "description": "The dependencies not yet met.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "started",
+        "failed",
+        "waitingOn"
+      ],
+      "type": "object"
+    },
+    "TaskNoted": {
+      "description": "A task that needs outside help, or an acceptance criterion.",
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/TaskKind"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/tasks/<ws>` and `task status`: what a workspace still has to do. `left` and `blocked` exclude `ac` tasks.",
+  "properties": {
+    "acs": {
+      "$ref": "#/$defs/TaskAcs"
+    },
+    "blocked": {
+      "items": {
+        "$ref": "#/$defs/TaskNoted"
+      },
+      "type": "array"
+    },
+    "left": {
+      "items": {
+        "$ref": "#/$defs/TaskLeft"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "left",
+    "blocked",
+    "acs"
+  ],
+  "title": "TaskStatus",
+  "type": "object"
+}

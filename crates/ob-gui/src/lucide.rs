@@ -36,6 +36,7 @@ lucide! {
     CircleQuestionMark => "circle-question-mark",
     CircleX => "circle-x",
     Clock => "clock",
+    Copy => "copy",
     FileDiff => "file-diff",
     FileText => "file-text",
     FolderGit2 => "folder-git-2",

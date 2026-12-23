@@ -121,6 +121,20 @@ values! {
     TRACK = 5,
     /// The gap between the steps of a lifecycle track.
     TRACK_GAP = 1,
+    /// The thickness of the active tab's underline.
+    TAB_UNDERLINE = 3,
+    /// The status bar, its top border included.
+    STATUS_BAR = 25,
+    /// The mark beside a repo in the status bar.
+    STATUS_MARK = 8,
+    /// The ring that shows how much of a usage limit is spent.
+    USAGE_RING = 14,
+    /// The app's drawing in the title bar.
+    APP_ICON = 32,
+    /// A window narrower than this shows the work column as a tab beside the thread.
+    WORK_TAB_BELOW = 1100,
+    /// A window narrower than this shows the rail in place of the sidebar.
+    RAIL_BELOW = 800,
     /// The length of each arm of the keyboard bracket.
     BRACKET_ARM = 12,
     /// The thickness of the keyboard bracket.

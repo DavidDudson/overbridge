@@ -7,6 +7,7 @@
 //!
 //! `overbridge start <repo> <id1> <id2>... --many` runs one `overbridge start` child per item, a few at a time (see [`many`]).
 
+use ob_ws::LaunchRole;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -342,10 +343,13 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             prompt: first,
             resume: false,
             focus: TabFocus::Background,
+            role: LaunchRole::Implementer,
         },
     )?;
     drop(writeln!(ctx.out, "{name}"));
-    let cwd = tab_spec(ctx, name, &record, first, false)?.main.cwd;
+    let cwd = tab_spec(ctx, name, &record, (LaunchRole::Implementer, first), false)?
+        .main
+        .cwd;
 
     verify_agent(ctx, name, &cwd, first)
 }

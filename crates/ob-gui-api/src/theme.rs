@@ -529,6 +529,7 @@ impl Theme {
             Token::Primary,
             4.5,
         ));
+        checks.push(check("badge", Token::Deck, Token::StatusAttention, 4.5));
         for surface in [
             Token::AttentionGround,
             Token::FailedGround,
@@ -657,7 +658,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (66, 9, 18, 5, 4, 8, 14)
+            (67, 9, 18, 5, 4, 8, 14)
         );
     }
 

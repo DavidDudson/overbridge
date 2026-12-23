@@ -47,7 +47,7 @@ impl AgentState {
         }
     }
 
-    const fn token(self) -> Token {
+    pub(crate) const fn token(self) -> Token {
         match self {
             Self::Running => Token::StatusRunning,
             Self::NeedsYou => Token::StatusAttention,

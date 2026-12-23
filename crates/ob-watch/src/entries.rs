@@ -593,6 +593,7 @@ mod tests {
             launch: None,
             zero_comments: None,
             lsp: None,
+            tasks: Vec::new(),
             extra: ob_proto::Extra::new(),
         };
         assert_eq!(
@@ -632,6 +633,7 @@ mod tests {
             launch: None,
             zero_comments: None,
             lsp: None,
+            tasks: Vec::new(),
             extra: ob_proto::Extra::new(),
         };
         state.workspaces.insert("w".into(), watching);
