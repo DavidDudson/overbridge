@@ -22,6 +22,7 @@ fn kept_files(ws: &str) -> Vec<String> {
         format!("agent/{ws}.zero-comments"),
         format!("agent/{ws}.zero-comments.seen.json"),
         format!("agent/{ws}.turn.json"),
+        format!("agent/{ws}.holds"),
         format!("context/{ws}.json"),
         format!("phase/{ws}.json"),
         format!("progress/{ws}.json"),

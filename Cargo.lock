@@ -5505,6 +5505,7 @@ dependencies = [
  "ob-sandbox",
  "ob-section",
  "ob-shellview",
+ "ob-task",
  "ob-turn",
  "obd-client",
  "pretty_assertions",
