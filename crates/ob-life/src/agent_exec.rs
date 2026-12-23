@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rustix::fs::{FlockOperation, fcntl_lock};
-use rustix::io::{FdFlags, fcntl_setfd};
+use rustix::io::{Errno, FdFlags, fcntl_setfd};
 use serde_json::Value;
 
 use crate::Ctx;
@@ -26,6 +26,25 @@ enum Resumes<'args> {
     /// `--continue`: the latest one of the folder.
     Latest,
     Session(&'args str),
+}
+
+/// The agent's own words in `words`, and the folder a dev shell moves to before it starts the agent. A shell wrapper has flags of
+/// its own (`sh -c`), so only what follows `claude` says what is resumed.
+fn agent_words<'words, 'args>(
+    words: &'words [&'args str],
+) -> (&'words [&'args str], Option<&'args str>) {
+    let Some(at) = words
+        .iter()
+        .position(|word| Path::new(word).file_name() == Some("claude".as_ref()))
+    else {
+        return (words.get(1..).unwrap_or_default(), None);
+    };
+    let moved = match words.get(..at) {
+        Some([.., "overbridge-shell", folder]) => Some(*folder),
+        _ => None,
+    };
+
+    (words.get(at.saturating_add(1)..).unwrap_or_default(), moved)
 }
 
 fn resumes<'args>(args: &[&'args str]) -> Resumes<'args> {
@@ -120,18 +139,29 @@ fn sessions_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 
 /// Waits its turn, then execs; it returns only when that fails.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
-    let [ws, "--", program, args @ ..] = words else {
+    let [ws, "--", command @ ..] = words else {
+        return Err(Failure::say(USAGE));
+    };
+    let [program, args @ ..] = command else {
         return Err(Failure::say(USAGE));
     };
     let fault = |error: std::io::Error| Failure::say(format!("{ws}: {error}"));
     let lock = open_lock(&ctx.env.meta(), ws).map_err(fault)?;
-    let wanted = resumes(args);
+    let (own, moved) = agent_words(command);
+    let wanted = resumes(own);
     let sessions = sessions_dir(ctx.var);
-    let cwd = std::env::current_dir().map_err(fault)?;
+    let cwd = match moved {
+        Some(folder) => PathBuf::from(folder),
+        None => std::env::current_dir().map_err(fault)?,
+    };
     let mut said = false;
 
     loop {
-        let locked = fcntl_lock(&lock, FlockOperation::NonBlockingLockExclusive).is_ok();
+        let locked = match fcntl_lock(&lock, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => true,
+            Err(Errno::AGAIN | Errno::ACCESS) => false,
+            Err(error) => return Err(fault(error.into())),
+        };
         let other = sessions
             .as_deref()
             .and_then(|dir| registered(dir, &wanted, &cwd));
@@ -171,6 +201,23 @@ mod tests {
         let entry = json!({ "pid": 7, "sessionId": "s1", "cwd": "/w", "kind": "interactive" });
 
         assert_eq!(holder_of(&entry, &resumes(args), Path::new("/w")), want);
+    }
+
+    #[test]
+    fn a_dev_shells_own_flags_are_not_the_agents() {
+        let words = [
+            "sh",
+            "-c",
+            "enter",
+            "overbridge-shell",
+            "/w",
+            "claude",
+            "--resume",
+            "s1",
+        ];
+        let (own, moved) = agent_words(&words);
+
+        assert_eq!((resumes(own), moved), (Resumes::Session("s1"), Some("/w")));
     }
 
     #[test]

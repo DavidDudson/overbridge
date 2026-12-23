@@ -219,7 +219,7 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
 
     let sub = rest.get(first_positional(rest, 1, &[])).map(String::as_str);
 
-    if program == "overbridge" && sub != Some("shell") {
+    if program == "overbridge" && !matches!(sub, Some("shell" | "agent-exec")) {
         return None;
     }
 
@@ -534,6 +534,7 @@ mod tests {
     #[case::nix_run("nix develop -c nx test", &[("nx", &["test"][..])])]
     #[case::nix_shell("nix-shell --run 'nx test'", &[("nx", &["test"][..])])]
     #[case::dash_dash("overbridge shell app -- nx test", &[("nx", &["test"][..])])]
+    #[case::agent_exec("overbridge agent-exec w -- nx test", &[("nx", &["test"][..])])]
     #[case::check_is_sanctioned("overbridge check app -- nx test", &[("overbridge", &["check", "app", "--", "nx", "test"][..])])]
     #[case::node_script("node node_modules/.bin/ng.js build", &[("ng", &["build"][..])])]
     #[case::pnpm_exec("pnpm exec vitest run", &[("vitest", &["run"][..])])]

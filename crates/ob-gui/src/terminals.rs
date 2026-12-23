@@ -280,7 +280,7 @@ impl Terminals {
                 .join(format!("{workspace}.origin.json"));
             let text = std::fs::read_to_string(&origin)
                 .map_err(|error| format!("{}: {error}", origin.display()))?;
-            resume_line(&workspace, &text)
+            resume_line(workspace, &text)
         }
         .ok_or_else(|| "no session recorded yet".to_owned())?;
         pane.paste(&line);
