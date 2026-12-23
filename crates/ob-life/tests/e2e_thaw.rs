@@ -5,7 +5,7 @@ mod tmux;
 
 use std::os::unix::fs::PermissionsExt as _;
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 use tmux::{Server, args};
@@ -114,6 +114,42 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
     assert_eq!(windows(&server), ["@root", "w4"]);
     assert!(
         starts(&server, "w4").contains("claude w4 -- --continue -- '/read-handoff --then go on'"),
+        "{}",
+        starts(&server, "w4")
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_thaw_for_a_finished_check_starts_the_agent_on_the_check_wake_role() -> Res<()> {
+    let server = Server::start("wake-thaw");
+    session(&server)?;
+    let world = world("go")?;
+    let own = fake_self(&world)?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "wake-thaw"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[
+                ("OVERBRIDGE_SELF", own.as_str()),
+                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin: r#"{"ws":"w4","prompt":"done"}"#,
+            ..Opts::default()
+        },
+    )?;
+
+    assert!(ran.out.contains(r#""ok":true"#), "{} {}", ran.out, ran.err);
+    assert!(
+        starts(&server, "w4")
+            .contains("claude w4 --role check-wake -- --continue -- '/read-handoff --then done'"),
         "{}",
         starts(&server, "w4")
     );

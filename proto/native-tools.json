@@ -163,6 +163,147 @@
     {
       "positionals": [
         {
+          "name": "title",
+          "description": "What the task is",
+          "required": true,
+          "text": true,
+          "example": "Add the store"
+        }
+      ],
+      "flags": [
+        {
+          "name": "kind",
+          "description": "impl (default), commit, ack, ci, conflict or ac",
+          "type": "string",
+          "example": "ac"
+        },
+        {
+          "name": "after",
+          "description": "Ids of the tasks it waits on",
+          "type": "list",
+          "example": [
+            1
+          ]
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_add",
+      "cli": [
+        "task",
+        "add"
+      ],
+      "description": "Add a task to this workspace's list; prints its id. kind=ac records an acceptance criterion."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "The task that waits",
+          "required": true,
+          "numeric": true,
+          "example": 2
+        },
+        {
+          "name": "on",
+          "description": "The task it waits on",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_dep",
+      "cli": [
+        "task",
+        "dep"
+      ],
+      "description": "Make one task wait on another."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Task id",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_start",
+      "cli": [
+        "task",
+        "start"
+      ],
+      "description": "Start a task, reopening it when it was resolved. Refused while it waits on another."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Task id",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        },
+        {
+          "name": "resolution",
+          "description": "done, obsolete, skipped, blocked or failed",
+          "required": true,
+          "example": "done"
+        }
+      ],
+      "flags": [
+        {
+          "name": "note",
+          "description": "Why; required for anything but done",
+          "type": "string",
+          "example": "Covered by task 2"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_resolve",
+      "cli": [
+        "task",
+        "resolve"
+      ],
+      "description": "End a task. A failed task stays in the left count; a blocked one is listed apart."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "task_ls",
+      "cli": [
+        "task",
+        "ls"
+      ],
+      "description": "Every task of this workspace's list, resolved ones included.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "task_status",
+      "cli": [
+        "task",
+        "status"
+      ],
+      "description": "Tasks left and blocked, and acceptance criteria met, skipped and open.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
           "name": "repo",
           "description": "Repo name",
           "required": true

@@ -12,7 +12,7 @@ use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
-    CODE_MODE_ENV, GitSite, PreCommit, admin_prompt, agent_git_env, claude_trust,
+    CODE_MODE_ENV, GitSite, LaunchRole, PreCommit, admin_prompt, agent_git_env, claude_trust,
     code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config, repo_config,
     role_launch, scaffold_plugins, scratch_env,
 };
@@ -95,11 +95,26 @@ pub(crate) fn role_of(root: &Value, role: &str) -> Option<AgentLaunch> {
     (!is_empty_launch(&launch)).then_some(launch)
 }
 
+/// The role flags a workspace's Claude starts with: `implementer`, under `check-wake` for an agent started by a finished check.
+fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
+    let implementer = role_of(root, "implementer");
+    let wake = match role {
+        LaunchRole::Implementer => None,
+        LaunchRole::CheckWake => role_of(root, "check-wake"),
+    };
+
+    match (implementer, wake) {
+        (Some(base), Some(over)) => Some(layer_role(&base, &over)),
+        (base, over) => over.or(base),
+    }
+}
+
 /// The root config's `agent-launch` for `agent`, under the workspace's own launch settings (`agentLaunchOf`).
 fn launch_of_workspace(
     site: &Site<'_>,
     record: &serde_json::Map<String, Value>,
     agent: &str,
+    role: LaunchRole,
 ) -> Result<AgentLaunch, Failure> {
     let layers = load_root_layers(&site.env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
@@ -111,7 +126,7 @@ fn launch_of_workspace(
     let own = layer_launch(root.as_ref(), Some(&current_launch(record)?));
 
     let role = (agent == "claude")
-        .then(|| role_of(layers.to_json(), "implementer"))
+        .then(|| workspace_role(layers.to_json(), role))
         .flatten();
 
     Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
@@ -311,6 +326,7 @@ fn settings_file(
 pub fn invoke(
     site: &mut Site<'_>,
     ws: &str,
+    role: LaunchRole,
     extra: &[String],
     process_env: &Vars,
 ) -> Result<AgentInvocation, Failure> {
@@ -322,7 +338,7 @@ pub fn invoke(
             "{ws} was made for agy, which overbridge no longer runs; remove it with `overbridge rm {ws}`"
         )));
     }
-    let launch = launch_of_workspace(site, &record, &agent)?;
+    let launch = launch_of_workspace(site, &record, &agent, role)?;
 
     scaffold(site, ws)?;
     let root = site.env.root.clone();
@@ -423,5 +439,60 @@ pub fn first_launch_in(
         .map(|repos| can_resume(site.env, site.var, ws, &repos))
         .map_err(InvocationError::of)?;
 
-    invoke(site, ws, &launch_args(extra, resume, extra), process_env).map_err(InvocationError::of)
+    invoke(
+        site,
+        ws,
+        LaunchRole::Implementer,
+        &launch_args(extra, resume, extra),
+        process_env,
+    )
+    .map_err(InvocationError::of)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    const BOTH: &str = r#"{"agentRoles":{"implementer":{"model":"i","effort":"high"},"check-wake":{"model":"w","effort":"low"}}}"#;
+
+    #[rstest]
+    #[case::implementer_ignores_check_wake(BOTH, LaunchRole::Implementer, &[], &["--model", "i", "--effort", "high"])]
+    #[case::check_wake(BOTH, LaunchRole::CheckWake, &[], &["--model", "w", "--effort", "low"])]
+    #[case::unset_field_falls_back(
+        r#"{"agentRoles":{"implementer":{"model":"i","effort":"high"},"check-wake":{"effort":"low"}}}"#,
+        LaunchRole::CheckWake,
+        &[],
+        &["--model", "i", "--effort", "low"]
+    )]
+    #[case::unset_role_changes_nothing(
+        r#"{"agentRoles":{"implementer":{"model":"i"}}}"#,
+        LaunchRole::CheckWake,
+        &[],
+        &["--model", "i"]
+    )]
+    #[case::check_wake_alone(
+        r#"{"agentRoles":{"check-wake":{"model":"w"}}}"#,
+        LaunchRole::CheckWake,
+        &[],
+        &["--model", "w"]
+    )]
+    #[case::workspace_wins(BOTH, LaunchRole::CheckWake, &["--model", "mine"], &["--effort", "low", "--model", "mine"])]
+    fn a_workspace_agent_starts_with_its_role(
+        #[case] root: &str,
+        #[case] role: LaunchRole,
+        #[case] own: &[&str],
+        #[case] want: &[&str],
+    ) -> Result<(), serde_json::Error> {
+        let root: Value = serde_json::from_str(root)?;
+        let own = own.iter().map(|word| (*word).to_owned()).collect();
+        let own = ob_ws::launch_of(BTreeMap::new(), own);
+        let got = workspace_role(&root, role).map(|found| layer_role(&found, &own).args);
+
+        assert_eq!(got.unwrap_or_default(), want);
+
+        Ok(())
+    }
 }

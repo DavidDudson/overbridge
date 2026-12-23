@@ -3,6 +3,7 @@
 //! The tabs are data (`TabSpec`): the orchestration tabs, then one per workspace that is not iceboxed. The script and the
 //! server config are rendered by `ob_mux::script`. A tab resumes its agent when a transcript of it exists.
 
+use ob_ws::LaunchRole;
 use std::path::Path;
 
 use ob_mux::layout::{PaneSpec, TabSpec};
@@ -35,6 +36,7 @@ pub(crate) const ORCHESTRATION: [(&str, Option<&str>); 7] = [
 struct Options {
     resume: bool,
     focus: bool,
+    role: LaunchRole,
     agent_dir: Option<String>,
     /// The agent's first message.
     prompt: Option<String>,
@@ -83,6 +85,7 @@ fn workspace_tab(ctx: &Ctx<'_>, name: &str, width: u32, opts: &Options) -> TabSp
     let own = own_command(ctx);
     let dir = text(&ctx.env.root.join(name));
     let mut claude = then(&own, &["claude", name]);
+    claude.extend(opts.role.words().iter().map(|word| (*word).to_owned()));
     claude.extend(agent_extra(opts.resume, opts.prompt.as_deref()));
 
     let mut sidebar = pane(
@@ -142,6 +145,7 @@ pub(crate) fn orchestration_spec(
     let opts = Options {
         resume: false,
         focus: true,
+        role: LaunchRole::Implementer,
         agent_dir: None,
         prompt: None,
     };
@@ -214,7 +218,7 @@ pub(crate) fn tab_spec(
     ctx: &Ctx<'_>,
     name: &str,
     record: &Record,
-    prompt: Option<&str>,
+    (role, prompt): (LaunchRole, Option<&str>),
     resume: bool,
 ) -> Result<TabSpec, Failure> {
     let width = sidebar_width(&repos_table(ctx)?)?;
@@ -222,6 +226,7 @@ pub(crate) fn tab_spec(
     let opts = Options {
         resume,
         focus: true,
+        role,
         agent_dir: Some(agent_dir(ctx, name, &repos)),
         prompt: prompt.map(str::to_owned),
     };
@@ -389,6 +394,7 @@ pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure>
         let opts = Options {
             resume,
             focus: index == 0,
+            role: LaunchRole::Implementer,
             agent_dir: None,
             prompt: None,
         };
@@ -399,6 +405,7 @@ pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure>
         let opts = Options {
             resume,
             focus: false,
+            role: LaunchRole::Implementer,
             agent_dir: Some(start.clone()),
             prompt: None,
         };

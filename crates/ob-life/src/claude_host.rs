@@ -3,6 +3,7 @@
 //! Once the host has the session, the keyboard goes to it in raw mode, a resize of the pane reaches it, and closing the pane (SIGHUP
 //! or SIGTERM) asks it to stop the agent. The agent keeps running when this client goes.
 
+use ob_ws::LaunchRole;
 use std::cell::RefCell;
 use std::io::{Read as _, Write as _};
 use std::sync::Arc;
@@ -167,7 +168,7 @@ pub(crate) fn attempt(
     ctx: &mut Ctx<'_>,
     api: &SocketApi,
     ws: &str,
-    first: &[String],
+    (role, first): (LaunchRole, &[String]),
     env: &Vars,
 ) -> Result<Option<i32>, Failure> {
     let var = ctx.var;
@@ -176,7 +177,7 @@ pub(crate) fn attempt(
     let invoke_for = |args: &[String]| {
         let mut guard = shared.borrow_mut();
 
-        invoke(&mut guard, ws, args, env).map_err(InvocationError::of)
+        invoke(&mut guard, ws, role, args, env).map_err(InvocationError::of)
     };
     let hosted = Hosted {
         ws,

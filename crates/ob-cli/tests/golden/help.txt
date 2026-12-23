@@ -175,6 +175,12 @@ Workspaces
                                         moved, subjects, the Claude session name to message); the whip --revisit mode reads it
   overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear
                                         record where this workspace's work is, for the sidebar's task status
+  overbridge task add <title> [--kind <kind>] [--after <ids>] | dep <id> <on> | start <id>
+                                        this workspace's task list; kinds impl, commit, ack, ci, conflict and ac
+  overbridge task resolve <id> <resolution> [--note <text>]
+                                        done, obsolete, skipped, blocked or failed; all but done need a note
+  overbridge task ls [--json] | status [--json]
+                                        every task; or what is left, blocked, and the ACs met, skipped and open
   overbridge decorators [ls | refresh [id]]     the root config's decorators: last run, rows, error; refresh asks for
                                         a run on the next sidebar poll (your own overbridge-<name> command
                                         calls it after it changes what its decorator prints)

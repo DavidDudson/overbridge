@@ -19,6 +19,7 @@ pub mod requests;
 pub mod review;
 pub mod sidebar;
 mod state;
+pub mod tasks;
 pub mod top;
 pub mod turns;
 pub mod worklist;

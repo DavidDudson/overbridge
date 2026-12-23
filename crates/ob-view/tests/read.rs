@@ -525,3 +525,25 @@ fn an_agent_view_carries_the_workspace_browser_that_is_alive() -> Res {
     assert_eq!(ask(1)?, None);
     Ok(())
 }
+
+#[test]
+fn the_tasks_view_drops_a_row_it_cannot_read() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"w": {"repos": {}, "tasks": [
+            {"id": 1},
+            {"id": 2, "title": "Commit it", "kind": "commit", "created": "t"}
+        ]}}}),
+    )?;
+
+    let got = get(meta, "tasks/w").map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        got["left"],
+        json!([{"id": 2, "title": "Commit it", "kind": "commit", "started": false, "failed": false, "waitingOn": []}])
+    );
+    Ok(())
+}

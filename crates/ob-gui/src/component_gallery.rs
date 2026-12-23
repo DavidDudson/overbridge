@@ -2,14 +2,14 @@
 //! one adds it to [`WIDGETS`].
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, Window, div, px,
+    AnyElement, App, AppContext as _, Div, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 use gpui_component::input::InputState;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
+use ob_gui_api::{Action, Notice, NoticeKind, Theme};
 
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
@@ -22,8 +22,18 @@ use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
+use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
+use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
+use crate::overlays::dialog::Dialog;
+use crate::overlays::key_hint::KeyHint;
+use crate::overlays::notification::{NoticeStack, card};
+use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
+use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
+use crate::tab_strip::{Leading, TabItem, TabStrip};
+use crate::title_bar::TitleBar;
+use crate::workbench::{Side, Workbench};
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -31,11 +41,15 @@ const NAME_WIDTH: f32 = 130.0;
 const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
+const STRIP_WIDTH: f32 = 520.0;
+const WINDOW_WIDTH: f32 = 800.0;
+const FRAME_HEIGHT: f32 = 240.0;
+const BANNER_HEIGHT: f32 = 44.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 14] = [
+const WIDGETS: [Widget; 24] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -50,6 +64,16 @@ const WIDGETS: [Widget; 14] = [
     ("Hatch", hatches),
     ("ContextGauge", gauges),
     ("StatePlate", plates),
+    ("TabStrip", tab_strips),
+    ("TitleBar", title_bars),
+    ("StatusBar", status_bars),
+    ("Workbench", workbenches),
+    ("KeyHint", key_hints),
+    ("Tooltip", tooltips),
+    ("ContextMenu", context_menus),
+    ("Dialog", dialogs),
+    ("Notification", notifications),
+    ("CommandPalette", command_palettes),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -316,6 +340,472 @@ fn plates(theme: &Theme) -> Vec<AnyElement> {
         .into_iter()
         .map(|state| StatePlate::new(theme, state).into_any_element())
         .collect()
+}
+
+fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
+    let threads = || {
+        vec![
+            TabItem::new("Fix retry backoff")
+                .leading(Leading::Status(AgentState::NeedsYou))
+                .closable(),
+            TabItem::new("Cache star charts")
+                .leading(Leading::Status(AgentState::Running))
+                .closable(),
+            TabItem::new("planner.rs")
+                .leading(Leading::Icon(Lucide::FileText))
+                .closable(),
+        ]
+    };
+    let screens = vec![
+        TabItem::new("Fleet").hint("F2"),
+        TabItem::new("Reviews").badge(4).hint("F3"),
+    ];
+    let strip = |width, strip: TabStrip| {
+        div()
+            .w(px(width))
+            .child(strip.on_select(|_, _, _| {}).on_close(|_, _, _| {}))
+            .into_any_element()
+    };
+    vec![
+        strip(
+            STRIP_WIDTH,
+            TabStrip::new("gallery-tabs-keyboard", threads(), 0, theme).keyboard(true),
+        ),
+        strip(
+            STRIP_WIDTH,
+            TabStrip::new("gallery-tabs-idle", threads(), 2, theme),
+        ),
+        strip(
+            SPECIMEN_WIDTH,
+            TabStrip::new("gallery-tabs-overflow", threads(), 2, theme),
+        ),
+        strip(
+            SPECIMEN_WIDTH,
+            TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
+        ),
+    ]
+}
+
+fn title_bars(theme: &Theme) -> Vec<AnyElement> {
+    let screens = |reviews: Option<u32>| {
+        let review = TabItem::new("Reviews").hint("F3");
+        vec![
+            TabItem::new("Fleet").hint("F2"),
+            match reviews {
+                Some(count) => review.badge(count),
+                None => review,
+            },
+        ]
+    };
+    let window = |id: &'static str, bar: TitleBar| {
+        div()
+            .id(id)
+            .w(px(WINDOW_WIDTH))
+            .child(
+                bar.on_screen(|_, _, _| {})
+                    .on_settings(|_, _, _| {})
+                    .on_help(|_, _, _| {})
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
+            .into_any_element()
+    };
+    vec![
+        window("gallery-title-1", TitleBar::new(screens(None), 0, theme)),
+        window("gallery-title-2", TitleBar::new(screens(Some(4)), 1, theme)),
+        window(
+            "gallery-title-3",
+            TitleBar::new(screens(None), 0, theme).trailing(Button::new(
+                "gallery-title-trailing",
+                "Exit full view",
+                theme,
+            )),
+        ),
+    ]
+}
+
+fn status_bars(theme: &Theme) -> Vec<AnyElement> {
+    let facts = |connected, apps, percents: [u8; 2]| StatusFacts {
+        connected,
+        mains: vec![
+            ("overbridge".into(), MainState::Passing),
+            ("nix-home".into(), MainState::Failing),
+            ("docs".into(), MainState::Running),
+        ],
+        apps,
+        limits: ["5 h", "Week"]
+            .into_iter()
+            .zip(percents)
+            .map(|(name, percent)| Limit {
+                name: name.into(),
+                percent,
+            })
+            .collect(),
+    };
+    [facts(true, 12, [62, 38]), facts(false, 0, [0, 100])]
+        .into_iter()
+        .map(|facts| {
+            div()
+                .w(px(WINDOW_WIDTH))
+                .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
+                .into_any_element()
+        })
+        .collect()
+}
+
+fn workbenches(theme: &Theme) -> Vec<AnyElement> {
+    let frame = |id: &'static str, width: f32, side, banner: bool| {
+        let pane = |name: &'static str| div().p(px(PAD)).child(name);
+        let plates = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(GAP))
+            .p(px(PAD))
+            .children(
+                PlateState::ALL
+                    .into_iter()
+                    .take(3)
+                    .map(|state| StatePlate::new(theme, state)),
+            );
+        let mut bench = Workbench::new(theme)
+            .at_width(width)
+            .title(
+                TitleBar::new(vec![TabItem::new("Fleet").hint("F2")], 0, theme)
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
+            .sidebar(size::SIDEBAR, pane("Sidebar"))
+            .rail(plates)
+            .thread(pane("Thread"))
+            .work("Changes", size::DIFF_PANEL, pane("Changes"))
+            .status(StatusBar::new(
+                StatusFacts {
+                    connected: !banner,
+                    mains: Vec::new(),
+                    apps: 0,
+                    limits: Vec::new(),
+                },
+                theme,
+            ))
+            .side(side)
+            .keyboard(side == Side::Work)
+            .on_side(|_, _, _| {});
+        if banner {
+            bench = bench.banner(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(BANNER_HEIGHT))
+                    .px(px(PAD))
+                    .child("Server disconnected"),
+            );
+        }
+        div()
+            .id(id)
+            .w(px(width))
+            .h(px(FRAME_HEIGHT))
+            .child(bench)
+            .into_any_element()
+    };
+    vec![
+        frame("gallery-bench-wide", 1200.0, Side::Thread, false),
+        frame("gallery-bench-tab", 1000.0, Side::Work, false),
+        frame("gallery-bench-rail", 700.0, Side::Thread, false),
+        frame("gallery-bench-banner", 1200.0, Side::Thread, true),
+    ]
+}
+
+fn key_hints(theme: &Theme) -> Vec<AnyElement> {
+    ["e", "shift-x", "ctrl-space y", "F6", " ", "escape"]
+        .into_iter()
+        .map(|key| KeyHint::new(key, theme).into_any_element())
+        .chain([KeyHint::action(Action::Enter, theme).into_any_element()])
+        .collect()
+}
+
+fn tooltips(theme: &Theme) -> Vec<AnyElement> {
+    let button = |id: &'static str| IconButton::new(id, Lucide::Plus, "New thread", theme);
+    vec![
+        tooltip::tip("Running for 4 minutes", None, theme).into_any_element(),
+        tooltip::tip("New thread", Some("n"), theme).into_any_element(),
+        Tooltip::new(
+            "gallery-tooltip-hover",
+            "New thread",
+            div().child("Hover me"),
+            theme,
+        )
+        .key("n")
+        .into_any_element(),
+        Tooltip::new(
+            "gallery-tooltip-focus",
+            "New thread",
+            button("gallery-tooltip-button").untipped().show_focus(true),
+            theme,
+        )
+        .key("n")
+        .show_focus(true)
+        .into_any_element(),
+        div()
+            .w(px(NAME_WIDTH))
+            .child(Tooltip::new(
+                "gallery-tooltip-cut",
+                "Rebase the branch onto main and rerun the checks",
+                div()
+                    .truncate()
+                    .child("Rebase the branch onto main and rerun the checks"),
+                theme,
+            ))
+            .into_any_element(),
+    ]
+}
+
+fn menu_entries() -> Vec<Entry> {
+    vec![
+        Entry::Header("#4119 Waiting".into()),
+        Entry::Item(Item::new("Open in editor").key("e").on_click(|_, _| {})),
+        Entry::Item(Item::new("Open pull request").key("o")),
+        Entry::Separator,
+        Entry::Item(Item::new("Thaw").key("f").disabled("not frozen")),
+        Entry::Separator,
+        Entry::Item(Item::new("Remove workspace…").key("shift-x").destructive()),
+    ]
+}
+
+fn context_menus(theme: &Theme) -> Vec<AnyElement> {
+    vec![
+        OpenMenu::new("gallery-menu", menu_entries(), theme).into_any_element(),
+        ContextMenu::new(
+            "gallery-context",
+            div().child("Right-click me"),
+            menu_entries(),
+            theme,
+        )
+        .into_any_element(),
+    ]
+}
+
+/// A dialog drawn in place, over a button that opens the real one.
+#[derive(IntoElement)]
+struct DialogSample {
+    id: &'static str,
+    dialog: Dialog,
+    theme: Theme,
+}
+
+impl RenderOnce for DialogSample {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let card = self.dialog.card(&self.theme, window);
+        let Self { id, dialog, theme } = self;
+        let opener = Button::new(id, "Open dialog", &theme)
+            .on_click(move |_, window, cx| dialog.clone().open(&theme, window, cx));
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(GAP))
+            .child(card)
+            .child(opener)
+    }
+}
+
+fn dialogs(theme: &Theme) -> Vec<AnyElement> {
+    let discard = Dialog::new(
+        "Discard this worktree?",
+        "This deletes the folder and the branch. It has 42 added lines that aren't merged anywhere else.",
+        "Discard worktree",
+    )
+    .cancel("Keep it")
+    .destructive();
+    let merge = Dialog::new(
+        "Merge into main?",
+        "The branch is merged and the workspace stays open.",
+        "Merge",
+    )
+    .other("Open pull request", |_, _| {})
+    .body(|| div().child("2 commits, 9 files").into_any_element())
+    .width(580)
+    .on_confirm(|_, _| {});
+    [
+        ("gallery-dialog-discard", discard),
+        ("gallery-dialog-merge", merge),
+    ]
+    .map(|(id, dialog)| {
+        DialogSample {
+            id,
+            dialog,
+            theme: theme.clone(),
+        }
+        .into_any_element()
+    })
+    .into()
+}
+
+fn sample_notices() -> [Notice; 3] {
+    let notice = |kind, title: &str, detail: &str, action: Option<&str>| Notice {
+        kind,
+        title: title.to_owned(),
+        detail: detail.to_owned(),
+        action: action.map(str::to_owned),
+    };
+    [
+        notice(
+            NoticeKind::NeedsYou,
+            "#4119 needs your input",
+            "Waiting on an answer.",
+            Some("Go there"),
+        ),
+        notice(
+            NoticeKind::Done,
+            "#4102 is ready to merge",
+            "Approved, 14 checks passed. Finished in 6m02s.",
+            Some("Go there"),
+        ),
+        notice(
+            NoticeKind::Failed,
+            "#4088 failed CI",
+            "2 checks failed.",
+            None,
+        ),
+    ]
+}
+
+/// A button that posts to a live stack, so leaving and hovering can be watched.
+#[derive(IntoElement)]
+struct StackSample {
+    theme: Theme,
+}
+
+impl RenderOnce for StackSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let stack = window.use_keyed_state("gallery-notices", cx, |_, cx| {
+            cx.new(|cx| NoticeStack::new(&self.theme, cx))
+        });
+        let stack = stack.read(cx).clone();
+        stack.update(cx, |stack, _| stack.set_theme(self.theme.clone()));
+        let target = stack.clone();
+        let post =
+            Button::new("gallery-notice", "Post notices", &self.theme).on_click(move |_, _, cx| {
+                for notice in sample_notices() {
+                    target.update(cx, |stack, cx| stack.post(notice, cx));
+                }
+            });
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(GAP))
+            .child(post)
+            .child(stack)
+    }
+}
+
+fn notifications(theme: &Theme) -> Vec<AnyElement> {
+    let cards = sample_notices().into_iter().zip(0..).map(|(notice, id)| {
+        card(
+            id,
+            &notice,
+            theme,
+            Box::new(|_, _, _| {}),
+            Box::new(|_, _, _| {}),
+        )
+        .into_any_element()
+    });
+    let live = StackSample {
+        theme: theme.clone(),
+    };
+    cards.chain([live.into_any_element()]).collect()
+}
+
+fn palette_groups() -> Vec<Group> {
+    let entry = |id: &str, label: &str, key: Option<&str>| {
+        let mut entry = PaletteEntry::new(id.to_owned(), label.to_owned());
+        entry.key = key.map(|key| key.to_owned().into());
+        entry
+    };
+    let mut blocked = entry("merge-4127", "Merge #4127", None);
+    blocked.reason = Some("CI is failing".into());
+    let mut upgrade = entry("go-4087", "Upgrade tokio to 1.44, merged", None);
+    upgrade.lead = Some("#4087".into());
+    vec![
+        Group {
+            title: "Actions".into(),
+            entries: vec![
+                entry(
+                    "merge-4102",
+                    "Merge #4102 Add idempotency keys",
+                    Some("ctrl-space m"),
+                ),
+                entry(
+                    "conflict-4119",
+                    "Resolve merge conflict in #4119",
+                    Some("ctrl-space c"),
+                ),
+                blocked,
+            ],
+        },
+        Group {
+            title: "Go to".into(),
+            entries: vec![upgrade],
+        },
+    ]
+}
+
+/// A live palette with a query already typed, and a button that opens it over the window.
+#[derive(IntoElement)]
+struct PaletteSample {
+    id: &'static str,
+    query: &'static str,
+    theme: Theme,
+}
+
+impl RenderOnce for PaletteSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let held = window.use_keyed_state(self.id, cx, |window, cx| {
+            cx.new(|cx| {
+                let recents = vec!["go-4087".into()];
+                let palette =
+                    CommandPalette::new(palette_groups(), recents, &self.theme, window, cx);
+                palette.set_query(self.query, window, cx);
+                palette
+            })
+        });
+        let palette = held.read(cx).clone();
+        palette.update(cx, |palette, _| palette.set_theme(self.theme.clone()));
+        let target = palette.clone();
+        let typed = self.query;
+        let opener = Button::new((self.id, 1_usize), "Open palette", &self.theme).on_click(
+            move |_, window, cx| {
+                CommandPalette::open(&target, window, cx);
+                target.update(cx, |palette, cx| palette.set_query(typed, window, cx));
+            },
+        );
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(GAP))
+            .child(palette)
+            .child(opener)
+    }
+}
+
+fn command_palettes(theme: &Theme) -> Vec<AnyElement> {
+    [
+        ("gallery-palette-recent", ""),
+        ("gallery-palette-match", "mer"),
+        ("gallery-palette-none", "fix login"),
+    ]
+    .map(|(id, query)| {
+        PaletteSample {
+            id,
+            query,
+            theme: theme.clone(),
+        }
+        .into_any_element()
+    })
+    .into()
 }
 
 /// The section, one row a widget.

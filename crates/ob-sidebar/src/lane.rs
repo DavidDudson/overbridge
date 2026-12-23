@@ -64,6 +64,10 @@ pub(crate) fn rank_of_entry(entry: &Entry) -> Option<Rank> {
         pending.push(("stuck-failure", at));
     }
 
+    if entry.checks.is_some() {
+        pending.push(("checks", at));
+    }
+
     if entry.section == Section::LocalReview {
         pending.push(("review-to-read", at));
     }

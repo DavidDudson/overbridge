@@ -2,6 +2,7 @@
 
 use ob_cli::env::workspace_of;
 use ob_mux::TabFocus;
+use ob_ws::LaunchRole;
 use ob_ws::admin_name;
 use serde_json::{Value, json};
 
@@ -118,6 +119,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             prompt: None,
             resume: false,
             focus: TabFocus::Background,
+            role: LaunchRole::Implementer,
         },
     )
     .map_err(|fault| match fault {

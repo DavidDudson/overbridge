@@ -1,8 +1,8 @@
 //! `Button`: starts an action.
 
 use gpui::{
-    App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, Window, div, px,
+    App, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::{Disableable as _, FocusableExt as _, Icon, Sizable as _};
@@ -87,6 +87,7 @@ pub(crate) struct Button {
     icon: Option<Lucide>,
     disabled: bool,
     show_focus: bool,
+    handle: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
 
@@ -105,6 +106,7 @@ impl Button {
             icon: None,
             disabled: false,
             show_focus: false,
+            handle: None,
             on_click: None,
         }
     }
@@ -130,6 +132,12 @@ impl Button {
         self
     }
 
+    /// Takes the keyboard through `handle`, so an overlay can start on it.
+    pub(crate) fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.handle = Some(handle.clone());
+        self
+    }
+
     pub(crate) fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -141,10 +149,12 @@ impl Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let focus = window
-            .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let focus = self.handle.unwrap_or_else(|| {
+            window
+                .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
         let focused = focus.is_focused(window) && window.last_input_was_keyboard();
         let look = look(self.variant, self.disabled);
         let colour = |token| paint(&self.theme, token);

@@ -4,6 +4,7 @@
 //! their work pushed, and publishes what the reaper found for the sidebars to show. obd runs it every few seconds, so with no sidebar open
 //! the keepers still run, and two sidebars never run it twice.
 
+use ob_ws::LaunchRole;
 use std::path::Path;
 
 use ob_cli::Env;
@@ -193,6 +194,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result<i32
                         ws: focused,
                         cwd: &cwd,
                         own: &own,
+                        role: LaunchRole::Implementer,
                         now_ms: ctx.now_ms,
                         prompt: None,
                         conversation: Conversation::Fresh,
