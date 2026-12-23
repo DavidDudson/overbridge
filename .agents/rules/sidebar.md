@@ -16,6 +16,7 @@ paths:
 - Keep the caller supplying the local zone's offset to `limit_rows`.
 - Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests; never add a second derivation in `ob-sidebar`, `ob-gui` or `ob life next`.
 - Fold a group only through `fold_entries` (tmux) and `Workspaces::toggle_fold` (GUI): the first card and the selected one stay, and a group that gained a card opens again. Keep the tmux folds in `<meta>/sidebar-groups.json`, beside the layout choice.
+- Colour a card title only from its group (`group_tone`): red a failure, yellow other needs-you, blue working, dim the rest. Agent state colours only a card with no group.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
 - Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.
 

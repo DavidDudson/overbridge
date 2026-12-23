@@ -9,6 +9,7 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-app
 unmaintained = "all"
 yanked = "deny"
 ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste: a proc-macro gpui-component still depends on; unmaintained, no vulnerability" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser: GPUI's font stack (cosmic-text) has no maintained alternative yet" },
   { id = "RUSTSEC-2026-0370", reason = "zvariant: pulled in by GPUI's Linux portal and accessibility stack (zbus)" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names: same zbus stack as zvariant" },
@@ -29,6 +30,9 @@ allow = [
   "MPL-2.0",
   "CDLA-Permissive-2.0",
   "GPL-3.0-or-later",
+  # gpui-component: enum-iterator (0BSD) and notify's xxhash-rust (BSL-1.0); both permissive
+  "0BSD",
+  "BSL-1.0",
 ]
 confidence-threshold = 0.93
 unused-allowed-license = "allow"
