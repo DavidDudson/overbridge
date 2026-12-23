@@ -50,7 +50,7 @@ pub(crate) fn gui_flag(table: &Table, key: &str, unset: bool) -> Result<bool, Fa
     }
 }
 
-/// `[gui] theme`: a JSON file of token colours; none when unset.
+/// `[gui] theme`: a built-in theme name or a JSON file of token colours; none when unset.
 pub(crate) fn gui_theme(table: &Table) -> Result<Option<String>, Failure> {
     match table
         .get("gui")
@@ -60,7 +60,7 @@ pub(crate) fn gui_theme(table: &Table) -> Result<Option<String>, Failure> {
         None => Ok(None),
         Some(toml::Value::String(path)) if !path.is_empty() => Ok(Some(path.clone())),
         Some(_other) => Err(Failure::say(
-            "repos.toml: gui.theme must be the path of a JSON file",
+            "repos.toml: gui.theme must be a built-in theme name or the path of a JSON file",
         )),
     }
 }

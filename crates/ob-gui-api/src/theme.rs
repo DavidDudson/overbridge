@@ -108,6 +108,8 @@ pub enum Token {
     InkMuted,
     /// The fill of the one default action.
     Primary,
+    /// The label on that fill.
+    PrimaryInk,
     /// The selected row.
     Selected,
     /// The focus ring, the active edge and links.
@@ -164,8 +166,10 @@ pub enum Token {
 
 /// The ANSI colours a terminal pane maps.
 const ANSI_COUNT: u8 = 16;
+/// The named tokens and the ANSI colours.
+const TOKEN_COUNT: usize = 50;
 
-const NAMED: [(Token, &str); 33] = [
+const NAMED: [(Token, &str); 34] = [
     (Token::Deck, "deck"),
     (Token::Hull, "hull"),
     (Token::Line, "line"),
@@ -174,6 +178,7 @@ const NAMED: [(Token, &str); 33] = [
     (Token::InkBright, "ink_bright"),
     (Token::InkMuted, "ink_muted"),
     (Token::Primary, "primary"),
+    (Token::PrimaryInk, "primary_ink"),
     (Token::Selected, "selected"),
     (Token::Focus, "focus"),
     (Token::Signal, "signal"),
@@ -237,7 +242,7 @@ pub struct Theme {
 
 /// Darcula, in the order of [`Token::all`]: the design artboard's greys, blues and statuses, syntax and ANSI from the `JetBrains`
 /// scheme. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
-const DARCULA: [u32; 49] = [
+const DARCULA: [u32; TOKEN_COUNT] = [
     0x002b_2b2b, // deck
     0x003c_3f41, // hull
     0x0050_5050, // line
@@ -246,6 +251,7 @@ const DARCULA: [u32; 49] = [
     0x00df_e1e5, // ink_bright
     0x00aa_adb0, // ink_muted
     0x0036_5880, // primary
+    0x00df_e1e5, // primary_ink
     0x0011_3a5c, // selected
     0x0058_9df6, // focus
     0x00cc_7832, // signal
@@ -289,16 +295,177 @@ const DARCULA: [u32; 49] = [
     0x00ff_ffff, // ansi_15 bright white
 ];
 
+/// Daylight, in the order of [`Token::all`]: the artboard's values, with syntax, terminal, ANSI and changed-word colours chosen
+/// to clear the contrast floors, which the artboard does not give.
+const DAYLIGHT: [u32; TOKEN_COUNT] = [
+    0x00f5_f2e9, // deck
+    0x00e6_e0cf, // hull
+    0x00cb_c4b1, // line
+    0x006b_6f6e, // edge
+    0x0012_171c, // ink
+    0x0012_171c, // ink_bright
+    0x0047_525c, // ink_muted
+    0x0000_5e6c, // primary
+    0x00ff_fdf6, // primary_ink
+    0x00cf_e2e2, // selected
+    0x0000_5e6c, // focus
+    0x007a_4300, // signal
+    0x007a_4300, // status_attention
+    0x00a3_241a, // status_failed
+    0x001f_4f8a, // status_running
+    0x001d_6b3c, // status_done
+    0x001d_6b3c, // stage_mergeable
+    0x005a_3a9e, // stage_merged
+    0x00f0_e2c4, // attention_ground
+    0x00f6_ded7, // failed_ground
+    0x00d8_e8d2, // diff_added
+    0x00b9_d4ea, // diff_changed
+    0x0000_33b3, // syntax_keyword
+    0x0006_7d17, // syntax_string
+    0x0017_50eb, // syntax_number
+    0x006b_6f6e, // syntax_comment
+    0x0000_627a, // syntax_function
+    0x002b_4a5e, // syntax_type
+    0x0087_1094, // syntax_constant
+    0x007d_6300, // syntax_attribute
+    0x0012_171c, // terminal_foreground
+    0x00f5_f2e9, // terminal_background
+    0x0012_171c, // terminal_cursor
+    0x00b5_d5d8, // terminal_selection
+    0x00e6_e0cf, // ansi_0 black
+    0x00a3_241a, // ansi_1 red
+    0x001d_6b3c, // ansi_2 green
+    0x008a_5a00, // ansi_3 yellow
+    0x001f_4f8a, // ansi_4 blue
+    0x007d_2e8c, // ansi_5 magenta
+    0x0000_5e6c, // ansi_6 cyan
+    0x0047_525c, // ansi_7 white
+    0x006b_6f6e, // ansi_8 bright black
+    0x00c2_372b, // ansi_9 bright red
+    0x002e_7d4a, // ansi_10 bright green
+    0x0094_6200, // ansi_11 bright yellow
+    0x002a_66b0, // ansi_12 bright blue
+    0x0094_40a5, // ansi_13 bright magenta
+    0x000a_7686, // ansi_14 bright cyan
+    0x0012_171c, // ansi_15 bright white
+];
+
+/// High contrast, in the order of [`Token::all`]: the artboard's values, with the rest chosen as for [`DAYLIGHT`].
+const CONTRAST: [u32; TOKEN_COUNT] = [
+    0x0000_0000, // deck
+    0x0026_2626, // hull
+    0x008a_8a8a, // line
+    0x00ff_ffff, // edge
+    0x00ff_ffff, // ink
+    0x00ff_ffff, // ink_bright
+    0x00e6_e6e6, // ink_muted
+    0x00ff_d400, // primary
+    0x0000_0000, // primary_ink
+    0x0033_3333, // selected
+    0x00ff_d400, // focus
+    0x00ff_d400, // signal
+    0x00ff_d400, // status_attention
+    0x00ff_d400, // status_failed
+    0x00ff_ffff, // status_running
+    0x00ff_ffff, // status_done
+    0x00ff_ffff, // stage_mergeable
+    0x00ff_ffff, // stage_merged
+    0x0026_2626, // attention_ground
+    0x0026_2626, // failed_ground
+    0x0026_2626, // diff_added
+    0x0059_5959, // diff_changed
+    0x006c_b8ff, // syntax_keyword
+    0x007d_ff8a, // syntax_string
+    0x005c_e1ff, // syntax_number
+    0x00b0_b0b0, // syntax_comment
+    0x00ff_d400, // syntax_function
+    0x00ff_ffff, // syntax_type
+    0x00e0_a0ff, // syntax_constant
+    0x00ff_b000, // syntax_attribute
+    0x00ff_ffff, // terminal_foreground
+    0x0000_0000, // terminal_background
+    0x00ff_ffff, // terminal_cursor
+    0x0040_4040, // terminal_selection
+    0x0026_2626, // ansi_0 black
+    0x00ff_6b6b, // ansi_1 red
+    0x005f_e35f, // ansi_2 green
+    0x00ff_d400, // ansi_3 yellow
+    0x006c_b8ff, // ansi_4 blue
+    0x00e0_8cff, // ansi_5 magenta
+    0x004d_e1e1, // ansi_6 cyan
+    0x00e6_e6e6, // ansi_7 white
+    0x008a_8a8a, // ansi_8 bright black
+    0x00ff_9a9a, // ansi_9 bright red
+    0x009c_ff9c, // ansi_10 bright green
+    0x00ff_e866, // ansi_11 bright yellow
+    0x00a3_d2ff, // ansi_12 bright blue
+    0x00f0_b8ff, // ansi_13 bright magenta
+    0x0099_f5f5, // ansi_14 bright cyan
+    0x00ff_ffff, // ansi_15 bright white
+];
+
+/// A theme that ships with the window.
+struct Builtin {
+    name: &'static str,
+    title: &'static str,
+    colors: &'static [u32; TOKEN_COUNT],
+}
+
+/// Every built-in theme, the default first.
+const BUILTINS: [Builtin; 3] = [
+    Builtin {
+        name: "darcula",
+        title: "Darcula",
+        colors: &DARCULA,
+    },
+    Builtin {
+        name: "daylight",
+        title: "Daylight",
+        colors: &DAYLIGHT,
+    },
+    Builtin {
+        name: "contrast",
+        title: "High contrast",
+        colors: &CONTRAST,
+    },
+];
+
+impl Builtin {
+    fn theme(&self) -> Theme {
+        Theme {
+            colors: Token::all()
+                .zip(self.colors)
+                .map(|(token, hex)| (token, Rgb::from_hex(*hex)))
+                .collect(),
+        }
+    }
+}
+
 impl Theme {
     /// The built-in Darcula theme.
     #[must_use]
     pub fn darcula() -> Self {
-        Self {
-            colors: Token::all()
-                .zip(DARCULA)
-                .map(|(token, hex)| (token, Rgb::from_hex(hex)))
-                .collect(),
-        }
+        BUILTINS[0].theme()
+    }
+
+    /// The built-in theme called `name`.
+    #[must_use]
+    pub fn builtin(name: &str) -> Option<Self> {
+        BUILTINS
+            .iter()
+            .find(|builtin| builtin.name == name)
+            .map(Builtin::theme)
+    }
+
+    /// The name and the title of every built-in theme, the default first.
+    pub fn builtins() -> impl Iterator<Item = (&'static str, &'static str)> {
+        BUILTINS.iter().map(|builtin| (builtin.name, builtin.title))
+    }
+
+    /// Whether this theme draws dark text on a light ground.
+    #[must_use]
+    pub fn is_light(&self) -> bool {
+        self.color(Token::Deck).luminance() > self.color(Token::Ink).luminance()
     }
 
     /// The colour of `token`.
@@ -355,8 +522,13 @@ impl Theme {
                 checks.push(check("status", text, surface, 4.5));
             }
         }
-        for surface in [
+        checks.push(check(
+            "label on a fill",
+            Token::PrimaryInk,
             Token::Primary,
+            4.5,
+        ));
+        for surface in [
             Token::AttentionGround,
             Token::FailedGround,
             Token::DiffAdded,
@@ -429,7 +601,7 @@ mod tests {
     fn every_token_has_one_unique_name_that_reads_back() {
         let tokens: Vec<Token> = Token::all().collect();
         let mut names: Vec<String> = tokens.iter().map(|token| token.name()).collect();
-        assert_eq!(tokens.len(), DARCULA.len());
+        assert_eq!(tokens.len(), TOKEN_COUNT);
         for token in &tokens {
             assert_eq!(Token::from_name(&token.name()), Some(*token));
         }
@@ -440,27 +612,32 @@ mod tests {
 
     #[test]
     fn the_sixteen_ansi_colours_are_distinct() {
-        let mut seen: Vec<Rgb> = (0..ANSI_COUNT)
-            .map(|index| darcula(Token::Ansi(index)))
-            .collect();
-        seen.sort();
-        seen.dedup();
-        assert_eq!(seen.len(), usize::from(ANSI_COUNT));
+        for (name, _) in Theme::builtins() {
+            let theme = Theme::builtin(name).expect("a built-in");
+            let mut seen: Vec<Rgb> = (0..ANSI_COUNT)
+                .map(|index| theme.color(Token::Ansi(index)))
+                .collect();
+            seen.sort();
+            seen.dedup();
+            assert_eq!(seen.len(), usize::from(ANSI_COUNT), "{name}");
+        }
     }
 
     #[test]
     fn text_stays_readable_on_the_surface_it_is_drawn_on() {
-        let theme = Theme::darcula();
-        for check in Theme::contrast_checks() {
-            let ratio = theme.ratio(&check);
-            assert!(
-                ratio >= check.floor,
-                "{} ({:?} on {:?}) is {ratio:.2}:1, below {}:1",
-                check.what,
-                check.text,
-                check.surface,
-                check.floor
-            );
+        for (name, _) in Theme::builtins() {
+            let theme = Theme::builtin(name).expect("a built-in");
+            for check in Theme::contrast_checks() {
+                let ratio = theme.ratio(&check);
+                assert!(
+                    ratio >= check.floor,
+                    "{name}: {} ({:?} on {:?}) is {ratio:.2}:1, below {}:1",
+                    check.what,
+                    check.text,
+                    check.surface,
+                    check.floor
+                );
+            }
         }
     }
 
@@ -494,6 +671,7 @@ mod tests {
             (Token::InkBright, 0x00df_e1e5),
             (Token::InkMuted, 0x00aa_adb0),
             (Token::Primary, 0x0036_5880),
+            (Token::PrimaryInk, 0x00df_e1e5),
             (Token::Selected, 0x0011_3a5c),
             (Token::Focus, 0x0058_9df6),
             (Token::Signal, 0x00cc_7832),
@@ -511,6 +689,48 @@ mod tests {
         for (token, hex) in cases {
             assert_eq!(darcula(token), Rgb::from_hex(hex), "{token:?}");
         }
+    }
+
+    #[test]
+    fn the_light_and_high_contrast_themes_take_the_artboard_values() {
+        let cases = [
+            (Token::Deck, 0x00f5_f2e9, 0x0000_0000),
+            (Token::Hull, 0x00e6_e0cf, 0x0026_2626),
+            (Token::Line, 0x00cb_c4b1, 0x008a_8a8a),
+            (Token::Edge, 0x006b_6f6e, 0x00ff_ffff),
+            (Token::Ink, 0x0012_171c, 0x00ff_ffff),
+            (Token::InkBright, 0x0012_171c, 0x00ff_ffff),
+            (Token::InkMuted, 0x0047_525c, 0x00e6_e6e6),
+            (Token::Primary, 0x0000_5e6c, 0x00ff_d400),
+            (Token::PrimaryInk, 0x00ff_fdf6, 0x0000_0000),
+            (Token::Selected, 0x00cf_e2e2, 0x0033_3333),
+            (Token::Focus, 0x0000_5e6c, 0x00ff_d400),
+            (Token::Signal, 0x007a_4300, 0x00ff_d400),
+            (Token::StatusAttention, 0x007a_4300, 0x00ff_d400),
+            (Token::StatusFailed, 0x00a3_241a, 0x00ff_d400),
+            (Token::StatusRunning, 0x001f_4f8a, 0x00ff_ffff),
+            (Token::StatusDone, 0x001d_6b3c, 0x00ff_ffff),
+            (Token::StageMergeable, 0x001d_6b3c, 0x00ff_ffff),
+            (Token::StageMerged, 0x005a_3a9e, 0x00ff_ffff),
+            (Token::AttentionGround, 0x00f0_e2c4, 0x0026_2626),
+            (Token::FailedGround, 0x00f6_ded7, 0x0026_2626),
+            (Token::DiffAdded, 0x00d8_e8d2, 0x0026_2626),
+        ];
+        let [daylight, contrast] =
+            ["daylight", "contrast"].map(|name| Theme::builtin(name).expect("a built-in"));
+        for (token, light, high) in cases {
+            assert_eq!(daylight.color(token), Rgb::from_hex(light), "{token:?}");
+            assert_eq!(contrast.color(token), Rgb::from_hex(high), "{token:?}");
+        }
+        assert_eq!(
+            (
+                daylight.is_light(),
+                contrast.is_light(),
+                Theme::darcula().is_light()
+            ),
+            (true, false, false)
+        );
+        assert_eq!(Theme::builtin("solarized"), None);
     }
 
     #[test]

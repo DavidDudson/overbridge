@@ -2,7 +2,7 @@
 //! scenarios and the frame counts of the window. A development view; the palette's "Gallery" entry shows it over the window.
 
 use ob_gui_api::metrics::{motion, radius, size, space, text};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{Command, Target, Theme, Token};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{Span, ViewLine};
 
@@ -13,6 +13,33 @@ const IDLE_RENDER_LIMIT: u64 = 30;
 
 /// The button key that shows and hides the gallery; it never reaches a server.
 pub(crate) const TOGGLE: &str = "gallery:toggle";
+
+/// The button key of a theme switch; it never reaches a server.
+const THEME_PREFIX: &str = "theme:";
+
+/// The palette entries that draw the window with a built-in theme, until it closes.
+pub(crate) fn theme_commands() -> Vec<Command> {
+    Theme::builtins()
+        .map(|(name, title)| Command {
+            title: format!("Theme: {title}"),
+            target: Target::Button(format!("{THEME_PREFIX}{name}")),
+        })
+        .collect()
+}
+
+/// The theme a pressed button names, none for any other button.
+pub(crate) fn theme_of(button: &str) -> Option<Theme> {
+    button.strip_prefix(THEME_PREFIX).and_then(Theme::builtin)
+}
+
+/// The line naming the themes to switch between.
+fn themes() -> ViewLine {
+    let titles: Vec<&str> = Theme::builtins().map(|(_, title)| title).collect();
+    ViewLine::plain(
+        format!("palette (ctrl-k) \"Theme: <name>\": {}", titles.join(", ")),
+        Token::Ink,
+    )
+}
 
 /// A token's colour as `#rrggbb`.
 fn hex(theme: &Theme, token: Token) -> String {
@@ -147,6 +174,9 @@ fn metric_rows() -> Vec<ViewLine> {
 /// The whole gallery. `stubbed` says whether the scenario entries work, `renders` and `p95_micros` are the window's frame stats.
 pub(crate) fn rows(theme: &Theme, stubbed: bool, renders: u64, p95_micros: u64) -> Vec<ViewLine> {
     let mut rows = vec![heading("Gallery (esc closes)"), blank()];
+    rows.push(heading("Themes"));
+    rows.push(themes());
+    rows.push(blank());
     rows.extend(contrast(theme));
     rows.push(blank());
     rows.extend(frames(renders, p95_micros));
@@ -249,6 +279,32 @@ mod tests {
             texts.iter().filter(|row| row.starts_with("radius")).count(),
             3
         );
+    }
+
+    #[test]
+    fn each_built_in_theme_has_a_palette_entry_that_draws_it() {
+        let entries: Vec<(String, Option<u32>)> = theme_commands()
+            .into_iter()
+            .map(|command| {
+                let Target::Button(key) = command.target else {
+                    panic!("a theme entry is a button");
+                };
+                (
+                    command.title,
+                    theme_of(&key).map(|theme| theme.color(Token::Deck).hex()),
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            entries,
+            [
+                ("Theme: Darcula".to_owned(), Some(0x002b_2b2b)),
+                ("Theme: Daylight".to_owned(), Some(0x00f5_f2e9)),
+                ("Theme: High contrast".to_owned(), Some(0x0000_0000)),
+            ]
+        );
+        assert_eq!(theme_of("stub:full"), None);
     }
 
     #[test]

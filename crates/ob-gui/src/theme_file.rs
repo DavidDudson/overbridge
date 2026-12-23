@@ -12,12 +12,17 @@ pub(crate) enum LoadError {
     Json(serde_json::Error),
     Entry { name: String, source: ThemeError },
     NotText(String),
+    UnknownBase(String),
 }
 
 impl fmt::Display for LoadError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Read(error) => write!(out, "cannot read it: {error}"),
+            Self::Read(error) => write!(
+                out,
+                "cannot read it: {error} (the built-in themes are {})",
+                names()
+            ),
             Self::NotAnObject => write!(
                 out,
                 "it must be a JSON object of token names to #rrggbb colours"
@@ -25,17 +30,37 @@ impl fmt::Display for LoadError {
             Self::Json(error) => write!(out, "it is not valid JSON: {error}"),
             Self::Entry { name, source } => write!(out, "{name}: {source}"),
             Self::NotText(name) => write!(out, "{name}: the colour must be a string like #2b2b2b"),
+            Self::UnknownBase(base) => {
+                write!(out, "base: {base} is not one of {}", names())
+            }
         }
     }
 }
 
-/// Darcula with the entries of the JSON object in `text` laid over it (`{"deck": "#101010"}`). A file may
-/// name any subset of the tokens; one bad entry refuses the whole file, so a typo never half-applies.
+/// The key of a theme file that names the built-in theme its colours are laid over.
+const BASE: &str = "base";
+
+fn names() -> String {
+    Theme::builtins()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A built-in theme with the entries of the JSON object in `text` laid over it (`{"base": "daylight", "deck": "#101010"}`),
+/// Darcula when no `base` is named. A file may name any subset of the tokens; one bad entry refuses the whole file, so a
+/// typo never half-applies.
 pub(crate) fn overlay(text: &str) -> Result<Theme, LoadError> {
     let value: serde_json::Value = serde_json::from_str(text).map_err(LoadError::Json)?;
     let entries = value.as_object().ok_or(LoadError::NotAnObject)?;
-    let mut theme = Theme::darcula();
-    for (name, colour) in entries {
+    let mut theme = match entries.get(BASE) {
+        None => Theme::darcula(),
+        Some(base) => base
+            .as_str()
+            .and_then(Theme::builtin)
+            .ok_or_else(|| LoadError::UnknownBase(base.to_string()))?,
+    };
+    for (name, colour) in entries.iter().filter(|(name, _)| *name != BASE) {
         let text = colour
             .as_str()
             .ok_or_else(|| LoadError::NotText(name.clone()))?;
@@ -49,11 +74,19 @@ pub(crate) fn overlay(text: &str) -> Result<Theme, LoadError> {
     Ok(theme)
 }
 
-/// The theme to draw with: the file at `path` over Darcula, or Darcula alone for no path.
-pub(crate) fn load(path: Option<&Path>) -> Result<Theme, LoadError> {
-    match path {
-        None => Ok(Theme::darcula()),
-        Some(file) => overlay(&std::fs::read_to_string(file).map_err(LoadError::Read)?),
+/// The built-in theme `setting` names, none when it is the path of a theme file.
+pub(crate) fn builtin(setting: &Path) -> Option<Theme> {
+    setting.to_str().and_then(Theme::builtin)
+}
+
+/// The theme to draw with: the built-in one `setting` names, else the theme file at that path, else Darcula for no setting.
+pub(crate) fn load(setting: Option<&Path>) -> Result<Theme, LoadError> {
+    let Some(setting) = setting else {
+        return Ok(Theme::darcula());
+    };
+    match builtin(setting) {
+        Some(theme) => Ok(theme),
+        None => overlay(&std::fs::read_to_string(setting).map_err(LoadError::Read)?),
     }
 }
 
@@ -126,6 +159,45 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_is_a_built_in_name_a_file_or_nothing() {
+        let deck = |setting: Option<&str>| {
+            load(setting.map(Path::new))
+                .map(|theme| theme.color(Token::Deck).hex())
+                .ok()
+        };
+
+        assert_eq!(
+            [
+                None,
+                Some("daylight"),
+                Some("contrast"),
+                Some("/nowhere/theme.json")
+            ]
+            .map(deck),
+            [
+                Some(0x002b_2b2b),
+                Some(0x00f5_f2e9),
+                Some(0x0000_0000),
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_is_laid_over_the_base_it_names() {
+        let colours = overlay(r##"{"base": "daylight", "deck": "#101010"}"##)
+            .map(|theme| {
+                (
+                    theme.color(Token::Deck).hex(),
+                    theme.color(Token::Ink).hex(),
+                )
+            })
+            .map_err(|error| error.to_string());
+
+        assert_eq!(colours, Ok((0x0010_1010, 0x0012_171c)));
+    }
+
+    #[test]
     fn a_bad_file_is_refused_whole() {
         let cases = [
             ("[]", "JSON object"),
@@ -133,6 +205,8 @@ mod tests {
             (r##"{"dekc": "#101010"}"##, "dekc"),
             (r##"{"deck": "#101010", "line": "blue"}"##, "line"),
             (r#"{"line": 3}"#, "must be a string"),
+            (r#"{"base": "solarized"}"#, "daylight"),
+            (r#"{"base": 3}"#, "base"),
         ];
         for (text, mention) in cases {
             let message = overlay(text)

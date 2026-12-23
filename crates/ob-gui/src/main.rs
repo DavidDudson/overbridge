@@ -72,6 +72,7 @@ fn controller(stubbed: bool) -> Controller {
         title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
         target: Target::Button(gallery::TOGGLE.to_owned()),
     });
+    commands.extend(gallery::theme_commands());
     if stubbed {
         commands.extend(stub::commands());
     }
@@ -165,7 +166,7 @@ fn main() {
         ob_gui_api::Theme::darcula()
     });
     let theme_changes = theme_file
-        .filter(|_| options.watch_theme)
+        .filter(|setting| options.watch_theme && theme_file::builtin(setting).is_none())
         .map(theme_file::Watch::new)
         .map(watch_theme);
     let lookup = |name: &str| std::env::var(name).ok();
