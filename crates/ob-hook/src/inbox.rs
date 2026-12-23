@@ -11,6 +11,7 @@ use ob_guard::Agent;
 use serde_json::Value;
 
 use crate::env::Env;
+use crate::state::{Activity, State, record_state};
 use crate::util::str_field;
 
 /// Claude caps one hook string at 10,000 characters.
@@ -103,6 +104,15 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
             return None;
         }
         if let Some(events) = ob_fs::inbox::take_unread(meta, ws, LIMIT, pace, now()).ok()? {
+            // a woken turn fires no prompt hook, so say here that it is working
+            drop(record_state(
+                meta,
+                ws,
+                State::Busy,
+                now(),
+                &Activity::default(),
+            ));
+
             return Some(format!("{HEADER}\n{events}"));
         }
         pace.pause(POLL);
@@ -223,6 +233,20 @@ mod tests {
                 held(meta.path(), "w2", &|_| true),
             ],
             [true, false, false]
+        );
+    }
+
+    #[test]
+    fn a_woken_session_reads_as_busy() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        push(meta.path());
+        let pace = Fake { on_pause: || {} };
+
+        assert!(run_wait(meta.path(), true, &pace).is_some());
+        assert_eq!(
+            crate::state::read_state(meta.path(), "w1", 2),
+            Some(State::Busy)
         );
     }
 }

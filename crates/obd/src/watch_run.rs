@@ -682,7 +682,6 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         wake_live::run(&run.meta, &state, &removing, &mut reach)
     };
     port.woken = woken.woken().into_iter().collect();
-    restart_stranded(&port, &run.meta);
     match read_facts(&run.meta)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
     {
@@ -704,6 +703,9 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
         return Beat::Skipped;
+    }
+    if enabled {
+        restart_stranded(&port, &run.meta);
     }
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);

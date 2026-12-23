@@ -4,7 +4,7 @@
 //! file and `SIGUSR2`), else by reopening the tab.
 
 use crate::add::scaffold;
-use ob_fs::inbox::{claim_waiter, stranded};
+use ob_fs::inbox::{claim_waiter, stranded, waiter_path};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Map, Value};
 
@@ -218,7 +218,8 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
 
     let seen = Seen {
         focused,
-        resting: at_rest(state.as_deref()),
+        // a missing or expired state may be a long call, so only a recorded rest counts
+        resting: state.is_some() && at_rest(state.as_deref()),
         held,
     };
 
@@ -226,16 +227,16 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
         return Ok(false);
     }
     claim_waiter(&meta, ws).map_err(|failed| Failure::say(failed.to_string()))?;
-    scaffold(ctx, ws)?;
     log(ctx, &format!("restarting {ws} so its inbox can wake it"));
+    let sent = scaffold(ctx, ws)
+        .map(|()| signal_supervisor(ctx, ws, supervisor, REWAKE_PROMPT, SessionMode::Continue));
 
-    Ok(signal_supervisor(
-        ctx,
-        ws,
-        supervisor,
-        REWAKE_PROMPT,
-        SessionMode::Continue,
-    ))
+    // a restart that did not happen is tried again on a later tick
+    if !matches!(sent, Ok(true)) {
+        drop(std::fs::remove_file(waiter_path(&meta, ws)));
+    }
+
+    sent
 }
 
 /// Write a handoff, store `opts.launch`, and restart `ws`'s agent on `/read-handoff`; returns the handoff path.
