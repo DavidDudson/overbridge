@@ -143,7 +143,7 @@ impl Terminals {
             self.client.clone(),
             (id, PaneKind::Claude),
             (COLUMNS, ROWS),
-            pane_config(),
+            pane_config(PaneKind::Claude),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -162,7 +162,7 @@ impl Terminals {
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
                 (COLUMNS, ROWS),
-                pane_config(),
+                pane_config(PaneKind::Claude),
                 cx,
             )
             .map_err(|error| error.to_string())?;
@@ -215,7 +215,7 @@ impl Terminals {
             self.client.clone(),
             (&id, kind),
             request,
-            pane_config(),
+            pane_config(kind),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -298,11 +298,12 @@ impl Terminals {
 }
 
 /// The pane settings in the code style, with the bundled monospace face, which resolves with no fontconfig.
-fn pane_config() -> PaneConfig {
+fn pane_config(kind: PaneKind) -> PaneConfig {
     let mut config = PaneConfig::default();
     config.view.font_family = crate::fonts::MONO.into();
     config.view.font_size = f32::from(text::CODE.size);
     config.view.line_height = f32::from(text::CODE.line_height);
+    config.view.ligatures = kind == PaneKind::Editor;
 
     config
 }
@@ -312,6 +313,16 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn only_the_editor_pane_draws_ligatures() {
+        let kinds = [PaneKind::Claude, PaneKind::Shell, PaneKind::Editor];
+
+        assert_eq!(
+            kinds.map(|kind| pane_config(kind).view.ligatures),
+            [false, false, true]
+        );
+    }
 
     #[test]
     fn the_resume_line_needs_a_plain_session_id() {

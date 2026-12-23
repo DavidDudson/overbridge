@@ -31,6 +31,8 @@ pub struct TerminalConfig {
     pub font_size: f32,
     /// Row height in pixels.
     pub line_height: f32,
+    /// Whether contextual ligatures are drawn: only for a pane that runs an editor.
+    pub ligatures: bool,
     /// Colours.
     pub palette: Palette,
 }
@@ -49,6 +51,7 @@ impl Default for TerminalConfig {
             .to_vec(),
             font_size: 13.0,
             line_height: 20.0,
+            ligatures: false,
             palette: Palette::default(),
         }
     }
@@ -359,11 +362,15 @@ fn color(palette: &Palette, paint: Paint) -> Hsla {
     Hsla::from(rgb(palette.resolve(paint)))
 }
 
-/// The face of a cell. Ligatures are off: a terminal shows the exact characters.
+/// The face of a cell. Without ligatures the terminal shows the exact characters.
 fn face(config: &TerminalConfig, style: &Style) -> Font {
     Font {
         family: config.font_family.clone(),
-        features: FontFeatures::disable_ligatures(),
+        features: if config.ligatures {
+            FontFeatures::default()
+        } else {
+            FontFeatures::disable_ligatures()
+        },
         fallbacks: Some(FontFallbacks::from_fonts(config.fallbacks.clone())),
         weight: if style.intensity == Intensity::Bold {
             FontWeight::SEMIBOLD

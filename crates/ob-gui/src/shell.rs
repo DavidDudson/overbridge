@@ -133,6 +133,8 @@ pub(crate) struct Shell {
     stub: Option<ob_gui_fixture::Server>,
     /// Whether the gallery is drawn over the window.
     gallery: bool,
+    /// Where the gallery is scrolled to.
+    gallery_scroll: ScrollHandle,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as the server served it at start.
@@ -236,6 +238,7 @@ impl Shell {
             started: launch.started,
             stub: launch.stub,
             gallery: false,
+            gallery_scroll: ScrollHandle::new(),
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
@@ -1037,7 +1040,11 @@ impl Shell {
                 .absolute()
                 .size_full()
                 .bg(rgb(self.theme.color(Token::Background).hex()))
-                .child(lines_view::lines(&rows, &self.theme))
+                .child(lines_view::scrolled(
+                    &rows,
+                    &self.theme,
+                    &self.gallery_scroll,
+                ))
         })
     }
 
