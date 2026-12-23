@@ -9,6 +9,8 @@ use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Notice, hooked, push};
 use ob_mux::Mux as _;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
@@ -102,6 +104,9 @@ pub struct SystemEffects<'a> {
 
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
+        if hooked(self.meta, ws) {
+            return push(self.meta, ws, Notice::Info, text, &SystemPace);
+        }
         let Some(mux) = session_mux(self.meta) else {
             return false;
         };

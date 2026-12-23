@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 
+use ob_fs::inbox::Notice;
 use ob_gh::{PrListKind, read_prlist};
 use ob_mux::TabFocus;
 use ob_proto::state::State;
@@ -20,7 +21,7 @@ use crate::new::create_workspace;
 use crate::opening::{Opening, open_tab};
 use crate::order::pid_alive;
 use crate::rm::remove_workspace;
-use crate::send::type_into;
+use crate::send::tell;
 use crate::state::{read_state_value, read_workspace, with_state, workspace};
 use crate::watch_fault::{remove_because, said};
 use crate::{Ctx, RemoveError, RemoveIo, Session};
@@ -156,7 +157,7 @@ impl ReviewPort for World<'_, '_> {
     }
 
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
-        type_into(&self.ctx.borrow(), ws, prompt).map_err(fault)
+        tell(&self.ctx.borrow(), ws, Notice::Task, prompt).map_err(fault)
     }
 
     fn mark_preparing(&self, ws: &str, head: &str) -> Result<(), PortError> {

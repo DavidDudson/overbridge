@@ -97,6 +97,11 @@ fn state(ws: &serde_json::Value) -> State {
     serde_json::from_value(json!({ "version": 1, "workspaces": { "w": ws } })).expect("state")
 }
 
+/// An agent with no inbox hook, so its results are typed.
+fn typed_agent() -> State {
+    state(&json!({ "repos": {}, "agent": "agy" }))
+}
+
 fn run(meta: &Path, st: &State, now_ms: i64, world: &World, acts: &mut Acts) -> WakeReport {
     let never = |_: &Workspace| false;
     let tick = Tick {
@@ -138,13 +143,7 @@ fn finished_results_are_stored_typed_and_marked_read() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let mut acts = Acts::default();
-    let got = run(
-        dir.path(),
-        &state(&json!({ "repos": {} })),
-        5_000,
-        &open(),
-        &mut acts,
-    );
+    let got = run(dir.path(), &typed_agent(), 5_000, &open(), &mut acts);
     let events = inbox::read(dir.path(), "w");
 
     assert_eq!(got.delivered, vec!["w".to_owned()]);
@@ -156,10 +155,30 @@ fn finished_results_are_stored_typed_and_marked_read() {
 }
 
 #[test]
+fn a_live_claude_gets_the_results_in_its_inbox_and_nothing_typed() {
+    let dir = tempfile::tempdir().expect("tmp");
+    seed(dir.path(), true);
+    let mut acts = Acts::default();
+    let got = run(
+        dir.path(),
+        &state(&json!({ "repos": {} })),
+        5_000,
+        &open(),
+        &mut acts,
+    );
+    let events = inbox::read(dir.path(), "w");
+
+    assert_eq!(got.delivered, vec!["w".to_owned()]);
+    assert_eq!(acts.calls, vec!["report w".to_owned()]);
+    assert_eq!(events[0].read_at_ms, None);
+    assert_eq!(left(dir.path()), 0);
+}
+
+#[test]
 fn a_refusal_is_raised_once_then_backs_off_on_disk() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
-    let st = state(&json!({ "repos": {} }));
+    let st = typed_agent();
     let mut acts = Acts {
         refuse: true,
         ..Acts::default()
@@ -189,7 +208,7 @@ fn a_refusal_is_raised_once_then_backs_off_on_disk() {
 fn eight_refusals_give_up_and_the_event_stays_unread() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
-    let st = state(&json!({ "repos": {} }));
+    let st = typed_agent();
     let mut acts = Acts {
         refuse: true,
         ..Acts::default()
@@ -346,7 +365,7 @@ fn a_workspace_that_is_gone_drops_its_wake_file() {
 fn an_hour_of_refusals_gives_up_before_the_eighth() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
-    let st = state(&json!({ "repos": {} }));
+    let st = typed_agent();
     let mut acts = Acts {
         refuse: true,
         ..Acts::default()

@@ -16,7 +16,7 @@ paths:
 - Read PRs from the @prs list cache in a tick, never with a per-PR `gh` call.
 - Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line, since typing flattens it.
-- Nudge by typing into an idle agent's pane. Never reopen or recreate a workspace to nudge.
+- Nudge through the workspace's inbox; type only to agy, which has no delivery hook. Never reopen or recreate a workspace to nudge. Restart a session only when no inbox waiter can wake it: once, and never one that is working or focused.
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.

@@ -5,12 +5,14 @@ use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
-use crate::send::type_into;
+use crate::relaunch::restart_stranded;
+use crate::send::tell;
 use crate::state::read_workspace;
 use crate::thaw::{thaw, thaw_in};
 use crate::watch_deliver::{deliver, deliver_to};
 use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
+use ob_fs::inbox::Notice;
 use ob_mux::TabFocus;
 use ob_proto::state::WatchEntry;
 
@@ -27,6 +29,7 @@ const KINDS: &[&str] = &[
     "wake-deliver",
     "wake-thaw",
     "wake-icebox",
+    "inbox-restart",
 ];
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
@@ -77,6 +80,7 @@ fn effect(
 
     match kind {
         "remove" => Ok(remove(ctx, session, ws)),
+        "inbox-restart" => restart_stranded(ctx, ws).map(Value::Bool).map_err(said),
         "thaw" => {
             let record = read_workspace(ctx, ws).map_err(said)?;
 
@@ -121,7 +125,7 @@ fn effect(
             Ok(Value::Bool(true))
         }
         "nudge" => {
-            type_into(ctx, ws, field(input, "prompt")?).map_err(said)?;
+            tell(ctx, ws, Notice::Info, field(input, "prompt")?).map_err(said)?;
 
             Ok(Value::Bool(true))
         }

@@ -19,7 +19,7 @@ pub struct ActDeps<'deps> {
     /// Opens the editor at the line and waits; the error message, or none. The pane's screen is given up while it runs.
     pub edit: &'deps dyn Fn(&Path, u64) -> Option<String>,
     pub alive: &'deps dyn Fn(u32) -> bool,
-    /// Types the text into the workspace agent's pane; false when it could not.
+    /// Sends the text to the workspace agent; false when it could not.
     pub type_text: &'deps dyn Fn(&str) -> bool,
 }
 
@@ -148,7 +148,7 @@ fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<B
     let waiting = read_batch(deps.meta, deps.ws)
         .waiter
         .is_some_and(|pid| (deps.alive)(pid));
-    // a waiting review call returns the note itself; otherwise it is typed into the agent's pane, and only then is it delivered
+    // a waiting review call returns the note itself; otherwise it is sent to the agent, and only then is it delivered
     let sent = !waiting && (deps.type_text)(&revise_message(proposal.id, &proposal.file, note));
     let decision = Decision {
         status: Status::Changed,

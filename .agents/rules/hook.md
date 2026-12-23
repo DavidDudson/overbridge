@@ -42,6 +42,8 @@ paths:
 
 - Keep `ob-hook` free of a tokio runtime. It links `obd` for `obd::files` only; never start a runtime in it, because it runs on every tool call.
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
+- Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
+- Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.
 - Keep the recording order in `run.rs` and the file formats and key order in `state.rs`, `history.rs`, `edits.rs`, `classify.rs`: other readers parse them.
