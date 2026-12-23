@@ -87,7 +87,7 @@ impl TickDeps for SystemDeps {
                 let deps = usage_record::RecordDeps {
                     meta: &self.meta,
                     interval_ms: self.interval_ms,
-                    read_machine: &usage_record::read_machine,
+                    read_machine: &usage_record::sample_machine,
                     load1: &usage_record::load1,
                     limits: &|| usage_record::read_limits(&self.meta),
                 };

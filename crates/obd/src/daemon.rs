@@ -815,7 +815,7 @@ async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply
 }
 
 async fn perf_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
-    crate::perf_run::answer(core.perf()?, core.events(), query).await
+    Some(crate::perf_run::answer(core.perf()?, core.events(), query).await)
 }
 
 async fn worklist_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
@@ -840,7 +840,12 @@ async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) 
 }
 
 /// The 202 an `async=1` refresh answers at once: what it queued.
-fn queued(route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
+fn queued(
+    route: &Route,
+    path: &str,
+    query: Option<&str>,
+    perf_error: Option<String>,
+) -> Option<Reply> {
     let name = if matches!(route, Route::Top) && crate::top_run::is_async(query) {
         path.rsplit('/').next()?
     } else if matches!(route, Route::Perf) && crate::perf_run::is_async(query) {
@@ -849,7 +854,14 @@ fn queued(route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
         return None;
     };
 
-    Some(Reply::json(202, &serde_json::json!({ "queued": name })))
+    let mut body = serde_json::json!({ "queued": name });
+    if let Some(error) = perf_error.filter(|_| name == "perf")
+        && let Some(fields) = body.as_object_mut()
+    {
+        fields.insert("error".to_owned(), error.into());
+    }
+
+    Some(Reply::json(202, &body))
 }
 
 /// `POST /refresh/worklist`, `/refresh/top/<ws>` and `/refresh/perf`: rebuild a cache, or hand what this port does not read to the TS server. Its own
@@ -869,7 +881,10 @@ async fn refresh(
             async move { refreshed(&task, &kind, &task_path, task_query.as_deref()).await },
         );
 
-    if let Some(accepted) = queued(route, &path, query.as_deref()) {
+    let failed = core
+        .perf()
+        .and_then(crate::perf_run::PerfHandle::last_error);
+    if let Some(accepted) = queued(route, &path, query.as_deref(), failed) {
         return reply(&accepted);
     }
 

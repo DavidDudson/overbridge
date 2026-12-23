@@ -581,3 +581,24 @@ async fn another_start_taking_the_pid_file_ends_the_run_after_two_readings_and_l
     assert_eq!(fs::read_to_string(item.pid_file()).unwrap(), "777");
     assert!(!item.sock().exists());
 }
+
+#[test]
+fn an_async_perf_refresh_carries_the_last_failure() {
+    let reply = queued(
+        &Route::Perf,
+        "/refresh/perf",
+        Some("async=1"),
+        Some("no state".to_owned()),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            reply.status,
+            serde_json::from_str::<serde_json::Value>(&reply.body).unwrap()
+        ),
+        (
+            202,
+            serde_json::json!({ "queued": "perf", "error": "no state" })
+        )
+    );
+}

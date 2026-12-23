@@ -217,6 +217,7 @@ fn raw(avail_kb: f64, busy: f64) -> MachineRaw {
             busy,
             total: if busy > 0.0 { 100.0 } else { 0.0 },
         },
+        cpu_percent: None,
         mem_total_kb: 16_000_000.0,
         mem_avail_kb: avail_kb,
         swap_total_kb: 0.0,

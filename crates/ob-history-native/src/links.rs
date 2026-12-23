@@ -144,36 +144,32 @@ fn status_state(status: &str) -> Option<&'static str> {
     })
 }
 
-/// `cachePrs`: the PRs of `repo` the top panel knows, or none when an entry is not what the panel writes.
-fn cache_prs(cache: &Obj, repo: &str) -> Option<Vec<Obj>> {
-    let mut out = Vec::new();
+/// `cachePrs`: the PRs of `repo` the top panel knows; an entry with no PR number is left out.
+fn cache_prs(cache: &Obj, repo: &str) -> Vec<Obj> {
+    cache
+        .get("links")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|link| {
+            let pr = link.get("pr")?;
 
-    for link in cache.get("links")?.as_array()? {
-        let Some(pr) = link.get("pr").filter(|pair| !pair.is_null()) else {
-            continue;
-        };
-
-        if pr.get("repo").and_then(Value::as_str) != Some(repo) {
-            continue;
-        }
-        out.push(cache_pr(link, pr)?);
-    }
-    Some(out)
+            (pr.get("repo").and_then(Value::as_str) == Some(repo)).then(|| cache_pr(link, pr))?
+        })
+        .collect()
 }
 
-/// The panel state a cache entry's `status` names; none when it is not a string.
-fn link_state(link: &Value) -> Option<&'static str> {
-    match link.get("status") {
-        None | Some(Value::Null) => Some("unknown"),
-        Some(Value::String(text)) if text.is_empty() => Some("unknown"),
-        Some(Value::String(text)) => status_state(text),
-        Some(_) => None,
-    }
+/// The panel state a cache entry's `status` names; `unknown` for anything else.
+fn link_state(link: &Value) -> &'static str {
+    link.get("status")
+        .and_then(Value::as_str)
+        .and_then(status_state)
+        .unwrap_or("unknown")
 }
 
 /// One cache entry's PR as the link keeps it.
 fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
-    let state = link_state(link)?;
+    let state = link_state(link);
     let mut pair = Obj::new();
 
     pair.insert(
@@ -204,9 +200,11 @@ fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
     if let Some(layer) = pr.get("layer").filter(|value| !value.is_null()) {
         pair.insert("layer".to_owned(), layer.clone());
     }
-    let stack = pr.get("stack")?.as_array()?;
-
-    if !stack.is_empty() {
+    if let Some(stack) = pr
+        .get("stack")
+        .and_then(Value::as_array)
+        .filter(|stack| !stack.is_empty())
+    {
         pair.insert("stack".to_owned(), Value::Array(stack.clone()));
     }
 
@@ -218,15 +216,17 @@ fn number(pr: &Obj) -> Option<f64> {
     pr.get("number").and_then(Value::as_f64)
 }
 
-/// `prs.set(n, mergePr(prs.get(n), now))`: a later sighting wins, keeping what an earlier one knew.
-fn merge_pr(prs: &mut Vec<Obj>, now: Obj) -> Option<()> {
-    let num = number(&now)?;
+/// `prs.set(n, mergePr(prs.get(n), now))`: a later sighting wins, keeping what an earlier one knew. A PR with no number
+/// is left out.
+fn merge_pr(prs: &mut Vec<Obj>, now: Obj) {
+    let Some(num) = number(&now) else {
+        return;
+    };
 
     match prs.iter_mut().find(|pr| number(pr) == Some(num)) {
         Some(old) => old.extend(now),
         None => prs.push(now),
     }
-    Some(())
 }
 
 /// `byNumber`: one entry per number, lowest first.
@@ -284,14 +284,14 @@ fn put<Item>(entries: &mut Vec<(String, Item)>, name: &str, value: Item) {
     }
 }
 
-/// The objects in the array field `key` of `v`, none when one is not an object.
-fn objects(value: Option<&Value>, key: &str) -> Option<Vec<Obj>> {
+/// The objects in the array field `key` of `v`; what is not an object is left out.
+fn objects(value: Option<&Value>, key: &str) -> Vec<Obj> {
     value
         .and_then(|value| value.get(key))
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .map(|obj| obj.as_object().cloned())
+        .filter_map(|obj| obj.as_object().cloned())
         .collect()
 }
 
@@ -302,24 +302,20 @@ fn claim_link(
     prev: Option<&Obj>,
     slug: Option<String>,
     cache: &Obj,
-) -> Option<Obj> {
+) -> Obj {
     let mut prs: Vec<Obj> = Vec::new();
 
-    for pair in objects(prev.map(|pair| Value::Object(pair.clone())).as_ref(), "prs")? {
-        merge_pr(&mut prs, pair)?;
+    for pair in objects(prev.map(|pair| Value::Object(pair.clone())).as_ref(), "prs") {
+        merge_pr(&mut prs, pair);
     }
-    let claimed_pr = match &claim.pr {
-        None => None,
-        Some(number) if number.is_number() => Some(number.clone()),
-        Some(_) => return None,
-    };
+    let claimed_pr = claim.pr.clone().filter(Value::is_number);
 
-    for pair in cache_prs(cache, repo)? {
-        merge_pr(&mut prs, pair)?;
+    for pair in cache_prs(cache, repo) {
+        merge_pr(&mut prs, pair);
     }
 
     if let Some(number) = &claimed_pr {
-        merge_claimed_pr(&mut prs, repo, claim, cache, number)?;
+        merge_claimed_pr(&mut prs, repo, claim, cache, number);
     }
     let mut link = Obj::new();
 
@@ -330,7 +326,7 @@ fn claim_link(
     );
 
     insert_claim_fields(&mut link, claim, slug, claimed_pr);
-    Some(link)
+    link
 }
 
 /// The claim's own PR, merged once the cache says every claimed branch merged.
@@ -340,8 +336,8 @@ fn merge_claimed_pr(
     claim: &RepoClaim,
     cache: &Obj,
     number: &Value,
-) -> Option<()> {
-    merge_pr(prs, Obj::from_iter([("number".to_owned(), number.clone())]))?;
+) {
+    merge_pr(prs, Obj::from_iter([("number".to_owned(), number.clone())]));
 
     if cache
         .get("merged")
@@ -359,10 +355,8 @@ fn merge_claimed_pr(
                 ("number".to_owned(), number.clone()),
                 ("state".to_owned(), Value::from("merged")),
             ]),
-        )?;
+        );
     }
-
-    Some(())
 }
 
 /// The slug, branch, claimed PR and rebound-from of a link, for the ones that have them.
@@ -626,11 +620,11 @@ fn enrich(mut pr: Obj, slug: &str, gh: Gh<'_>, noted: &Obj, now: f64) -> Obj {
 }
 
 /// `withNoted` (or `enrich`, for a PR whose lifecycle is not known yet) over a repo's PRs, then `byNumber`.
-fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Option<Value> {
+fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Value {
     let slug = repo.get("slug").and_then(Value::as_str).map(str::to_owned);
     let mut prs = Vec::new();
 
-    for mut pr in objects(Some(&Value::Object(repo.clone())), "prs")? {
+    for mut pr in objects(Some(&Value::Object(repo.clone())), "prs") {
         let state = pr.get("state").and_then(Value::as_str);
         let wants_lookup = state != Some("merged")
             || pr
@@ -663,18 +657,25 @@ fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Opti
         "prs".to_owned(),
         Value::Array(by_number(prs).into_iter().map(Value::Object).collect()),
     );
-    Some(Value::Object(repo))
+    Value::Object(repo)
 }
 
 /// The work items of the snapshot, then those the top cache's item links name.
-fn items_of(old: Option<&Value>, cache: &Obj) -> Option<Vec<Obj>> {
-    let mut items = objects(old, "items")?;
+fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
+    let mut items = objects(old, "items");
 
-    for link in cache.get("links")?.as_array()? {
-        let Some(item) = link.get("item").filter(|idx| !idx.is_null()) else {
+    for link in cache
+        .get("links")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(item) = link.get("item") else {
             continue;
         };
-        let id = item.get("id")?.as_str()?;
+        let Some(id) = item.get("id").and_then(Value::as_str) else {
+            continue;
+        };
         let mut next = Obj::new();
 
         next.insert("id".to_owned(), Value::from(id));
@@ -705,23 +706,20 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Option<Vec<Obj>> {
             None => items.push(next),
         }
     }
-    Some(items)
+    items
 }
 
 /// The links of `ws` now, merged over its previous snapshot.
 #[must_use]
-pub(crate) fn read_links(
-    ws: &str,
-    state: &Claimed<'_>,
-    src: &Sources<'_>,
-    now: f64,
-) -> Option<Value> {
+pub(crate) fn read_links(ws: &str, state: &Claimed<'_>, src: &Sources<'_>, now: f64) -> Value {
     let cache = top_cache(src.meta, ws);
     let old = snapshot(src.meta, ws);
     let mut repos: Vec<(String, Obj)> = Vec::new();
 
-    for rule in objects(old.as_ref(), "repos")? {
-        let name = rule.get("repo")?.as_str()?.to_owned();
+    for rule in objects(old.as_ref(), "repos") {
+        let Some(name) = rule.get("repo").and_then(Value::as_str).map(str::to_owned) else {
+            continue;
+        };
 
         put(&mut repos, &name, rule);
     }
@@ -735,7 +733,7 @@ pub(crate) fn read_links(
             prev.and_then(|pr| pr.get("slug")?.as_str())
                 .map(str::to_owned)
         });
-        let link = claim_link(repo, claim, prev, slug, &cache)?;
+        let link = claim_link(repo, claim, prev, slug, &cache);
 
         put(&mut repos, repo, link);
     }
@@ -743,8 +741,8 @@ pub(crate) fn read_links(
     let full = repos
         .into_iter()
         .map(|(_, rule)| with_greens(rule, &noted, src.gh, now))
-        .collect::<Option<Vec<_>>>()?;
-    let items = items_of(old.as_ref(), &cache)?;
+        .collect::<Vec<_>>();
+    let items = items_of(old.as_ref(), &cache);
     let mut links = Obj::new();
 
     links.insert("v".to_owned(), Value::from(1));
@@ -767,7 +765,7 @@ pub(crate) fn read_links(
     {
         links.insert("created".to_owned(), Value::from(created));
     }
-    Some(Value::Object(links))
+    Value::Object(links)
 }
 
 /// `writeSnapshot`: keep `links` for `ws`, by rename, so a reader never sees half a file.
@@ -818,6 +816,49 @@ pub(crate) fn owner_repo(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn malformed_entries_are_left_out_of_the_links() {
+        use super::{Claimed, RepoClaim, Sources, read_links};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = dir.path();
+        std::fs::create_dir_all(meta.join("top")).expect("top");
+        std::fs::write(
+            meta.join("top/w1.json"),
+            r#"{"at":1,"links":[
+                {"status":7,"pr":{"repo":"app","number":3}},
+                {"status":"merged","pr":{"repo":"app"}},
+                {"item":{}}
+            ]}"#,
+        )
+        .expect("cache");
+        let claim: RepoClaim = serde_json::from_str(r#"{"pr":"12"}"#).expect("claim");
+
+        let links = read_links(
+            "w1",
+            &Claimed {
+                repos: vec![("app", &claim)],
+                created: None,
+                agent: None,
+            },
+            &Sources {
+                meta,
+                root: meta,
+                slug: &|_| None,
+                gh: None,
+            },
+            0.0,
+        );
+
+        assert_eq!(
+            (&links["repos"], &links["items"]),
+            (
+                &serde_json::json!([{ "repo": "app", "prs": [{ "number": 3, "state": "unknown" }] }]),
+                &serde_json::json!([])
+            )
+        );
+    }
+
     use super::*;
 
     use pretty_assertions::assert_eq;

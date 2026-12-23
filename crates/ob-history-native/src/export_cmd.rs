@@ -211,6 +211,7 @@ pub(crate) fn serve_export(
             let online: Option<Gh<'_>> = if flags.offline { None } else { Some(gh) };
 
             links_of(meta, Some(name), now, Lookup { slug, gh: online }, true)
+                .ok()
                 .and_then(|value| value.into_iter().next())
                 .map(|(_, line)| line)
                 .or_else(|| crate::links::snapshot(meta, name))

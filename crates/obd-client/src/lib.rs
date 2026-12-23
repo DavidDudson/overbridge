@@ -195,7 +195,12 @@ impl Client {
         if self.disabled || self.serve_cmd.is_empty() || !self.claim_start(now) {
             return false;
         }
-        spawn(&self.serve_cmd).is_ok()
+        spawn(&self.serve_cmd)
+            .inspect_err(|err| {
+                let cmd = self.serve_cmd.join(" ");
+                note_start_error(&meta_dir(&self.root), &format!("{cmd}: {err}"));
+            })
+            .is_ok()
     }
 
     /// Ask whether the server runs the merged-PR sweep (`GET /sweep`), the request a sidebar sends so the server stays up while one is
@@ -302,6 +307,26 @@ pub(crate) fn spawn_detached(cmd: &[String]) -> io::Result<()> {
         let _status = child.wait().is_ok();
     });
     Ok(())
+}
+
+/// Where a failed server start leaves why: a detached start has no stderr, and `server status` shows it.
+const START_ERROR_FILE: &str = "server.start-error";
+
+/// Keep why the last start failed. A view: a failed write is dropped.
+pub(crate) fn note_start_error(meta: &Path, why: &str) {
+    let _written = fs::write(meta.join(START_ERROR_FILE), why).is_ok();
+}
+
+pub(crate) fn clear_start_error(meta: &Path) {
+    let _removed = fs::remove_file(meta.join(START_ERROR_FILE)).is_ok();
+}
+
+/// Why the last start failed, when one did.
+pub(crate) fn start_error(meta: &Path) -> Option<String> {
+    fs::read_to_string(meta.join(START_ERROR_FILE))
+        .ok()
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
 }
 
 #[cfg(test)]
@@ -539,6 +564,10 @@ mod tests {
         let item = client(tmp.path(), false);
         assert!(!item.start_server(|_| Err(io::Error::other("no such program")), at(1_000)));
         assert!(!item.claim_start(at(1_001)));
+        assert_eq!(
+            start_error(&meta_dir(&item.root)),
+            Some("overbridge serve: no such program".to_owned())
+        );
     }
 
     // (reply, wants a start)

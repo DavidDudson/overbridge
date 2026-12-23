@@ -2,12 +2,11 @@
 //!
 //! One rebuild of `<meta>/perf.json` within a window (`ob_cache` key `perf`: 5 s, a stale set served for 60 s while one builds). The rebuild is
 //! `ob_history_native::refresh_perf` on a blocking thread; `perf` and `stats` are published once it has. The reply is `{served, error?}`, 202
-//! `{queued: "perf"}` under `async=1`. A rebuild that port cannot do exactly as TypeScript does (the links of a claimed workspace) is a
-//! failure the TS server answers: `answer` returns none when it fails with nothing to serve.
+//! `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, GetOptions, Options, Served};
@@ -26,7 +25,8 @@ const STALE_MS: i64 = 60_000;
 struct Inner {
     meta: std::path::PathBuf,
     cache: Cache<i64>,
-    declined: AtomicBool,
+    /// Why the last rebuild failed, so an `async=1` caller hears of it on its next call.
+    last_error: Mutex<Option<String>>,
 }
 
 /// The perf refresher.
@@ -52,9 +52,19 @@ impl PerfHandle {
                     max_in_flight: 1,
                     ..Options::default()
                 }),
-                declined: AtomicBool::new(false),
+                last_error: Mutex::new(None),
             }),
         }
+    }
+
+    /// Why the last rebuild failed; none when it worked or none ran.
+    #[must_use]
+    pub(crate) fn last_error(&self) -> Option<String> {
+        self.inner
+            .last_error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -73,7 +83,14 @@ impl Inner {
             .await
             .map_err(|err| err.to_string())?;
 
-        self.declined.store(built.is_err(), Ordering::SeqCst);
+        let failed = built.as_ref().err().map(|why| why.0.clone());
+        if let Some(error) = &failed {
+            tracing::warn!(error, "could not rebuild perf.json");
+        }
+        *self
+            .last_error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = failed;
 
         built.map(|()| now_ms()).map_err(|why| why.0)
     }
@@ -103,12 +120,8 @@ pub(crate) fn is_async(query: Option<&str>) -> bool {
     flag(query, "async")
 }
 
-/// Answer one `POST /refresh/perf`; none when the TS server must.
-pub(crate) async fn answer(
-    handle: &PerfHandle,
-    events: &Events,
-    query: Option<&str>,
-) -> Option<Reply> {
+/// Answer one `POST /refresh/perf`; 502 `{error}` when the rebuild failed and there is nothing to serve.
+pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&str>) -> Reply {
     let inner = Arc::clone(&handle.inner);
     let fetch = move || -> Pin<Box<dyn Future<Output = Result<i64, String>> + Send>> {
         Box::pin(inner.rebuild())
@@ -133,10 +146,9 @@ pub(crate) async fn answer(
                 out.insert("error".to_owned(), Value::from(text));
             }
 
-            Some(Reply::json(200, &Value::Object(out)))
+            Reply::json(200, &Value::Object(out))
         }
-        Err(_) if handle.inner.declined.load(Ordering::SeqCst) => None,
-        Err(err) => Some(Reply::json(502, &json!({ "error": err.0 }))),
+        Err(err) => Reply::json(502, &json!({ "error": err.0 })),
     }
 }
 
@@ -144,13 +156,26 @@ pub(crate) async fn answer(
 mod tests {
     use super::*;
 
-    fn served(reply: Option<Reply>) -> (u16, Value) {
-        reply.map_or((0, Value::Null), |got| {
-            (
-                got.status,
-                serde_json::from_str(&got.body).unwrap_or_default(),
-            )
-        })
+    fn served(got: &Reply) -> (u16, Value) {
+        (
+            got.status,
+            serde_json::from_str(&got.body).unwrap_or_default(),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_failed_rebuild_answers_and_keeps_why() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(meta_dir(dir.path())).expect("meta");
+        std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
+        let why = "cannot read state.json: EOF while parsing an object at line 1 column 1";
+        let handle = PerfHandle::new(dir.path());
+        let got = served(&answer(&handle, &Events::default(), None).await);
+
+        assert_eq!(
+            (got, handle.last_error()),
+            ((502, json!({ "error": why })), Some(why.to_owned()))
+        );
     }
 
     #[tokio::test]
@@ -158,8 +183,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let handle = PerfHandle::new(dir.path());
         let events = Events::default();
-        let first = served(answer(&handle, &events, None).await);
-        let again = served(answer(&handle, &events, None).await);
+        let first = served(&answer(&handle, &events, None).await);
+        let again = served(&answer(&handle, &events, None).await);
 
         assert_eq!(
             (first, again),
