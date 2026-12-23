@@ -652,8 +652,8 @@ mod tests {
     #[test]
     fn a_card_under_the_pointer_changes_group_only_after_it_leaves() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let before = [("a", "working"), ("b", "working")];
-        let after = [("a", "working"), ("b", "waiting-for-input")];
+        let before = [("a", "burning-tokens"), ("b", "burning-tokens")];
+        let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
 
         assert_eq!(controller.hover("b", true), false);
@@ -668,7 +668,7 @@ mod tests {
     #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        controller.apply_sidebar(&read(&[("a", "working")]))?;
+        controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
 
         assert_eq!(controller.workspaces().selected().is_none(), true);
         press(&mut controller, "enter", Modifiers::NONE, None);

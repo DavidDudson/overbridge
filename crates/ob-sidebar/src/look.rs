@@ -270,7 +270,7 @@ pub(crate) enum Tone {
 }
 
 /// The title tone of a card in `group`, so one colour means one thing: bold red a failure and bold yellow anything else
-/// that waits on you, blue an agent working, dim the rest.
+/// that waits on you, blue an agent burning tokens, dim the rest.
 pub(crate) const fn group_tone(group: Group) -> Tone {
     match group {
         Group::Stuck | Group::CiFailing | Group::Conflict => Tone::Bold(Color::Red),
@@ -280,7 +280,7 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
         | Group::Requests
         | Group::ReviewReady
         | Group::ChangesRequested => Tone::Bold(Color::Yellow),
-        Group::Working => Tone::Color(Color::Blue),
+        Group::BurningTokens => Tone::Color(Color::Blue),
         Group::WaitingOnChecks
         | Group::WaitingOnOthers
         | Group::Idle

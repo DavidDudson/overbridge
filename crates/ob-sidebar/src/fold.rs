@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn a_folded_group_keeps_its_first_card_and_the_selected_one() {
         let list = [working("a"), working("b"), working("c"), working("d")];
-        let folds = BTreeMap::from([("working".to_owned(), 4)]);
+        let folds = BTreeMap::from([("burning-tokens".to_owned(), 4)]);
 
         assert_eq!(
             tabs(&fold_entries(&list, &folds, Some("c"))),
@@ -104,11 +104,11 @@ mod tests {
     #[test]
     fn a_group_that_grew_opens_again() {
         let list = [working("a"), working("b"), working("c")];
-        let folds = BTreeMap::from([("working".to_owned(), 2)]);
+        let folds = BTreeMap::from([("burning-tokens".to_owned(), 2)]);
         let folded = fold_entries(&list, &folds, None);
 
-        assert_eq!(folded.grown, ["working"]);
+        assert_eq!(folded.grown, ["burning-tokens"]);
         assert_eq!(folded.list.len(), 3);
-        assert_eq!(folded.counts.get("working"), Some(&3));
+        assert_eq!(folded.counts.get("burning-tokens"), Some(&3));
     }
 }

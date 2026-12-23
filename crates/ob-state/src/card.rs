@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::group::is_check_action;
 use crate::model::{
     Agent, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch,
 };
@@ -104,6 +105,24 @@ fn agent_items(state: &State) -> Vec<Item> {
         Agent::Blocked { .. } => Vec::new(),
         Agent::Ended { unsaved: true } => vec![item("failure.unsaved")],
         Agent::Ended { unsaved: false } => vec![item("rest.ended")],
+        Agent::Working { action } if is_check_action(action.as_deref()) => {
+            // the check queue's own item says more, when there is one
+            let listed = matches!(
+                state.phase,
+                Phase::Check {
+                    run: CheckRun::Queued { .. } | CheckRun::Running { .. }
+                }
+            );
+            let name = action
+                .as_deref()
+                .and_then(|action| action.strip_prefix("checking:"))
+                .map(str::to_owned);
+
+            (!listed)
+                .then(|| with_detail("run.check", name))
+                .into_iter()
+                .collect()
+        }
         Agent::Working { action } => {
             let text = [phase_word(&state.phase), action.as_deref()]
                 .into_iter()

@@ -95,7 +95,7 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
                 Event::Phase(PhaseEvent::Set(PhaseSet::Implementing)),
                 comment,
             ],
-            want("1 comment to approve", &["working · implement:Edit"]),
+            want("1 comment to approve", &["burning tokens · implement:Edit"]),
         ),
         (
             "check queued",
@@ -105,7 +105,7 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
         (
             "check running",
             vec![start(), queued.clone(), started.clone()],
-            want("checking · lint", &["agent idle"]),
+            want("waiting on checks · lint", &["agent idle"]),
         ),
         (
             "check failed with the agent gone",
@@ -115,7 +115,7 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
         (
             "check failed with the agent fixing",
             vec![start(), working(None), queued, started, failed],
-            want("working · check:fix", &["check failing · lint"]),
+            want("burning tokens · check:fix", &["check failing · lint"]),
         ),
     ]
 }
@@ -160,7 +160,7 @@ fn pr_scenarios() -> Vec<Scenario> {
                 opened(),
                 gh(GhEvent::ChangesRequested),
             ],
-            want("working", &["changes requested"]),
+            want("burning tokens", &["changes requested"]),
         ),
         (
             "changes requested, agent idle",

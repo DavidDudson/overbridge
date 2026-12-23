@@ -384,7 +384,7 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     let badges = || {
         vec![
             Badge {
-                group: SidebarGroup::Working,
+                group: SidebarGroup::BurningTokens,
                 names: vec!["ws1".to_owned(), "ws2".to_owned()],
             },
             Badge {

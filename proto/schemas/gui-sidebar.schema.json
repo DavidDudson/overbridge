@@ -173,7 +173,7 @@
           "description": "Absent without a fresh reading."
         },
         "group": {
-          "description": "The sidebar group's key (`comment-proposals`, `working`, ...); absent from a server that predates it.",
+          "description": "The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.",
           "type": [
             "string",
             "null"

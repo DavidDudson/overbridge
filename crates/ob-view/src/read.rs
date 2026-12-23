@@ -193,7 +193,10 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
         return None;
     }
 
-    let state = if *known == "done" && (subagents > 0 || live_bg > 0) {
+    // running subagents are Claude working; a background shell alone is not
+    let state = if *known == "done" && subagents > 0 {
+        "busy"
+    } else if *known == "done" && live_bg > 0 {
         "bg"
     } else {
         known
