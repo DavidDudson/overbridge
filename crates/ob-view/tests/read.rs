@@ -346,6 +346,44 @@ fn an_agent_file_is_dropped_when_stale_and_a_malformed_field_is_read_past() -> R
 }
 
 #[test]
+fn a_done_agent_reads_busy_while_its_subagents_run() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let now = u64::try_from(
+        std::time::UNIX_EPOCH
+            .elapsed()
+            .map_err(|err| err.to_string())?
+            .as_millis(),
+    )
+    .map_err(|err| err.to_string())?;
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"a": {"repos": {}}}}),
+    )?;
+    put(meta, "agent/a.json", &json!({"state": "done", "at": now}))?;
+    put(meta, "agent/a.sub/one", &json!({}))?;
+
+    let got = view(
+        meta,
+        "sidebar",
+        Probe {
+            now_ms: now,
+            alive: &|_| false,
+        },
+    )
+    .map_err(|err| err.to_string())?;
+    let row = &got["workspaces"][0];
+
+    assert_eq!(
+        (&row["agent"]["state"], &row["group"]),
+        (&json!("busy"), &json!("burning-tokens"))
+    );
+    Ok(())
+}
+
+#[test]
 fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
