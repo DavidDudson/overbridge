@@ -107,7 +107,9 @@ pub fn agent_detail(
         return None;
     }
     let agents = subagents.saturating_add(live_bg);
-    let state = if *known == "done" && agents > 0 {
+    let state = if *known == "done" && subagents > 0 {
+        "busy"
+    } else if *known == "done" && live_bg > 0 {
         "bg"
     } else {
         known
@@ -183,6 +185,19 @@ mod tests {
         let found = agent_detail(dir.path(), "w", 1.0, &|_| alive).expect("a state");
 
         assert_eq!((found.agents, found.state.as_str()), (agents, state));
+    }
+
+    #[test]
+    fn done_with_a_running_subagent_reads_busy() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent/w.sub")).expect("mkdir");
+        std::fs::write(dir.path().join("agent/w.json"), r#"{"state":"done"}"#).expect("write");
+        std::fs::write(dir.path().join("agent/w.sub/one"), "").expect("write");
+
+        assert_eq!(
+            agent_state(dir.path(), "w", 1.0, &|_| false).as_deref(),
+            Some("busy")
+        );
     }
 
     #[rstest]

@@ -79,7 +79,7 @@ fn running_subagents(meta: &Path, tab: &str, now: i128) -> usize {
 }
 
 /// The tab's state from `agent/<tab>.json` (`readAgentState`): none when unreadable, unknown or stale; `done` reads as
-/// `bg` while a subagent or a background shell recorded with it lives.
+/// `busy` while a subagent runs, else `bg` while a background shell recorded with it lives.
 pub(crate) fn live_state(meta: &Path, tab: &str, now: i128) -> Option<&'static str> {
     let record = std::fs::read_to_string(meta.join("agent").join(format!("{tab}.json")))
         .ok()
@@ -106,7 +106,9 @@ pub(crate) fn live_state(meta: &Path, tab: &str, now: i128) -> Option<&'static s
         return None;
     }
 
-    Some(if state == "done" && (subagents > 0 || live_shells > 0) {
+    Some(if state == "done" && subagents > 0 {
+        "busy"
+    } else if state == "done" && live_shells > 0 {
         "bg"
     } else {
         state
@@ -259,7 +261,17 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Attention, landing_tab, pick};
+    use super::{Attention, landing_tab, live_state, pick};
+
+    #[test]
+    fn a_finished_turn_with_a_running_subagent_is_busy() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent/w.sub")).expect("mkdir");
+        std::fs::write(dir.path().join("agent/w.json"), r#"{"state":"done"}"#).expect("write");
+        std::fs::write(dir.path().join("agent/w.sub/one"), "").expect("write");
+
+        assert_eq!(live_state(dir.path(), "w", 0), Some("busy"));
+    }
 
     fn tabs(states: &[(&str, Attention)]) -> Vec<(String, Attention)> {
         states

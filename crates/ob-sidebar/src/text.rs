@@ -3,7 +3,7 @@
 
 use ob_proto::agent::AgentState;
 use ob_proto::gui::StateCard;
-use ob_state::is_check_action;
+use ob_state::check_name;
 use ob_termtext::{Color, fit, plural, strip_control, text_width};
 
 use crate::entry::{Badge, BarCell, Entry, Finish, Progress, Section};
@@ -174,13 +174,8 @@ fn stage_of(progress: &Progress) -> Option<(&'static str, &'static str)> {
 
 /// What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one.
 fn busy_text(entry: &Entry) -> String {
-    if is_check_action(entry.action.as_deref()) {
-        let name = entry
-            .action
-            .as_deref()
-            .and_then(|action| action.strip_prefix("checking:"));
-
-        return join_filled(["waiting on checks", name.unwrap_or("")], " · ");
+    if let Some(name) = check_name(entry.action.as_deref()) {
+        return join_filled(["waiting on checks", name], " · ");
     }
 
     let stage = entry.progress.as_ref().and_then(stage_of);

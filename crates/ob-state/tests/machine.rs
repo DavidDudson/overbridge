@@ -113,6 +113,17 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
             want("stuck · check failed · lint", &["agent idle"]),
         ),
         (
+            "queued check call with changes requested",
+            vec![
+                start(),
+                working(Some("checking:lint")),
+                opened(),
+                gh(GhEvent::ChangesRequested),
+                queued.clone(),
+            ],
+            want("check queued · 2nd", &["changes requested"]),
+        ),
+        (
             "check failed with the agent fixing",
             vec![start(), working(None), queued, started, failed],
             want("burning tokens · check:fix", &["check failing · lint"]),

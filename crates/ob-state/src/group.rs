@@ -189,16 +189,16 @@ fn has(facts: &GroupFacts<'_>, kinds: &[&str]) -> bool {
     facts.pending.iter().any(|(kind, _)| kinds.contains(kind))
 }
 
-/// Whether a busy agent's running call is a check it waits on (`checking:lint`).
+/// The check a busy agent's running call waits on: `lint` of `checking:lint`.
 #[must_use]
-pub fn is_check_action(action: Option<&str>) -> bool {
-    action.is_some_and(|action| action.starts_with("checking:"))
+pub fn check_name(action: Option<&str>) -> Option<&str> {
+    action?.strip_prefix("checking:")
 }
 
 /// The headline of a busy agent when there is no card to read it from.
 #[must_use]
 pub fn busy_headline(action: Option<&str>) -> &'static str {
-    if is_check_action(action) {
+    if check_name(action).is_some() {
         "run.check"
     } else {
         "run.working"

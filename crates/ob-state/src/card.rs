@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::group::is_check_action;
+use crate::group::check_name;
 use crate::model::{
     Agent, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch,
 };
@@ -105,7 +105,7 @@ fn agent_items(state: &State) -> Vec<Item> {
         Agent::Blocked { .. } => Vec::new(),
         Agent::Ended { unsaved: true } => vec![item("failure.unsaved")],
         Agent::Ended { unsaved: false } => vec![item("rest.ended")],
-        Agent::Working { action } if is_check_action(action.as_deref()) => {
+        Agent::Working { action } if check_name(action.as_deref()).is_some() => {
             // the check queue's own item says more, when there is one
             let listed = matches!(
                 state.phase,
@@ -113,10 +113,7 @@ fn agent_items(state: &State) -> Vec<Item> {
                     run: CheckRun::Queued { .. } | CheckRun::Running { .. }
                 }
             );
-            let name = action
-                .as_deref()
-                .and_then(|action| action.strip_prefix("checking:"))
-                .map(str::to_owned);
+            let name = check_name(action.as_deref()).map(str::to_owned);
 
             (!listed)
                 .then(|| with_detail("run.check", name))
@@ -312,6 +309,20 @@ pub fn card(state: &State, registry: &Registry) -> Card {
         })
         .collect();
     lines.sort_by_key(|(class, rank, _)| (*class, *rank));
+
+    // blocked on a check, the agent fixes nothing yet: the check leads over a demoted failure
+    let blocked = matches!(&state.agent, Agent::Working { action } if check_name(action.as_deref()).is_some());
+    if blocked
+        && lines
+            .first()
+            .is_some_and(|(_, _, line)| line.key.starts_with("fixing."))
+        && let Some(at) = lines
+            .iter()
+            .position(|(_, _, line)| matches!(line.key.as_str(), "run.check" | "wait.check"))
+    {
+        let check = lines.remove(at);
+        lines.insert(0, check);
+    }
 
     let mut ordered = lines.into_iter().map(|(_, _, line)| line);
     let headline = ordered

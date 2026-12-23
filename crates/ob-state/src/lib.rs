@@ -27,7 +27,7 @@ pub use event::{
 };
 pub use gauge::{Gauge, gauge_of};
 pub use group::{
-    Block, Group, GroupFacts, Rank, busy_headline, group_of, is_check_action, order, rank_of,
+    Block, Group, GroupFacts, Rank, busy_headline, check_name, group_of, order, rank_of,
 };
 pub use label::{Headline, card_id, sidebar_label};
 pub use model::{
