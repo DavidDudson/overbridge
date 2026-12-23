@@ -393,9 +393,11 @@ impl RenderOnce for TerminalSample {
         let palette = Palette::from(&self.theme);
         state.update(cx, |view, _| view.set_palette(palette));
         div()
+            .relative()
             .w(px(f32::from(CODE_WIDTH)))
             .h(px(TERMINAL_HEIGHT))
             .child(state)
+            .child(div().absolute().inset_0().block_mouse_except_scroll())
     }
 }
 
