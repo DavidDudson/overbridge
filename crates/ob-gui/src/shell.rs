@@ -1046,7 +1046,7 @@ impl Shell {
                 .overflow_y_scroll()
                 .track_scroll(&self.gallery_scroll)
                 .bg(rgb(self.theme.color(Token::Deck).hex()))
-                .child(component_gallery::section())
+                .child(component_gallery::section(&self.theme))
                 .child(lines_view::listed(&rows, &self.theme))
         })
     }

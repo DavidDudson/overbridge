@@ -83,6 +83,8 @@ macro_rules! values {
 values! {
     /// Fixed dimensions of the chrome, in pixels.
     size:
+    /// The side of an icon or status glyph.
+    ICON = 16,
     /// A menu or list row.
     ROW = 28,
     /// A workspace card.
