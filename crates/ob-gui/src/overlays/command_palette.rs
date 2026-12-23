@@ -253,6 +253,8 @@ impl CommandPalette {
             palette.state.clone()
         });
         let top = px(f32::from(window.viewport_size().height) / 6.0);
+        // The last search is not part of the next one.
+        state.update(cx, |state, cx| state.set_query("", window, cx));
         let palette = palette.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
@@ -286,16 +288,11 @@ impl CommandPalette {
     }
 
     fn command(&self, query: &str, this: WeakEntity<Self>) -> Command {
-        let retyped = self.state.clone();
         let command = Command::new(&self.state)
             .filterable(false)
             .bordered(false)
             .large()
             .placeholder("Go to or run")
-            // A new query starts again from its first result.
-            .on_query(move |_, window, cx| {
-                retyped.update(cx, |state, cx| state.set_selected_index(None, window, cx));
-            })
             .on_confirm(move |at, window, cx| {
                 this.update(cx, |palette, cx| palette.choose(at, window, cx))
                     .unwrap_or_default();

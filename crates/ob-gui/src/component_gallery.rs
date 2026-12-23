@@ -774,8 +774,13 @@ impl RenderOnce for PaletteSample {
         let palette = held.read(cx).clone();
         palette.update(cx, |palette, _| palette.set_theme(self.theme.clone()));
         let target = palette.clone();
-        let opener = Button::new((self.id, 1_usize), "Open palette", &self.theme)
-            .on_click(move |_, window, cx| CommandPalette::open(&target, window, cx));
+        let typed = self.query;
+        let opener = Button::new((self.id, 1_usize), "Open palette", &self.theme).on_click(
+            move |_, window, cx| {
+                CommandPalette::open(&target, window, cx);
+                target.update(cx, |palette, cx| palette.set_query(typed, window, cx));
+            },
+        );
         div()
             .flex()
             .flex_col()
