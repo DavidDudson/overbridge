@@ -6,8 +6,8 @@ use std::time::Duration;
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{
-    Agent, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, Sidebar, SidebarRow,
-    StateCard, UsageLimits,
+    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, Sidebar,
+    SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{Gauge, GroupFacts, Headline, Limit, Limits, card_id, rank_of, sidebar_label};
 use serde::Deserialize;
@@ -141,6 +141,9 @@ pub struct AgentInput {
     pub state: Option<StateCard>,
     #[serde(default)]
     pub browser: Option<BrowserCard>,
+    /// Filled by the daemon, which reads the config this crate does not.
+    #[serde(default)]
+    pub settings: Option<AgentSettings>,
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
@@ -290,5 +293,6 @@ pub fn agent(input: AgentInput) -> Agent {
         turn: input.turn,
         state: input.state,
         browser: input.browser,
+        settings: input.settings,
     }
 }

@@ -36,6 +36,29 @@ pub fn at_rest(state: Option<&str>) -> bool {
     state.is_none_or(|word| AT_REST.contains(&word))
 }
 
+/// Whether no turn is in progress, for work that waits for one to end.
+///
+/// A record too old to show still counts by its word, so a long idle agent is at rest and a stale `busy` is not; no record
+/// at all means no turn ran.
+#[must_use]
+pub fn turn_over(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> bool {
+    if let Some(state) = agent_state(meta, ws, now, alive) {
+        return at_rest(Some(&state));
+    }
+
+    fs::read_to_string(agent_state_path(meta, ws)).map_or(true, |text| {
+        serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|record| {
+                record
+                    .get("state")?
+                    .as_str()
+                    .map(|word| at_rest(Some(word)))
+            })
+            .unwrap_or(false)
+    })
+}
+
 /// The modification time of `path` in epoch ms, as `statSync(..).mtimeMs`.
 fn mtime_ms(path: &Path) -> Option<f64> {
     let since = fs::metadata(path)
@@ -131,6 +154,28 @@ mod tests {
     use rstest::rstest;
 
     use super::{agent_detail, agent_state, at_rest, stale_ms};
+
+    #[rstest]
+    #[case::long_idle(Some(r#"{"state":"done","at":1}"#), true)]
+    #[case::stale_busy(Some(r#"{"state":"busy","at":1}"#), false)]
+    #[case::fresh_busy(Some(r#"{"state":"busy","at":999999000}"#), false)]
+    #[case::no_record(None, true)]
+    #[case::corrupt(Some("x"), false)]
+    fn a_turn_is_over_by_the_recorded_word_however_old(
+        #[case] text: Option<&str>,
+        #[case] want: bool,
+    ) {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent")).expect("mkdir");
+        if let Some(text) = text {
+            std::fs::write(dir.path().join("agent/w.json"), text).expect("write");
+        }
+
+        assert_eq!(
+            super::turn_over(dir.path(), "w", 1_000_000_000.0, &|_| true),
+            want
+        );
+    }
 
     fn state_of(text: &str, now: f64, alive: bool) -> Option<String> {
         let dir = tempfile::tempdir().expect("tmp");

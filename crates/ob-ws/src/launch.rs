@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use ob_config::EFFORTS;
+use ob_proto::gui::{AgentSettings, Setting, SettingSource};
 use ob_proto::state::AgentLaunch;
 
 /// Claude Code's Code Mode switch: `1` gives the agent only REPL and Poll, `0` its normal tools.
@@ -367,6 +368,41 @@ pub fn role_launch(model: Option<&str>, effort: Option<&str>) -> AgentLaunch {
         .collect();
 
     launch_of(BTreeMap::new(), args)
+}
+
+/// The model and effort a workspace's agent starts on and which layer set each: the workspace's own launch, else the
+/// root's `agent-launch`, else the implementer role.
+#[must_use]
+pub fn resolve_settings(
+    ws: &AgentLaunch,
+    root: Option<&AgentLaunch>,
+    role: Option<&AgentLaunch>,
+) -> AgentSettings {
+    let layers = [
+        (Some(ws), SettingSource::Workspace),
+        (root, SettingSource::Config),
+        (role, SettingSource::Role),
+    ];
+    let setting = |arg: &str| {
+        layers
+            .iter()
+            .find_map(|(launch, source)| {
+                flag_value((*launch)?, arg).map(|value| Setting {
+                    value: Some(value),
+                    source: source.clone(),
+                })
+            })
+            .unwrap_or(Setting {
+                value: None,
+                source: SettingSource::Default,
+            })
+    };
+
+    AgentSettings {
+        model: setting(MODEL_ARG),
+        effort: setting(EFFORT_ARG),
+        pending: false,
+    }
 }
 
 /// Whether the flags (before any `--`) set `arg`, as `arg value` or `arg=value`.

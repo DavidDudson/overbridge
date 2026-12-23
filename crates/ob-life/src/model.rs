@@ -1,4 +1,4 @@
-//! `overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force]`: restart the agent on another
+//! `overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]`: restart the agent on another
 //! model or effort level (`switchModel` in `src/relaunch.ts`), or with neither print the one the workspace's agent starts on, which layers the root config's
 //! `agent-launch` under the workspace's own launch.
 
@@ -16,10 +16,10 @@ use ob_ws::{
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::relaunch::{Change, Options, current_launch, relaunch};
+use crate::relaunch::{Applied, Change, Options, apply_when_idle, current_launch, relaunch};
 use crate::state::{Record, agent_of, read_workspace, require_ws};
 
-const USAGE: &str = "usage: overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force]";
+const USAGE: &str = "usage: overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]";
 const CHECK_USAGE: &str = "usage: overbridge model <name> --check";
 
 /// How long one model probe may run.
@@ -103,7 +103,11 @@ fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
 
 /// `overbridge model`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &["effort"], &["fresh", "force", "check"])?;
+    let parsed = parse(
+        words,
+        &["effort"],
+        &["fresh", "force", "check", "when-idle"],
+    )?;
     let effort = parsed.value("effort");
     let (asked, model) = match parsed.positionals.as_slice() {
         [asked] => (asked, None),
@@ -162,23 +166,33 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let next = format!(
         "`overbridge model {ws} {words}` restarted the agent on {on}; carry on with the task in progress"
     );
-    let handoff = relaunch(
-        ctx,
-        &ws,
-        &record,
-        &Options {
-            launch,
-            change: Change::Model,
-            next: Some(&next),
-            prompt: None,
-            session: if parsed.flag("fresh") {
-                SessionMode::Fresh
-            } else {
-                SessionMode::Continue
-            },
-            force: parsed.flag("force"),
+    let when_idle = parsed.flag("when-idle");
+    let opts = Options {
+        launch,
+        change: Change::Model,
+        next: Some(&next),
+        prompt: None,
+        session: if parsed.flag("fresh") {
+            SessionMode::Fresh
+        } else {
+            SessionMode::Continue
         },
-    )?;
+        force: parsed.flag("force"),
+        when_idle,
+    };
+
+    if when_idle {
+        let how = match apply_when_idle(ctx, &ws, &record, &opts)? {
+            Applied::Stored => "it applies at the agent's next start",
+            Applied::Restarting => "restarting the agent",
+            Applied::Waiting => "it applies when the current turn ends",
+        };
+
+        drop(writeln!(ctx.out, "{ws} set to {words}; {how}"));
+
+        return Ok(());
+    }
+    let handoff = relaunch(ctx, &ws, &record, &opts)?;
 
     drop(writeln!(
         ctx.out,

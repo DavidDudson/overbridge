@@ -361,6 +361,34 @@ pub struct Sidebar {
     pub server_version: Option<String>,
 }
 
+open_enum! {
+    /// Where a launch setting comes from, strongest first.
+    SettingSource {
+        Workspace => "workspace",
+        Config => "config",
+        Role => "role",
+        Default => "default",
+    }
+}
+
+/// One launch setting; no value when the agent picks its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Setting {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    pub source: SettingSource,
+}
+
+/// What the workspace's agent starts on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentSettings {
+    pub model: Setting,
+    pub effort: Setting,
+    /// A change waits for the turn in progress to end.
+    #[serde(default)]
+    pub pending: bool,
+}
+
 /// A workspace's agent file and last turn receipt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Agent {
@@ -374,6 +402,9 @@ pub struct Agent {
     /// The workspace's open browser panel; absent while none is running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserCard>,
+    /// Absent from a server that predates it, and for an agent that takes no model or effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<AgentSettings>,
 }
 
 /// A workspace's running browser panel (`overbridge browser open`).

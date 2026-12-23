@@ -16,7 +16,7 @@ use ob_pty::supervise::{
 };
 use ob_ws::{
     Handoff, LaunchFlags, Reason, agent_state, at_rest, is_empty_launch, launch_from_flags,
-    only_model_changed, only_shorthands, thaw_first_message, uses_claude_only,
+    only_model_changed, only_shorthands, thaw_first_message, turn_over, uses_claude_only,
     write as write_handoff,
 };
 
@@ -51,6 +51,24 @@ pub(crate) struct Options<'how> {
     pub(crate) prompt: Option<&'how str>,
     pub(crate) session: SessionMode,
     pub(crate) force: bool,
+    /// Apply from the next turn: never stop a turn in progress and send no message.
+    pub(crate) when_idle: bool,
+}
+
+/// What [`apply_when_idle`] did with the change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Applied {
+    /// No agent is running; its next start takes the change.
+    Stored,
+    /// The agent is restarting now.
+    Restarting,
+    /// The host restarts it when the turn in progress is over.
+    Waiting,
+}
+
+/// Whether obd hosts the agent: it records the agent itself as its launcher.
+const fn hosted(launcher: Launcher) -> bool {
+    launcher.pid == launcher.child
 }
 
 pub(crate) use ob_launch::current_launch;
@@ -82,7 +100,7 @@ fn assert_relaunchable(
     if is_removing(record, ctx.now_ms) {
         return Err(Failure::say(format!("{ws} is being removed")));
     }
-    if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
+    if !opts.when_idle && record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         return Err(Failure::say(format!(
             "{ws} is iceboxed; `overbridge thaw {ws}` starts its agent"
         )));
@@ -115,7 +133,7 @@ fn assert_relaunchable(
     let in_own_tab = caller.ws.as_deref() == Some(ws);
     let launcher = live_launcher(ctx, ws);
 
-    if in_own_tab && launcher.is_none() {
+    if !opts.when_idle && in_own_tab && launcher.is_none() {
         return Err(Failure::say(format!(
             "{ws}'s agent has no supervisor (an older overbridge started it), so a relaunch would close the tab it runs in; run `overbridge relaunch {ws}` from another tab"
         )));
@@ -127,7 +145,13 @@ fn assert_relaunchable(
         &|pid| pid_alive(pid.into()),
     );
 
-    if !(opts.force || (in_own_tab && caller.agent) || at_rest(state.as_deref())) {
+    let may_stop = if opts.when_idle {
+        launcher.is_none_or(hosted)
+    } else {
+        opts.force || (in_own_tab && caller.agent)
+    };
+
+    if !(may_stop || at_rest(state.as_deref())) {
         return Err(Failure::say(format!(
             "{ws}'s agent is {}; wait for it to finish, or pass --force to stop it now",
             state.unwrap_or_default()
@@ -150,6 +174,7 @@ fn signal_supervisor(
         session,
         prompt: prompt.to_owned(),
         requested_at_ms: now_ms(),
+        when_idle: false,
     };
 
     if write_relaunch_request(&meta, ws, &request).is_err() {
@@ -246,6 +271,67 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
     sent
 }
 
+fn store_launch(ctx: &mut Ctx<'_>, ws: &str, stored: Option<Value>) -> Result<(), Failure> {
+    with_state(ctx, |_ctx, state| {
+        let current = workspace(state, ws)?;
+
+        current.shift_remove("launch");
+
+        if let Some(launch) = stored {
+            current.insert("launch".to_owned(), launch);
+        }
+
+        Ok(())
+    })
+}
+
+/// Store `opts.launch` and restart `ws`'s agent on its conversation from its next turn, with no handoff and no message.
+pub(crate) fn apply_when_idle(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    record: &Record,
+    opts: &Options<'_>,
+) -> Result<Applied, Failure> {
+    let caller = current_caller(ctx)?;
+    let (_in_own_tab, launcher) = assert_relaunchable(ctx, ws, record, opts, &caller)?;
+    let stored = (!is_empty_launch(&opts.launch))
+        .then(|| serde_json::to_value(&opts.launch))
+        .transpose()
+        .map_err(|odd| Failure::say(odd.to_string()))?;
+
+    store_launch(ctx, ws, stored)?;
+
+    let Some(supervisor) = launcher else {
+        return Ok(Applied::Stored);
+    };
+
+    if !hosted(supervisor) {
+        let sent = signal_supervisor(ctx, ws, supervisor, "", opts.session);
+
+        return Ok(if sent {
+            Applied::Restarting
+        } else {
+            Applied::Stored
+        });
+    }
+    let meta = ctx.env.meta();
+    let request = RelaunchRequest {
+        session: opts.session,
+        prompt: String::new(),
+        requested_at_ms: now_ms(),
+        when_idle: true,
+    };
+
+    write_relaunch_request(&meta, ws, &request).map_err(|fault| Failure::say(fault.to_string()))?;
+    let now = std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0;
+
+    Ok(if turn_over(&meta, ws, now, &|pid| pid_alive(pid.into())) {
+        Applied::Restarting
+    } else {
+        Applied::Waiting
+    })
+}
+
 /// Write a handoff, store `opts.launch`, and restart `ws`'s agent on `/read-handoff`; returns the handoff path.
 pub(crate) fn relaunch(
     ctx: &mut Ctx<'_>,
@@ -282,17 +368,7 @@ pub(crate) fn relaunch(
         Some(serde_json::to_value(&opts.launch).map_err(|odd| Failure::say(odd.to_string()))?)
     };
 
-    with_state(ctx, |_ctx, state| {
-        let current = workspace(state, ws)?;
-
-        current.shift_remove("launch");
-
-        if let Some(launch) = stored {
-            current.insert("launch".to_owned(), launch);
-        }
-
-        Ok(())
-    })?;
+    store_launch(ctx, ws, stored)?;
 
     if let Some(supervisor) = launcher
         && signal_supervisor(ctx, ws, supervisor, &prompt, opts.session)
@@ -403,6 +479,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 SessionMode::Continue
             },
             force: parsed.flag("force"),
+            when_idle: false,
         },
     )?;
 

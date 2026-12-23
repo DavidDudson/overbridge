@@ -253,15 +253,16 @@ fn request_pending(meta: &Path, ws: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(&file) else {
         return false;
     };
-    let fresh = serde_json::from_str::<Value>(&text)
+    let request = serde_json::from_str::<Value>(&text)
         .ok()
-        .and_then(|raw| ob_pty::supervise::parse_relaunch_request(&raw, now_ms()))
-        .is_some();
-    if !fresh {
+        .and_then(|raw| ob_pty::supervise::parse_relaunch_request(&raw, now_ms()));
+    let Some(request) = request else {
         drop(std::fs::remove_file(&file));
-    }
 
-    fresh
+        return false;
+    };
+
+    !request.when_idle || resting(meta, ws)
 }
 
 /// What a restart needs: the agent's extra arguments, the streak it carries and how long to wait first.
@@ -291,8 +292,8 @@ fn answer_relaunch(session: &Session, asked: &mut Option<Instant>) {
     }
 }
 
-/// Wait until the agent exits, ending it when a relaunch is requested.
-async fn wait_for_exit(session: &Session, sup: &Supervise) {
+/// Wait until the agent exits, ending it when a relaunch is requested; whether it was ended for one.
+async fn wait_for_exit(session: &Session, sup: &Supervise) -> bool {
     let mut asked: Option<Instant> = None;
     while session.running() {
         tokio::time::sleep(POLL).await;
@@ -300,6 +301,15 @@ async fn wait_for_exit(session: &Session, sup: &Supervise) {
             answer_relaunch(session, &mut asked);
         }
     }
+
+    asked.is_some()
+}
+
+/// Whether a turn is over, as far as the hook recorded it. No record is not rest: a long call's `busy` goes stale.
+fn resting(meta: &Path, ws: &str) -> bool {
+    let now = Duration::from_millis(now_ms()).as_secs_f64() * 1000.0;
+
+    ob_ws::turn_over(meta, ws, now, &|pid| ob_view::read::pid_alive(pid))
 }
 
 /// Record the agent's pid so `overbridge stop` and `relaunch` can find it.
@@ -395,7 +405,7 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         };
         let child = session.pid().unwrap_or(0);
         record_launcher(&sup, &id, child);
-        wait_for_exit(&session, &sup).await;
+        let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
 
         let facts = ExitFacts {
@@ -404,7 +414,10 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             ended_for_good: ended_for_good(&sup.meta, &sup.ws),
             signal: session.exit().and_then(|err| err.signal),
         };
-        let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms());
+        // a change that waits for rest never brings back an agent someone else ended
+        let stopped = matches!(after_agent_exit(&facts), AfterExit::Stop);
+        let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms())
+            .filter(|found| !found.when_idle || ended_to_relaunch || !stopped);
         let Next::Start {
             extra,
             streak: next_streak,
@@ -535,6 +548,12 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
         Err(err) => return pty_error(&err),
     };
     if let Some(sup) = body.supervise.clone() {
+        // a new start already reads the settings a waiting change stored
+        if ob_pty::supervise::waits_for_rest(&sup.meta, &sup.ws) {
+            drop(std::fs::remove_file(
+                ob_pty::supervise::relaunch_request_path(&sup.meta, &sup.ws),
+            ));
+        }
         if let Some(dir) = &handle.holders {
             crate::holder_run::write_body(dir, &body);
         }
@@ -645,6 +664,7 @@ mod tests {
             session: SessionMode::Continue,
             prompt: "go".into(),
             requested_at_ms: 0,
+            when_idle: false,
         };
 
         assert_eq!(
@@ -938,6 +958,7 @@ mod tests {
                 session: SessionMode::Continue,
                 prompt: "hi".into(),
                 requested_at_ms: now_ms(),
+                when_idle: false,
             },
         )
         .unwrap();
@@ -979,6 +1000,7 @@ mod tests {
             session: SessionMode::Fresh,
             prompt: "again".into(),
             requested_at_ms: now_ms(),
+            when_idle: false,
         };
         ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
         wait_for_lines(&out, 2).await;
@@ -1015,6 +1037,7 @@ mod tests {
             session: SessionMode::Fresh,
             prompt: "go".into(),
             requested_at_ms: now_ms(),
+            when_idle: false,
         };
         ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
         wait_for_lines(&out, 2).await;
@@ -1024,6 +1047,41 @@ mod tests {
             runs.lines().collect::<Vec<_>>(),
             ["old- ", "fresh --model new -- go"]
         );
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_change_that_waits_for_rest_restarts_only_once_the_turn_is_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let record = meta.join("agent/w.json");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(&record, r#"{"state":"busy"}"#).unwrap();
+        let handle = SessionHandle::native();
+        let script = format!("echo \"$@\" >> {}; cat", out.display());
+        drop(answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", &script, dir.path(), Some(&meta)).as_bytes(),
+        ));
+        wait_for_lines(&out, 1).await;
+        let request = RelaunchRequest {
+            session: SessionMode::Continue,
+            prompt: String::new(),
+            requested_at_ms: 1,
+            when_idle: true,
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
+
+        tokio::time::sleep(POLL * 3).await;
+        assert!(ob_pty::supervise::waits_for_rest(&meta, "w"));
+
+        std::fs::write(&record, r#"{"state":"done"}"#).unwrap();
+        wait_for_lines(&out, 2).await;
+
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue"]);
         handle.stop_all();
     }
 
@@ -1041,6 +1099,7 @@ mod tests {
             session: SessionMode::Fresh,
             prompt: "old".into(),
             requested_at_ms: 1,
+            when_idle: false,
         };
         ob_pty::supervise::write_relaunch_request(&meta, "w", &stale).unwrap();
         let file = ob_pty::supervise::relaunch_request_path(&meta, "w");

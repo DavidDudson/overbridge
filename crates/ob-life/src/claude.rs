@@ -418,6 +418,7 @@ mod tests {
             session: SessionMode::Fresh,
             prompt: "go".to_owned(),
             requested_at_ms: now_ms(),
+            when_idle: false,
         };
         std::fs::create_dir_all(env.meta()).expect("meta dir");
         write_relaunch_request(&env.meta(), "w1", &request).expect("request written");

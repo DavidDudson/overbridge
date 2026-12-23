@@ -54,6 +54,7 @@ paths:
 - Obd's idle exit waits for `SessionHandle::busy`.
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.
 - Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
+- Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::adopt_held`). A restart of obd must leave the agents running.
 - Never start a second agent while a holder runs one: the pane revives obd and waits.
