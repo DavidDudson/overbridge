@@ -467,6 +467,7 @@ mod tests {
                 waiting_since: None,
                 face: ob_gui_api::Face::default(),
                 block: None,
+                tasks: None,
             })
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
@@ -740,6 +741,7 @@ mod tests {
                 waiting_since: None,
                 face: ob_gui_api::Face::default(),
                 block: None,
+                tasks: None,
             }]),
             Vec::new(),
             true,

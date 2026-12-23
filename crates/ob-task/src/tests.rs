@@ -155,3 +155,32 @@ fn a_met_task_frees_what_follows_it_from_a_blocked_one() {
 
     assert_eq!(ids, [3]);
 }
+
+fn row(id: u64, kind: &str, result: Option<&str>) -> Value {
+    let mut row = serde_json::json!({ "id": id, "title": "t", "kind": kind, "created": "t0" });
+    if let Some(result) = result {
+        row["resolution"] = serde_json::json!({ "result": result, "at": "t1" });
+    }
+    row
+}
+
+#[rstest]
+#[case::no_tasks(vec![], None)]
+#[case::unreadable_only(vec![serde_json::json!({ "id": "x" })], None)]
+#[case::every_part(
+    vec![
+        row(1, "task", None),
+        row(2, "task", Some("blocked")),
+        row(3, "task", Some("done")),
+        row(4, "ac", Some("done")),
+        row(5, "ac", None),
+        row(6, "ac", Some("skipped")),
+    ],
+    Some("1 left · 1 blocked · AC 1/2")
+)]
+#[case::all_finished(vec![row(1, "task", Some("done")), row(2, "ac", Some("skipped"))], Some(""))]
+fn counts_read_as_one_line(#[case] rows: Vec<Value>, #[case] want: Option<&str>) {
+    let got = counts_of(&rows).map(|counts| counts_text(&counts));
+
+    assert_eq!(got.as_deref(), want);
+}

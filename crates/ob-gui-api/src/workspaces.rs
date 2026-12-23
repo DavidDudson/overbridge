@@ -113,6 +113,8 @@ pub struct Card {
     pub face: Face,
     /// The key of the foldable block the group is in; a card without one is always shown.
     pub block: Option<String>,
+    /// The task counts, ready to draw; none with nothing to say.
+    pub tasks: Option<String>,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -553,6 +555,7 @@ mod tests {
             waiting_since: None,
             face: Face::default(),
             block: None,
+            tasks: None,
         }
     }
 

@@ -77,6 +77,30 @@ mod cases {
     }
 
     #[test]
+    fn task_counts_follow_the_status() {
+        for (fields, want) in [
+            (
+                json!({ "state": "idle", "task": "review", "tasks": "2 left" }),
+                Some(" - review · 2 left"),
+            ),
+            (json!({ "tasks": "AC 1/2" }), Some("no session · AC 1/2")),
+            (json!({}), None),
+        ] {
+            let mut entry = fields;
+            entry["tab"] = json!("ws");
+            entry["section"] = json!("workspaces");
+            let entry: Entry = serde_json::from_value(entry).expect("entry");
+            let got = status_for(&entry, 0.0).map(|line| line.text);
+
+            assert_eq!(got.is_some(), want.is_some(), "{want:?}");
+            assert!(
+                got.iter().zip(want).all(|(got, want)| got.ends_with(want)),
+                "{got:?} ends with {want:?}"
+            );
+        }
+    }
+
+    #[test]
     fn durations_match() {
         for case in golden()["durations"].as_array().expect("cases") {
             let millis = case["ms"].as_f64().expect("ms");

@@ -37,6 +37,8 @@ pub struct CardFacts {
     pub admin: bool,
     /// The card line of a review environment.
     pub review_line: Option<String>,
+    /// The workspace's task counts, ready to draw.
+    pub tasks: Option<String>,
     /// Epoch ms the facts were read at, which the cache age is judged against.
     pub now_ms: f64,
     /// The note of the last local review; empty for none.
@@ -114,6 +116,7 @@ fn record_fields(entry: &mut Entry, facts: &CardFacts) {
     set(&mut entry.blocked, facts.removal_blocked.as_deref());
     set(&mut entry.cleanup, facts.cleanup.as_deref());
     set(&mut entry.local_review, facts.local_review.as_deref());
+    set(&mut entry.tasks, facts.tasks.as_deref());
     entry.marks.priority_stuck |= facts.priority_stuck;
     entry.marks.asleep |= facts.asleep;
 }

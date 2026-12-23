@@ -321,6 +321,17 @@ fn card_text(card: &StateCard, entry: &Entry, now: f64) -> StatusLine {
     line
 }
 
+/// `with_task`, then the task counts.
+fn with_counts(line: StatusLine, entry: &Entry) -> StatusLine {
+    let line = with_task(line, entry);
+    let Some(counts) = non_empty(entry.tasks.as_ref()) else {
+        return line;
+    };
+    let text = format!("{} · {counts}", line.text);
+
+    StatusLine { text, ..line }
+}
+
 /// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`.
 fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
     let task = non_empty(entry.task.as_ref()).unwrap_or("");
@@ -429,33 +440,34 @@ pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
     }
 
     if entry.marks.asleep {
-        return Some(with_task(
+        return Some(with_counts(
             StatusLine::plain("asleep · machine busy", Color::Yellow),
             entry,
         ));
     }
 
     if entry.state == Some(AgentState::Done) && entry.finish == Some(Finish::Stalled) {
-        return Some(with_task(
+        return Some(with_counts(
             StatusLine::plain("stopped · work left", Color::Yellow),
             entry,
         ));
     }
 
     if let Some(card) = &entry.card {
-        return Some(with_task(card_text(card, entry, now), entry));
+        return Some(with_counts(card_text(card, entry, now), entry));
     }
 
     // an orchestration tab has no task, so no suffix
     let claude = if entry.state.is_some() {
         state_text(entry, now)
-    } else if non_empty(entry.task.as_ref()).is_some() {
+    } else if non_empty(entry.task.as_ref()).is_some() || non_empty(entry.tasks.as_ref()).is_some()
+    {
         StatusLine::plain("no session", Color::Grey)
     } else {
         return None;
     };
 
-    Some(with_task(claude, entry))
+    Some(with_counts(claude, entry))
 }
 
 pub(crate) fn is_js_space(letter: char) -> bool {
