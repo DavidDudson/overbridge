@@ -561,10 +561,8 @@ fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
 
         return Some(1);
     };
-    let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var, None);
 
-    Some(ob_worklist_run::run(env, self_command(), &mux, &mut stderr))
+    Some(ob_worklist_run::run(env, self_command(), &mut stderr))
 }
 
 /// Run the bare `prs` or `reviews` pane in Rust: the exit code, or None for another command of theirs.

@@ -182,6 +182,8 @@ pub enum Notice {
     Proposal,
     /// Something overbridge did to the workspace.
     Info,
+    /// Text sent with `overbridge send` or a `send` binding, by the user or an agent.
+    Message,
 }
 
 impl Notice {
@@ -190,6 +192,7 @@ impl Notice {
             Self::Task => ("review-feedback", 2, "a task from the overbridge watch"),
             Self::Proposal => ("review-feedback", 2, "a change to your proposal"),
             Self::Info => ("info", 6, "a notice from overbridge"),
+            Self::Message => ("message", 1, "a message sent with overbridge send"),
         }
     }
 }

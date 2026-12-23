@@ -12,7 +12,8 @@ use ob_bindings::{
     pane_bindings, run_outcome, send_target_of, send_text_of,
 };
 use ob_cli::Env;
-use ob_mux::Mux;
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Notice, push};
 use ob_proto::state::State;
 use rustix::process::{Pid, Signal, kill_process_group};
 
@@ -20,7 +21,6 @@ use rustix::process::{Pid, Signal, kill_process_group};
 pub(crate) struct World<'world> {
     pub(crate) env: &'world Env,
     pub(crate) own: &'world [String],
-    pub(crate) mux: &'world dyn Mux,
 }
 
 /// Kill the run and everything it started (the child leads its own group), then reap it.
@@ -258,11 +258,7 @@ fn state(env: &Env) -> Option<State> {
     serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
 }
 
-fn alive(pid: u32) -> bool {
-    std::path::Path::new(&format!("/proc/{pid}")).exists()
-}
-
-/// A `send` binding: the text typed into the target's agent pane, unless that would act outside the guard or answer a dialog.
+/// A `send` binding: the text put in the target workspace's inbox.
 fn send(
     host: &World<'_>,
     binding: &KeyBinding,
@@ -276,13 +272,6 @@ fn send(
         return failed(label, "nothing to send");
     }
 
-    if typed.starts_with('!') {
-        return failed(
-            label,
-            "refused, text starting with '!' would run a shell command outside the guard",
-        );
-    }
-
     let Some(to) = send_target_of(binding, target) else {
         return failed(
             label,
@@ -290,48 +279,24 @@ fn send(
         );
     };
 
-    if state(host.env).is_some_and(|state| {
-        state
-            .workspaces
-            .get(&to)
-            .is_some_and(|workspace| workspace.iceboxed.is_some())
-    }) {
+    let state = state(host.env);
+    let Some(workspace) = state.as_ref().and_then(|state| state.workspaces.get(&to)) else {
+        return failed(label, &format!("there is no workspace {to}"));
+    };
+
+    if workspace.iceboxed.is_some() {
         return failed(
             label,
             &format!("{to} is iceboxed, so no agent is running; thaw it first"),
         );
     }
 
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0);
-
-    if ob_ws::agent_state(&host.env.meta(), &to, now, &alive).as_deref() == Some("waiting") {
-        return failed(
-            label,
-            &format!("{to} is asking you something; answer it there first"),
-        );
-    }
-
-    let title = format!("{to} · claude");
-    let pane = host
-        .mux
-        .list_panes()
-        .into_iter()
-        .find(|pane| !pane.exited && pane.tab == to && pane.title == title);
-
-    match pane {
-        Some(found) if host.mux.send_text(&found.id, &typed) => Outcome {
+    if push(&host.env.meta(), &to, Notice::Message, &typed, &SystemPace) {
+        Outcome {
             ok: true,
             message: format!("{label}: sent to {to}"),
-        },
-        Some(_) => failed(
-            label,
-            &format!("tmux refused the input for {to}'s agent pane"),
-        ),
-        None => failed(
-            label,
-            &format!("{to} has no running agent pane in this tmux session"),
-        ),
+        }
+    } else {
+        failed(label, &format!("could not write {to}'s inbox"))
     }
 }
