@@ -393,7 +393,7 @@ mod tests {
         let fixture = fixture();
 
         for pane in PANES {
-            let owned: serde_json::Map<String, Value> = (33_u8..127)
+            let owned: serde_json::Map<String, Value> = (32_u8..127)
                 .filter_map(|code| {
                     let key = char::from(code).to_string();
 
