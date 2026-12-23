@@ -110,7 +110,10 @@ impl RenderOnce for Tooltip {
             .items_start()
             .track_focus(&handle)
             .child(control)
-            .children(shown.map(|tip| deferred(anchored().snap_to_window().child(tip))))
+            // The anchor takes its place from a holder in the flow: on its own it would cover the control.
+            .children(shown.map(|tip| {
+                div().child(deferred(anchored().snap_to_window().child(tip)))
+            }))
             .tooltip(move |window, cx| {
                 hovered(label.clone(), key.clone(), theme.clone(), window, cx)
             })
