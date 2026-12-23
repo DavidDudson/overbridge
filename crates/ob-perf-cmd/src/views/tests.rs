@@ -56,6 +56,20 @@ fn add(value: &mut Value, fraction: f64) {
 }
 
 #[test]
+fn a_command_row_without_a_longest_run_or_a_failure_count_loads() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let file = dir.path().join("perf.json");
+    let row = r#"{"source":"bash","label":"ls","cls":"other","count":1,"ms":1.5,"queuedMs":0,"fulls":[],"ctx":0,"ctxN":0}"#;
+    std::fs::write(
+        &file,
+        format!(r#"{{"windows":{{"1h":{{"commands":[{row}]}}}}}}"#),
+    )
+    .unwrap_or_else(|err| panic!("{err}"));
+
+    assert_eq!(load(&file).err(), None);
+}
+
+#[test]
 fn what_the_writer_makes_of_fractional_times_loads() {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden/perf");
     let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));

@@ -178,7 +178,7 @@ fn v_reaches_usage_machine_and_errors_and_an_empty_file_never_renders_blank() {
 
 #[test]
 fn v_reaches_procs_from_usage_json_and_without_one_says_no_sample() {
-    let usage = r#"{"at":1,"groups":[{"name":"alpha","kind":"workspace","cpuPercent":12.5,"rssKb":2048,"procs":2,"roots":[],"subagents":[]}]}"#;
+    let usage = r#"{"at":1.5,"groups":[{"name":"alpha","kind":"workspace","cpuPercent":12.5,"rssKb":2048,"procs":2,"roots":[],"subagents":[]}]}"#;
 
     for (sample, expect) in [(Some(usage), "alpha"), (None, "no sample yet")] {
         let dir = meta(PERF);
