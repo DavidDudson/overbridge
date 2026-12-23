@@ -366,9 +366,12 @@ fn spells_a_colour(code: &str) -> bool {
 
 /// The line numbers of `source` that spell a colour outside comments and the test module at its end.
 fn colour_lines(source: &str) -> Vec<usize> {
-    let code = source
-        .split_once("#[cfg(test)]\nmod ")
-        .map_or(source, |(before, _)| before);
+    let test_module = "#[cfg(test)]\nmod ";
+    let end = source.match_indices(test_module).find_map(|(at, found)| {
+        let header = source[at + found.len()..].lines().next()?;
+        header.ends_with('{').then_some(at)
+    });
+    let code = end.map_or(source, |at| &source[..at]);
 
     code.lines()
         .zip(1..)
@@ -387,6 +390,7 @@ fn colour_lines(source: &str) -> Vec<usize> {
 #[case::an_issue_number("\"#1942\"", &[])]
 #[case::a_comment("/// Reads `\"#2b2b2b\"`.", &[])]
 #[case::a_test_module("fn a() {}\n#[cfg(test)]\nmod tests {\n    const C: u32 = 0x2b2b2b;\n}", &[])]
+#[case::after_a_test_module_declaration("#[cfg(test)]\nmod stub;\nconst C: u32 = 0x2b2b2b;", &[3])]
 fn colour_literals_are_found(#[case] source: &str, #[case] want: &[usize]) {
     assert_eq!(colour_lines(source), want);
 }
