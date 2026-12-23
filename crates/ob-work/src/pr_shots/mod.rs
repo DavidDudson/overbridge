@@ -299,6 +299,9 @@ fn publish(host: &dyn Host, at: &Target, shots: &[Shot], draft: &Path) -> Result
             .flat_map(|path| ["--attach", path]),
     );
     let sent = said(host.upload(&args), "publish the artifact").map_err(|Refusal(why)| {
+        if why == INSTALL {
+            return Refusal(why);
+        }
         Refusal(format!(
             "{why}; an artifact may still have been saved on {}#{}, check the PR",
             at.slug, at.pr
