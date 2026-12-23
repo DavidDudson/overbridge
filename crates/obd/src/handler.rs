@@ -18,6 +18,7 @@ use crate::diff_run::{DiffHandle, diff_of};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::keep_run::KeepHandle;
+use crate::local_run::local_of;
 use crate::lsp_route;
 use crate::lsp_run::LspHandle;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
@@ -456,7 +457,7 @@ pub enum Route {
     Silence,
     /// `POST /v1/action`, a mutation a frontend forwards; only once the action host is installed.
     Action,
-    /// `GET /view/diff/<ws>`; only once the diff host is installed.
+    /// `GET /view/diff/<ws>` and `/view/local/<ws>`, the worktree reads; only once the diff host is installed.
     DiffView,
     /// `POST /gh/read`, read through obd's item store; only once it is installed.
     GhRead,
@@ -597,6 +598,11 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
+/// Whether `path` is a view that reads the worktrees: a diff or the local-only work.
+fn reads_worktrees(path: &str) -> bool {
+    diff_of(path).is_some() || local_of(path).is_some()
+}
+
 /// Pick the route.
 ///
 /// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
@@ -627,9 +633,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::POST, ob_action::ROUTE) if core.actions().is_some() => Route::Action,
-        (&Method::GET, item) if core.diffs().is_some() && diff_of(item).is_some() => {
-            Route::DiffView
-        }
+        (&Method::GET, item) if core.diffs().is_some() && reads_worktrees(item) => Route::DiffView,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

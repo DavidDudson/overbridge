@@ -1,0 +1,62 @@
+{
+  "ws": "w1",
+  "digest": "9f2c4e1ab07d5c3e8a6f1d2b4c7e9a0f3b5d8c1e6a4f7b2d9c0e3a5f8b1d4c6e",
+  "repos": [
+    {
+      "repo": "app",
+      "branch": "feat/notify-prefs",
+      "commits": [
+        {
+          "sha": "3f9c1a7e5b2d8c4f6a0e9b1d7c3a5f8e2b4d6c90",
+          "subject": "feat: store notification preferences"
+        },
+        {
+          "sha": "b81d4e2a9c7f5b3d1e8a6c4f2b0d9e7a5c3f1b80",
+          "subject": "test: cover the opt-out path"
+        }
+      ],
+      "uncommitted": [
+        {
+          "path": "src/prefs.rs",
+          "added": 41,
+          "removed": 7
+        },
+        {
+          "path": "assets/logo.png",
+          "added": null,
+          "removed": null
+        }
+      ],
+      "untracked": [
+        {
+          "path": "notes/rollout.md",
+          "added": 18,
+          "removed": 0
+        }
+      ],
+      "safe": {
+        "commits": 4,
+        "pr": 214
+      },
+      "blocked": null
+    },
+    {
+      "repo": "infra",
+      "branch": null,
+      "commits": [],
+      "uncommitted": [
+        {
+          "path": "modules/shared",
+          "added": 1,
+          "removed": 1
+        }
+      ],
+      "untracked": [],
+      "safe": {
+        "commits": null,
+        "pr": null
+      },
+      "blocked": "a submodule or nested repository changed"
+    }
+  ]
+}
