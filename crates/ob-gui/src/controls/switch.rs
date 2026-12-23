@@ -1,0 +1,115 @@
+//! `Switch`: turns a setting on or off where the change applies at once. One that applies on confirm takes a
+//! [`super::checkbox::Checkbox`].
+
+use std::rc::Rc;
+
+use gpui::{
+    App, ElementId, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+use gpui_component::{Disableable as _, FocusableExt as _};
+use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::{Theme, Token};
+
+use super::{focus_within, paint, ringed};
+
+type OnChange = Box<dyn Fn(&bool, &mut Window, &mut App)>;
+
+#[derive(IntoElement)]
+pub(crate) struct Switch {
+    id: ElementId,
+    label: SharedString,
+    theme: Theme,
+    checked: bool,
+    disabled: bool,
+    show_focus: bool,
+    on_change: Option<OnChange>,
+}
+
+impl Switch {
+    /// `label` reads true when on.
+    pub(crate) fn new(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        checked: bool,
+        theme: &Theme,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            theme: theme.clone(),
+            checked,
+            disabled: false,
+            show_focus: false,
+            on_change: None,
+        }
+    }
+
+    pub(crate) const fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Draws the focus ring without focus, for the gallery.
+    pub(crate) const fn show_focus(mut self, show: bool) -> Self {
+        self.show_focus = show;
+        self
+    }
+
+    pub(crate) fn on_change(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Switch {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (focus, focused) = focus_within(self.id.clone(), window, cx);
+        let colour = |token| paint(&self.theme, Some(token));
+        let on_change = self.on_change.map(Rc::new);
+        // The library sets its own label at 14px against the top of the row, so the label is drawn here.
+        let track = gpui_component::switch::Switch::new(self.id.clone())
+            .checked(self.checked)
+            .disabled(self.disabled)
+            .focus_ring(false)
+            .accessibility_label(self.label.clone());
+        let track = match on_change.clone() {
+            Some(handler) => track.on_change(move |next, window, cx| handler(next, window, cx)),
+            None => track,
+        };
+        let ink = if self.disabled {
+            Token::InkMuted
+        } else {
+            Token::Ink
+        };
+        let label = div()
+            .id((self.id.clone(), "label"))
+            .text_size(px(f32::from(text::LABEL.size)))
+            .line_height(px(f32::from(text::LABEL.line_height)))
+            .text_color(colour(ink))
+            .child(self.label);
+        let label = match on_change.filter(|_| !self.disabled) {
+            Some(handler) => {
+                let next = !self.checked;
+                label.on_click(move |_, window, cx| handler(&next, window, cx))
+            }
+            None => label,
+        };
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .h(px(f32::from(size::CONTROL)))
+            .px(px(f32::from(space::S4)))
+            .child(track)
+            .child(label)
+            // The wrapper only watches for focus. A click beside the track must not move focus to it, where Space
+            // and Enter would reach no switch.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
+        let ring = (self.show_focus || focused).then(|| colour(Token::Focus));
+        ringed(row, ring).track_focus(&focus)
+    }
+}

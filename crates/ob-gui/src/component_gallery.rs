@@ -5,7 +5,6 @@ use gpui::{
     AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     Styled as _, div, px,
 };
-use gpui_component::switch::Switch;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::Theme;
@@ -13,20 +12,25 @@ use ob_gui_api::metrics::size;
 
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::controls::button::{Button, Variant};
+use crate::controls::checkbox::Checkbox;
 use crate::controls::icon_button::IconButton;
+use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::switch::Switch;
 use crate::lucide::Lucide;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
-const NAME_WIDTH: f32 = 90.0;
+const NAME_WIDTH: f32 = 130.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 6] = [
+const WIDGETS: [Widget; 8] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
+    ("Checkbox", checkboxes),
     ("Switch", switches),
+    ("SegmentedControl", segmented_controls),
     ("Tag", tags),
     ("Icon", icons),
     ("AgentStatus", statuses),
@@ -80,13 +84,57 @@ fn icon_buttons(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
-fn switches(_: &Theme) -> Vec<AnyElement> {
+fn checkboxes(theme: &Theme) -> Vec<AnyElement> {
+    let checkbox = |id: &'static str, label, checked| Checkbox::new(id, label, checked, theme);
     vec![
-        Switch::new("gallery-on")
-            .checked(true)
-            .label("On")
+        checkbox("gallery-check-on", "On", true)
+            .on_change(|_, _, _| {})
             .into_any_element(),
-        Switch::new("gallery-off").label("Off").into_any_element(),
+        checkbox("gallery-check-off", "Off", false).into_any_element(),
+        checkbox("gallery-check-focused", "Focused", true)
+            .show_focus(true)
+            .into_any_element(),
+        checkbox("gallery-check-disabled", "Disabled off", false)
+            .disabled(true)
+            .into_any_element(),
+        checkbox("gallery-check-disabled-on", "Disabled on", true)
+            .disabled(true)
+            .into_any_element(),
+    ]
+}
+
+fn switches(theme: &Theme) -> Vec<AnyElement> {
+    let switch = |id: &'static str, label, checked| Switch::new(id, label, checked, theme);
+    vec![
+        switch("gallery-switch-on", "On", true)
+            .on_change(|_, _, _| {})
+            .into_any_element(),
+        switch("gallery-switch-off", "Off", false).into_any_element(),
+        switch("gallery-switch-focused", "Focused", true)
+            .show_focus(true)
+            .into_any_element(),
+        switch("gallery-switch-disabled", "Disabled off", false)
+            .disabled(true)
+            .into_any_element(),
+        switch("gallery-switch-disabled-on", "Disabled on", true)
+            .disabled(true)
+            .into_any_element(),
+    ]
+}
+
+fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
+    vec![
+        SegmentedControl::new("gallery-segments", ["Unified", "Side by side"], 0, theme)
+            .on_select(|_, _, _| {})
+            .into_any_element(),
+        SegmentedControl::new(
+            "gallery-segments-focused",
+            ["Day", "Week", "Month", "Year"],
+            1,
+            theme,
+        )
+        .show_focus(true)
+        .into_any_element(),
     ]
 }
 
