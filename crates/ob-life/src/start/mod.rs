@@ -182,6 +182,12 @@ fn start_branch(
         .branch_name(item.id, &item.title, Some(&stamp))
         .map_err(said)?;
 
+    if probe.exists(&stamped) {
+        return Err(Failure::say(format!(
+            "branch {stamped} already exists; try again in a minute"
+        )));
+    }
+
     if held.is_none() && probe.exists(&plain) {
         log(
             ctx,

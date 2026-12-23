@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_git::bare_path;
 use ob_spawn::capture;
 use serde_json::{Map, Value};
@@ -23,10 +24,11 @@ const LIMIT: Duration = Duration::from_secs(60);
 
 /// Add `name` to the ledger of used names.
 pub(crate) fn remember(meta: &Path, name: &str) -> std::io::Result<()> {
-    if used_before(meta, name) {
+    let _held = lock(meta)?;
+
+    if used_before(meta, name)? {
         return Ok(());
     }
-    std::fs::create_dir_all(meta)?;
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -38,6 +40,7 @@ pub(crate) fn remember(meta: &Path, name: &str) -> std::io::Result<()> {
 
 /// Take back the name of a workspace whose creation was rolled back.
 pub(crate) fn forget(meta: &Path, name: &str) -> std::io::Result<()> {
+    let _held = lock(meta)?;
     let ledger = meta.join(LEDGER);
     let text = std::fs::read_to_string(&ledger)?;
     let kept: String = text
@@ -50,11 +53,25 @@ pub(crate) fn forget(meta: &Path, name: &str) -> std::io::Result<()> {
         .map_err(|fault| std::io::Error::other(fault.to_string()))
 }
 
+/// Held while the ledger is read and written back, so no append is lost.
+fn lock(meta: &Path) -> std::io::Result<StateLock> {
+    StateLock::acquire(
+        &meta.join("ws-names.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .map_err(|fault| std::io::Error::other(fault.to_string()))
+}
+
 /// Whether a workspace had `name`: the ledger lists it, or it left a history file from before the ledger.
-fn used_before(meta: &Path, name: &str) -> bool {
-    std::fs::read_to_string(meta.join(LEDGER))
-        .is_ok_and(|text| text.lines().any(|line| line == name))
-        || meta.join("history").join(format!("{name}.jsonl")).exists()
+pub(crate) fn used_before(meta: &Path, name: &str) -> std::io::Result<bool> {
+    let listed = match std::fs::read_to_string(meta.join(LEDGER)) {
+        Ok(text) => text.lines().any(|line| line == name),
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => false,
+        Err(fault) => return Err(fault),
+    };
+
+    Ok(listed || meta.join("history").join(format!("{name}.jsonl")).exists())
 }
 
 /// The branch names a registered repo holds, locally or on origin.
@@ -102,7 +119,10 @@ pub(crate) fn is_taken(ctx: &Ctx<'_>, name: &str) -> Result<bool, Failure> {
             .is_some()
     });
 
-    if listed || ctx.env.root.join(name).exists() || used_before(&ctx.env.meta(), name) {
+    let used = used_before(&ctx.env.meta(), name)
+        .map_err(|fault| Failure::say(format!("cannot read the used names: {fault}")))?;
+
+    if listed || used || ctx.env.root.join(name).exists() {
         return Ok(true);
     }
     let held = branches(&ctx.env.root)?;
@@ -238,14 +258,22 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_ledger_is_not_an_unused_name() {
+        let meta = tempfile::tempdir().expect("temp dir");
+
+        std::fs::create_dir_all(meta.path().join(LEDGER)).expect("mkdir");
+        used_before(meta.path(), "w1").expect_err("unreadable");
+    }
+
+    #[test]
     fn a_remembered_name_stays_used() {
         let meta = tempfile::tempdir().expect("temp dir");
 
-        assert!(!used_before(meta.path(), "w1"));
+        assert!(!used_before(meta.path(), "w1").expect("read"));
         remember(meta.path(), "w1").expect("write");
-        assert!(used_before(meta.path(), "w1"));
-        assert!(!used_before(meta.path(), "w"));
+        assert!(used_before(meta.path(), "w1").expect("read"));
+        assert!(!used_before(meta.path(), "w").expect("read"));
         forget(meta.path(), "w1").expect("write");
-        assert!(!used_before(meta.path(), "w1"));
+        assert!(!used_before(meta.path(), "w1").expect("read"));
     }
 }

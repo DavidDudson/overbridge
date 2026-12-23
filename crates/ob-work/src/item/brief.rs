@@ -61,6 +61,8 @@ pub(crate) struct Inputs {
     pub slug: Option<String>,
     /// This workspace, when there is one.
     pub own: Option<String>,
+    /// The overbridge name of the folder's repo, when the folder is a workspace's worktree.
+    pub repo: Option<String>,
     pub fresh: bool,
     pub unique: Unique,
     pub now_ms: u64,
@@ -335,7 +337,14 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
         .any(|branch| strip_origin(branch) == base);
     let known = BranchFacts {
         exists,
-        claimed: ctx.facts.claims().iter().any(|claim| claim.branch == base),
+        claimed: ctx.facts.claims().iter().any(|claim| {
+            claim.branch == base
+                && ctx
+                    .inputs
+                    .repo
+                    .as_ref()
+                    .is_none_or(|repo| *repo == claim.repo)
+        }),
     };
     let for_item = ctx
         .facts
@@ -358,9 +367,22 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
     if known.needs_stamp(ctx.inputs.unique) {
         let stamp = branch_stamp(ctx.inputs.now_ms);
 
-        return ctx
+        let stamped = ctx
             .provider
-            .branch_name_stamped(ctx.id, title, Some(&stamp));
+            .branch_name_stamped(ctx.id, title, Some(&stamp))?;
+
+        if ctx
+            .facts
+            .branches()
+            .iter()
+            .any(|branch| strip_origin(branch) == stamped)
+        {
+            return Err(Refusal(format!(
+                "branch {stamped} already exists; try again in a minute"
+            )));
+        }
+
+        return Ok(stamped);
     }
 
     Ok(base.to_owned())

@@ -102,6 +102,7 @@ pub(super) struct Setup<'run> {
     pub cli: &'run dyn Cli,
     pub facts: &'run dyn Facts,
     pub own: Option<String>,
+    pub repo: Option<String>,
 }
 
 /// `item brief`: the brief as one line of JSON, exit 1 when a step failed.
@@ -112,6 +113,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
         cli,
         facts,
         own,
+        repo,
     } = setup;
     let dir_text = dir.to_string_lossy();
     let Some(block) = config.get("projectManagement") else {
@@ -131,6 +133,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
     let inputs = Inputs {
         slug: crate::gh::slug_of_dir(dir),
         own,
+        repo,
         fresh,
         unique: Unique::of(config.pointer("/branch/unique").and_then(Value::as_str)),
         now_ms: io.now_ms,

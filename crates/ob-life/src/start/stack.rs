@@ -166,7 +166,14 @@ fn holder_of(
             workspace_of(state, (wanted.repo, wanted.branch), ctx.now_ms, &|branch| {
                 id_of(branch)
             })
-            .filter(|holder| holder.starts_with(name))
+            .filter(|holder| chosen.map_or_else(|| holder.starts_with(name), |asked| holder == asked))
+            // a workspace made for another stack is not this one's, though it holds the bottom item
+            .filter(|holder| {
+                state
+                    .get("workspaces")
+                    .and_then(|all| all.get(holder)?.get("topic")?.as_str())
+                    .is_none_or(|topic| topic == wanted.topic)
+            })
         })
 }
 
@@ -232,9 +239,17 @@ fn unused_branches(
             }
             let title = names.title(id).map_err(named)?.unwrap_or_default();
 
-            names
+            let stamped = names
                 .branch_name(id, &title, Some(&stamp))
-                .map_err(Failure::say)
+                .map_err(Failure::say)?;
+
+            if probe.exists(&stamped) {
+                return Err(Failure::say(format!(
+                    "branch {stamped} already exists; try again in a minute"
+                )));
+            }
+
+            Ok(stamped)
         })
         .collect()
 }

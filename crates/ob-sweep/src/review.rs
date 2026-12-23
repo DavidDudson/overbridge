@@ -211,12 +211,12 @@ pub fn refresh_prompt(head: &str, pr: u64) -> String {
 
 /// What one review tick does in the world.
 pub trait ReviewPort {
-    /// Create the workspace on the PR's branch and start its agent with `prompt`.
+    /// Create the workspace on the PR's branch and start its agent with `prompt`; the name it got.
     ///
     /// # Errors
     ///
     /// Returns [`PortError`] when the workspace or its agent cannot be started, having undone what it did.
-    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError>;
+    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<String, PortError>;
     /// Tell a running environment's agent `prompt`.
     ///
     /// # Errors
@@ -282,7 +282,7 @@ pub fn review_tick(
 
     for open in &plan.open {
         match port.open(open, &review_prompt(&open.row.url)) {
-            Ok(()) => report.opened.push(open.ws.clone()),
+            Ok(ws) => report.opened.push(ws),
             Err(err) => {
                 report
                     .log
@@ -647,7 +647,7 @@ mod tests {
     }
 
     impl ReviewPort for Fake {
-        fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
+        fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<String, PortError> {
             if open.row.number == 9 {
                 return Err(PortError::new("boom"));
             }
@@ -656,7 +656,7 @@ mod tests {
                 open.ws,
                 prompt.contains(&open.row.url)
             ));
-            Ok(())
+            Ok(open.ws.clone())
         }
         fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
             if self.fail_tell {

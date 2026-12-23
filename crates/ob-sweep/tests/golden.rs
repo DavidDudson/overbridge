@@ -311,7 +311,7 @@ struct Env {
 }
 
 impl ReviewPort for Env {
-    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
+    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<String, PortError> {
         if self.fail_open.contains(&open.row.number) {
             return Err(PortError::new("boom"));
         }
@@ -319,7 +319,7 @@ impl ReviewPort for Env {
         self.calls
             .borrow_mut()
             .push(format!("open {} {same}", open.ws));
-        Ok(())
+        Ok(open.ws.clone())
     }
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
         let head = self

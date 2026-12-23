@@ -122,7 +122,13 @@ pub(crate) fn create_workspace(
         if workspaces_of(state)?.contains_key(name) {
             return Err(taken);
         }
-        names::remember(&ctx.env.meta(), name).map_err(|fault| Failure::say(fault.to_string()))?;
+        let meta = ctx.env.meta();
+        let fail = |fault: std::io::Error| Failure::say(fault.to_string());
+
+        // again under the state lock: another create may have had the name since it was checked
+        if matches!(origin, Origin::Fresh(_)) && names::used_before(&meta, name).map_err(fail)? {
+            return Err(Failure::say(already_exists(name)));
+        }
         std::fs::DirBuilder::new()
             .create(&folder)
             .map_err(|fault| {
@@ -132,6 +138,12 @@ pub(crate) fn create_workspace(
                     Failure::say(fault.to_string())
                 }
             })?;
+
+        if let Err(fault) = names::remember(&meta, name) {
+            drop(std::fs::remove_dir(&folder));
+
+            return Err(fail(fault));
+        }
         let mut record = Map::new();
         record.insert("created".to_owned(), json!(created));
         record.insert("repos".to_owned(), json!({}));

@@ -61,6 +61,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             None => repo_names(record)?,
         };
 
+        // a workspace that gave a claim up is no longer the one working on its topic
+        record.remove("topic");
+
         for repo in repos {
             let claims = record
                 .get_mut("repos")
