@@ -219,12 +219,31 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
         .child(tail)
 }
 
-/// The line that explains an empty or unreachable list: the server's error, else "no workspaces" while there are none.
-pub(crate) fn status(error: Option<&str>, empty: bool) -> Option<String> {
-    match (error, empty) {
-        (Some(error), _) => Some(error.to_owned()),
-        (None, true) => Some("no workspaces".to_owned()),
-        (None, false) => None,
+/// How far the window has got with the server's list of workspaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ListState {
+    /// No list has been read yet.
+    Loading,
+    /// Why the list cannot be read.
+    Failed(String),
+    Ready,
+}
+
+/// What the window says in place of, or above, the cards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shown<'a> {
+    Loading,
+    Failed(&'a str),
+    NoWorkspaces,
+}
+
+/// What to say for `state`, `empty` while the list holds no card; none when the cards speak for themselves.
+pub(crate) const fn shown(state: &ListState, empty: bool) -> Option<Shown<'_>> {
+    match state {
+        ListState::Failed(error) => Some(Shown::Failed(error.as_str())),
+        ListState::Loading if empty => Some(Shown::Loading),
+        ListState::Ready if empty => Some(Shown::NoWorkspaces),
+        ListState::Loading | ListState::Ready => None,
     }
 }
 
@@ -284,7 +303,7 @@ pub(crate) fn list(workspaces: &Workspaces, theme: &Theme, pointer: &Pointer) ->
 mod tests {
     use ob_gui_api::{Activity, Theme};
 
-    use super::{activity_token, status};
+    use super::{ListState, Shown, activity_token, shown};
 
     #[test]
     fn every_activity_has_its_own_dot_colour() {
@@ -303,10 +322,19 @@ mod tests {
     }
 
     #[test]
-    fn an_error_or_an_empty_list_is_explained() {
-        assert_eq!(status(Some("down"), false).as_deref(), Some("down"));
-        assert_eq!(status(Some("down"), true).as_deref(), Some("down"));
-        assert_eq!(status(None, true).as_deref(), Some("no workspaces"));
-        assert_eq!(status(None, false), None);
+    fn loading_an_error_and_an_empty_list_are_told_apart() {
+        let down = ListState::Failed("down".to_owned());
+        let cases = [
+            (&ListState::Loading, true, Some(Shown::Loading)),
+            (&ListState::Loading, false, None),
+            (&down, true, Some(Shown::Failed("down"))),
+            (&down, false, Some(Shown::Failed("down"))),
+            (&ListState::Ready, true, Some(Shown::NoWorkspaces)),
+            (&ListState::Ready, false, None),
+        ];
+
+        for (state, empty, expected) in cases {
+            assert_eq!(shown(state, empty), expected, "{state:?} empty={empty}");
+        }
     }
 }

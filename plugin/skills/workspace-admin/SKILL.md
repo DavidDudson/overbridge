@@ -44,6 +44,8 @@ overbridge send <name> <text>                     # put a message in a workspace
 overbridge new <name> -r <repo> [-r <repo>...]    # by hand; name it for its work item; opens its tab
 overbridge tab <name> [--prompt text]             # reopen a workspace's closed tab (focuses it when open)
 overbridge add <repo> --ws <name>                 # add another repo to an existing workspace
+overbridge rm <name> --local                      # lists work only on this machine, with its digest
+overbridge rm <name> --backup <digest>            # pushes that work to backup branches, then removes
 overbridge rm <name> [--force]                    # refuses with uncommitted changes unless --force; also removes
                                           # an orphan (a workspace folder that status does not list)
 overbridge cleanup [--json] [--no-fetch]          # report which workspaces and orphans can go (remove, review,
