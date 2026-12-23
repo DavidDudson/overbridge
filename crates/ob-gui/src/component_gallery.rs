@@ -24,7 +24,9 @@ use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
+use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
+use crate::title_bar::TitleBar;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -33,11 +35,12 @@ const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
 const STRIP_WIDTH: f32 = 520.0;
+const WINDOW_WIDTH: f32 = 800.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 15] = [
+const WIDGETS: [Widget; 17] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -53,6 +56,8 @@ const WIDGETS: [Widget; 15] = [
     ("ContextGauge", gauges),
     ("StatePlate", plates),
     ("TabStrip", tab_strips),
+    ("TitleBar", title_bars),
+    ("StatusBar", status_bars),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -363,6 +368,69 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
             TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
         ),
     ]
+}
+
+fn title_bars(theme: &Theme) -> Vec<AnyElement> {
+    let screens = |reviews: Option<u32>| {
+        let review = TabItem::new("Reviews").hint("F3");
+        vec![
+            TabItem::new("Fleet").hint("F2"),
+            match reviews {
+                Some(count) => review.badge(count),
+                None => review,
+            },
+        ]
+    };
+    let window = |bar: TitleBar| {
+        div()
+            .w(px(WINDOW_WIDTH))
+            .child(
+                bar.on_screen(|_, _, _| {})
+                    .on_settings(|_, _, _| {})
+                    .on_help(|_, _, _| {})
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
+            .into_any_element()
+    };
+    vec![
+        window(TitleBar::new(screens(None), 0, theme)),
+        window(TitleBar::new(screens(Some(4)), 1, theme)),
+        window(TitleBar::new(screens(None), 0, theme).trailing(Button::new(
+            "gallery-title-trailing",
+            "Exit full view",
+            theme,
+        ))),
+    ]
+}
+
+fn status_bars(theme: &Theme) -> Vec<AnyElement> {
+    let facts = |connected, apps, percents: [u8; 2]| StatusFacts {
+        connected,
+        mains: vec![
+            ("overbridge".into(), MainState::Passing),
+            ("nix-home".into(), MainState::Failing),
+            ("docs".into(), MainState::Running),
+        ],
+        apps,
+        limits: ["5 h", "Week"]
+            .into_iter()
+            .zip(percents)
+            .map(|(name, percent)| Limit {
+                name: name.into(),
+                percent,
+            })
+            .collect(),
+    };
+    [facts(true, 12, [62, 38]), facts(false, 0, [0, 100])]
+        .into_iter()
+        .map(|facts| {
+            div()
+                .w(px(WINDOW_WIDTH))
+                .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
+                .into_any_element()
+        })
+        .collect()
 }
 
 /// The section, one row a widget.
