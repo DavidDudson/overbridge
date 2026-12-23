@@ -33,9 +33,17 @@ enum Resumes<'args> {
 fn agent_words<'words, 'args>(
     words: &'words [&'args str],
 ) -> (&'words [&'args str], Option<&'args str>) {
+    // past the shell's folder, which may itself be named `claude`
+    let from = words
+        .iter()
+        .position(|word| *word == "overbridge-shell")
+        .map_or(0, |shell| shell.saturating_add(2));
     let Some(at) = words
         .iter()
-        .position(|word| Path::new(word).file_name() == Some("claude".as_ref()))
+        .enumerate()
+        .skip(from)
+        .find(|(_, word)| Path::new(word).file_name() == Some("claude".as_ref()))
+        .map(|(at, _)| at)
     else {
         return (words.get(1..).unwrap_or_default(), None);
     };
