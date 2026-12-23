@@ -19,6 +19,7 @@ use ob_cli::Env;
 use ob_config::load_root_layers;
 use ob_fs::Pace as _;
 
+use super::settle::{Stored, stored_failure};
 use super::{Io, Parsed, Plan, SystemHost, queue, system_clock_ms};
 use crate::queue::Host as _;
 
@@ -26,6 +27,8 @@ use crate::queue::Host as _;
 pub(super) const WAKE_TAIL_LINES: usize = 40;
 /// `WATCH_TICK_MS`: the watch ticks this often.
 const WATCH_TICK_MS: i64 = 60_000;
+/// How long a detached holder waits for its turn: it blocks no call and its agent ended the turn on it, so `wait-seconds` does not apply.
+const HOLDER_WAIT_SECONDS: u64 = 6 * 60 * 60;
 /// How often a joining call looks for the holder to end.
 const JOIN_POLL_MS: u64 = 1_000;
 
@@ -113,7 +116,10 @@ pub(super) fn plan_of<'a>(
 impl Agent<'_> {
     /// The wait before an agent's run gives up (`runQueued`).
     pub(super) fn wait_seconds(&self, plan: &Plan) -> u64 {
-        if !self.asked || self.hold.is_some() {
+        if self.hold.is_some() {
+            return plan.wait_seconds.max(HOLDER_WAIT_SECONDS);
+        }
+        if !self.asked {
             return plan.wait_seconds;
         }
         let cut = agent_wait_seconds(plan.wait_seconds, plan.timeout_seconds);
@@ -456,6 +462,37 @@ fn lower_watch_at(meta: &Path, at: i64) {
             Ok(())
         },
     ));
+}
+
+/// A holder that ended before its run's own settle (a reused pass or failure, a command that would not start) still settles its
+/// wake. A no-op when the run settled it. A holder stopped by a signal settles nothing: the wake reports it lost.
+pub(super) fn settle_early(
+    meta: &Path,
+    plan: &Plan,
+    code: i32,
+    vars: &dyn Fn(&str) -> Option<String>,
+) {
+    // 128 + SIGHUP, SIGINT or SIGTERM
+    let signalled = matches!(code, 129 | 130 | 143);
+    let Some(hold) = ob_checkq::hold::parse(text(vars, HOLD_ENV).as_deref()).filter(|_| !signalled)
+    else {
+        return;
+    };
+    let site = Site {
+        meta,
+        plan,
+        pass_dir: &hold.hold.pass_dir,
+    };
+    let stored = stored_failure(
+        &Stored {
+            meta,
+            plan,
+            pass_dir: &hold.hold.pass_dir,
+        },
+        &hold.hold.stamp,
+    );
+
+    settle_run(site, &hold, code, "", stored);
 }
 
 /// A holder's result: the tail of a failure (its output, else the failure stored for this stamp), settled into the wake.

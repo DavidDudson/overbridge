@@ -95,3 +95,75 @@ fn a_holder_settles_the_wake_that_awaits_its_result() {
     assert_eq!(res.exit, Exit::Code(3));
     assert_eq!((result.exit, result.outcome), (3, Outcome::Failed));
 }
+
+/// The one wake entry's outcome, or none while it still awaits a result.
+fn outcome_of(file: &Fixture) -> Option<Outcome> {
+    wake::read(&file.meta(), "cq")
+        .batches
+        .first()
+        .and_then(|batch| batch.entries.first())
+        .and_then(|entry| entry.result.as_ref())
+        .map(|result| result.outcome)
+}
+
+fn await_in_wake(file: &Fixture, command: String, stamp: String) {
+    let awaited = Check {
+        repo: "app".to_owned(),
+        command,
+        stamp,
+        pass_dir: String::new(),
+    };
+
+    assert!(wake::register(&file.meta(), "cq", "b1", &awaited, 1));
+}
+
+#[test]
+fn a_holder_that_finds_the_check_already_passed_settles_the_wake() {
+    let plain = Fixture::new("");
+    let path = script(&plain, "done.sh", "exit 0");
+
+    plain.check(&["--", "sh", &path]);
+    let stamp = recorded_stamp(&plain);
+    let file = plain.with_var("OVERBRIDGE_CHECK_HOLD", &hold(&stamp));
+
+    await_in_wake(&file, format!("sh {path}"), stamp);
+    let res = file.check(&["--", "sh", &path]);
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!(outcome_of(&file), Some(Outcome::Passed));
+}
+
+#[test]
+fn a_holder_keeps_its_place_past_wait_seconds() {
+    let file = Fixture::new("  wait-seconds: 1\n  max-parallel: 1\n");
+    let queue = file.meta().join("check-queue");
+    std::fs::create_dir_all(&queue).unwrap();
+    // a running ticket held by a process that ends after the holder's wait-seconds
+    let mut other = std::process::Command::new("sleep")
+        .arg("1.5")
+        .spawn()
+        .unwrap();
+    let pid = other.id();
+    std::fs::write(
+        queue.join(format!("{:015}-{pid}.json", 1)),
+        format!(
+            r#"{{"pid":{pid},"ws":"other","repo":"app","command":"busy","queuedAtMs":1,"runPid":{pid},"runningSinceMs":1}}"#
+        ),
+    )
+    .unwrap();
+    let ten_seconds_ago = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        - 10_000;
+    let file = file.with_var(
+        "OVERBRIDGE_CHECK_HOLD",
+        &format!(r#"{{"queuedAtMs":{ten_seconds_ago},"stamp":"any","passDir":""}}"#),
+    );
+    let ended = std::thread::spawn(move || other.wait().unwrap());
+    let res = file.check(&["--", "true"]);
+
+    ended.join().unwrap();
+    // it reaches its turn, where the made-up stamp drops it, instead of giving up in the queue
+    assert!(res.said("files changed since this check was queued"));
+}

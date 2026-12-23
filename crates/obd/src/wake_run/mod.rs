@@ -337,6 +337,8 @@ fn wake_one(
     }
 
     match step {
+        // no session to type into: keep the results, and count no refusal towards giving up
+        Step::Deliver | Step::Thaw if !world.in_session() => Ok(()),
         Step::Deliver => {
             let job = Job {
                 tick,
@@ -347,7 +349,6 @@ fn wake_one(
 
             deliver_ready(&job, acts, report)
         }
-        Step::Thaw if !world.in_session() => Ok(()),
         Step::Thaw => {
             let path = acts.report(ws, &ready)?;
 
