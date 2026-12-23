@@ -130,3 +130,57 @@ fn clear_refuses_while_proposals_are_open() {
 
     assert_eq!((code, reply["ok"].clone()), (1, json!(false)));
 }
+
+#[test]
+fn withdraw_removes_only_an_open_proposal_that_left_no_edit() {
+    let meta = tempfile::tempdir().expect("scratch");
+    let add = ["add", "--why", "explain", "--diff", DIFF];
+
+    call(meta.path(), &add, &fits);
+    call(meta.path(), &add, &fits);
+    call(
+        meta.path(),
+        &["add", "--why", "explain", "--diff", DIFF, "--applied"],
+        &fits,
+    );
+    ob_propose::update_batch::<ob_propose::ModelError>(meta.path(), "work", |mut batch| {
+        batch.proposals[1].status = ob_propose::Status::Denied;
+        Ok(batch)
+    })
+    .expect("decide");
+
+    let replies: Vec<(i32, Value)> = ["1", "2", "3", "9"]
+        .iter()
+        .map(|id| {
+            let (code, reply, _) = call(meta.path(), &["withdraw", id], &fits);
+
+            (code, reply)
+        })
+        .collect();
+
+    assert_eq!(
+        replies,
+        [
+            (0, json!({"ok": true})),
+            (
+                1,
+                json!({"ok": false, "error": "proposal 2 is already decided"})
+            ),
+            (
+                1,
+                json!({"ok": false, "error": "proposal 3 is already applied: only the user can decide it"})
+            ),
+            (1, json!({"ok": false, "error": "there is no proposal 9"})),
+        ]
+    );
+
+    let (_, status, _) = call(meta.path(), &["status"], &fits);
+    let left: Vec<&Value> = status["proposals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|line| &line["id"])
+        .collect();
+
+    assert_eq!(left, [&json!(2), &json!(3)]);
+}

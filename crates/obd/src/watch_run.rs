@@ -141,7 +141,7 @@ struct AgentFacts {
 #[serde(rename_all = "camelCase", default)]
 struct CacheFacts {
     prs_open: Option<bool>,
-    merged: Option<bool>,
+    merged: Option<serde_json::Map<String, Value>>,
     title: Option<String>,
 }
 
@@ -360,7 +360,7 @@ impl WatchPrs for Port<'_> {
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
             prs_open: writer.cache.prs_open,
-            merged: writer.cache.merged == Some(true),
+            merged: writer.cache.merged.is_some(),
             title: writer.cache.title.clone(),
         })
     }
@@ -918,7 +918,7 @@ mod tests {
             "focused": "ws1",
             "workspaces": { "ws1": {
                 "agent": { "state": "done", "atMs": 5, "turnStartMs": 3 },
-                "cache": { "prsOpen": true, "merged": false, "title": "t" },
+                "cache": { "prsOpen": true, "merged": { "app": "abc" }, "title": "t" },
                 "hasAgentPane": true, "waitsOnChecks": true, "proposals": 2, "removing": false
             } },
             "repos": { "app": "acme/app" },
@@ -937,6 +937,7 @@ mod tests {
                 ws.waits_on_checks,
                 ws.proposals,
                 ws.cache.prs_open,
+                ws.cache.merged.is_some(),
                 facts.repos["app"].as_deref()
             ),
             (
@@ -948,6 +949,7 @@ mod tests {
                 true,
                 2,
                 Some(true),
+                true,
                 Some("acme/app")
             )
         );

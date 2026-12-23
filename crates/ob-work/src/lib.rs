@@ -61,6 +61,7 @@ mod skills;
 mod stack_policy;
 mod stack_verify;
 mod sync_main;
+mod task;
 mod tty;
 pub mod turns;
 mod view;
@@ -99,6 +100,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "screenshots"],
     &["whoami"],
     &["phase"],
+    &["task"],
     &["inbox"],
     &["ahead"],
     &["prereqs"],
@@ -231,7 +233,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Fallback
         }
         ["review", rest @ ..] => review::run(env, rest, io),
-        ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
+        ["ship", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -287,6 +289,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
+        ["task", rest @ ..] => task::run(env, rest, io),
         ["inbox", rest @ ..] => inbox::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
@@ -346,6 +349,7 @@ mod tests {
             ![
                 "gh",
                 "phase",
+                "task",
                 "ahead",
                 "prereqs",
                 "inbox",

@@ -673,6 +673,8 @@ fn every_route_has_a_golden_case() {
         .filter_map(|(args, _)| args.first().copied())
         .chain([
             "phase",
+            // `task` has no TypeScript command: it is pinned by the unit tests in src/task/tests.rs
+            "task",
             // `inbox` is replayed from tests/golden/inbox.json by tests/inbox.rs
             "inbox",
             "gh",

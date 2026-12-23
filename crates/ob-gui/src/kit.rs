@@ -17,8 +17,6 @@ pub(crate) const CONTEXT: &str = "Shell";
 
 /// The window's text size. The component root makes it the rem size, so it stays at the size the panes are drawn at.
 const FONT_SIZE: f32 = 16.0;
-/// How opaque the veil behind a dialog is, as the two hex digits after a colour.
-const OVERLAY_ALPHA: &str = "80";
 
 /// Each theme key of the library and the token it takes. A key left out here is derived by the library from these; the
 /// base colours it would otherwise take from its own palette (background to `base.*`) are all named.
@@ -94,9 +92,10 @@ fn config(theme: &Theme) -> Result<ThemeConfig, serde_json::Error> {
         .iter()
         .map(|(key, token)| ((*key).to_owned(), text(*token)))
         .collect();
+    let (scrim, alpha) = theme.scrim();
     colors.insert(
         "overlay".to_owned(),
-        Value::String(format!("{}{OVERLAY_ALPHA}", hex(theme, Token::Deck))),
+        Value::String(format!("#{:06x}{alpha:02x}", scrim.hex())),
     );
     let syntax: Map<String, Value> = SYNTAX
         .iter()
@@ -204,7 +203,7 @@ mod tests {
             ("/colors/primary.background", "#102030"),
             ("/colors/ring", "#589df6"),
             ("/colors/accent.background", "#3c3f41"),
-            ("/colors/overlay", "#2b2b2b80"),
+            ("/colors/overlay", "#1e1f20c0"),
             ("/highlight/syntax/keyword/color", "#cc7832ff"),
         ] {
             assert_eq!(

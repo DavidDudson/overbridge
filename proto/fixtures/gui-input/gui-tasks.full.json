@@ -1,0 +1,42 @@
+{
+  "ws": "w",
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Add the store",
+      "kind": "impl",
+      "created": "2026-12-23T10:00:00.000Z",
+      "resolution": {
+        "result": "failed",
+        "note": "tests red",
+        "at": "2026-12-23T11:00:00.000Z"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Commit it",
+      "kind": "commit",
+      "after": [
+        1
+      ],
+      "created": "2026-12-23T10:00:00.000Z"
+    },
+    {
+      "id": 3,
+      "title": "Read the CI result",
+      "kind": "ci",
+      "created": "2026-12-23T10:00:00.000Z",
+      "resolution": {
+        "result": "blocked",
+        "note": "no access",
+        "at": "2026-12-23T11:00:00.000Z"
+      }
+    },
+    {
+      "id": 4,
+      "title": "obd serves the status",
+      "kind": "ac",
+      "created": "2026-12-23T10:00:00.000Z"
+    }
+  ]
+}

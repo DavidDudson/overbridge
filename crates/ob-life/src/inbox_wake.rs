@@ -3,9 +3,10 @@
 //! can wake is restarted. Also the blocker events, which senders only write.
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Once, Waiting, hooked, mark_read, peek_unread, push_once, waking};
+use ob_fs::inbox::{Once, Waiting, WakeClass, hooked, mark_read, peek_unread, push_once, waking};
 use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
+use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
 
 use crate::Ctx;
@@ -69,6 +70,15 @@ fn with_events(
     Ok(())
 }
 
+/// The role a woken agent starts with: the check-wake one when only finished checks wait.
+fn role_for(waiting: &[Waiting]) -> LaunchRole {
+    if waiting.iter().all(|event| event.class == WakeClass::Check) {
+        LaunchRole::CheckWake
+    } else {
+        LaunchRole::Implementer
+    }
+}
+
 fn thaw_for(
     ctx: &mut Ctx<'_>,
     ws: &str,
@@ -84,7 +94,13 @@ fn thaw_for(
     let note = (reason == IceboxReason::Blocked).then_some(UNBLOCKED_PROMPT);
 
     with_events(ctx, ws, note, |ctx, prompt| {
-        thaw_in(ctx, ws, record, prompt, TabFocus::Background)
+        thaw_in(
+            ctx,
+            ws,
+            record,
+            (role_for(waiting), prompt),
+            TabFocus::Background,
+        )
     })?;
 
     Ok(true)
@@ -123,7 +139,7 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
         return Ok(false);
     }
     with_events(ctx, ws, Some(REOPENED_PROMPT), |ctx, prompt| {
-        reopen(ctx, ws, &record, prompt).map(drop)
+        reopen(ctx, ws, &record, (role_for(&waiting), prompt)).map(drop)
     })?;
 
     Ok(true)

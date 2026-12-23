@@ -122,6 +122,28 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
 }
 
 #[test]
+fn only_a_finished_check_starts_the_thawed_agent_on_the_check_wake_role() -> Res<()> {
+    let check = wake_w4(
+        "wake-role-check",
+        "claude",
+        Some("inbox-wait"),
+        "check-result",
+    )?;
+    let review = wake_w4(
+        "wake-role-task",
+        "claude",
+        Some("inbox-wait"),
+        "review-feedback",
+    )?;
+    let on_the_role = "claude w4 --role check-wake -- --continue";
+
+    assert!(check.3.contains(on_the_role), "{check:?}");
+    assert!(review.3.contains("claude w4 -- --continue"), "{review:?}");
+
+    Ok(())
+}
+
+#[test]
 fn asking_for_the_tab_of_an_iceboxed_workspace_thaws_it() -> Res<()> {
     let server = Server::start("tab");
     session(&server)?;
@@ -224,6 +246,7 @@ fn wake_w4(
     name: &str,
     agent: &str,
     reason: Option<&str>,
+    category: &str,
 ) -> Res<(String, bool, Vec<String>, String)> {
     let server = Server::start(name);
     session(&server)?;
@@ -259,7 +282,7 @@ fn wake_w4(
     std::fs::write(
         meta.join("inbox/w4.json"),
         format!(
-            r#"{{"events":[{{"id":"e1","category":"review-feedback","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
+            r#"{{"events":[{{"id":"e1","category":"{category}","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
         ),
     )?;
     let own = fake_self(&world)?;
@@ -294,8 +317,13 @@ fn wake_w4(
 
 #[test]
 fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> {
-    let waiting = wake_w4("wake-waiting", "claude", Some("inbox-wait"))?;
-    let frozen = wake_w4("wake-frozen", "claude", Some("frozen"))?;
+    let waiting = wake_w4(
+        "wake-waiting",
+        "claude",
+        Some("inbox-wait"),
+        "review-feedback",
+    )?;
+    let frozen = wake_w4("wake-frozen", "claude", Some("frozen"), "review-feedback")?;
 
     assert_eq!(
         (waiting.0.as_str(), waiting.1, waiting.2.len()),
@@ -313,8 +341,8 @@ fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> 
 
 #[test]
 fn an_event_reopens_a_dead_session_and_agy_gets_it_as_its_prompt() -> Res<()> {
-    let claude = wake_w4("wake-dead", "claude", None)?;
-    let agy = wake_w4("wake-agy", "agy", None)?;
+    let claude = wake_w4("wake-dead", "claude", None, "review-feedback")?;
+    let agy = wake_w4("wake-agy", "agy", None, "review-feedback")?;
 
     assert!(claude.3.contains("--continue"), "{claude:?}");
     assert!(agy.3.contains("fix it"), "{agy:?}");

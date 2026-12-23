@@ -5,7 +5,19 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "justfile", "flake.nix", "flake.lock", ".github/workflows/pages.yml"]
+    # help.txt through manual.md are what generated pages are built from (site/scripts/gen-reference.sh).
+    paths:
+      - "site/**"
+      - "crates/ob-cli/tests/golden/help.txt"
+      - "crates/ob-life/tests/fixtures/key-owners.json"
+      - "proto/native-tools.json"
+      - "docs/config-sections-reference.md"
+      - "docs/stats-export.md"
+      - "docs/manual.md"
+      - "justfile"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/pages.yml"
   release:
     types: [published]
   workflow_dispatch:

@@ -15,7 +15,8 @@ fn build(server: &Server, world: &World) -> Res<()> {
         &args(&["layout"]),
         &server.client("ob"),
         &[
-            ("OVERBRIDGE_SELF", "tail -f /dev/null"),
+            // The trailing -- keeps tail from parsing the pane's arguments as options.
+            ("OVERBRIDGE_SELF", "tail -f /dev/null --"),
             ("OVERBRIDGE_SESSION", "ob"),
         ],
     )?;

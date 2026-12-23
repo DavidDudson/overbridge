@@ -453,6 +453,7 @@ mod tests {
             launch: None,
             zero_comments: None,
             lsp: None,
+            tasks: Vec::new(),
             extra: ob_proto::Extra::new(),
         };
         State {

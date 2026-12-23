@@ -5,6 +5,7 @@
 
 use crate::add::scaffold;
 use ob_fs::inbox::{claim_waiter, stranded, waiter_path};
+use ob_ws::LaunchRole;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Map, Value};
 
@@ -320,6 +321,7 @@ pub(crate) fn relaunch(
         prompt: Some(&prompt),
         resume: opts.session == SessionMode::Continue,
         focus: TabFocus::Foreground,
+        role: LaunchRole::Implementer,
     };
 
     require_tab(ctx, &opening)?;
@@ -331,7 +333,15 @@ pub(crate) fn relaunch(
 }
 
 fn tab_spec_cwd(ctx: &Ctx<'_>, ws: &str, record: &Record, prompt: &str) -> Result<String, Failure> {
-    Ok(tab_spec(ctx, ws, record, Some(prompt), true)?.main.cwd)
+    Ok(tab_spec(
+        ctx,
+        ws,
+        record,
+        (LaunchRole::Implementer, Some(prompt)),
+        true,
+    )?
+    .main
+    .cwd)
 }
 
 fn tab_spec_cwd_of(
@@ -345,7 +355,7 @@ fn tab_spec_cwd_of(
         ctx,
         ws,
         record,
-        Some(prompt),
+        (LaunchRole::Implementer, Some(prompt)),
         session == SessionMode::Continue,
     )?
     .main
