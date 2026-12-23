@@ -9,7 +9,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_cli::Env;
 use ob_cli::git::Cli;
-use ob_cli::worklist::Row;
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, FrozenRow, Ranked, frozen_rows, key_of};
 use ob_worklist_cmd::{
@@ -77,25 +76,6 @@ impl Machine {
     }
 }
 
-fn row_of(row: &WorkRow) -> Row {
-    Row {
-        repo: row.repo.clone(),
-        repos: row.repos.clone(),
-        id: row.id.clone(),
-        title: row.title.clone(),
-        status: serde_json::to_value(&row.status)
-            .ok()
-            .and_then(|status| status.as_str().map(str::to_owned))
-            .unwrap_or_default(),
-        labels: row.labels.clone(),
-        blocked_by: row.blocked_by.clone(),
-        parent: row.parent.clone(),
-        priority: row.priority.map(f64::from),
-        kind: row.kind.clone(),
-        updated_at: row.updated_at.clone(),
-    }
-}
-
 /// The cached list: its rows that read as work rows, its notes and its time; empty when the file is missing or is not a cache.
 fn read_cache(text: &str) -> (i64, Vec<WorkRow>, Vec<String>) {
     let Ok(serde_json::Value::Object(cache)) = serde_json::from_str(text) else {
@@ -151,13 +131,11 @@ impl Source for Machine {
     fn read(&mut self) -> Cache {
         let text = std::fs::read_to_string(self.cache_path()).unwrap_or_default();
         let (at, rows, notes) = read_cache(&text);
-        let urls: Vec<String> = rows.iter().map(|row| row.url.clone()).collect();
-        let loaded: Vec<Row> = rows.iter().map(row_of).collect();
-        let classes = ob_cli::worklist::classes(&self.env, &Cli, &loaded);
+        let facts = ob_work::worklist_facts(&self.env, &Cli, &rows);
 
         self.classes = rows
             .iter()
-            .zip(classes)
+            .zip(facts.classes)
             .filter_map(|(row, class)| {
                 let found = class?;
 
@@ -173,7 +151,7 @@ impl Source for Machine {
 
         Cache {
             at,
-            silenced: ob_work::silenced_among(&self.env.meta(), &urls),
+            silenced: facts.silenced,
             rows,
             notes,
         }

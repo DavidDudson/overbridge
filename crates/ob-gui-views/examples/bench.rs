@@ -95,6 +95,7 @@ fn ticket(index: usize) -> WorkRow {
         priority: u8::try_from(index % 4).ok(),
         kind: None,
         updated_at: String::new(),
+        ranking: None,
     }
 }
 

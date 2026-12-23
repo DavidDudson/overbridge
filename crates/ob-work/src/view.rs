@@ -2,9 +2,11 @@
 //! built by `ob-view` over the files the panes read. The requests view is the user's inbox, never an agent tool.
 
 use ob_cli::Env;
+use ob_cli::git::Cli;
+use ob_proto::gui::WorkRow;
 use ob_view::read::{Probe, look, pid_alive, view_with};
 
-use crate::{Exit, Io};
+use crate::{Exit, Io, worklist_facts};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>";
 
@@ -25,7 +27,9 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(serde_json::Value::Null);
 
-    match view_with(&env.meta(), &args.join("/"), probe, &look(&config)) {
+    let facts = |rows: &[WorkRow]| worklist_facts(env, &Cli, rows);
+
+    match view_with(&env.meta(), &args.join("/"), probe, &look(&config), &facts) {
         Ok(model) => match writeln!(io.out, "{model}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),

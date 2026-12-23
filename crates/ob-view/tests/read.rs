@@ -7,6 +7,7 @@ use std::path::Path;
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
 use ob_view::read::{Probe, ViewError, look, view, view_with};
+use ob_view::worklist::Facts;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -201,10 +202,14 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
     )?;
 
-    let drawn =
-        view_with(meta, "agent/ws1", probe, &look(&config)).map_err(|err| err.to_string())?;
-    let plain =
-        view_with(meta, "agent/ws1", probe, &look(&Value::Null)).map_err(|err| err.to_string())?;
+    let drawn = view_with(meta, "agent/ws1", probe, &look(&config), &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
+    let plain = view_with(meta, "agent/ws1", probe, &look(&Value::Null), &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
     let headline = |view: &Value| -> Result<(String, String), String> {
         let line = field(field(view, "state")?, "headline")?;
 
@@ -498,6 +503,14 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         "worklist.json",
         &json!({"at": 7, "rows": [row, {"id": 3}], "notes": ["n", 4]}),
     )?;
+    let mut ranked = row;
+    ranked.as_object_mut().ok_or("row")?.extend([
+        ("rank".to_owned(), json!(1)),
+        ("ready".to_owned(), json!(true)),
+        ("stream".to_owned(), json!(1)),
+        ("reasons".to_owned(), json!(["ready"])),
+        ("silenced".to_owned(), json!(false)),
+    ]);
 
     assert_eq!(
         (
@@ -508,7 +521,7 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         ),
         (
             json!({"ws": "ws1", "at": 0, "links": [], "buttons": []}),
-            json!({"at": 7, "rows": [row], "notes": ["n"]}),
+            json!({"at": 7, "rows": [ranked], "notes": ["n"]}),
             json!({"kind": "reviews", "at": 0, "rows": []}),
             Err("no view prs/other".to_owned()),
         )
@@ -582,5 +595,39 @@ fn the_tasks_view_drops_a_row_it_cannot_read() -> Res {
         got["left"],
         json!([{"id": 2, "title": "Commit it", "kind": "commit", "started": false, "failed": false, "waitingOn": []}])
     );
+    Ok(())
+}
+
+#[test]
+fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = |id: &str| json!({"repo": "app", "id": id, "title": "t", "url": id, "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row("1"), row("2")], "notes": []}),
+    )?;
+
+    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|rows| {
+        Facts {
+            silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
+            ..Facts::default()
+        }
+    })
+    .map_err(|err| err.to_string())?;
+    let silenced: Vec<&Value> = field(&view, "rows")?
+        .as_array()
+        .ok_or("rows")?
+        .iter()
+        .map(|row| &row["silenced"])
+        .collect();
+
+    assert_eq!(silenced, [&json!(false), &json!(true)]);
     Ok(())
 }
