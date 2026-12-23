@@ -19,7 +19,7 @@ use serde_json::Value;
 use crate::files::pid_alive;
 
 /// A pane trusts `perf.json` this young (`PERF_CACHE_MAX_AGE_MS`).
-const PERF_MAX_AGE_MS: u64 = 30_000;
+pub(crate) const PERF_MAX_AGE_MS: u64 = 30_000;
 /// `REMOVING_GRACE_MS`: a removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;
 /// The days the stats cover: all of them, as `findingsView(0)` reads.

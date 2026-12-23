@@ -58,6 +58,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             "prs:prs".to_owned(),
             "prs:reviews".to_owned(),
         ],
+        "" if name == "usage.json" => vec!["procs".to_owned()],
         "" if name == "limits.json" => vec!["sidebar".to_owned()],
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
@@ -395,6 +396,7 @@ mod tests {
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
     #[case("elsewhere", "state.json", &[])]
+    #[case("", "usage.json", &["procs"])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
         #[case] name: &str,

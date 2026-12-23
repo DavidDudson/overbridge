@@ -49,6 +49,7 @@ ob-lsp = { path = "../ob-lsp" }
 ob-meter = { path = "../ob-meter" }
 ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
+ob-perf = { path = "../ob-perf" }
 ob-proto = { path = "../ob-proto" }
 ob-turn = { path = "../ob-turn" }
 jiff.workspace = true

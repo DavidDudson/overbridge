@@ -36,6 +36,7 @@ mod machine_darwin;
 pub mod mux_run;
 pub mod pass;
 mod perf_run;
+mod perf_view;
 pub mod pressure;
 pub mod pressure_state;
 pub mod priority;
