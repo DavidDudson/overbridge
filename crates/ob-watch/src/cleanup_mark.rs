@@ -7,36 +7,72 @@ use ob_proto::state::{State, Workspace};
 use crate::blocker::BlockReads;
 
 const PREFIX: &str = "blocked:";
+const LEADS: [&str; 3] = ["depends on", "waits on", "waiting on"];
+const SEPARATORS: [&str; 4] = [", and", ",", "and", "&"];
 
-/// The numbers a `blocked:` reason waits on. Empty when the mark is not to be re-checked: another reason, no `#n`, or a
-/// reference into a repo this cannot tell (`owner/name#n`).
+/// The numbers a `blocked:` reason waits on. Empty when the mark is not to be re-checked.
+///
+/// Only a reason that says nothing but what it waits on is re-checked: `blocked:`, an optional lead (`depends on`), the
+/// `#n` list, an optional parenthetical and `still open`. Anything else may name a blocker this cannot read.
 #[must_use]
 pub fn mark_waits(reason: &str) -> Vec<u64> {
-    let Some(rest) = reason.trim_start().strip_prefix(PREFIX) else {
-        return Vec::new();
-    };
-    let mut parts = rest.split('#');
-    let mut before = parts.next().unwrap_or_default();
+    refs_of(reason).unwrap_or_default()
+}
+
+fn refs_of(reason: &str) -> Option<Vec<u64>> {
+    let said = reason.trim().strip_prefix(PREFIX)?.trim_start();
+    let mut rest = LEADS
+        .iter()
+        .find_map(|lead| said.strip_prefix(lead))
+        .unwrap_or(said)
+        .trim_start();
     let mut numbers = BTreeSet::new();
 
-    for part in parts {
-        let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+    loop {
+        let (number, after) = take_ref(rest)?;
 
-        if let Ok(number) = digits.parse::<u64>() {
-            let qualified = before
-                .chars()
-                .next_back()
-                .is_some_and(|last| last.is_ascii_alphanumeric() || "-_./".contains(last));
+        numbers.insert(number);
+        rest = after.trim_start();
 
-            if qualified {
-                return Vec::new();
-            }
-            numbers.insert(number);
+        match SEPARATORS
+            .iter()
+            .find_map(|separator| rest.strip_prefix(separator))
+            .map(str::trim_start)
+        {
+            Some(next) if next.starts_with('#') => rest = next,
+            _ => break,
         }
-        before = part;
     }
 
-    numbers.into_iter().collect()
+    closes_reason(rest).then(|| numbers.into_iter().collect())
+}
+
+/// The leading `#n` of `text` and what follows it. A number past GraphQL's `Int` would fail the whole read.
+fn take_ref(text: &str) -> Option<(u64, &str)> {
+    let digits = text.strip_prefix('#')?;
+    let end = digits
+        .find(|next: char| !next.is_ascii_digit())
+        .unwrap_or(digits.len());
+    let (number, after) = digits.split_at(end);
+    let number = number.parse::<i32>().ok()?;
+
+    Some((u64::try_from(number).ok()?, after))
+}
+
+/// Whether what follows the refs adds nothing to wait on.
+fn closes_reason(rest: &str) -> bool {
+    let rest = match rest.strip_prefix('(') {
+        Some(inside) => match inside.split_once(')') {
+            Some((_note, after)) => after,
+            None => return false,
+        },
+        None => rest,
+    };
+    let rest = rest
+        .trim_start_matches([',', ' '])
+        .trim_end_matches(['.', ' ']);
+
+    rest.is_empty() || rest == "still open"
 }
 
 /// A workspace waiting on issues or PRs of one repo.
@@ -172,7 +208,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::closed("blocked: depends on #860 ... still open", json!({}), Some("#860 closed"))]
+    #[case::closed("blocked: depends on #860 (xtask pub budget), still open", json!({}), Some("#860 closed"))]
     #[case::merged_pr("blocked: waits on #9", json!({}), Some("#9 closed"))]
     #[case::all_closed("blocked: #860 and #9", json!({}), Some("#9, #860 closed"))]
     #[case::one_still_open("blocked: #860 and #7", json!({}), None)]
@@ -180,6 +216,11 @@ mod tests {
     #[case::not_read("blocked: #500", json!({}), None)]
     #[case::no_number("blocked: waiting on the vendor", json!({}), None)]
     #[case::other_repo("blocked: #860 and other/repo#9", json!({}), None)]
+    #[case::another_number("blocked: #860 merged, still waiting on #2 access", json!({}), None)]
+    #[case::unnumbered_second("blocked: #860 and the vendor key", json!({}), None)]
+    #[case::url_second("blocked: #860 and https://github.com/o/r/issues/7", json!({}), None)]
+    #[case::number_not_a_ref("blocked: step #860 needs prod access", json!({}), None)]
+    #[case::too_big("blocked: #29384756123", json!({}), None)]
     #[case::not_a_block("split into #860", json!({}), None)]
     #[case::iceboxed("blocked: #860", json!({"iceboxed": {"since": "t"}}), None)]
     fn a_blocked_mark_is_stale_once_all_it_names_closed(
