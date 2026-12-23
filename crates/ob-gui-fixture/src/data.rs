@@ -15,6 +15,12 @@ const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.fu
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
+const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
+const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
+/// Where a frontend posts an action.
+pub(crate) const ACTION_PATH: &str = "/v1/action";
+/// The answer to a backup whose push was refused.
+const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
 const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
 const WORKLIST_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.empty.json");
 const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.json");
@@ -42,6 +48,7 @@ struct Views {
     requests: Value,
     proposals: Value,
     review: Value,
+    local: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -59,6 +66,7 @@ fn full() -> Views {
         requests: load(REQUESTS),
         proposals: load(PROPOSALS),
         review: load(REVIEW),
+        local: load(LOCAL),
     }
 }
 
@@ -70,6 +78,7 @@ fn empty() -> Views {
         requests: load(REQUESTS_EMPTY),
         proposals: load(PROPOSALS_EMPTY),
         review: load(REVIEW_EMPTY),
+        local: load(LOCAL_EMPTY),
         ..full()
     }
 }
@@ -273,6 +282,10 @@ fn reply(body: &Value) -> Reply {
 fn serve(views: &Views) -> Table {
     let mut table = Table::new();
     let mut put = |path: String, body: &Value| table.insert(path, reply(body));
+    put(
+        ACTION_PATH.to_owned(),
+        &json!({"id": "fixture", "status": "ok", "output": "backed up app: backup/ws1/9f2c4e1ab07d\nremoved ws1", "error": ""}),
+    );
     put("/view/sidebar".to_owned(), &views.sidebar);
     put("/view/worklist".to_owned(), &views.worklist);
     put("/view/prs/prs".to_owned(), &views.prs);
@@ -301,6 +314,9 @@ fn serve(views: &Views) -> Table {
         put(format!("/view/top/{ws}"), &top);
         put(format!("/view/turns/{ws}"), &turns);
         put(format!("/view/agent/{ws}"), &agent);
+        let mut local = views.local.clone();
+        set(&mut local, "ws", json!(ws));
+        put(format!("/view/local/{ws}"), &local);
     }
     table
 }
@@ -321,6 +337,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
+        "/view/local/ws1",
     ] {
         table.insert(
             path.to_owned(),
@@ -348,6 +365,12 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         }),
         Scenario::Waiting => waiting(&mut views),
         Scenario::CiFailing => ci_failing(&mut views),
+        Scenario::ActionFails => {
+            let mut served = serve(&views);
+            served.insert(ACTION_PATH.to_owned(), reply(&load(ACTION_FAILED)));
+
+            return served;
+        }
         Scenario::Errors => return failing(500, "the fixture server fails every read on purpose"),
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
@@ -378,8 +401,11 @@ mod tests {
         assert_eq!(
             paths,
             vec![
+                "/v1/action",
                 "/view/agent/ws1",
                 "/view/agent/ws2",
+                "/view/local/ws1",
+                "/view/local/ws2",
                 "/view/proposals",
                 "/view/prs/prs",
                 "/view/prs/reviews",
@@ -447,8 +473,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 11]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 11]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 12]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 12]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

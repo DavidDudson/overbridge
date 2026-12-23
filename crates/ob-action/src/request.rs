@@ -13,6 +13,8 @@ use crate::{BODY_MAX, SCHEMA_VERSION};
 pub enum Action {
     Start,
     Rm,
+    /// Push a workspace's local-only work to backup branches, then remove it.
+    RmBackup,
     Icebox,
     Thaw,
     Send,
@@ -61,9 +63,10 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 26] = [
+const ALL: [Action; 27] = [
     Action::Start,
     Action::Rm,
+    Action::RmBackup,
     Action::Icebox,
     Action::Thaw,
     Action::Send,
@@ -103,6 +106,7 @@ impl Action {
         match self {
             Self::Start => "start",
             Self::Rm => "rm",
+            Self::RmBackup => "rm-backup",
             Self::Icebox => "icebox",
             Self::Thaw => "thaw",
             Self::Send => "send",
@@ -455,6 +459,7 @@ fn top_args(
         }
         Action::Start
         | Action::Rm
+        | Action::RmBackup
         | Action::Icebox
         | Action::Thaw
         | Action::Send
@@ -577,6 +582,15 @@ fn fit_heights_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result
 /// The causes a frontend may credit a begun removal to.
 const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
+/// `rm <workspace> --backup <digest>`.
+fn backup_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "digest"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.extend(["--backup".to_owned(), word(args, "digest")?.to_owned()]);
+
+    Ok(())
+}
+
 /// `rm <workspace> [--force]`, or `rm <workspace> --begin [--cause <cause>]`: mark and start the worker, the caller moves the user.
 fn rm_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "force", "begin", "cause"])?;
@@ -629,6 +643,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::Next => {
             vec![action.name().to_owned()]
         }
+        Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
@@ -681,6 +696,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             }
         }
         Action::Rm => rm_args(args, &mut line)?,
+        Action::RmBackup => backup_args(args, &mut line)?,
         Action::Send => {
             only(args, &["workspace", "text"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -740,6 +756,11 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         }
         (Action::Thaw, flags) => prompt_flag(&mut args, flags)?,
         (Action::Rm, []) => {}
+        (Action::Rm, ["--backup", digest]) => {
+            args.insert("digest".to_owned(), Value::String((*digest).to_owned()));
+
+            return Some((Action::RmBackup, args));
+        }
         (Action::Rm, ["--force"]) => {
             args.insert("force".to_owned(), Value::Bool(true));
         }
@@ -910,6 +931,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
+    #[case("rm-backup", json!({"workspace": "w1", "digest": "9f2c"}), &["rm", "w1", "--backup", "9f2c"])]
     #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
@@ -962,6 +984,8 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true, "force": true}), 400)]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "merged"}), 400)]
     #[case("rm", json!({"workspace": "w1", "cause": "kill"}), 400)]
+    #[case("rm-backup", json!({"workspace": "w1"}), 400)]
+    #[case("rm-backup", json!({"workspace": "w1", "digest": "--force"}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "  "}), 400)]
     #[case("approve", json!({}), 400)]
@@ -1006,6 +1030,7 @@ mod tests {
     #[case(&["icebox", "w1", "--prune", "--drop-worktree"], true)]
     #[case(&["thaw", "w1", "--prompt", "go on"], true)]
     #[case(&["rm", "w1", "--force"], true)]
+    #[case(&["rm", "w1", "--backup", "9f2c"], true)]
     #[case(&["rm", "w1", "--begin"], true)]
     #[case(&["rm", "w1", "--begin", "--cause", "kill"], true)]
     #[case(&["rm", "w1", "--cause", "kill", "--begin"], true)]
