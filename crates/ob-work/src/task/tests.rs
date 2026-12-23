@@ -70,6 +70,7 @@ fn a_refused_command_writes_nothing() {
         &["add", "x", "--after", "4"],
         &["resolve", "1", "finished"],
         &["start", "one"],
+        &["add", "x", "--note", "n"],
     ] {
         let (exit, _, err) = go(&env, args);
 
@@ -77,4 +78,18 @@ fn a_refused_command_writes_nothing() {
         assert!(err.starts_with("overbridge: "), "{err}");
     }
     assert_eq!(state(&dir), before);
+}
+
+#[test]
+fn every_repeat_of_after_is_a_dependency() {
+    let (dir, env) = root();
+    go(&env, &["add", "a"]);
+    go(&env, &["add", "b"]);
+
+    go(&env, &["add", "c", "--after", "1", "--after", "2"]);
+
+    assert_eq!(
+        state(&dir)["workspaces"]["w"]["tasks"][2]["after"],
+        json!([1, 2])
+    );
 }

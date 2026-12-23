@@ -28,6 +28,7 @@ type Change = fn(&mut Vec<Task>) -> Result<(), Refusal>;
 #[case::cycle(|tasks: &mut Vec<Task>| dep(tasks, 1, 3), Refusal::Cycle { id: 1, on: 3 })]
 #[case::waiting(|tasks: &mut Vec<Task>| start(tasks, 2, "t1"), Refusal::Waiting { id: 2, on: vec![1] })]
 #[case::no_note(|tasks: &mut Vec<Task>| resolve(tasks, 1, TaskResult::Failed, Some(" "), "t1"), Refusal::NoNote("failed".into()))]
+#[case::done_too_early(|tasks: &mut Vec<Task>| resolve(tasks, 2, TaskResult::Done, None, "t1"), Refusal::Waiting { id: 2, on: vec![1] })]
 #[case::no_title(
     |tasks: &mut Vec<Task>| add(tasks, &New { title: "  ", kind: TaskKind::Ack, after: &[] }, "t1").map(drop),
     Refusal::NoTitle
@@ -53,6 +54,20 @@ fn only_a_met_dependency_lets_the_next_task_start(
     resolve(&mut tasks, 1, result, Some("why"), "t1").expect("resolve");
 
     assert_eq!(start(&mut tasks, 2, "t2").is_ok(), starts);
+}
+
+#[test]
+fn a_title_is_kept_on_one_line() {
+    let mut tasks = Vec::new();
+    let new = New {
+        title: "ship\n2\tdone\n",
+        kind: TaskKind::Impl,
+        after: &[],
+    };
+
+    add(&mut tasks, &new, "t0").expect("add");
+
+    assert_eq!(tasks[0].title, "ship 2 done");
 }
 
 #[test]

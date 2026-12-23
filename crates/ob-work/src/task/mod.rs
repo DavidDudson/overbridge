@@ -47,7 +47,7 @@ enum Ask {
 #[derive(Default)]
 struct Args<'a> {
     kind: Option<&'a str>,
-    after: Option<&'a str>,
+    after: Vec<&'a str>,
     note: Option<&'a str>,
     json: bool,
     words: Vec<&'a str>,
@@ -58,28 +58,19 @@ fn split<'a>(args: &[&'a str]) -> Result<Args<'a>, String> {
     let mut it = args.iter().copied();
 
     while let Some(arg) = it.next() {
-        let slot = match arg {
-            "--kind" => &mut out.kind,
-            "--after" => &mut out.after,
-            "--note" => &mut out.note,
-            "--json" => {
-                out.json = true;
-                continue;
-            }
-            "--" => {
-                out.words.extend(it.by_ref());
-                continue;
-            }
-            flag if flag.starts_with('-') => return Err(unknown_option(flag)),
-            word => {
-                out.words.push(word);
-                continue;
-            }
-        };
-        *slot = Some(
+        let mut value = || {
             it.next()
-                .ok_or_else(|| format!("Option '{arg} <value>' argument missing"))?,
-        );
+                .ok_or_else(|| format!("Option '{arg} <value>' argument missing"))
+        };
+        match arg {
+            "--kind" => out.kind = Some(value()?),
+            "--after" => out.after.push(value()?),
+            "--note" => out.note = Some(value()?),
+            "--json" => out.json = true,
+            "--" => out.words.extend(it.by_ref()),
+            flag if flag.starts_with('-') => return Err(unknown_option(flag)),
+            word => out.words.push(word),
+        }
     }
 
     Ok(out)
@@ -102,8 +93,25 @@ fn known<T: DeserializeOwned>(text: &str, what: &str, choices: &[&str]) -> Resul
 const KINDS: [&str; 6] = ["impl", "commit", "ack", "ci", "conflict", "ac"];
 const RESULTS: [&str; 5] = ["done", "obsolete", "skipped", "blocked", "failed"];
 
+/// The first flag given that `verb` does not take.
+fn stray(args: &Args<'_>, verb: &str) -> Option<&'static str> {
+    [
+        ("--kind", args.kind.is_some() && verb != "add"),
+        ("--after", !args.after.is_empty() && verb != "add"),
+        ("--note", args.note.is_some() && verb != "resolve"),
+        ("--json", args.json && !matches!(verb, "ls" | "status")),
+    ]
+    .into_iter()
+    .find_map(|(flag, stray)| stray.then_some(flag))
+}
+
 fn parse(args: &[&str]) -> Result<Ask, String> {
     let args = split(args)?;
+    if let Some(&verb) = args.words.first()
+        && let Some(flag) = stray(&args, verb)
+    {
+        return Err(format!("task {verb} takes no {flag}"));
+    }
     let change = match args.words.as_slice() {
         ["ls"] => return Ok(Ask::List { json: args.json }),
         ["status"] => return Ok(Ask::Status { json: args.json }),
@@ -112,7 +120,10 @@ fn parse(args: &[&str]) -> Result<Ask, String> {
             kind: known(args.kind.unwrap_or("impl"), "--kind", &KINDS)?,
             after: args
                 .after
-                .map_or_else(|| Ok(Vec::new()), |ids| ids.split(',').map(id).collect())?,
+                .iter()
+                .flat_map(|ids| ids.split(','))
+                .map(id)
+                .collect::<Result<_, _>>()?,
         },
         ["dep", task, on] => Change::Dep {
             id: id(task)?,

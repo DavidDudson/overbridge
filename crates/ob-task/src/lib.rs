@@ -100,7 +100,8 @@ fn reaches(tasks: &[Task], from: u64, target: u64) -> bool {
 /// # Errors
 /// An empty title, or a dependency that is not in the list.
 pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refusal> {
-    let title = new.title.trim();
+    let title = new.title.replace(char::is_control, " ");
+    let title = title.trim();
 
     if title.is_empty() {
         return Err(Refusal::NoTitle);
@@ -177,7 +178,7 @@ pub fn start(tasks: &mut [Task], id: u64, now: &str) -> Result<(), Refusal> {
 /// End task `id`.
 ///
 /// # Errors
-/// An unknown id, or no note for anything but `done`.
+/// An unknown id, no note for anything but `done`, or `done` while a dependency is not yet met.
 pub fn resolve(
     tasks: &mut [Task],
     id: u64,
@@ -185,12 +186,16 @@ pub fn resolve(
     note: Option<&str>,
     now: &str,
 ) -> Result<(), Refusal> {
-    let task = find_mut(tasks, id)?;
+    let on = waiting_on(tasks, find(tasks, id)?);
     let note = note.map(str::trim).filter(|note| !note.is_empty());
 
     if note.is_none() && result != TaskResult::Done {
         return Err(Refusal::NoNote(result.as_str().to_owned()));
     }
+    if result == TaskResult::Done && !on.is_empty() {
+        return Err(Refusal::Waiting { id, on });
+    }
+    let task = find_mut(tasks, id)?;
     task.resolution = Some(Resolution {
         result,
         note: note.map(str::to_owned),
