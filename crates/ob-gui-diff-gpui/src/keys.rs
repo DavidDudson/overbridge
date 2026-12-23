@@ -92,13 +92,11 @@ pub const fn scope_label(scope: Scope) -> &'static str {
 
 /// The scope after `scope`, round [`SCOPES`].
 #[must_use]
-pub fn next_scope(scope: Scope) -> Scope {
-    SCOPES
-        .into_iter()
-        .cycle()
-        .skip_while(|listed| *listed != scope)
-        .nth(1)
-        .unwrap_or(Scope::Branch)
+pub const fn next_scope(scope: Scope) -> Scope {
+    match scope {
+        Scope::Branch => Scope::Uncommitted,
+        Scope::Uncommitted | Scope::Committed => Scope::Branch,
+    }
 }
 
 /// The command of a key, if it is one of the pane's. Revert needs shift, since it loses work.
@@ -300,5 +298,13 @@ mod tests {
         };
         assert_eq!(action, PatchAction::Stage);
         assert!(patch.contains("@@ -1,4 +1,4 @@") && patch.contains("+let three = 2;"));
+    }
+
+    #[test]
+    fn every_scope_has_a_next_one_listed_or_not() {
+        assert_eq!(
+            [Scope::Branch, Scope::Uncommitted, Scope::Committed].map(next_scope),
+            [Scope::Uncommitted, Scope::Branch, Scope::Branch]
+        );
     }
 }

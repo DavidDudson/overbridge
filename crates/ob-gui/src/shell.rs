@@ -202,6 +202,8 @@ pub(crate) struct Shell {
     edit_request: Option<(usize, Option<usize>)>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
+    /// Why the last scope switch of a workspace's diff failed; the diff it showed stays up.
+    switch_error: Option<(String, String)>,
     /// The title last given to the window, so the platform is told only when it changes.
     title: String,
     /// The reload loop of each workspace whose diff is in follow mode. Dropping a task stops its loop.
@@ -280,6 +282,7 @@ impl Shell {
             diff_return: HashSet::new(),
             edit_request: None,
             diff_error: None,
+            switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
             options: launch.options,
@@ -471,6 +474,7 @@ impl Shell {
             return;
         };
         self.diff_error = None;
+        self.switch_error = None;
         if self.diff_open.remove(&workspace) {
             return;
         }
@@ -514,7 +518,11 @@ impl Shell {
 
     /// Compare `scope` in the diff of `workspace`.
     fn switch_scope(&mut self, workspace: &str, scope: Scope) {
-        self.diff_error = self.diffs.switch(workspace, scope).err();
+        self.switch_error = self
+            .diffs
+            .switch(workspace, scope)
+            .err()
+            .map(|message| (workspace.to_owned(), message));
     }
 
     /// Show the diff that a follow tick loaded for `workspace`, and redraw only when it changed.
@@ -1229,6 +1237,12 @@ impl Shell {
         let hint = pane
             .refused()
             .then_some("switch to uncommitted to stage or revert");
+        let hint = self
+            .switch_error
+            .as_ref()
+            .filter(|(failed, _)| failed == workspace)
+            .map(|(_, message)| message.clone())
+            .or_else(|| hint.map(str::to_owned));
         let body = pane.view();
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
