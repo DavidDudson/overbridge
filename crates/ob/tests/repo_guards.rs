@@ -367,11 +367,11 @@ fn spells_a_colour(code: &str) -> bool {
 /// The line numbers of `source` that spell a colour outside comments and the test module at its end.
 fn colour_lines(source: &str) -> Vec<usize> {
     let test_module = "#[cfg(test)]\nmod ";
-    let end = source.match_indices(test_module).find_map(|(at, found)| {
-        let header = source[at + found.len()..].lines().next()?;
-        header.ends_with('{').then_some(at)
+    let inline = source.match_indices(test_module).find_map(|(at, _)| {
+        let (before, module) = source.split_at_checked(at)?;
+        module.lines().nth(1)?.ends_with('{').then_some(before)
     });
-    let code = end.map_or(source, |at| &source[..at]);
+    let code = inline.unwrap_or(source);
 
     code.lines()
         .zip(1..)
