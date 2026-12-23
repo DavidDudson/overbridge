@@ -8,8 +8,13 @@ use gpui::{
 use gpui_component::input::InputState;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
+use ob_diff::parse_diff;
 use ob_gui_api::metrics::size;
-use ob_gui_api::{Action, Notice, NoticeKind, Theme};
+use ob_gui_api::{Action, Key, Modifiers, Notice, NoticeKind, Pane as _, Size, Theme};
+use ob_gui_diff_gpui::DiffPane;
+use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
+use ob_terminal::{Screen, ScreenConfig, Snapshot};
+use ob_terminal_gpui::{Palette, PaneKind, TerminalView};
 
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
@@ -20,6 +25,7 @@ use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::Select;
 use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
+use crate::diffs;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
@@ -32,6 +38,7 @@ use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
+use crate::terminals;
 use crate::thread::samples;
 use crate::title_bar::TitleBar;
 use crate::workbench::{Side, Workbench};
@@ -46,11 +53,16 @@ const STRIP_WIDTH: f32 = 520.0;
 const WINDOW_WIDTH: f32 = 800.0;
 const FRAME_HEIGHT: f32 = 240.0;
 const BANNER_HEIGHT: f32 = 44.0;
+const CODE_WIDTH: u16 = 720;
+const DIFF_HEIGHT: u16 = 240;
+const TERMINAL_COLUMNS: usize = 80;
+const TERMINAL_ROWS: usize = 10;
+const TERMINAL_HEIGHT: f32 = 216.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 29] = [
+const WIDGETS: [Widget; 31] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -80,6 +92,8 @@ const WIDGETS: [Widget; 29] = [
     ("PlanList", samples::plan_lists),
     ("ApprovalPrompt", samples::approval_prompts),
     ("Composer", samples::composers),
+    ("DiffView", diff_views),
+    ("TerminalPane", terminal_panes),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -814,6 +828,89 @@ fn command_palettes(theme: &Theme) -> Vec<AnyElement> {
     .into()
 }
 
+/// A sample diff pane over the fixture patch, which keeps its cursor and mode for as long as the gallery draws it.
+#[derive(IntoElement)]
+struct DiffSample {
+    id: &'static str,
+    theme: Theme,
+}
+
+impl RenderOnce for DiffSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let theme = self.theme;
+        let state = window.use_keyed_state(id, cx, |_, _| {
+            let files = parse_diff(DIFF_PATCH).unwrap_or_default();
+            let mut pane = DiffPane::new(files, theme.clone(), diffs::pane_config());
+            pane.resized(Size {
+                width: u32::from(CODE_WIDTH),
+                height: u32::from(DIFF_HEIGHT),
+            });
+            if id == "gallery-diff-inline" {
+                pane.key(&Key {
+                    name: "m".to_owned(),
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            pane
+        });
+        let view = state.update(cx, |pane, _| {
+            pane.set_theme(theme);
+            pane.view()
+        });
+        div()
+            .w(px(f32::from(CODE_WIDTH)))
+            .h(px(f32::from(DIFF_HEIGHT)))
+            .child(view)
+    }
+}
+
+/// What a terminal of the sample's size shows after the fixture bytes.
+fn sample_screen() -> Snapshot {
+    let mut screen = Screen::new(TERMINAL_COLUMNS, TERMINAL_ROWS, ScreenConfig::default());
+    screen.feed(TERMINAL_OUTPUT);
+    screen.snapshot()
+}
+
+/// A sample terminal over the fixture bytes, with no session behind it.
+#[derive(IntoElement)]
+struct TerminalSample {
+    theme: Theme,
+}
+
+impl RenderOnce for TerminalSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let config = terminals::pane_config(PaneKind::Shell, &self.theme).view;
+        let state = window.use_keyed_state("gallery-terminal", cx, |_, cx| {
+            let mut view = TerminalView::new(cx, config, |_| {});
+            view.set_snapshot(sample_screen(), cx);
+            view
+        });
+        let palette = Palette::from(&self.theme);
+        state.update(cx, |view, _| view.set_palette(palette));
+        div()
+            .relative()
+            .w(px(f32::from(CODE_WIDTH)))
+            .h(px(TERMINAL_HEIGHT))
+            .child(state)
+            .child(div().absolute().inset_0().block_mouse_except_scroll())
+    }
+}
+
+fn diff_views(theme: &Theme) -> Vec<AnyElement> {
+    ["gallery-diff-split", "gallery-diff-inline"]
+        .map(|id| {
+            let theme = theme.clone();
+            DiffSample { id, theme }.into_any_element()
+        })
+        .into()
+}
+
+fn terminal_panes(theme: &Theme) -> Vec<AnyElement> {
+    let theme = theme.clone();
+    vec![TerminalSample { theme }.into_any_element()]
+}
+
 /// The section, one row a widget.
 pub(crate) fn section(theme: &Theme) -> Div {
     div()
@@ -832,4 +929,40 @@ pub(crate) fn section(theme: &Theme) -> Div {
                 .child(div().w(px(NAME_WIDTH)).child(*name))
                 .children(states(theme))
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_diff::LineKind;
+    use ob_terminal::Paint;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_code_fixtures_show_every_line_kind_and_both_test_colours() {
+        let files = parse_diff(DIFF_PATCH).unwrap_or_default();
+        let lines: Vec<LineKind> = files
+            .iter()
+            .flat_map(|file| &file.hunks)
+            .flat_map(|hunk| &hunk.lines)
+            .map(|line| line.kind)
+            .collect();
+        let shown = [LineKind::Context, LineKind::Added, LineKind::Removed]
+            .map(|kind| lines.iter().filter(|line| **line == kind).count());
+        let screen = sample_screen();
+        let inked = |word: &str| {
+            screen
+                .lines
+                .iter()
+                .flatten()
+                .find(|run| run.text.trim() == word)
+                .map(|run| run.style.foreground)
+        };
+
+        assert_eq!(
+            (shown, inked("ok"), inked("FAILED")),
+            ([5, 3, 1], Some(Paint::Indexed(2)), Some(Paint::Indexed(1)))
+        );
+    }
 }

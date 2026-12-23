@@ -7,6 +7,7 @@ use gpui::{
 };
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
+use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{DiffState, Mark};
 
@@ -79,12 +80,27 @@ const fn grounds(tone: Tone) -> (Token, Token) {
 }
 
 /// The text colour of a segment: syntax colours on an unchanged line only; `None` inherits the pane's.
-const fn text_token(tone: Tone, changed: bool, syntax: Option<Token>) -> Option<Token> {
+const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
         Tone::Added => Some(Token::InkBright),
-        Tone::Removed if changed => Some(Token::InkBright),
         Tone::Removed => Some(Token::InkMuted),
+    }
+}
+
+/// The colour of a line's number and sign.
+const fn gutter_token(tone: Tone) -> Token {
+    match tone {
+        Tone::Added => Token::InkBright,
+        Tone::Context | Tone::Removed => Token::InkMuted,
+    }
+}
+
+/// The fill behind a line number. A marked row (cursor or selection) keeps its own, so it stays visible.
+const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
+    match tone {
+        Tone::Added if !marked => Some(Token::DiffAdded),
+        Tone::Added | Tone::Context | Tone::Removed => None,
     }
 }
 
@@ -99,7 +115,7 @@ const fn sign(tone: Tone) -> &'static str {
     match tone {
         Tone::Context => "\u{a0}\u{a0}",
         Tone::Added => "+\u{a0}",
-        Tone::Removed => "-\u{a0}",
+        Tone::Removed => "\u{2212}\u{a0}",
     }
 }
 
@@ -224,12 +240,20 @@ impl DiffPane {
         rgb(self.theme.color(token).hex())
     }
 
-    fn number(&self, number: Option<usize>) -> Div {
-        div()
+    fn number(&self, number: usize, tone: Tone, marked: bool) -> Div {
+        let column = div()
+            .flex()
+            .flex_row()
+            .justify_end()
             .w(px(self.config.number_width))
+            .pr(px(f32::from(space::S8)))
             .flex_none()
-            .text_color(self.colour(Token::InkMuted))
-            .child(number.map_or_else(String::new, |value| value.to_string()))
+            .text_color(self.colour(gutter_token(tone)))
+            .child(number.to_string());
+        match number_ground(tone, marked) {
+            Some(token) => column.bg(self.colour(token)),
+            None => column,
+        }
     }
 
     fn text(&self, cell: &Cell) -> Div {
@@ -239,7 +263,7 @@ impl DiffPane {
             .iter()
             .map(|segment| {
                 let piece = div().child(display(&segment.text));
-                let piece = match text_token(cell.tone, segment.changed, segment.token) {
+                let piece = match text_token(cell.tone, segment.token) {
                     Some(token) => piece.text_color(self.colour(token)),
                     None => piece,
                 };
@@ -260,13 +284,13 @@ impl DiffPane {
             .bg(self.colour(ground))
             .child(
                 div()
-                    .text_color(self.colour(Token::InkMuted))
+                    .text_color(self.colour(gutter_token(cell.tone)))
                     .child(sign(cell.tone)),
             )
             .children(segments)
     }
 
-    fn half(&self, cell: Option<&Cell>) -> Div {
+    fn half(&self, cell: Option<&Cell>, marked: bool) -> Div {
         let side = div()
             .flex()
             .flex_row()
@@ -275,13 +299,13 @@ impl DiffPane {
             .overflow_hidden();
         match cell {
             Some(cell) => side
-                .child(self.number(Some(cell.number)))
+                .child(self.number(cell.number, cell.tone, marked))
                 .child(self.text(cell)),
             None => side.bg(self.colour(Token::Deck)),
         }
     }
 
-    fn body(&self, view: &RowView) -> Div {
+    fn body(&self, view: &RowView, marked: bool) -> Div {
         let wide = div()
             .flex()
             .flex_row()
@@ -289,10 +313,27 @@ impl DiffPane {
             .min_w(px(0.0))
             .overflow_hidden();
         match view {
-            RowView::File { label } => wide
-                .bg(self.colour(Token::Deck))
-                .text_color(self.colour(Token::InkBright))
-                .child(display(label)),
+            RowView::File {
+                folder,
+                name,
+                tag,
+                added,
+                removed,
+            } => {
+                let part =
+                    |token, text: &str| div().text_color(self.colour(token)).child(display(text));
+                wide.gap(px(f32::from(space::S8)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .child(part(Token::InkMuted, folder))
+                            .child(part(Token::InkBright, name)),
+                    )
+                    .children(tag.as_deref().map(|tag| part(Token::InkMuted, tag)))
+                    .child(part(Token::StatusDone, &format!("+{added}")))
+                    .child(part(Token::StatusFailed, &format!("\u{2212}{removed}")))
+            }
             RowView::Hunk { header, folded } => wide
                 .bg(self.colour(Token::Deck))
                 .text_color(self.colour(Token::InkMuted))
@@ -300,13 +341,12 @@ impl DiffPane {
                     "{} {header}",
                     if *folded { "+" } else { "-" }
                 ))),
-            RowView::Line { old, new, cell } => wide
-                .child(self.number(*old))
-                .child(self.number(*new))
+            RowView::Line { cell, .. } => wide
+                .child(self.number(cell.number, cell.tone, marked))
                 .child(self.text(cell)),
             RowView::Split { left, right } => wide
-                .child(self.half(left.as_ref()))
-                .child(self.half(right.as_ref())),
+                .child(self.half(left.as_ref(), marked))
+                .child(self.half(right.as_ref(), marked)),
         }
     }
 
@@ -324,6 +364,7 @@ impl DiffPane {
             .state
             .selection()
             .is_some_and(|(first, last)| (first..=last).contains(&index));
+        let marked = index == self.state.cursor() || selected;
         let row = div()
             .flex()
             .flex_row()
@@ -340,8 +381,8 @@ impl DiffPane {
                             .map_or_else(|| self.mark_colour(mark), |token| self.colour(token)),
                     ),
             )
-            .child(self.body(view));
-        if index == self.state.cursor() || selected {
+            .child(self.body(view, marked));
+        if marked {
             row.bg(self.colour(Token::Selected))
         } else {
             row
@@ -507,37 +548,46 @@ mod tests {
     fn a_diff_line_is_coloured_by_its_tone() {
         let syntax = Some(Token::SyntaxKeyword);
         let cases = [
-            (Tone::Context, false, Token::Deck, syntax, "\u{a0}\u{a0}"),
+            (
+                Tone::Context,
+                (Token::Deck, syntax, Token::InkMuted, "\u{a0}\u{a0}"),
+                [None, None],
+            ),
             (
                 Tone::Added,
-                false,
-                Token::DiffAdded,
-                Some(Token::InkBright),
-                "+\u{a0}",
+                (
+                    Token::DiffAdded,
+                    Some(Token::InkBright),
+                    Token::InkBright,
+                    "+\u{a0}",
+                ),
+                [Some(Token::DiffAdded), None],
             ),
             (
                 Tone::Removed,
-                false,
-                Token::Deck,
-                Some(Token::InkMuted),
-                "-\u{a0}",
-            ),
-            (
-                Tone::Removed,
-                true,
-                Token::Deck,
-                Some(Token::InkBright),
-                "-\u{a0}",
+                (
+                    Token::Deck,
+                    Some(Token::InkMuted),
+                    Token::InkMuted,
+                    "\u{2212}\u{a0}",
+                ),
+                [None, None],
             ),
         ];
-        for (tone, changed, ground, text, mark) in cases {
+        for (tone, drawn, numbers) in cases {
             assert_eq!(
                 (
                     grounds(tone).0,
-                    text_token(tone, changed, syntax),
+                    text_token(tone, syntax),
+                    gutter_token(tone),
                     sign(tone)
                 ),
-                (ground, text, mark),
+                drawn,
+                "{tone:?}"
+            );
+            assert_eq!(
+                [false, true].map(|marked| number_ground(tone, marked)),
+                numbers,
                 "{tone:?}"
             );
         }

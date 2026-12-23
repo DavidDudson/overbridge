@@ -181,7 +181,7 @@ impl Diffs {
 }
 
 /// The diff pane in the code style, with the bundled monospace face and ligatures on.
-fn pane_config() -> DiffConfig {
+pub(crate) fn pane_config() -> DiffConfig {
     DiffConfig {
         font_family: crate::fonts::MONO.into(),
         font_size: f32::from(text::CODE.size),

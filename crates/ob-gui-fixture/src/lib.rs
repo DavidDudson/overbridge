@@ -6,11 +6,13 @@
 //! [`Server::switch`] swaps the scenario and announces every view as changed, so a running window redraws with no restart.
 //! Nothing here reads a clock, a repo or a network, and nothing here names a toolkit.
 
+mod code;
 mod data;
 mod reply;
 mod scenario;
 mod server;
 
+pub use code::{DIFF_PATCH, TERMINAL_OUTPUT};
 pub use reply::{Reply, Table};
 pub use scenario::Scenario;
 pub use server::Server;
