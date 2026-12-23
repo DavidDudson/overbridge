@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
 use ob_gui_api::Pane as _;
+use ob_gui_api::metrics::text;
 use ob_terminal::{
     ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
 };
@@ -296,10 +297,12 @@ impl Terminals {
     }
 }
 
-/// The pane settings with the bundled monospace face, which resolves with no fontconfig.
+/// The pane settings in the code style, with the bundled monospace face, which resolves with no fontconfig.
 fn pane_config() -> PaneConfig {
     let mut config = PaneConfig::default();
     config.view.font_family = crate::fonts::MONO.into();
+    config.view.font_size = f32::from(text::CODE.size);
+    config.view.line_height = f32::from(text::CODE.line_height);
 
     config
 }

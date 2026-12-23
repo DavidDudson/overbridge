@@ -4,11 +4,14 @@
 //! [`TopView`]. The token for a tone, a ticket's readiness and a button's colour name are pure functions, tested without a window.
 
 use gpui::{
-    FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, div, px, rgb,
 };
+use ob_gui_api::metrics::text;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{ButtonView, LineView, Ready, Sort, TicketView, Tone, TopView};
+
+use crate::fonts::Typeset as _;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -186,7 +189,7 @@ pub(crate) fn top(
         .children(
             view.headline
                 .clone()
-                .map(|text| div().px(px(PAD)).font_weight(FontWeight::BOLD).child(text)),
+                .map(|text| div().px(px(PAD)).typeset(text::LABEL_STRONG).child(text)),
         )
         .child(
             div()

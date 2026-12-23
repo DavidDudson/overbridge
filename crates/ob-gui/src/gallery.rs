@@ -1,6 +1,7 @@
-//! The gallery: every theme token with its colour, the contrast floors the theme must keep with their ratios now, the stub
+//! The gallery: every theme token with its colour, the type, size and motion tokens, the contrast floors the theme must keep with their ratios now, the stub
 //! scenarios and the frame counts of the window. A development view; the palette's "Gallery" entry shows it over the window.
 
+use ob_gui_api::metrics::{motion, radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{Span, ViewLine};
@@ -110,6 +111,44 @@ fn frames(renders: u64, p95_micros: u64) -> Vec<ViewLine> {
     ]
 }
 
+/// A row per type style, then a row per group of pixel and millisecond values.
+fn metric_rows() -> Vec<ViewLine> {
+    let mut rows = vec![heading("Type")];
+    rows.extend(text::ALL.map(|(name, style)| {
+        line(vec![
+            Span::new(name, Token::Foreground),
+            Span::new(
+                format!(
+                    "{:?} {}/{} {}",
+                    style.family, style.size, style.line_height, style.weight
+                ),
+                Token::MutedForeground,
+            ),
+        ])
+    }));
+    rows.push(heading("Sizes, radii, spacing (px) and motion (ms)"));
+    rows.extend(
+        [
+            ("size", size::ALL),
+            ("radius", radius::ALL),
+            ("space", space::ALL),
+            ("motion", motion::ALL),
+        ]
+        .map(|(group, values)| {
+            let values: Vec<String> = values
+                .iter()
+                .map(|(name, value)| format!("{} {value}", name.to_lowercase()))
+                .collect();
+            line(vec![
+                Span::new(group, Token::Foreground),
+                Span::new(values.join(", "), Token::MutedForeground),
+            ])
+        }),
+    );
+
+    rows
+}
+
 /// The whole gallery. `stubbed` says whether the scenario entries work, `renders` and `p95_micros` are the window's frame stats.
 pub(crate) fn rows(theme: &Theme, stubbed: bool, renders: u64, p95_micros: u64) -> Vec<ViewLine> {
     let mut rows = vec![heading("Gallery (esc closes)"), blank()];
@@ -131,6 +170,8 @@ pub(crate) fn rows(theme: &Theme, stubbed: bool, renders: u64, p95_micros: u64) 
     ));
     rows.push(blank());
     rows.extend(swatches(theme));
+    rows.push(blank());
+    rows.extend(metric_rows());
 
     rows
 }

@@ -1,0 +1,188 @@
+//! Type, size, radius, spacing and motion tokens of the Overbridge design system, in whole logical pixels.
+//!
+//! Renderers take these instead of literals. Colours are in [`crate::Theme`].
+
+/// Which of the two bundled families a text style is set in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    /// Interface text.
+    Ui,
+    /// Code, terminals and readouts: fixed width.
+    Mono,
+}
+
+/// One step of the type scale. Ligatures are not part of it: they depend on the surface the text is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextStyle {
+    /// The family.
+    pub family: Family,
+    /// Text size in pixels.
+    pub size: u16,
+    /// Line height in pixels.
+    pub line_height: u16,
+    /// OpenType weight, 400 to 600.
+    pub weight: u16,
+}
+
+/// The type scale.
+pub mod text {
+    use super::{Family, TextStyle};
+
+    const fn style(family: Family, size: u16, line_height: u16, weight: u16) -> TextStyle {
+        TextStyle {
+            family,
+            size,
+            line_height,
+            weight,
+        }
+    }
+
+    /// One per window or dialog.
+    pub const TITLE: TextStyle = style(Family::Ui, 20, 28, 600);
+    /// Thread and card titles, headings in a transcript.
+    pub const HEADING: TextStyle = style(Family::Ui, 16, 24, 600);
+    /// Agent and user prose in a transcript.
+    pub const READING: TextStyle = style(Family::Ui, 14, 22, 400);
+    /// The default for every control, row and menu item.
+    pub const LABEL: TextStyle = style(Family::Ui, 13, 20, 400);
+    /// Selected tab, default button, pane title.
+    pub const LABEL_STRONG: TextStyle = style(Family::Ui, 13, 20, 600);
+    /// Metadata and hints: the smallest text in the app.
+    pub const CAPTION: TextStyle = style(Family::Ui, 12, 16, 400);
+    /// Diff, terminal and inline code.
+    pub const CODE: TextStyle = style(Family::Mono, 13, 20, 400);
+    /// Live numbers, branch names, paths and key hints.
+    pub const READOUT: TextStyle = style(Family::Mono, 12, 16, 500);
+
+    /// Every style with its name, in order.
+    pub const ALL: [(&str, TextStyle); 8] = [
+        ("title", TITLE),
+        ("heading", HEADING),
+        ("reading", READING),
+        ("label", LABEL),
+        ("label-strong", LABEL_STRONG),
+        ("caption", CAPTION),
+        ("code", CODE),
+        ("readout", READOUT),
+    ];
+}
+
+/// A module of named values, with `ALL` listing them.
+macro_rules! values {
+    ($(#[$doc:meta])* $module:ident: $($(#[$item:meta])* $name:ident = $value:literal),+ $(,)?) => {
+        $(#[$doc])*
+        pub mod $module {
+            $($(#[$item])* pub const $name: u16 = $value;)+
+
+            /// Every value of the module with its name, in order.
+            pub const ALL: &[(&str, u16)] = &[$((stringify!($name), $name)),+];
+        }
+    };
+}
+
+values! {
+    /// Fixed dimensions of the chrome, in pixels.
+    size:
+    /// A menu or list row.
+    ROW = 28,
+    /// A workspace card.
+    CARD = 58,
+    /// A workspace card with a second block.
+    CARD_TALL = 80,
+    /// The side of the square state plate.
+    STATE_PLATE = 28,
+    /// A button or field.
+    CONTROL = 28,
+    /// The title bar.
+    TITLE_BAR = 36,
+    /// A pane header.
+    PANE_HEADER = 32,
+    /// The sidebar as it opens.
+    SIDEBAR = 304,
+    /// The narrowest the sidebar drags to.
+    SIDEBAR_MIN = 200,
+    /// The widest the sidebar drags to.
+    SIDEBAR_MAX = 400,
+    /// The sidebar collapsed to a rail.
+    RAIL = 52,
+    /// The diff panel.
+    DIFF_PANEL = 432,
+    /// The height of a lifecycle track.
+    TRACK = 5,
+    /// The gap between the steps of a lifecycle track.
+    TRACK_GAP = 1,
+}
+
+values! {
+    /// Corner radii: panes are cut square, only things you press are eased.
+    radius:
+    /// Panes, rows and cards.
+    PANE = 0,
+    /// Buttons and fields.
+    CONTROL = 3,
+    /// Popups and dialogs.
+    POPUP = 4,
+}
+
+values! {
+    /// Spacing steps to compose from.
+    space:
+    /// Gap between gauge segments, key-hint padding.
+    S2 = 2,
+    /// The seam between panes, icon to badge.
+    S4 = 4,
+    /// Icon to label inside a control or row.
+    S6 = 6,
+    /// Row and field side padding, gap between buttons.
+    S8 = 8,
+    /// Card and pane-header padding.
+    S12 = 12,
+    /// The fifth step.
+    S16 = 16,
+    /// The sixth step.
+    S24 = 24,
+    /// The widest step.
+    S32 = 32,
+}
+
+values! {
+    /// Times in milliseconds. A state change is drawn at once; the running glyph is the only thing that moves.
+    motion:
+    /// One turn of the running glyph.
+    GLYPH_TURN_MS = 1600,
+    /// How long a notice stays.
+    NOTICE_MS = 8000,
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_type_scale_is_the_design_systems() {
+        let scale = text::ALL.map(|(name, style)| {
+            (
+                name,
+                style.family,
+                style.size,
+                style.line_height,
+                style.weight,
+            )
+        });
+        assert_eq!(
+            scale,
+            [
+                ("title", Family::Ui, 20, 28, 600),
+                ("heading", Family::Ui, 16, 24, 600),
+                ("reading", Family::Ui, 14, 22, 400),
+                ("label", Family::Ui, 13, 20, 400),
+                ("label-strong", Family::Ui, 13, 20, 600),
+                ("caption", Family::Ui, 12, 16, 400),
+                ("code", Family::Mono, 13, 20, 400),
+                ("readout", Family::Mono, 12, 16, 500),
+            ]
+        );
+    }
+}

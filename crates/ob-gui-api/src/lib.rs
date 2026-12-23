@@ -8,6 +8,7 @@
 mod geometry;
 mod keys;
 mod layout;
+pub mod metrics;
 mod palette;
 mod pane;
 mod theme;

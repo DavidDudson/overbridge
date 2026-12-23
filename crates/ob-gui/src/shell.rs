@@ -4,11 +4,12 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, IntoElement, KeyDownEvent,
-    Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, FontFeatures, IntoElement,
+    KeyDownEvent, Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
+use ob_gui_api::metrics::text;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
@@ -25,6 +26,7 @@ use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
+use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
@@ -1389,7 +1391,8 @@ impl Shell {
         };
         div()
             .size_full()
-            .font_family(crate::fonts::UI)
+            .typeset(text::LABEL)
+            .font_features(FontFeatures::disable_ligatures())
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

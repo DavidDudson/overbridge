@@ -4,10 +4,11 @@ use std::ops::Range;
 
 use gpui::{
     App, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
-    FontFallbacks, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Point, Render, ScrollEvent, SharedString, StrikethroughStyle, Styled as _, TextAlign,
-    TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, px, rgb,
+    FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString, StrikethroughStyle,
+    Styled as _, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, px,
+    rgb,
 };
 use ob_terminal::{
     CellPoint, CellSide, Cursor, CursorShape, Intensity, KeyEvent, KeyKind, Modifiers,
@@ -28,7 +29,7 @@ pub struct TerminalConfig {
     pub fallbacks: Vec<String>,
     /// Text size in pixels.
     pub font_size: f32,
-    /// Row height as a multiple of the text size.
+    /// Row height in pixels.
     pub line_height: f32,
     /// Colours.
     pub palette: Palette,
@@ -46,8 +47,8 @@ impl Default for TerminalConfig {
             ]
             .map(str::to_owned)
             .to_vec(),
-            font_size: 14.0,
-            line_height: 1.25,
+            font_size: 13.0,
+            line_height: 20.0,
             palette: Palette::default(),
         }
     }
@@ -211,30 +212,12 @@ impl TerminalView {
         (self.sink)(event);
     }
 
-    fn font(&self, style: &Style) -> Font {
-        Font {
-            family: self.config.font_family.clone(),
-            features: gpui::FontFeatures::default(),
-            fallbacks: Some(FontFallbacks::from_fonts(self.config.fallbacks.clone())),
-            weight: if style.intensity == Intensity::Bold {
-                FontWeight::BOLD
-            } else {
-                FontWeight::NORMAL
-            },
-            style: if style.italic {
-                FontStyle::Italic
-            } else {
-                FontStyle::Normal
-            },
-        }
-    }
-
     fn measure(&mut self, bounds: Bounds<Pixels>, window: &Window) -> Frame {
         let font_size = px(self.config.font_size);
         let system = window.text_system();
-        let font_id = system.resolve_font(&self.font(&Style::PLAIN));
+        let font_id = system.resolve_font(&face(&self.config, &Style::PLAIN));
         let cell_width = f32::from(system.em_advance(font_id, font_size).unwrap_or(px(8.0)));
-        let cell_height = self.config.font_size * self.config.line_height;
+        let cell_height = self.config.line_height;
         self.metrics = Metrics {
             cell_width,
             cell_height,
@@ -376,6 +359,25 @@ fn color(palette: &Palette, paint: Paint) -> Hsla {
     Hsla::from(rgb(palette.resolve(paint)))
 }
 
+/// The face of a cell. Ligatures are off: a terminal shows the exact characters.
+fn face(config: &TerminalConfig, style: &Style) -> Font {
+    Font {
+        family: config.font_family.clone(),
+        features: FontFeatures::disable_ligatures(),
+        fallbacks: Some(FontFallbacks::from_fonts(config.fallbacks.clone())),
+        weight: if style.intensity == Intensity::Bold {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::NORMAL
+        },
+        style: if style.italic {
+            FontStyle::Italic
+        } else {
+            FontStyle::Normal
+        },
+    }
+}
+
 fn text_run(view: &TerminalView, text: &str, style: &Style) -> TextRun {
     let mut text_color = color(&view.config.palette, style.foreground);
     if style.intensity == Intensity::Dim {
@@ -383,7 +385,7 @@ fn text_run(view: &TerminalView, text: &str, style: &Style) -> TextRun {
     }
     TextRun {
         len: text.len(),
-        font: view.font(style),
+        font: face(&view.config, style),
         color: text_color,
         background_color: None,
         underline: style.underline.then_some(UnderlineStyle {
@@ -759,5 +761,34 @@ impl std::fmt::Debug for TerminalView {
             .field("grid", &self.grid)
             .field("preedit", &self.preedit)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_cell_draws_no_ligatures_and_bold_is_semibold() {
+        let config = TerminalConfig::default();
+        let bold = Style {
+            intensity: Intensity::Bold,
+            ..Style::PLAIN
+        };
+        let faces = [Style::PLAIN, bold].map(|style| {
+            let font = face(&config, &style);
+            (font.weight, font.features.tag_value_list().to_vec())
+        });
+        let off = vec![("calt".to_owned(), 0)];
+
+        assert_eq!(
+            faces,
+            [
+                (FontWeight::NORMAL, off.clone()),
+                (FontWeight::SEMIBOLD, off)
+            ]
+        );
     }
 }
