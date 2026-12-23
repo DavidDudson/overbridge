@@ -13,14 +13,7 @@ const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 
 const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
 
-const ROLES: &[&str] = &[
-    "orchestrator",
-    "implementer",
-    "reviewer",
-    "check-wake",
-    "summaries",
-    "dependency-bumps",
-];
+const ROLES: &[&str] = &["orchestrator", "implementer", "reviewer", "check-wake"];
 
 const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
