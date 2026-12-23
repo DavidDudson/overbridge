@@ -2,14 +2,14 @@
 //! one adds it to [`WIDGETS`].
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, Window, div, px,
+    AnyElement, App, AppContext as _, Div, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 use gpui_component::input::InputState;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::size;
-use ob_gui_api::{Action, Theme};
+use ob_gui_api::{Action, Notice, NoticeKind, Theme};
 
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
@@ -25,6 +25,7 @@ use crate::lucide::Lucide;
 use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
+use crate::overlays::notification::{NoticeStack, card};
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
@@ -47,7 +48,7 @@ const BANNER_HEIGHT: f32 = 44.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 22] = [
+const WIDGETS: [Widget; 23] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -70,6 +71,7 @@ const WIDGETS: [Widget; 22] = [
     ("Tooltip", tooltips),
     ("ContextMenu", context_menus),
     ("Dialog", dialogs),
+    ("Notification", notifications),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -636,6 +638,82 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
         .into_any_element()
     })
     .into()
+}
+
+fn sample_notices() -> [Notice; 3] {
+    let notice = |kind, title: &str, detail: &str, action: Option<&str>| Notice {
+        kind,
+        title: title.to_owned(),
+        detail: detail.to_owned(),
+        action: action.map(str::to_owned),
+    };
+    [
+        notice(
+            NoticeKind::NeedsYou,
+            "#4119 needs your input",
+            "Waiting on an answer.",
+            Some("Go there"),
+        ),
+        notice(
+            NoticeKind::Done,
+            "#4102 is ready to merge",
+            "Approved, 14 checks passed. Finished in 6m02s.",
+            Some("Go there"),
+        ),
+        notice(
+            NoticeKind::Failed,
+            "#4088 failed CI",
+            "2 checks failed.",
+            None,
+        ),
+    ]
+}
+
+/// A button that posts to a live stack, so leaving and hovering can be watched.
+#[derive(IntoElement)]
+struct StackSample {
+    theme: Theme,
+}
+
+impl RenderOnce for StackSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let stack = window.use_keyed_state("gallery-notices", cx, |_, cx| {
+            cx.new(|cx| NoticeStack::new(&self.theme, cx))
+        });
+        let stack = stack.read(cx).clone();
+        stack.update(cx, |stack, _| stack.set_theme(self.theme.clone()));
+        let target = stack.clone();
+        let post =
+            Button::new("gallery-notice", "Post notices", &self.theme).on_click(move |_, _, cx| {
+                for notice in sample_notices() {
+                    target.update(cx, |stack, cx| stack.post(notice, cx));
+                }
+            });
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(GAP))
+            .child(post)
+            .child(stack)
+    }
+}
+
+fn notifications(theme: &Theme) -> Vec<AnyElement> {
+    let cards = sample_notices().into_iter().zip(0..).map(|(notice, id)| {
+        card(
+            id,
+            &notice,
+            theme,
+            Box::new(|_, _, _| {}),
+            Box::new(|_, _, _| {}),
+        )
+        .into_any_element()
+    });
+    let live = StackSample {
+        theme: theme.clone(),
+    };
+    cards.chain([live.into_any_element()]).collect()
 }
 
 /// The section, one row a widget.
