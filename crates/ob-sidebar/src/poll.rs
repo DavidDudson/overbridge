@@ -42,11 +42,13 @@ pub struct Facts<'a> {
 }
 
 /// `entry` with its finish verdict and the glyph it gives: stalled, watched at rest, else the agent state's own. Work left
-/// is no stall while checks are pending.
+/// is no stall while checks are pending or a local review waits.
 #[must_use]
 pub fn with_finish(mut judged: Entry, finish: Option<Finish>) -> Entry {
     let watching = judged.section == Section::Watching;
-    let finish = finish.filter(|found| !(judged.checks.is_some() && *found == Finish::Stalled));
+    // work waiting for a local review is meant to be unpushed, so it is no stall either
+    let expected = judged.checks.is_some() || judged.section == Section::LocalReview;
+    let finish = finish.filter(|found| !(expected && *found == Finish::Stalled));
     let stalled =
         finish == Some(Finish::Stalled) && judged.state == Some(ob_proto::agent::AgentState::Done);
 

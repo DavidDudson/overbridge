@@ -240,7 +240,13 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
 #[must_use]
 pub fn rank_of(facts: &GroupFacts<'_>) -> Rank {
     let group = group_of(facts);
-    let oldest = facts.pending.iter().map(|(_, since)| *since).min();
+    // `checks` is not something that waits on you, so it sets no wait age
+    let oldest = facts
+        .pending
+        .iter()
+        .filter(|(kind, _)| *kind != "checks")
+        .map(|(_, since)| *since)
+        .min();
     let since = if group.block() == Block::NeedsYou {
         oldest.or(facts.since)
     } else {
@@ -404,6 +410,8 @@ mod tests {
 
         assert!(old < new);
         assert_eq!(old.since, 4);
+        let checked = rank_of(&facts("x", &[("checks", 0), ("question", 10)]));
+        assert_eq!(checked.since, 10);
         assert_eq!(none.since, u64::MAX);
         assert!(new < none);
     }

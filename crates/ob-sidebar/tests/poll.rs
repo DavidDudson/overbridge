@@ -66,6 +66,8 @@ mod cases {
             let judged = with_finish(entry, Some(Finish::Stalled));
 
             assert_eq!(group_key(&judged), Some(want));
+            // only a stuck card takes the stalled glyph
+            assert_eq!(judged.glyph == "g", want != "stuck");
         }
     }
 
