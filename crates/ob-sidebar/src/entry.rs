@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use ob_proto::agent::AgentState;
 use ob_proto::gui::StateCard;
 
-use crate::look::{Gauge, Receipt, TabBadge};
+use crate::look::{Receipt, TabBadge};
+use ob_state::Gauge;
 use serde::Deserialize;
 
 /// The frame a card is drawn in.

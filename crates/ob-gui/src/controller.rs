@@ -429,6 +429,7 @@ mod tests {
                 blocked: false,
                 group: None,
                 waiting_since: None,
+                face: ob_gui_api::Face::default(),
                 block: None,
             })
             .collect();
@@ -694,6 +695,7 @@ mod tests {
                 blocked: false,
                 group: None,
                 waiting_since: None,
+                face: ob_gui_api::Face::default(),
                 block: None,
             }]),
             Vec::new(),
