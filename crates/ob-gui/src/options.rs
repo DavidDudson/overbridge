@@ -62,9 +62,8 @@ mod tests {
 
     #[test]
     fn reduced_motion_is_its_own_flag() {
-        let options = Options::from_lookup(|name| {
-            (name == "OB_GUI_REDUCE_MOTION").then(|| "1".to_owned())
-        });
+        let options =
+            Options::from_lookup(|name| (name == "OB_GUI_REDUCE_MOTION").then(|| "1".to_owned()));
 
         assert!(options.reduce_motion);
         assert!(!options.watch_theme);

@@ -32,7 +32,10 @@ impl AssetSource for Assets {
 
     fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
         Ok(drawings()
-            .filter(|(name, _)| name.split_once('/').is_some_and(|(folder, _)| folder == path))
+            .filter(|(name, _)| {
+                name.split_once('/')
+                    .is_some_and(|(folder, _)| folder == path)
+            })
             .map(|(name, _)| SharedString::from(name))
             .collect())
     }

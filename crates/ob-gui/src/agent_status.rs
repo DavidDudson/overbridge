@@ -143,7 +143,10 @@ mod tests {
 
     #[test]
     fn no_two_states_share_a_silhouette() {
-        let drawings: HashSet<&[u8]> = AgentState::ALL.iter().map(|state| state.asset().1).collect();
+        let drawings: HashSet<&[u8]> = AgentState::ALL
+            .iter()
+            .map(|state| state.asset().1)
+            .collect();
 
         assert_eq!(drawings.len(), 6);
     }

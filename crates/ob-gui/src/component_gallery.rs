@@ -5,10 +5,10 @@ use gpui::{
     AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
     div, px,
 };
-use gpui_component::{Disableable as _, Icon, Sizable as _};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::switch::Switch;
 use gpui_component::tag::Tag;
+use gpui_component::{Disableable as _, Icon, Sizable as _};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
 
