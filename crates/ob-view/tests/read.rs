@@ -644,6 +644,22 @@ fn an_agent_view_carries_the_workspace_browser_that_is_alive() -> Res {
 }
 
 #[test]
+fn a_task_list_that_is_not_a_list_leaves_the_sidebar_readable() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"w": {"repos": {}, "tasks": null}}}),
+    )?;
+
+    let got = get(meta, "sidebar").map_err(|err| err.to_string())?;
+
+    assert_eq!(got["workspaces"][0]["ws"], json!("w"));
+    Ok(())
+}
+
+#[test]
 fn the_tasks_view_drops_a_row_it_cannot_read() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

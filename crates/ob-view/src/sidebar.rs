@@ -42,7 +42,7 @@ pub struct WorkspaceIn {
     #[serde(default)]
     pub iceboxed: Option<IceboxIn>,
     #[serde(default)]
-    pub tasks: Vec<Value>,
+    pub tasks: Value,
 }
 
 /// What the state card reads of a watched PR.
@@ -282,7 +282,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     state: card.cloned(),
                     group: Some(group),
                     waiting_since,
-                    tasks: ob_task::counts_of(&work.tasks),
+                    tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                 }
             })
             .collect(),
