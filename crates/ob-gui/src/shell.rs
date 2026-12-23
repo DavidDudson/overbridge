@@ -415,6 +415,7 @@ impl Shell {
     /// Show the diff of `workspace` again, reloaded so it holds what the editor saved.
     fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.diff_error = None;
+        self.switch_error = None;
         match self.diffs.open(workspace) {
             Ok(_) => {
                 self.diff_open.insert(workspace.to_owned());
@@ -506,11 +507,16 @@ impl Shell {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
+                    self.switch_error = None;
                     self.diff_error = self.diffs.apply(workspace, action, &patch).err();
                 }
                 Effect::Scope(scope) => self.switch_scope(workspace, scope),
                 Effect::Turn(at) => {
-                    self.diff_error = self.diffs.switch(workspace, Scope::Turn, Some(at)).err();
+                    self.switch_error = self
+                        .diffs
+                        .switch(workspace, Scope::Turn, Some(at))
+                        .err()
+                        .map(|message| (workspace.to_owned(), message));
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::None => {}
@@ -541,7 +547,11 @@ impl Shell {
         let changed = match loaded {
             Ok(loaded) => {
                 self.diff_error = None;
-                self.diffs.install(workspace, loaded)
+                let cleared = self
+                    .switch_error
+                    .take_if(|(failed, _)| failed == workspace)
+                    .is_some();
+                self.diffs.install(workspace, loaded) || cleared
             }
             Err(message) => {
                 self.diff_error = Some(message);

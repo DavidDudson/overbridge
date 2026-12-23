@@ -124,8 +124,12 @@ pub(crate) fn view<G: Git>(
     if trees.is_empty() {
         return Ok(noted(Some(span), "this turn is no longer kept"));
     }
-    let Ok(repos) = host.between(ws, &trees) else {
-        return Ok(noted(Some(span), "this turn's trees were pruned from git"));
+    let repos = match host.between(ws, &trees) {
+        Ok(repos) => repos,
+        Err(error) => {
+            let note = format!("cannot compare this turn's trees (pruned from git?): {error}");
+            return Ok(noted(Some(span), &note));
+        }
     };
     let note = repos
         .iter()
@@ -234,19 +238,14 @@ mod tests {
             let view = view(&host, &meta, "w", None).expect("view");
             (
                 view.repos.iter().any(|repo| repo.diff.contains("+two")),
-                view.note,
+                view.note
+                    .map(|note| note.starts_with("cannot compare this turn's trees")),
             )
         };
 
         assert_eq!(
             [read(&start), read(&"0".repeat(40))],
-            [
-                (true, None),
-                (
-                    false,
-                    Some("this turn's trees were pruned from git".to_owned())
-                )
-            ]
+            [(true, None), (false, Some(true))]
         );
     }
 }
