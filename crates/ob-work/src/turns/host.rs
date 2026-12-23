@@ -580,14 +580,24 @@ mod tests {
     #[test]
     fn a_context_line_keeps_its_signed_growth() {
         let cases = [
-            (r#"{"kind":"context","at":1,"added":1200}"#, RecordKind::Context { added: 1200 }),
-            (r#"{"kind":"context","at":1,"added":-800}"#, RecordKind::Context { added: -800 }),
+            (
+                r#"{"kind":"context","at":1,"added":1200}"#,
+                RecordKind::Context { added: 1200 },
+            ),
+            (
+                r#"{"kind":"context","at":1,"added":-800}"#,
+                RecordKind::Context { added: -800 },
+            ),
             // the first turn of a session has no turn before it to grow from
             (r#"{"kind":"context","at":1,"end":500}"#, RecordKind::Other),
         ];
 
         for (line, want) in cases {
-            assert_eq!(record_of(line).map(|record| record.kind), Some(want), "{line}");
+            assert_eq!(
+                record_of(line).map(|record| record.kind),
+                Some(want),
+                "{line}"
+            );
         }
     }
 }
