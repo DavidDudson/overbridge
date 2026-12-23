@@ -78,7 +78,11 @@ pub fn editor_session_id(workspace: &str, file: &Path) -> String {
 pub fn shell_request(shell: &str, cwd: PathBuf, columns: u16, rows: u16) -> SpawnRequest {
     SpawnRequest {
         argv: vec![shell.to_owned()],
-        env: [("TERM".to_owned(), "xterm-256color".to_owned())].into(),
+        env: [
+            ("TERM".to_owned(), "xterm-256color".to_owned()),
+            ("COLORTERM".to_owned(), "truecolor".to_owned()),
+        ]
+        .into(),
         cwd,
         columns,
         rows,
@@ -547,6 +551,7 @@ mod tests {
             (
                 request.argv,
                 request.env.get("TERM").cloned(),
+                request.env.get("COLORTERM").cloned(),
                 request.cwd,
                 request.columns,
                 request.rows
@@ -554,6 +559,7 @@ mod tests {
             (
                 vec!["/bin/zsh".to_owned()],
                 Some("xterm-256color".to_owned()),
+                Some("truecolor".to_owned()),
                 PathBuf::from("/work"),
                 80,
                 24

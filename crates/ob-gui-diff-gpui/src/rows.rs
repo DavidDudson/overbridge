@@ -45,8 +45,16 @@ pub struct Cell {
 pub enum RowView {
     /// A file header.
     File {
-        /// Path, with the old path for a rename and the status for an added, deleted or binary file.
-        label: String,
+        /// The folder of the path with its slash, led by the old path for a rename; empty at the top of the repo.
+        folder: String,
+        /// The file name.
+        name: String,
+        /// The status of an added, deleted or binary file.
+        tag: Option<String>,
+        /// Lines added.
+        added: usize,
+        /// Lines removed.
+        removed: usize,
     },
     /// A hunk header.
     Hunk {
@@ -185,24 +193,34 @@ fn whole(files: &[FileDiff], id: HunkId, index: usize, syntax: &mut Syntax) -> O
     styled(files, id, index, |line| plain(&line.text), syntax)
 }
 
-fn file_label(file: &FileDiff) -> String {
-    let mut label = if file.status == FileStatus::Renamed {
-        format!("{} -> {}", file.old_path, file.path)
+fn file_header(file: &FileDiff) -> RowView {
+    let split = file.path.rfind('/').map_or(0, |at| at.saturating_add(1));
+    let (directory, name) = file.path.split_at(split);
+    let folder = if file.status == FileStatus::Renamed {
+        format!("{} -> {directory}", file.old_path)
     } else {
-        file.path.clone()
+        directory.to_owned()
     };
-    match file.status {
-        FileStatus::Added | FileStatus::Deleted => {
-            label.push_str(" (");
-            label.push_str(file.status.as_str());
-            label.push(')');
-        }
-        FileStatus::Modified | FileStatus::Renamed => {}
+    let status = matches!(file.status, FileStatus::Added | FileStatus::Deleted)
+        .then(|| file.status.as_str());
+    let tags: Vec<&str> = status
+        .into_iter()
+        .chain(file.binary.then_some("binary"))
+        .collect();
+    let count = |kind| {
+        file.hunks
+            .iter()
+            .flat_map(|hunk| &hunk.lines)
+            .filter(|line| line.kind == kind)
+            .count()
+    };
+    RowView::File {
+        folder,
+        name: name.to_owned(),
+        tag: (!tags.is_empty()).then(|| tags.join(", ")),
+        added: count(LineKind::Added),
+        removed: count(LineKind::Removed),
     }
-    if file.binary {
-        label.push_str(" (binary)");
-    }
-    label
 }
 
 fn pair(
@@ -243,9 +261,7 @@ pub fn row_view(
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     Some(match *row {
-        Row::File { file } => RowView::File {
-            label: file_label(files.get(file)?),
-        },
+        Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
             folded,
@@ -387,13 +403,57 @@ mod tests {
     }
 
     #[test]
+    fn a_file_header_splits_the_path_and_tags_the_status() {
+        let cases = [
+            (
+                "diff --git a/src/a/b.rs b/src/a/b.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/a/b.rs\n@@ -0,0 +1 @@\n+x\n",
+                ("src/a/", "b.rs", Some("added"), 1, 0),
+            ),
+            (
+                "diff --git a/old.rs b/src/new.rs\nsimilarity index 100%\nrename from old.rs\nrename to src/new.rs\n",
+                ("old.rs -> src/", "new.rs", None, 0, 0),
+            ),
+        ];
+        for (patch, expected) in cases {
+            let header = parse_diff(patch)
+                .unwrap_or_default()
+                .first()
+                .map(file_header);
+            let Some(RowView::File {
+                folder,
+                name,
+                tag,
+                added,
+                removed,
+            }) = header
+            else {
+                panic!("no header for {patch}");
+            };
+            assert_eq!(
+                (
+                    folder.as_str(),
+                    name.as_str(),
+                    tag.as_deref(),
+                    added,
+                    removed
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn headers_name_the_file_and_the_hunk() {
         let rows = views(Mode::Split);
         assert_eq!(
             (rows.first().cloned(), rows.get(1).cloned()),
             (
                 Some(RowView::File {
-                    label: "a.rs".to_owned()
+                    folder: String::new(),
+                    name: "a.rs".to_owned(),
+                    tag: None,
+                    added: 2,
+                    removed: 2
                 }),
                 Some(RowView::Hunk {
                     header: "@@ -1,4 +1,4 @@".to_owned(),
