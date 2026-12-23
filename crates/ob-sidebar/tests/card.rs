@@ -89,6 +89,27 @@ mod cases {
     }
 
     #[test]
+    fn a_title_takes_the_colour_of_its_group() {
+        let view = view_of(&serde_json::json!({ "now": 0 }));
+        // (headline, the SGR codes that open the title): bold red, bold yellow, blue, dim
+        let table = [
+            ("failure.ci", "\x1b[1m\x1b[31m"),
+            ("failure.conflict", "\x1b[1m\x1b[31m"),
+            ("failure.changes", "\x1b[1m\x1b[33m"),
+            ("pending.question", "\x1b[1m\x1b[33m"),
+            ("run.working", "\x1b[34m"),
+            ("wait.reviewer", "\x1b[2m"),
+            ("rest.merged", "\x1b[2m"),
+        ];
+
+        for (headline, opening) in table {
+            let lines = entry_lines(&headed("a", headline), 1, false, 30, &view);
+
+            assert!(lines[0].starts_with(opening), "{headline}: {:?}", lines[0]);
+        }
+    }
+
+    #[test]
     fn a_group_header_carries_its_count() {
         let list = vec![
             headed("a", "run.working"),

@@ -2,6 +2,7 @@
 //! (`card-look.ts`, `pr-look.ts`, `tab-badge.ts`, `gauge.ts` and the duration of `history-report.ts`).
 
 use ob_proto::agent::AgentState;
+use ob_state::Group;
 use ob_termtext::{Color, text_width};
 use serde::Deserialize;
 
@@ -268,17 +269,34 @@ pub fn receipt_text(receipt: &Receipt) -> String {
     parts.join(" · ")
 }
 
-/// How a title is painted: a colour, or dimmed.
+/// How a title is painted: a colour, a bold colour, or dimmed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tone {
     Color(Color),
+    Bold(Color),
     Dim,
 }
 
-/// The colour a card's title takes (red is the caller's, for a card with a problem), or dim for a card with nothing going on; none leaves a working card plain (`titleTone`).
+/// The title tone of a card in `group`, so one colour means one thing: bold red a failure and bold yellow anything else
+/// that waits on you, blue an agent working, dim the rest.
+pub(crate) const fn group_tone(group: Group) -> Tone {
+    match group {
+        Group::Stuck | Group::CiFailing | Group::Conflict => Tone::Bold(Color::Red),
+        Group::CommentProposals
+        | Group::WaitingForInput
+        | Group::PlanToApprove
+        | Group::Requests
+        | Group::ReviewReady
+        | Group::ChangesRequested => Tone::Bold(Color::Yellow),
+        Group::Working => Tone::Color(Color::Blue),
+        Group::WaitingOnOthers | Group::Idle | Group::Done | Group::Iceboxed => Tone::Dim,
+    }
+}
+
+/// The title tone of a card with no group (a review environment or an orchestration tab), from its agent: none leaves a working card plain (`titleTone`). Red for a card with a problem is the caller's.
 pub(crate) const fn title_tone(state: Option<&AgentState>, has_task: bool) -> Option<Tone> {
     match state {
-        Some(AgentState::Waiting) => Some(Tone::Color(Color::Yellow)),
+        Some(AgentState::Waiting) => Some(Tone::Bold(Color::Yellow)),
         Some(AgentState::Done) => Some(Tone::Color(Color::Green)),
         Some(AgentState::Bg) => Some(Tone::Color(Color::Cyan)),
         Some(AgentState::Empty | AgentState::Idle) => Some(Tone::Dim),
