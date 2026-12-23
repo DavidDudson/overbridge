@@ -14,7 +14,7 @@ use ob_bindings::{
 use ob_cli::Env;
 use ob_fs::SystemPace;
 use ob_fs::inbox::{Notice, push};
-use ob_proc::tree::is_orchestration_tab;
+use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::State;
 use rustix::process::{Pid, Signal, kill_process_group};
 
@@ -281,7 +281,11 @@ fn send(
     };
 
     // an orchestration tab has no workspace record
-    if !is_orchestration_tab(&to) {
+    if is_orchestration_tab(&to) {
+        if !runs_agent(&to) {
+            return failed(label, &format!("{to} runs no agent"));
+        }
+    } else {
         let state = state(host.env);
         let Some(workspace) = state.as_ref().and_then(|state| state.workspaces.get(&to)) else {
             return failed(label, &format!("there is no workspace {to}"));
@@ -327,6 +331,7 @@ mod tests {
 
         for (to, ok, message) in [
             ("@root", true, "sync: sent to @root"),
+            ("@prs", false, "sync: @prs runs no agent"),
             ("gone", false, "sync: there is no workspace gone"),
         ] {
             let binding = KeyBinding {

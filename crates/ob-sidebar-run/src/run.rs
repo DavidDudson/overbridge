@@ -14,7 +14,7 @@ use ob_fs::inbox::{Notice, push};
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
-use ob_proc::tree::is_orchestration_tab;
+use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::review_approved;
 use ob_section::Section as _;
 use ob_sidebar::{Layout, OrchestrationTab, QueueView};
@@ -708,6 +708,9 @@ fn binding_facts<'a>(
                 .is_some_and(|mark| !mark.is_null())
         }),
         deliver: Box::new(move |ws, text| {
+            if is_orchestration_tab(ws) && !runs_agent(ws) {
+                return Err(format!("{ws} runs no agent"));
+            }
             // an orchestration tab has no workspace record
             if !is_orchestration_tab(ws)
                 && read_state_file(&known)

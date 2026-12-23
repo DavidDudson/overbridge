@@ -317,7 +317,7 @@
       ]
     },
     "check-wake": {
-      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick types the results into the agent (reopening its tab, or thawing it). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false keeps the old behaviour: the agent's check waits in the call and gives up. Root-only.",
+      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab, or thawing it). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false keeps the old behaviour: the agent's check waits in the call and gives up. Root-only.",
       "oneOf": [
         { "const": false },
         {

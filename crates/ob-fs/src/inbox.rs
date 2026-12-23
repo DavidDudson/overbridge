@@ -214,13 +214,31 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     let mut held = events(&file);
     let id = format!("{category}-{now_ms}-{}", held.len());
 
-    held.push(json!({
+    let mut event = json!({
         "id": id, "category": category, "priority": priority, "atMs": now_ms,
         "summary": summary, "body": body,
-    }));
+    });
+    // a delivery may cut a long message, so keep a whole copy the workspace can read
+    if matches!(notice, Notice::Message) && body.chars().count() > REPORT_OVER {
+        let report = meta.join("tmp").join(ws).join(format!("{id}.txt"));
+        let kept = report
+            .parent()
+            .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
+            && fs::write(&report, body).is_ok();
+        if !kept {
+            return false;
+        }
+        if let Some(fields) = event.as_object_mut() {
+            fields.insert("reportPath".to_owned(), json!(report));
+        }
+    }
+    held.push(event);
 
     save(&file, &held)
 }
+
+/// A message longer than this is also written to a file, named in the event.
+const REPORT_OVER: usize = 800;
 
 /// The file a workspace's idle waiter claims; its presence says the session can be woken.
 #[must_use]
@@ -292,6 +310,22 @@ mod tests {
 
         assert_eq!(take().as_deref(), Some("[info] first\n\n[info] later"));
         assert_eq!(take(), None);
+    }
+
+    #[test]
+    fn a_long_message_is_kept_whole_in_a_file() {
+        let meta = tempfile::tempdir().unwrap();
+        let body = "y".repeat(2000);
+
+        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace));
+        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+            .unwrap()
+            .unwrap();
+
+        let report = got
+            .lines()
+            .find_map(|line| line.strip_prefix("full output: "));
+        assert_eq!(fs::read_to_string(report.unwrap()).unwrap(), body);
     }
 
     #[test]

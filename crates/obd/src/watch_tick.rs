@@ -166,7 +166,7 @@ pub trait WatchActs {
     ///
     /// Returns `Err` when the prompt cannot be delivered.
     fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure>;
-    /// Type `prompt` into the live agent of `ws`; never reopens a tab or recreates a workspace.
+    /// Put `prompt` in the inbox of the live agent of `ws`; never reopens a tab or recreates a workspace.
     ///
     /// # Errors
     ///
@@ -190,7 +190,7 @@ impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPo
 pub struct Fired {
     /// The watch key.
     pub key: String,
-    /// What was typed.
+    /// What was sent.
     pub prompt: String,
     /// What happened.
     pub outcome: String,

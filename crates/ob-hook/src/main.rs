@@ -185,6 +185,14 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
 
+    // a session started for agy before it was dropped still calls this; agy reads the deny, and nothing runs unguarded
+    if args.iter().any(|arg| arg == "--agy") {
+        let deny = serde_json::json!({ "decision": "deny", "reason": "overbridge no longer runs agy; close this session" });
+        drop(writeln!(std::io::stdout(), "{deny}"));
+
+        return ExitCode::SUCCESS;
+    }
+
     let text = String::from_utf8_lossy(&raw).into_owned();
     let tool = serde_json::from_str::<Value>(&text).ok().and_then(|value| {
         value

@@ -1334,7 +1334,7 @@ bindings:
   after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
   shows. The limit follows the command itself: a process it leaves in the background (`cmd &`) keeps running, and the pane
   stops waiting for it once the command has exited.
-- **`send`** puts its text in an inbox: `to`'s (an orchestration tab such as `@root`), else that of the workspace the
+- **`send`** puts its text in an inbox: `to`'s (`@root`, the one orchestration tab that runs an agent), else that of the workspace the
   row stands for. The agent reads it there, so a leading slash command is text to the agent and is not run. The text may
   not start with `!`. An iceboxed or missing workspace is reported in the footer instead.
 - **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text, trimmed, reaches `run` as
@@ -1458,7 +1458,7 @@ config that lists one is rejected):
   folder, `.git/config`, `.git/hooks`, another workspace, or a `.claude`/`.agents` folder;
 - a program inside the workspaces (an agent wrote it) or a relative program path.
 
-**Taint.** A turn is tainted when it began with a task the watch typed, began with a message from another session, or has
+**Taint.** A turn is tainted when it began with a task the watch sent, began with a message from another session, or has
 read GitHub, the web or an MCP tool (`gh pr view`, `gh issue view`, `gh api`, `curl`, `WebFetch`). A tainted request is
 shown as such, can be approved once only (never `--workspace`), and never runs from `request.allow` or a grant. A turn with
 no hook record counts as tainted. Taint is a flag for you, not a boundary: a repository file can carry an injection that no

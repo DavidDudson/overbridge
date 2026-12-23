@@ -1,6 +1,6 @@
 //! The digest the watch puts in an agent's task (`src/watch-digest.ts`): what the cached PR context bundle holds about
-//! the trigger, short enough that the round trips it saves are not spent on a long prompt. The task is typed as one line, so the
-//! digest is one line too. Only a bot thread shows comment text, as quoted data: a human's words never ride in an automated prompt,
+//! the trigger, short enough that the round trips it saves are not spent on a long prompt. The task and its
+//! digest are one line. Only a bot thread shows comment text, as quoted data: a human's words never ride in an automated prompt,
 //! and no CI log text rides either (a failing check is named; `pr_context` has its tail).
 
 use ob_gh::PrContext;

@@ -263,7 +263,7 @@
           },
           {
             "name": "send",
-            "description": "Type text into a workspace's agent pane and submit it. Quoting is not an issue: text is passed as one argument.",
+            "description": "Put a message in a workspace's inbox for its agent. Quoting is not an issue: text is passed as one argument.",
             "inputSchema": {
               "type": "object",
               "properties": {

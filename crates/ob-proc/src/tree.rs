@@ -27,6 +27,12 @@ const ORCHESTRATION_TABS: [&str; 7] = [
     "@explore",
 ];
 
+/// Whether the orchestration tab `name` runs an agent; the others show a pane.
+#[must_use]
+pub fn runs_agent(name: &str) -> bool {
+    name == "@root"
+}
+
 /// Whether `name` is an orchestration tab, which no removal path may touch.
 #[must_use]
 pub fn is_orchestration_tab(name: &str) -> bool {
