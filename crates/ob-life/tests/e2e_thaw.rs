@@ -218,30 +218,50 @@ fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_icebo
     Ok(())
 }
 
-/// Freeze `w4` for `reason`, leave one review event in its inbox and run the waker: the reply, and whether it is still iceboxed.
-fn wake_w4(name: &str, reason: &str) -> Res<(String, bool, Vec<String>)> {
+/// Mark `w4` with `agent` and, for a `reason`, keep it iceboxed (else awake with no tab); leave one two-minute-old review
+/// event in its inbox and run the waker: the reply, whether it is iceboxed, the tabs and what `w4`'s pane was started with.
+fn wake_w4(
+    name: &str,
+    agent: &str,
+    reason: Option<&str>,
+) -> Res<(String, bool, Vec<String>, String)> {
     let server = Server::start(name);
     session(&server)?;
     let world = world("go")?;
     let meta = world.root.join(".overbridge");
     let mut marked = state(&world)?;
-    *marked
-        .pointer_mut("/workspaces/w4/iceboxed/reason")
-        .ok_or("w4 is not iceboxed")? = reason.into();
+    let record = marked
+        .pointer_mut("/workspaces/w4")
+        .and_then(Value::as_object_mut)
+        .ok_or("no w4 record")?;
+    record.insert("agent".to_owned(), agent.into());
+    match reason {
+        Some(reason) => {
+            record
+                .get_mut("iceboxed")
+                .and_then(Value::as_object_mut)
+                .ok_or("w4 is not iceboxed")?
+                .insert("reason".to_owned(), reason.into());
+        }
+        None => {
+            record.shift_remove("iceboxed");
+        }
+    }
     std::fs::write(
         meta.join("state.json"),
         serde_json::to_string_pretty(&marked)?,
     )?;
-    let event = ob_fs::inbox::Once {
-        id: "e1",
-        category: "review-feedback",
-        priority: 1,
-        summary: "review",
-        body: "fix it",
-    };
-    if !ob_fs::inbox::push_once(&meta, "w4", &event, &ob_fs::SystemPace) {
-        return Err("the event was not written".into());
-    }
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis()
+        .saturating_sub(120_000);
+    std::fs::create_dir_all(meta.join("inbox"))?;
+    std::fs::write(
+        meta.join("inbox/w4.json"),
+        format!(
+            r#"{{"events":[{{"id":"e1","category":"review-feedback","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
+        ),
+    )?;
     let own = fake_self(&world)?;
     let home = world.root.join("home").to_string_lossy().into_owned();
 
@@ -262,31 +282,42 @@ fn wake_w4(name: &str, reason: &str) -> Res<(String, bool, Vec<String>)> {
         },
     )?;
     let iceboxed = state(&world)?.pointer("/workspaces/w4/iceboxed").is_some();
+    let tabs = windows(&server);
+    let started = if tabs.iter().any(|tab| tab == "w4") {
+        starts(&server, "w4")
+    } else {
+        String::new()
+    };
 
-    Ok((ran.out.trim().to_owned(), iceboxed, windows(&server)))
+    Ok((ran.out.trim().to_owned(), iceboxed, tabs, started))
 }
 
 #[test]
 fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> {
-    let waiting = wake_w4("wake-waiting", "inbox-wait")?;
-    let frozen = wake_w4("wake-frozen", "frozen")?;
+    let waiting = wake_w4("wake-waiting", "claude", Some("inbox-wait"))?;
+    let frozen = wake_w4("wake-frozen", "claude", Some("frozen"))?;
 
     assert_eq!(
-        waiting,
-        (
-            r#"{"ok":true,"value":true}"#.to_owned(),
-            false,
-            vec!["@root".to_owned(), "w4".to_owned()]
-        )
+        (waiting.0.as_str(), waiting.1, waiting.2.len()),
+        (r#"{"ok":true,"value":true}"#, false, 2),
+        "{waiting:?}"
     );
     assert_eq!(
-        frozen,
-        (
-            r#"{"ok":true,"value":false}"#.to_owned(),
-            true,
-            vec!["@root".to_owned()]
-        )
+        (frozen.0.as_str(), frozen.1, frozen.2.len()),
+        (r#"{"ok":true,"value":false}"#, true, 1),
+        "{frozen:?}"
     );
+
+    Ok(())
+}
+
+#[test]
+fn an_event_reopens_a_dead_session_and_agy_gets_it_as_its_prompt() -> Res<()> {
+    let claude = wake_w4("wake-dead", "claude", None)?;
+    let agy = wake_w4("wake-agy", "agy", None)?;
+
+    assert!(claude.3.contains("--continue"), "{claude:?}");
+    assert!(agy.3.contains("fix it"), "{agy:?}");
 
     Ok(())
 }

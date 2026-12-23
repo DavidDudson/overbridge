@@ -259,3 +259,22 @@ fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Re
 
     Ok(())
 }
+
+#[test]
+fn waiting_for_the_inbox_is_its_own_reason_and_keeps_unsaved_work() -> Res<()> {
+    let server = Server::start("icebox-wait-inbox");
+    session(&server)?;
+    let world = world("go")?;
+
+    let ran = run(&server, &world, &["icebox", "w1", "--wait-inbox"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(
+        state(&world)?
+            .pointer("/workspaces/w1/iceboxed/reason")
+            .and_then(Value::as_str),
+        Some("inbox-wait")
+    );
+
+    Ok(())
+}
