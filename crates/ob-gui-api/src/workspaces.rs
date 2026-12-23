@@ -95,6 +95,8 @@ pub struct Face {
     /// The question the workspace has waited longest on.
     pub ask: Option<String>,
     pub progress: Option<Progress>,
+    /// Tool errors in the last turn.
+    pub errors: u64,
 }
 
 /// One workspace card of the sidebar.
@@ -172,7 +174,6 @@ pub struct Workspaces {
     selected: Option<Stop>,
     tabs: Vec<String>,
     focus: Option<String>,
-    expanded: Option<String>,
     server: ServerFacts,
 }
 
@@ -186,7 +187,6 @@ impl Workspaces {
             selected: None,
             tabs: Vec::new(),
             focus: None,
-            expanded: None,
             server: ServerFacts::default(),
         };
         list.selected = list.stops().into_iter().next();
@@ -272,23 +272,7 @@ impl Workspaces {
         self.focus.as_deref()
     }
 
-    /// Whether the card of `ws` is shown in full.
-    #[must_use]
-    pub fn is_expanded(&self, ws: &str) -> bool {
-        self.expanded.as_deref() == Some(ws)
-    }
-
-    /// Shows the selected card in full, or folds it back when it already is.
-    pub fn toggle_expand(&mut self) {
-        let name = self.selected().map(|card| card.ws.clone());
-        self.expanded = match (name, self.expanded.as_deref()) {
-            (Some(name), Some(open)) if name == open => None,
-            (name, _) => name,
-        };
-    }
-
     pub fn select(&mut self, step: Step) {
-        self.expanded = None;
         let mut stops = self.stops();
         let last = stops.len().saturating_sub(1);
         let at = self.position(&stops).unwrap_or(0);
@@ -351,7 +335,7 @@ impl Workspaces {
         self.settle(at);
     }
 
-    /// Puts the selection back on a row that exists, falling back to the one at `at`, and drops a hidden card's expansion.
+    /// Puts the selection back on a row that exists, falling back to the one at `at`.
     fn settle(&mut self, at: usize) {
         let mut stops = self.stops();
         let kept = match &self.selected {
@@ -363,16 +347,6 @@ impl Workspaces {
 
         self.selected =
             kept.or_else(|| (!stops.is_empty()).then(|| stops.swap_remove(at.min(last))));
-
-        let shown = self
-            .expanded
-            .as_deref()
-            .and_then(|ws| self.card(ws))
-            .is_some_and(|card| matches!(self.stop_for(card), Stop::Card(_)));
-
-        if !shown {
-            self.expanded = None;
-        }
     }
 
     fn card(&self, ws: &str) -> Option<&Card> {
@@ -687,26 +661,6 @@ mod tests {
         let mut empty = Workspaces::new(Vec::new());
         empty.select(Step::Last);
         assert_eq!(selected(&empty), None);
-    }
-
-    #[test]
-    fn space_expands_the_selected_card_until_it_is_toggled_moved_or_gone() {
-        let mut list = list(&["a", "b"]);
-        list.toggle_expand();
-        assert_eq!(
-            (list.is_expanded("a"), list.is_expanded("b")),
-            (true, false)
-        );
-        list.replace(vec![card("b"), card("a")]);
-        assert_eq!(list.is_expanded("a"), true);
-        list.toggle_expand();
-        assert_eq!(list.is_expanded("a"), false);
-        list.toggle_expand();
-        list.select(Step::Next);
-        assert_eq!(list.is_expanded("a"), false);
-        list.toggle_expand();
-        list.replace(vec![card("a")]);
-        assert_eq!(list.is_expanded("b"), false);
     }
 
     #[test]

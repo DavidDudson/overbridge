@@ -1485,6 +1485,23 @@ impl Shell {
         )
     }
 
+    /// The workspace list; it shows its cursor only while no pane, overlay or palette has the keyboard.
+    fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let keyboard = self.focus.is_focused(window)
+            && !self.top_focused
+            && !self.turns_focused()
+            && self.overlay == Overlay::None
+            && self.controller.palette().is_none();
+
+        workspace_list::list(
+            self.controller.workspaces(),
+            keyboard,
+            &self.theme,
+            &list_pointer(cx),
+        )
+        .into_any_element()
+    }
+
     /// The element tree of one frame.
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
@@ -1544,11 +1561,7 @@ impl Shell {
                             .flex_1()
                             .min_h_0()
                             .overflow_hidden()
-                            .child(workspace_list::list(
-                                self.controller.workspaces(),
-                                &self.theme,
-                                &list_pointer(cx),
-                            )),
+                            .child(self.workspace_list(window, cx)),
                     )
                     .children(self.controller.prompt().map(|line| {
                         div()

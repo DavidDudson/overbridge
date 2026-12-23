@@ -367,18 +367,22 @@ fn gauges(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn block_heads(theme: &Theme) -> Vec<AnyElement> {
-    let shown = |block, open, selected, badges| {
+    let shown = |block, open, ringed, badges| {
         let head = Head {
             block,
             open,
             count: 2,
-            selected,
+            ringed,
             badges,
         };
 
         div()
             .w(px(f32::from(size::SIDEBAR)))
-            .child(workspace_list::head(&head, theme))
+            .child(workspace_list::ring(
+                workspace_list::head(&head, theme),
+                ringed,
+                theme,
+            ))
             .into_any_element()
     };
     let badges = || {
