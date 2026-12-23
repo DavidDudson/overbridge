@@ -8,11 +8,11 @@ use std::path::Path;
 
 use ob_git::{bare_path, default_branch};
 use ob_stacks::{cover, local_stacks, worktree_path};
-use ob_work::{ItemNames, NameFault};
+use ob_work::{ItemNames, NameFault, branch_stamp};
 
 use super::{
-    GIT_LIMIT, Opened, Prompts, committed_config, fetch_once, git_ok, open_workspace,
-    project_management,
+    GIT_LIMIT, Name, Opened, Prompts, committed_config, fetch_once, git_ok, log, open_workspace,
+    project_management, require_plugins, show_tab,
 };
 use crate::Ctx;
 use crate::add::get_repo;
@@ -20,8 +20,8 @@ use crate::checkout::{claim_owner, holder_note};
 use crate::checkout_pr::Gh;
 use crate::failure::Failure;
 use crate::new::valid_name;
-use crate::start_agent::{ItemRef, new_agent};
-use crate::start_branch::Probe;
+use crate::start_agent::{ItemRef, agent_for, new_agent};
+use crate::start_branch::{Probe, workspace_of};
 use crate::state::read_state_value;
 
 /// Suffix of the workspace name derived from the bottom item.
@@ -143,12 +143,27 @@ fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>
     Ok(branches)
 }
 
-/// The layers no local branch exists for yet: the ones a failed build must delete again.
-fn new_branches(probe: &Probe<'_>, branches: &[String]) -> Vec<String> {
-    branches
-        .iter()
-        .filter(|branch| !probe.has_ref(&format!("refs/heads/{branch}")))
-        .cloned()
+/// A layer whose plain branch name is left over locally gets a new, stamped one: a stack starts new branches only.
+fn unused_branches(
+    names: &ItemNames<'_>,
+    probe: &Probe<'_>,
+    (ids, plain): (&[String], &[String]),
+    now_ms: u64,
+) -> Result<Vec<String>, Failure> {
+    let stamp = branch_stamp(now_ms);
+
+    ids.iter()
+        .zip(plain)
+        .map(|(id, branch)| {
+            if !probe.exists(branch) {
+                return Ok(branch.clone());
+            }
+            let title = names.title(id).map_err(named)?.unwrap_or_default();
+
+            names
+                .branch_name(id, &title, Some(&stamp))
+                .map_err(Failure::say)
+        })
         .collect()
 }
 
@@ -247,25 +262,20 @@ pub(super) fn start_stack(
         return Err(Failure::say("a stack needs at least two items"));
     };
 
-    if state.pointer(&format!("/workspaces/{name}")).is_some() {
-        let agent = new_agent(ctx, &name, flags.agent, &item)?;
-        let prompts = Prompts {
-            prompt: flags.prompt,
-            default: None,
-        };
+    let id_of = |branch: &str| names.id_from_branch(branch).unwrap_or_default();
 
-        return open_workspace(
-            ctx,
-            &Opened {
-                name: &name,
-                repo,
-                branch: bottom_branch,
-                prompts,
-                agent: agent.as_deref(),
-                zero_comments: flags.zero_comments,
-                layers: None,
-            },
-        );
+    // the workspace that already holds the bottom item is joined, whatever its branch is called
+    if let Some(holder) = workspace_of(&state, (repo, bottom_branch), ctx.now_ms, &id_of)
+        .filter(|holder| holder.starts_with(&name))
+    {
+        let agent = agent_for(ctx, &holder, flags.agent)?;
+
+        require_plugins(ctx, &agent)?;
+        log(ctx, &format!("{bottom_id} is in {holder}"));
+        show_tab(ctx, &holder, flags.prompt, None)?;
+        drop(writeln!(ctx.out, "{holder}"));
+
+        return Ok(());
     }
     let probe = Probe {
         var: ctx.var,
@@ -275,7 +285,10 @@ pub(super) fn start_stack(
     refuse_taken(ctx, &probe, &state, (&name, repo), &branches)?;
     // after the cheap refusals, since agent-rules may read the bottom item and its parents
     let agent = new_agent(ctx, &name, flags.agent, &item)?;
-    let made = new_branches(&probe, &branches);
+    let branches = unused_branches(&names, &probe, (ids, &branches), ctx.now_ms)?;
+    let [bottom_branch, ..] = branches.as_slice() else {
+        return Err(Failure::say("a stack needs at least two items"));
+    };
     let pairs: Vec<(&str, &str)> = ids
         .iter()
         .map(String::as_str)
@@ -288,19 +301,26 @@ pub(super) fn start_stack(
     };
     let layers = Layers {
         branches: &branches,
-        made: &made,
+        made: &branches,
+    };
+    let asked = if flags.name.is_some() {
+        Name::Exact(&name)
+    } else {
+        Name::From(&name)
     };
 
     open_workspace(
         ctx,
         &Opened {
-            name: &name,
+            name: asked,
             repo,
             branch: bottom_branch,
             prompts,
             agent: agent.as_deref(),
             zero_comments: flags.zero_comments,
             layers: Some(layers),
+            topic: &format!("stack:{repo}:{}", ids.join(",")),
+            task: false,
         },
     )
 }

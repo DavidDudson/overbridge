@@ -93,28 +93,6 @@ impl Facts for World<'_> {
             })
             .collect()
     }
-
-    fn ahead(&self, branch: &str) -> Option<u64> {
-        let base = git_out(
-            self.dir,
-            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-        )
-        .filter(|text| !text.is_empty())
-        .unwrap_or_else(|| "origin/main".to_owned());
-        let remote = format!("refs/remotes/origin/{branch}");
-        let target = if git_out(self.dir, &["rev-parse", "--verify", "--quiet", &remote]).is_some()
-        {
-            format!("origin/{branch}")
-        } else {
-            branch.to_owned()
-        };
-        let count = git_out(
-            self.dir,
-            &["rev-list", "--count", &format!("{base}..{target}")],
-        )?;
-
-        count.parse().ok()
-    }
 }
 
 /// What `item brief` runs over.

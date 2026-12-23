@@ -72,6 +72,7 @@ overbridge: w1 has uncommitted changes in: app (use --force to discard)
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

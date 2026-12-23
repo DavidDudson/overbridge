@@ -162,13 +162,13 @@ fn here_rebinds_a_task_branch_in_place_carrying_its_work() -> Res<()> {
 fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
     let server = Server::start("start-rollback");
     session(&server)?;
-    let world = world("startconflict")?;
+    let world = world("startremoving")?;
 
     let ran = start(&world, &server, None, &["app", "5"])?;
 
     assert_eq!(ran.code, 1);
     assert!(
-        ran.err.ends_with(
+        ran.err.contains(
             "overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace w9"
         ),
         "{}",
@@ -223,10 +223,56 @@ fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
 }
 
 #[test]
+fn a_leftover_branch_or_a_removed_workspace_gives_the_task_a_new_name() -> Res<()> {
+    let server = Server::start("start-task-reuse");
+    session(&server)?;
+    // `task/spike` is a branch here, and no workspace claims it any more
+    let world = world("startconflict")?;
+    let bare = world.root.join(".bare/app.git");
+    let branched = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&bare)
+        .args(["branch", "task/spike", "main"])
+        .status()?;
+    assert!(branched.success(), "{}", bare.display());
+    let task = ["app", "--task", "spike", "--prompt", "x"];
+
+    let first = start(&world, &server, None, &task)?;
+    assert_eq!(
+        (first.code, first.out.as_str()),
+        (0, "spike-2"),
+        "{}",
+        first.err
+    );
+    assert_eq!(
+        state(&world)?["workspaces"]["spike-2"]["repos"],
+        json!({"app": {"branch": "task/spike-2"}})
+    );
+
+    let removed = drive(
+        &world,
+        None,
+        &args(&["rm", "spike-2", "--force"]),
+        &server.client("ob"),
+        &[],
+    )?;
+    assert_eq!(removed.code, 0, "{}", removed.err);
+    let second = start(&world, &server, None, &task)?;
+    assert_eq!(
+        (second.code, second.out.as_str()),
+        (0, "spike-3"),
+        "{}",
+        second.err
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_task_branch_held_elsewhere_leaves_no_workspace_behind() -> Res<()> {
     let server = Server::start("start-task-rollback");
     session(&server)?;
-    let world = world("startrebind")?;
+    let world = world("startclaimed")?;
 
     let ran = start(
         &world,

@@ -18,7 +18,8 @@ use crate::add::scaffold;
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::hosted::SessionApi as _;
-use crate::new::create_workspace;
+use crate::names::free_name;
+use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::order::pid_alive;
 use crate::rm::remove_workspace;
@@ -77,7 +78,13 @@ impl World<'_, '_> {
     fn build(ctx: &mut Ctx<'_>, open: &ReviewOpen, prompt: &str) -> Result<(), Failure> {
         let ReviewOpen { row, repo, ws } = open;
 
-        create_workspace(ctx, ws, std::slice::from_ref(repo), None, None)?;
+        create_workspace(
+            ctx,
+            ws,
+            std::slice::from_ref(repo),
+            None,
+            (None, Origin::Fresh(None)),
+        )?;
         // creating the workspace just fetched the repo
         let options = Options {
             fetch: false,
@@ -140,6 +147,11 @@ impl ReviewPort for World<'_, '_> {
                 "no multiplexer session to open the review in",
             ));
         }
+
+        let open = &ReviewOpen {
+            ws: free_name(ctx, &open.ws).map_err(fault)?,
+            ..open.clone()
+        };
 
         Self::build(ctx, open, prompt).map_err(|failure| {
             // a half-opened environment would hold its name and a slot, and no tick would retry it: undo all of it

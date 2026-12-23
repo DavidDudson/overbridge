@@ -60,7 +60,8 @@ gh-app-5
         "app": {
           "branch": "5-fix-the-thing"
         }
-      }
+      },
+      "topic": "item:app:5"
     }
   }
 }

@@ -54,6 +54,7 @@ removed w1
 ./.overbridge/tmp
 ./.overbridge/top
 ./.overbridge/workspaces
+./.overbridge/ws-names
 ./bin
 ./bin/gh
 ./claude-config

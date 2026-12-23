@@ -58,6 +58,7 @@ removed w2
 ./.overbridge/top/w1.json
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

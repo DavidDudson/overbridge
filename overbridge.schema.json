@@ -178,7 +178,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "unique": { "type": "string", "enum": ["collision", "always", "never"], "description": "Append a time stamp (minutes since the epoch, base 36, six characters) to the branch name proposed for an item. collision (default): only when the plain name already exists locally or on origin and is not the item's live branch (no open PR, not claimed, nothing ahead of the default branch that a merged PR did not take). always: every proposal. never: the plain name. `overbridge start --unique` forces it once." }
+        "unique": { "type": "string", "enum": ["collision", "always", "never"], "description": "Append a time stamp (minutes since the epoch, base 36, six characters) to the branch name proposed for an item. collision (default): whenever the plain name already exists locally or on origin and no workspace holds the item, so a branch is never reused. always: every proposal. never: the plain name, and start refuses when that branch exists and no workspace holds the item. `overbridge start --unique` forces it once." }
       }
     },
     "icebox": {

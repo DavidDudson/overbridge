@@ -42,6 +42,7 @@ removed w1
 ./.overbridge/tmp
 ./.overbridge/top
 ./.overbridge/workspaces
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home
