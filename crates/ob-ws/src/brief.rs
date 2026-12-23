@@ -14,7 +14,7 @@ const FINISH_LOCAL_REVIEW: &str = "- When the work is done, committed and not ye
 /// The same rules when it does not.
 const FINISH_ASK_ONLY: &str = "- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask";
 
-const CHECK_WAKE_ON: &str = "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and types its result into this session when it ends:\n  end your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).";
+const CHECK_WAKE_ON: &str = "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends:\n  end your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).";
 
 const CHECK_WAKE_OFF: &str = "If it cannot start in time, it gives up with exit 75.";
 

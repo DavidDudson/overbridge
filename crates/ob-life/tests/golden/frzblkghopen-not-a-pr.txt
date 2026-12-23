@@ -30,15 +30,13 @@ overbridge: not a PR: 'nonsense'; pass owner/name#number or a GitHub PR URL
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

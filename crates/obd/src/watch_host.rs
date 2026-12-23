@@ -132,24 +132,6 @@ pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
     })
 }
 
-/// `flatLine`: control characters become a space, then trim.
-pub(crate) fn flat_line(text: &str) -> String {
-    let mut out = String::new();
-    let mut gap = false;
-    for code in text.chars() {
-        if matches!(u32::from(code), 0..=0x1f | 0x7f) {
-            gap = true;
-        } else {
-            if gap {
-                out.push(' ');
-                gap = false;
-            }
-            out.push(code);
-        }
-    }
-    out.trim().to_owned()
-}
-
 /// The multiplexer as one tick sees it: tabs and panes are read only inside a session, as in `watchFacts`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct MuxFacts {
@@ -430,12 +412,6 @@ mod tests {
 
         assert_eq!(facts, MuxFacts::default());
         assert!(facts.has_agent_pane("anything"));
-    }
-
-    #[test]
-    fn flat_line_turns_control_runs_into_one_space() {
-        assert_eq!(flat_line("  a\r\nb\x1b[0mc\t "), "a b [0mc");
-        assert_eq!(flat_line("\n"), "");
     }
 
     #[test]

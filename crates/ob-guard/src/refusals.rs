@@ -125,10 +125,10 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     })
 }
 
-const CHECK_WAIT_REASON: &str = "do not wait on a check: `overbridge check` waits briefly for its turn, then keeps its place in the queue and types its result into this session when it ends. Run it in the foreground (no run_in_background), and when it says it is queued, end your turn instead of sleeping, polling or reading its output";
+const CHECK_WAIT_REASON: &str = "do not wait on a check: `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background), and when it says it is queued, end your turn instead of sleeping, polling or reading its output";
 const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop: each check waits for its own turn in a shared queue, so a loop holds a Bash call for the sum of the waits and a retry loop requeues a check that already gave up (exit 75). Queue each check as its own call and end your turn when it says it is queued";
 const LONG_SLEEP_SECONDS: f64 = 30.0;
-const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call: end your turn instead. overbridge types queued check results into this session, and its watch brings it back when CI fails, a conflict appears or a review bot comments";
+const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call: end your turn instead. overbridge delivers queued check results to this session, and its watch brings it back when CI fails, a conflict appears or a review bot comments";
 
 static SLEEP: LazyLock<Regex> = LazyLock::new(|| {
     re(

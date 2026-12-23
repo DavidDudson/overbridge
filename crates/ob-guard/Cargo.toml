@@ -1,6 +1,6 @@
 [package]
 name = "ob-guard"
-description = "The PreToolUse guard's path and tool rules, for Claude and agy"
+description = "The PreToolUse guard's path and tool rules, for Claude"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

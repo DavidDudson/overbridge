@@ -29,7 +29,6 @@ paths:
 - Exit 2 means block. Fail closed on internal errors, including an unreadable config.
 - Read the guard config only from the root `config.yml`; never from a repo file, so a branch cannot loosen the guard.
 - Keep `ob-guard` rule changes and their fixtures in one PR: a rule or reason change edits its case in `proto/fixtures/guard` by hand. `crates/ob-guard/tests/fixtures.rs` replays every case.
-- Pin agy rules with `proto/fixtures/guard/agy-*.json`. `guard --agy` prints nothing to allow a call, because agy reads `{}` as a deny.
 - Do not add imports to files the hook loads without reading the hook's load list.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
@@ -51,7 +50,7 @@ paths:
 - A new hook event or output file needs a case in `proto/fixtures/hook`; `tests/fixtures.rs` replays it byte for byte (times and ids masked).
 - A new nudge gets its own `OVERBRIDGE_NO_*` switch through `Env::is_off(Nudge)`.
 - Every hook-side network call has a time limit (`POST /gh/invalidate` 800 ms). The guard answers after 20 s (`GUARD_DEADLINE_MS`): a read-only tool proceeds with a note, anything else is blocked.
-- A guard payload that is not a JSON object blocks. `--agy` answers in agy's shape (deny as JSON on stdout, exit 0); keep `proto/fixtures/agy` in step.
+- A guard payload that is not a JSON object blocks.
 - Blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in `crates/ob-hook/src/stop.rs`.
 - Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else.
 - Run the `guard hook` tests with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.

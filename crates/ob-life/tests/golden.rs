@@ -77,8 +77,7 @@ impl Exec for StubTmux {
 
 /// What the `new` cases keep after the scaffold: the trust files, as `record.sh` lists them.
 fn trust_files(root: &Path) -> String {
-    ["claude-config/.claude.json", "agy-settings.json"]
-        .iter()
+    std::iter::once("claude-config/.claude.json")
         .filter_map(|file| {
             std::fs::read_to_string(root.join(file))
                 .ok()
@@ -443,7 +442,6 @@ fn check_case(name: &str) -> Res<()> {
         .any(|prefix| name.starts_with(prefix));
     let home = format!("{root}/home");
     let cache = format!("{root}/cache");
-    let agy_settings = format!("{root}/agy-settings.json");
     let host_path = std::env::var("PATH").unwrap_or_default();
     let host_path = if name.starts_with("guimissing") {
         // The case is "no ob-gui installed": a host with the real one on PATH would launch it.
@@ -465,7 +463,6 @@ fn check_case(name: &str) -> Res<()> {
             ("XDG_CACHE_HOME", cache.as_str()),
             ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ("OVERBRIDGE_PACKAGE", package),
-            ("OVERBRIDGE_AGY_SETTINGS", agy_settings.as_str()),
         ]);
     }
 

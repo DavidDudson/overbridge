@@ -33,8 +33,7 @@ the 'gh-stack' skill is not installed, and the overbridge skills depend on it. I
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

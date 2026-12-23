@@ -23,7 +23,7 @@ use crate::rm::{claims_of, listed_workspaces};
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_types::RemoveError;
 use crate::rm_unsaved::{Site, git_clean};
-use crate::state::{agent_of, read_state_value, repo_names, workspaces_of};
+use crate::state::{read_state_value, repo_names, workspaces_of};
 use crate::{Ctx, Session};
 
 const USAGE: &str = "usage: overbridge keep tick";
@@ -185,9 +185,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result<i32
         if should_keep_agent(workspaces.get(focused), ended)
             && let Some(record) = workspaces.get(focused).and_then(Value::as_object)
         {
-            let kept = repo_names(record)
-                .and_then(|repos| Ok((agent_of(record)?, repos)))
-                .map(|(agent, repos)| agent_dir(ctx, focused, &repos, &agent));
+            let kept = repo_names(record).map(|repos| agent_dir(ctx, focused, &repos));
 
             match kept {
                 Ok(cwd) => {

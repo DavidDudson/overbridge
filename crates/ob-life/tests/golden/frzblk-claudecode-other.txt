@@ -30,15 +30,13 @@ overbridge: an agent can block only its own workspace
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

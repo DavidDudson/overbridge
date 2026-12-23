@@ -1,15 +1,20 @@
 //! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists (`pluginProblems`,
-//! `requiredSkillProblems` and `agyPluginProblems` of `src/plugins.ts` and `src/agy.ts`, `bundledModProblems` of `src/mods.ts`).
+//! `requiredSkillProblems` of `src/plugins.ts`, `bundledModProblems` of `src/mods.ts`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value as Json;
 
-use crate::agy::{PLUGIN_FOLDERS, REQUIRED_SKILLS};
 use crate::plugins::{REINSTALL_HINT, marketplace_entries};
 
 const MARKETPLACE_FILE: &str = ".claude-plugin/marketplace.json";
+
+/// Plugin folders in the package, each with a `skills/` folder.
+const PLUGIN_FOLDERS: [&str; 2] = ["plugin", "plugin-review"];
+
+/// Skills the overbridge skills build on.
+const REQUIRED_SKILLS: [&str; 1] = ["gh-stack"];
 
 /// Problems that leave a new session without the overbridge skills, each with its fix.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -257,42 +262,6 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
     )
 }
 
-/// Problems that leave a new agy workspace without its agent, the overbridge skills or the skills they require, each with its fix.
-///
-/// `agent` is the name of agy's program, `on_path` whether it was found, `skills` what `required_skill_problems` said.
-#[must_use]
-pub fn agy_plugin_problems(
-    package: &Path,
-    agent: &str,
-    on_path: bool,
-    skills: Vec<String>,
-) -> PluginProblems {
-    let mut errors = Vec::new();
-
-    if !on_path {
-        errors.push(format!(
-            "{agent} is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude."
-        ));
-    }
-
-    for folder in PLUGIN_FOLDERS {
-        let dir = package.join(folder).join("skills");
-
-        if !dir.exists() {
-            errors.push(format!(
-                "skills folder {} is missing. Reinstall overbridge.",
-                dir.display()
-            ));
-        }
-    }
-    errors.extend(skills);
-
-    PluginProblems {
-        errors,
-        warnings: Vec::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -302,8 +271,8 @@ mod tests {
     use rstest::rstest;
 
     use super::{
-        KnownMarketplace, PluginProblems, agy_plugin_problems, hollow_plugin_problems,
-        parse_known_marketplaces, plugin_problems,
+        KnownMarketplace, PluginProblems, hollow_plugin_problems, parse_known_marketplaces,
+        plugin_problems,
     };
 
     /// A package with a marketplace named `name` listing `listed`, and the folders of `present` on disk.
@@ -463,56 +432,6 @@ mod tests {
                 errors: Vec::new(),
                 warnings: vec!["bundled one".to_owned()],
             }
-        );
-    }
-
-    #[rstest]
-    #[case::on_path_and_present(true, &["plugin", "plugin-review"], &[])]
-    #[case::not_on_path(false, &["plugin", "plugin-review"], &["claude-agy is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude."])]
-    #[case::one_skills_folder_missing(true, &["plugin"], &["skills folder PKG/plugin-review/skills is missing. Reinstall overbridge."])]
-    #[case::both_missing_and_off_path(
-        false,
-        &[],
-        &[
-            "claude-agy is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude.",
-            "skills folder PKG/plugin/skills is missing. Reinstall overbridge.",
-            "skills folder PKG/plugin-review/skills is missing. Reinstall overbridge.",
-        ]
-    )]
-    fn agy_needs_its_program_and_the_skills_folders(
-        #[case] on_path: bool,
-        #[case] present: &[&str],
-        #[case] want: &[&str],
-    ) {
-        let package = tempfile::tempdir().unwrap();
-
-        for folder in present {
-            fs::create_dir_all(package.path().join(folder).join("skills")).unwrap();
-        }
-        let shown = package.path().display().to_string();
-        let want: Vec<String> = want
-            .iter()
-            .map(|line| line.replace("PKG", &shown))
-            .collect();
-
-        assert_eq!(
-            agy_plugin_problems(package.path(), "claude-agy", on_path, Vec::new()),
-            PluginProblems {
-                errors: want,
-                warnings: Vec::new()
-            }
-        );
-    }
-
-    #[test]
-    fn agy_keeps_the_required_skill_errors_last() {
-        let package = tempfile::tempdir().unwrap();
-        fs::create_dir_all(package.path().join("plugin/skills")).unwrap();
-        fs::create_dir_all(package.path().join("plugin-review/skills")).unwrap();
-
-        assert_eq!(
-            agy_plugin_problems(package.path(), "agy", true, vec!["skill gone".to_owned()]).errors,
-            ["skill gone"]
         );
     }
 

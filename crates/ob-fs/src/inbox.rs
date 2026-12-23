@@ -277,6 +277,8 @@ pub enum Notice {
     Proposal,
     /// Something overbridge did to the workspace.
     Info,
+    /// Text sent with `overbridge send` or a `send` binding, by the user or an agent.
+    Message,
 }
 
 impl Notice {
@@ -285,24 +287,9 @@ impl Notice {
             Self::Task => ("review-feedback", 2, "a task from the overbridge watch"),
             Self::Proposal => ("review-feedback", 2, "a change to your proposal"),
             Self::Info => ("info", 6, "a notice from overbridge"),
+            Self::Message => ("message", 1, "a message sent with overbridge send"),
         }
     }
-}
-
-/// Whether `ws`'s agent reads its inbox through a hook. agy has no such hook, so it is still typed to.
-#[must_use]
-pub fn hooked(meta: &Path, ws: &str) -> bool {
-    let state = fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-
-    state.is_none_or(|root| {
-        root.get("workspaces")
-            .and_then(|all| all.get(ws))
-            .and_then(|record| record.get("agent"))
-            .and_then(Value::as_str)
-            != Some("agy")
-    })
 }
 
 /// An event a producer may find again on a later pass.
@@ -355,13 +342,31 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     let mut held = events(&file);
     let id = format!("{category}-{now_ms}-{}", held.len());
 
-    held.push(json!({
+    let mut event = json!({
         "id": id, "category": category, "priority": priority, "atMs": now_ms,
         "summary": summary, "body": body,
-    }));
+    });
+    // a delivery may cut a long message, so keep a whole copy the workspace can read
+    if matches!(notice, Notice::Message) && body.chars().count() > REPORT_OVER {
+        let report = meta.join("tmp").join(ws).join(format!("{id}.txt"));
+        let kept = report
+            .parent()
+            .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
+            && fs::write(&report, body).is_ok();
+        if !kept {
+            return false;
+        }
+        if let Some(fields) = event.as_object_mut() {
+            fields.insert("reportPath".to_owned(), json!(report));
+        }
+    }
+    held.push(event);
 
     save(&file, &held)
 }
+
+/// A message longer than this is also written to a file, named in the event.
+const REPORT_OVER: usize = 800;
 
 /// The file a workspace's idle waiter claims; its presence says the session can be woken.
 #[must_use]
@@ -375,7 +380,7 @@ const WAITER_GRACE_MS: u64 = 60_000;
 /// Whether an event waits for a session that no waiter will wake: one started with settings from before the waiter.
 #[must_use]
 pub fn stranded(meta: &Path, ws: &str, now_ms: u64) -> bool {
-    if !hooked(meta, ws) || waiter_path(meta, ws).exists() {
+    if waiter_path(meta, ws).exists() {
         return false;
     }
     let inbox: Option<Value> = fs::read_to_string(path(meta, ws))
@@ -436,6 +441,22 @@ mod tests {
     }
 
     #[test]
+    fn a_long_message_is_kept_whole_in_a_file() {
+        let meta = tempfile::tempdir().unwrap();
+        let body = "y".repeat(2000);
+
+        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace));
+        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+            .unwrap()
+            .unwrap();
+
+        let report = got
+            .lines()
+            .find_map(|line| line.strip_prefix("full output: "));
+        assert_eq!(fs::read_to_string(report.unwrap()).unwrap(), body);
+    }
+
+    #[test]
     fn a_cut_event_keeps_its_report_path() {
         let meta = tempfile::tempdir().unwrap();
         let mut long = event("a", 3, "failed");
@@ -461,18 +482,6 @@ mod tests {
             got.as_deref(),
             Some("[review-feedback] a task from the overbridge watch\nfix CI")
         );
-    }
-
-    #[test]
-    fn only_an_agy_workspace_takes_no_inbox() {
-        let meta = tempfile::tempdir().unwrap();
-        fs::write(
-            meta.path().join("state.json"),
-            r#"{"workspaces":{"a":{"agent":"agy"},"c":{}}}"#,
-        )
-        .unwrap();
-
-        assert_eq!(["a", "c"].map(|ws| hooked(meta.path(), ws)), [false, true]);
     }
 
     #[test]

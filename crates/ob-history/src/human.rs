@@ -10,7 +10,7 @@ const BUCKET_LIMITS: [f64; 4] = [20.0, 100.0, 500.0, 2000.0];
 /// `Stats`: counts and lengths only, never the text.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Stats {
-    /// Prompts a person sent, apart from the ones the watch typed.
+    /// Prompts a person sent, apart from the ones the watch sent.
     pub prompts: f64,
     /// Prompts typed by automation.
     pub auto: f64,

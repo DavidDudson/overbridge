@@ -32,8 +32,7 @@ overbridge: a task needs --prompt: say what the workspace's Claude should do
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

@@ -1,5 +1,5 @@
-//! The bindings of the Tickets pane on this machine: the root config's `bindings` block, the `run` child and the `send` typed into
-//! an agent's pane.
+//! The bindings of the Tickets pane on this machine: the root config's `bindings` block, the `run` child and the `send` put in
+//! a workspace's inbox.
 
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
@@ -13,6 +13,9 @@ use ob_bindings::{
     workspace_for_item,
 };
 use ob_cli::Env;
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Notice, push};
+use ob_proc::tree::{is_orchestration_tab, runs_agent};
 
 use crate::Machine;
 use ob_proto::gui::WorkRow;
@@ -127,7 +130,7 @@ impl Runs {
 
     pub(crate) fn begin(
         &mut self,
-        host: &Machine<'_>,
+        host: &Machine,
         binding: &KeyBinding,
         target: &BindingTarget,
         input: Option<&str>,
@@ -208,7 +211,7 @@ fn read_stderr(path: &PathBuf) -> String {
 }
 
 fn start_run(
-    host: &Machine<'_>,
+    host: &Machine,
     run: &str,
     target: &BindingTarget,
     input: Option<&str>,
@@ -261,13 +264,9 @@ fn claims(env: &Env) -> Vec<ClaimedBranch> {
         .collect()
 }
 
-fn alive(pid: u32) -> bool {
-    std::path::Path::new(&format!("/proc/{pid}")).exists()
-}
-
-/// A `send` binding: the text typed into the target's agent pane, unless that would act outside the guard or answer a dialog.
+/// A `send` binding: the text put in the target workspace's inbox.
 fn send(
-    host: &Machine<'_>,
+    host: &Machine,
     binding: &KeyBinding,
     target: &BindingTarget,
     input: Option<&str>,
@@ -279,13 +278,6 @@ fn send(
         return failed(label, "nothing to send");
     }
 
-    if typed.starts_with('!') {
-        return failed(
-            label,
-            "refused, text starting with '!' would run a shell command outside the guard",
-        );
-    }
-
     let Some(to) = send_target_of(binding, target) else {
         return failed(
             label,
@@ -293,48 +285,72 @@ fn send(
         );
     };
 
-    if state(&host.env).is_some_and(|state| {
-        state
-            .workspaces
-            .get(&to)
-            .is_some_and(|workspace| workspace.iceboxed.is_some())
-    }) {
-        return failed(
-            label,
-            &format!("{to} is iceboxed, so no agent is running; thaw it first"),
-        );
+    // an orchestration tab has no workspace record
+    if is_orchestration_tab(&to) {
+        if !runs_agent(&to) {
+            return failed(label, &format!("{to} runs no agent"));
+        }
+    } else {
+        let state = state(&host.env);
+        let Some(workspace) = state.as_ref().and_then(|state| state.workspaces.get(&to)) else {
+            return failed(label, &format!("there is no workspace {to}"));
+        };
+
+        if workspace.iceboxed.is_some() {
+            return failed(
+                label,
+                &format!("{to} is iceboxed, so no agent is running; thaw it first"),
+            );
+        }
     }
 
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0);
-
-    if ob_ws::agent_state(&host.env.meta(), &to, now, &alive).as_deref() == Some("waiting") {
-        return failed(
-            label,
-            &format!("{to} is asking you something; answer it there first"),
-        );
-    }
-
-    let title = format!("{to} · claude");
-    let pane = host
-        .mux
-        .list_panes()
-        .into_iter()
-        .find(|pane| !pane.exited && pane.tab == to && pane.title == title);
-
-    match pane {
-        Some(found) if host.mux.send_text(&found.id, &typed) => Outcome {
+    if push(&host.env.meta(), &to, Notice::Message, &typed, &SystemPace) {
+        Outcome {
             ok: true,
             message: format!("{label}: sent to {to}"),
-        },
-        Some(_) => failed(
-            label,
-            &format!("tmux refused the input for {to}'s agent pane"),
-        ),
-        None => failed(
-            label,
-            &format!("{to} has no running agent pane in this tmux session"),
-        ),
+        }
+    } else {
+        failed(label, &format!("could not write {to}'s inbox"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn send_reaches_an_orchestration_tab_and_refuses_an_unknown_workspace() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: None,
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        let host = Machine::new(env.clone(), Vec::new());
+
+        for (to, ok, message) in [
+            ("@root", true, "sync: sent to @root"),
+            ("@prs", false, "sync: @prs runs no agent"),
+            ("gone", false, "sync: there is no workspace gone"),
+        ] {
+            let binding = KeyBinding {
+                key: "T".to_owned(),
+                label: "sync".to_owned(),
+                run: None,
+                send: Some("/ticket-sync".to_owned()),
+                prompt: None,
+                to: Some(to.to_owned()),
+            };
+
+            let got = send(&host, &binding, &BindingTarget::default(), None);
+
+            assert_eq!((got.ok, got.message.as_str()), (ok, message));
+        }
+
+        let inbox = std::fs::read_to_string(ob_fs::inbox::path(&env.meta(), "@root")).unwrap();
+        assert!(inbox.contains("/ticket-sync"), "{inbox}");
     }
 }

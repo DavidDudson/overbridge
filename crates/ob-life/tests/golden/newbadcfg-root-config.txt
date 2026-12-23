@@ -1,6 +1,6 @@
 exit 1
 overbridge: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 --- state
 {
   "version": 1,
@@ -33,8 +33,7 @@ overbridge: @ROOT@/config.yml:
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

@@ -96,7 +96,7 @@ fn prompt_taint(prompt: Option<&str>) -> Vec<String> {
     let mut taint = Vec::new();
 
     if is_watch_prompt(prompt) {
-        taint.push("the turn began with a task the watch typed from PR feedback".to_owned());
+        taint.push("the turn began with a task the watch sent from PR feedback".to_owned());
     }
 
     if prompt.is_some_and(|text| MESSAGE_MARKERS.iter().any(|marker| text.contains(marker))) {

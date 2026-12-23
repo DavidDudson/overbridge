@@ -87,6 +87,8 @@ values! {
     ICON = 16,
     /// A menu or list row.
     ROW = 28,
+    /// How far a tree row sits in from its parent.
+    TREE_INDENT = 18,
     /// A workspace card.
     CARD = 58,
     /// A workspace card with a second block.

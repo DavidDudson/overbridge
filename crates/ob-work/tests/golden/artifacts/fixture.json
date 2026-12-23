@@ -4,7 +4,7 @@
  "files": [
   {
    "path": ".overbridge/state.json",
-   "content": "{\"version\":1,\"workspaces\":{\"w\":{\"repos\":{\"app\":{\"branch\":\"b\"}}},\"z\":{\"iceboxed\":{\"since\":\"x\",\"reason\":\"frozen\"},\"repos\":{}},\"y\":{\"agent\":\"agy\",\"repos\":{\"app\":{}}}}}",
+   "content": "{\"version\":1,\"workspaces\":{\"w\":{\"repos\":{\"app\":{\"branch\":\"b\"}}},\"z\":{\"iceboxed\":{\"since\":\"x\",\"reason\":\"frozen\"},\"repos\":{}},\"y\":{\"repos\":{}}}}",
    "mtime": 1749996400
   },
   {

@@ -13,20 +13,18 @@ use ob_sidebar::{BindingHost, BusyVerb, FileText, Footer, Input, Prompt, card_id
 
 use crate::runner::{ChildRunner, Ends};
 
-/// Types a line into a workspace's agent pane; the words it failed with.
-type Typer<'a> = dyn Fn(&str, &str) -> Result<(), String> + 'a;
+/// Puts a message in a workspace's inbox; the words it failed with.
+type Sender<'a> = dyn Fn(&str, &str) -> Result<(), String> + 'a;
 
-/// What a binding reads of the world: the config's bindings and the facts a `send` checks before it types.
+/// What a binding reads of the world: the config's bindings and the facts a `send` checks before it sends.
 pub struct Facts<'a> {
     /// Reads the root config's bindings again when it changed: the bindings and the load fault.
     pub reload: Box<dyn FnMut() -> (Vec<KeyBinding>, Option<String>) + 'a>,
     /// The ticket the pane's own card names.
     pub item: Box<dyn Fn() -> Option<String> + 'a>,
     pub iceboxed: Box<dyn Fn(&str) -> bool + 'a>,
-    /// Whether the workspace's agent is asking the user something.
-    pub waiting: Box<dyn Fn(&str) -> bool + 'a>,
-    /// Types a line into the workspace's agent pane.
-    pub type_text: Box<Typer<'a>>,
+    /// Puts a message in the workspace's inbox.
+    pub deliver: Box<Sender<'a>>,
     /// `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF`, which every `run` binding gets.
     pub env: Vec<(String, String)>,
 }
@@ -262,14 +260,6 @@ impl<'a> MuxBindings<'a> {
             return failed(label, "nothing to send");
         }
 
-        // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
-        if typed.starts_with('!') {
-            return failed(
-                label,
-                "refused, text starting with '!' would run a shell command outside the guard",
-            );
-        }
-
         let Some(to) = send_target_of(binding, target) else {
             return failed(
                 label,
@@ -284,15 +274,7 @@ impl<'a> MuxBindings<'a> {
             );
         }
 
-        // the Enter that submits the text would answer a dialog the user cannot see from here
-        if (self.facts.waiting)(&to) {
-            return failed(
-                label,
-                &format!("{to} is asking you something; answer it there first"),
-            );
-        }
-
-        match (self.facts.type_text)(&to, &typed) {
+        match (self.facts.deliver)(&to, &typed) {
             Ok(()) => Outcome {
                 ok: true,
                 message: format!("{label}: sent to {to}"),

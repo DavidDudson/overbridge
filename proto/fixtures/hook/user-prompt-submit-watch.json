@@ -10,7 +10,7 @@
     "reply": null,
     "files": {
       "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>,\"goal\":\"fixing CI\"}",
-      "agent/ws1.origin.json": "{\"turn\":\"<uuid>\",\"taint\":[\"the turn began with a task the watch typed from PR feedback\"],\"startedAt\":<ms>,\"session\":\"s1\"}",
+      "agent/ws1.origin.json": "{\"turn\":\"<uuid>\",\"taint\":[\"the turn began with a task the watch sent from PR feedback\"],\"startedAt\":<ms>,\"session\":\"s1\"}",
       "agent/ws1.turn.json": "{\"startedAt\":<ms>,\"edits\":0,\"errors\":0}",
       "agent/ws1.watch-turn": "",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"UserPromptSubmit\",\"session\":\"s1\",\"chars\":39,\"auto\":true}\n",

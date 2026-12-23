@@ -586,7 +586,6 @@ impl Theme {
         ] {
             checks.push(check("label on a fill", Token::InkBright, surface, 4.5));
         }
-        checks.push(check("diff sign", Token::InkMuted, Token::DiffAdded, 4.5));
         for surface in [Token::Deck, Token::Hull] {
             for outline in [Token::Edge, Token::Focus] {
                 checks.push(check("outline", outline, surface, 3.0));
@@ -727,7 +726,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (67, 9, 18, 5, 4, 8, 14)
+            (66, 9, 18, 5, 4, 8, 14)
         );
     }
 

@@ -350,7 +350,7 @@
         },
         {
           "name": "agent",
-          "description": "claude or agy",
+          "description": "claude",
           "type": "string"
         },
         {
@@ -393,7 +393,7 @@
       "cli": [
         "send"
       ],
-      "description": "Type text into a workspace's agent pane and submit it. Quoting is not an issue: text is passed as one argument."
+      "description": "Put a message in a workspace's inbox for its agent. Quoting is not an issue: text is passed as one argument."
     },
     {
       "positionals": [
@@ -2017,7 +2017,7 @@
         "inbox",
         "read"
       ],
-      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here when it could not be typed into the session."
+      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here."
     },
     {
       "positionals": [],

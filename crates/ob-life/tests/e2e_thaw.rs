@@ -110,7 +110,7 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "", "w4 thawed")
     );
-    assert_eq!(keys, ["created", "repos", "agent"]);
+    assert_eq!(keys, ["created", "repos"]);
     assert_eq!(windows(&server), ["@root", "w4"]);
     assert!(
         starts(&server, "w4").contains("claude w4 -- --continue -- '/read-handoff --then go on'"),
@@ -340,12 +340,10 @@ fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> 
 }
 
 #[test]
-fn an_event_reopens_a_dead_session_and_agy_gets_it_as_its_prompt() -> Res<()> {
+fn an_event_reopens_a_dead_session_on_its_conversation() -> Res<()> {
     let claude = wake_w4("wake-dead", "claude", None, "review-feedback")?;
-    let agy = wake_w4("wake-agy", "agy", None, "review-feedback")?;
 
     assert!(claude.3.contains("--continue"), "{claude:?}");
-    assert!(agy.3.contains("fix it"), "{agy:?}");
 
     Ok(())
 }

@@ -21,7 +21,7 @@ a PR), start a workspace for it first, passing their request on, then stop. To l
   branch. If one exists, do not start a duplicate: find that workspace's Claude with `ListAgents` (its session
   is named after the workspace, with an optional short suffix such as `ws5-37`) and send it
   `/pickup #<pr> <anything else they asked>` with `SendMessage`, passing `notify_when_idle: true` so you
-  hear when it finishes. An agy workspace gets the same message through `overbridge send` (below). Tell the
+  hear when it finishes. Tell the
   user which workspace took it. If that row is `iceboxed`, it has no agent to message: run
   `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else they asked>"` (the URL, so its agent
   needs to ask nothing about the repo), which reopens its tab and has its agent read its handoff, then pick the
@@ -32,11 +32,6 @@ a PR), start a workspace for it first, passing their request on, then stop. To l
   `overbridge start <repo> <that id> --prompt "/pickup #<pr> <anything else they asked>"`. A PR with no item
   (the command prints `null`) uses `--task pr-<number>` instead of an id.
 - With no item yet: `overbridge start <repo> --task <short-slug> --prompt "<the request, in the user's words>"`
-
-Each workspace runs one agent: Claude Code (`claude`) or Antigravity CLI (`agy`). A new workspace gets the
-root config.yml's `agent` (`claude` when unset). When the user asks for agy, AGY or
-Antigravity, add `--agent agy` to `overbridge start`; when they ask for Claude, add `--agent claude`. A
-workspace keeps its agent, so `--agent` does nothing for one that already exists.
 
 The new workspace opens in its own tab and its Claude does the work. Tell the user which workspace and tab
 opened. If `overbridge start` refuses, say why and stop. A refusal that names another workspace means that
@@ -51,16 +46,12 @@ tab and hands the agent the message as it starts. When the tab is still open, `t
 the prompt: ask the user to restart that agent instead. `tab` and `overbridge go` move the user's focus, so run
 them only when the user asks to see a workspace or no other way reaches its agent.
 
-An agy workspace has no session for `ListAgents` or `SendMessage`. `overbridge status --all` marks it `agy` in
-its last column (`"agent": "agy"` with `--json`). Reach it with `mcp__overbridge__send {"workspace":..,"text":..}`, which
-types the message into its agent pane and submits it. You do not hear when it finishes: check
-`overbridge status --all` or its sidebar card later. Use `overbridge send` only for agy workspaces; a Claude
-workspace takes `SendMessage`. To find branches still worth finishing, use `whip --revisit`: it reads
+To find branches still worth finishing, use `whip --revisit`: it reads
 `overbridge ahead --json` and asks each workspace's Claude whether its commits are still relevant.
 
 You may read anything, and run `overbridge status --all`, `overbridge repo ls`, `overbridge worklist show` (the ranked list the @work tab keeps; ask the user what to start next from it), `overbridge prs triage` (one decision per open PR of the user's: `pickup` rows are unclaimed PRs that need them), `overbridge item view`, `overbridge history` (where each workspace's time went), read-only
 `git` and `gh` commands, and the workspace admin commands (`overbridge rm`, `icebox`, `thaw`, `relaunch`, `model`, `release`, `up`, `tab`, `go`, `repo add`). `relaunch` takes only `--no-code-mode`, `--chrome`, `--prompt`, `--fresh` and `--force` from you. To switch a workspace's model, run `overbridge model <workspace> <model>` (`default` drops it); it relaunches the agent on that model, and the model sticks. You may also message
-workspace Claudes with `ListAgents` and `SendMessage`, and agy workspaces with `overbridge send`, for example to tell every tab to resume its work; the
+workspace Claudes with `ListAgents` and `SendMessage`, for example to tell every tab to resume its work; the
 `whip` skill does that for every workspace whose work is still outstanding. The `cleanup` skill finds finished
 and orphaned workspaces with `overbridge cleanup --json` and removes the safe ones once the user confirms. A workspace whose agent ended with no PR marks itself ready for cleanup (`agent-recommended`, shown as `ready for cleanup: <reason>` in `overbridge status --all` and on its sidebar card): that scan reads it as `remove` once the workspace holds nothing unsaved, so offer it with the agent's reason.
 When the user asks to change the root config.yml (a guard rule, a default such as `defaults.agent.zero-comments`, any

@@ -44,15 +44,13 @@ blocked w2 on https://github.com/acme/app/pull/4/; handoff at @ROOT@/w2/.overbri
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

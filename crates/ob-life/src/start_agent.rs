@@ -10,7 +10,7 @@ use ob_ws::{KnownMarketplace, PluginProblems};
 use serde_json::Value;
 
 use crate::Ctx;
-use crate::add::{on_path, package_dir};
+use crate::add::package_dir;
 use crate::failure::Failure;
 use crate::new::non_empty;
 use crate::opening::log;
@@ -18,9 +18,6 @@ use crate::state::{agent_of, read_state_value};
 
 /// How long `claude plugin marketplace list` may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
 const PROBE_LIMIT: Duration = Duration::from_mins(15);
-
-/// The program that runs the agy agent.
-const AGY: &str = "agy";
 
 /// The work item a new workspace is for, which `agent-rules` match against.
 pub(crate) struct ItemRef<'item> {
@@ -249,8 +246,8 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
     ob_ws::bundled_mod_problems(&package.join("mods"), &overridden)
 }
 
-/// Problems that leave the new tab's `agent` without the overbridge skills (`pluginCheckFor`).
-fn plugin_check(ctx: &Ctx<'_>, agent: &str) -> PluginProblems {
+/// Problems that leave the new tab's agent without the overbridge skills (`pluginCheckFor`).
+fn plugin_check(ctx: &Ctx<'_>) -> PluginProblems {
     let Some(package) = package_dir(ctx.var) else {
         return PluginProblems {
             errors: vec![
@@ -263,9 +260,6 @@ fn plugin_check(ctx: &Ctx<'_>, agent: &str) -> PluginProblems {
     let dirs = ob_ws::skill_dirs(&claude_dir(ctx));
     let skills = ob_ws::required_skill_problems(&dirs);
 
-    if agent == AGY {
-        return ob_ws::agy_plugin_problems(&package, AGY, on_path(AGY, ctx.var).is_some(), skills);
-    }
     let known = known_marketplaces(ctx);
     let mut problems = ob_ws::plugin_problems(&package, &known, bundled_warnings(ctx, &package));
 
@@ -279,7 +273,7 @@ fn plugin_check(ctx: &Ctx<'_>, agent: &str) -> PluginProblems {
 
 /// Stop before any workspace exists when its agent could not load the overbridge skills; print the warnings.
 pub(crate) fn require_plugins(ctx: &mut Ctx<'_>, agent: &str) -> Result<(), Failure> {
-    let PluginProblems { errors, warnings } = plugin_check(ctx, agent);
+    let PluginProblems { errors, warnings } = plugin_check(ctx);
 
     if !errors.is_empty() {
         return Err(Failure::say(format!(
@@ -325,12 +319,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::label(vec![rule("agy", &[], &["Bug"], &[])], facts("", &["bug"], &[]), Some(0))]
-    #[case::first_match_wins(vec![rule("agy", &[], &["x"], &[]), rule("claude", &[], &["bug"], &[])], facts("", &["bug"], &[]), Some(1))]
-    #[case::every_set_list_must_match(vec![rule("agy", &["Low"], &["bug"], &[])], facts("High", &["bug"], &[]), None)]
-    #[case::priority_and_label(vec![rule("agy", &["low"], &["bug"], &[])], facts("Low", &["bug"], &[]), Some(0))]
-    #[case::no_priority_never_matches_one(vec![rule("agy", &["Low"], &[], &[])], facts("", &[], &[]), None)]
-    #[case::ancestor(vec![rule("agy", &[], &[], &["o/r#70"])], facts("", &[], &["o/r#7", "o/r#70"]), Some(0))]
+    #[case::label(vec![rule("other", &[], &["Bug"], &[])], facts("", &["bug"], &[]), Some(0))]
+    #[case::first_match_wins(vec![rule("other", &[], &["x"], &[]), rule("claude", &[], &["bug"], &[])], facts("", &["bug"], &[]), Some(1))]
+    #[case::every_set_list_must_match(vec![rule("other", &["Low"], &["bug"], &[])], facts("High", &["bug"], &[]), None)]
+    #[case::priority_and_label(vec![rule("other", &["low"], &["bug"], &[])], facts("Low", &["bug"], &[]), Some(0))]
+    #[case::no_priority_never_matches_one(vec![rule("other", &["Low"], &[], &[])], facts("", &[], &[]), None)]
+    #[case::ancestor(vec![rule("other", &[], &[], &["o/r#70"])], facts("", &[], &["o/r#7", "o/r#70"]), Some(0))]
     #[case::none(vec![], facts("Low", &["bug"], &["o/r#70"]), None)]
     fn the_first_rule_whose_criteria_all_match_wins(
         #[case] rules: Vec<Rule>,

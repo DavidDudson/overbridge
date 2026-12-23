@@ -23,8 +23,7 @@ removed w1
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     }
   }
 }
@@ -45,7 +44,6 @@ removed w1
 ./.overbridge/tmp
 ./.overbridge/top
 ./.overbridge/workspaces
-./agy-settings.json
 ./claude-config
 ./claude-config/.claude.json
 ./config.yml
@@ -74,8 +72,6 @@ removed w1
     }
   }
 }
---- file agy-settings.json
-{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
 --- worktrees app
 worktree @ROOT@/.bare/app.git
 worktree @ROOT@/w2/app

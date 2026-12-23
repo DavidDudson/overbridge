@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::host::session_name;
-use crate::state::{agent_of, js_key_order, mapping_or_empty, read_state_value, repo_names};
+use crate::state::{js_key_order, mapping_or_empty, read_state_value, repo_names};
 
 type Record = Map<String, Value>;
 
@@ -202,15 +202,15 @@ fn has_transcript(ctx: &Ctx<'_>, dir: &str) -> bool {
     ob_launch::has_transcript(ctx.var, dir)
 }
 
-/// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for agy, for none, or
-/// when only the workspace folder holds transcripts.
-pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String], agent: &str) -> String {
-    ob_launch::agent_dir(ctx.env, ctx.var, name, repos, agent)
+/// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for none, or when only
+/// the workspace folder holds transcripts.
+pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String]) -> String {
+    ob_launch::agent_dir(ctx.env, ctx.var, name, repos)
 }
 
 /// Whether `ws`'s agent has a conversation to `--continue` (`canResume` in `src/layout.ts`).
-pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String], agent: &str) -> bool {
-    ob_launch::can_resume(ctx.env, ctx.var, ws, repos, agent)
+pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> bool {
+    ob_launch::can_resume(ctx.env, ctx.var, ws, repos)
 }
 
 /// The tab `overbridge tab` opens for workspace `name`: its agent starts on `prompt`, and in the folder it keeps its conversation in.
@@ -222,13 +222,12 @@ pub(crate) fn tab_spec(
     resume: bool,
 ) -> Result<TabSpec, Failure> {
     let width = sidebar_width(&repos_table(ctx)?)?;
-    let agent = agent_of(record)?;
     let repos = repo_names(record)?;
     let opts = Options {
         resume,
         focus: true,
         role,
-        agent_dir: Some(agent_dir(ctx, name, &repos, &agent)),
+        agent_dir: Some(agent_dir(ctx, name, &repos)),
         prompt: prompt.map(str::to_owned),
     };
 
@@ -309,10 +308,10 @@ fn claimed_repos(record: &Record) -> Vec<String> {
     }
 }
 
-/// The workspaces that get a tab: name, agent and where the agent starts.
-pub(crate) type Tabbed = Vec<(String, String, String)>;
+/// The workspaces that get a tab: name and where the agent starts.
+pub(crate) type Tabbed = Vec<(String, String)>;
 
-/// Every workspace that gets a tab, in the sidebar's order, with the agent it runs and where that agent starts.
+/// Every workspace that gets a tab, in the sidebar's order, with where its agent starts.
 pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
     let state = read_state_value(ctx)?;
     let all = state
@@ -335,10 +334,9 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
         if record.get("iceboxed").is_some() {
             continue;
         }
-        let agent = agent_of(&record)?;
         let repos = claimed_repos(&record);
-        let start = agent_dir(ctx, name, &repos, &agent);
-        out.push((name.clone(), agent, start));
+        let start = agent_dir(ctx, name, &repos);
+        out.push((name.clone(), start));
     }
     Ok(out)
 }
@@ -402,8 +400,8 @@ pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure>
         };
         specs.push(orchestration_tab(ctx, tab, *own_pane, width, &opts));
     }
-    for (name, agent, start) in tabs {
-        let resume = agent == "agy" || has_transcript(ctx, start);
+    for (name, start) in tabs {
+        let resume = has_transcript(ctx, start);
         let opts = Options {
             resume,
             focus: false,

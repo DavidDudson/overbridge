@@ -76,7 +76,7 @@ impl Screen {
         let api = self.api.clone();
         let id = self.id.clone();
 
-        std::thread::spawn(move || type_into(&api, &id));
+        std::thread::spawn(move || forward_input(&api, &id));
     }
 
     /// Tell the session when the pane resizes, and stop its agent when the pane closes.
@@ -90,7 +90,7 @@ impl Screen {
 }
 
 /// Forward the keyboard to the session until it closes.
-fn type_into(api: &SocketApi, id: &str) {
+fn forward_input(api: &SocketApi, id: &str) {
     let mut buf = [0_u8; INPUT_CHUNK];
     let mut input = std::io::stdin().lock();
 

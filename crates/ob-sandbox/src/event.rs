@@ -10,7 +10,7 @@ use crate::judge::{Verdict, judge};
 #[derive(Debug, Clone, Copy)]
 pub struct Call<'a> {
     pub ctx: Ctx<'a>,
-    /// `claude` or `agy`.
+    /// The agent that made the call: `claude`.
     pub agent: &'a str,
     /// Epoch milliseconds.
     pub now: u64,

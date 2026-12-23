@@ -51,7 +51,6 @@ fn start(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) ->
         .canonicalize()?
         .to_string_lossy()
         .into_owned();
-    let agy_settings = format!("{root}/agy-settings.json");
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
     let mut all = vec!["start"];
     all.extend_from_slice(words);
@@ -67,7 +66,6 @@ fn start(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) ->
             ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ("OVERBRIDGE_PACKAGE", package.as_str()),
             ("OVERBRIDGE_SELF", own.as_str()),
-            ("OVERBRIDGE_AGY_SETTINGS", agy_settings.as_str()),
             ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
             ("PATH", path.as_str()),
         ],

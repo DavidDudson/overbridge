@@ -24,6 +24,7 @@ ob-mux = { path = "../ob-mux" }
 ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }
 ob-pane = { path = "../ob-pane" }
+ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
 ob-stacks = { path = "../ob-stacks" }

@@ -33,7 +33,6 @@ iceboxed w3; handoff at @ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "handoff": "@ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md",
@@ -45,7 +44,6 @@ iceboxed w3; handoff at @ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

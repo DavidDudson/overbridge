@@ -10,6 +10,7 @@ use gpui::{
     Styled as _, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, px,
     rgb,
 };
+use ob_gui_api::metrics::space;
 use ob_terminal::{
     CellPoint, CellSide, Cursor, CursorShape, Intensity, KeyEvent, KeyKind, Modifiers,
     MouseButton as TermButton, Paint, Run, Snapshot, Style,
@@ -203,6 +204,11 @@ impl TerminalView {
     #[must_use]
     pub const fn focus_handle(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// Draws with `palette` from the next frame.
+    pub const fn set_palette(&mut self, palette: Palette) {
+        self.config.palette = palette;
     }
 
     /// Shows a new snapshot.
@@ -618,6 +624,9 @@ impl Render for TerminalView {
         let paint_view = view.clone();
         div()
             .size_full()
+            .px(px(f32::from(space::S12)))
+            .py(px(f32::from(space::S8)))
+            .bg(rgb(self.config.palette.background))
             .track_focus(&self.focus)
             .key_context("Terminal")
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {

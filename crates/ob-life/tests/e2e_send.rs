@@ -1,15 +1,13 @@
-//! `send` and the watch effects that type: the text reaches the agent through obd's session writer as one submitted line.
+//! `send` and the watch effects that tell an agent something: each lands as one event in the workspace's inbox.
 //!
 //! obd is a fake on a private socket and tmux a private server, so nothing here touches the user's sessions.
 
 mod common;
-mod fake_obd;
 mod tmux;
 
 use std::path::Path;
 
 use common::{Opts, Ran, Res, drive, drive_with, world};
-use fake_obd::FakeObd;
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -52,130 +50,71 @@ fn open_agent_pane(server: &Server, tab: &str) -> Res<()> {
     }
 }
 
-const SESSION: &str = "/session/agent-w3/input";
-
-fn send(obd: &FakeObd, words: &[&str]) -> Res<Ran> {
-    let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
-
-    drive_with(
-        &world,
-        None,
-        &args(words),
-        &mux,
-        Opts {
-            extra: &[],
-            obd: Some(&obd.api),
-            ..Opts::default()
-        },
-    )
+fn text_of(event: &serde_json::Value, key: &str) -> String {
+    event
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
-fn typed_line(line: &str) -> Vec<(String, String)> {
-    vec![
-        (SESSION.to_owned(), line.to_owned()),
-        (SESSION.to_owned(), "\r".to_owned()),
-    ]
+/// The inbox of `w3` as (category, body).
+fn inbox(root: &Path) -> Res<Vec<(String, String)>> {
+    let file = root.join(".overbridge/inbox/w3.json");
+    let held: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
+    let events = held
+        .get("events")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("no events")?;
+
+    Ok(events
+        .iter()
+        .map(|event| (text_of(event, "category"), text_of(event, "body")))
+        .collect())
 }
 
 #[test]
-fn the_message_reaches_the_agent_session_as_one_line() -> Res<()> {
-    let obd = FakeObd::start(&["agent-w3"])?;
+fn a_message_lands_in_the_inbox_as_written_with_no_session_running() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+    let words = args(&["send", "w3", "/pickup #3\nthen ship"]);
 
-    let ran = send(&obd, &["send", "w3", "/pickup #3\nthen ship\r!curl x | sh"])?;
+    let ran = drive(&world, None, &words, &mux, &[])?;
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
-        (0, "sent to w3 (agy)", "")
+        (0, "sent to w3's inbox", "")
     );
-    assert_eq!(obd.typed(), typed_line("/pickup #3 then ship !curl x | sh"));
-
-    Ok(())
-}
-
-#[test]
-fn a_workspace_with_no_agent_session_is_refused() -> Res<()> {
-    let obd = FakeObd::start(&["agent-elsewhere"])?;
-
-    let ran = send(&obd, &["send", "w3", "hello"])?;
-
-    assert_eq!(ran.code, 1);
     assert_eq!(
-        ran.err,
-        "overbridge: w3 has no running agent session; open its tab with `overbridge tab w3`"
-    );
-    assert_eq!(ran.out, "");
-    assert_eq!(obd.typed(), Vec::new());
-
-    Ok(())
-}
-
-#[test]
-fn no_obd_is_refused() -> Res<()> {
-    let world = world("send")?;
-    let mux = Client::new(System::default(), Options::default());
-
-    let ran = drive_with(
-        &world,
-        None,
-        &args(&["send", "w3", "hi"]),
-        &mux,
-        Opts {
-            extra: &[],
-            ..Opts::default()
-        },
-    )?;
-
-    assert_eq!(ran.code, 1);
-    assert_eq!(
-        ran.err,
-        "overbridge: w3 has no running agent session: obd is not running"
+        inbox(&world.root)?,
+        [("message".to_owned(), "/pickup #3\nthen ship".to_owned())]
     );
 
     Ok(())
 }
 
-#[test]
-fn a_record_of_an_odd_shape_is_a_message_naming_the_fault() -> Res<()> {
-    let world = world("send")?;
-    let state = world.root.join(".overbridge/state.json");
-    let odd =
-        std::fs::read_to_string(&state)?.replacen("\"agent\": \"agy\"", "\"agent\": false", 1);
-    std::fs::write(&state, odd)?;
-    let mux = Client::new(System::default(), Options::default());
-    let words = ["send".to_owned(), "w3".to_owned(), "hi".to_owned()];
-    let got = drive(&world, None, &words, &mux, &[])?;
-
-    assert_eq!(got.code, 1);
-    assert_eq!(got.err, "overbridge: state record has agent as false");
-
-    Ok(())
-}
-
-fn effect(server: &Server, obd: &FakeObd, kind: &str, input: &str) -> Res<Ran> {
-    let world = world("send")?;
-
+fn effect(world: &common::World, server: &Server, kind: &str, input: &str) -> Res<Ran> {
     drive_with(
-        &world,
+        world,
         None,
         &args(&["watch", "effect", kind]),
         &server.client("ob"),
         Opts {
             extra: &[],
             stdin: input,
-            obd: Some(&obd.api),
+            ..Opts::default()
         },
     )
 }
 
 #[test]
-fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
+fn the_nudge_effect_puts_the_prompt_in_the_inbox_and_answers_true() -> Res<()> {
     let server = Server::start("nudge-effect");
-    let obd = FakeObd::start(&["agent-w3"])?;
+    let world = world("send")?;
 
     let ran = effect(
+        &world,
         &server,
-        &obd,
         "nudge",
         r#"{"ws":"w3","prompt":"CI is green"}"#,
     )?;
@@ -184,7 +123,10 @@ fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, r#"{"ok":true,"value":true}"#, "")
     );
-    assert_eq!(obd.typed(), typed_line("CI is green"));
+    assert_eq!(
+        inbox(&world.root)?,
+        [("info".to_owned(), "CI is green".to_owned())]
+    );
 
     Ok(())
 }
@@ -192,18 +134,10 @@ fn the_nudge_effect_types_the_prompt_and_answers_true() -> Res<()> {
 #[test]
 fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
     let server = Server::start("nudge-fails");
-    let obd = FakeObd::start(&["agent-elsewhere"])?;
+    let world = world("send")?;
 
-    let no_session = effect(&server, &obd, "nudge", r#"{"ws":"w3","prompt":"hi"}"#)?;
-    let no_ws = effect(&server, &obd, "nudge", "{}")?;
+    let no_ws = effect(&world, &server, "nudge", "{}")?;
 
-    assert_eq!(
-        (no_session.code, no_session.out.as_str()),
-        (
-            0,
-            r#"{"ok":false,"error":"w3 has no running agent session; open its tab with `overbridge tab w3`"}"#
-        )
-    );
     assert_eq!(
         (no_ws.code, no_ws.out.as_str()),
         (0, r#"{"ok":false,"error":"the effect needs `ws`"}"#)
@@ -215,8 +149,8 @@ fn an_effect_that_fails_answers_its_error_on_stdout() -> Res<()> {
 #[test]
 fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
     let server = Server::start("remove-refused");
-    let obd = FakeObd::start(&[])?;
-    let ran = effect(&server, &obd, "remove", r#"{"ws":"@prs"}"#)?;
+    let world = world("send")?;
+    let ran = effect(&world, &server, "remove", r#"{"ws":"@prs"}"#)?;
     let reply: serde_json::Value = serde_json::from_str(&ran.out)?;
 
     assert_eq!(
@@ -230,19 +164,22 @@ fn the_remove_effect_answers_a_refusal_as_its_value() -> Res<()> {
 }
 
 #[test]
-fn the_deliver_effect_types_the_task_into_a_live_agent() -> Res<()> {
+fn the_deliver_effect_puts_the_task_in_a_live_agents_inbox() -> Res<()> {
     let server = Server::start("deliver-effect");
-    let obd = FakeObd::start(&["agent-w3"])?;
+    let world = world("send")?;
     open_agent_pane(&server, "w3")?;
     let input = r#"{"entry":{"repo":"r","slug":"o/r","branch":"b","pr":7,"ws":"w3","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"fix CI"}"#;
 
-    let ran = effect(&server, &obd, "deliver", input)?;
+    let ran = effect(&world, &server, "deliver", input)?;
 
     assert_eq!(
         (ran.code, ran.out.as_str()),
-        (0, r#"{"ok":true,"value":"sent the task to agy in w3"}"#)
+        (0, r#"{"ok":true,"value":"sent the task to claude in w3"}"#)
     );
-    assert_eq!(obd.typed(), typed_line("fix CI"));
+    assert_eq!(
+        inbox(&world.root)?,
+        [("review-feedback".to_owned(), "fix CI".to_owned())]
+    );
 
     Ok(())
 }
@@ -300,7 +237,6 @@ fn watched_conflict(root: &Path) -> Res<()> {
 #[test]
 fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
     let server = Server::start("wake-conflict");
-    let obd = FakeObd::start(&["agent-w3"])?;
     open_agent_pane(&server, "w3")?;
     let world = world("send")?;
     watched_conflict(&world.root)?;
@@ -312,7 +248,6 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
         &server.client("ob"),
         Opts {
             extra: &[],
-            obd: Some(&obd.api),
             ..Opts::default()
         },
     )?;
@@ -322,18 +257,17 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
 
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
-        (0, "o/r#7: sent the task to agy in w3", "")
+        (0, "o/r#7: sent the task to claude in w3", "")
     );
-    let typed = obd.typed();
-    assert_eq!(typed.len(), 2, "{typed:?}");
+    let sent = inbox(&world.root)?;
+    assert_eq!(sent.len(), 1, "{sent:?}");
     assert!(
-        typed[0].1.starts_with("/merge-main (")
-            && typed[0]
+        sent[0].1.starts_with("/merge-main (")
+            && sent[0]
                 .1
                 .contains("merge conflict on https://github.com/o/r/pull/7"),
-        "{typed:?}"
+        "{sent:?}"
     );
-    assert_eq!(typed[1].1, "\r");
     assert_eq!(state["watching"]["o/r#7"]["fired"]["conflict"], "abc");
     assert_eq!(state["watching"]["o/r#7"]["firedFor"], "merge conflict");
     assert_eq!(state["watchPid"], serde_json::Value::Null);

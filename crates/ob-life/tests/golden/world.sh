@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the fixture root the lifecycle goldens run over: a bare clone of `app` and workspaces w1 (on feat/x) and w2
 # (detached, already marked for cleanup), each with a real linked worktree. Usage: world.sh <root> [variant]
-# The variants `send`, `go`, `layout*` and `frz*` add the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
+# The variants `send`, `go`, `layout*` and `frz*` add the workspaces w3 and w4 (iceboxed), which hold no worktree.
 set -euo pipefail
 root="$1"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -45,8 +45,8 @@ cat > "$root/.overbridge/state.json" <<JSON
 JSON
 case "${2:-}" in send | layout* | go | next* | up* | gui* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
-  jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
-    | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
+  jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}}
+    | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
     "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
   mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
 fi
@@ -176,7 +176,7 @@ YAML
   keysbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
 esac
 
-# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 (agy) and w7 (admin, zero-comments)
+# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 and w7 (admin, zero-comments)
 # (the new variants share them)
 case "${2:-}" in
   add*|new*|start*)
@@ -189,7 +189,7 @@ case "${2:-}" in
     git -C "$root/.bare/docs.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
     git -C "$root/.bare/docs.git" fetch -q origin --prune
     jq '.workspaces.w5 = {created: "2026-01-04T00:00:00.000Z", repos: {}}
-      | .workspaces.w6 = {created: "2026-01-05T00:00:00.000Z", repos: {}, agent: "agy"}
+      | .workspaces.w6 = {created: "2026-01-05T00:00:00.000Z", repos: {}}
       | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}, zeroComments: true}' \
       "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
@@ -205,13 +205,11 @@ case "${2:-}" in
   addbadcfg) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
   addshell) printf 'shell: nix develop\n' > "$root/w1/app/overbridge.yml" ;;
   newexists) mkdir -p "$root/w9" ;;
-  newagy) printf 'version: 1\nagent: agy\n' > "$root/config.yml" ;;
   newbadcfg) printf 'version: 1\nagent: nope\n' > "$root/config.yml" ;;
   newhook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n' > "$root/config.yml" ;;
   newtrust)
-    mkdir -p "$root/claude-config" "$(dirname "$root/agy-settings.json")"
-    printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]}}}\n' > "$root/claude-config/.claude.json"
-    printf '{"theme":"dark","trustedWorkspaces":["/x"]}\n' > "$root/agy-settings.json" ;;
+    mkdir -p "$root/claude-config"
+    printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]}}}\n' > "$root/claude-config/.claude.json" ;;
   newbadtrust) mkdir -p "$root/claude-config"; printf '{ not json' > "$root/claude-config/.claude.json" ;;
   addbadrepo) printf '[repos.lib]\nurl = "%s"\n[repos.nourl]\nbranch = "x"\n' "$root.lib.src" >> "$root/repos.toml" ;;
 esac
@@ -321,7 +319,7 @@ case "${2:-}" in
 esac
 
 # start variants: app commits an overbridge.yml that names GitHub issues of o/r, tracks origin, and a fake gh answers for issues 5 ("Fix the
-# thing"), 6 ("Add more things") and 7 (labelled bug); fake claude and agy programs, and the gh-stack skill the new tab's Claude needs.
+# thing"), 6 ("Add more things") and 7 (labelled bug); a fake claude program, and the gh-stack skill the new tab's Claude needs.
 # The workspaces w9 (and gh-app-5) are the ones a variant adds.
 case "${2:-}" in
   start*)
@@ -332,7 +330,6 @@ case "${2:-}" in
     git -C "$root/.bare/app.git" fetch -q origin --prune
     mkdir -p "$root/bin" "$root/claude-config/skills/gh-stack"
     : > "$root/claude-config/skills/gh-stack/SKILL.md"
-    printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/agy"
     cat > "$root/bin/claude" <<'CLAUDE'
 #!/usr/bin/env bash
 [ "$1 $2 $3" = "plugin marketplace list" ] && echo '[]'
@@ -364,7 +361,7 @@ case "$1 $2" in
   *) echo "fake gh: $*" >&2; exit 2 ;;
 esac
 GH
-    chmod +x "$root/bin/gh" "$root/bin/claude" "$root/bin/agy"
+    chmod +x "$root/bin/gh" "$root/bin/claude"
     ;;
 esac
 # start --many: the children are `ob start <repo> <id> ...`, so `ob` is a stub in bin/ that answers by item id: 5 and 6 start gh-app-5 and gh-app-6,
@@ -427,11 +424,11 @@ case "${2:-}" in
   startnamed)
     jq '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
-  startrules) printf 'version: 1\nagent-rules:\n  - agent: agy\n    labels: [bug]\n' > "$root/config.yml" ;;
+  startrules) printf 'version: 1\nagent-rules:\n  - agent: claude\n    labels: [bug]\n' > "$root/config.yml" ;;
   startnoskill | startstacknoskill) rm -r "$root/claude-config/skills" ;;
   startstacknogh) : > "$root/bin/no-stack" ;;
   startstackfail) : > "$root/bin/init-fails" ;;
-  startstackrules) printf 'version: 1\nagent-rules:\n  - agent: agy\n    labels: [bug]\n' > "$root/config.yml" ;;
+  startstackrules) printf 'version: 1\nagent-rules:\n  - agent: claude\n    labels: [bug]\n' > "$root/config.yml" ;;
   startstackexists)
     jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
@@ -451,7 +448,7 @@ case "${2:-}" in
 esac
 
 # rm variants: app tracks origin (so the HEAD of w1 and w2 is on a remote branch), the per-workspace files an agent leaves, and
-# Claude's and agy's trust of the folders. Variants add what each case needs: a dirty or unpushed w1, a locked worktree, the second repo
+# Claude's trust of the folders. Variants add what each case needs: a dirty or unpushed w1, a locked worktree, the second repo
 # lib with the workspace w5, an orphan folder w9, a pre-remove hook.
 case "${2:-}" in
   rm*)
@@ -461,12 +458,13 @@ case "${2:-}" in
     meta="$root/.overbridge"
     mkdir -p "$root/home" "$root/claude-config" "$root/w6" "$meta"/{agent/w1.sub,top,context,phase,progress,sidebars,workspaces,pr-view/w1,tmp/w1/scratch,artifacts/w1,propose}
     printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"%s/w1":{"hasTrustDialogAccepted":true},"%s/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"%s/w9":{"hasTrustDialogAccepted":true}}}\n' "$real" "$real" "$real" > "$root/claude-config/.claude.json"
-    printf '{"theme":"dark","trustedWorkspaces":["/x","%s/w6"]}\n' "$real" > "$root/agy-settings.json"
     for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.zero-comments agent/w1.zero-comments.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
       # above Linux's pid_max (4194304) and macOS's (99999), so no process has them and nothing can be signalled
       printf '{"pid":2000000000,"child":2000000001}\n' > "$meta/$file"
     done
-    jq '.workspaces.w6 = {created: "2026-01-04T00:00:00.000Z", repos: {}, agent: "agy"}' "$meta/state.json" > "$meta/state.tmp"
+    agent=null
+    case "${2:-}" in rm-agy) agent='"agy"' ;; esac # a record from when overbridge ran agy
+    jq --argjson agent "$agent" '.workspaces.w6 = ({created: "2026-01-04T00:00:00.000Z", repos: {}} + if $agent then {agent: $agent} else {} end)' "$meta/state.json" > "$meta/state.tmp"
     mv "$meta/state.tmp" "$meta/state.json"
     ;;
 esac

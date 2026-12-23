@@ -33,11 +33,7 @@ fn up(server: &Server, world: &World, words: &[&str], in_session: bool) -> Res<R
     let root = world.root.to_string_lossy().into_owned();
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let package = package.canonicalize()?.to_string_lossy().into_owned();
-    let (home, cache, agy) = (
-        format!("{root}/home"),
-        format!("{root}/cache"),
-        format!("{root}/agy-settings.json"),
-    );
+    let (home, cache) = (format!("{root}/home"), format!("{root}/cache"));
     let conf = format!("{root}/.overbridge/tmux.conf");
 
     drive(
@@ -57,7 +53,6 @@ fn up(server: &Server, world: &World, words: &[&str], in_session: bool) -> Res<R
             ("XDG_CACHE_HOME", cache.as_str()),
             ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ("OVERBRIDGE_PACKAGE", package.as_str()),
-            ("OVERBRIDGE_AGY_SETTINGS", agy.as_str()),
         ],
     )
 }

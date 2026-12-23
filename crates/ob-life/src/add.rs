@@ -69,7 +69,7 @@ pub(crate) fn lookup_repo(root: &Path, name: &str) -> Result<RepoSpec, Failure> 
         })
 }
 
-pub(crate) use ob_launch::{on_path, package_dir};
+pub(crate) use ob_launch::package_dir;
 
 /// The repo whose dev shell the workspace's agent was launched in, if any.
 fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {

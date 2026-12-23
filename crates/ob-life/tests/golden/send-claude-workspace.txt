@@ -1,5 +1,7 @@
-exit 1
-overbridge: w1 has no running agent session: obd is not running
+exit 0
+
+--- out
+sent to w1's inbox
 --- state
 {
   "version": 1,
@@ -30,15 +32,13 @@ overbridge: w1 has no running agent session: obd is not running
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

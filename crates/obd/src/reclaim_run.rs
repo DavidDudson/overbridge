@@ -1,4 +1,4 @@
-//! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, typing into the agent's pane,
+//! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, agent notices,
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
 use crate::pass;
@@ -10,8 +10,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, hooked, push};
-use ob_mux::Mux as _;
+use ob_fs::inbox::{Notice, push};
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{self, GroupKind};
@@ -20,7 +19,6 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 use tokio::runtime::Handle;
 
-use crate::mux_run::session_mux;
 use crate::pressure_state::{
     PressureState, read_pressure, read_reclaim, write_pressure, write_reclaim,
 };
@@ -95,7 +93,7 @@ impl Os for SystemOs {
     }
 }
 
-/// The real effects: the agent's pane, history and the pressure log.
+/// The real effects: the agent's inbox, history and the pressure log.
 #[derive(Debug)]
 pub struct SystemEffects<'a> {
     pub meta: &'a Path,
@@ -104,18 +102,7 @@ pub struct SystemEffects<'a> {
 
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
-        if hooked(self.meta, ws) {
-            return push(self.meta, ws, Notice::Info, text, &SystemPace);
-        }
-        let Some(mux) = session_mux(self.meta) else {
-            return false;
-        };
-        let title = format!("{ws} · claude");
-        let flat = crate::watch_host::flat_line(text);
-        mux.list_panes()
-            .into_iter()
-            .find(|pred| !pred.exited && pred.tab == ws && pred.title == title)
-            .is_some_and(|pane| !flat.is_empty() && mux.send_text(&pane.id, &flat))
+        push(self.meta, ws, Notice::Info, text, &SystemPace)
     }
 
     fn record(&self, ws: &str, record: &ReclaimRecord) {

@@ -15,8 +15,8 @@ pub use orchestration::{
     OrchestrationLaunch, first_launch_of, first_session_args, launch_of, process_env,
 };
 pub use site::{
-    Site, SiteFiles, agent_dir, agy_settings, can_resume, claude_config, current_launch,
-    has_transcript, non_empty, on_path, own_command, package_dir, scaffold, trusted,
+    Site, SiteFiles, agent_dir, can_resume, claude_config, current_launch, has_transcript,
+    non_empty, on_path, own_command, package_dir, scaffold, trusted,
 };
 pub use spawn_spec::{is_orchestration_session, spawn_spec};
 pub use state::{

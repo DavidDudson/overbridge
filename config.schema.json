@@ -7,8 +7,8 @@
   "properties": {
     "version": { "const": 1 },
     "agent": {
-      "description": "The coding agent a new workspace runs: claude (Claude Code, the default) or agy (Antigravity CLI). `overbridge start --agent` overrides it for one workspace, which keeps its agent from then on.",
-      "enum": ["claude", "agy"]
+      "description": "The coding agent a new workspace runs: claude (Claude Code, the default and the only one). `overbridge start --agent` overrides it for one workspace, which keeps its agent from then on.",
+      "enum": ["claude"]
     },
     "agent-rules": {
       "description": "Rules that pick a new workspace's agent from its work item when `overbridge start` has no --agent. The first rule that matches wins; with none, `agent` applies. A rule matches when every criterion it sets matches, each by any of its values, ignoring case. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
@@ -19,7 +19,7 @@
         "required": ["agent"],
         "anyOf": [{ "required": ["priority"] }, { "required": ["labels"] }, { "required": ["parent"] }],
         "properties": {
-          "agent": { "description": "The agent a matching item's workspace runs.", "enum": ["claude", "agy"] },
+          "agent": { "description": "The agent a matching item's workspace runs.", "enum": ["claude"] },
           "priority": { "description": "The item's priority name, such as Jira's Low. GitHub issues have no priority, so a rule with this never matches one.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
           "labels": { "description": "At least one of the item's labels.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
           "parent": { "description": "The id of any item above it: its epic or the epic's initiative, such as ENG-100 for Jira or owner/repo#42 for a GitHub parent issue, since the rules apply to every repo. A bare #42 or 42 is rejected.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } }
@@ -61,10 +61,10 @@
       "description": "Extra environment and arguments each kind of agent starts with, in every workspace. `overbridge relaunch` stores a workspace's own settings, applied over these. Root-only, so a branch cannot change how agents start. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "claude": { "$ref": "#/$defs/agent-launch" }, "agy": { "$ref": "#/$defs/agent-launch" } }
+      "properties": { "claude": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer (Claude agents only) and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake (Claude agents only) is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result typed into a running agent changes nothing. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -315,7 +315,7 @@
       ]
     },
     "check-wake": {
-      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick types the results into the agent (reopening its tab; an iceboxed workspace gets them in its inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false keeps the old behaviour: the agent's check waits in the call and gives up. Root-only.",
+      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false keeps the old behaviour: the agent's check waits in the call and gives up. Root-only.",
       "oneOf": [
         { "const": false },
         {
@@ -329,7 +329,7 @@
       ]
     },
     "bindings": {
-      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; a pane skips one it already uses, the root config.yml's `overbridge config check` and a `config set` that adds one refuse it, and a repo's `config check` warns. Each binding shows in the Tickets and Pull Requests legends and the sidebar's ? help panel. Root-only.",
+      "description": "Keys a pane does not bind itself, mapped to a command or to a text sent to an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; a pane skips one it already uses, the root config.yml's `overbridge config check` and a `config set` that adds one refuse it, and a repo's `config check` warns. Each binding shows in the Tickets and Pull Requests legends and the sidebar's ? help panel. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -460,9 +460,9 @@
       "properties": {
         "label": { "description": "What the key does, in the pane's legend and the help panel.", "type": "string", "minLength": 1 },
         "run": { "description": "A sh -c command, run in the overbridge root and stopped after 30 s. It gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF, the selected row (OVERBRIDGE_NAME, OVERBRIDGE_ITEM, OVERBRIDGE_ITEM_URL, OVERBRIDGE_REPO, OVERBRIDGE_PR, OVERBRIDGE_PR_URL) and the prompt's text as OVERBRIDGE_INPUT.", "type": "string", "minLength": 1 },
-        "send": { "description": "Text typed into an agent pane and submitted, such as /ticket-sync; the prompt's text follows after a space. Never starts with !.", "type": "string", "minLength": 1, "pattern": "^[^!]" },
+        "send": { "description": "Text put in a workspace's inbox for its agent, such as /ticket-sync; the prompt's text follows after a space. Never starts with !.", "type": "string", "minLength": 1, "pattern": "^[^!]" },
         "prompt": { "description": "Ask for one line of text first; this is the question.", "type": "string", "minLength": 1 },
-        "to": { "description": "send only: the orchestration tab to type into, such as @root. Default: the workspace the row stands for (the sidebar's own tab, or the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
+        "to": { "description": "send only: the orchestration tab to send to, such as @root. Default: the workspace the row stands for (the sidebar's own tab, or the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
       },
       "oneOf": [{ "required": ["run"], "not": { "required": ["send"] } }, { "required": ["send"], "not": { "required": ["run"] } }]
     },
