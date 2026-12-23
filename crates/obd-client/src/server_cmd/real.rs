@@ -3,8 +3,8 @@
 use std::io::Write;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{Pace as _, SystemPace};
 use obd::files::{meta_dir, pid_alive};
@@ -15,6 +15,18 @@ use super::{Clock, Control, Marks, Probe, Refusal, obd_command, run};
 use crate::{CallOptions, Client, clear_start_error, note_start_error, start_error};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
+/// A server that ends later than this had started.
+const START_WINDOW: Duration = Duration::from_secs(10);
+
+/// What to record when a server ended `ran_for` after its launch: nothing once it had started, or when `server stop` ended it.
+fn start_failure(program: &str, status: ExitStatus, ran_for: Duration) -> Option<String> {
+    let stopped = [Signal::TERM, Signal::INT]
+        .iter()
+        .any(|signal| status.signal() == Some(signal.as_raw()));
+
+    (ran_for < START_WINDOW && !status.success() && !stopped)
+        .then(|| format!("{program} ended with {status}"))
+}
 
 /// The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH.
 fn obd_binary(var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
@@ -185,12 +197,19 @@ impl Control for Process {
             item.current_dir(home);
         }
 
+        let (meta, program) = (self.meta.clone(), program.clone());
+        let launched = Instant::now();
+
         item.spawn()
             .inspect_err(|err| note_start_error(&self.meta, &format!("{program}: {err}")))
             .is_ok_and(|mut child| {
                 // reaped when it exits, so this process never leaves a zombie
                 std::thread::spawn(move || {
-                    let _status = child.wait().is_ok();
+                    child
+                        .wait()
+                        .ok()
+                        .and_then(|status| start_failure(&program, status, launched.elapsed()))
+                        .inspect(|why| note_start_error(&meta, why));
                 });
                 true
             })
@@ -252,18 +271,38 @@ pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
     let (program, rest) = cmd.split_first().ok_or(Refusal::NoObd)?;
     let mut command = Command::new(program);
     clear_start_error(&host.meta);
+    let launched = Instant::now();
     let status = ob_spawn::scrub_command(&mut command)
         .args(rest)
         .envs(host.identity.iter().map(|(name, value)| (*name, value)))
         .status()
         .map_err(|err| refused(Refusal::Spawn(format!("{program}: {err}"))))?;
-    // TERM and INT are how `server stop` ends a server
-    let stopped = [Signal::TERM, Signal::INT]
-        .iter()
-        .any(|signal| status.signal() == Some(signal.as_raw()));
-    if !status.success() && !stopped {
-        note_start_error(&host.meta, &format!("{program} ended with {status}"));
+    if let Some(why) = start_failure(program, status, launched.elapsed()) {
+        note_start_error(&host.meta, &why);
     }
 
     Ok(status.code().unwrap_or(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_early_unrequested_end_is_a_start_failure() {
+        // raw wait statuses: an exit code sits in the high byte, a signal in the low one
+        let early = Duration::from_secs(1);
+        for (raw, ran_for, recorded) in [
+            (0, early, false),
+            (1 << 8, early, true),
+            (6, early, true),
+            (9, early, true),
+            (15, early, false),
+            (2, early, false),
+            (9, Duration::from_secs(60), false),
+        ] {
+            let got = start_failure("obd", ExitStatus::from_raw(raw), ran_for);
+            assert_eq!(got.is_some(), recorded, "status {raw} after {ran_for:?}");
+        }
+    }
 }
