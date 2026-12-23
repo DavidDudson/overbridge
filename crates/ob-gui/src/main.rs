@@ -25,6 +25,7 @@ mod kit;
 mod lines_view;
 mod lucide;
 mod options;
+mod overlays;
 mod palette_view;
 mod pane_frame;
 mod proposals_host;
