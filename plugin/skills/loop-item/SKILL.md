@@ -83,11 +83,9 @@ same workspace: never a new workspace for a layer. Size the layers with `overbri
 
 Read `claim.md` (beside this file) and follow it: it claims the branch here, or hands the item to its own workspace. Every case ends at step 5 here, or stops this run.
 
-### Record the criteria
-
-Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only, and only in the workspace that runs the item.
-
 ## 5. Plan mode (STOP: the user approves)
+
+First record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only.
 
 Run `overbridge phase plan` so the sidebar shows the workspace as planning.
 
@@ -113,13 +111,13 @@ Enter plan mode, in every mode and however the run started (typed, `overbridge s
 With `config.loop.approve` = `auto`: skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)", keep it for the PR body, and carry straight on to step 6 in the same turn. A `SPLIT` or `CLARIFY` from step 3 has already stopped the run, so nothing here overrides the scope gate.
 
 Otherwise do not implement before approval. When the user approves (the plan and its scope), carry straight on to step 6 in the same turn: approval is not the end of the run. If they change the plan or reject it, revise and ask again.
-Once the plan is approved, add one task per step of its approach: `overbridge task add "<step>"`, with `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`.
-
 Keep the approved plan for the PR body's summary, and for the check in step 6 that the work has not outgrown it.
 
 ## 6. Implement
 
 Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` for layer n of an m-layer stack).
+
+Then, whether the user or `loop.approve: auto` approved the plan, add one task per step of its approach: `overbridge task add "<step>"`, with `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
 - Follow the plan's order, riskiest first.
 - `overbridge task start` each step as you begin it and resolve it as it ends. Resolve a criterion `done` only once its proof passes, with the proof in `--note`. A re-plan resolves dropped steps `obsolete` and adds the new ones.

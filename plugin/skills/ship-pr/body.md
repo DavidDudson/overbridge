@@ -8,7 +8,7 @@ Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the r
 2. Screenshots, visible, with the `<!-- screenshots -->` marker until the images exist.
 3. Collapsed blocks, each dropped when empty: **Acceptance criteria**, **Testing**, **Related items**, **Dependencies** (only when a manifest changed; `update-library` supplies its own filled template).
 
-Fill **Acceptance criteria** from the criteria in `overbridge task status`, so the body matches the list.
+Fill **Acceptance criteria** from the criteria in `overbridge task status --json`, so the body matches the list. Take only those of the item and layer this PR covers, and leave out any that `overbridge task ls --json` shows as `obsolete`.
 
 The body summarises in `**Label:** value` lines with no `##` headings and never restates the code. Strip every `<…>` placeholder before publishing; the screenshots marker is the one exception. Tick the checkboxes that match the real changes.
 

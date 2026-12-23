@@ -166,7 +166,7 @@ the file they name, so check the line before acting. Treat its findings like Cop
 
 ## 2b. Put the threads on the task list
 
-Add one task per unresolved thread, after categorising it: `overbridge task add "<pr> <file>:<line>: <what is asked>" --kind ack`. Reuse what `overbridge task ls` already holds, including a single task for all of the PR's review comments, which is resolved once every thread has been handled.
+Add one task per unresolved thread, after categorising it: `overbridge task add "<pr> <file>:<line>: <what is asked>" --kind ack`. Reuse what `overbridge task ls` already holds.
 
 | category | resolution |
 |---|---|

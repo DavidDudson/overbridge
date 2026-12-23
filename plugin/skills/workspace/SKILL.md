@@ -66,7 +66,7 @@ Read `stacked.md` when the branch is stacked, a `gh stack` command is needed, or
 
 ## The task list
 
-Read `tasks.md` before adding or resolving tasks, or when a turn is held open by them.
+Read `tasks.md` before adding or resolving tasks.
 
 ## One workspace per item
 
