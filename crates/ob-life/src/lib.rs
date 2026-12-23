@@ -12,6 +12,7 @@ use ob_mux::{Mux, TabLayout};
 
 mod add;
 mod admin;
+mod agent_exec;
 mod agent_invocation;
 mod args;
 mod block;
@@ -140,6 +141,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["block"],
     &["relaunch"],
     &["claude"],
+    &["agent-exec"],
     &["gui"],
     &["up"],
     &["admin"],
@@ -246,6 +248,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     }
     if let ["keep", rest @ ..] = words.as_slice() {
         let done = keep::run(&ctx, session, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["agent-exec", rest @ ..] = words.as_slice() {
+        let done = agent_exec::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }

@@ -65,5 +65,8 @@ pub(crate) fn invoke(
     extra: &[String],
     process_env: &Vars,
 ) -> Result<AgentInvocation, Failure> {
-    ob_launch::invoke(&mut ctx.site(), ws, role, extra, process_env)
+    let mut launch = ob_launch::invoke(&mut ctx.site(), ws, role, extra, process_env)?;
+    launch.cmd = ob_launch::locked(&ob_launch::own_command(ctx.var), ws, &launch.cmd);
+
+    Ok(launch)
 }

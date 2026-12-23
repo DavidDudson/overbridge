@@ -40,6 +40,8 @@ const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 const WIRE_IDLE_CHECK: Duration = Duration::from_secs(3600);
 /// Frames an attach stream may hold before the client counts as gone.
 const BACKLOG: usize = 256;
+/// Quick exits in a row from which a restart is a warning.
+const LOOPING_STREAK: u32 = 5;
 
 /// What `Core` holds once obd hosts sessions.
 #[derive(Clone)]
@@ -80,6 +82,11 @@ impl SessionHandle {
         handle.holders = Some(dir);
 
         handle
+    }
+
+    /// End every attach stream, so a stopping daemon does not wait on them; the agents keep running.
+    pub fn detach_all(&self) {
+        self.host.detach_all();
     }
 
     /// Take over the holders a previous obd left running, and supervise again the agents that were supervised. Returns how many.
@@ -353,7 +360,11 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
         else {
             break;
         };
-        tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
+        if next_streak < LOOPING_STREAK {
+            tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
+        } else {
+            tracing::warn!(session = %id, streak = next_streak, delay_ms = delay.as_millis(), "the agent keeps exiting at once; starting it again");
+        }
 
         let restart = Restart {
             extra,

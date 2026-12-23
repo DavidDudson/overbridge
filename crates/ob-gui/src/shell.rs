@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -1443,6 +1444,7 @@ impl Shell {
                             .child(workspace_list::list(
                                 self.controller.workspaces(),
                                 &self.theme,
+                                &list_pointer(cx),
                             )),
                     )
                     .children(self.controller.prompt().map(|line| {
@@ -1519,6 +1521,28 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
 }
 
 /// The turns panel beside the top pane, its border on `edge`.
+/// The list's clicks and hovers, sent on to the controller.
+fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
+    let clicked = cx.entity().downgrade();
+    let hovered = clicked.clone();
+
+    workspace_list::Pointer {
+        toggle: Rc::new(move |block, _, cx| {
+            let _gone = clicked.update(cx, |shell, cx| {
+                shell.controller.toggle_block(block);
+                cx.notify();
+            });
+        }),
+        hover: Rc::new(move |ws, over, _, cx| {
+            let _gone = hovered.update(cx, |shell, cx| {
+                if shell.controller.hover(ws, over) {
+                    cx.notify();
+                }
+            });
+        }),
+    }
+}
+
 fn turns_column(
     theme: &Theme,
     rows: &[ViewLine],

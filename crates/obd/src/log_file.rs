@@ -9,6 +9,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 use tracing_subscriber::fmt::MakeWriter;
@@ -18,6 +19,9 @@ const COMPONENT: &str = "server";
 
 /// A file rolls to the next sequence number past this size.
 const FILE_MAX_BYTES: u64 = 1024 * 1024;
+
+/// The longest message an engine-error record keeps.
+const ERROR_MESSAGE_MAX: usize = 500;
 
 /// How many files of the component stay, across sessions.
 const FILES_KEPT: usize = 8;
@@ -76,7 +80,7 @@ fn prune(dir: &Path) {
     let Ok(listing) = fs::read_dir(dir) else {
         return;
     };
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = listing
+    let mut files: Vec<(SystemTime, PathBuf)> = listing
         .filter_map(Result::ok)
         .filter(|entry| {
             let name = entry.file_name();
@@ -93,6 +97,41 @@ fn prune(dir: &Path) {
     for (_, path) in files.into_iter().take(excess) {
         drop(fs::remove_file(path));
     }
+}
+
+/// Record a warning or error event under `<meta>/engine-errors`, where the sidebar's hint and the errors view read.
+/// The fingerprint ignores digits, so repeats of one failure group together.
+fn record_error(meta: &Path, text: &str, build: &str, at_ms: u128) {
+    let Some((level, msg)) = text
+        .split_once(' ')
+        .and_then(|(_, rest)| rest.trim().split_once(' '))
+    else {
+        return;
+    };
+    if level != "WARN" && level != "ERROR" {
+        return;
+    }
+    let message: String = ob_shellview::redact_message(msg.trim())
+        .chars()
+        .take(ERROR_MESSAGE_MAX)
+        .collect();
+    let fp = message
+        .bytes()
+        .filter(|byte| !byte.is_ascii_digit())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |acc, byte| {
+            (acc ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    let record = json!({
+        "kind": "engine-error",
+        "at": u64::try_from(at_ms).unwrap_or(u64::MAX),
+        "fp": format!("{fp:016x}"),
+        "component": COMPONENT,
+        "message": message,
+        "count": 1,
+        "build": build,
+    });
+    let file = ob_history::store::file_for(&meta.join("engine-errors"), "@engine");
+    drop(ob_history::store::append_record(&file, &record));
 }
 
 /// The JSON line of one formatted event (`<time> <LEVEL> <target>: <message>`); a line of another shape keeps its text as the message.
@@ -155,10 +194,20 @@ pub(crate) struct Line(LogFile);
 impl Write for Line {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut sink = self.0.sink.lock().unwrap_or_else(PoisonError::into_inner);
-        let line = json_line(&String::from_utf8_lossy(bytes), sink.pid, &sink.build);
+        let text = String::from_utf8_lossy(bytes);
+        let line = json_line(&text, sink.pid, &sink.build);
 
         sink.append(&line);
+        let meta = sink.dir.parent().map(Path::to_path_buf);
+        let build = sink.build.clone();
         drop(sink);
+        // outside the lock: the store's write must not hold up other threads' logging
+        if let Some(meta) = meta {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis());
+            record_error(&meta, &text, &build, now);
+        }
 
         Ok(bytes.len())
     }
@@ -198,6 +247,34 @@ mod tests {
     )]
     fn an_event_becomes_one_json_line(#[case] text: &str, #[case] want: &str) {
         assert_eq!(json_line(text, 7, "b1"), want);
+    }
+
+    #[test]
+    fn a_warning_is_an_engine_error_and_an_info_line_is_not() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let log = LogFile::new(&dir.path().join("logs"), 99, "b1");
+        for event in [
+            "2026-12-22T08:00:00Z  INFO obd: hello\n",
+            "2026-12-22T08:00:01Z  WARN obd::sweep_run: sweep failed\n",
+        ] {
+            log.make_writer()
+                .write_all(event.as_bytes())
+                .expect("write");
+        }
+
+        let folder = dir.path().join("engine-errors");
+        let got: Vec<String> = ob_history::store::read_records(&folder, "@engine", 0.0)
+            .into_iter()
+            .filter_map(|record| {
+                if let ob_history::record::Record::EngineError(row) = record {
+                    Some(row.message)
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        assert_eq!(got, ["obd::sweep_run: sweep failed"]);
     }
 
     #[test]

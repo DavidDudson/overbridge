@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::hosted::{Reply, SessionApi};
@@ -15,16 +16,46 @@ use crate::hosted::{Reply, SessionApi};
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The session host at a socket, calling with the identity headers of the caller (`obd_client::Client::headers`).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SocketApi {
     sock: PathBuf,
     headers: Vec<(String, String)>,
+    holders: Option<PathBuf>,
+    revive: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl std::fmt::Debug for SocketApi {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("SocketApi")
+            .field("sock", &self.sock)
+            .field("holders", &self.holders)
+            .finish_non_exhaustive()
+    }
 }
 
 impl SocketApi {
     #[must_use]
     pub const fn new(sock: PathBuf, headers: Vec<(String, String)>) -> Self {
-        Self { sock, headers }
+        Self {
+            sock,
+            headers,
+            holders: None,
+            revive: None,
+        }
+    }
+
+    /// Starts the server again with `revive` when a pane waits for it.
+    #[must_use]
+    pub fn reviving(mut self, revive: Arc<dyn Fn() + Send + Sync>) -> Self {
+        self.revive = Some(revive);
+        self
+    }
+
+    /// Knows the sessions whose holders keep their files in `dir`.
+    #[must_use]
+    pub fn holding(mut self, dir: PathBuf) -> Self {
+        self.holders = Some(dir);
+        self
     }
 
     /// Send a request and read the answer's head; the body is left to read.
@@ -70,6 +101,18 @@ impl SessionApi for SocketApi {
         let (status, answer) = self.open("GET", &format!("/session/{ws}/attach"), None, None)?;
 
         (status == 200).then(|| -> Box<dyn Read> { Box::new(answer) })
+    }
+
+    fn held(&self, id: &str) -> bool {
+        self.holders
+            .as_deref()
+            .is_some_and(|dir| ob_pty::holder::held(dir, id))
+    }
+
+    fn revive(&self) {
+        if let Some(revive) = &self.revive {
+            revive();
+        }
     }
 }
 

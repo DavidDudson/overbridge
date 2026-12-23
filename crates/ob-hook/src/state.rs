@@ -176,7 +176,7 @@ fn number(value: &Value, key: &str) -> Option<u64> {
     value.get(key).and_then(Value::as_u64)
 }
 
-fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
+pub(crate) fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
     let dir = meta.join("agent").join(format!("{ws}.sub"));
     let Ok(entries) = fs::read_dir(dir) else {
         return false;

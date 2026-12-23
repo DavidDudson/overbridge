@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
-    Action, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name,
-    resolve,
+    Action, Card, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces,
+    key_name, resolve,
 };
 use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
@@ -65,6 +65,10 @@ const KILL_ARM: Duration = Duration::from_secs(5);
 
 pub(crate) struct Controller {
     workspaces: Workspaces,
+    /// The cards as the server last told them.
+    latest: Vec<Card>,
+    /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
+    held: Option<Card>,
     commands: Vec<Command>,
     /// The focused workspace's top-panel buttons, as the server last told them.
     buttons: Vec<Command>,
@@ -83,13 +87,15 @@ pub(crate) struct Controller {
 
 impl Controller {
     /// `window_available` is whether a compositor adapter can place the browser's window over the slot.
-    pub(crate) const fn new(
+    pub(crate) fn new(
         workspaces: Workspaces,
         commands: Vec<Command>,
         window_available: bool,
     ) -> Self {
         Self {
-            workspaces,
+            workspaces: workspaces.with_open(sidebar::first_open()),
+            latest: Vec::new(),
+            held: None,
             commands,
             buttons: Vec::new(),
             palette: None,
@@ -145,11 +151,57 @@ impl Controller {
         &self.workspaces
     }
 
+    fn arrange(&mut self) {
+        let cards = sidebar::arranged(self.latest.clone(), self.held.as_ref());
+
+        self.workspaces.replace(cards);
+    }
+
+    /// Lets the held card move to where the server last put it.
+    fn release(&mut self) {
+        if self.held.take().is_some() {
+            self.arrange();
+        }
+    }
+
+    /// The pointer came onto the card of `ws` (`over`) or left it. Returns whether the list changed.
+    pub(crate) fn hover(&mut self, ws: &str, over: bool) -> bool {
+        let holding = self.held.as_ref().is_some_and(|held| held.ws == ws);
+        if over == holding {
+            return false;
+        }
+        let before = self.workspaces.clone();
+
+        if over {
+            self.held = self
+                .workspaces
+                .cards()
+                .iter()
+                .find(|card| card.ws == ws)
+                .cloned();
+        } else {
+            self.held = None;
+        }
+        self.arrange();
+
+        before != self.workspaces
+    }
+
+    /// Opens or folds `block`, as a click on its head does.
+    pub(crate) fn toggle_block(&mut self, block: &str) {
+        self.release();
+        self.workspaces.toggle_block(block);
+    }
+
     /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
     /// a sidebar leaves the list as it was and says why.
     pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(), String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
-        self.workspaces.replace(sidebar::cards(&sidebar, None));
+        self.latest = sidebar::cards(&sidebar, None);
+        let latest = &self.latest;
+        self.held
+            .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
+        self.arrange();
 
         Ok(())
     }
@@ -288,14 +340,18 @@ impl Controller {
             self.workspaces.select(step);
             return Outcome::Idle;
         }
-        if action == Action::Enter {
+        let opens_fold =
+            matches!(action, Action::Enter | Action::Expand) && self.workspaces.on_fold();
+
+        if opens_fold || action == Action::Fold {
+            self.release();
+            self.workspaces.toggle_fold();
+        } else if action == Action::Enter {
             self.workspaces.open_selected();
         } else if action == Action::New {
             self.prompt = Some(String::new());
         } else if action == Action::Expand {
             self.workspaces.toggle_expand();
-        } else if action == Action::Fold {
-            self.workspaces.toggle_fold();
         } else if action == Action::Quit {
             return Outcome::Quit;
         } else if action == Action::Freeze {
@@ -373,7 +429,8 @@ mod tests {
                 blocked: false,
                 group: None,
                 waiting_since: None,
-                folded: 0,
+                face: ob_gui_api::Face::default(),
+                block: None,
             })
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
@@ -558,6 +615,75 @@ mod tests {
         }
     }
 
+    fn read(groups: &[(&str, &str)]) -> String {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-sidebar.full.json"
+        ))
+        .unwrap_or_default();
+        let mut body = fixture.clone();
+        let rows: Vec<serde_json::Value> = groups
+            .iter()
+            .filter_map(|(ws, group)| {
+                let mut row = fixture.get("workspaces")?.get(0)?.clone();
+                let fields = row.as_object_mut()?;
+
+                fields.insert("ws".to_owned(), (*ws).into());
+                fields.insert("group".to_owned(), (*group).into());
+                fields.remove("waitingSince");
+                Some(row)
+            })
+            .collect();
+
+        if let Some(fields) = body.as_object_mut() {
+            fields.insert("workspaces".to_owned(), rows.into());
+        }
+        body.to_string()
+    }
+
+    fn placed(controller: &Controller) -> Vec<(&str, &str)> {
+        controller
+            .workspaces()
+            .cards()
+            .iter()
+            .filter_map(|card| Some((card.ws.as_str(), card.group.as_deref()?)))
+            .collect()
+    }
+
+    #[test]
+    fn a_card_under_the_pointer_changes_group_only_after_it_leaves() -> Result<(), String> {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let before = [("a", "working"), ("b", "working")];
+        let after = [("a", "working"), ("b", "waiting-for-input")];
+        controller.apply_sidebar(&read(&before))?;
+
+        assert_eq!(controller.hover("b", true), false);
+        controller.apply_sidebar(&read(&after))?;
+        assert_eq!(placed(&controller), before);
+
+        assert_eq!(controller.hover("b", false), true);
+        assert_eq!(placed(&controller), [after[1], after[0]]);
+        Ok(())
+    }
+
+    #[test]
+    fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        controller.apply_sidebar(&read(&[("a", "working")]))?;
+
+        assert_eq!(controller.workspaces().selected().is_none(), true);
+        press(&mut controller, "enter", Modifiers::NONE, None);
+
+        assert_eq!(
+            controller
+                .workspaces()
+                .selected()
+                .map(|card| card.ws.as_str()),
+            Some("a")
+        );
+        assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
+        Ok(())
+    }
+
     #[test]
     fn z_on_a_frozen_workspace_thaws_it() {
         let mut controller = Controller::new(
@@ -569,7 +695,8 @@ mod tests {
                 blocked: false,
                 group: None,
                 waiting_since: None,
-                folded: 0,
+                face: ob_gui_api::Face::default(),
+                block: None,
             }]),
             Vec::new(),
             true,

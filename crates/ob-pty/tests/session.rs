@@ -6,10 +6,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::RecvTimeoutError;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ob_pty::holder::{Holders, Holding, Launch, adopt_all, hold};
+use ob_pty::holder::{Holders, Holding, Launch, adopt_all, held, hold};
 use ob_pty::{Event, ExitInfo, Host, Session, Signal, Size, error};
 use pretty_assertions::assert_eq;
 
@@ -450,10 +451,14 @@ fn a_second_host_takes_over_the_child_the_first_started() -> io::Result<()> {
     let mut fake = pty.take();
     fake.emit(b"before restart").map_err(io::Error::other)?;
     assert!(shown(&started, "before restart"), "the first host sees it");
+    assert_eq!(
+        (held(dir.path(), "agent-w"), held(dir.path(), "agent-x")),
+        (true, false)
+    );
 
-    let mut held = adopt_all(dir.path());
-    let (id, spawned) = held.pop().ok_or_else(|| io::Error::other("no holder"))?;
-    assert_eq!((id.as_str(), held.len()), ("agent-w", 0));
+    let mut found = adopt_all(dir.path());
+    let (id, spawned) = found.pop().ok_or_else(|| io::Error::other("no holder"))?;
+    assert_eq!((id.as_str(), found.len()), ("agent-w", 0));
     let second = host_over(&FakePty::default(), dir.path());
     let adopted = second.adopt(&id, spawned).map_err(io::Error::other)?;
 
@@ -485,6 +490,29 @@ fn a_second_host_takes_over_the_child_the_first_started() -> io::Result<()> {
         until(|| fs::read_dir(dir.path()).is_ok_and(|mut left| left.next().is_none())),
         "the holder leaves once told"
     );
+
+    Ok(())
+}
+
+#[test]
+fn detaching_clients_ends_their_streams_and_keeps_the_child() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let host = host_over(&pty, dir.path());
+    let started = host
+        .spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    let attached = started.attach();
+
+    host.detach_all();
+
+    assert_eq!(
+        attached.events.recv_timeout(DEADLINE).err(),
+        Some(RecvTimeoutError::Disconnected)
+    );
+    assert!(started.running(), "the child stays");
+    fake.finish(0).map_err(io::Error::other)?;
 
     Ok(())
 }

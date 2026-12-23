@@ -68,6 +68,8 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   with a statement.
 - End a turn only when the work is done or you are waiting on the user. The sidebar marks a workspace finished
   only once nothing is left. That means no uncommitted or unpushed work, and its PR open or merged.
+- A task list (`overbridge task status`) with anything open is not done: finish it, or resolve what waits on a person
+  as `blocked` with a note. Never resolve a task just to end the turn.
 - When overbridge watches the PR (`overbridge ship prepare` prints `"watch": true`: one claimed branch, no stack),
   stop once the PR is open and everything is pushed, without waiting for CI or reviews. The watch removes this
   workspace once it has idled for the root `watch.idle-minutes` (10 by default), and brings it back with

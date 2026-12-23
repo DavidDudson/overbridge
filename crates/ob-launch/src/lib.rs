@@ -4,6 +4,7 @@
 
 mod failure;
 mod invocation;
+mod locked;
 mod orchestration;
 mod site;
 mod spawn_spec;
@@ -11,6 +12,7 @@ mod state;
 
 pub use failure::Failure;
 pub use invocation::{AgentInvocation, InvocationError, Vars, first_launch_in, invoke, mcp_json};
+pub use locked::locked;
 pub use orchestration::{
     OrchestrationLaunch, first_launch_of, first_session_args, launch_of, process_env,
 };

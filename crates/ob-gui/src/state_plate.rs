@@ -5,6 +5,7 @@ use gpui::{App, IntoElement, ParentElement as _, RenderOnce, Styled, Window, div
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::size;
 use ob_gui_api::{Theme, Token};
+use ob_state::Group;
 
 use crate::lucide::Lucide;
 
@@ -44,7 +45,27 @@ impl PlateState {
         Self::Iceboxed,
     ];
 
-    const fn icon(self) -> Lucide {
+    /// The plate of a sidebar group.
+    pub(crate) const fn of(group: Group) -> Self {
+        match group {
+            Group::CommentProposals => Self::Comments,
+            Group::WaitingForInput => Self::Input,
+            Group::PlanToApprove => Self::Plan,
+            Group::Requests => Self::Request,
+            Group::Stuck => Self::Stuck,
+            Group::ReviewReady => Self::Ready,
+            Group::CiFailing => Self::CiFailing,
+            Group::Conflict => Self::Conflict,
+            Group::ChangesRequested => Self::Changes,
+            Group::Working => Self::Working,
+            Group::WaitingOnChecks | Group::WaitingOnOthers => Self::Waiting,
+            Group::Idle => Self::Idle,
+            Group::Done => Self::Done,
+            Group::Iceboxed => Self::Iceboxed,
+        }
+    }
+
+    pub(crate) const fn icon(self) -> Lucide {
         match self {
             Self::Comments => Lucide::MessageSquare,
             Self::Input => Lucide::Type,
@@ -75,7 +96,7 @@ impl PlateState {
     }
 
     /// The icon takes the outline's colour, except where the outline is the plain edge.
-    const fn ink(self) -> Token {
+    pub(crate) const fn ink(self) -> Token {
         match self {
             Self::Waiting => Token::InkBright,
             Self::Idle | Self::Done | Self::Iceboxed => Token::InkMuted,
@@ -141,6 +162,32 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn every_sidebar_group_has_its_plate() {
+        use PlateState as State;
+
+        assert_eq!(
+            Group::ALL.map(PlateState::of),
+            [
+                State::Comments,
+                State::Input,
+                State::Plan,
+                State::Request,
+                State::Stuck,
+                State::Ready,
+                State::CiFailing,
+                State::Conflict,
+                State::Changes,
+                State::Working,
+                State::Waiting,
+                State::Waiting,
+                State::Idle,
+                State::Done,
+                State::Iceboxed,
+            ]
+        );
+    }
 
     #[test]
     fn each_state_has_its_icon_outline_ink_and_dash() {

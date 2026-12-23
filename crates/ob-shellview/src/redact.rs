@@ -60,6 +60,33 @@ static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
     ]
 });
 
+/// The shapes blanked in a log message: only what is named or shaped like a secret, so `error=…` keeps its cause.
+static MESSAGE_REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
+    let rule = |pattern: &str, to: &'static str| Redaction {
+        re: js::re(pattern, "gi"),
+        to,
+    };
+
+    vec![
+        rule(r#"(\b[a-z][a-z0-9+.-]{0,15}://)[^/\s@'"]+@"#, "$1***@"),
+        rule(
+            r#"(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+"#,
+            "$1***",
+        ),
+        rule(r#"\b(bearer|basic)\s+[^\s'"]{8,}"#, "$1 ***"),
+        rule(
+            &format!(
+                r#"([\w-]*(?:token|secret|passw|key|auth|cred|signature)[\w-]*["']?\s*[=:]\s*)(?:{VALUE})"#
+            ),
+            "$1***",
+        ),
+        rule(
+            r"\b(?:(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abprs]-)[A-Za-z0-9_-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16})",
+            "***",
+        ),
+    ]
+});
+
 static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
 
 fn expand(to: &str, msg: &Match, text: &str) -> String {
@@ -83,14 +110,25 @@ fn expand(to: &str, msg: &Match, text: &str) -> String {
 
 /// A command line for history: the whole line with what looks like a secret blanked, at most 500 characters.
 /// The key of an estimate is built from this text.
+#[must_use]
 pub fn redact_command(command: &str) -> String {
+    redact(&REDACTIONS, command)
+}
+
+/// A log message with what looks like a secret blanked, at most 500 characters.
+#[must_use]
+pub fn redact_message(message: &str) -> String {
+    redact(&MESSAGE_REDACTIONS, message)
+}
+
+fn redact(rules: &[Redaction], command: &str) -> String {
     let flat = replace_with(
         &WHITESPACE,
         &utf16_prefix(trim(command), 2000),
         true,
         |_| " ".to_owned(),
     );
-    let blanked = REDACTIONS.iter().fold(flat, |text, res| {
+    let blanked = rules.iter().fold(flat, |text, res| {
         replace_with(&res.re, &text, true, |msg| expand(res.to, msg, &text))
     });
 

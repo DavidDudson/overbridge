@@ -17,6 +17,7 @@ mod fspath;
 mod gh;
 pub mod guard;
 mod history;
+mod hold;
 pub mod inbox;
 mod lsp_diagnostics;
 mod lsp_nudge;
