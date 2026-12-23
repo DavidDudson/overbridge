@@ -8,9 +8,10 @@ use crate::finished::{Finished, finished_rows};
 use crate::footer::{Footer, footer_rows};
 use crate::help::border_label;
 use crate::lane::wants_you;
-use crate::limits::{Hours, Limits, limit_rows};
+use crate::limits::{Hours, limit_rows};
 use crate::scroll::pinned_count;
 use crate::sort::SidebarSort;
+use ob_state::Limits;
 
 /// Rows above the cards of the Workspaces frame: its top border.
 pub(crate) const CHROME_TOP: usize = 1;

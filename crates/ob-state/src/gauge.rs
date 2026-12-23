@@ -19,7 +19,7 @@ pub struct Gauge {
 }
 
 /// `pct` rounded half up and held to 0 through 100, as `Math.round` and `Math.min/max` leave it.
-fn percent(pct: f64) -> u64 {
+pub(crate) fn percent(pct: f64) -> u64 {
     let rounded = (pct + 0.5).floor().clamp(0.0, 100.0);
 
     (0..=100_u32)

@@ -4,11 +4,11 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::StateCard;
+use ob_state::Limits;
 use serde_json::Value;
 
 use crate::entry::{Entry, Finish, Progress};
 use crate::finished::Finished;
-use crate::limits::Limits;
 use crate::poll::{Facts, settle, stopped_tabs, with_counts};
 use crate::reap::{HostError, Reaped};
 

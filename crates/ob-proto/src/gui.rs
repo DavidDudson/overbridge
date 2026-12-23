@@ -240,10 +240,37 @@ pub struct SidebarRow {
     pub context: Option<ContextUse>,
 }
 
+/// One usage-limit window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitWindow {
+    /// The share used, 0 through 100.
+    pub pct: u64,
+    /// Epoch ms the window resets.
+    pub resets_at: u64,
+}
+
+/// Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageLimits {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub five_hour: Option<LimitWindow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly: Option<LimitWindow>,
+}
+
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Sidebar {
     pub workspaces: Vec<SidebarRow>,
+    /// Absent when neither window is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<UsageLimits>,
+    /// The server's version; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_version: Option<String>,
 }
 
 /// A workspace's agent file and last turn receipt.

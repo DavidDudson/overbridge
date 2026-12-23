@@ -41,6 +41,7 @@ fn agent_workspace(name: &str) -> Option<&str> {
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" if name == "state.json" => vec!["sidebar".to_owned(), "review".to_owned()],
+        "" if name == "limits.json" => vec!["sidebar".to_owned()],
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
@@ -346,6 +347,7 @@ mod tests {
 
     #[rstest]
     #[case("", "state.json", &["sidebar", "review"])]
+    #[case("", "limits.json", &["sidebar"])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]

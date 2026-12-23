@@ -4,11 +4,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::BuildHasher;
 
-use serde_json::{Map, Value};
+use ob_state::Limits;
 
 use crate::entry::Finish;
 use crate::finished::Finished;
-use crate::limits::{Limit, Limits};
 
 /// The most records listed under the cards.
 const RECENTLY_FINISHED_MAX: usize = 5;
@@ -16,30 +15,10 @@ const RECENTLY_FINISHED_MAX: usize = 5;
 const FINISH_RECHECK_MS: f64 = 30_000.0;
 const REMOVED: &str = "removed";
 
-fn number(map: &Map<String, Value>, key: &str) -> Option<f64> {
-    map.get(key).and_then(Value::as_f64)
-}
-
-fn limit(raw: Option<&Value>) -> Option<Limit> {
-    let map = raw?.as_object()?;
-
-    Some(Limit {
-        pct: number(map, "pct")?,
-        resets_at: number(map, "resetsAt")?,
-    })
-}
-
 /// The limits in the text of `limits.json`; none when it is not a JSON object.
 #[must_use]
 pub fn parse_limits(text: &str) -> Option<Limits> {
-    let value: Value = serde_json::from_str(text).ok()?;
-    let map = value.as_object()?;
-
-    Some(Limits {
-        at: number(map, "at").unwrap_or(0.0),
-        five_hour: limit(map.get("fiveHour")),
-        weekly: limit(map.get("weekly")),
-    })
+    Limits::from_value(&serde_json::from_str(text).ok()?)
 }
 
 /// The last removals still gone, newest first and one per workspace.

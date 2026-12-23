@@ -1,8 +1,8 @@
 //! Claude's usage limits at the foot of the sidebar.
 
 use ob_history::series::window_secs;
+use ob_state::{Limit, Limits};
 use ob_termtext::{Color, colorize, dim, fit};
-use serde::Deserialize;
 use serde_json::Value;
 
 use crate::num::whole;
@@ -11,8 +11,6 @@ use crate::num::whole;
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
 /// The weekly window.
 const WEEK_SECS: f64 = 7.0 * 86_400.0;
-/// Limits last written longer ago than this are shown as unknown.
-const LIMITS_STALE_MS: f64 = 6.0 * 3_600_000.0;
 const HOURGLASS: &str = "\u{f051f}";
 const CALENDAR: &str = "\u{f00ed}";
 const SECS_PER_MIN: u64 = 60;
@@ -26,26 +24,6 @@ const RED_PROJECTED: f64 = 100.0;
 const YELLOW_PROJECTED: f64 = 75.0;
 /// A window needs this share (1 in 10) elapsed before its projection is worth more than the raw usage.
 const MIN_ELAPSED_SHARE: f64 = 10.0;
-
-/// One window: how much is used and when it resets (epoch seconds).
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Limit {
-    pub pct: f64,
-    pub resets_at: f64,
-}
-
-/// What Claude's statusline wrote: when, and the two windows.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Limits {
-    #[serde(default)]
-    pub at: f64,
-    #[serde(default)]
-    pub five_hour: Option<Limit>,
-    #[serde(default)]
-    pub weekly: Option<Limit>,
-}
 
 /// The working hours the weekly window is counted in (the root config's object) and the local zone they are read in.
 #[derive(Debug, Clone, Copy)]
@@ -123,7 +101,7 @@ impl Window<'_> {
     }
 
     fn row(&self, limit: Option<Limit>, now_secs: f64, width: usize) -> String {
-        let Some(found) = limit.filter(|window| window.resets_at > now_secs) else {
+        let Some(found) = limit else {
             return dim(&fit(&format!("{} {} –", self.icon, self.name), width));
         };
         let text = fit(
@@ -149,7 +127,7 @@ pub fn limit_rows(
     now: f64,
     hours: Hours<'_>,
 ) -> Vec<String> {
-    let fresh = limits.filter(|found| now - found.at < LIMITS_STALE_MS);
+    let current = limits.map(|found| found.current(now));
     let secs = now / 1000.0;
     let five = Window {
         icon: HOURGLASS,
@@ -165,7 +143,7 @@ pub fn limit_rows(
     };
 
     vec![
-        five.row(fresh.and_then(|found| found.five_hour), secs, width),
-        week.row(fresh.and_then(|found| found.weekly), secs, width),
+        five.row(current.and_then(|found| found.five_hour), secs, width),
+        week.row(current.and_then(|found| found.weekly), secs, width),
     ]
 }
