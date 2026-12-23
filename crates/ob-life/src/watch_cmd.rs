@@ -1,6 +1,7 @@
 //! `watch effect <kind>`: the effects the watch tick asks for, with the workspace state they act on. JSON in on stdin, one JSON line
 //! out: `{"ok":true,"value":...}` or `{"ok":false,"error":"..."}`.
 
+use ob_ws::LaunchRole;
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
@@ -88,7 +89,7 @@ fn effect(
 
             Ok(Value::Bool(true))
         }
-        "wake-deliver" => deliver_to(ctx, ws, field(input, "prompt")?)
+        "wake-deliver" => deliver_to(ctx, ws, LaunchRole::CheckWake, field(input, "prompt")?)
             .map(Value::String)
             .map_err(said),
         "wake-thaw" => {
@@ -98,7 +99,7 @@ fn effect(
                 ctx,
                 ws,
                 &record,
-                Some(field(input, "prompt")?),
+                (LaunchRole::CheckWake, Some(field(input, "prompt")?)),
                 TabFocus::Background,
             )
             .map_err(said)?;

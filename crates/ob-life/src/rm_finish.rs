@@ -4,6 +4,7 @@
 //! keeps its links for the stats and removes it. On any failure the workspace comes back, with the error on its card and its tab reopened.
 //! Either way the outcome goes in the cleanup log the sidebar lists.
 
+use ob_ws::LaunchRole;
 use std::time::{Duration, Instant};
 
 use ob_cli::Env;
@@ -183,6 +184,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
             prompt: None,
             resume: false,
             focus: TabFocus::Background,
+            role: LaunchRole::Implementer,
         },
     );
 

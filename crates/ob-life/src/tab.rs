@@ -3,6 +3,7 @@
 //! An iceboxed workspace is thawed instead (`thaw.rs`).
 
 use ob_mux::TabFocus;
+use ob_ws::LaunchRole;
 
 use crate::Ctx;
 use crate::args::parse;
@@ -68,10 +69,13 @@ pub(crate) fn show_tab(
         prompt: first,
         resume: false,
         focus: TabFocus::Foreground,
+        role: LaunchRole::Implementer,
     };
 
     require_tab(ctx, &opening)?;
-    let cwd = tab_spec(ctx, ws, &record, first, false)?.main.cwd;
+    let cwd = tab_spec(ctx, ws, &record, (LaunchRole::Implementer, first), false)?
+        .main
+        .cwd;
 
     verify_agent(ctx, ws, &cwd, first)
 }

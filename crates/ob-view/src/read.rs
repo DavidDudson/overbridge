@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
 use crate::{
-    caches, facts, progress, proposals, prs, requests, state as card, top, turns, worklist,
+    caches, facts, progress, proposals, prs, requests, state as card, tasks, top, turns, worklist,
 };
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
@@ -386,7 +386,22 @@ fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
     model(&proposals::proposals(proposals::Input { batches }))
 }
 
-/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) over the files under `meta`, as `GET /view/<path>` serves it.
+/// A task row that does not read is left out rather than failing the view.
+fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
+    let state = state(meta)?;
+    let rows = state
+        .get("workspaces")
+        .and_then(|all| all.get(&ws)?.get("tasks")?.as_array());
+    let tasks = rows
+        .into_iter()
+        .flatten()
+        .filter_map(|row| serde_json::from_value(row.clone()).ok())
+        .collect();
+
+    model(&tasks::tasks(&tasks::Input { ws, tasks }))
+}
+
+/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`, `tasks/<ws>`) over the files under `meta`, as `GET /view/<path>` serves it.
 ///
 /// # Errors
 ///
@@ -504,6 +519,7 @@ pub fn view_with(
 
             model(&turns::turns(turns::Input { ws, ring }))
         }
+        ("tasks", _) => tasks_view(meta, for_ws()?),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {

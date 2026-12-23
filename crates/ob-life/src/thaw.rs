@@ -3,6 +3,7 @@
 //! A workspace whose worktrees were dropped gets them back from the bare clones first, all or nothing, and its files
 //! scaffolded again, then the `post-add` and `post-checkout` hooks run.
 
+use ob_ws::LaunchRole;
 use serde_json::{Map, Value};
 
 use ob_mux::TabFocus;
@@ -204,7 +205,13 @@ pub(crate) fn thaw(
     record: &Map<String, Value>,
     prompt: Option<&str>,
 ) -> Result<(), Failure> {
-    thaw_in(ctx, ws, record, prompt, TabFocus::Foreground)
+    thaw_in(
+        ctx,
+        ws,
+        record,
+        (LaunchRole::Implementer, prompt),
+        TabFocus::Foreground,
+    )
 }
 
 /// `thaw` opening the tab with `focus`: the check wake thaws in the background.
@@ -212,7 +219,7 @@ pub(crate) fn thaw_in(
     ctx: &mut Ctx<'_>,
     ws: &str,
     record: &Map<String, Value>,
-    prompt: Option<&str>,
+    (role, prompt): (LaunchRole, Option<&str>),
     focus: TabFocus,
 ) -> Result<(), Failure> {
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
@@ -242,6 +249,7 @@ pub(crate) fn thaw_in(
         prompt: Some(&first),
         resume: true,
         focus,
+        role,
     };
 
     require_tab(ctx, &opening)?;

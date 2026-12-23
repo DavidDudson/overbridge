@@ -1,6 +1,7 @@
 //! Opening a workspace's tab and checking its agent came up (`openTab`, `requireTab` and `requireAgent` of `src/tab.ts` and
 //! `src/agent-verify.ts`), which `tab` and `thaw` share.
 
+use ob_ws::LaunchRole;
 use std::cell::RefCell;
 use std::time::Duration;
 
@@ -46,6 +47,8 @@ pub(crate) struct Opening<'open> {
     pub(crate) prompt: Option<&'open str>,
     pub(crate) resume: bool,
     pub(crate) focus: TabFocus,
+    /// The role the agent starts with.
+    pub(crate) role: LaunchRole,
 }
 
 /// Open `ws` as a new tab of the running session, its agent starting on `prompt`.
@@ -56,6 +59,7 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
         prompt,
         resume,
         focus,
+        role,
     } = *opening;
 
     if !ctx.mux.in_session() {
@@ -66,7 +70,7 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
 
         return Ok(MuxResult::OK);
     }
-    let spec = tab_spec(ctx, ws, record, prompt, resume)?;
+    let spec = tab_spec(ctx, ws, record, (role, prompt), resume)?;
     let mut result = ctx.tabs.open_tab(&spec, focus);
 
     for delay in RETRY_DELAYS_MS {
@@ -125,6 +129,7 @@ pub(crate) fn verify_agent(
             cwd,
             own: &own,
             now_ms: now_ms(),
+            role: LaunchRole::Implementer,
             prompt: first,
             conversation: Conversation::Fresh,
         };

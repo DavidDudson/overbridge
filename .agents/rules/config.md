@@ -35,7 +35,7 @@ paths:
 - Never add a key per language, tool, bot, host or provider. Use a list of small objects or a name-keyed map. Make security lists (allow lists, redaction patterns) extend-only.
 - Write durations and sizes with `ob_units::Duration` and `ByteSize` (`30s`, `64MiB`); reject bare numbers.
 - Name env overrides `OVERBRIDGE_<SECTION>_<KEY>`, scalars only, only for sections with `ENV = true`. Never let env override a Root safety key.
-- Keep `agent-roles` root-only. A role's model and effort become `--model` and `--effort` at launch, under `agent-launch` args and the workspace's own settings.
+- Keep `agent-roles` root-only. A role's model and effort become `--model` and `--effort` at launch, under `agent-launch` args and the workspace's own settings. Every role in `ROLES` needs a launcher that reads it.
 - Never reuse a legacy key name with a different meaning. Move a legacy key in its own change.
 - Declare `RELOAD = Hot | Restart`. Mark bind addresses, one-time buffers and cache capacities `Restart`.
 - Keep these out of config: exit codes, wire and route names, file layouts, format versions, security denies, redaction patterns, arch and lint ceilings, OS facts.
