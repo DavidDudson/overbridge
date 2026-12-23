@@ -84,7 +84,11 @@ pub(crate) fn next_version(
     manifest: Option<&str>,
 ) -> Result<Option<String>, BadTag> {
     let [major, minor, patch] = parse_version(last_tag)?;
-    let bump = log.split('\0').filter_map(bump_of).max();
+    let bump = log
+        .split('\0')
+        .map(str::trim_start)
+        .filter_map(bump_of)
+        .max();
     let ahead = manifest.filter(|text| {
         parse_version(&format!("v{text}")).is_ok_and(|parsed| parsed > [major, minor, patch])
     });
