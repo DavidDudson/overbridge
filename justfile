@@ -131,6 +131,7 @@ gui-deny:
 
 # Per-crate build timings: run `cargo clean` first for a cold report (a warm target dir shows near-zero times). Writes target/cargo-timings/cargo-timing.html (open it to see the critical path).
 # Speed knobs live in Cargo.toml: [profile.dev], [profile.dev.package."*"], [profile.ci] and [profile.release].
+# flake.nix builds the packages in `release` and the `rust-clippy` and `rust-test` checks in `ci`.
 build-timings:
     cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --timings
 

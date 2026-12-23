@@ -28,9 +28,16 @@
             name = "source";
           };
           common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
-          cargoArtifacts = craneLib.buildDepsOnly common;
+          # Packages build release dependencies; the test and clippy checks build the `ci` profile, as their `just` recipes do.
+          cargoArtifacts = craneLib.buildDepsOnly (common // { doCheck = false; });
+          # Tests read checked-in files all over the tree, and their stubs name `/usr/bin/env`, which the sandbox lacks.
+          checkCommon = common // {
+            src = pkgs.lib.cleanSource ./.;
+            CARGO_PROFILE = "ci";
+          };
+          checkArtifacts = craneLib.buildDepsOnly checkCommon;
         in
-        { inherit pkgs craneLib common cargoArtifacts; };
+        { inherit pkgs craneLib common cargoArtifacts checkCommon checkArtifacts; };
     in
     {
       packages = nixpkgs.lib.genAttrs systems (s:
@@ -142,8 +149,17 @@
       checks = nixpkgs.lib.genAttrs systems (s:
         let r = rustFor s; in {
           rust-fmt = r.craneLib.cargoFmt { inherit (r.common) src pname version; };
-          rust-clippy = r.craneLib.cargoClippy (r.common // { inherit (r) cargoArtifacts; cargoClippyExtraArgs = "--all-targets --all-features -- -D warnings"; });
-          rust-test = r.craneLib.cargoTest (r.common // { inherit (r) cargoArtifacts; });
+          rust-clippy = r.craneLib.cargoClippy (r.checkCommon // { cargoArtifacts = r.checkArtifacts; cargoClippyExtraArgs = "--all-targets --all-features -- -D warnings"; });
+          rust-test = r.craneLib.cargoNextest (r.checkCommon // {
+            cargoArtifacts = r.checkArtifacts;
+            # The tests also run `ps` and `setsid`.
+            nativeCheckInputs = r.checkCommon.nativeCheckInputs ++ [ r.pkgs.procps r.pkgs.util-linux ];
+            # tmux turns non-ASCII into `_` outside a UTF-8 locale.
+            preCheck = ''
+              export LANG=C.UTF-8
+              grep -rlF '#!/usr/bin/env bash' crates | xargs sed -i 's|#!/usr/bin/env bash|#!${r.pkgs.bash}/bin/bash|g'
+            '';
+          });
         });
 
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s:

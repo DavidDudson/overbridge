@@ -312,28 +312,30 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just version-check
 
-  # Linux nix only: the package build plus the test check, which share one deps build. fmt and clippy
-  # already run above, so they are not repeated here. Runs on PRs that touch the flake, the lockfile,
-  # the toolchain or a crate manifest, and on every main push. aarch64-darwin runs nightly.
+  # Linux nix only: the installed packages and the test check, one job each. Neither saves a Nix cache: the Actions cache
+  # rate limit disabled it seconds into every run. fmt and clippy already run above, so they are not repeated here. Runs on
+  # PRs that touch the flake, the lockfile, the toolchain or a crate manifest, and on every main push. aarch64-darwin runs nightly.
   nix-linux:
-    name: rust / nix (${{ matrix.system }})
+    name: rust / nix ${{ matrix.leg }} (${{ matrix.system }})
     needs: changes
     if: ${{ needs.changes.outputs.nix == 'true' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.system == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { system: x86_64-linux, os: ubuntu-latest }
-          - { system: aarch64-linux, os: ubuntu-24.04-arm }
+        system: [x86_64-linux, aarch64-linux]
+        leg: [package, test]
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@v23
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-      - run: nix build .#checks.${{ matrix.system }}.rust-test .#packages.${{ matrix.system }}.rust --print-build-logs
+      - if: matrix.leg == 'test'
+        run: nix build .#checks.${{ matrix.system }}.rust-test --print-build-logs
+      - if: matrix.leg == 'package'
+        run: nix build .#packages.${{ matrix.system }}.default --print-build-logs
       # The package names and the binaries report the Cargo.toml version, never 0.0.0.
       - name: Packages report the source version
+        if: matrix.leg == 'package'
         run: |
           ob=$(nix build .#ob --no-link --print-out-paths)/bin/ob
           obd=$(nix build .#obd --no-link --print-out-paths)/bin/obd
