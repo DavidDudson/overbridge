@@ -24,12 +24,11 @@ paths:
 - Time-bound every `gh`, git and tmux call in this crate. `life.remove` and `life.start-many` hold the limits.
 
 - Put what several lifecycle commands share in `ob-ws`, so each command in `ob-life` stays small.
-- Keep the agent-file builders (`agent_settings.rs`, `brief.rs`, `agy.rs`, `git_env.rs`) pure. File writes go in `scaffold.rs`.
+- Keep the agent-file builders (`agent_settings.rs`, `brief.rs`, `git_env.rs`) pure. File writes go in `scaffold.rs`.
 - Edit `brief.md` and `orchestrator.md` only with `crates/ob-ws/tests/golden/brief-workspace.md` in the same change.
 - Change `git_env.rs` only with `crates/ob-ws/tests/golden/git-env.json`, edited by hand.
 - Inject the clock, liveness probe, git and mux into `verify.rs`, `keep.rs` and `precommit.rs`. Do not call them directly.
 - Write the forwarding hook scripts of `git_env.rs` at 0755 in a 0700 folder.
-- `agy.rs` copies only the skill folders its `.overbridge.json` manifest lists. Refuse a trusted-folder edit that is not strictly below the root.
 - `hooks.rs` runs `hooks.<name>` with `sh -c` in the worktree and stops at the first failure. An unreadable config logs and passes.
 - Add a workspace-key table entry in `keys.rs` only with `crates/ob-life/tests/fixtures/key-owners.json` which pins both sides.
 

@@ -242,7 +242,7 @@ pub struct Delivery {
     pub gave_up_at_ms: Option<u64>,
 }
 
-/// A check-result event a watch tick records before it types the batch.
+/// A check-result event a watch tick records before it delivers the batch.
 #[derive(Debug, Clone, Copy)]
 pub struct CheckResultEvent<'event> {
     pub id: &'event str,

@@ -98,11 +98,11 @@ Workspaces
                                         first checks do not all queue at once. One table of
                                         outcomes; a failure names the claim that refused and removes any
                                         half-made workspace. Exit 1 if any item did not start
-  overbridge start ... --agent claude|agy       the new workspace's agent: Claude Code or Antigravity CLI;
+  overbridge start ... --agent claude           the new workspace's agent: Claude Code;
                                         default: the first config.yml agent-rules entry matching the item,
                                         else the agent key, else claude. A workspace keeps its agent; --agent
                                         never changes an existing one
-  overbridge new <name> [-r repo]... [--agent claude|agy]
+  overbridge new <name> [-r repo]... [--agent claude]
                                         create a workspace and open its tab
   overbridge admin start [name] [-r repo]...
                                         open an admin workspace (admin-<name>) for home, nix-home and rule changes; user only
@@ -111,8 +111,7 @@ Workspaces
   overbridge guard apply <id> | reject <id>
                                         show the diff and apply or reject a proposal; user only, confirms first
   overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
-  overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
-                                        (how the orchestrator messages an agy workspace)
+  overbridge send <name> <text>                 put <text> in a workspace's inbox for its agent to read
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] [--dir path] -- <cmd>
                                         run a command in the repo's dev shell (its shell key in

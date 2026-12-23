@@ -25,7 +25,7 @@ use crate::wake_run::{
 use crate::watch_facts::agent_facts;
 use crate::watch_host::{MuxFacts, live_mux_facts};
 
-/// The marker the watch types in front of a task.
+/// The marker the watch puts in front of a task.
 const MARKER: &str = "overbridge watch:";
 
 /// `<meta>/../.overbridge/tmp/<ws>/check-wake`: the agent's scratch folder, where it may read.

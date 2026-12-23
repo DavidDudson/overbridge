@@ -1856,7 +1856,7 @@
         "inbox",
         "read"
       ],
-      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here when it could not be typed into the session."
+      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here."
     },
     {
       "positionals": [],

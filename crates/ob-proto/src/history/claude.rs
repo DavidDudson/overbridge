@@ -108,7 +108,7 @@ pub struct ClaudeRecord {
     /// A `UserPromptSubmit`'s length in characters, never its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chars: Option<u64>,
-    /// A prompt the watch typed: automation, not a person.
+    /// A prompt the watch sent: automation, not a person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<bool>,
     /// A subagent's id.

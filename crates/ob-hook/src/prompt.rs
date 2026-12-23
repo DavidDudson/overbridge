@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::redact::redact_output;
 use crate::util::{cut, plain_dir, private_dir};
 
-/// Every task the watch types carries this.
+/// Every task the watch sends carries this.
 const WATCH_MARKER: &str = "overbridge watch:";
 
 const MAX_TEXT_CHARS: usize = 8000;
@@ -25,7 +25,7 @@ static SLASH: LazyLock<Regex> = LazyLock::new(|| js::re(r"^\s*/(?:[\w-]+:)?([\w-
 static COMMAND_TAG: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"<command-name>\s*/(?:[\w-]+:)?([\w-]+)", ""));
 
-/// Whether the watch typed `prompt`.
+/// Whether the watch sent `prompt`.
 pub(crate) fn is_watch_prompt(prompt: Option<&str>) -> bool {
     prompt.is_some_and(|text| text.contains(WATCH_MARKER))
 }

@@ -130,7 +130,7 @@ pub trait WatchAgents {
     fn clean(&self, ws: &str) -> bool;
     /// Whether the workspace has its agent pane open.
     fn has_agent_pane(&self, ws: &str) -> bool;
-    /// Results were just typed into `ws` for checks it waits on.
+    /// Results were just delivered to `ws` for checks it waits on.
     fn waits_on_checks(&self, ws: &str) -> bool;
     /// The tab in view: never removed under the user.
     fn focused(&self) -> Option<String>;
@@ -160,7 +160,7 @@ pub trait WatchActs {
     fn is_removing(&self, item: &Workspace) -> bool;
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
-    /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
+    /// Hand `prompt` to the entry's workspace: put it in its inbox, reopen its agent, or recreate the workspace. Says what it did.
     ///
     /// # Errors
     ///
@@ -170,7 +170,7 @@ pub trait WatchActs {
     ///
     /// # Errors
     ///
-    /// Returns `Err` when the prompt cannot be typed into the agent.
+    /// Returns `Err` when the prompt cannot be delivered to the agent.
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure>;
     /// Thaw an iceboxed workspace.
     ///

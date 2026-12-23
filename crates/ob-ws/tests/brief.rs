@@ -60,7 +60,7 @@ fn the_ask_only_brief_and_the_queue_line_change_with_the_config() {
     let plain = brief(false, false);
 
     assert!(plain.contains("- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask\n  with the "));
-    assert!(!plain.contains("exits 75 and types"));
+    assert!(!plain.contains("exits 75 and delivers"));
     assert!(plain.contains("If it cannot start in time, it gives up with exit 75.\n"));
     assert!(!plain.contains('«'));
 }
