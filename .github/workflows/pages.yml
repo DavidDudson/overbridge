@@ -18,8 +18,7 @@ on:
       - "flake.nix"
       - "flake.lock"
       - ".github/workflows/pages.yml"
-  release:
-    types: [published]
+  # release.yml dispatches this after it publishes.
   workflow_dispatch:
 
 permissions:

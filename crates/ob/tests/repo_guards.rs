@@ -294,6 +294,22 @@ fn a_generated_page_source_rebuilds_and_redeploys_the_site() -> Result<(), Strin
     Ok(())
 }
 
+#[test]
+fn a_release_dispatches_the_site_deploy() -> Result<(), String> {
+    let release = read(".github/workflows/release.yml")?;
+    let pages = read(".github/workflows/pages.yml")?;
+
+    assert!(
+        release.contains(r#"gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main"#),
+        "release.yml does not dispatch pages.yml"
+    );
+    assert!(
+        pages.contains("\n  workflow_dispatch:"),
+        "pages.yml cannot be dispatched"
+    );
+    Ok(())
+}
+
 fn needs(results: &[(&str, &str)]) -> String {
     let entries: Vec<String> = results
         .iter()
