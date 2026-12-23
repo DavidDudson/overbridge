@@ -137,9 +137,9 @@ pub struct DashboardView {
     pub tables: Vec<DashTable>,
 }
 
-type Named = (String, Tally);
-type NamedGroup = (String, GroupTally);
-type NamedSkill = (String, SkillCost);
+pub(crate) type Named = (String, Tally);
+pub(crate) type NamedGroup = (String, GroupTally);
+pub(crate) type NamedSkill = (String, SkillCost);
 
 const fn text_column<T>(id: &'static str, value: fn(&T) -> Option<Cell>) -> Column<T> {
     Column {
@@ -169,7 +169,7 @@ fn mean_of(tally: &Tally) -> f64 {
     }
 }
 
-const TALLY_COLUMNS: [Column<Named>; 5] = [
+pub(crate) const TALLY_COLUMNS: [Column<Named>; 5] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("calls", |row| Some(Cell::Float(row.1.count))),
     number_column("time", |row| Some(Cell::Float(row.1.ms))),
@@ -177,7 +177,7 @@ const TALLY_COLUMNS: [Column<Named>; 5] = [
     number_column("mean", |row| Some(Cell::Float(mean_of(&row.1)))),
 ];
 
-const CHECK_COLUMNS: [Column<NamedGroup>; 6] = [
+pub(crate) const CHECK_COLUMNS: [Column<NamedGroup>; 6] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("runs", |row| Some(Cell::Float(row.1.count))),
     number_column("time", |row| Some(Cell::Float(row.1.ms))),
@@ -191,12 +191,12 @@ const CHECK_COLUMNS: [Column<NamedGroup>; 6] = [
     number_column("queued", |row| Some(Cell::Float(row.1.queued_ms))),
 ];
 
-const SKILL_COLUMNS: [Column<Named>; 2] = [
+pub(crate) const SKILL_COLUMNS: [Column<Named>; 2] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("runs", |row| Some(Cell::Float(row.1.count))),
 ];
 
-const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 4] = [
+pub(crate) const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 4] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("turns", |row| Some(Cell::Float(row.1.turns))),
     number_column("tokens", |row| Some(Cell::Float(row.1.tokens))),
@@ -351,7 +351,68 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     lines
 }
 
-fn by_ms(map: &BTreeMap<String, Tally>) -> Vec<Named> {
+/// Every check run of the summary, added up.
+pub(crate) fn check_total(summary: &Summary) -> Tally {
+    summary
+        .checks
+        .values()
+        .fold(Tally::default(), |sum, tally| Tally {
+            count: sum.count + tally.count,
+            ms: sum.ms + tally.ms,
+        })
+}
+
+/// The time the split of Claude's time is a share of.
+pub(crate) fn active_ms(summary: &Summary) -> f64 {
+    summary.model_ms + summary.tool_ms + summary.blocked_ms + summary.idle_ms
+}
+
+/// Skills by the tokens they spent, most first.
+pub(crate) fn by_tokens(summary: &Summary) -> Vec<NamedSkill> {
+    let mut rows: Vec<NamedSkill> = summary
+        .skill_tokens
+        .iter()
+        .map(|(name, cost)| (name.clone(), *cost))
+        .collect();
+
+    rows.sort_by(|(first_name, first), (second_name, second)| {
+        second
+            .tokens
+            .total_cmp(&first.tokens)
+            .then_with(|| locale_cmp(first_name, second_name))
+    });
+
+    rows
+}
+
+/// Check groups by their time, most first.
+pub(crate) fn by_group_ms(summary: &Summary) -> Vec<NamedGroup> {
+    let mut groups: Vec<NamedGroup> = summary
+        .groups
+        .iter()
+        .map(|(name, group)| (name.clone(), *group))
+        .collect();
+
+    groups.sort_by(|(first_name, first), (second_name, second)| {
+        second
+            .ms
+            .total_cmp(&first.ms)
+            .then_with(|| locale_cmp(first_name, second_name))
+    });
+
+    groups
+}
+
+/// Skills by their runs, most first; equal runs by time.
+pub(crate) fn by_runs(summary: &Summary) -> Vec<Named> {
+    let mut skills = by_ms(&summary.skills);
+
+    skills.sort_by(|(_, first), (_, second)| second.count.total_cmp(&first.count));
+
+    skills
+}
+
+pub(crate) fn by_ms(map: &BTreeMap<String, Tally>) -> Vec<Named> {
     let mut rows: Vec<Named> = map
         .iter()
         .map(|(name, tally)| (name.clone(), *tally))
@@ -461,18 +522,7 @@ fn cost_section(builder: &mut Builder<'_>, summary: &Summary) {
 }
 
 fn skill_tokens_section(builder: &mut Builder<'_>, summary: &Summary) {
-    let mut rows: Vec<NamedSkill> = summary
-        .skill_tokens
-        .iter()
-        .map(|(name, cost)| (name.clone(), *cost))
-        .collect();
-
-    rows.sort_by(|(first_name, first), (second_name, second)| {
-        second
-            .tokens
-            .total_cmp(&first.tokens)
-            .then_with(|| locale_cmp(first_name, second_name))
-    });
+    let rows = by_tokens(summary);
 
     if rows.is_empty() {
         return;
@@ -567,18 +617,7 @@ fn bash_section(builder: &mut Builder<'_>, summary: &Summary) {
 }
 
 fn checks_section(builder: &mut Builder<'_>, summary: &Summary, check_ms: f64) {
-    let mut groups: Vec<NamedGroup> = summary
-        .groups
-        .iter()
-        .map(|(name, group)| (name.clone(), *group))
-        .collect();
-
-    groups.sort_by(|(first_name, first), (second_name, second)| {
-        second
-            .ms
-            .total_cmp(&first.ms)
-            .then_with(|| locale_cmp(first_name, second_name))
-    });
+    let groups = by_group_ms(summary);
 
     if groups.is_empty() {
         return;
@@ -624,13 +663,12 @@ fn checks_section(builder: &mut Builder<'_>, summary: &Summary, check_ms: f64) {
 }
 
 fn skills_section(builder: &mut Builder<'_>, summary: &Summary) {
-    let mut skills = by_ms(&summary.skills);
+    let skills = by_runs(summary);
 
     if skills.is_empty() {
         return;
     }
 
-    skills.sort_by(|(_, first), (_, second)| second.count.total_cmp(&first.count));
     builder.lines.push(String::new());
 
     for (name, tally) in builder
@@ -660,13 +698,7 @@ pub fn dashboard_view(
     workspaces: usize,
     extra: DashboardExtra<'_>,
 ) -> DashboardView {
-    let checks = summary
-        .checks
-        .values()
-        .fold(Tally::default(), |sum, tally| Tally {
-            count: sum.count + tally.count,
-            ms: sum.ms + tally.ms,
-        });
+    let checks = check_total(summary);
     let mut builder = Builder {
         lines: Vec::new(),
         tables: Vec::new(),
@@ -688,7 +720,7 @@ pub fn dashboard_view(
         };
     }
 
-    let active = summary.model_ms + summary.tool_ms + summary.blocked_ms + summary.idle_ms;
+    let active = active_ms(summary);
 
     totals_section(&mut builder, summary, workspaces, checks);
     time_section(&mut builder, summary, active);

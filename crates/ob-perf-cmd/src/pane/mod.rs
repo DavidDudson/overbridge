@@ -9,7 +9,7 @@ use ob_perf::{
     COMMAND_DEFAULT, CommandSource, DENIAL_DEFAULT, DashboardExtra, DashboardView, ERROR_DEFAULT,
     ErrorsScreen, FilterNote, ListCursor, MachineFrame, PROC_DEFAULT, ProcsState, REPO_COLUMNS,
     REPO_DEFAULT, SESSIONS_CHROME, USAGE_DEFAULT, UsageFrame, UsageSnapshot, VIEW_CHROME,
-    ViewFrame, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT, dashboard_max_offset, dashboard_view,
+    ViewFrame, WINDOWS, WORKSPACE_COLUMNS, WORKSPACE_DEFAULT, dashboard_max_offset, dashboard_view,
     list_commands, list_denials, list_errors, list_repos, list_sessions, list_usage, proc_rows,
     render_commands, render_dashboard, render_denials, render_errors, render_machine, render_procs,
     render_repos, render_sessions, render_usage,
@@ -17,9 +17,6 @@ use ob_perf::{
 use ob_table::{SortState, flip_direction, keep_selected, step_column};
 
 use crate::views::{Views, Window, load};
-
-/// The windows `w` cycles through, as `perf.json` labels them.
-const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 
 /// The window the pane opens on: a day.
 const START_WINDOW: usize = 1;

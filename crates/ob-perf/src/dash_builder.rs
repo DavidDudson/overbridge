@@ -34,7 +34,7 @@ pub struct DashboardExtra<'a> {
 }
 
 /// The sort a dashboard table starts in: time sinks by time, the rest by their problem column.
-fn default_sort(id: &str) -> Option<SortState> {
+pub(crate) fn default_sort(id: &str) -> Option<SortState> {
     let column = match id {
         "tools" | "bash" | "checks" => "time",
         "skills" => "runs",
