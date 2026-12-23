@@ -257,7 +257,10 @@ impl CommandPalette {
         state.update(cx, |state, cx| state.set_query("", window, cx));
         let palette = palette.clone();
         window.open_dialog(cx, move |dialog, _, _| {
+            // Escape and a click outside end it too: a later choice must not close someone else's dialog.
+            let closed = palette.clone();
             dialog
+                .on_close(move |_, _, cx| closed.update(cx, |palette, _| palette.in_dialog = false))
                 .width(px(WIDTH))
                 .margin_top(top)
                 .overlay(false)
@@ -271,7 +274,7 @@ impl CommandPalette {
         });
     }
 
-    fn choose(&self, at: IndexPath, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn choose(&mut self, at: IndexPath, window: &mut Window, cx: &mut Context<'_, Self>) {
         let row = self
             .shown
             .get(at.section)
@@ -281,7 +284,7 @@ impl CommandPalette {
             Some(Row::NewThread(query)) => Chosen::NewThread(query.clone()),
             None => return,
         };
-        if self.in_dialog {
+        if std::mem::take(&mut self.in_dialog) {
             window.close_dialog(cx);
         }
         cx.emit(chosen);
