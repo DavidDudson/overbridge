@@ -570,6 +570,19 @@ impl Shell {
         }
     }
 
+    /// Gives the keyboard back to what is on screen: the tab's terminal only when no overlay, diff or side pane has it.
+    fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.overlay == Overlay::None
+            && self.diff_workspace().is_none()
+            && !self.top_focused
+            && !self.turns_focused()
+        {
+            self.focus_tab(window, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+    }
+
     /// Opens the top pane for the workspace the list just focused, unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -728,13 +741,16 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.controller.palette().is_some() {
+            return;
+        }
         self.cover = Cover::None;
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(_) => window.focus(&self.focus, cx),
             None => {
                 self.overlay = Overlay::None;
-                self.focus_tab(window, cx);
+                self.focus_pane(window, cx);
             }
         }
         cx.notify();
@@ -754,8 +770,8 @@ impl Shell {
         } else {
             Cover::Shortcuts
         };
-        if closing && self.overlay == Overlay::None && self.diff_workspace().is_none() {
-            self.focus_tab(window, cx);
+        if closing {
+            self.focus_pane(window, cx);
         } else {
             window.focus(&self.focus, cx);
         }
@@ -1405,6 +1421,7 @@ impl Shell {
             return;
         }
         if self.controller.palette().is_none()
+            && self.open_tab().is_none()
             && let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
