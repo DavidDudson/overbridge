@@ -115,6 +115,16 @@ values! {
     TRACK = 5,
     /// The gap between the steps of a lifecycle track.
     TRACK_GAP = 1,
+    /// The length of each arm of the keyboard bracket.
+    BRACKET_ARM = 12,
+    /// The thickness of the keyboard bracket.
+    BRACKET_STROKE = 2,
+    /// The height of the slash hatch strip.
+    HATCH = 10,
+    /// The width of a hatch stripe, measured across it.
+    HATCH_STRIPE = 6,
+    /// The gap between hatch stripes, measured across them.
+    HATCH_GAP = 8,
 }
 
 values! {
