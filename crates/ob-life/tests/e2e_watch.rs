@@ -395,6 +395,67 @@ fn a_wake_effect_without_its_workspace_answers_the_missing_field() -> Res<()> {
     Ok(())
 }
 
+#[test]
+fn a_merged_blocker_writes_one_inbox_event_and_leaves_the_thaw_to_the_waker() -> Res<()> {
+    let world = world("send")?;
+    let state_file = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    state
+        .pointer_mut("/workspaces/w2")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("no w2 record")?
+        .insert(
+            "iceboxed".to_owned(),
+            serde_json::json!({
+                "since": "2026-12-01T00:00:00.000Z",
+                "blocked": {"onPr": {"slug": "o/r", "pr": 7}}
+            }),
+        );
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+    let path = fake_gh(
+        &world.root,
+        r#"{"data":{"repository":{"i7":{"__typename":"PullRequest","number":7,"title":"t","state":"MERGED","url":"https://github.com/o/r/pull/7","closedAt":null,"mergedAt":null,"updatedAt":"2026-01-01T00:00:00Z","body":"","isDraft":false,"headRefName":"feat/o","baseRefName":"main","headRefOid":"abc123","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":null,"author":{"login":"a"},"repository":{"nameWithOwner":"o/r"},"labels":{"nodes":[]},"closingIssuesReferences":{"nodes":[]},"reviewThreads":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}}}}}"#,
+    )?;
+    let mux = Client::new(System::default(), Options::default());
+
+    for _ in 0..2 {
+        drive_with(
+            &world,
+            None,
+            &args(&["watch", "effect", "blockers"]),
+            &mux,
+            Opts {
+                extra: &[("PATH", &path)],
+                stdin: "{}",
+                ..Opts::default()
+            },
+        )?;
+    }
+    let inbox: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/inbox/w2.json"),
+    )?)?;
+    let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    assert_eq!(
+        (
+            inbox
+                .pointer("/events")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            inbox
+                .pointer("/events/0/category")
+                .and_then(serde_json::Value::as_str),
+        ),
+        (Some(1), Some("next-stack")),
+        "{inbox}"
+    );
+    assert!(after.pointer("/workspaces/w2/iceboxed").is_some());
+
+    Ok(())
+}
+
 fn pane_commands(server: &Server, tab: &str) -> Vec<String> {
     let format = "#{pane_title}\t#{pane_start_command}";
 

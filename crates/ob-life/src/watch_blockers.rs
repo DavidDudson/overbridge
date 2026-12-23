@@ -5,15 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::iso_text;
 use ob_proto::state::{State, Workspace};
-use ob_watch::{BlockEffect, BlockReads, block_actions, pr_blocked};
+use ob_watch::{BlockEffect, BlockReads, BlockVerdict, block_actions, pr_blocked};
 use serde_json::{Value, json};
 
 use crate::Ctx;
 use crate::block::{read_prs, watch_enabled};
 use crate::failure::Failure;
+use crate::inbox_wake::tell_blocker;
 use crate::order::is_removing;
-use crate::state::{read_state_value, read_workspace, with_state, workspace};
-use crate::thaw::thaw;
+use crate::state::{read_state_value, with_state, workspace};
 use crate::watch_fault::said;
 
 /// Whether `record` is being removed, as the tick counts it.
@@ -85,7 +85,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
         let done = match &action.effect {
             BlockEffect::None => Ok(()),
             BlockEffect::Thaw(prompt) => {
-                read_workspace(ctx, ws).and_then(|record| thaw(ctx, ws, &record, Some(prompt)))
+                tell_blocker(ctx, ws, action.verdict == BlockVerdict::Merged, prompt)
             }
             BlockEffect::Gone(why) => mark_gone(ctx, ws, why),
         };

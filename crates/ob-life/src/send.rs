@@ -63,7 +63,11 @@ pub(crate) fn tell(
 ) -> Result<(), Failure> {
     let meta = ctx.env.meta();
 
-    if !hooked(&meta, workspace) {
+    let iceboxed = read_workspace(ctx, workspace)
+        .is_ok_and(|record| record.get("iceboxed").is_some_and(|mark| !mark.is_null()));
+
+    // an iceboxed one has no session to type into: the waker hands its inbox to the thawed agent
+    if !iceboxed && !hooked(&meta, workspace) {
         return type_into(ctx, workspace, text);
     }
     if push(&meta, workspace, notice, text, &SystemPace) {

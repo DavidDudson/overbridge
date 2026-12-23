@@ -5187,6 +5187,7 @@ dependencies = [
  "ob-state",
  "ob-terminal",
  "ob-terminal-gpui",
+ "ob-termtext",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -6017,6 +6018,7 @@ dependencies = [
 name = "ob-watch"
 version = "2.13.0"
 dependencies = [
+ "ob-fs",
  "ob-gh",
  "ob-prlist",
  "ob-proto",
