@@ -16,6 +16,7 @@ use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
 use ob_terminal_gpui::{Palette, PaneKind, TerminalView};
 
+use crate::agent_card::{Agent, AgentCard};
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
@@ -49,6 +50,7 @@ const NAME_WIDTH: f32 = 130.0;
 const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
+const CARD_WIDTH: f32 = 300.0;
 const STRIP_WIDTH: f32 = 520.0;
 const WINDOW_WIDTH: f32 = 800.0;
 const FRAME_HEIGHT: f32 = 240.0;
@@ -62,7 +64,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 31] = [
+const WIDGETS: [Widget; 32] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -94,6 +96,7 @@ const WIDGETS: [Widget; 31] = [
     ("Composer", samples::composers),
     ("DiffView", diff_views),
     ("TerminalPane", terminal_panes),
+    ("AgentCard", agent_cards),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -909,6 +912,77 @@ fn diff_views(theme: &Theme) -> Vec<AnyElement> {
 fn terminal_panes(theme: &Theme) -> Vec<AnyElement> {
     let theme = theme.clone();
     vec![TerminalSample { theme }.into_any_element()]
+}
+
+fn agent_cards(theme: &Theme) -> Vec<AnyElement> {
+    use AgentState::{Done, Failed, Idle, NeedsYou, Queued, Running};
+
+    // state, title, summary, context used of 200k, seconds idle
+    let samples: [(AgentState, &str, &str, u64, u64); 7] = [
+        (
+            NeedsYou,
+            "Fix retry backoff",
+            "Wants to run cargo test -p planner",
+            118_000,
+            5,
+        ),
+        (
+            Running,
+            "Cache star charts",
+            "Editing src/charts/cache.rs",
+            62_000,
+            240,
+        ),
+        (
+            Failed,
+            "Upgrade sqlx to 0.8",
+            "Build failed: 3 errors in db/pool.rs",
+            176_000,
+            1_860,
+        ),
+        (Done, "Rename Vec3 helpers", "Ready for review", 90_000, 720),
+        (
+            Idle,
+            "Write migration notes",
+            "Waiting for your next message",
+            0,
+            7_200,
+        ),
+        (
+            Queued,
+            "Paginate the docking log",
+            "Waiting for a free slot",
+            0,
+            90_000,
+        ),
+        (
+            Running,
+            "A thread title far too long to fit on the one line a card gives it",
+            "A summary that runs on past both of the lines a card keeps for it, so that the rest of it is cut off",
+            20_000,
+            0,
+        ),
+    ];
+    samples
+        .into_iter()
+        .enumerate()
+        .map(|(index, (state, title, summary, used, idle))| {
+            let agent = Agent {
+                state,
+                title: title.into(),
+                summary: summary.into(),
+                project: "navcom".into(),
+                name: "Claude Code".into(),
+                context_used: used,
+                context_total: 200_000,
+                idle_secs: idle,
+            };
+            div()
+                .w(px(CARD_WIDTH))
+                .child(AgentCard::new(agent, theme).selected(index == 0))
+                .into_any_element()
+        })
+        .collect()
 }
 
 /// The section, one row a widget.

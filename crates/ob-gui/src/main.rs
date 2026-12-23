@@ -7,6 +7,7 @@
 
 mod actions;
 mod agent_attach;
+mod agent_card;
 mod agent_status;
 mod chords;
 mod component_gallery;
@@ -16,6 +17,7 @@ mod controller;
 mod controls;
 mod daemon;
 mod diffs;
+mod fleet;
 mod fonts;
 mod frame_stats;
 mod gallery;
