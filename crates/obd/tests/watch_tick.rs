@@ -367,7 +367,15 @@ fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()>
 
     file.fail_delivery = None;
     file.now += 60_000;
-    tick(&mut file);
+    let held = tick(&mut file);
+    assert_eq!(
+        held.not_watched,
+        vec![(
+            "acme/app#7".to_owned(),
+            "its task was not delivered: no tab".to_owned()
+        )],
+        "a failed delivery is reported until a later one arrives"
+    );
     assert_eq!(
         file.delivered.len(),
         0,

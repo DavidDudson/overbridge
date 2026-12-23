@@ -742,6 +742,19 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
     }
 
+    /// Report each entry whose last task never arrived: the list holds it, but nobody is working on it.
+    fn report_undelivered(&mut self) {
+        let state = self.port.state();
+        for (key, entry) in state.watching.iter().flatten() {
+            if let Some(failure) = entry.failure.as_deref().filter(|_| !is_paused(entry)) {
+                self.report.not_watched.push((
+                    key.clone(),
+                    format!("its task was not delivered: {failure}"),
+                ));
+            }
+        }
+    }
+
     /// Drop the entry when its workspace left its branch or its PR is gone, mark it seen, and return its row unless it is
     /// unread or paused.
     fn visit<'rows>(
@@ -985,6 +998,7 @@ pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
     let gates = Gates::of(&*tick.port, read.as_ref(), &tick.config);
     tick.reap(read.as_ref(), &gates);
     let messaged = tick.fire(read.as_ref(), &gates);
+    tick.report_undelivered();
     if let Some(reply) = &read {
         let input = NudgeInput {
             rows: reply,
