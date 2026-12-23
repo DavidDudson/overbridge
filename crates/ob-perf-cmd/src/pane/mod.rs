@@ -615,7 +615,7 @@ impl Pane for PerfPane<'_> {
             self.polled_at = now;
 
             match self.host.refresh(false) {
-                Ok(()) if self.notice != UNREADABLE => self.notice.clear(),
+                Ok(()) if !self.notice.starts_with(UNREADABLE) => self.notice.clear(),
                 Ok(()) => {}
                 Err(message) => self.notice = message,
             }
