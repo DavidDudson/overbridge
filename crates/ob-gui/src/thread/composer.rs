@@ -250,10 +250,12 @@ impl Composer {
 impl RenderOnce for Composer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // The state has no placeholder getter, so remember which one it holds.
-        let shown = window.use_keyed_state(self.part("placeholder"), cx, |_, _| false);
-        if *shown.read(cx) != self.running {
+        // Unknown at first: the input outlives this element, so it may hold the other one.
+        let key = ("composer-placeholder", self.input.entity_id());
+        let shown = window.use_keyed_state(key, cx, |_, _| None);
+        if *shown.read(cx) != Some(self.running) {
             let running = self.running;
-            shown.update(cx, |shown, _| *shown = running);
+            shown.update(cx, |shown, _| *shown = Some(running));
             self.input.update(cx, |input, cx| {
                 input.set_placeholder(placeholder(running), window, cx);
             });
