@@ -1,8 +1,40 @@
 //! The workspace list as GPUI elements: one row per card, the selected one marked.
 
-use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
-use gpui::{IntoElement, ParentElement as _, Styled as _, div, px, rgb};
-use ob_gui_api::{Activity, Card, Ci, Claim, Theme, Token, Workspaces};
+use std::rc::Rc;
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{AnyElement, App, InteractiveElement as _, StatefulInteractiveElement as _, Window};
+use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
+use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Activity, Card, Ci, Claim, Row, Theme, Token, Workspaces};
+
+use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
+use crate::overlays::tooltip::Tooltip;
+use crate::sidebar::{Badge, badges, block_name};
+use crate::state_plate::PlateState;
+
+type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+
+/// What the pointer does in the list.
+#[derive(Clone)]
+pub(crate) struct Pointer {
+    /// A head was clicked: its block opens or folds.
+    pub(crate) toggle: Toggle,
+    /// The pointer came onto a card (`true`) or left it.
+    pub(crate) hover: Hover,
+}
+
+/// A block's head: its name, then how many cards it has while open, or a badge per state while folded.
+pub(crate) struct Head<'a> {
+    pub(crate) block: &'a str,
+    pub(crate) open: bool,
+    pub(crate) count: usize,
+    pub(crate) selected: bool,
+    pub(crate) badges: Vec<Badge>,
+}
 
 const ROW_GAP: f32 = 8.0;
 const ROW_PAD_X: f32 = 10.0;
@@ -101,13 +133,90 @@ fn row(card: &Card, look: Look, theme: &Theme) -> impl IntoElement {
         )
 }
 
-/// The heading above the first card of a group.
-fn header(text: String, theme: &Theme) -> impl IntoElement {
+fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
+    rgb(theme.color(token).hex())
+}
+
+fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
+    let plate = PlateState::of(badge.group);
+    let label = format!("{}: {}", badge.group.label(), badge.names.join(", "));
+    let face = div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .h(px(f32::from(size::BADGE)))
+        .px(px(f32::from(space::S4)))
+        .border_1()
+        .border_color(ink(theme, Token::Line))
+        .child(
+            Icon::new(plate.icon())
+                .with_size(px(f32::from(size::ICON)))
+                .text_color(ink(theme, plate.ink())),
+        )
+        .child(
+            div()
+                .typeset(text::CAPTION)
+                .text_color(ink(theme, Token::InkBright))
+                .child(badge.names.len().to_string()),
+        );
+    let id = SharedString::from(format!("badge-{block}-{}", badge.group.key()));
+
+    Tooltip::new(id, label, face, theme)
+}
+
+/// The head of one block, without its click.
+pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+    let chevron = if head.open {
+        Lucide::ChevronDown
+    } else {
+        Lucide::ChevronRight
+    };
+    let background = if head.selected {
+        Token::Selected
+    } else {
+        Token::Deck
+    };
+    let hull = ink(theme, Token::Hull);
+    let tail = if head.open {
+        div()
+            .text_color(ink(theme, Token::InkMuted))
+            .child(head.count.to_string())
+    } else {
+        div()
+            .flex()
+            .flex_wrap()
+            .justify_end()
+            .min_w_0()
+            .gap(px(f32::from(space::S4)))
+            .children(head.badges.iter().map(|one| badge(head.block, one, theme)))
+    };
+
     div()
+        .id(SharedString::from(format!("block-{}", head.block)))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .min_h(px(f32::from(size::BLOCK_HEAD)))
         .px(px(ROW_PAD_X))
-        .py(px(ROW_PAD_Y))
-        .text_color(rgb(theme.color(Token::InkMuted).hex()))
-        .child(text)
+        .py(px(f32::from(space::S4)))
+        .rounded(px(f32::from(radius::PANE)))
+        .bg(ink(theme, background))
+        .when(!head.selected, |row| row.hover(move |style| style.bg(hull)))
+        .child(
+            Icon::new(chevron)
+                .with_size(px(f32::from(size::ICON)))
+                .text_color(ink(theme, Token::InkMuted)),
+        )
+        .child(
+            div()
+                .flex_none()
+                .typeset(text::LABEL_STRONG)
+                .text_color(ink(theme, Token::InkBright))
+                .child(block_name(head.block)),
+        )
+        .child(div().flex_1().h(px(1.0)).bg(ink(theme, Token::Line)))
+        .child(tail)
 }
 
 /// The line that explains an empty or unreachable list: the server's error, else "no workspaces" while there are none.
@@ -119,26 +228,49 @@ pub(crate) fn status(error: Option<&str>, empty: bool) -> Option<String> {
     }
 }
 
-/// A scrolling column of the cards of `workspaces`.
-pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
-    let marked = workspaces.selected().map(|card| card.ws.as_str());
-    let heads = crate::sidebar::group_headers(workspaces.cards());
-    let rows: Vec<_> = workspaces
-        .cards()
-        .iter()
-        .zip(heads)
-        .map(|(card, head)| {
-            let look = Look {
-                selected: marked == Some(card.ws.as_str()),
-                expanded: workspaces.is_expanded(&card.ws),
-            };
-            div()
-                .flex()
-                .flex_col()
-                .children(head.map(|text| header(text, theme)))
-                .child(row(card, look, theme))
+/// A scrolling column of the blocks of `workspaces` and the cards of the open ones.
+pub(crate) fn list(workspaces: &Workspaces, theme: &Theme, pointer: &Pointer) -> impl IntoElement {
+    let rows: Vec<AnyElement> = workspaces
+        .rows()
+        .into_iter()
+        .map(|line| match line {
+            Row::Head {
+                block,
+                open,
+                count,
+                selected,
+            } => {
+                let shown = Head {
+                    block,
+                    open,
+                    count,
+                    selected,
+                    badges: badges(workspaces.cards(), block),
+                };
+                let toggle = Rc::clone(&pointer.toggle);
+                let name = block.to_owned();
+
+                head(&shown, theme)
+                    .on_click(move |_, window, cx| toggle(&name, window, cx))
+                    .into_any_element()
+            }
+            Row::Card { card, selected } => {
+                let look = Look {
+                    selected,
+                    expanded: workspaces.is_expanded(&card.ws),
+                };
+                let hover = Rc::clone(&pointer.hover);
+                let name = card.ws.clone();
+
+                div()
+                    .id(SharedString::from(format!("card-{}", card.ws)))
+                    .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
+                    .child(row(card, look, theme))
+                    .into_any_element()
+            }
         })
         .collect();
+
     div()
         .id("workspaces")
         .flex()

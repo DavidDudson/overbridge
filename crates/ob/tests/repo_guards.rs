@@ -105,7 +105,24 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
     "loop.pr",
     "stop before PR",
     "## 8. Ship (full mode only)",
+    "../workspace/tasks.md",
+    "--kind ac",
+    "--after <id>",
+    "finish rule",
 ])]
+#[case("workspace/tasks.md", &[
+    "overbridge task ls",
+    "<item id> <letter>: <criterion>",
+    "overbridge task resolve <id> <resolution>",
+    "`acs.open` holds only criteria resolved as `blocked`",
+    "Never resolve a task to end the turn.",
+])]
+#[case("workspace/SKILL.md", &["tasks.md"])]
+#[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "--kind ac", "finish rule"])]
+#[case("ship-pr/check.md", &["acs.open"])]
+#[case("ship-pr/body.md", &["overbridge task status"])]
+#[case("pickup/SKILL.md", &["../workspace/tasks.md", "--kind conflict", "one task per unresolved thread", "finish rule"])]
+#[case("pickup/ci.md", &["--kind ci"])]
 fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {
     let text = skill(path)?;
     let missing: Vec<&&str> = wanted
@@ -291,6 +308,22 @@ fn a_generated_page_source_rebuilds_and_redeploys_the_site() -> Result<(), Strin
         );
         assert_eq!(site_area(&[&source])?, "true", "changes.sh: {source}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_release_dispatches_the_site_deploy() -> Result<(), String> {
+    let release = read(".github/workflows/release.yml")?;
+    let pages = read(".github/workflows/pages.yml")?;
+
+    assert!(
+        release.contains(r#"gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main"#),
+        "release.yml does not dispatch pages.yml"
+    );
+    assert!(
+        pages.contains("\n  workflow_dispatch:"),
+        "pages.yml cannot be dispatched"
+    );
     Ok(())
 }
 

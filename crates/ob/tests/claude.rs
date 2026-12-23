@@ -2,6 +2,7 @@
 //! the supervisor's loop, relaunch, closing the pane, and the orchestrator's tab.
 
 use std::error::Error;
+use std::io::{BufRead as _, BufReader};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -204,6 +205,33 @@ fn a_plain_run_gives_the_agents_exit_code() -> Res<()> {
         !world.launcher().exists(),
         "a plain run has no supervisor to record"
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_workspace_with_a_live_agent_does_not_start_another() -> Res<()> {
+    let world = world("exit 0")?;
+    let mut holder = Command::new(env!("CARGO_BIN_EXE_ob"))
+        .args(["agent-exec", "w1", "--", "sh", "-c", "echo up; read _"])
+        .env_clear()
+        .envs(world.vars(&[]))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut up = String::new();
+    BufReader::new(holder.stdout.as_mut().ok_or("stdout")?).read_line(&mut up)?;
+
+    let mut child = world.ob(&[("OVERBRIDGE_NO_SUPERVISOR", "1")], &[])?;
+    let mut said = String::new();
+    BufReader::new(child.stderr.as_mut().ok_or("stderr")?).read_line(&mut said)?;
+
+    assert!(said.contains("already running"), "{said}");
+    assert_eq!(world.runs().len(), 0);
+    drop(holder.stdin.take());
+    holder.wait()?;
+    assert_eq!(finish(child)?.0, 0);
+    assert_eq!(world.runs().len(), 1);
 
     Ok(())
 }

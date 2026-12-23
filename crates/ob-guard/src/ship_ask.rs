@@ -73,7 +73,8 @@ fn read_head_sha(wt: &Path) -> Option<String> {
 }
 
 /// Whether a mark's heads still describe the workspace: every repo it names is at that commit and has no PR (`markLive`).
-pub(crate) fn mark_live(
+#[must_use]
+pub fn mark_live(
     heads: &Map<String, Value>,
     repos: &Map<String, Value>,
     root: &Path,

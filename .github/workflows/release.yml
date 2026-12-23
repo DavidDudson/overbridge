@@ -167,6 +167,20 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "${{ needs.bump.outputs.sha }}" --generate-notes --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
 
+  # GITHUB_TOKEN's release event starts no workflow, but its dispatch does. A job of its own, so a failed
+  # dispatch does not skip the tap and can be rerun alone.
+  site:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start pages.yml
+    steps:
+      - name: Redeploy the docs site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   # Commits the formula for this release to the Homebrew tap. Skipped until the tap exists and HOMEBREW_TAP_TOKEN
   # (a fine-grained token with contents:write on the tap repo only) is set, so a release never fails for want of it.
   tap:

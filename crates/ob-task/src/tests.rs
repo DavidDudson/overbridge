@@ -124,3 +124,34 @@ fn status_splits_left_blocked_and_criteria() {
 
     assert_eq!(status("w", &tasks), want);
 }
+
+#[rstest]
+#[case::unresolved(None, &[1, 2, 3])]
+#[case::done(Some(TaskResult::Done), &[2, 3])]
+#[case::skipped(Some(TaskResult::Skipped), &[2, 3])]
+#[case::obsolete(Some(TaskResult::Obsolete), &[2, 3])]
+#[case::failed(Some(TaskResult::Failed), &[1, 2, 3])]
+#[case::blocked_holds_back_what_waits_on_it(Some(TaskResult::Blocked), &[])]
+fn open_tasks_after_the_first_resolves(#[case] result: Option<TaskResult>, #[case] want: &[u64]) {
+    let mut tasks = chain();
+
+    if let Some(result) = result {
+        resolve(&mut tasks, 1, result, Some("why"), "t1").expect("resolve");
+    }
+
+    let ids: Vec<u64> = open(&tasks).iter().map(|task| task.id).collect();
+
+    assert_eq!(ids, want);
+}
+
+#[test]
+fn a_met_task_frees_what_follows_it_from_a_blocked_one() {
+    let mut tasks = chain();
+
+    resolve(&mut tasks, 1, TaskResult::Blocked, Some("why"), "t1").expect("resolve");
+    resolve(&mut tasks, 2, TaskResult::Skipped, Some("why"), "t1").expect("resolve");
+
+    let ids: Vec<u64> = open(&tasks).iter().map(|task| task.id).collect();
+
+    assert_eq!(ids, [3]);
+}

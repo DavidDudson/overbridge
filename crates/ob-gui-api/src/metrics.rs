@@ -87,6 +87,8 @@ values! {
     ICON = 16,
     /// A menu or list row.
     ROW = 28,
+    /// How far a tree row sits in from its parent.
+    TREE_INDENT = 18,
     /// A workspace card.
     CARD = 58,
     /// A workspace card with a second block.
@@ -108,6 +110,10 @@ values! {
     TITLE_BAR = 36,
     /// A pane header.
     PANE_HEADER = 32,
+    /// The head of a foldable block of the sidebar.
+    BLOCK_HEAD = 32,
+    /// A folded block's badge for one state.
+    BADGE = 20,
     /// The sidebar as it opens.
     SIDEBAR = 304,
     /// The narrowest the sidebar drags to.
