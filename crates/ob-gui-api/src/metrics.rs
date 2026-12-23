@@ -115,6 +115,8 @@ values! {
     TRACK = 5,
     /// The gap between the steps of a lifecycle track.
     TRACK_GAP = 1,
+    /// The thickness of the active tab's underline.
+    TAB_UNDERLINE = 3,
     /// The length of each arm of the keyboard bracket.
     BRACKET_ARM = 12,
     /// The thickness of the keyboard bracket.
