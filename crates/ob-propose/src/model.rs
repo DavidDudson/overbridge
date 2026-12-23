@@ -159,11 +159,13 @@ pub struct NewProposal {
     pub applied: bool,
 }
 
-/// A batch whose proposals are all decided starts over when the next one is added, so the numbers restart; the waiting call stays known.
+/// A batch whose proposals are all decided starts over when the next one is added. The numbers carry on, since a view may still show
+/// an old one; the waiting call stays known.
 #[must_use]
 pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
     let mut base = if !batch.proposals.is_empty() && batch.is_done() {
         Batch {
+            next_id: batch.next_id,
             waiter: batch.waiter,
             ..Batch::empty()
         }

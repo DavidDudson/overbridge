@@ -99,6 +99,24 @@ fn add_without_why_is_an_error() {
 }
 
 #[test]
+fn an_id_is_not_used_again_after_clear() {
+    let meta = tempfile::tempdir().expect("scratch");
+    let add = ["add", "--why", "explain", "--diff", DIFF, "--applied"];
+
+    call(meta.path(), &add, &fits);
+    ob_propose::update_batch::<ob_propose::ModelError>(meta.path(), "work", |mut batch| {
+        batch.proposals[0].status = ob_propose::Status::Approved;
+        Ok(batch)
+    })
+    .expect("decide");
+
+    let (cleared, _, _) = call(meta.path(), &["clear"], &fits);
+    let (_, added, _) = call(meta.path(), &add, &fits);
+
+    assert_eq!((cleared, added["id"].clone()), (0, json!(2)));
+}
+
+#[test]
 fn clear_refuses_while_proposals_are_open() {
     let meta = tempfile::tempdir().expect("scratch");
 
