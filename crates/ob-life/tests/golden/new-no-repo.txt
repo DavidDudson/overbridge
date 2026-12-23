@@ -150,6 +150,12 @@ fresh
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -245,6 +251,12 @@ fresh
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait --if-none",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -362,6 +374,12 @@ fresh
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -457,6 +475,12 @@ fresh
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait --if-none",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }

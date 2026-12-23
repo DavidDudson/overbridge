@@ -66,6 +66,14 @@ impl std::fmt::Debug for Waiter<'_> {
     }
 }
 
+/// Whether a running process is the waiter of `ws`.
+pub fn held(meta: &Path, ws: &str, running: &dyn Fn(u32) -> bool) -> bool {
+    fs::read_to_string(meta.join("inbox").join(format!("{ws}.waiter")))
+        .ok()
+        .and_then(|token| token.parse().ok())
+        .is_some_and(running)
+}
+
 /// Wait until the workspace has unread events and take them.
 ///
 /// None once a newer waiter replaced this one or its Claude is gone, so nothing is marked read for a session that cannot show it.
@@ -200,5 +208,21 @@ mod tests {
 
         assert_eq!(wait(&waiting, &pace), None);
         assert!(ob_fs::inbox::has_unread(meta.path(), "w1"));
+    }
+
+    #[test]
+    fn a_waiter_is_held_only_while_its_process_runs() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        fs::write(meta.path().join("inbox/w1.waiter"), "7").unwrap();
+
+        assert_eq!(
+            [
+                held(meta.path(), "w1", &|pid| pid == 7),
+                held(meta.path(), "w1", &|_| false),
+                held(meta.path(), "w2", &|_| true),
+            ],
+            [true, false, false]
+        );
     }
 }

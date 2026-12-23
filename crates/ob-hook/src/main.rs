@@ -59,7 +59,7 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
 }
 
 /// `ob-hook inbox-wait`: the `asyncRewake` hook. Exits 2 with the events on stderr when some arrive.
-fn inbox_wait(env: &Env) -> ExitCode {
+fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     let mut raw = Vec::new();
 
     drop(std::io::stdin().read_to_end(&mut raw));
@@ -69,6 +69,14 @@ fn inbox_wait(env: &Env) -> ExitCode {
         return ExitCode::SUCCESS;
     };
     let meta = env.meta();
+    // a subagent's call must not become the session's waiter, and a tool call leaves a live one alone
+    let subagent =
+        serde_json::from_slice::<Value>(&raw).is_ok_and(|input| input.get("agent_id").is_some());
+    let only_if_none = args.iter().any(|arg| arg == "--if-none");
+
+    if subagent || (only_if_none && ob_hook::inbox::held(&meta, ws, &ob_hook::running)) {
+        return ExitCode::SUCCESS;
+    }
     let waiting = ob_hook::inbox::Waiter {
         meta: &meta,
         ws,
@@ -286,7 +294,7 @@ fn main() -> ExitCode {
     match argv.split_first().map(|(arg, rest)| (arg.as_str(), rest)) {
         Some(("agent-gate", rest)) => agent_gate(&env, rest),
         Some(("permission-gate", _)) => permission_gate(&env),
-        Some(("inbox-wait", _)) => inbox_wait(&env),
+        Some(("inbox-wait", rest)) => inbox_wait(&env, rest),
         Some(("guard", rest)) => guard(&env, &home, rest),
         _ => hook(&env, &home),
     }

@@ -147,7 +147,8 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
         "timeout": INBOX_WAIT_SECONDS,
     });
 
-    for event in ["SessionStart", "Stop"] {
+    // a prompt and a tool call restart the waiter too: an interrupted or failed turn ends with no Stop
+    for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
         out.insert(
             event.to_owned(),
             json!([{ "hooks": [hook("hook", STATE_HOOK_TIMEOUT_SECONDS), waiter.clone()] }]),
@@ -164,7 +165,12 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
     );
     out.insert(
         "PostToolUse".to_owned(),
-        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
+        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS), {
+            "type": "command",
+            "command": command_line(&[bin, "inbox-wait", "--if-none"]),
+            "asyncRewake": true,
+            "timeout": INBOX_WAIT_SECONDS,
+        }] }]),
     );
     out.insert(
         "PostToolUseFailure".to_owned(),
@@ -363,6 +369,11 @@ mod tests {
             ] }])
         );
         assert_eq!(hooks["SessionStart"], hooks["Stop"]);
+        assert_eq!(hooks["UserPromptSubmit"], hooks["Stop"]);
+        assert_eq!(
+            hooks["PostToolUse"][0]["hooks"][1]["command"],
+            "/bin/ob-hook inbox-wait --if-none"
+        );
         assert_eq!(
             hooks["PermissionRequest"],
             json!([{ "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 60 }] }])
