@@ -129,6 +129,12 @@ warning: the agent in w1 runs inside app's dev shell, so that env leaks into wor
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -195,6 +201,12 @@ warning: the agent in w1 runs inside app's dev shell, so that env leaks into wor
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -329,6 +341,12 @@ warning: the agent in w1 runs inside app's dev shell, so that env leaks into wor
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -395,6 +413,12 @@ warning: the agent in w1 runs inside app's dev shell, so that env leaks into wor
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }

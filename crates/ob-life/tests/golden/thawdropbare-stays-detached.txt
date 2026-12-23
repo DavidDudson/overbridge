@@ -117,6 +117,12 @@ w3 thawed
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -183,6 +189,12 @@ w3 thawed
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -317,6 +329,12 @@ w3 thawed
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -383,6 +401,12 @@ w3 thawed
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }

@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use ob_fs::SystemPace;
 use ob_guard::Agent;
 use serde_json::Value;
 
@@ -36,7 +37,7 @@ use crate::stop::{
 use crate::timing::{self, Timer};
 use crate::util::str_field;
 use crate::zero_comments::zero_comments_advice;
-use crate::{edits, origin, tooling, turn};
+use crate::{edits, inbox, origin, tooling, turn};
 use ob_shellview::{output_size, shell_view};
 
 /// One hook call: who it is for and what arrived.
@@ -691,9 +692,33 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         (ports.spawn_refresh)(name);
     }
 
+    let reply = with_inbox(reply, &call);
+
     if env.timing {
         timing::append(&meta, ws, &timer.finish((ports.now)()));
     }
 
     reply
+}
+
+/// `reply` with the unread inbox events after it.
+fn with_inbox(reply: Option<Reply>, call: &Hook<'_>) -> Option<Reply> {
+    let Some(events) = inbox::context(call.env, call.input, &SystemPace, call.now) else {
+        return reply;
+    };
+    let event = match call.event {
+        "UserPromptSubmit" => "UserPromptSubmit",
+        "SessionStart" => "SessionStart",
+        _ => "PostToolUse",
+    };
+
+    Some(Reply {
+        event,
+        text: reply.map_or_else(
+            || events.clone(),
+            |found| format!("{}\n{events}", found.text),
+        ),
+        block: false,
+        proceed: false,
+    })
 }

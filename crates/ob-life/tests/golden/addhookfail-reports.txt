@@ -131,6 +131,12 @@ post-add hook failed with exit code 3: echo nope >&2; exit 3
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -197,6 +203,12 @@ post-add hook failed with exit code 3: echo nope >&2; exit 3
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -331,6 +343,12 @@ post-add hook failed with exit code 3: echo nope >&2; exit 3
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -397,6 +415,12 @@ post-add hook failed with exit code 3: echo nope >&2; exit 3
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }

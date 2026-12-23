@@ -128,6 +128,12 @@ overbridge: docs is already in fresh
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }
@@ -194,6 +200,12 @@ overbridge: docs is already in fresh
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "/opt/ob-hook inbox-wait",
+            "asyncRewake": true,
+            "timeout": 604800
           }
         ]
       }

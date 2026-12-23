@@ -7,6 +7,7 @@
 mod atomic;
 mod cast;
 mod error;
+pub mod inbox;
 mod jsonl;
 mod lock;
 mod meta;

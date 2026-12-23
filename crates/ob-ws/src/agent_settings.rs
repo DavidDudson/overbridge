@@ -38,6 +38,9 @@ const GUARD_TIMEOUT_SECONDS: u64 = 30;
 const HOOK_TIMEOUT_SECONDS: u64 = 15;
 const STATE_HOOK_TIMEOUT_SECONDS: u64 = 60;
 
+/// The inbox waiter lives as long as the session stays idle, so its limit is a week.
+const INBOX_WAIT_SECONDS: u64 = 7 * 24 * 60 * 60;
+
 /// The gap between a prompt's wait and its hook's timeout, which leaves room for the refusal.
 const GATE_SLACK_SECONDS: u64 = 30;
 
@@ -136,6 +139,19 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
 
     for event in STATE_EVENTS {
         out.insert(event.to_owned(), state.clone());
+    }
+    let waiter = json!({
+        "type": "command",
+        "command": command_line(&[bin, "inbox-wait"]),
+        "asyncRewake": true,
+        "timeout": INBOX_WAIT_SECONDS,
+    });
+
+    for event in ["SessionStart", "Stop"] {
+        out.insert(
+            event.to_owned(),
+            json!([{ "hooks": [hook("hook", STATE_HOOK_TIMEOUT_SECONDS), waiter.clone()] }]),
+        );
     }
     out.insert(
         "PermissionRequest".to_owned(),
@@ -341,9 +357,16 @@ mod tests {
         );
         assert_eq!(
             hooks["Stop"],
+            json!([{ "hooks": [
+                { "type": "command", "command": "/bin/ob-hook", "timeout": 60 },
+                { "type": "command", "command": "/bin/ob-hook inbox-wait", "asyncRewake": true, "timeout": 604_800 },
+            ] }])
+        );
+        assert_eq!(hooks["SessionStart"], hooks["Stop"]);
+        assert_eq!(
+            hooks["PermissionRequest"],
             json!([{ "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 60 }] }])
         );
-        assert_eq!(hooks["PermissionRequest"], hooks["Stop"]);
         assert_eq!(
             hooks["PostToolUseFailure"],
             json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 15 }] }])

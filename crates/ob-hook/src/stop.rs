@@ -284,6 +284,31 @@ pub fn background_shells_now(from: u32, parent_only: bool) -> Vec<u32> {
     background_shells(&list_procs(), from, parent_only)
 }
 
+/// The `claude` process `from` runs under, if any.
+#[must_use]
+pub fn claude_ancestor(from: u32) -> Option<u32> {
+    let procs = list_procs();
+    let by_pid: HashMap<u32, &Proc> = procs.iter().map(|entry| (entry.pid, entry)).collect();
+    let mut pid = from;
+
+    for _ in 0..8 {
+        let entry = by_pid.get(&pid).filter(|_| pid > 1)?;
+
+        if entry.comm.contains("claude") {
+            return Some(entry.pid);
+        }
+        pid = entry.ppid;
+    }
+
+    None
+}
+
+/// Whether process `pid` is running.
+#[must_use]
+pub fn running(pid: u32) -> bool {
+    list_procs().iter().any(|entry| entry.pid == pid)
+}
+
 /// Pids of shells still running under the Claude session `from` belongs to, apart from `from`'s own ancestors (the hook's
 /// shell). `parent_only` (`OVERBRIDGE_BG_SESSION=parent`) skips the walk for the `claude` process.
 pub(crate) fn background_shells(procs: &[Proc], from: u32, parent_only: bool) -> Vec<u32> {
