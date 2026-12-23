@@ -1,17 +1,22 @@
 //! `watch effect blockers`: thaw each workspace whose PR blocker merged or changed, and surface each whose blocker closed (`runPrBlockers` of
-//! the deleted `src/block-pr-run.ts`). One read per repo; one workspace's failure never stops the rest.
+//! the deleted `src/block-pr-run.ts`). Also drop each `blocked:` cleanup mark whose dependencies closed. One read per repo; one
+//! workspace's failure never stops the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::iso_text;
 use ob_proto::state::{State, Workspace};
-use ob_watch::{BlockEffect, BlockReads, block_actions, pr_blocked};
+use ob_watch::{
+    BlockEffect, BlockReads, MarkWait, block_actions, marks_waiting, pr_blocked, stale_marks,
+};
 use serde_json::{Value, json};
 
 use crate::Ctx;
+use crate::add::read_repos;
 use crate::block::{read_prs, watch_enabled};
 use crate::failure::Failure;
 use crate::order::is_removing;
+use crate::start_branch::owner_repo;
 use crate::state::{read_state_value, read_workspace, with_state, workspace};
 use crate::thaw::thaw;
 use crate::watch_fault::said;
@@ -45,8 +50,57 @@ fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) -> Result<(), Failure> {
     })
 }
 
-/// Read the PRs the blocked workspaces wait on, one call per repo.
-fn reads_of(ctx: &Ctx<'_>, state: &State, gone: impl Fn(&Workspace) -> bool) -> BlockReads {
+/// Drop the cleanup mark of `ws`, unless a newer one replaced the one that was read.
+fn drop_mark(ctx: &mut Ctx<'_>, ws: &str, read: &State) -> Result<bool, Failure> {
+    let Some(seen) = read
+        .workspaces
+        .get(ws)
+        .and_then(|record| record.cleanup.as_ref())
+    else {
+        return Ok(false);
+    };
+
+    with_state(ctx, |_ctx, state| {
+        let record = workspace(state, ws)?;
+        let same = record.get("cleanup").is_some_and(|mark| {
+            mark.get("at").and_then(Value::as_str) == Some(seen.at.as_str())
+                && mark.get("reason").and_then(Value::as_str) == Some(seen.reason.as_str())
+        });
+
+        if same {
+            record.shift_remove("cleanup");
+        }
+
+        Ok(same)
+    })
+}
+
+/// The workspaces whose `blocked:` mark can be re-checked; none when the repos cannot be read.
+fn waiting_marks<'state>(
+    ctx: &Ctx<'_>,
+    state: &'state State,
+    gone: impl Fn(&Workspace) -> bool,
+) -> Vec<MarkWait<'state>> {
+    let Ok(specs) = read_repos(&ctx.env.root) else {
+        return Vec::new();
+    };
+    let slug_of = |repo: &str| {
+        specs
+            .iter()
+            .find(|spec| spec.name == repo)
+            .and_then(|spec| owner_repo(&spec.url))
+    };
+
+    marks_waiting(state, slug_of, gone)
+}
+
+/// Read what the blocked workspaces and marks wait on, one call per repo.
+fn reads_of(
+    ctx: &Ctx<'_>,
+    state: &State,
+    marks: &[MarkWait<'_>],
+    gone: impl Fn(&Workspace) -> bool,
+) -> BlockReads {
     let mut wanted: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
 
     for (_ws, _blocked, on) in pr_blocked(state, gone) {
@@ -54,6 +108,13 @@ fn reads_of(ctx: &Ctx<'_>, state: &State, gone: impl Fn(&Workspace) -> bool) -> 
             .entry(on.slug.to_lowercase())
             .or_default()
             .insert(on.pr);
+    }
+
+    for wait in marks {
+        wanted
+            .entry(wait.slug.clone())
+            .or_default()
+            .extend(&wait.numbers);
     }
 
     wanted
@@ -78,7 +139,20 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let state: State = serde_json::from_value(root)
         .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
     let gone = removing(ctx.now_ms);
-    let reads = reads_of(ctx, &state, gone);
+    let marks = waiting_marks(ctx, &state, gone);
+    let reads = reads_of(ctx, &state, &marks, gone);
+
+    for (ws, why) in stale_marks(&marks, &reads) {
+        match drop_mark(ctx, &ws, &state) {
+            Ok(true) => drop(writeln!(ctx.err, "{ws}: cleanup mark dropped: {why}")),
+            Ok(false) => {}
+            Err(fault) => drop(writeln!(
+                ctx.err,
+                "{ws}: cleanup mark check failed: {}",
+                said(fault)
+            )),
+        }
+    }
 
     for action in block_actions(&state, gone, &reads) {
         let ws = action.ws.as_str();

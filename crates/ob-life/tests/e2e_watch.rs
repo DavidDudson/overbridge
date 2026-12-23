@@ -226,6 +226,43 @@ fn a_blocker_pr_that_cannot_be_read_is_left_alone() -> Res<()> {
 }
 
 /// Turn on `review-env` in the root config and write the reviews list as read at `at` with `rows`.
+#[test]
+fn a_blocked_cleanup_mark_is_dropped_once_its_dependency_closed() -> Res<()> {
+    let world = world("send")?;
+    let state_file = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    state["workspaces"]["w2"]["cleanup"]["reason"] = "blocked: depends on #860".into();
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+    std::fs::write(
+        world.root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:o/r.git\"\n",
+    )?;
+    let path = fake_gh(
+        &world.root,
+        r#"{"data":{"repository":{"i860":{"__typename":"Issue","number":860,"title":"t","state":"CLOSED","url":"u","labels":{"nodes":[]}}}}}"#,
+    )?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "blockers"]),
+        &mux,
+        Opts {
+            extra: &[("PATH", &path)],
+            stdin: "{}",
+            ..Opts::default()
+        },
+    )?;
+    let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    assert_eq!(ran.err, "w2: cleanup mark dropped: #860 closed");
+    assert_eq!(after["workspaces"]["w2"].get("cleanup"), None);
+
+    Ok(())
+}
+
 fn review_world(at: u64, rows: &serde_json::Value) -> Res<common::World> {
     let world = world("send")?;
     let meta = world.root.join(".overbridge");
