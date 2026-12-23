@@ -5,21 +5,32 @@ use gpui::{
     AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
     div, px,
 };
-use gpui_component::Disableable as _;
+use gpui_component::{Disableable as _, Icon, Sizable as _};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::switch::Switch;
 use gpui_component::tag::Tag;
+use ob_gui_api::Theme;
+use ob_gui_api::metrics::size;
+
+use crate::agent_status::{AgentState, AgentStatus};
+use crate::lucide::Lucide;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
 const NAME_WIDTH: f32 = 90.0;
 
 /// A row of the section: the widget's name and its states.
-type Widget = (&'static str, fn() -> Vec<AnyElement>);
+type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 3] = [("Button", buttons), ("Switch", switches), ("Tag", tags)];
+const WIDGETS: [Widget; 5] = [
+    ("Button", buttons),
+    ("Switch", switches),
+    ("Tag", tags),
+    ("Icon", icons),
+    ("AgentStatus", statuses),
+];
 
-fn buttons() -> Vec<AnyElement> {
+fn buttons(_: &Theme) -> Vec<AnyElement> {
     vec![
         Button::new("gallery-primary")
             .primary()
@@ -45,7 +56,7 @@ fn buttons() -> Vec<AnyElement> {
     ]
 }
 
-fn switches() -> Vec<AnyElement> {
+fn switches(_: &Theme) -> Vec<AnyElement> {
     vec![
         Switch::new("gallery-on")
             .checked(true)
@@ -55,7 +66,7 @@ fn switches() -> Vec<AnyElement> {
     ]
 }
 
-fn tags() -> Vec<AnyElement> {
+fn tags(_: &Theme) -> Vec<AnyElement> {
     [
         (Tag::primary(), "Primary"),
         (Tag::success(), "Success"),
@@ -67,8 +78,26 @@ fn tags() -> Vec<AnyElement> {
     .collect()
 }
 
+fn icons(_: &Theme) -> Vec<AnyElement> {
+    Lucide::ALL
+        .iter()
+        .map(|icon| {
+            Icon::new(*icon)
+                .with_size(px(f32::from(size::ICON)))
+                .into_any_element()
+        })
+        .collect()
+}
+
+fn statuses(theme: &Theme) -> Vec<AnyElement> {
+    AgentState::ALL
+        .into_iter()
+        .map(|state| AgentStatus::new(state, theme).into_any_element())
+        .collect()
+}
+
 /// The section, one row a widget.
-pub(crate) fn section() -> Div {
+pub(crate) fn section(theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
@@ -79,9 +108,10 @@ pub(crate) fn section() -> Div {
         .children(WIDGETS.iter().map(|(name, states)| {
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(px(GAP))
                 .child(div().w(px(NAME_WIDTH)).child(*name))
-                .children(states())
+                .children(states(theme))
         }))
 }

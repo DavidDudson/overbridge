@@ -7,6 +7,7 @@
 
 mod actions;
 mod agent_attach;
+mod agent_status;
 mod chords;
 mod component_gallery;
 mod composer_host;
@@ -19,6 +20,7 @@ mod gallery;
 mod icon;
 mod kit;
 mod lines_view;
+mod lucide;
 mod options;
 mod palette_view;
 mod proposals_host;
@@ -210,6 +212,7 @@ fn main() {
                 std::process::exit(1);
             }
             kit::init(&theme, cx);
+            cx.set_reduce_motion(options.reduce_motion);
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
             let opened = cx.open_window(
                 WindowOptions {

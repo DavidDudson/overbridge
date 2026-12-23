@@ -1,8 +1,12 @@
-//! The app's identity: the id the desktop entry is matched by and the drawing the title bar tints.
+//! The app's identity and drawings: the id the desktop entry is matched by, and the asset source that serves the title
+//! bar drawing, the Lucide icons and the status glyphs.
 
 use std::borrow::Cow;
 
 use gpui::{AssetSource, SharedString};
+
+use crate::agent_status::AgentState;
+use crate::lucide::Lucide;
 
 /// Matches `StartupWMClass` and the file name of `assets/overbridge.desktop`.
 pub(crate) const APP_ID: &str = "overbridge";
@@ -12,15 +16,24 @@ const FULL: &[u8] = include_bytes!("../assets/icons/full.svg");
 
 pub(crate) struct Assets;
 
+/// Every drawing by the path it is served under.
+fn drawings() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    std::iter::once((FULL_PATH, FULL))
+        .chain(Lucide::ALL.iter().map(|icon| icon.asset()))
+        .chain(AgentState::ALL.into_iter().map(AgentState::asset))
+}
+
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-        Ok((path == FULL_PATH).then_some(Cow::Borrowed(FULL)))
+        Ok(drawings()
+            .find(|(name, _)| *name == path)
+            .map(|(_, bytes)| Cow::Borrowed(bytes)))
     }
 
     fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
-        Ok((path == "icons")
-            .then(|| SharedString::from(FULL_PATH))
-            .into_iter()
+        Ok(drawings()
+            .filter(|(name, _)| name.split_once('/').is_some_and(|(folder, _)| folder == path))
+            .map(|(name, _)| SharedString::from(name))
             .collect())
     }
 }
@@ -41,11 +54,24 @@ mod tests {
     }
 
     #[test]
-    fn only_the_title_bar_drawing_is_served() {
+    fn a_path_it_does_not_hold_loads_nothing() {
         let found = Assets.load("icons/full.svg").expect("never fails");
         let missing = Assets.load("icons/other.svg").expect("never fails");
 
         assert!(found.is_some_and(|bytes| bytes.starts_with(b"<svg")));
         assert!(missing.is_none());
+    }
+
+    #[test]
+    fn every_icon_is_served_as_a_single_ink_two_pixel_drawing() {
+        for icon in Lucide::ALL {
+            let path = icon.asset().0;
+            let bytes = Assets.load(path).expect("never fails").expect(path);
+            let svg = std::str::from_utf8(&bytes).expect(path);
+
+            assert!(svg.contains(r#"stroke="currentColor""#), "{path}");
+            assert!(svg.contains(r#"stroke-width="2""#), "{path}");
+            assert!(!svg.contains('#'), "{path} carries a colour of its own");
+        }
     }
 }

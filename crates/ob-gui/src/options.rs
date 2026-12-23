@@ -1,5 +1,9 @@
 /// What the environment asks of this run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent environment flags, not a state"
+)]
 pub(crate) struct Options {
     /// Quit once the first frame is presented.
     pub(crate) exit_after_first_frame: bool,
@@ -10,6 +14,8 @@ pub(crate) struct Options {
     /// Reload the `OB_GUI_THEME` file when it is saved. Off by default: it keeps a thread that looks at the file, which a
     /// window used for work has no need of.
     pub(crate) watch_theme: bool,
+    /// Hold every animation still. GPUI does not read the desktop's setting on Linux.
+    pub(crate) reduce_motion: bool,
 }
 
 /// A flag is on when it is set to anything but nothing or `0`.
@@ -25,6 +31,7 @@ impl Options {
             report_first_frame: is_on(value("OB_GUI_BENCH")),
             idle_seconds: value("OB_GUI_IDLE_SECONDS").and_then(|text| text.trim().parse().ok()),
             watch_theme: is_on(value("OB_GUI_THEME_WATCH")),
+            reduce_motion: is_on(value("OB_GUI_REDUCE_MOTION")),
         }
     }
 }
@@ -51,6 +58,16 @@ mod tests {
             assert_eq!(options.exit_after_first_frame, want, "OB_GUI_EXIT={raw:?}");
             assert!(!options.report_first_frame, "the other flag stays off");
         }
+    }
+
+    #[test]
+    fn reduced_motion_is_its_own_flag() {
+        let options = Options::from_lookup(|name| {
+            (name == "OB_GUI_REDUCE_MOTION").then(|| "1".to_owned())
+        });
+
+        assert!(options.reduce_motion);
+        assert!(!options.watch_theme);
     }
 
     #[test]
