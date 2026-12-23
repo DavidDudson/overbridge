@@ -68,6 +68,17 @@ fn sidebar_world(meta: &Path) -> Res {
     for (ws, turn) in field(&input, "turns")?.as_object().ok_or("turns")? {
         put(meta, &format!("agent/{ws}.turn.json"), turn)?;
     }
+    for (ws, top) in field(&input, "tops")?.as_object().ok_or("tops")? {
+        put(meta, &format!("top/{ws}.json"), top)?;
+    }
+    for (ws, context) in field(&input, "contexts")?.as_object().ok_or("contexts")? {
+        let mut file = context.clone();
+
+        file.as_object_mut()
+            .ok_or("context")?
+            .insert("at".to_owned(), serde_json::json!(1_760_000_000_000_u64));
+        put(meta, &format!("context/{ws}.json"), &file)?;
+    }
 
     Ok(())
 }
@@ -82,6 +93,32 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
         plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?),
         read_json(&fixture("gui").join("gui-sidebar.full.json"))?
     );
+    Ok(())
+}
+
+#[test]
+fn a_stale_context_reading_and_a_malformed_top_file_are_left_off_the_row() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(meta, "top/ws1.json", &json!(["not", "a", "top"]))?;
+    put(
+        meta,
+        "context/ws1.json",
+        &json!({"at": NOW - 11 * 60 * 1000, "pct": 62}),
+    )?;
+
+    let view = get(meta, "sidebar").map_err(|err| err.to_string())?;
+    let row = field(&view, "workspaces")?.get(0).ok_or("no row")?;
+
+    assert_eq!(field(row, "ws")?, "ws1");
+    assert_eq!(row.get("title"), None);
+    assert_eq!(row.get("context"), None);
     Ok(())
 }
 

@@ -56,6 +56,47 @@ pub struct Claim {
     pub ci: Option<Ci>,
 }
 
+/// The check-queue class of a workspace's claims.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Priority {
+    pub name: String,
+    pub icon: String,
+}
+
+/// How full the agent's context window is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContextUse {
+    /// 0 through 100.
+    pub pct: u64,
+    pub compacted: bool,
+}
+
+/// Where the workspace is in its lifecycle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Progress {
+    /// One state name per stage, in lifecycle order.
+    pub cells: Vec<String>,
+    /// The stage the workspace is at.
+    pub current: String,
+    pub mergeable: bool,
+    pub closed: bool,
+}
+
+/// What a card says of its workspace beyond the claims; each part is absent when the server does not know it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Face {
+    pub title: Option<String>,
+    /// The work item's id.
+    pub item: Option<String>,
+    pub priority: Option<Priority>,
+    pub context: Option<ContextUse>,
+    /// The headline in words.
+    pub detail: Option<String>,
+    /// The question the workspace has waited longest on.
+    pub ask: Option<String>,
+    pub progress: Option<Progress>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -67,6 +108,7 @@ pub struct Card {
     /// The sidebar group's key from the server, and when the wait began; none from a server that predates them.
     pub group: Option<String>,
     pub waiting_since: Option<u64>,
+    pub face: Face,
     /// The key of the foldable block the group is in; a card without one is always shown.
     pub block: Option<String>,
 }
@@ -466,7 +508,7 @@ impl Workspaces {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Activity, Card, Ci, Row, Step, Workspaces};
+    use super::{Activity, Card, Ci, Face, Row, Step, Workspaces};
 
     fn card(ws: &str) -> Card {
         Card {
@@ -477,6 +519,7 @@ mod tests {
             blocked: false,
             group: None,
             waiting_since: None,
+            face: Face::default(),
             block: None,
         }
     }

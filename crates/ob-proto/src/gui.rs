@@ -187,6 +187,23 @@ pub struct StateCard {
     pub progress: Option<StateProgress>,
 }
 
+/// The check-queue class of a workspace's claims.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Priority {
+    pub name: String,
+    /// A Nerd Font glyph.
+    pub icon: String,
+}
+
+/// How full the agent's context window is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ContextUse {
+    /// 0 through 100.
+    pub pct: u64,
+    /// It was compacted not long ago.
+    pub compacted: bool,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -210,6 +227,17 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub waiting_since: Option<u64>,
+    /// The work item's title with no id or conventional prefix; absent when none is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The work item's id, such as `#12` or `ENG-12`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    /// Absent without a fresh reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextUse>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
@@ -633,6 +661,53 @@ pub struct ReviewRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub rows: Vec<ReviewRow>,
+}
+
+/// A commit no remote branch holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalCommit {
+    pub sha: String,
+    pub subject: String,
+}
+
+/// A file that differs from `HEAD`, or that git does not track yet. A binary file has no line counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalFile {
+    pub path: String,
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+}
+
+/// What of a repo's branch GitHub already holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SafeWork {
+    /// The branch's commits past the default branch that a remote has; absent when git cannot tell.
+    pub commits: Option<u64>,
+    /// The pull request the workspace claims.
+    pub pr: Option<u64>,
+}
+
+/// What of one repo exists only on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepoLocalWork {
+    pub repo: String,
+    /// The checked-out branch; absent when detached.
+    pub branch: Option<String>,
+    pub commits: Vec<LocalCommit>,
+    pub uncommitted: Vec<LocalFile>,
+    pub untracked: Vec<LocalFile>,
+    pub safe: SafeWork,
+    /// Why a backup cannot hold this repo's work; the lists may be incomplete then.
+    pub blocked: Option<String>,
+}
+
+/// `GET /view/local/<ws>`: the work of a workspace that removing it would lose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalWork {
+    pub ws: String,
+    /// Names each repo's commit and files as listed here; a removal that backs them up takes it back.
+    pub digest: String,
+    pub repos: Vec<RepoLocalWork>,
 }
 
 /// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).

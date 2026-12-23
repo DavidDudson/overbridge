@@ -14,10 +14,11 @@ use ob_request::{Kind, Status, Store};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
-use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
+use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
     caches, facts, progress, proposals, prs, requests, state as card, tasks, top, turns, worklist,
 };
+use ob_state::{Gauge, gauge_of};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
@@ -266,6 +267,22 @@ fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
     serde_json::from_value(Value::Object(out)).ok()
 }
 
+fn json_file(file: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
+}
+
+fn top_in(meta: &Path, ws: &str) -> Option<TopIn> {
+    serde_json::from_value(json_file(&meta.join("top").join(format!("{ws}.json")))?).ok()
+}
+
+/// The context reading of `ws`, none once stale.
+fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
+    let context = json_file(&meta.join("context").join(format!("{ws}.json")))?;
+    let turn = json_file(&meta.join("agent").join(format!("{ws}.turn.json")));
+
+    gauge_of(&context, turn.as_ref(), Value::from(now_ms).as_f64()?)
+}
+
 /// `readState`: a missing file is no workspaces.
 fn state(meta: &Path) -> Result<Value, ViewError> {
     match fs::read_to_string(meta.join("state.json")) {
@@ -401,6 +418,53 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value, ViewError> {
+    let read: StateIn =
+        serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))?;
+    let names: Vec<String> = read
+        .workspaces
+        .iter()
+        .map(|(ws, _)| ws.to_owned())
+        .collect();
+    let agents: BTreeMap<String, AgentIn> = names
+        .iter()
+        .filter_map(|ws| agent_detail(meta, ws, probe).map(|agent| (ws.clone(), agent)))
+        .collect();
+    let turns = names
+        .iter()
+        .filter_map(|ws| turn_summary(meta, ws).map(|turn| (ws.clone(), turn)))
+        .collect();
+
+    let waiting = waiting_requests(meta, probe.now_ms);
+    let cards = names
+        .iter()
+        .map(|ws| {
+            let asked = waiting.get(ws).copied().unwrap_or(0);
+            let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
+
+            (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
+        })
+        .collect();
+
+    let tops = names
+        .iter()
+        .filter_map(|ws| top_in(meta, ws).map(|top| (ws.clone(), top)))
+        .collect();
+    let contexts = names
+        .iter()
+        .filter_map(|ws| context_of(meta, ws, probe.now_ms).map(|read| (ws.clone(), read)))
+        .collect();
+
+    model(&sidebar::sidebar(&sidebar::Input {
+        tops,
+        contexts,
+        state: read,
+        agents,
+        turns,
+        cards,
+    }))
+}
+
 /// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`, `tasks/<ws>`) over the files under `meta`, as `GET /view/<path>` serves it.
 ///
 /// # Errors
@@ -456,41 +520,7 @@ pub fn view_with(
     };
 
     match (name, arg) {
-        ("sidebar", None) => {
-            let read: StateIn = serde_json::from_value(state(meta)?)
-                .map_err(|err| ViewError::State(err.to_string()))?;
-            let names: Vec<String> = read
-                .workspaces
-                .iter()
-                .map(|(ws, _)| ws.to_owned())
-                .collect();
-            let agents: BTreeMap<String, AgentIn> = names
-                .iter()
-                .filter_map(|ws| agent_detail(meta, ws, probe).map(|agent| (ws.clone(), agent)))
-                .collect();
-            let turns = names
-                .iter()
-                .filter_map(|ws| turn_summary(meta, ws).map(|turn| (ws.clone(), turn)))
-                .collect();
-
-            let waiting = waiting_requests(meta, probe.now_ms);
-            let cards = names
-                .iter()
-                .map(|ws| {
-                    let asked = waiting.get(ws).copied().unwrap_or(0);
-                    let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
-
-                    (ws.clone(), card_of(&draw, ws, agents.get(ws), &seen))
-                })
-                .collect();
-
-            model(&sidebar::sidebar(&sidebar::Input {
-                state: read,
-                agents,
-                turns,
-                cards,
-            }))
-        }
+        ("sidebar", None) => sidebar_view(meta, probe, &draw),
         ("agent", _) => {
             let ws = for_ws()?;
 

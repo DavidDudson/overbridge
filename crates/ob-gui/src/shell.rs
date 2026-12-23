@@ -5,8 +5,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, FontFeatures, IntoElement,
-    KeyDownEvent, Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px, rgb,
+    AnyElement, App, AsyncApp, ClickEvent, ClipboardItem, Context, Div, FocusHandle, FontFeatures,
+    IntoElement, KeyDownEvent, Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px,
+    rgb,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
@@ -28,8 +29,10 @@ use crate::chords::{
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
+use crate::controls::button::Button;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
+use crate::empty_state;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
@@ -49,7 +52,7 @@ use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
-use crate::workspace_list;
+use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
@@ -167,7 +170,7 @@ pub(crate) struct Shell {
     top: Option<TopState>,
     /// The thread that follows the workspace list on the server; dropping it stops it.
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
-    link_error: Option<String>,
+    list_state: ListState,
     _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -246,10 +249,10 @@ impl Shell {
             (link, listening)
         });
         Self {
-            link_error: Some(launch.settings.sock.as_ref().map_or_else(
-                || "no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned(),
-                |sock| format!("connecting to {}", sock.display()),
-            )),
+            list_state: launch.settings.sock.as_ref().map_or_else(
+                || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
+                |_| ListState::Loading,
+            ),
             _list: list,
             started: launch.started,
             stub: launch.stub,
@@ -586,6 +589,8 @@ impl Shell {
     /// Opens the top pane for the workspace the list just focused, unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            self.top = None;
+            self.top_focused = false;
             return;
         };
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
@@ -1092,23 +1097,19 @@ impl Shell {
         }
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             let failure = match body {
-                Ok(text) => self
-                    .controller
-                    .apply_sidebar(text)
-                    .err()
-                    .map(|error| format!("bad workspace list: {error}")),
+                Ok(text) => self.take_sidebar(text, cx).err(),
                 Err(error) => Some(format!("server: {error}")),
             };
             if failure.is_none() {
                 self.sync_top(cx);
             }
-            self.set_link_error(failure, cx);
+            self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             return;
         }
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
             && self.top.is_none()
         {
-            self.set_link_error(Some(format!("server: {error}")), cx);
+            self.set_list_state(ListState::Failed(format!("server: {error}")), cx);
         }
         if let Event::Read(ViewKey::Top(ws), Ok(text)) = &event
             && self.controller.workspaces().focused() == Some(ws.as_str())
@@ -1120,15 +1121,28 @@ impl Shell {
         }
     }
 
-    /// Shows why the workspace list is empty (or clears it), and logs a new reason on stderr.
-    fn set_link_error(&mut self, error: Option<String>, cx: &mut Context<'_, Self>) {
-        if self.link_error == error {
+    /// Takes in a sidebar body, and redraws when a card changed.
+    fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
+        let changed = self
+            .controller
+            .apply_sidebar(body)
+            .map_err(|error| format!("bad workspace list: {error}"))?;
+        if changed {
+            cx.notify();
+        }
+
+        Ok(())
+    }
+
+    /// Takes in how the list stands, and logs a new failure on stderr.
+    fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
+        if self.list_state == state {
             return;
         }
-        if let Some(text) = &error {
+        if let ListState::Failed(text) = &state {
             writeln!(std::io::stderr(), "ob-gui: {text}").unwrap_or_default();
         }
-        self.link_error = error;
+        self.list_state = state;
         cx.notify();
     }
 
@@ -1208,29 +1222,46 @@ impl Shell {
         }
     }
 
-    /// The pane of the focused tab, or a line saying why there is none.
-    fn pane_area(&mut self) -> Option<AnyElement> {
-        if let Some(tab) = self.open_tab() {
-            let rows = if tab == Tab::Requests {
-                self.requests.lines()
-            } else {
-                self.tabs.lines(tab)
-            };
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+    /// The overlay drawn over the pane whether or not a workspace is focused.
+    fn overlay_area(&mut self) -> Option<AnyElement> {
+        let rows = match self.overlay {
+            Overlay::Review => self.review.lines(),
+            Overlay::Proposals => self.proposals.lines(),
+            Overlay::Requests => self.requests.lines(),
+            Overlay::Tab(tab) => self.tabs.lines(tab),
+            Overlay::None | Overlay::Composer => return None,
+        };
+        Some(lines_view::lines(&rows, &self.theme).into_any_element())
+    }
+
+    /// The pane while there is no workspace to show: loading, or how to start one.
+    fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let empty = self.controller.workspaces().cards().is_empty();
+        match workspace_list::shown(&self.list_state, empty)? {
+            Shown::Loading => Some(empty_state::loading(&self.theme).into_any_element()),
+            Shown::NoWorkspaces => {
+                let open = Button::new("open-work-list", "Open the work list", &self.theme)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.toggle_tab(Tab::Work, window, cx);
+                    }));
+                Some(empty_state::no_workspaces(&self.theme, open).into_any_element())
+            }
+            Shown::Failed(_) => None,
         }
-        let workspace = self.controller.workspaces().focused()?.to_owned();
+    }
+
+    /// The pane of the focused tab, or a line saying why there is none.
+    fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(rows) = self.overlay_area() {
+            return Some(rows);
+        }
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return self.vacant_area(cx);
+        };
         if self.overlay == Overlay::Composer
             && let Some(host) = self.composers.get_mut(&workspace)
         {
             let rows = host.lines();
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
-        }
-        if self.overlay == Overlay::Review {
-            let rows = self.review.lines();
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
-        }
-        if self.overlay == Overlay::Proposals {
-            let rows = self.proposals.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         if let Some(message) = &self.diff_error {
@@ -1497,24 +1528,26 @@ impl Shell {
         }
     }
 
-    /// The line above the workspace list that says why it is empty: connecting, the server's error, or no workspaces.
+    /// The line above the workspace list: the server's error, or what an empty list is for.
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
-        let text = workspace_list::status(
-            self.link_error.as_deref(),
-            self.controller.workspaces().cards().is_empty(),
-        )?;
+        let empty = self.controller.workspaces().cards().is_empty();
+        let (token, text) = match workspace_list::shown(&self.list_state, empty)? {
+            Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
+            Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
+            Shown::Loading => return None,
+        };
 
         Some(
             div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .text_color(rgb(self.theme.color(token).hex()))
                 .child(text),
         )
     }
 
     /// Everything under the title bar: the workspace list, then the top pane over the tab.
     fn body(&mut self, cx: &Context<'_, Self>) -> Div {
-        let pane = self.pane_area();
+        let pane = self.pane_area(cx);
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
             let rows = top.turns.lines();

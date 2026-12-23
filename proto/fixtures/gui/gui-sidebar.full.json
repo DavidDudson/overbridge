@@ -28,7 +28,17 @@
       "iceboxed": false,
       "blocked": false,
       "group": "working",
-      "waitingSince": 1759999995000
+      "waitingSince": 1759999995000,
+      "title": "add x",
+      "item": "#1",
+      "priority": {
+        "name": "normal",
+        "icon": "P"
+      },
+      "context": {
+        "pct": 62,
+        "compacted": false
+      }
     },
     {
       "ws": "ws2",

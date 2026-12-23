@@ -33,6 +33,7 @@ paths:
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
 - Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
+- Draw loading and an empty list in ink, never a status colour, which means a failure.
 - A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
 - Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.

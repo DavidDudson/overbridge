@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
-use ob_proto::gui::{Agent, BrowserCard, RepoClaim, Sidebar, SidebarRow, StateCard};
-use ob_state::{GroupFacts, rank_of};
+use ob_proto::gui::{
+    Agent, BrowserCard, ContextUse, Priority, RepoClaim, Sidebar, SidebarRow, StateCard,
+};
+use ob_state::{Gauge, GroupFacts, Headline, card_id, rank_of, sidebar_label};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -86,7 +88,20 @@ pub struct AgentIn {
     pub action_since: Option<u64>,
 }
 
-/// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file and last turn receipt.
+/// What the sidebar reads of a workspace's top cache.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopIn {
+    #[serde(flatten)]
+    pub head: Headline,
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub priority_icon: Option<String>,
+}
+
+/// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
+/// context reading.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub state: StateIn,
@@ -97,6 +112,11 @@ pub struct Input {
     /// Each workspace's state card, built by the caller from the files (see `facts`).
     #[serde(default)]
     pub cards: BTreeMap<String, StateCard>,
+    #[serde(default)]
+    pub tops: BTreeMap<String, TopIn>,
+    /// The readings still fresh, by workspace.
+    #[serde(default)]
+    pub contexts: BTreeMap<String, Gauge>,
 }
 
 /// The inputs of `GET /view/agent/<ws>`.
@@ -169,6 +189,20 @@ fn grouping(
     )
 }
 
+/// The title and item id a top cache names; the workspace name is no title.
+fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
+    let label = sidebar_label(ws, head);
+
+    ((label != ws).then_some(label), card_id(head))
+}
+
+fn priority(top: &TopIn) -> Option<Priority> {
+    Some(Priority {
+        name: top.priority.clone()?,
+        icon: top.priority_icon.clone()?,
+    })
+}
+
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
@@ -182,7 +216,17 @@ pub fn sidebar(input: &Input) -> Sidebar {
                 let card = input.cards.get(ws);
                 let (group, waiting_since) = grouping(card, &agent, work.iceboxed.is_some());
 
+                let top = input.tops.get(ws);
+                let (title, item) = top.map_or((None, None), |top| named(ws, &top.head));
+
                 SidebarRow {
+                    title,
+                    item,
+                    priority: top.and_then(priority),
+                    context: input.contexts.get(ws).map(|read| ContextUse {
+                        pct: read.pct,
+                        compacted: read.compacted,
+                    }),
                     ws: ws.to_owned(),
                     agent,
                     turn: input.turns.get(ws).cloned(),

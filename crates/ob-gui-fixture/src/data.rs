@@ -14,6 +14,12 @@ const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.jso
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
+const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
+const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
+/// Where a frontend posts an action.
+pub(crate) const ACTION_PATH: &str = "/v1/action";
+/// The answer to a backup whose push was refused.
+const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
 const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
 const WORKLIST_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.empty.json");
 const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.json");
@@ -41,6 +47,7 @@ struct Views {
     requests: Value,
     proposals: Value,
     review: Value,
+    local: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -58,6 +65,7 @@ fn full() -> Views {
         requests: load(REQUESTS),
         proposals: load(PROPOSALS),
         review: load(REVIEW),
+        local: load(LOCAL),
     }
 }
 
@@ -69,6 +77,7 @@ fn empty() -> Views {
         requests: load(REQUESTS_EMPTY),
         proposals: load(PROPOSALS_EMPTY),
         review: load(REVIEW_EMPTY),
+        local: load(LOCAL_EMPTY),
         ..full()
     }
 }
@@ -186,6 +195,81 @@ fn ci_failing(views: &mut Views) {
     set(&mut views.prs, "rows", Value::Array(prs));
 }
 
+/// Group key, agent state, headline key, its words, and the question a waiting item asks.
+type Row = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<(&'static str, &'static str)>,
+);
+
+#[rustfmt::skip]
+const GROUPS: [Row; 15] = [
+    ("comment-proposals", "idle", "pending.comments", "2 comment proposals", Some(("comment-approval", "Approve 2 comments?"))),
+    ("waiting-for-input", "waiting", "pending.question", "asks a question", Some(("question", "Keep the old flag?"))),
+    ("plan-to-approve", "waiting", "pending.plan", "plan to approve", Some(("plan-approval", "Approve the plan?"))),
+    ("requests", "idle", "pending.request", "1 request", Some(("request", "Run the migration?"))),
+    ("stuck", "idle", "pending.stuck", "stuck", Some(("stuck-failure", "the same test failed 3 times"))),
+    ("review-ready", "done", "pending.review", "ready to review", Some(("review-to-read", "split the parser in two"))),
+    ("ci-failing", "idle", "failure.ci", "CI failing · lint", None),
+    ("conflict", "idle", "failure.conflict", "conflicts with main", None),
+    ("changes-requested", "idle", "failure.changes", "changes requested", None),
+    ("working", "busy", "run.working", "implementing", None),
+    ("waiting-on-checks", "idle", "wait.check", "waiting on checks", None),
+    ("waiting-on-others", "idle", "wait.review", "waiting on review", None),
+    ("idle", "idle", "rest.idle", "idle", None),
+    ("done", "done", "rest.merged", "merged", None),
+    ("iceboxed", "idle", "rest.idle", "iceboxed", None),
+];
+
+fn group_row(number: u64, row: Row) -> Value {
+    let (group, agent, key, text, ask) = row;
+    let since = 1_759_999_000_000_u64.saturating_add(number);
+    let pending: Vec<Value> = ask
+        .iter()
+        .map(|(kind, detail)| json!({"kind": kind, "count": 1, "since": since, "detail": detail}))
+        .collect();
+    let cells: Vec<&str> = ["done", "running", "pending"]
+        .into_iter()
+        .flat_map(|cell| std::iter::repeat_n(cell, if cell == "pending" { 10 } else { 3 }))
+        .collect();
+
+    json!({
+        "ws": group,
+        "agent": {"state": agent, "since": since},
+        "repos": [{"repo": "app", "branch": format!("feat/{number}-x"), "pr": number}],
+        "iceboxed": group == "iceboxed",
+        "blocked": false,
+        "group": group,
+        "waitingSince": since,
+        "title": format!("work item in {group}"),
+        "item": format!("#{number}"),
+        "priority": {"name": "normal", "icon": "\u{f070b}"},
+        "context": {"pct": number.saturating_mul(6), "compacted": number == 1},
+        "state": {
+            "headline": {"key": key, "class": key.split('.').next(), "glyph": "", "color": "", "text": text},
+            "chips": [],
+            "pending": pending,
+            "progress": {
+                "cells": cells,
+                "current": "check",
+                "mergeable": false,
+                "closed": false,
+                "text": "check",
+                "bar": [],
+            },
+        },
+    })
+}
+
+fn groups(views: &mut Views) {
+    let workspaces = (1..)
+        .zip(GROUPS)
+        .map(|(number, row)| group_row(number, row));
+    set(&mut views.sidebar, "workspaces", workspaces.collect());
+}
+
 fn reply(body: &Value) -> Reply {
     Reply {
         status: 200,
@@ -197,6 +281,10 @@ fn reply(body: &Value) -> Reply {
 fn serve(views: &Views) -> Table {
     let mut table = Table::new();
     let mut put = |path: String, body: &Value| table.insert(path, reply(body));
+    put(
+        ACTION_PATH.to_owned(),
+        &json!({"id": "fixture", "status": "ok", "output": "backed up app: backup/ws1/9f2c4e1ab07d\nremoved ws1", "error": ""}),
+    );
     put("/view/sidebar".to_owned(), &views.sidebar);
     put("/view/worklist".to_owned(), &views.worklist);
     put("/view/prs/prs".to_owned(), &views.prs);
@@ -225,6 +313,9 @@ fn serve(views: &Views) -> Table {
         put(format!("/view/top/{ws}"), &top);
         put(format!("/view/turns/{ws}"), &turns);
         put(format!("/view/agent/{ws}"), &agent);
+        let mut local = views.local.clone();
+        set(&mut local, "ws", json!(ws));
+        put(format!("/view/local/{ws}"), &local);
     }
     table
 }
@@ -245,6 +336,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
+        "/view/local/ws1",
     ] {
         table.insert(
             path.to_owned(),
@@ -272,9 +364,16 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         }),
         Scenario::Waiting => waiting(&mut views),
         Scenario::CiFailing => ci_failing(&mut views),
+        Scenario::ActionFails => {
+            let mut served = serve(&views);
+            served.insert(ACTION_PATH.to_owned(), reply(&load(ACTION_FAILED)));
+
+            return served;
+        }
         Scenario::Errors => return failing(500, "the fixture server fails every read on purpose"),
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
+        Scenario::Groups => groups(&mut views),
     }
     serve(&views)
 }
@@ -300,8 +399,11 @@ mod tests {
         assert_eq!(
             paths,
             vec![
+                "/v1/action",
                 "/view/agent/ws1",
                 "/view/agent/ws2",
+                "/view/local/ws1",
+                "/view/local/ws2",
                 "/view/proposals",
                 "/view/prs/prs",
                 "/view/prs/reviews",
@@ -369,9 +471,40 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 11]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 11]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 12]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 12]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
+    }
+
+    #[test]
+    fn groups_has_a_workspace_in_every_sidebar_group() {
+        let sidebar = body(&table(Scenario::Groups), "/view/sidebar");
+        let groups: Vec<&str> = sidebar["workspaces"].as_array().map_or_default(|rows| {
+            rows.iter()
+                .filter_map(|row| row["group"].as_str())
+                .collect()
+        });
+
+        assert_eq!(
+            groups,
+            [
+                "comment-proposals",
+                "waiting-for-input",
+                "plan-to-approve",
+                "requests",
+                "stuck",
+                "review-ready",
+                "ci-failing",
+                "conflict",
+                "changes-requested",
+                "working",
+                "waiting-on-checks",
+                "waiting-on-others",
+                "idle",
+                "done",
+                "iceboxed",
+            ]
+        );
     }
 
     #[test]
