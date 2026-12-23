@@ -4,6 +4,7 @@
 //! actions is `Sent::Unreachable`, so the caller keeps its local path; a refusal is the daemon's answer and a
 //! daemon that took the request but did not answer well is `Sent::Indeterminate`: neither is retried locally.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use ob_action::{Action, ROUTE, Refusal, Request, Response, SCHEMA_VERSION};
@@ -71,6 +72,18 @@ pub fn human_token(client: &Client) -> Option<String> {
     Some(text.trim().to_owned()).filter(|token| !token.is_empty())
 }
 
+/// The identity variables to send; a set but empty one names nothing, and the daemon refuses it.
+fn carried_env(env: impl Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
+    ob_action::CARRIED_ENV
+        .iter()
+        .filter_map(|name| {
+            env(name)
+                .filter(|value| !value.is_empty())
+                .map(|value| ((*name).to_owned(), value))
+        })
+        .collect()
+}
+
 fn post(
     client: &Client,
     call: (&str, &str),
@@ -89,14 +102,7 @@ fn post(
         cwd: std::env::current_dir()
             .ok()
             .and_then(|dir| dir.to_str().map(str::to_owned)),
-        env: ob_action::CARRIED_ENV
-            .iter()
-            .filter_map(|name| {
-                std::env::var(name)
-                    .ok()
-                    .map(|value| ((*name).to_owned(), value))
-            })
-            .collect(),
+        env: carried_env(|name| std::env::var(name).ok()),
     };
     let Ok(body) = serde_json::to_string(&request) else {
         return Sent::Unreachable;
@@ -229,6 +235,20 @@ mod tests {
 
     fn call<'a>(client_id: &'a str, key: &'a str) -> (&'a str, &'a str) {
         (client_id, key)
+    }
+
+    #[test]
+    fn an_empty_identity_variable_is_not_carried() {
+        let carried = carried_env(|name| match name {
+            "OVERBRIDGE_NAME" => Some(String::new()),
+            "OVERBRIDGE_TAB" => Some("@root".to_owned()),
+            _ => None,
+        });
+
+        assert_eq!(
+            carried,
+            BTreeMap::from([("OVERBRIDGE_TAB".to_owned(), "@root".to_owned())])
+        );
     }
 
     #[test]
