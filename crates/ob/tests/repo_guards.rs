@@ -282,10 +282,7 @@ fn generated_page_sources() -> Result<Vec<String>, String> {
 fn a_generated_page_source_rebuilds_and_redeploys_the_site() -> Result<(), String> {
     let sources = generated_page_sources()?;
     let pages = read(".github/workflows/pages.yml")?;
-    assert!(
-        sources.len() >= 5,
-        "head_of calls not found: {sources:?}"
-    );
+    assert!(sources.len() >= 5, "head_of calls not found: {sources:?}");
 
     for source in sources {
         assert!(
