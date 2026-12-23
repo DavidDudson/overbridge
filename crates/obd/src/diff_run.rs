@@ -215,8 +215,18 @@ mod tests {
     #[case(Some("x=1&scope=branch"), Scope::Branch)]
     #[case(Some("scope=uncommitted"), Scope::Uncommitted)]
     #[case(Some("scope=committed"), Scope::Committed)]
+    #[case(Some("scope=turn&at=7"), Scope::Turn)]
     #[case(Some("scope=tree"), Scope::Uncommitted)]
     fn the_query_picks_the_scope(#[case] query: Option<&str>, #[case] want: Scope) {
         assert_eq!(scope_of(query), want);
+    }
+
+    #[rstest]
+    #[case(None, None)]
+    #[case(Some("scope=turn"), None)]
+    #[case(Some("scope=turn&at=7"), Some(7))]
+    #[case(Some("at=soon"), None)]
+    fn the_query_names_the_turn(#[case] query: Option<&str>, #[case] want: Option<u64>) {
+        assert_eq!(at_of(query), want);
     }
 }
