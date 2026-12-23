@@ -12,6 +12,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
 
 use crate::agent_status::{AgentState, AgentStatus};
+use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::checkbox::Checkbox;
 use crate::controls::icon_button::IconButton;
@@ -22,6 +23,7 @@ use crate::controls::text_field::TextField;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::pane_frame::PaneFrame;
+use crate::state_plate::{PlateState, StatePlate};
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -33,7 +35,7 @@ const PANE_HEIGHT: f32 = 90.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 12] = [
+const WIDGETS: [Widget; 14] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -46,6 +48,8 @@ const WIDGETS: [Widget; 12] = [
     ("AgentStatus", statuses),
     ("PaneFrame", pane_frames),
     ("Hatch", hatches),
+    ("ContextGauge", gauges),
+    ("StatePlate", plates),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -292,6 +296,26 @@ fn hatches(theme: &Theme) -> Vec<AnyElement> {
             .child(Hatch::new(theme))
             .into_any_element(),
     ]
+}
+
+fn gauges(theme: &Theme) -> Vec<AnyElement> {
+    let pane = |used, label| ContextGauge::new(theme, used, 200_000, label).into_any_element();
+    vec![
+        pane(0, "0 / 200k"),
+        pane(62_000, "62k / 200k"),
+        pane(188_000, "188k / 200k, compacting soon"),
+        pane(200_000, "200k / 200k"),
+        ContextGauge::new(theme, 62_000, 200_000, "31%")
+            .card()
+            .into_any_element(),
+    ]
+}
+
+fn plates(theme: &Theme) -> Vec<AnyElement> {
+    PlateState::ALL
+        .into_iter()
+        .map(|state| StatePlate::new(theme, state).into_any_element())
+        .collect()
 }
 
 /// The section, one row a widget.

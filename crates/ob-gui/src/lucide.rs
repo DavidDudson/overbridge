@@ -46,6 +46,7 @@ lucide! {
     Loader => "loader",
     MessageSquare => "message-square",
     Minus => "minus",
+    OctagonAlert => "octagon-alert",
     Paperclip => "paperclip",
     Pencil => "pencil",
     Plus => "plus",
