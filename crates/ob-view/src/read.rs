@@ -248,6 +248,21 @@ fn fields(
     out
 }
 
+/// The history records of `ws` from the oldest turn's start on; none without turns or a file, a line that is not JSON skipped.
+fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
+    let Some(since) = since else {
+        return Vec::new();
+    };
+    let Ok(text) = fs::read_to_string(ob_turn::entries::history_file(meta, ws)) else {
+        return Vec::new();
+    };
+
+    text.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|record| record["at"].as_u64().is_some_and(|at| at >= since))
+        .collect()
+}
+
 /// `readTurn`: the last turn's receipt, the numeric keys it names.
 fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
     let raw: Value = serde_json::from_str(
@@ -544,10 +559,17 @@ pub fn view_with(
         }
         ("turns", _) => {
             let ws = for_ws()?;
-            let ring = serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
-                .map_err(|err| ViewError::State(err.to_string()))?;
+            let ring: Vec<turns::RingTurnIn> =
+                serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
+                    .map_err(|err| ViewError::State(err.to_string()))?;
+            let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
 
-            model(&turns::turns(turns::Input { ws, ring }))
+            model(&turns::turns(turns::Input {
+                ws,
+                ring,
+                history,
+                now: probe.now_ms,
+            }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("requests", None) => requests_view(meta, probe.now_ms),

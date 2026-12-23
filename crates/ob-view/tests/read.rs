@@ -234,8 +234,32 @@ fn turns_come_from_the_ring_file() -> Res {
     )?;
     put(dir.path(), "turn/ws1.ring.json", field(&input, "ring")?)?;
 
+    let now_ms = field(&input, "now")?.as_u64().ok_or("now")?;
+    let read = || {
+        view(
+            dir.path(),
+            "turns/ws1",
+            Probe {
+                now_ms,
+                alive: &|_| false,
+            },
+        )
+        .map_err(|err| err.to_string())
+    };
+
+    assert_eq!(read()?["turns"][0]["tools"], json!([]), "no history file");
+
+    let mut history = "not json\n".to_owned();
+
+    for record in field(&input, "history")?.as_array().ok_or("history")? {
+        history.push_str(&format!("{record}\n"));
+    }
+
+    fs::create_dir_all(dir.path().join("history")).map_err(|err| err.to_string())?;
+    fs::write(dir.path().join("history/ws1.jsonl"), history).map_err(|err| err.to_string())?;
+
     assert_eq!(
-        get(dir.path(), "turns/ws1").map_err(|err| err.to_string())?,
+        read()?,
         read_json(&fixture("gui").join("gui-turns.full.json"))?
     );
     Ok(())

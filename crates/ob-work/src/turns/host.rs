@@ -15,7 +15,7 @@ use crate::{Exit, Io};
 
 use super::app::{App, Host, Switch};
 use super::editor::{Editor, Kind, folder_for, landing_for, launches_for};
-use super::model::{Record, RecordKind, RingTurn, TurnEntry, TurnFile};
+use super::model::{Record, RingTurn, TurnEntry, TurnFile};
 
 /// How long an editor command may take to hand off to its running instance before the next one starts.
 const EDITOR_HANDOFF: Duration = Duration::from_secs(5);
@@ -46,54 +46,6 @@ fn mtime_ms(path: &Path) -> u128 {
         .map_or(0, |span| span.as_millis())
 }
 
-/// `safeName` of `src/history.ts`: the characters a file name keeps.
-fn safe_name(ws: &str) -> String {
-    ws.chars()
-        .map(|letter| {
-            if letter.is_ascii_alphanumeric() || matches!(letter, '_' | '@' | '.' | '-') {
-                letter
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-/// A history line as the panel reads it; None for one that is not a record.
-fn record_of(line: &str) -> Option<Record> {
-    let Value::Object(map) = serde_json::from_str(line).ok()? else {
-        return None;
-    };
-    let at = whole(map.get("at")?.as_f64()?);
-    let text = |key: &str| {
-        map.get(key)
-            .and_then(Value::as_str)
-            .filter(|found| !found.is_empty())
-    };
-    let count = |key: &str| map.get(key).and_then(Value::as_f64).map_or(0, whole);
-    let kind = match text("kind")? {
-        "claude" if text("event") == Some("PreToolUse") && text("tool").is_some() => {
-            RecordKind::Tool {
-                tool: text("tool")?.to_owned(),
-                label: text("label").map(str::to_owned),
-            }
-        }
-        "check" => RecordKind::Check {
-            failed: map.get("exit").and_then(Value::as_f64) != Some(0.0)
-                && map.get("killed") != Some(&Value::Bool(true)),
-        },
-        "usage" => RecordKind::Usage {
-            context: count("input")
-                .saturating_add(count("cacheCreate"))
-                .saturating_add(count("cacheRead")),
-            output: count("output"),
-        },
-        _ => RecordKind::Other,
-    };
-
-    Some(Record { at, kind })
-}
-
 /// What a real terminal and workspace give the pane.
 #[derive(Debug)]
 pub struct System<'env> {
@@ -111,9 +63,7 @@ impl System<'_> {
     }
 
     fn history_file(&self) -> PathBuf {
-        self.meta()
-            .join("history")
-            .join(format!("{}.jsonl", safe_name(self.ws)))
+        ob_turn::entries::history_file(&self.meta(), self.ws)
     }
 
     /// Where a terminal opens: the first claimed repo's worktree, else the workspace folder.
@@ -301,15 +251,7 @@ impl Host for System<'_> {
     }
 
     fn records(&self, since: u64) -> Vec<Record> {
-        std::fs::read_to_string(self.history_file()).map_or_else(
-            |_| Vec::new(),
-            |text| {
-                text.lines()
-                    .filter_map(record_of)
-                    .filter(|record| record.at >= since)
-                    .collect()
-            },
-        )
+        ob_turn::entries::read_records(&self.meta(), self.ws, since)
     }
 
     fn now_ms(&self) -> u64 {
