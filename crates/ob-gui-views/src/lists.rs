@@ -72,24 +72,24 @@ impl WorklistPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(list) = self.slot.model() else {
             if out.is_empty() {
-                out.push(ViewLine::plain("no tickets yet", Token::MutedForeground));
+                out.push(ViewLine::plain("no tickets yet", Token::InkMuted));
             }
             return out;
         };
         for (index, row) in rows(list, &self.query).iter().enumerate() {
             let (mark, token) = match row.ready {
-                Ready::Yes => ("+", Token::Success),
-                Ready::Wip => ("~", Token::Info),
-                Ready::No => ("-", Token::MutedForeground),
+                Ready::Yes => ("+", Token::StatusDone),
+                Ready::Wip => ("~", Token::StatusRunning),
+                Ready::No => ("-", Token::InkMuted),
             };
             let mut spans = vec![
                 Span::new(format!("{mark} "), token),
-                Span::new(row.work.id.as_str(), Token::Accent),
-                Span::new(format!("  {}", row.work.title), Token::Foreground),
+                Span::new(row.work.id.as_str(), Token::InkBright),
+                Span::new(format!("  {}", row.work.title), Token::Ink),
             ];
             let epic = epic_text(row.work);
             if !epic.is_empty() {
-                spans.push(Span::new(format!("  {epic}"), Token::MutedForeground));
+                spans.push(Span::new(format!("  {epic}"), Token::InkMuted));
             }
             out.push(selected_at(
                 ViewLine {
@@ -102,7 +102,7 @@ impl WorklistPane {
         out.extend(
             list.notes
                 .iter()
-                .map(|note| ViewLine::plain(note.as_str(), Token::Warning)),
+                .map(|note| ViewLine::plain(note.as_str(), Token::StatusAttention)),
         );
 
         out
@@ -188,30 +188,27 @@ impl PrsPane {
         } else {
             ("[prs]", "reviews")
         };
-        let mut out = vec![ViewLine::plain(
-            format!("{mine} {asked}"),
-            Token::MutedForeground,
-        )];
+        let mut out = vec![ViewLine::plain(format!("{mine} {asked}"), Token::InkMuted)];
         out.extend(self.shown().error().map(error_line));
         let Some(list) = self.shown().model() else {
             return out;
         };
         if list.rows.is_empty() {
-            out.push(ViewLine::plain("no pull requests", Token::MutedForeground));
+            out.push(ViewLine::plain("no pull requests", Token::InkMuted));
         }
         let mut index = 0_usize;
         for section in sections(list) {
             out.push(ViewLine::plain(
                 format!("{} ({})", section.stage.title(), section.rows.len()),
-                Token::Accent,
+                Token::InkBright,
             ));
             for pr in section.rows {
                 out.push(selected_at(
                     ViewLine {
                         spans: vec![
-                            Span::new(format!("  {}#{}", pr.repo, pr.number), Token::Info),
-                            Span::new(format!(" {}", pr.title), Token::Foreground),
-                            Span::new(format!("  {}", pr.author), Token::MutedForeground),
+                            Span::new(format!("  {}#{}", pr.repo, pr.number), Token::InkMuted),
+                            Span::new(format!(" {}", pr.title), Token::Ink),
+                            Span::new(format!("  {}", pr.author), Token::InkMuted),
                         ],
                         selected: false,
                     },

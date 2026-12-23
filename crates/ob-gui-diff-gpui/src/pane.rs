@@ -66,6 +66,39 @@ fn first_changed(old: &[FileDiff], new: &[FileDiff]) -> Option<usize> {
     new.iter().position(|file| !old.contains(file))
 }
 
+/// The fill of a cell and of its changed words. A removed line has none: it is told apart by its muted text and its sign.
+const fn grounds(tone: Tone) -> (Token, Token) {
+    match tone {
+        Tone::Context | Tone::Removed => (Token::Deck, Token::Deck),
+        Tone::Added => (Token::DiffAdded, Token::DiffChanged),
+    }
+}
+
+/// The text colour of a segment: syntax colours on an unchanged line only; `None` inherits the pane's.
+const fn text_token(tone: Tone, changed: bool, syntax: Option<Token>) -> Option<Token> {
+    match tone {
+        Tone::Context => syntax,
+        Tone::Added => Some(Token::InkBright),
+        Tone::Removed if changed => Some(Token::InkBright),
+        Tone::Removed => Some(Token::InkMuted),
+    }
+}
+
+/// Inside a selection the cursor's row carries a bright bar, so the moving end stays visible.
+fn cursor_bar(index: usize, cursor: usize, selection: Option<(usize, usize)>) -> Option<Token> {
+    selection
+        .filter(|_| index == cursor)
+        .map(|_| Token::InkBright)
+}
+
+const fn sign(tone: Tone) -> &'static str {
+    match tone {
+        Tone::Context => "\u{a0}\u{a0}",
+        Tone::Added => "+\u{a0}",
+        Tone::Removed => "-\u{a0}",
+    }
+}
+
 /// Text as drawn: tabs become spaces and spaces do not collapse.
 fn display(text: &str) -> String {
     text.replace('\t', &" ".repeat(TAB_COLUMNS))
@@ -186,22 +219,18 @@ impl DiffPane {
         div()
             .w(px(self.config.number_width))
             .flex_none()
-            .text_color(self.colour(Token::MutedForeground))
+            .text_color(self.colour(Token::InkMuted))
             .child(number.map_or_else(String::new, |value| value.to_string()))
     }
 
     fn text(&self, cell: &Cell) -> Div {
-        let (line, word) = match cell.tone {
-            Tone::Context => (Token::Background, Token::Background),
-            Tone::Added => (Token::DiffAddedBackground, Token::DiffAddedWord),
-            Tone::Removed => (Token::DiffRemovedBackground, Token::DiffRemovedWord),
-        };
+        let (ground, word) = grounds(cell.tone);
         let segments: Vec<Div> = cell
             .segments
             .iter()
             .map(|segment| {
                 let piece = div().child(display(&segment.text));
-                let piece = match segment.token {
+                let piece = match text_token(cell.tone, segment.changed, segment.token) {
                     Some(token) => piece.text_color(self.colour(token)),
                     None => piece,
                 };
@@ -219,7 +248,12 @@ impl DiffPane {
             .min_w(px(0.0))
             .overflow_hidden()
             .whitespace_nowrap()
-            .bg(self.colour(line))
+            .bg(self.colour(ground))
+            .child(
+                div()
+                    .text_color(self.colour(Token::InkMuted))
+                    .child(sign(cell.tone)),
+            )
             .children(segments)
     }
 
@@ -234,7 +268,7 @@ impl DiffPane {
             Some(cell) => side
                 .child(self.number(Some(cell.number)))
                 .child(self.text(cell)),
-            None => side.bg(self.colour(Token::Panel)),
+            None => side.bg(self.colour(Token::Deck)),
         }
     }
 
@@ -247,12 +281,12 @@ impl DiffPane {
             .overflow_hidden();
         match view {
             RowView::File { label } => wide
-                .bg(self.colour(Token::Panel))
-                .text_color(self.colour(Token::Foreground))
+                .bg(self.colour(Token::Deck))
+                .text_color(self.colour(Token::InkBright))
                 .child(display(label)),
             RowView::Hunk { header, folded } => wide
-                .bg(self.colour(Token::Muted))
-                .text_color(self.colour(Token::Link))
+                .bg(self.colour(Token::Deck))
+                .text_color(self.colour(Token::InkMuted))
                 .child(display(&format!(
                     "{} {header}",
                     if *folded { "+" } else { "-" }
@@ -269,10 +303,10 @@ impl DiffPane {
 
     fn mark_colour(&self, mark: Mark) -> gpui::Rgba {
         match mark {
-            Mark::None => self.colour(Token::Background),
-            Mark::Added => self.colour(Token::Success),
-            Mark::Removed => self.colour(Token::Danger),
-            Mark::Changed => self.colour(Token::Warning),
+            Mark::None => self.colour(Token::Deck),
+            Mark::Added => self.colour(Token::StatusDone),
+            Mark::Removed => self.colour(Token::StatusFailed),
+            Mark::Changed => self.colour(Token::StatusAttention),
         }
     }
 
@@ -292,13 +326,14 @@ impl DiffPane {
                     .w(px(self.config.bar_width))
                     .h_full()
                     .flex_none()
-                    .bg(self.mark_colour(mark)),
+                    .bg(
+                        cursor_bar(index, self.state.cursor(), self.state.selection())
+                            .map_or_else(|| self.mark_colour(mark), |token| self.colour(token)),
+                    ),
             )
             .child(self.body(view));
-        if index == self.state.cursor() {
-            row.bg(self.colour(Token::PanelActive))
-        } else if selected {
-            row.bg(self.colour(Token::Selection))
+        if index == self.state.cursor() || selected {
+            row.bg(self.colour(Token::Selected))
         } else {
             row
         }
@@ -376,8 +411,8 @@ impl Pane<AnyElement> for DiffPane {
             .flex_row()
             .font_family(self.config.font_family.clone())
             .text_size(px(self.config.font_size))
-            .bg(self.colour(Token::Background))
-            .text_color(self.colour(Token::Foreground))
+            .bg(self.colour(Token::Deck))
+            .text_color(self.colour(Token::Ink))
             .child(
                 div()
                     .flex()
@@ -443,5 +478,53 @@ mod tests {
     #[test]
     fn drawn_text_keeps_its_spaces_and_expands_tabs() {
         assert_eq!(display("a b\tc"), "a\u{a0}b\u{a0}\u{a0}\u{a0}\u{a0}c");
+    }
+
+    #[test]
+    fn only_the_cursor_inside_a_selection_has_its_own_bar() {
+        let got = [(3, Some((1, 3))), (3, None), (2, Some((1, 3)))]
+            .map(|(index, selection)| cursor_bar(index, 3, selection));
+
+        assert_eq!(got, [Some(Token::InkBright), None, None]);
+    }
+
+    #[test]
+    fn a_diff_line_is_coloured_by_its_tone() {
+        let syntax = Some(Token::SyntaxKeyword);
+        let cases = [
+            (Tone::Context, false, Token::Deck, syntax, "\u{a0}\u{a0}"),
+            (
+                Tone::Added,
+                false,
+                Token::DiffAdded,
+                Some(Token::InkBright),
+                "+\u{a0}",
+            ),
+            (
+                Tone::Removed,
+                false,
+                Token::Deck,
+                Some(Token::InkMuted),
+                "-\u{a0}",
+            ),
+            (
+                Tone::Removed,
+                true,
+                Token::Deck,
+                Some(Token::InkBright),
+                "-\u{a0}",
+            ),
+        ];
+        for (tone, changed, ground, text, mark) in cases {
+            assert_eq!(
+                (
+                    grounds(tone).0,
+                    text_token(tone, changed, syntax),
+                    sign(tone)
+                ),
+                (ground, text, mark),
+                "{tone:?}"
+            );
+        }
     }
 }

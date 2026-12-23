@@ -127,29 +127,23 @@ impl RequestsPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(model) = self.slot.model() else {
             if out.is_empty() {
-                out.push(ViewLine::plain(
-                    "no requests read yet",
-                    Token::MutedForeground,
-                ));
+                out.push(ViewLine::plain("no requests read yet", Token::InkMuted));
             }
             return out;
         };
         if model.rows.is_empty() {
-            out.push(ViewLine::plain(
-                "nothing waits on you",
-                Token::MutedForeground,
-            ));
+            out.push(ViewLine::plain("nothing waits on you", Token::InkMuted));
         }
         for (index, line) in lines(model).iter().enumerate() {
             let token = if line.actionable {
-                Token::Foreground
+                Token::Ink
             } else {
-                Token::MutedForeground
+                Token::InkMuted
             };
             out.push(ViewLine {
                 spans: vec![
-                    Span::new(format!("{} ", line.short_id), Token::MutedForeground),
-                    Span::new(format!("{}  ", line.request.ws), Token::Accent),
+                    Span::new(format!("{} ", line.short_id), Token::InkMuted),
+                    Span::new(format!("{}  ", line.request.ws), Token::InkBright),
                     Span::new(line.command.clone(), token),
                 ],
                 selected: index == self.cursor,
@@ -159,24 +153,24 @@ impl RequestsPane {
             && let Some(row) = model.rows.get(self.cursor)
         {
             let shown = detail(row);
-            out.push(ViewLine::plain("", Token::Foreground));
+            out.push(ViewLine::plain("", Token::Ink));
             out.push(ViewLine::plain(
                 format!("run   {}", shown.command),
-                Token::Foreground,
+                Token::Ink,
             ));
             out.push(ViewLine::plain(
                 format!("in    {}", shown.cwd),
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
             out.push(ViewLine::plain(
                 format!("why   {}", shown.why),
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
             out.extend(
                 shown
                     .taint
                     .iter()
-                    .map(|text| ViewLine::plain(format!("taint {text}"), Token::Warning)),
+                    .map(|text| ViewLine::plain(format!("taint {text}"), Token::StatusAttention)),
             );
             let prompt = match self.inbox.pending() {
                 None => "a approve  w approve for the workspace  d deny  esc cancel".to_owned(),
@@ -188,10 +182,10 @@ impl RequestsPane {
                 }
                 Some(Choice::Deny) => "deny? y confirms, esc cancels".to_owned(),
             };
-            out.push(ViewLine::plain(prompt, Token::Accent));
+            out.push(ViewLine::plain(prompt, Token::InkBright));
         }
         if let Some(note) = self.note {
-            out.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+            out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
         out

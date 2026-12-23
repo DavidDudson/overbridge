@@ -1034,7 +1034,7 @@ impl Shell {
             div()
                 .absolute()
                 .size_full()
-                .bg(rgb(self.theme.color(Token::Background).hex()))
+                .bg(rgb(self.theme.color(Token::Deck).hex()))
                 .child(lines_view::lines(&rows, &self.theme))
         })
     }
@@ -1095,7 +1095,7 @@ impl Shell {
             return Some(
                 div()
                     .p(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                     .child(format!("{workspace}: {message}"))
                     .into_any_element(),
             );
@@ -1115,7 +1115,7 @@ impl Shell {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                 .child(format!("{workspace}: {message}"))
                 .into_any_element(),
         })
@@ -1358,7 +1358,7 @@ impl Shell {
         Some(
             div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                 .child(text),
         )
     }
@@ -1376,17 +1376,17 @@ impl Shell {
             (rows, top.turns_scroll.clone())
         });
         let turns_edge = if self.turns_focused() {
-            Token::Accent
+            Token::Focus
         } else {
-            Token::Border
+            Token::Line
         };
         let top = prepared
             .as_ref()
             .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
         let edge = if self.top_focused {
-            Token::Accent
+            Token::Focus
         } else {
-            Token::Border
+            Token::Line
         };
         div()
             .size_full()
@@ -1405,8 +1405,8 @@ impl Shell {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.on_key(event, window, cx);
             }))
-            .bg(rgb(self.theme.color(Token::Background).hex()))
-            .text_color(rgb(self.theme.color(Token::Foreground).hex()))
+            .bg(rgb(self.theme.color(Token::Deck).hex()))
+            .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(
                 div()
                     .w(px(f32::from(self.section.list_width)))
@@ -1428,13 +1428,13 @@ impl Shell {
                     .children(self.controller.prompt().map(|line| {
                         div()
                             .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::Accent).hex()))
+                            .text_color(rgb(self.theme.color(Token::InkBright).hex()))
                             .child(format!("new workspace <repo> <id>: {line}_"))
                     }))
                     .children(self.notice.as_ref().map(|message| {
                         div()
                             .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                            .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                             .child(message.clone())
                     })),
             )

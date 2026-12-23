@@ -143,7 +143,7 @@ impl TurnsPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let rows = self.rows();
         if rows.is_empty() && self.slot.error().is_none() {
-            out.push(ViewLine::plain("no turns yet", Token::MutedForeground));
+            out.push(ViewLine::plain("no turns yet", Token::InkMuted));
         }
         let cursor = self.cursor.min(rows.len().saturating_sub(1));
         for (index, row) in rows.iter().enumerate() {
@@ -158,8 +158,8 @@ impl TurnsPane {
 
 fn counts(added: u64, deleted: u64) -> [Span; 2] {
     [
-        Span::new(format!(" +{added}"), Token::Success),
-        Span::new(format!(" -{deleted}"), Token::Danger),
+        Span::new(format!(" +{added}"), Token::StatusDone),
+        Span::new(format!(" -{deleted}"), Token::StatusFailed),
     ]
 }
 
@@ -187,17 +187,11 @@ fn row_line(row: &Row<'_>) -> ViewLine {
             open,
             ..
         } => {
-            spans.push(Span::new(
-                if *open { "v " } else { "> " },
-                Token::MutedForeground,
-            ));
-            spans.push(Span::new(prompt.as_str(), Token::Foreground));
+            spans.push(Span::new(if *open { "v " } else { "> " }, Token::InkMuted));
+            spans.push(Span::new(prompt.as_str(), Token::Ink));
             match took_ms {
-                Some(ms) => spans.push(Span::new(
-                    format!("  {}", took_text(*ms)),
-                    Token::MutedForeground,
-                )),
-                None => spans.push(Span::new("  running", Token::Warning)),
+                Some(ms) => spans.push(Span::new(format!("  {}", took_text(*ms)), Token::InkMuted)),
+                None => spans.push(Span::new("  running", Token::StatusRunning)),
             }
             spans.extend(counts(*added, *deleted));
         }
@@ -206,14 +200,11 @@ fn row_line(row: &Row<'_>) -> ViewLine {
             added,
             deleted,
         } => {
-            spans.push(Span::new(format!("    {repo}"), Token::Accent));
+            spans.push(Span::new(format!("    {repo}"), Token::InkBright));
             spans.extend(counts(*added, *deleted));
         }
         Row::File { file, .. } => {
-            spans.push(Span::new(
-                format!("        {}", file.path),
-                Token::Foreground,
-            ));
+            spans.push(Span::new(format!("        {}", file.path), Token::Ink));
             spans.extend(counts(file.added, file.deleted));
         }
     }

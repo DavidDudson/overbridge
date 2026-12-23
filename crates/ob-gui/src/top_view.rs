@@ -17,34 +17,34 @@ const DOT: f32 = 8.0;
 /// The colour of a lineage line.
 pub(crate) const fn tone_token(tone: Tone) -> Token {
     match tone {
-        Tone::Merged => Token::Accent,
-        Tone::Good => Token::Success,
-        Tone::Bad => Token::Danger,
-        Tone::Warn => Token::Warning,
-        Tone::Muted => Token::MutedForeground,
+        Tone::Merged => Token::StageMerged,
+        Tone::Good => Token::StatusDone,
+        Tone::Bad => Token::StatusFailed,
+        Tone::Warn => Token::StatusAttention,
+        Tone::Muted => Token::InkMuted,
     }
 }
 
 /// The colour of a ticket's dot: ready to start, in progress, or blocked.
 pub(crate) const fn ready_token(ready: Ready) -> Token {
     match ready {
-        Ready::Yes => Token::Success,
-        Ready::Wip => Token::Info,
-        Ready::No => Token::Warning,
+        Ready::Yes => Token::StatusDone,
+        Ready::Wip => Token::StatusRunning,
+        Ready::No => Token::StatusAttention,
     }
 }
 
 /// The colour a button's status command named; the plain text colour for a name the pane does not know.
 pub(crate) fn color_token(name: Option<&str>) -> Token {
     match name {
-        Some("red") => Token::Danger,
-        Some("green") => Token::Success,
-        Some("yellow") => Token::Warning,
-        Some("blue") => Token::Info,
-        Some("purple") => Token::Accent,
-        Some("cyan") => Token::Link,
-        Some("grey") => Token::MutedForeground,
-        Some(_) | None => Token::Foreground,
+        Some("red") => Token::StatusFailed,
+        Some("green") => Token::StatusDone,
+        Some("yellow") => Token::StatusAttention,
+        Some("blue") => Token::StatusRunning,
+        Some("purple") => Token::StageMerged,
+        Some("cyan") => Token::Ansi(6),
+        Some("grey") => Token::InkMuted,
+        Some(_) | None => Token::Ink,
     }
 }
 
@@ -74,7 +74,7 @@ fn line(row: &LineView, theme: &Theme) -> impl IntoElement {
         )
         .child(
             div()
-                .text_color(paint(theme, Token::MutedForeground))
+                .text_color(paint(theme, Token::InkMuted))
                 .child(badges),
         )
 }
@@ -87,7 +87,7 @@ fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
     div()
         .px(px(GAP))
         .border_1()
-        .border_color(paint(theme, Token::Border))
+        .border_color(paint(theme, Token::Edge))
         .text_color(paint(theme, color_token(item.color.as_deref())))
         .child(format!("{digit}{}", item.text))
 }
@@ -95,9 +95,9 @@ fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
 fn filter_line(view: &TopView, theme: &Theme) -> impl IntoElement {
     let cursor = if view.editing { "▏" } else { "" };
     let token = if view.editing {
-        Token::Accent
+        Token::InkBright
     } else {
-        Token::MutedForeground
+        Token::InkMuted
     };
 
     div()
@@ -110,9 +110,9 @@ fn filter_line(view: &TopView, theme: &Theme) -> impl IntoElement {
 
 fn ticket(row: &TicketView, selected: bool, theme: &Theme) -> impl IntoElement {
     let background = if selected {
-        Token::Selection
+        Token::Selected
     } else {
-        Token::Background
+        Token::Deck
     };
     let priority = row
         .priority
@@ -136,7 +136,7 @@ fn ticket(row: &TicketView, selected: bool, theme: &Theme) -> impl IntoElement {
         .child(
             div()
                 .flex_none()
-                .text_color(paint(theme, Token::MutedForeground))
+                .text_color(paint(theme, Token::InkMuted))
                 .child(format!("{} {priority}", row.epic)),
         )
 }
@@ -149,7 +149,7 @@ fn notes(view: &TopView, note: Option<&str>, theme: &Theme) -> impl IntoElement 
         .chain(note)
         .map(|text| {
             div()
-                .text_color(paint(theme, Token::Warning))
+                .text_color(paint(theme, Token::StatusAttention))
                 .child(text.to_owned())
         })
         .collect();
@@ -173,7 +173,7 @@ pub(crate) fn top(
     let empty = rows.is_empty().then(|| {
         div()
             .px(px(PAD))
-            .text_color(paint(theme, Token::MutedForeground))
+            .text_color(paint(theme, Token::InkMuted))
             .child("no tickets")
     });
 
@@ -227,11 +227,11 @@ mod tests {
     #[test]
     fn a_line_tone_has_its_colour() {
         let table = [
-            (Tone::Merged, Token::Accent),
-            (Tone::Good, Token::Success),
-            (Tone::Bad, Token::Danger),
-            (Tone::Warn, Token::Warning),
-            (Tone::Muted, Token::MutedForeground),
+            (Tone::Merged, Token::StageMerged),
+            (Tone::Good, Token::StatusDone),
+            (Tone::Bad, Token::StatusFailed),
+            (Tone::Warn, Token::StatusAttention),
+            (Tone::Muted, Token::InkMuted),
         ];
         for (tone, want) in table {
             assert_eq!(tone_token(tone), want);
@@ -241,9 +241,9 @@ mod tests {
     #[test]
     fn a_ticket_dot_shows_ready_wip_or_blocked() {
         let table = [
-            (Ready::Yes, Token::Success),
-            (Ready::Wip, Token::Info),
-            (Ready::No, Token::Warning),
+            (Ready::Yes, Token::StatusDone),
+            (Ready::Wip, Token::StatusRunning),
+            (Ready::No, Token::StatusAttention),
         ];
         for (ready, want) in table {
             assert_eq!(ready_token(ready), want);
@@ -251,17 +251,28 @@ mod tests {
     }
 
     #[test]
+    fn every_button_colour_name_looks_different() {
+        let theme = Theme::darcula();
+        let colours: std::collections::BTreeSet<u32> =
+            ["red", "green", "yellow", "blue", "purple", "cyan", "grey"]
+                .map(|name| theme.color(color_token(Some(name))).hex())
+                .into();
+
+        assert_eq!(colours.len(), 7);
+    }
+
+    #[test]
     fn a_button_colour_name_maps_to_a_token_and_an_unknown_one_is_plain() {
         let table = [
-            (Some("red"), Token::Danger),
-            (Some("green"), Token::Success),
-            (Some("yellow"), Token::Warning),
-            (Some("blue"), Token::Info),
-            (Some("purple"), Token::Accent),
-            (Some("cyan"), Token::Link),
-            (Some("grey"), Token::MutedForeground),
-            (Some("magenta"), Token::Foreground),
-            (None, Token::Foreground),
+            (Some("red"), Token::StatusFailed),
+            (Some("green"), Token::StatusDone),
+            (Some("yellow"), Token::StatusAttention),
+            (Some("blue"), Token::StatusRunning),
+            (Some("purple"), Token::StageMerged),
+            (Some("cyan"), Token::Ansi(6)),
+            (Some("grey"), Token::InkMuted),
+            (Some("magenta"), Token::Ink),
+            (None, Token::Ink),
         ];
         for (name, want) in table {
             assert_eq!(color_token(name), want);

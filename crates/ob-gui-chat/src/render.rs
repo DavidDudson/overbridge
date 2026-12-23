@@ -18,7 +18,7 @@ pub struct Options {
 /// The lines of `block`, with no blank line after it.
 #[must_use]
 pub fn block_lines(block: &Block, options: &Options) -> Vec<ViewLine> {
-    let muted = Token::MutedForeground;
+    let muted = Token::InkMuted;
     match block {
         Block::User { text } => text
             .lines()
@@ -26,11 +26,11 @@ pub fn block_lines(block: &Block, options: &Options) -> Vec<ViewLine> {
             .enumerate()
             .flat_map(|(index, raw)| {
                 let first = if index == 0 {
-                    ("> ", Token::Accent)
+                    ("> ", Token::Signal)
                 } else {
                     ("  ", muted)
                 };
-                plain(raw, first, "  ", Token::Foreground, options.width)
+                plain(raw, first, "  ", Token::Ink, options.width)
             })
             .collect(),
         Block::Assistant { text, .. } => render(text, options.width),
@@ -46,9 +46,9 @@ pub fn block_lines(block: &Block, options: &Options) -> Vec<ViewLine> {
                 let prefix = if index == 0 { "! " } else { "  " };
                 plain(
                     raw,
-                    (prefix, Token::Danger),
+                    (prefix, Token::StatusFailed),
                     "  ",
-                    Token::Danger,
+                    Token::StatusFailed,
                     options.width,
                 )
             })
@@ -58,24 +58,24 @@ pub fn block_lines(block: &Block, options: &Options) -> Vec<ViewLine> {
 
 fn tool_lines(tool: &Tool, options: &Options) -> Vec<ViewLine> {
     let marker = match (&tool.output, tool.failed) {
-        (None, _) => Token::Warning,
-        (Some(_), true) => Token::Danger,
-        (Some(_), false) => Token::Success,
+        (None, _) => Token::StatusRunning,
+        (Some(_), true) => Token::StatusFailed,
+        (Some(_), false) => Token::StatusDone,
     };
     let input = tool.input.lines().next().unwrap_or_default();
     let mut out = vec![ViewLine {
         spans: vec![
             Span::new("● ", marker),
-            Span::new(tool.name.as_str(), Token::Accent),
-            Span::new(format!(" {input}"), Token::MutedForeground),
+            Span::new(tool.name.as_str(), Token::InkBright),
+            Span::new(format!(" {input}"), Token::InkMuted),
         ],
         selected: false,
     }];
     if let Some(output) = &tool.output {
         let token = if tool.failed {
-            Token::Danger
+            Token::StatusFailed
         } else {
-            Token::MutedForeground
+            Token::InkMuted
         };
         out.extend(
             output
@@ -90,7 +90,7 @@ fn tool_lines(tool: &Tool, options: &Options) -> Vec<ViewLine> {
         if hidden > 0 {
             out.push(indented(ViewLine::plain(
                 format!("… {hidden} more lines"),
-                Token::MutedForeground,
+                Token::InkMuted,
             )));
         }
     }
@@ -102,8 +102,7 @@ fn tool_lines(tool: &Tool, options: &Options) -> Vec<ViewLine> {
 }
 
 fn indented(mut line: ViewLine) -> ViewLine {
-    line.spans
-        .insert(0, Span::new("  ", Token::MutedForeground));
+    line.spans.insert(0, Span::new("  ", Token::InkMuted));
 
     line
 }
@@ -160,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn a_running_tool_is_warning_and_a_failed_one_danger() {
+    fn a_tool_mark_is_coloured_by_how_it_stands() {
         let marker = |block: &Block| {
             block_lines(block, &OPTIONS)
                 .first()
@@ -174,9 +173,9 @@ mod tests {
                 marker(&tool("a", Some(""), false, vec![])),
             ],
             [
-                Some(Token::Warning),
-                Some(Token::Danger),
-                Some(Token::Success)
+                Some(Token::StatusRunning),
+                Some(Token::StatusFailed),
+                Some(Token::StatusDone)
             ]
         );
     }

@@ -206,29 +206,26 @@ impl ProposalsPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(model) = self.slot.model() else {
             if out.is_empty() {
-                out.push(ViewLine::plain(
-                    "no proposals read yet",
-                    Token::MutedForeground,
-                ));
+                out.push(ViewLine::plain("no proposals read yet", Token::InkMuted));
             }
             return out;
         };
         if model.rows.is_empty() {
             out.push(ViewLine::plain(
                 "nothing is proposed to you",
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
         }
         for (index, row) in model.rows.iter().enumerate() {
             let token = if row.status == "changed" {
-                Token::MutedForeground
+                Token::InkMuted
             } else {
-                Token::Foreground
+                Token::Ink
             };
             out.push(ViewLine {
                 spans: vec![
-                    Span::new(format!("{}#{} ", row.ws, row.id), Token::Accent),
-                    Span::new(format!("{} ", row.kind), Token::MutedForeground),
+                    Span::new(format!("{}#{} ", row.ws, row.id), Token::InkBright),
+                    Span::new(format!("{} ", row.kind), Token::InkMuted),
                     Span::new(row.file.clone(), token),
                 ],
                 selected: index == self.cursor,
@@ -240,7 +237,7 @@ impl ProposalsPane {
             out.extend(self.detail(row));
         }
         if let Some(note) = self.note {
-            out.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+            out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
         out
@@ -248,21 +245,18 @@ impl ProposalsPane {
 
     fn detail(&self, row: &ProposalRow) -> Vec<ViewLine> {
         let mut out = vec![
-            ViewLine::plain("", Token::Foreground),
-            ViewLine::plain(format!("why   {}", row.why), Token::MutedForeground),
+            ViewLine::plain("", Token::Ink),
+            ViewLine::plain(format!("why   {}", row.why), Token::InkMuted),
         ];
         if let Some(note) = &row.note {
-            out.push(ViewLine::plain(
-                format!("asked {note}"),
-                Token::MutedForeground,
-            ));
+            out.push(ViewLine::plain(format!("asked {note}"), Token::InkMuted));
         }
         out.extend(row.diff.lines().map(|line| {
             let token = match line.chars().next() {
-                Some('+') => Token::Success,
-                Some('-') => Token::Danger,
-                Some('@') => Token::Accent,
-                _other => Token::Foreground,
+                Some('+') => Token::StatusDone,
+                Some('-') => Token::StatusFailed,
+                Some('@') => Token::InkBright,
+                _other => Token::Ink,
             };
             ViewLine::plain(line, token)
         }));
@@ -276,7 +270,7 @@ impl ProposalsPane {
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
             }
         };
-        out.push(ViewLine::plain(prompt, Token::Accent));
+        out.push(ViewLine::plain(prompt, Token::InkBright));
 
         out
     }

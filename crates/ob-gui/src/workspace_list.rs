@@ -11,11 +11,11 @@ const DOT: f32 = 8.0;
 
 const fn activity_token(activity: Activity) -> Token {
     match activity {
-        Activity::Busy => Token::Info,
-        Activity::Waiting => Token::Warning,
-        Activity::Done => Token::Success,
-        Activity::Idle => Token::Muted,
-        Activity::Away => Token::MutedForeground,
+        Activity::Busy => Token::StatusRunning,
+        Activity::Waiting => Token::StatusAttention,
+        Activity::Done => Token::StatusDone,
+        Activity::Idle => Token::Line,
+        Activity::Away => Token::InkMuted,
     }
 }
 
@@ -70,9 +70,9 @@ struct Look {
 
 fn row(card: &Card, look: Look, theme: &Theme) -> impl IntoElement {
     let background = if look.selected {
-        Token::Selection
+        Token::Selected
     } else {
-        Token::Background
+        Token::Deck
     };
     div()
         .flex()
@@ -92,7 +92,7 @@ fn row(card: &Card, look: Look, theme: &Theme) -> impl IntoElement {
             div()
                 .flex()
                 .flex_col()
-                .text_color(rgb(theme.color(Token::MutedForeground).hex()))
+                .text_color(rgb(theme.color(Token::InkMuted).hex()))
                 .children(if look.expanded {
                     detail(card)
                 } else {
@@ -106,7 +106,7 @@ fn header(text: String, theme: &Theme) -> impl IntoElement {
     div()
         .px(px(ROW_PAD_X))
         .py(px(ROW_PAD_Y))
-        .text_color(rgb(theme.color(Token::MutedForeground).hex()))
+        .text_color(rgb(theme.color(Token::InkMuted).hex()))
         .child(text)
 }
 
@@ -150,7 +150,25 @@ pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use super::status;
+    use ob_gui_api::{Activity, Theme};
+
+    use super::{activity_token, status};
+
+    #[test]
+    fn every_activity_has_its_own_dot_colour() {
+        let theme = Theme::darcula();
+        let colours: std::collections::BTreeSet<u32> = [
+            Activity::Busy,
+            Activity::Waiting,
+            Activity::Done,
+            Activity::Idle,
+            Activity::Away,
+        ]
+        .map(|activity| theme.color(activity_token(activity)).hex())
+        .into();
+
+        assert_eq!(colours.len(), 5);
+    }
 
     #[test]
     fn an_error_or_an_empty_list_is_explained() {
