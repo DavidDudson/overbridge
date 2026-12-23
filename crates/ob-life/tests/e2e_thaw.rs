@@ -122,37 +122,23 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
 }
 
 #[test]
-fn a_thaw_for_a_finished_check_starts_the_agent_on_the_check_wake_role() -> Res<()> {
-    let server = Server::start("wake-thaw");
-    session(&server)?;
-    let world = world("go")?;
-    let own = fake_self(&world)?;
-    let home = world.root.join("home").to_string_lossy().into_owned();
-
-    let ran = drive_with(
-        &world,
-        None,
-        &args(&["watch", "effect", "wake-thaw"]),
-        &server.client("ob"),
-        Opts {
-            extra: &[
-                ("OVERBRIDGE_SELF", own.as_str()),
-                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-                ("HOME", home.as_str()),
-                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-            ],
-            stdin: r#"{"ws":"w4","prompt":"done"}"#,
-            ..Opts::default()
-        },
+fn only_a_finished_check_starts_the_thawed_agent_on_the_check_wake_role() -> Res<()> {
+    let check = wake_w4(
+        "wake-role-check",
+        "claude",
+        Some("inbox-wait"),
+        "check-result",
     )?;
+    let review = wake_w4(
+        "wake-role-task",
+        "claude",
+        Some("inbox-wait"),
+        "review-feedback",
+    )?;
+    let on_the_role = "claude w4 --role check-wake -- --continue";
 
-    assert!(ran.out.contains(r#""ok":true"#), "{} {}", ran.out, ran.err);
-    assert!(
-        starts(&server, "w4")
-            .contains("claude w4 --role check-wake -- --continue -- '/read-handoff --then done'"),
-        "{}",
-        starts(&server, "w4")
-    );
+    assert!(check.3.contains(on_the_role), "{check:?}");
+    assert!(review.3.contains("claude w4 -- --continue"), "{review:?}");
 
     Ok(())
 }
@@ -250,6 +236,114 @@ fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_icebo
         before
     );
     assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+/// Mark `w4` with `agent` and, for a `reason`, keep it iceboxed (else awake with no tab); leave one two-minute-old review
+/// event in its inbox and run the waker: the reply, whether it is iceboxed, the tabs and what `w4`'s pane was started with.
+fn wake_w4(
+    name: &str,
+    agent: &str,
+    reason: Option<&str>,
+    category: &str,
+) -> Res<(String, bool, Vec<String>, String)> {
+    let server = Server::start(name);
+    session(&server)?;
+    let world = world("go")?;
+    let meta = world.root.join(".overbridge");
+    let mut marked = state(&world)?;
+    let record = marked
+        .pointer_mut("/workspaces/w4")
+        .and_then(Value::as_object_mut)
+        .ok_or("no w4 record")?;
+    record.insert("agent".to_owned(), agent.into());
+    match reason {
+        Some(reason) => {
+            record
+                .get_mut("iceboxed")
+                .and_then(Value::as_object_mut)
+                .ok_or("w4 is not iceboxed")?
+                .insert("reason".to_owned(), reason.into());
+        }
+        None => {
+            record.shift_remove("iceboxed");
+        }
+    }
+    std::fs::write(
+        meta.join("state.json"),
+        serde_json::to_string_pretty(&marked)?,
+    )?;
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis()
+        .saturating_sub(120_000);
+    std::fs::create_dir_all(meta.join("inbox"))?;
+    std::fs::write(
+        meta.join("inbox/w4.json"),
+        format!(
+            r#"{{"events":[{{"id":"e1","category":"{category}","priority":1,"atMs":{at},"summary":"review","body":"fix it"}}]}}"#
+        ),
+    )?;
+    let own = fake_self(&world)?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "inbox-wake"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[
+                ("OVERBRIDGE_SELF", own.as_str()),
+                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin: r#"{"ws":"w4"}"#,
+            ..Opts::default()
+        },
+    )?;
+    let iceboxed = state(&world)?.pointer("/workspaces/w4/iceboxed").is_some();
+    let tabs = windows(&server);
+    let started = if tabs.iter().any(|tab| tab == "w4") {
+        starts(&server, "w4")
+    } else {
+        String::new()
+    };
+
+    Ok((ran.out.trim().to_owned(), iceboxed, tabs, started))
+}
+
+#[test]
+fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> {
+    let waiting = wake_w4(
+        "wake-waiting",
+        "claude",
+        Some("inbox-wait"),
+        "review-feedback",
+    )?;
+    let frozen = wake_w4("wake-frozen", "claude", Some("frozen"), "review-feedback")?;
+
+    assert_eq!(
+        (waiting.0.as_str(), waiting.1, waiting.2.len()),
+        (r#"{"ok":true,"value":true}"#, false, 2),
+        "{waiting:?}"
+    );
+    assert_eq!(
+        (frozen.0.as_str(), frozen.1, frozen.2.len()),
+        (r#"{"ok":true,"value":false}"#, true, 1),
+        "{frozen:?}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_event_reopens_a_dead_session_on_its_conversation() -> Res<()> {
+    let claude = wake_w4("wake-dead", "claude", None, "review-feedback")?;
+
+    assert!(claude.3.contains("--continue"), "{claude:?}");
 
     Ok(())
 }

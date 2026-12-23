@@ -289,7 +289,7 @@ pub fn event_id(batches: &[Batch]) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Deliver,
-    Thaw,
+    Store,
     Icebox,
     Wait,
 }
@@ -300,7 +300,7 @@ impl Step {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Deliver => "deliver",
-            Self::Thaw => "thaw",
+            Self::Store => "store",
             Self::Icebox => "icebox",
             Self::Wait => "wait",
         }
@@ -325,20 +325,12 @@ pub struct Seat {
     pub focused: bool,
 }
 
-/// Whether, and why, the workspace is iceboxed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ice {
-    No,
-    ForChecks,
-    Otherwise,
-}
-
 /// What the tick knows about one workspace's queued checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facts {
     pub queued: Queued,
     pub seat: Seat,
-    pub ice: Ice,
+    pub iceboxed: bool,
     pub agent_busy: bool,
     pub resting_ms: Option<i64>,
     pub icebox_after_minutes: i64,
@@ -348,22 +340,19 @@ pub struct Facts {
 #[must_use]
 pub fn step(facts: &Facts) -> Step {
     if facts.queued.ready {
-        return match facts.ice {
-            Ice::ForChecks => Step::Thaw,
-            Ice::Otherwise => Step::Wait,
-            Ice::No if facts.agent_busy => Step::Wait,
-            Ice::No => Step::Deliver,
+        return if facts.iceboxed {
+            Step::Store
+        } else if facts.agent_busy {
+            Step::Wait
+        } else {
+            Step::Deliver
         };
     }
     let idle = facts.resting_ms.is_some_and(|rest| {
         facts.icebox_after_minutes > 0 && rest >= facts.icebox_after_minutes.saturating_mul(60_000)
     });
 
-    if facts.queued.pending
-        && idle
-        && facts.seat.ordinary
-        && !facts.seat.focused
-        && facts.ice == Ice::No
+    if facts.queued.pending && idle && facts.seat.ordinary && !facts.seat.focused && !facts.iceboxed
     {
         Step::Icebox
     } else {

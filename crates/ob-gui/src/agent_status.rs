@@ -83,6 +83,7 @@ pub(crate) struct AgentStatus {
     state: AgentState,
     colour: u32,
     word_colour: u32,
+    word: bool,
 }
 
 impl AgentStatus {
@@ -91,7 +92,14 @@ impl AgentStatus {
             state,
             colour: theme.color(state.token()).hex(),
             word_colour: theme.color(state.word_token()).hex(),
+            word: true,
         }
+    }
+
+    /// Leaves the word out, for a row whose label says what the glyph is about.
+    pub(crate) const fn glyph_only(mut self) -> Self {
+        self.word = false;
+        self
     }
 }
 
@@ -111,7 +119,7 @@ impl RenderOnce for AgentStatus {
             .line_height(px(f32::from(text::LABEL.line_height)))
             .text_color(rgb(self.word_colour))
             .child(glyph)
-            .child(self.state.word())
+            .children(self.word.then(|| self.state.word()))
     }
 }
 

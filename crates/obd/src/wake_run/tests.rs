@@ -49,10 +49,6 @@ impl WakeActs for Acts {
             Ok(format!("sent to {ws}"))
         }
     }
-    fn thaw(&mut self, ws: &str, _prompt: &str) -> Result<(), Refusal> {
-        self.calls.push(format!("thaw {ws}"));
-        Ok(())
-    }
     fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal> {
         self.calls.push(format!("icebox {ws}: {next}"));
         Ok(())
@@ -263,20 +259,7 @@ fn a_busy_agent_waits_and_clears_a_refusal_streak() {
 }
 
 #[test]
-fn an_icebox_for_checks_is_thawed_with_the_results() {
-    let dir = tempfile::tempdir().expect("tmp");
-    seed(dir.path(), true);
-    let st = state(&json!({ "repos": {}, "iceboxed": { "since": "t", "reason": "check-wait" } }));
-    let mut acts = Acts::default();
-    let got = run(dir.path(), &st, 5_000, &open(), &mut acts);
-
-    assert_eq!(got.thawed, vec!["w".to_owned()]);
-    assert_eq!(acts.calls, vec!["report w".to_owned(), "thaw w".to_owned()]);
-    assert_eq!(left(dir.path()), 0);
-}
-
-#[test]
-fn an_icebox_for_checks_keeps_its_results_while_no_session_can_open_its_tab() {
+fn an_iceboxed_workspaces_results_go_to_its_inbox_and_nothing_is_typed() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let st = state(&json!({ "repos": {}, "iceboxed": { "since": "t", "reason": "check-wait" } }));
@@ -287,9 +270,10 @@ fn an_icebox_for_checks_keeps_its_results_while_no_session_can_open_its_tab() {
     };
     let got = run(dir.path(), &st, 5_000, &world, &mut acts);
 
-    assert_eq!(got.thawed, Vec::<String>::new());
-    assert_eq!(acts.calls, Vec::<String>::new());
-    assert_eq!(left(dir.path()), 1);
+    assert_eq!(got.delivered, vec!["w".to_owned()]);
+    assert_eq!(acts.calls, vec!["report w".to_owned()]);
+    assert_eq!(left(dir.path()), 0);
+    assert_eq!(ob_fs::inbox::waking(dir.path(), "w").len(), 1);
 }
 
 #[test]

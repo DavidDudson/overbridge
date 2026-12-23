@@ -124,9 +124,6 @@ impl WatchActs for Fake {
         self.nudged.push((ws.to_owned(), prompt.to_owned()));
         Ok(())
     }
-    fn thaw(&mut self, _ws: &str) -> Result<(), pass::Failure> {
-        Ok(())
-    }
 }
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
@@ -516,6 +513,58 @@ fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() -> Res<()> 
         1,
         "an idle workspace with a failing pr is nudged once per cooldown, check 4"
     );
+    Ok(())
+}
+
+/// The state of one watched PR whose workspace is iceboxed for `reason`.
+fn iceboxed(reason: &str, entry: Value) -> Res<State> {
+    let mut extra = watching(entry);
+
+    if let Value::Object(fields) = &mut extra {
+        fields.insert(
+            "workspaces".to_owned(),
+            json!({ "ws1": {
+                "repos": { "app": { "branch": "feat/1-x", "pr": 7 } },
+                "iceboxed": { "since": "2026-12-01T00:00:00.000Z", "reason": reason },
+            } }),
+        );
+    }
+    state(extra)
+}
+
+#[test]
+fn a_task_and_a_flagged_nudge_reach_an_iceboxed_workspace_unless_it_is_frozen() -> Res<()> {
+    // reason, watch.nudge-thaw, tasks sent, nudges sent
+    for (reason, flag, tasks, nudges) in [
+        ("blocked", true, 1, 1),
+        ("blocked", false, 1, 0),
+        ("frozen", true, 0, 0),
+    ] {
+        let mut conflicted = fake(
+            iceboxed(reason, json!({}))?,
+            vec![row(json!({ "mergeable": "CONFLICTING" }))?],
+        );
+        let mut failing = fake(
+            iceboxed(
+                reason,
+                json!({ "fired": { "ci": "h1" }, "firedAt": "2026-12-01T00:00:00.000Z" }),
+            )?,
+            vec![row(
+                json!({ "ci": "failure", "failing": ["lint"], "head": "h1" }),
+            )?],
+        );
+        failing.config = WatchConfig::from_json(&json!({ "nudgeThaw": flag }));
+        failing.now = T0 + 2 * HOUR;
+
+        tick(&mut conflicted);
+        tick(&mut failing);
+
+        assert_eq!(
+            (conflicted.delivered.len(), failing.nudged.len()),
+            (tasks, nudges),
+            "{reason}, nudge-thaw {flag}"
+        );
+    }
     Ok(())
 }
 

@@ -293,7 +293,8 @@
         "blocked",
         "paused",
         "local review",
-        "check-wait"
+        "check-wait",
+        "inbox-wait"
       ],
       "type": "string"
     },

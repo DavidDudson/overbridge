@@ -43,6 +43,7 @@ mod terminals;
 #[cfg(test)]
 mod test_obd;
 mod theme_file;
+mod thread;
 mod title_bar;
 mod top_host;
 mod top_state;

@@ -32,6 +32,7 @@ use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
+use crate::thread::samples;
 use crate::title_bar::TitleBar;
 use crate::workbench::{Side, Workbench};
 
@@ -49,7 +50,7 @@ const BANNER_HEIGHT: f32 = 44.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 24] = [
+const WIDGETS: [Widget; 29] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -74,6 +75,11 @@ const WIDGETS: [Widget; 24] = [
     ("Dialog", dialogs),
     ("Notification", notifications),
     ("CommandPalette", command_palettes),
+    ("Message", samples::messages),
+    ("ToolCall", samples::tool_calls),
+    ("PlanList", samples::plan_lists),
+    ("ApprovalPrompt", samples::approval_prompts),
+    ("Composer", samples::composers),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {

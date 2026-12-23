@@ -290,8 +290,7 @@
       "input": {
         "ready": false,
         "pending": false,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -304,8 +303,7 @@
       "input": {
         "ready": true,
         "pending": false,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -318,36 +316,33 @@
       "input": {
         "ready": true,
         "pending": false,
-        "iceboxedForChecks": true,
-        "iceboxedOtherwise": false,
+        "iceboxed": true,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
         "restingMs": null,
         "iceboxAfterMinutes": 10
       },
-      "step": "thaw"
+      "step": "store"
     },
     {
       "input": {
         "ready": true,
         "pending": false,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": true,
+        "iceboxed": true,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
         "restingMs": null,
         "iceboxAfterMinutes": 10
       },
-      "step": "wait"
+      "step": "store"
     },
     {
       "input": {
         "ready": true,
         "pending": false,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": true,
@@ -360,8 +355,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -374,8 +368,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -388,8 +381,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": false,
         "focused": false,
         "agentBusy": false,
@@ -402,8 +394,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": true,
         "agentBusy": false,
@@ -416,8 +407,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": true,
-        "iceboxedOtherwise": false,
+        "iceboxed": true,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -430,8 +420,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": true,
+        "iceboxed": true,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -444,8 +433,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -458,8 +446,7 @@
       "input": {
         "ready": false,
         "pending": true,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
@@ -472,8 +459,7 @@
       "input": {
         "ready": false,
         "pending": false,
-        "iceboxedForChecks": false,
-        "iceboxedOtherwise": false,
+        "iceboxed": false,
         "ordinary": true,
         "focused": false,
         "agentBusy": false,
