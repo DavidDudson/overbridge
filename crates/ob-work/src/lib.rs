@@ -231,7 +231,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Fallback
         }
         ["review", rest @ ..] => review::run(env, rest, io),
-        ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
+        ["ship", rest @ ..] if rest.first() == Some(&"prepare") => {
+            ship::run(env, &GitCli, rest, io)
+        }
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
