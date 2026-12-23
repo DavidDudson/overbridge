@@ -63,7 +63,7 @@ impl GixGit {
         let target = repo.rev_parse_single(pr_head).ok()?.detach();
         let head = repo.head_id().ok()?.detach();
 
-        Some(repo.merge_base(head, target).ok()?.detach() == head)
+        Some(repo.merge_base(head, target).ok()??.detach() == head)
     }
 
     #[must_use]
@@ -123,6 +123,6 @@ impl GixGit {
         let left = repo.rev_parse_single(left).ok()?.detach();
         let right = repo.rev_parse_single(right).ok()?.detach();
 
-        Some(repo.merge_base(left, right).ok()?.to_string())
+        Some(repo.merge_base(left, right).ok()??.to_string())
     }
 }
