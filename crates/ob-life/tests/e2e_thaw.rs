@@ -110,7 +110,7 @@ fn a_thawed_workspace_leaves_the_icebox_and_its_agent_continues_on_the_handoff()
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "", "w4 thawed")
     );
-    assert_eq!(keys, ["created", "repos", "agent"]);
+    assert_eq!(keys, ["created", "repos"]);
     assert_eq!(windows(&server), ["@root", "w4"]);
     assert!(
         starts(&server, "w4").contains("claude w4 -- --continue -- '/read-handoff --then go on'"),

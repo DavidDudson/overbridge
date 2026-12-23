@@ -52,9 +52,7 @@ w1/.claude/settings.json
 w1/CLAUDE.md
 w2/.claude/settings.json
 w2/CLAUDE.md
-w3/.agents/hooks.json
 w3/.claude/settings.json
-w3/AGENTS.md
 w3/CLAUDE.md
 --- file .overbridge/tmux.conf
 set -g base-index 0
@@ -179,7 +177,7 @@ bind -T overbridge o run-shell -b "ob top press o"
 "select-pane" "-t" "ob-golden-none:8" "-T" "top"
 "split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:8" "-c" "@ROOT@/w2" "ob sidebar --ws w2"
 "select-pane" "-t" "ob-golden-none:8" "-T" "sidebar"
-"new-window" "-d" "-t" "ob-golden-none:" "-n" "w3" "-c" "@ROOT@/w3" "ob claude w3 -- --continue"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "w3" "-c" "@ROOT@/w3/app" "ob claude w3"
 "select-pane" "-t" "ob-golden-none:9" "-T" "w3 · claude"
 "set-option" "-p" "-t" "ob-golden-none:9" "pane-border-status" "top"
 "split-window" "-h" "-l" "50%" "-t" "ob-golden-none:9" "-c" "@ROOT@/w3" "ob diff pane --ws w3"

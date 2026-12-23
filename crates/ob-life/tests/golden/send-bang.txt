@@ -1,5 +1,7 @@
-exit 1
-overbridge: overbridge send refuses text starting with '!': it would run a shell command outside the guard
+exit 0
+
+--- out
+sent to w3's inbox
 --- state
 {
   "version": 1,

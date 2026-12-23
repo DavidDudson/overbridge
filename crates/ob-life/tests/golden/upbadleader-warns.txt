@@ -52,9 +52,7 @@ w1/.claude/settings.json
 w1/CLAUDE.md
 w2/.claude/settings.json
 w2/CLAUDE.md
-w3/.agents/hooks.json
 w3/.claude/settings.json
-w3/AGENTS.md
 w3/CLAUDE.md
 --- file .overbridge/tmux.conf
 set -g base-index 0
