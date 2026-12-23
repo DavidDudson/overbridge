@@ -42,6 +42,8 @@ fn release_next_with(
 #[case::note("fix: z\n\nBREAKING CHANGE: gone\0", "2.0.0\n")]
 #[case::bullet_note("fix: z\n\n* BREAKING CHANGE: gone\0", "2.0.0\n")]
 #[case::largest_wins("fix: a\0feat: b\0chore: c\0", "1.3.0\n")]
+// `git log --format=%B%x00` puts a newline after each NUL.
+#[case::older_commit_as_git_prints_it("chore: bump\n\0\nfeat: b\n\0\n", "1.3.0\n")]
 #[case::chore("chore: bump\0docs: words\0test: more\0", "")]
 #[case::merge("Merge branch 'main' into x\0", "")]
 #[case::free_text("update things\0", "")]
