@@ -259,6 +259,16 @@ fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
     Ok(out)
 }
 
+fn insert_thread_counts(row: &mut Obj, threads: &[Thread]) {
+    let counts = count_threads(threads);
+
+    for (key, count) in [("humanThreads", counts.human), ("botThreads", counts.bot)] {
+        if count > 0 {
+            row.insert(key.into(), json!(count));
+        }
+    }
+}
+
 /// `rowFromNode`: one review-search node as a row.
 fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     review_strings(
@@ -280,7 +290,6 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     let state = rollup.and_then(|result| owned(result, "state"));
     let checks = rollup.map_or(Ok(Vec::new()), raw_checks)?;
     let threads = raw_threads(node)?;
-    let counts = count_threads(&threads);
     let view = raw_view(node, checks, &threads)?;
     let url = text(node, "url").ok_or_else(shape)?;
     let repo = object(node.get("repository"))
@@ -358,12 +367,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     if !is_direct {
         row.insert("via".into(), json!(teams.join(", ")));
     }
-
-    for (key, count) in [("humanThreads", counts.human), ("botThreads", counts.bot)] {
-        if count > 0 {
-            row.insert(key.into(), json!(count));
-        }
-    }
+    insert_thread_counts(&mut row, &threads);
     let reviews = reviews_of(node)?;
 
     if !reviews.is_empty() {
