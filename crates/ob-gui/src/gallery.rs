@@ -127,24 +127,22 @@ fn metric_rows() -> Vec<ViewLine> {
         ])
     }));
     rows.push(heading("Sizes, radii, spacing (px) and motion (ms)"));
-    rows.extend(
-        [
-            ("size", size::ALL),
-            ("radius", radius::ALL),
-            ("space", space::ALL),
-            ("motion", motion::ALL),
-        ]
-        .map(|(group, values)| {
-            let values: Vec<String> = values
-                .iter()
-                .map(|(name, value)| format!("{} {value}", name.to_lowercase()))
-                .collect();
+    for (group, values) in [
+        ("size", size::ALL),
+        ("radius", radius::ALL),
+        ("space", space::ALL),
+        ("motion", motion::ALL),
+    ] {
+        rows.extend(values.iter().map(|(name, value)| {
             line(vec![
                 Span::new(group, Token::Foreground),
-                Span::new(values.join(", "), Token::MutedForeground),
+                Span::new(
+                    format!("{} {value}", name.to_lowercase()),
+                    Token::MutedForeground,
+                ),
             ])
-        }),
-    );
+        }));
+    }
 
     rows
 }
@@ -243,6 +241,16 @@ mod tests {
         assert_eq!(
             sample.spans.get(1).map(|span| span.text.as_str()),
             Some("foreground")
+        );
+    }
+
+    #[test]
+    fn each_metric_value_has_its_own_row() {
+        let texts = texts(&metric_rows());
+
+        assert_eq!(
+            texts.iter().filter(|row| row.starts_with("radius")).count(),
+            3
         );
     }
 
