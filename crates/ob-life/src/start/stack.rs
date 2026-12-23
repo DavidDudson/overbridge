@@ -414,7 +414,8 @@ fn create_stack(
 
     refuse_taken(ctx, probe, state, (name, repo), branches)?;
     // after the cheap refusals, since agent-rules may read the bottom item and its parents
-    let agent = new_agent(ctx, name, flags.agent, &item)?;
+    let asks = super::agent_name(ctx, name, wanted.topic)?;
+    let agent = new_agent(ctx, &asks, flags.agent, &item)?;
     let branches = unused_branches(
         names,
         probe,

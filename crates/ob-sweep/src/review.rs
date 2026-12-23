@@ -151,7 +151,8 @@ pub fn review_plan(
         let team_only = row.group.as_deref() == Some("team") && !config.include_teams;
         if row.draft
             || dismissed.contains(&key)
-            || state.workspaces.contains_key(&ws)
+            // one with no review identity may be this PR's, from before it was recorded
+            || state.workspaces.get(&ws).is_some_and(|held| held.review.is_none())
             // an iceboxed or leaving environment of this PR may carry a suffixed name
             || state.workspaces.values().any(|held| {
                 held.review
@@ -211,12 +212,20 @@ pub fn refresh_prompt(head: &str, pr: u64) -> String {
 
 /// What one review tick does in the world.
 pub trait ReviewPort {
-    /// Create the workspace on the PR's branch and start its agent with `prompt`; the name it got.
+    /// The name a new environment asking for `wanted` gets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when no name can be picked.
+    fn name(&self, wanted: &str) -> Result<String, PortError> {
+        Ok(wanted.to_owned())
+    }
+    /// Create the workspace on the PR's branch and start its agent with `prompt`.
     ///
     /// # Errors
     ///
     /// Returns [`PortError`] when the workspace or its agent cannot be started, having undone what it did.
-    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<String, PortError>;
+    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError>;
     /// Tell a running environment's agent `prompt`.
     ///
     /// # Errors
@@ -281,14 +290,25 @@ pub fn review_tick(
     let plan = review_plan(read, tick, repo_of, alive);
 
     for open in &plan.open {
-        match port.open(open, &review_prompt(&open.row.url)) {
-            Ok(ws) => report.opened.push(ws),
+        let mut ws = open.ws.clone();
+        let opened = port.name(&open.ws).and_then(|name| {
+            ws.clone_from(&name);
+            let named = ReviewOpen {
+                ws: name,
+                ..open.clone()
+            };
+
+            port.open(&named, &review_prompt(&open.row.url))
+        });
+
+        match opened {
+            Ok(()) => report.opened.push(ws),
             Err(err) => {
                 report
                     .log
-                    .push(format!("review: could not open {}: {err}", open.ws));
+                    .push(format!("review: could not open {ws}: {err}"));
                 report.failed.push(ReviewFailure {
-                    ws: open.ws.clone(),
+                    ws,
                     error: err.to_string(),
                 });
             }
@@ -647,7 +667,7 @@ mod tests {
     }
 
     impl ReviewPort for Fake {
-        fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<String, PortError> {
+        fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
             if open.row.number == 9 {
                 return Err(PortError::new("boom"));
             }
@@ -656,7 +676,7 @@ mod tests {
                 open.ws,
                 prompt.contains(&open.row.url)
             ));
-            Ok(open.ws.clone())
+            Ok(())
         }
         fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
             if self.fail_tell {

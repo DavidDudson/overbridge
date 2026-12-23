@@ -185,7 +185,13 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
 
 /// `owner/repo` of a GitHub remote url.
 fn owner_repo(url: &str) -> Option<String> {
-    let (_host, path) = url.split_once("github.com")?;
+    // the userinfo may name the host too, so the first match need not be it
+    url.match_indices("github.com")
+        .find_map(|(at, host)| slug(url.get(at.saturating_add(host.len())..)?))
+}
+
+/// `owner/repo` of the part of a remote url after its host.
+fn slug(path: &str) -> Option<String> {
     let path = path.strip_prefix([':', '/'])?;
     let path = path.strip_suffix('/').unwrap_or(path);
     let (owner, name) = path.strip_suffix(".git").unwrap_or(path).split_once('/')?;
@@ -199,6 +205,7 @@ fn owner_repo(url: &str) -> Option<String> {
 mod tests {
     #[rstest::rstest]
     #[case("git@github.com:o/r.git", Some("o/r"))]
+    #[case("https://github.com@github.com/o/r.git", Some("o/r"))]
     #[case("https://github.com/o/r/", Some("o/r"))]
     #[case("https://github.com/o/r/extra", None)]
     #[case("https://example.com/o/r", None)]

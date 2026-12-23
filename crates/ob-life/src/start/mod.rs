@@ -182,7 +182,8 @@ fn start_branch(
         .branch_name(item.id, &item.title, Some(&stamp))
         .map_err(said)?;
 
-    if probe.exists(&stamped) {
+    // a holder is joined, not given a new branch
+    if held.is_none() && probe.exists(&stamped) {
         return Err(Failure::say(format!(
             "branch {stamped} already exists; try again in a minute"
         )));
@@ -294,6 +295,23 @@ impl<'open> Opened<'open> {
             topic: self.topic,
             same: self.same,
         }
+    }
+}
+
+/// The name the agent of a `start` is chosen for: `name` when its workspace is for `topic`, else one no workspace has, so an
+/// unrelated workspace of that name does not lend the new one its agent.
+fn agent_name(ctx: &Ctx<'_>, name: &str, topic: &str) -> Result<String, Failure> {
+    let ours = read_state_value(ctx)?.is_some_and(|state| {
+        state
+            .get("workspaces")
+            .and_then(|all| all.get(name)?.get("topic")?.as_str())
+            == Some(topic)
+    });
+
+    if ours {
+        Ok(name.to_owned())
+    } else {
+        names::free_name(ctx, name)
     }
 }
 
@@ -530,9 +548,10 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
 
         return Ok(());
     }
+    let asks = agent_name(ctx, &name, &item_topic(repo, id))?;
     let agent = new_agent(
         ctx,
-        &name,
+        &asks,
         flags.agent,
         &ItemRef {
             names: &item.names,

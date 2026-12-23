@@ -131,7 +131,11 @@ fn fault(failure: Failure) -> PortError {
 }
 
 impl ReviewPort for World<'_, '_> {
-    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<String, PortError> {
+    fn name(&self, wanted: &str) -> Result<String, PortError> {
+        free_name(&mut self.ctx.borrow_mut(), wanted).map_err(fault)
+    }
+
+    fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
         let mut held = self.ctx.borrow_mut();
         let ctx: &mut Ctx<'_> = &mut held;
 
@@ -140,11 +144,6 @@ impl ReviewPort for World<'_, '_> {
                 "no multiplexer session to open the review in",
             ));
         }
-
-        let open = &ReviewOpen {
-            ws: free_name(ctx, &open.ws).map_err(fault)?,
-            ..open.clone()
-        };
 
         // a failed create undoes itself, and the name it lost may be another's
         create_workspace(
@@ -172,9 +171,7 @@ impl ReviewPort for World<'_, '_> {
             }
 
             fault(failure)
-        })?;
-
-        Ok(open.ws.clone())
+        })
     }
 
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
