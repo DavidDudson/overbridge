@@ -21,6 +21,7 @@ paths:
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.
+- Drop a `blocked:` cleanup mark only when its reason says nothing but the `#n`s it waits on (`cleanup_mark.rs`) and each was read as closed or merged.
 
 - Size every steady `gh` read for 20+ sessions on one 5,000-point GraphQL budget.
 - Refresh the `@prs` lists through the server (`POST /refresh/prlist/<kind>`) so the rate-limit pause applies.
