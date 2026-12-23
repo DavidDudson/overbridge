@@ -30,8 +30,7 @@ use 'remove -f -f' to override or unlock first
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w5": {
       "created": "<at>",
@@ -82,7 +81,6 @@ use 'remove -f -f' to override or unlock first
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
-./agy-settings.json
 ./claude-config
 ./claude-config/.claude.json
 ./home
@@ -99,8 +97,6 @@ use 'remove -f -f' to override or unlock first
 ./w6
 --- file claude-config/.claude.json
 {"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"@ROOT@/w1":{"hasTrustDialogAccepted":true},"@ROOT@/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"@ROOT@/w9":{"hasTrustDialogAccepted":true}}}
---- file agy-settings.json
-{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
 --- worktrees app
 worktree @ROOT@/.bare/app.git
 worktree @ROOT@/w1/app

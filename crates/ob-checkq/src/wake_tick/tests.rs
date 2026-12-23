@@ -86,13 +86,7 @@ fn steps_match_the_typescript() {
                 ordinary: flag("ordinary"),
                 focused: flag("focused"),
             },
-            ice: if flag("iceboxedForChecks") {
-                Ice::ForChecks
-            } else if flag("iceboxedOtherwise") {
-                Ice::Otherwise
-            } else {
-                Ice::No
-            },
+            iceboxed: flag("iceboxed"),
             agent_busy: flag("agentBusy"),
             resting_ms: input.get("restingMs").and_then(Value::as_i64),
             icebox_after_minutes: number(input, "iceboxAfterMinutes"),

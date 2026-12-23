@@ -1,5 +1,5 @@
 //! The real ports of the check wake: the queue, agent and multiplexer it reads, the report file it writes, and the watch
-//! effects it runs (a tab to reopen, a thaw with a prompt, an icebox).
+//! effects it runs (a tab to reopen, an icebox).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -25,7 +25,7 @@ use crate::wake_run::{
 use crate::watch_facts::agent_facts;
 use crate::watch_host::{MuxFacts, live_mux_facts};
 
-/// The marker the watch types in front of a task.
+/// The marker the watch puts in front of a task.
 const MARKER: &str = "overbridge watch:";
 
 /// `<meta>/../.overbridge/tmp/<ws>/check-wake`: the agent's scratch folder, where it may read.
@@ -148,10 +148,6 @@ impl WakeActs for Reach<'_> {
     fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal> {
         (self.effect)("wake-deliver", &json!({ "ws": ws, "prompt": prompt }))
             .map(|value| value.as_str().unwrap_or("sent").to_owned())
-    }
-
-    fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), Refusal> {
-        (self.effect)("wake-thaw", &json!({ "ws": ws, "prompt": prompt })).map(|_| ())
     }
 
     fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal> {

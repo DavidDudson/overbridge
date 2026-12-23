@@ -298,7 +298,7 @@
           ]
         },
         "auto": {
-          "description": "A prompt the watch typed: automation, not a person.",
+          "description": "A prompt the watch sent: automation, not a person.",
           "type": [
             "boolean",
             "null"

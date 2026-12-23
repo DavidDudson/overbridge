@@ -58,9 +58,6 @@ impl Mux for Fake {
     fn set_pane_rows(&self, _id: &str, _rows: u32) -> bool {
         true
     }
-    fn send_text(&self, _id: &str, _text: &str) -> bool {
-        true
-    }
     fn new_pane(&self, req: &NewPane) -> bool {
         self.opened.borrow_mut().push(req.clone());
         true

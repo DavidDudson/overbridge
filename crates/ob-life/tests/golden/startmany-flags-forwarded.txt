@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-4   started args: start app 4 --prompt do it --agent agy --zero-comments
+4   started args: start app 4 --prompt do it --agent claude --zero-comments
 1 started, 0 failed, 0 skipped
 --- state
 {
@@ -35,8 +35,7 @@ exit 0
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

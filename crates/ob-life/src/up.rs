@@ -178,7 +178,7 @@ fn start(ctx: &mut Ctx<'_>, fresh: bool) -> Result<i32, Failure> {
     }
     let tabs = tabbed(ctx)?;
 
-    for (name, _agent, _start) in &tabs {
+    for (name, _start) in &tabs {
         scaffold(ctx, name)?;
     }
     // a root config that does not load stops here with its own error

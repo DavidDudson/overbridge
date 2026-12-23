@@ -506,7 +506,6 @@ impl Bound for Machine<'_> {
         let world = bound::World {
             env: &self.env,
             own: &self.own,
-            mux: self.mux,
         };
 
         self.runs.begin(&world, binding, target, input);

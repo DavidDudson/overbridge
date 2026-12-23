@@ -30,15 +30,13 @@ overbridge: could not switch to @root: no tab @root
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

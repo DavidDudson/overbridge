@@ -3,6 +3,7 @@ paths:
   - "crates/ob-state/**"
   - "crates/ob-view/**"
   - "crates/ob-sidebar/**"
+  - "crates/ob-task/**"
 ---
 
 - Keep `ob-state` at layer 1: `serde`, `schemars` and `ob-section` only.
@@ -10,6 +11,8 @@ paths:
 - A new state is a row in `registry.rs` plus an item in `card.rs`.
 - A `state:` config row whose key names no registry row is refused. The section is read only from the root `config.yml`.
 
+- Keep task titles and notes (`WorkspaceState.tasks`) in workspace state, never in history, stats or perf.
+- Change and sum up a task list only through `crates/ob-task`.
 - Mutate claims only through `withState()` (lockfile plus atomic rename; a throw writes nothing).
 - Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `crates/ob-ws` and `crates/ob-mux/src/layout.rs`.
 - Change only the one key in `~/.claude.json` and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.
@@ -17,8 +20,6 @@ paths:
 
 - Choose a workspace's agent once, at creation: `start --agent`, else the first matching root `agent-rules` entry, else root `agent`. Store it in `WorkspaceState.agent`; read it with `agentOf`. Keep that `start` order.
 - Read `Provider.facts` only when `agent-rules` exist.
-- Give an agy workspace its own files: `AGENTS.md`, `.agents/hooks.json`, skills copied into `.agents/skills/` (agy ignores paths outside the workspace and symlinks), and an entry in agy's `trustedWorkspaces`. Tests set `OVERBRIDGE_AGY_SETTINGS`.
-- Reach agy by typing into its agent session (`send`), since agy has no `SendMessage`.
 - Mark an admin workspace with `WorkspaceState.admin`. The reaper, merge sweep, watch, top Cleanup and cleanup report skip it. `isAdminWorkspace` also stops `overbridge request` decisions.
 
 - Derive workspace status, lane, progress and "needs you" only from `ob-state`. Add no second derivation in a pane, view or GUI.

@@ -106,6 +106,101 @@ pub fn has_unread(meta: &Path, ws: &str) -> bool {
     events(&path(meta, ws)).iter().any(is_unread)
 }
 
+/// How long an unread event can still reopen a session.
+const WAKE_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// What an unread event can bring back a workspace for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WakeClass {
+    /// A queued check finished.
+    Check,
+    /// Something to act on: a conflict, CI, review feedback or a landed blocker.
+    Task,
+}
+
+/// The class of an event of `category`; none for one that wakes nothing.
+#[must_use]
+pub fn wake_class(category: &str) -> Option<WakeClass> {
+    match category {
+        "check-result" => Some(WakeClass::Check),
+        "conflict" | "ci-failure" | "review-feedback" | "next-stack" => Some(WakeClass::Task),
+        _ => None,
+    }
+}
+
+/// An unread event that can wake its workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waiting {
+    pub class: WakeClass,
+    pub at_ms: u64,
+}
+
+impl Waiting {
+    /// Whether it is new enough to reopen a session: an old inbox never brings back a fleet.
+    #[must_use]
+    pub const fn is_recent(&self, now_ms: u64) -> bool {
+        self.at_ms.saturating_add(WAKE_MAX_AGE_MS) > now_ms
+    }
+}
+
+/// The unread events of `ws` that can wake it.
+#[must_use]
+pub fn waking(meta: &Path, ws: &str) -> Vec<Waiting> {
+    events(&path(meta, ws))
+        .iter()
+        .filter(|event| is_unread(event) && event.get("gaveUpAtMs").is_none())
+        .filter_map(|event| {
+            let at_ms = event.get("atMs").and_then(Value::as_u64)?;
+            let class = wake_class(text_of(event, "category"))?;
+
+            Some(Waiting { class, at_ms })
+        })
+        .collect()
+}
+
+/// What `take_unread` would give, left unread, with the ids of those events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peeked {
+    pub text: String,
+    pub ids: Vec<String>,
+}
+
+/// The unread events of `ws` that fit in `limit` characters; none when there are none.
+#[must_use]
+pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
+    // no event is read at this time, so it marks what was just taken
+    const TAKEN: u64 = u64::MAX;
+    let mut held = events(&path(meta, ws));
+    let text = take(&mut held, limit, TAKEN).join("\n\n");
+    let ids = held
+        .iter()
+        .filter(|event| event.get("readAtMs").and_then(Value::as_u64) == Some(TAKEN))
+        .map(|event| text_of(event, "id").to_owned())
+        .collect();
+
+    (!text.is_empty()).then_some(Peeked { text, ids })
+}
+
+/// Mark the events `ids` of `ws` read, and no other; false when the inbox could not be written.
+#[must_use]
+pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms: u64) -> bool {
+    let file = path(meta, ws);
+    let Some(_lock) = lock(&file, pace) else {
+        return false;
+    };
+    let mut held = events(&file);
+
+    for event in &mut held {
+        let delivered = ids.iter().any(|id| id == text_of(event, "id"));
+
+        if let Some(fields) = event.as_object_mut().filter(|_| delivered) {
+            fields.insert("readAtMs".to_owned(), json!(now_ms));
+        }
+    }
+
+    save(&file, &held)
+}
+
 /// Take the unread events of `ws` as text, marking them read; none when there are none or the lock stayed held.
 ///
 /// # Errors
@@ -182,6 +277,8 @@ pub enum Notice {
     Proposal,
     /// Something overbridge did to the workspace.
     Info,
+    /// Text sent with `overbridge send` or a `send` binding, by the user or an agent.
+    Message,
 }
 
 impl Notice {
@@ -190,24 +287,47 @@ impl Notice {
             Self::Task => ("review-feedback", 2, "a task from the overbridge watch"),
             Self::Proposal => ("review-feedback", 2, "a change to your proposal"),
             Self::Info => ("info", 6, "a notice from overbridge"),
+            Self::Message => ("message", 1, "a message sent with overbridge send"),
         }
     }
 }
 
-/// Whether `ws`'s agent reads its inbox through a hook. agy has no such hook, so it is still typed to.
-#[must_use]
-pub fn hooked(meta: &Path, ws: &str) -> bool {
-    let state = fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+/// An event a producer may find again on a later pass.
+#[derive(Debug, Clone, Copy)]
+pub struct Once<'a> {
+    pub id: &'a str,
+    pub category: &'a str,
+    pub priority: u8,
+    pub summary: &'a str,
+    pub body: &'a str,
+}
 
-    state.is_none_or(|root| {
-        root.get("workspaces")
-            .and_then(|all| all.get(ws))
-            .and_then(|record| record.get("agent"))
-            .and_then(Value::as_str)
-            != Some("agy")
-    })
+/// Add `once` unless the inbox already holds its id; false when it could not be written.
+#[must_use]
+pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bool {
+    let file = path(meta, ws);
+    let Some(_lock) = lock(&file, pace) else {
+        return false;
+    };
+    let mut held = events(&file);
+
+    if held.iter().any(|event| text_of(event, "id") == once.id) {
+        return true;
+    }
+    held.push(json!({
+        "id": once.id, "category": once.category, "priority": once.priority, "atMs": epoch_ms(pace),
+        "summary": once.summary, "body": once.body,
+    }));
+
+    save(&file, &held)
+}
+
+fn epoch_ms(pace: &impl Pace) -> u64 {
+    pace.now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
 }
 
 /// Add a notice to `ws`'s inbox; false when it was not written.
@@ -217,23 +337,36 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     let Some(_lock) = lock(&file, pace) else {
         return false;
     };
-    let now_ms = pace
-        .now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .and_then(|since| u64::try_from(since.as_millis()).ok())
-        .unwrap_or(0);
+    let now_ms = epoch_ms(pace);
     let (category, priority, summary) = notice.category();
     let mut held = events(&file);
     let id = format!("{category}-{now_ms}-{}", held.len());
 
-    held.push(json!({
+    let mut event = json!({
         "id": id, "category": category, "priority": priority, "atMs": now_ms,
         "summary": summary, "body": body,
-    }));
+    });
+    // a delivery may cut a long message, so keep a whole copy the workspace can read
+    if matches!(notice, Notice::Message) && body.chars().count() > REPORT_OVER {
+        let report = meta.join("tmp").join(ws).join(format!("{id}.txt"));
+        let kept = report
+            .parent()
+            .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
+            && fs::write(&report, body).is_ok();
+        if !kept {
+            return false;
+        }
+        if let Some(fields) = event.as_object_mut() {
+            fields.insert("reportPath".to_owned(), json!(report));
+        }
+    }
+    held.push(event);
 
     save(&file, &held)
 }
+
+/// A message longer than this is also written to a file, named in the event.
+const REPORT_OVER: usize = 800;
 
 /// The file a workspace's idle waiter claims; its presence says the session can be woken.
 #[must_use]
@@ -247,7 +380,7 @@ const WAITER_GRACE_MS: u64 = 60_000;
 /// Whether an event waits for a session that no waiter will wake: one started with settings from before the waiter.
 #[must_use]
 pub fn stranded(meta: &Path, ws: &str, now_ms: u64) -> bool {
-    if !hooked(meta, ws) || waiter_path(meta, ws).exists() {
+    if waiter_path(meta, ws).exists() {
         return false;
     }
     let inbox: Option<Value> = fs::read_to_string(path(meta, ws))
@@ -308,6 +441,22 @@ mod tests {
     }
 
     #[test]
+    fn a_long_message_is_kept_whole_in_a_file() {
+        let meta = tempfile::tempdir().unwrap();
+        let body = "y".repeat(2000);
+
+        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace));
+        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+            .unwrap()
+            .unwrap();
+
+        let report = got
+            .lines()
+            .find_map(|line| line.strip_prefix("full output: "));
+        assert_eq!(fs::read_to_string(report.unwrap()).unwrap(), body);
+    }
+
+    #[test]
     fn a_cut_event_keeps_its_report_path() {
         let meta = tempfile::tempdir().unwrap();
         let mut long = event("a", 3, "failed");
@@ -336,18 +485,6 @@ mod tests {
     }
 
     #[test]
-    fn only_an_agy_workspace_takes_no_inbox() {
-        let meta = tempfile::tempdir().unwrap();
-        fs::write(
-            meta.path().join("state.json"),
-            r#"{"workspaces":{"a":{"agent":"agy"},"c":{}}}"#,
-        )
-        .unwrap();
-
-        assert_eq!(["a", "c"].map(|ws| hooked(meta.path(), ws)), [false, true]);
-    }
-
-    #[test]
     fn only_an_old_unread_event_with_no_waiter_is_stranded() {
         let meta = tempfile::tempdir().unwrap();
         seed(meta.path(), &json!([event("a", 1, "one")]));
@@ -359,6 +496,81 @@ mod tests {
         assert_eq!(
             [young, old, stranded(meta.path(), "w1", 70_000)],
             [false, true, false]
+        );
+    }
+
+    #[test]
+    fn only_unread_events_worth_a_wake_are_waking_and_they_age() {
+        let meta = tempfile::tempdir().unwrap();
+        let held = |category: &str, extra: &str| {
+            let mut one =
+                json!({"id": category, "category": category, "atMs": 100, "summary": "s"});
+            if !extra.is_empty() {
+                one[extra] = json!(1);
+            }
+            one
+        };
+        seed(
+            meta.path(),
+            &json!([
+                held("check-result", ""),
+                held("conflict", ""),
+                held("info", ""),
+                held("ci-failure", "readAtMs"),
+                held("review-feedback", "gaveUpAtMs"),
+            ]),
+        );
+        let found = waking(meta.path(), "w1");
+
+        assert_eq!(
+            found.iter().map(|event| event.class).collect::<Vec<_>>(),
+            [WakeClass::Check, WakeClass::Task]
+        );
+        assert_eq!(
+            [200, 100 + 24 * 60 * 60 * 1000].map(|now| found[0].is_recent(now)),
+            [true, false]
+        );
+    }
+
+    #[test]
+    fn only_the_peeked_events_are_marked_read() {
+        let meta = tempfile::tempdir().unwrap();
+        seed(meta.path(), &json!([event("a", 2, "first")]));
+        let peeked = peek_unread(meta.path(), "w1", 1000).unwrap();
+        seed(
+            meta.path(),
+            &json!([event("a", 2, "first"), event("b", 1, "late")]),
+        );
+
+        assert!(mark_read(meta.path(), "w1", &peeked.ids, &SystemPace, 5));
+
+        assert_eq!(
+            take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+                .unwrap()
+                .as_deref(),
+            Some("[info] late")
+        );
+    }
+
+    #[test]
+    fn a_once_event_is_pushed_once() {
+        let meta = tempfile::tempdir().unwrap();
+        let once = Once {
+            id: "blocker:t:merged",
+            category: "next-stack",
+            priority: 5,
+            summary: "your blocker merged",
+            body: "carry on",
+        };
+
+        let pushed = [(), ()].map(|()| push_once(meta.path(), "w1", &once, &SystemPace));
+
+        assert_eq!(pushed, [true, true]);
+        assert_eq!(
+            take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+                .unwrap()
+                .as_deref(),
+            Some("[next-stack] your blocker merged\ncarry on")
         );
     }
 

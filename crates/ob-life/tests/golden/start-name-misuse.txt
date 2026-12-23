@@ -32,8 +32,7 @@ overbridge: --name only goes with --stack
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

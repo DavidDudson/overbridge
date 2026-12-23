@@ -38,11 +38,9 @@ It reads the state file, git in each claimed worktree and one cached `pr-state` 
 
 ## 2. Match sessions
 
-A workspace whose `agent` is `agy` runs Antigravity CLI and has no session in `ListAgents`: send to it in step 4 with `overbridge send <ws> '<message>'` (single quotes: the orchestrator guard refuses a backtick inside double quotes; write a `'` in the message as `'\''`).
+Call `ListAgents`. A workspace's session is named for the workspace (its launcher passes `--name <ws>`). Match each workspace to its rows by that name. A session started before that carries an auto name, sometimes the workspace plus a two-character suffix (`ws5-37`): accept `<ws>-<two hex chars>` too. Several rows for one workspace are separate sessions: pick the one started most recently, and note the others.
 
-For the rest call `ListAgents`. A workspace's session is named for the workspace (its launcher passes `--name <ws>`). Match each workspace to its rows by that name. A session started before that carries an auto name, sometimes the workspace plus a two-character suffix (`ws5-37`): accept `<ws>-<two hex chars>` too. Several rows for one workspace are separate sessions: pick the one started most recently, and note the others.
-
-A `send: true` Claude workspace with no matching row is skipped with reason "no session" (say `overbridge tab <ws>` reopens it). A matched session that is `busy` is still sent to: the message queues until its turn ends. Note `busy` in the table.
+A `send: true` workspace with no matching row is skipped with reason "no session" (say `overbridge tab <ws>` reopens it). A matched session that is `busy` is still sent to: the message queues until its turn ends. Note `busy` in the table.
 
 ## 3. Open PRs no workspace holds
 
@@ -76,7 +74,7 @@ workspace's session as in step 4 instead.
 ## 4. Send
 
 With `--dry-run`, go to step 5. Otherwise one `SendMessage` per outstanding workspace, to the matched
-session row's name; an agy workspace gets the same text through `overbridge send <ws> '<message>'` (single quotes: the orchestrator guard refuses a backtick inside double quotes; write a `'` in the message as `'\''`). The message is a plain continue. It names what is outstanding and nothing else:
+session row's name. The message is a plain continue. It names what is outstanding and nothing else:
 
 ```
 Continue. Outstanding in <ws>:
@@ -98,7 +96,7 @@ Print one table, every workspace in `overbridge status --all` order, then one ro
 `unregistered` triage entry (ws is the workspace started, or `–`; sent is `started`, `refused` or `dry-run`):
 
 ```
-| ws | session (`agy` for an agy workspace) | sent | reason |
+| ws | session | sent | reason |
 | --- | --- | --- | --- |
 | gh-app-12 | gh-app-12-3f (busy) | sent | PR #12 "Add thing" draft; dirty app |
 | ws5 | ws5-e3 | skipped | mergeable, awaiting merge |

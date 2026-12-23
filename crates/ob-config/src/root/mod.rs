@@ -65,7 +65,7 @@ const ROOT_KEYS: &[&str] = &[
     "pty",
 ];
 
-const AGENT_KINDS: &[&str] = &["claude", "agy"];
+const AGENT_KINDS: &[&str] = &["claude"];
 
 const WEBHOOK_EVENTS: &[&str] = &[
     "pull_request",

@@ -1,4 +1,4 @@
-//! `ob-hook`: the agent hook, the guard and the subagent gate for Claude and agy.
+//! `ob-hook`: the agent hook, the guard and the subagent gate for Claude.
 
 use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
@@ -7,8 +7,6 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{Pace as _, SystemPace};
-use ob_guard::Agent;
-use ob_hook::agy::from_agy;
 use ob_hook::dispatch::{Route, route};
 use ob_hook::{Env, Ports, Timer, run};
 use obd_client::{CallOptions, Client, NotifyOptions};
@@ -65,7 +63,7 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     drop(std::io::stdin().read_to_end(&mut raw));
 
     let own = std::process::id();
-    let (Some(ws), Some(claude)) = (env.name.as_deref(), ob_hook::claude_ancestor(own)) else {
+    let (Some(ws), Some(claude)) = (env.ws(), ob_hook::claude_ancestor(own)) else {
         return ExitCode::SUCCESS;
     };
     let meta = env.meta();
@@ -180,27 +178,28 @@ fn with_ports<Output>(
 /// The guard gives up this long after it starts (`GUARD_DEADLINE_MS`): the hook's own timeout is longer, and the agent would otherwise let the call run unchecked.
 const GUARD_DEADLINE: Duration = Duration::from_secs(20);
 
-/// `ob-hook guard [--record] [--agy]`: the `PreToolUse` guard.
+/// `ob-hook guard [--record]`: the `PreToolUse` guard.
 fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     let mut timer = Timer::start();
     let mut raw = Vec::new();
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
 
+    // a session started for agy before it was dropped still calls this; agy reads the deny, and nothing runs unguarded
+    if args.iter().any(|arg| arg == "--agy") {
+        let deny = serde_json::json!({ "decision": "deny", "reason": "overbridge no longer runs agy; close this session" });
+        drop(writeln!(std::io::stdout(), "{deny}"));
+
+        return ExitCode::SUCCESS;
+    }
+
     let text = String::from_utf8_lossy(&raw).into_owned();
-    let agent = env.agent;
-    let tool = serde_json::from_str::<Value>(&text)
-        .ok()
-        .and_then(|value| match agent {
-            Agent::Claude => value
-                .get("tool_name")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            Agent::Agy => from_agy(&value)
-                .get("tool_name")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        });
+    let tool = serde_json::from_str::<Value>(&text).ok().and_then(|value| {
+        value
+            .get("tool_name")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    });
     let record = args.iter().any(|arg| arg == "--record");
     let (sender, receiver) = mpsc::channel();
     let (worker_env, worker_home) = (env.clone(), home.to_path_buf());
@@ -222,7 +221,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
 
     let outcome = match receiver.recv_timeout(GUARD_DEADLINE) {
         Ok(outcome) => outcome,
-        Err(RecvTimeoutError::Timeout) => ob_hook::guard::timed_out(tool.as_deref(), agent),
+        Err(RecvTimeoutError::Timeout) => ob_hook::guard::timed_out(tool.as_deref()),
         Err(RecvTimeoutError::Disconnected) => ob_hook::guard::Outcome {
             code: 2,
             stdout: None,
@@ -248,23 +247,20 @@ fn emit(outcome: &ob_hook::guard::Outcome) {
     }
 }
 
-/// The payload as the recorder reads it: Claude's must be a JSON object; agy's is translated to Claude's shape.
-fn hook_input(raw: &[u8], agent: Agent) -> Option<Value> {
-    let parsed: Value = serde_json::from_slice(raw).ok()?;
-
-    match agent {
-        Agent::Claude => parsed.is_object().then_some(parsed),
-        Agent::Agy => Some(from_agy(&parsed)),
-    }
+/// The payload as the recorder reads it: a JSON object.
+fn hook_input(raw: &[u8]) -> Option<Value> {
+    serde_json::from_slice::<Value>(raw)
+        .ok()
+        .filter(Value::is_object)
 }
 
-/// `ob-hook [hook] [--agy]`: record one hook event. An event this binary does not know is dropped. agy reads a JSON answer from every hook, so it always gets one.
+/// `ob-hook [hook]`: record one hook event. An event this binary does not know is dropped.
 fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
     let mut raw = Vec::new();
 
     drop(std::io::stdin().read_to_end(&mut raw));
 
-    let reply = hook_input(&raw, env.agent)
+    let reply = hook_input(&raw)
         .filter(|input| route(input) == Route::Handle)
         .and_then(|input| {
             with_ports(env, home, |ports| {
@@ -272,10 +268,8 @@ fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
             })
         });
 
-    match (reply, env.agent) {
-        (Some(reply), _) => drop(writeln!(std::io::stdout(), "{}", reply.to_json())),
-        (None, Agent::Agy) => drop(writeln!(std::io::stdout(), "{{}}")),
-        (None, Agent::Claude) => {}
+    if let Some(reply) = reply {
+        drop(writeln!(std::io::stdout(), "{}", reply.to_json()));
     }
 
     ExitCode::SUCCESS
@@ -284,12 +278,7 @@ fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
 fn main() -> ExitCode {
     let home = var("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let agent = if argv.iter().any(|arg| arg == "--agy") {
-        Agent::Agy
-    } else {
-        Agent::Claude
-    };
-    let env = Env::from_vars(&var, &home).for_agent(agent);
+    let env = Env::from_vars(&var, &home);
 
     match argv.split_first().map(|(arg, rest)| (arg.as_str(), rest)) {
         Some(("agent-gate", rest)) => agent_gate(&env, rest),

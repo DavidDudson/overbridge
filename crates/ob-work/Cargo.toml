@@ -36,6 +36,7 @@ ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stack = { path = "../ob-stack" }
 ob-stacks = { path = "../ob-stacks" }
+ob-task = { path = "../ob-task" }
 ob-view = { path = "../ob-view" }
 ob-turn = { path = "../ob-turn" }
 ob-watch = { path = "../ob-watch" }

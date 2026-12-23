@@ -1,4 +1,4 @@
-//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments]`: the work item gets its own
+//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] [--zero-comments]`: the work item gets its own
 //! workspace, or its existing one is shown.
 //!
 //! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
@@ -7,6 +7,7 @@
 //!
 //! `overbridge start <repo> <id1> <id2>... --many` runs one `overbridge start` child per item, a few at a time (see [`many`]).
 
+use ob_ws::LaunchRole;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -37,7 +38,7 @@ use crate::tab::show_tab;
 mod many;
 mod stack;
 
-const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
+const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
 
 /// How long a git call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
 const GIT_LIMIT: Duration = Duration::from_mins(15);
@@ -342,10 +343,13 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             prompt: first,
             resume: false,
             focus: TabFocus::Background,
+            role: LaunchRole::Implementer,
         },
     )?;
     drop(writeln!(ctx.out, "{name}"));
-    let cwd = tab_spec(ctx, name, &record, first, false)?.main.cwd;
+    let cwd = tab_spec(ctx, name, &record, (LaunchRole::Implementer, first), false)?
+        .main
+        .cwd;
 
     verify_agent(ctx, name, &cwd, first)
 }

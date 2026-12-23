@@ -286,25 +286,8 @@
       "--",
       "fix the build"
     ],
-    "spec": {
-      "argv": [
-        "agy",
-        "--continue",
-        "-i",
-        "fix the build"
-      ],
-      "env": {
-        "OVERBRIDGE_NAME": "w1",
-        "OVERBRIDGE_ROOT": "@ROOT@",
-        "TMPDIR": "@ROOT@/.overbridge/tmp/w1",
-        "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w1"
-      },
-      "cwd": "@ROOT@/w1"
-    },
-    "files": {
-      "claude-config/.claude.json": "{\n  \"projects\": {\n    \"@ROOT@/w1\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}\n",
-      "agy-settings.json": "{\n  \"trustedWorkspaces\": [\n    \"@ROOT@/w1\"\n  ]\n}\n"
-    },
+    "error": "w1 was made for agy, which overbridge no longer runs; remove it with `overbridge rm w1`",
+    "files": {},
     "hooks": [],
     "stderr": ""
   },
@@ -600,7 +583,7 @@
         }
       }
     },
-    "error": "@ROOT@/config.yml:\n  agent-launch: expected a mapping of agent (claude, agy) to env and args",
+    "error": "@ROOT@/config.yml:\n  agent-launch: expected a mapping of agent (claude) to env and args",
     "files": {},
     "hooks": [],
     "stderr": ""

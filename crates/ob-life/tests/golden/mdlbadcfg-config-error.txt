@@ -1,6 +1,6 @@
 exit 1
 overbridge: @ROOT@/config.yml:
-  agent-launch: expected a mapping of agent (claude, agy) to env and args
+  agent-launch: expected a mapping of agent (claude) to env and args
 --- state
 {
   "version": 1,

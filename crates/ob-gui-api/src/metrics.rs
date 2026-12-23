@@ -95,6 +95,13 @@ values! {
     STATE_PLATE = 28,
     /// A button or field.
     CONTROL = 28,
+    /// The widest a transcript's prose and rows grow.
+    READING = 720,
+    /// A tool call row.
+    TOOL_ROW = 24,
+    /// The column of a tool call's verb.
+    VERB_COLUMN = 48,
+    PICKER = 160,
     /// A button's side padding.
     BUTTON_PAD = 10,
     /// The title bar.
@@ -115,6 +122,20 @@ values! {
     TRACK = 5,
     /// The gap between the steps of a lifecycle track.
     TRACK_GAP = 1,
+    /// The thickness of the active tab's underline.
+    TAB_UNDERLINE = 3,
+    /// The status bar, its top border included.
+    STATUS_BAR = 25,
+    /// The mark beside a repo in the status bar.
+    STATUS_MARK = 8,
+    /// The ring that shows how much of a usage limit is spent.
+    USAGE_RING = 14,
+    /// The app's drawing in the title bar.
+    APP_ICON = 32,
+    /// A window narrower than this shows the work column as a tab beside the thread.
+    WORK_TAB_BELOW = 1100,
+    /// A window narrower than this shows the rail in place of the sidebar.
+    RAIL_BELOW = 800,
     /// The length of each arm of the keyboard bracket.
     BRACKET_ARM = 12,
     /// The thickness of the keyboard bracket.

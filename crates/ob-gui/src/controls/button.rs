@@ -1,8 +1,8 @@
 //! `Button`: starts an action.
 
 use gpui::{
-    App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, Window, div, px,
+    App, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::{Disableable as _, FocusableExt as _, Icon, Sizable as _};
@@ -10,6 +10,7 @@ use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::{paint, ring_token, ringed};
+use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -85,8 +86,10 @@ pub(crate) struct Button {
     theme: Theme,
     variant: Variant,
     icon: Option<Lucide>,
+    hint: Option<SharedString>,
     disabled: bool,
     show_focus: bool,
+    handle: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
 
@@ -103,8 +106,10 @@ impl Button {
             theme: theme.clone(),
             variant: Variant::Secondary,
             icon: None,
+            hint: None,
             disabled: false,
             show_focus: false,
+            handle: None,
             on_click: None,
         }
     }
@@ -119,6 +124,12 @@ impl Button {
         self
     }
 
+    /// The key that does the same, drawn after the label.
+    pub(crate) fn hint(mut self, key: impl Into<SharedString>) -> Self {
+        self.hint = Some(key.into());
+        self
+    }
+
     pub(crate) const fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -127,6 +138,12 @@ impl Button {
     /// Draws the focus ring without focus, for the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
+        self
+    }
+
+    /// Takes the keyboard through `handle`, so an overlay can start on it.
+    pub(crate) fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.handle = Some(handle.clone());
         self
     }
 
@@ -141,10 +158,12 @@ impl Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let focus = window
-            .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let focus = self.handle.unwrap_or_else(|| {
+            window
+                .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
         let focused = focus.is_focused(window) && window.last_input_was_keyboard();
         let look = look(self.variant, self.disabled);
         let colour = |token| paint(&self.theme, token);
@@ -171,7 +190,18 @@ impl RenderOnce for Button {
                 self.icon
                     .map(|icon| Icon::new(icon).with_size(px(f32::from(size::ICON)))),
             )
-            .child(self.label.clone());
+            .child(self.label.clone())
+            .children(self.hint.map(|key| {
+                let ink = if self.variant == Variant::Primary && !self.disabled {
+                    Token::PrimaryInk
+                } else {
+                    Token::InkMuted
+                };
+                div()
+                    .typeset(text::READOUT)
+                    .text_color(colour(Some(ink)))
+                    .child(key)
+            }));
         let button = gpui_component::button::Button::new(self.id)
             .custom(variant)
             .track_focus(&focus)

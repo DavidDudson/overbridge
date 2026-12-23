@@ -42,6 +42,7 @@ mod host;
 mod hosted;
 mod hosted_net;
 mod icebox;
+mod inbox_wake;
 mod keep;
 mod keep_fault;
 mod keep_tabs;
@@ -183,7 +184,7 @@ impl std::fmt::Debug for Io<'_> {
     }
 }
 
-/// What every command needs besides its arguments: where it runs, when, where it prints and what it types into.
+/// What every command needs besides its arguments: where it runs, when, where it prints and the multiplexer it drives.
 pub(crate) struct Ctx<'ctx> {
     pub(crate) env: &'ctx Env,
     pub(crate) now_ms: u64,

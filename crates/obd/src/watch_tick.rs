@@ -9,6 +9,7 @@
 //! two entries with a trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, which goes first can differ.
 
 use crate::pass;
+use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::{PrContext, parse_utc};
@@ -130,7 +131,7 @@ pub trait WatchAgents {
     fn clean(&self, ws: &str) -> bool;
     /// Whether the workspace has its agent pane open.
     fn has_agent_pane(&self, ws: &str) -> bool;
-    /// Results were just typed into `ws` for checks it waits on.
+    /// Results were just delivered to `ws` for checks it waits on.
     fn waits_on_checks(&self, ws: &str) -> bool;
     /// The tab in view: never removed under the user.
     fn focused(&self) -> Option<String>;
@@ -160,24 +161,18 @@ pub trait WatchActs {
     fn is_removing(&self, item: &Workspace) -> bool;
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
-    /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
+    /// Hand `prompt` to the entry's workspace: put it in its inbox, reopen its agent, or recreate the workspace. Says what it did.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered.
     fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure>;
-    /// Type `prompt` into the live agent of `ws`; never reopens a tab or recreates a workspace.
+    /// Put `prompt` in the inbox of the live agent of `ws`; never reopens a tab or recreates a workspace.
     ///
     /// # Errors
     ///
-    /// Returns `Err` when the prompt cannot be typed into the agent.
+    /// Returns `Err` when the prompt cannot be delivered to the agent.
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure>;
-    /// Thaw an iceboxed workspace.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the workspace cannot be thawed.
-    fn thaw(&mut self, ws: &str) -> Result<(), pass::Failure>;
 }
 
 /// What one tick reads and does; tests fake every part.
@@ -190,7 +185,7 @@ impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPo
 pub struct Fired {
     /// The watch key.
     pub key: String,
-    /// What was typed.
+    /// What was sent.
     pub prompt: String,
     /// What happened.
     pub outcome: String,
@@ -229,6 +224,16 @@ fn actionable(port: &impl WatchPort, item: Option<&Workspace>) -> bool {
     item.is_some_and(|item| {
         item.review.is_none() && !port.is_removing(item) && item.iceboxed.is_none()
     })
+}
+
+/// A workspace a task can be sent to: actionable, or iceboxed for a reason a task thaws.
+fn takes_tasks(port: &impl WatchPort, item: &Workspace) -> bool {
+    item.review.is_none()
+        && !port.is_removing(item)
+        && item
+            .iceboxed
+            .as_ref()
+            .is_none_or(|ice| ob_watch::thaws(&ice.reason(), WakeClass::Task))
 }
 
 /// The open row of `slug#pr` in `read`, matched without case.
@@ -815,14 +820,14 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 i128::from(now).saturating_sub(i128::from(at)) < i128::from(AGENT_START_GRACE_MS)
             });
         let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
-        // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
+        // a removed workspace comes back, a frozen or departing one waits, and a running or asking agent finishes first; one
         // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
         // next tick, once the agent rests again
         triggers.is_empty()
             || messaged.contains(&entry.ws)
             || retry_held(entry, now)
             || item.is_some_and(|item| {
-                !actionable(&*self.port, Some(item))
+                !takes_tasks(&*self.port, item)
                     || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
             })
     }

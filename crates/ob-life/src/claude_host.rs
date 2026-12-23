@@ -3,6 +3,7 @@
 //! Once the host has the session, the keyboard goes to it in raw mode, a resize of the pane reaches it, and closing the pane (SIGHUP
 //! or SIGTERM) asks it to stop the agent. The agent keeps running when this client goes.
 
+use ob_ws::LaunchRole;
 use std::cell::RefCell;
 use std::io::{Read as _, Write as _};
 use std::sync::Arc;
@@ -75,7 +76,7 @@ impl Screen {
         let api = self.api.clone();
         let id = self.id.clone();
 
-        std::thread::spawn(move || type_into(&api, &id));
+        std::thread::spawn(move || forward_input(&api, &id));
     }
 
     /// Tell the session when the pane resizes, and stop its agent when the pane closes.
@@ -89,7 +90,7 @@ impl Screen {
 }
 
 /// Forward the keyboard to the session until it closes.
-fn type_into(api: &SocketApi, id: &str) {
+fn forward_input(api: &SocketApi, id: &str) {
     let mut buf = [0_u8; INPUT_CHUNK];
     let mut input = std::io::stdin().lock();
 
@@ -167,7 +168,7 @@ pub(crate) fn attempt(
     ctx: &mut Ctx<'_>,
     api: &SocketApi,
     ws: &str,
-    first: &[String],
+    (role, first): (LaunchRole, &[String]),
     env: &Vars,
 ) -> Result<Option<i32>, Failure> {
     let var = ctx.var;
@@ -176,7 +177,7 @@ pub(crate) fn attempt(
     let invoke_for = |args: &[String]| {
         let mut guard = shared.borrow_mut();
 
-        invoke(&mut guard, ws, args, env).map_err(InvocationError::of)
+        invoke(&mut guard, ws, role, args, env).map_err(InvocationError::of)
     };
     let hosted = Hosted {
         ws,

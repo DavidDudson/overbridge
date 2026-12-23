@@ -1,4 +1,4 @@
-//! `overbridge start <repo> <id>... --many [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy]
+//! `overbridge start <repo> <id>... --many [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude]
 //! [--zero-comments]`: one `overbridge start` child per item (see [`crate::start_many`] for the scheduling), one table of outcomes, exit 1 unless
 //! every item started. The children are this program run again, so the state lock and git do the serialising.
 

@@ -12,7 +12,7 @@ use crate::extra::Extra;
 
 open_enum! {
     /// The agent a workspace runs.
-    AgentKind { Claude => "claude", Agy => "agy" }
+    AgentKind { Claude => "claude" }
 }
 
 open_enum! {
@@ -72,6 +72,7 @@ open_enum! {
         Paused => "paused",
         LocalReview => "local review",
         CheckWait => "check-wait",
+        InboxWait => "inbox-wait",
     }
 }
 
@@ -269,6 +270,59 @@ pub struct CleanupMark {
     pub extra: Extra,
 }
 
+open_enum! {
+    /// What a task is for.
+    TaskKind {
+        Impl => "impl",
+        Commit => "commit",
+        Ack => "ack",
+        Ci => "ci",
+        Conflict => "conflict",
+        Ac => "ac",
+    }
+}
+
+open_enum! {
+    /// How a task ended.
+    TaskResult {
+        Done => "done",
+        Obsolete => "obsolete",
+        Skipped => "skipped",
+        Blocked => "blocked",
+        Failed => "failed",
+    }
+}
+
+/// A task's resolution, with the reason for anything but `done`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Resolution {
+    pub result: TaskResult,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub at: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One entry of a workspace's task list. The title and note are agent text: keep them out of history, stats and perf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    pub id: u64,
+    pub title: String,
+    pub kind: TaskKind,
+    /// The tasks that must be met before this one starts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<u64>,
+    pub created: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<Resolution>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
 /// A spot of a diff the agent marked as the riskiest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RiskMark {
@@ -366,6 +420,8 @@ pub struct Workspace {
     /// The workspace opted in to language servers (`overbridge lsp enable`). Servers never start for a workspace without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lsp: Option<LspOptIn>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<Task>,
     #[serde(flatten)]
     pub extra: Extra,
 }

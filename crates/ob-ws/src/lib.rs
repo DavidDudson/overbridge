@@ -4,7 +4,6 @@
 mod admin;
 mod agent_settings;
 mod agent_state;
-mod agy;
 mod brief;
 mod claude_trust;
 mod file_links;
@@ -28,10 +27,6 @@ pub use agent_settings::{
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
 };
 pub use agent_state::{AgentDetail, agent_detail, agent_state, agent_state_path, at_rest};
-pub use agy::{
-    AgyScaffold, AgySkill, REQUIRED_SKILLS, TrustError, agy_args, agy_hooks, agy_skills, agy_trust,
-    agy_untrust, copy_agy_skills, scaffold_agy,
-};
 pub use brief::{
     Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
     parse_gh_repos, render_brief, repo_table, wording_from_root, zero_comments_section,
@@ -48,8 +43,8 @@ pub use keep::{
     pane_title, placement, plan_reopen,
 };
 pub use launch::{
-    CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, ModelVerdict, ProbeRun,
-    code_mode_default, env_name_fault, is_empty_launch, launch_fault, launch_from_flags,
+    CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, LaunchRole, ModelVerdict,
+    ProbeRun, code_mode_default, env_name_fault, is_empty_launch, launch_fault, launch_from_flags,
     launch_model, launch_of, layer_launch, layer_role, merge_launch, model_fault,
     only_model_changed, only_shorthands, parse_env_pairs, probe_models, role_launch,
     uses_claude_only, with_model,
@@ -61,9 +56,8 @@ pub use plugins::{
 };
 pub use precommit::{Git, pre_commit_replacement, with_base};
 pub use problems::{
-    KnownMarketplace, PluginProblems, agy_plugin_problems, bundled_mod_problems,
-    hollow_plugin_problems, parse_known_marketplaces, plugin_problems, required_skill_problems,
-    skill_dirs,
+    KnownMarketplace, PluginProblems, bundled_mod_problems, hollow_plugin_problems,
+    parse_known_marketplaces, plugin_problems, required_skill_problems, skill_dirs,
 };
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,

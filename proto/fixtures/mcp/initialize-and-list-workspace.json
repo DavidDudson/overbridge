@@ -203,6 +203,192 @@
             }
           },
           {
+            "name": "task_add",
+            "description": "Add a task to this workspace's list; prints its id. kind=ac records an acceptance criterion.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "description": "What the task is [string, e.g. \"Add the store\"]"
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "impl (default), commit, ack, ci, conflict or ac [string, e.g. \"ac\"]"
+                },
+                "after": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Ids of the tasks it waits on [array of strings, or one comma-separated string, e.g. [1]]"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "task_dep",
+            "description": "Make one task wait on another.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "The task that waits [number or string, e.g. 2]"
+                },
+                "on": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "The task it waits on [number or string, e.g. 1]"
+                }
+              },
+              "required": [
+                "id",
+                "on"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "task_start",
+            "description": "Start a task, reopening it when it was resolved. Refused while it waits on another.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Task id [number or string, e.g. 1]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "task_resolve",
+            "description": "End a task. A failed task stays in the left count; a blocked one is listed apart.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Task id [number or string, e.g. 1]"
+                },
+                "resolution": {
+                  "type": "string",
+                  "description": "done, obsolete, skipped, blocked or failed [string, e.g. \"done\"]"
+                },
+                "note": {
+                  "type": "string",
+                  "description": "Why; required for anything but done [string, e.g. \"Covered by task 2\"]"
+                }
+              },
+              "required": [
+                "id",
+                "resolution"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "task_ls",
+            "description": "Every task of this workspace's list, resolved ones included.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "task_status",
+            "description": "Tasks left and blocked, and acceptance criteria met, skipped and open.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "start",
             "description": "Open a workspace for a work item (repo + id), for a task with no item (repo + task + prompt), or for a stack (repo + stack=true + ids, bottom first). Returns once its tab is open.",
             "inputSchema": {
@@ -262,7 +448,7 @@
                 },
                 "agent": {
                   "type": "string",
-                  "description": "claude or agy [string]"
+                  "description": "claude [string]"
                 },
                 "zero-comments": {
                   "type": "boolean",
@@ -1675,6 +1861,33 @@
             }
           },
           {
+            "name": "propose_withdraw",
+            "description": "Withdraw one open proposal, such as one whose change was made another way. Changes no file. Refuses a decided or already applied one.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Proposal number from propose_add or propose_status [number or string, e.g. 3]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "comment_recommend_table",
             "description": "Zero-comments mode's end-of-work step: read proposed comments from a JSON file ([{file, line, text, why}]), cap them at three per file and return the numbered table. Refuses when the mode is off.",
             "inputSchema": {
@@ -1938,7 +2151,7 @@
           },
           {
             "name": "inbox_read",
-            "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here when it could not be typed into the session.",
+            "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here.",
             "inputSchema": {
               "type": "object",
               "properties": {

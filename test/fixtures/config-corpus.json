@@ -9315,215 +9315,7 @@
     "kind": "root",
     "yaml": "agent: agy\n",
     "expect": {
-      "ok": {
-        "file": "config.yml",
-        "owners": {},
-        "repos": {},
-        "skillExtensions": [],
-        "personaDirs": [],
-        "guard": {
-          "readPaths": [],
-          "readRootConfig": true,
-          "browserMcp": false,
-          "deny": [],
-          "requireCheck": [
-            "tsc",
-            "vue-tsc",
-            "eslint",
-            "oxlint",
-            "vitest",
-            "jest",
-            "nx",
-            "playwright",
-            "ng",
-            "ngc",
-            "ng-packagr",
-            "karma",
-            "cypress",
-            "webpack",
-            "vite",
-            "esbuild",
-            "rollup",
-            "rspack",
-            "turbo",
-            "storybook",
-            "bun test"
-          ],
-          "requireCheckScripts": [
-            "build",
-            "test",
-            "lint",
-            "typecheck",
-            "e2e",
-            "compile",
-            "check",
-            "verify",
-            "ci",
-            "tsc"
-          ]
-        },
-        "githubOrgs": [],
-        "checkClasses": [
-          {
-            "name": "high",
-            "icon": "󰜷"
-          },
-          {
-            "name": "normal",
-            "icon": "󰜋",
-            "default": true
-          },
-          {
-            "name": "low",
-            "icon": "󰜮",
-            "background": true
-          }
-        ],
-        "agent": "agy",
-        "agentRules": [],
-        "cpuPriority": true,
-        "reap": true,
-        "agentGate": {
-          "enabled": true,
-          "maxRunning": 6,
-          "maxCpuPercent": 85,
-          "waitSeconds": 600
-        },
-        "checkWake": {
-          "enabled": true,
-          "agentWaitSeconds": 30,
-          "iceboxAfterMinutes": 10
-        },
-        "agentLaunch": {},
-        "bundledMods": true,
-        "prices": {},
-        "perf": {
-          "idleDays": 7,
-          "liveExport": true,
-          "usageIntervalSeconds": 60
-        },
-        "logs": {
-          "level": "info",
-          "maxSize": 5242880,
-          "maxFiles": 5,
-          "maxTotal": 209715200,
-          "maxAge": 1209600000
-        },
-        "timeouts": {
-          "pass": 120,
-          "job": 600,
-          "refresh": 180,
-          "gh": 60,
-          "git": 30,
-          "query": 15
-        },
-        "watch": {
-          "enabled": true,
-          "idleMinutes": 10,
-          "localReview": true,
-          "localReviewIdleMinutes": 30,
-          "bots": [
-            {
-              "regex": "^coderabbitai$",
-              "flags": "i"
-            },
-            {
-              "regex": "^copilot-pull-request-reviewer$",
-              "flags": "i"
-            },
-            {
-              "regex": "^claude$",
-              "flags": "i"
-            }
-          ],
-          "nudge": true,
-          "nudgeCooldownMinutes": 30,
-          "nudgeMax": 3,
-          "nudgeThaw": false,
-          "draftHoldHours": 24,
-          "skipMainRed": true,
-          "conditionalPoll": true,
-          "landedRefresh": true,
-          "reconcileMinutes": 5,
-          "webhooks": {
-            "enabled": false,
-            "port": 47821,
-            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
-            "secretCommand": [],
-            "maxBodyKb": 256,
-            "events": [
-              "pull_request",
-              "pull_request_review",
-              "pull_request_review_comment",
-              "issue_comment",
-              "check_suite",
-              "check_run",
-              "push"
-            ]
-          }
-        },
-        "reviewEnv": {
-          "enabled": false,
-          "maxActive": 3,
-          "includeTeams": false
-        },
-        "reclaim": {
-          "enabled": true,
-          "cpuPercent": 80,
-          "memoryPercent": 80,
-          "samples": 3,
-          "graceSeconds": 5,
-          "machine": {
-            "enabled": true,
-            "dryRun": false,
-            "cpuLimit": 90,
-            "memoryPercent": 92,
-            "memoryCritical": 97,
-            "swapRate": 500,
-            "psiMemory": 25,
-            "psiCpu": 0,
-            "samples": 3,
-            "clearSamples": 4,
-            "cooldownSeconds": 60,
-            "sleepMaxSeconds": 600,
-            "pause": true,
-            "pauseDieSeconds": 3600,
-            "minShare": 3,
-            "protect": []
-          }
-        },
-        "ghBulk": {
-          "enabled": true,
-          "metaTtlSeconds": 600,
-          "metaStaleSeconds": 3600,
-          "stateTtlSeconds": 20,
-          "stateSettledTtlSeconds": 120,
-          "searchTtlSeconds": 120,
-          "missingTtlSeconds": 60,
-          "immutableTtlSeconds": 0,
-          "lowRemaining": 300,
-          "maxEntries": 5000,
-          "nudge": true,
-          "windowSeconds": 120
-        },
-        "nativeTools": {
-          "mode": "ban",
-          "allow": []
-        },
-        "request": {
-          "enabled": true,
-          "allow": [],
-          "env": [],
-          "maxPending": 3,
-          "expirySeconds": 600,
-          "timeoutSeconds": 120,
-          "maxPerHour": 20,
-          "outputBytes": 65536,
-          "grantHours": 12,
-          "prompts": false,
-          "promptTimeoutSeconds": 300
-        }
-      }
+      "err": "config.yml:\n  agent: expected one of claude (got \"agy\")"
     }
   },
   {
@@ -9539,13 +9331,13 @@
     "kind": "root",
     "yaml": "agent: gemini\n",
     "expect": {
-      "err": "config.yml:\n  agent: expected one of claude, agy (got \"gemini\")"
+      "err": "config.yml:\n  agent: expected one of claude (got \"gemini\")"
     }
   },
   {
     "name": "agent-rules",
     "kind": "root",
-    "yaml": "agent-rules:\n  - { agent: agy, priority: [p1], labels: [x], parent: ['a/b#3'] }\n",
+    "yaml": "agent-rules:\n  - { agent: claude, priority: [p1], labels: [x], parent: ['a/b#3'] }\n",
     "expect": {
       "ok": {
         "file": "config.yml",
@@ -9614,7 +9406,7 @@
         "agent": "claude",
         "agentRules": [
           {
-            "agent": "agy",
+            "agent": "claude",
             "priority": [
               "p1"
             ],
@@ -9776,7 +9568,7 @@
     "kind": "root",
     "yaml": "agent-rules:\n  - { agent: nope, parent: ['#4', ' 5 '] }\n  - { agent: claude }\n  - x\n  - { agent: claude, wat: 1, labels: [a] }\n",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude, agy (got \"nope\")\n  agent-rules[0].parent[0]: \"#4\" names no repo; write a GitHub issue as owner/repo#4, since the rules apply to every repo\n  agent-rules[0].parent[1]: \" 5 \" names no repo; write a GitHub issue as owner/repo#5, since the rules apply to every repo\n  agent-rules[1]: set at least one of priority, labels, parent; the top-level agent is the default for every item\n  agent-rules[2]: expected a mapping with agent and at least one of priority, labels, parent\n  agent-rules[3].wat: unknown key (allowed: agent, priority, labels, parent)"
+      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude (got \"nope\")\n  agent-rules[0].parent[0]: \"#4\" names no repo; write a GitHub issue as owner/repo#4, since the rules apply to every repo\n  agent-rules[0].parent[1]: \" 5 \" names no repo; write a GitHub issue as owner/repo#5, since the rules apply to every repo\n  agent-rules[1]: set at least one of priority, labels, parent; the top-level agent is the default for every item\n  agent-rules[2]: expected a mapping with agent and at least one of priority, labels, parent\n  agent-rules[3].wat: unknown key (allowed: agent, priority, labels, parent)"
     }
   },
   {
@@ -10019,7 +9811,7 @@
     "kind": "root",
     "yaml": "agent-launch:\n  claude:\n    env: { OVERBRIDGE_X: 1, '1A': x, OK: [1] }\n  wat: {}\n  agy: x\n",
     "expect": {
-      "err": "config.yml:\n  agent-launch.wat: unknown key (allowed: claude, agy)\n  agent-launch.claude.env.OVERBRIDGE_X: OVERBRIDGE_* variables are set by overbridge\n  agent-launch.claude.env.1A: expected a name made of letters, digits and _, not starting with a digit\n  agent-launch.claude.env.OK: expected a string, number or boolean\n  agent-launch.agy: expected a mapping with env and args"
+      "err": "config.yml:\n  agent-launch.wat: unknown key (allowed: claude)\n  agent-launch.agy: unknown key (allowed: claude)\n  agent-launch.claude.env.OVERBRIDGE_X: OVERBRIDGE_* variables are set by overbridge\n  agent-launch.claude.env.1A: expected a name made of letters, digits and _, not starting with a digit\n  agent-launch.claude.env.OK: expected a string, number or boolean"
     }
   },
   {
@@ -10035,7 +9827,7 @@
     "kind": "root",
     "yaml": "agent-launch: x\n",
     "expect": {
-      "err": "config.yml:\n  agent-launch: expected a mapping of agent (claude, agy) to env and args"
+      "err": "config.yml:\n  agent-launch: expected a mapping of agent (claude) to env and args"
     }
   },
   {
@@ -10266,9 +10058,9 @@
   {
     "name": "agent-roles bad",
     "kind": "root",
-    "yaml": "agent-roles:\n  wat: {}\n  reviewer: { model: -x, effort: huge, speed: 1 }\n  summaries: x\n",
+    "yaml": "agent-roles:\n  wat: {}\n  reviewer: { model: -x, effort: huge, speed: 1 }\n  check-wake: x\n",
     "expect": {
-      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake, summaries, dependency-bumps)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.summaries: expected a mapping with model and effort"
+      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
     }
   },
   {
@@ -18093,7 +17885,7 @@
     "kind": "root",
     "yaml": "version: 3\nwat: 1\nreap: 1\nagent: x\n",
     "expect": {
-      "err": "config.yml:\n  wat: unknown key, did you mean 'watch'?\n  version: unsupported version 3 (this overbridge reads version 1)\n  agent: expected one of claude, agy (got \"x\")\n  reap: expected true or false"
+      "err": "config.yml:\n  wat: unknown key, did you mean 'watch'?\n  version: unsupported version 3 (this overbridge reads version 1)\n  agent: expected one of claude (got \"x\")\n  reap: expected true or false"
     }
   },
   {
@@ -31888,7 +31680,7 @@
   {
     "name": "ts-test 131: root",
     "kind": "root",
-    "yaml": "{\"agent-rules\":[{\"agent\":\"agy\",\"priority\":[\"Low\"],\"labels\":[\"tech-debt\"]},{\"agent\":\"claude\",\"parent\":[\"ENG-1\"]}]}",
+    "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"priority\":[\"Low\"],\"labels\":[\"tech-debt\"]},{\"agent\":\"claude\",\"parent\":[\"ENG-1\"]}]}",
     "expect": {
       "ok": {
         "file": "config.yml",
@@ -31957,7 +31749,7 @@
         "agent": "claude",
         "agentRules": [
           {
-            "agent": "agy",
+            "agent": "claude",
             "priority": [
               "Low"
             ],
@@ -32123,7 +31915,7 @@
   {
     "name": "ts-test 132: root",
     "kind": "root",
-    "yaml": "{\"agent\":\"agy\"}",
+    "yaml": "{\"agent\":\"claude\"}",
     "expect": {
       "ok": {
         "file": "config.yml",
@@ -32189,7 +31981,7 @@
             "background": true
           }
         ],
-        "agent": "agy",
+        "agent": "claude",
         "agentRules": [],
         "cpuPriority": true,
         "reap": true,
@@ -32365,13 +32157,13 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"codex\",\"labels\":[\"x\"]}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude, agy (got \"codex\")"
+      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude (got \"codex\")"
     }
   },
   {
     "name": "ts-test 137: root",
     "kind": "root",
-    "yaml": "{\"agent-rules\":[{\"agent\":\"agy\"}]}",
+    "yaml": "{\"agent-rules\":[{\"agent\":\"claude\"}]}",
     "expect": {
       "err": "config.yml:\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
     }
@@ -32379,7 +32171,7 @@
   {
     "name": "ts-test 138: root",
     "kind": "root",
-    "yaml": "{\"agent-rules\":[{\"agent\":\"agy\",\"label\":[\"x\"]}]}",
+    "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"label\":[\"x\"]}]}",
     "expect": {
       "err": "config.yml:\n  agent-rules[0].label: unknown key, did you mean 'labels'?\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
     }
@@ -32387,7 +32179,7 @@
   {
     "name": "ts-test 139: root",
     "kind": "root",
-    "yaml": "{\"agent-rules\":[{\"agent\":\"agy\",\"labels\":\"tech-debt\"}]}",
+    "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"labels\":\"tech-debt\"}]}",
     "expect": {
       "err": "config.yml:\n  agent-rules[0].labels: expected a list of strings\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
     }
@@ -32395,7 +32187,7 @@
   {
     "name": "ts-test 140: root",
     "kind": "root",
-    "yaml": "{\"agent-rules\":[{\"agent\":\"agy\",\"parent\":[\"#42\"]}]}",
+    "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"parent\":[\"#42\"]}]}",
     "expect": {
       "err": "config.yml:\n  agent-rules[0].parent[0]: \"#42\" names no repo; write a GitHub issue as owner/repo#42, since the rules apply to every repo"
     }

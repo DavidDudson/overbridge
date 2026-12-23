@@ -10,7 +10,6 @@ use serde_json::Value;
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::layout::{BAD_LEADER, repos_table};
-use crate::send::flat_line;
 
 /// Every key bound to an action; the first key of an action is the one the legend shows (`KEYS`).
 const KEYS: &[(&str, &[&str])] = &[
@@ -354,6 +353,41 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Whether JavaScript's `trim` strips `letter`: its white space and line terminators.
+const fn is_js_space(letter: char) -> bool {
+    matches!(
+        letter,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// `flatLine`: `text` as one line, each run of control characters (newline, carriage return, escape) one space, trimmed.
+fn flat_line(text: &str) -> String {
+    let mut flat = String::new();
+    let mut in_run = false;
+
+    for letter in text.chars() {
+        if letter.is_ascii_control() {
+            if !in_run {
+                flat.push(' ');
+            }
+            in_run = true;
+        } else {
+            flat.push(letter);
+            in_run = false;
+        }
+    }
+
+    flat.trim_matches(is_js_space).to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -393,7 +427,7 @@ mod tests {
         let fixture = fixture();
 
         for pane in PANES {
-            let owned: serde_json::Map<String, Value> = (33_u8..127)
+            let owned: serde_json::Map<String, Value> = (32_u8..127)
                 .filter_map(|code| {
                     let key = char::from(code).to_string();
 

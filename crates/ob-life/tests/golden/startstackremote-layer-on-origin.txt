@@ -32,8 +32,7 @@ overbridge: 6-add-more-things already exists on origin; pull an existing stack w
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

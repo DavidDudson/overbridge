@@ -1,13 +1,13 @@
 //! The wake tick's rules.
 //!
-//! Which finished batches are ready, what a lost run is, the text typed into the agent and stored in its inbox, and what a
+//! Which finished batches are ready, what a lost run is, the text delivered to the agent and stored in its inbox, and what a
 //! workspace's queued checks call for now. Pure; `obd` does the I/O. Replayed from `proto/fixtures/wake/cases.json`.
 
 use crate::wake::{Batch, Check, Entry, GAVE_UP, Outcome, Pending, Settled};
 
-/// `LOST_AFTER_MS` is in [`crate::wake`]; a delivery refused this often gives up typing.
+/// `LOST_AFTER_MS` is in [`crate::wake`]; a delivery refused this often gives up.
 pub const GIVE_UP_ATTEMPTS: u64 = 8;
-/// A delivery older than this since the batch finished gives up typing.
+/// A delivery older than this since the batch finished gives up.
 pub const GIVE_UP_AFTER_MS: u64 = 60 * 60_000;
 /// The first gap after a refused delivery.
 pub const REFUSED_RETRY_MS: u64 = 30_000;
@@ -181,7 +181,7 @@ fn bad_list(bad: &[&Entry]) -> (String, String) {
     (list, more)
 }
 
-/// The line typed into the agent; `marker` is the watch's turn marker.
+/// The line handed to the agent; `marker` is the watch's turn marker.
 #[must_use]
 pub fn prompt(batches: &[Batch], report_path: &str, marker: &str) -> String {
     let entries = entries_of(batches);
@@ -201,7 +201,7 @@ pub fn prompt(batches: &[Batch], report_path: &str, marker: &str) -> String {
     };
 
     format!(
-        "{head}{next} When a check says it is queued, end your turn again: the result is typed in here."
+        "{head}{next} When a check says it is queued, end your turn again: the result is delivered here."
     )
 }
 
@@ -289,7 +289,7 @@ pub fn event_id(batches: &[Batch]) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Deliver,
-    Thaw,
+    Store,
     Icebox,
     Wait,
 }
@@ -300,7 +300,7 @@ impl Step {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Deliver => "deliver",
-            Self::Thaw => "thaw",
+            Self::Store => "store",
             Self::Icebox => "icebox",
             Self::Wait => "wait",
         }
@@ -310,7 +310,7 @@ impl Step {
 /// What the queue holds for a workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Queued {
-    /// A finished check's result waits to be typed.
+    /// A finished check's result waits to be delivered.
     pub ready: bool,
     /// A queued check has not finished.
     pub pending: bool,
@@ -325,20 +325,12 @@ pub struct Seat {
     pub focused: bool,
 }
 
-/// Whether, and why, the workspace is iceboxed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ice {
-    No,
-    ForChecks,
-    Otherwise,
-}
-
 /// What the tick knows about one workspace's queued checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facts {
     pub queued: Queued,
     pub seat: Seat,
-    pub ice: Ice,
+    pub iceboxed: bool,
     pub agent_busy: bool,
     pub resting_ms: Option<i64>,
     pub icebox_after_minutes: i64,
@@ -348,22 +340,19 @@ pub struct Facts {
 #[must_use]
 pub fn step(facts: &Facts) -> Step {
     if facts.queued.ready {
-        return match facts.ice {
-            Ice::ForChecks => Step::Thaw,
-            Ice::Otherwise => Step::Wait,
-            Ice::No if facts.agent_busy => Step::Wait,
-            Ice::No => Step::Deliver,
+        return if facts.iceboxed {
+            Step::Store
+        } else if facts.agent_busy {
+            Step::Wait
+        } else {
+            Step::Deliver
         };
     }
     let idle = facts.resting_ms.is_some_and(|rest| {
         facts.icebox_after_minutes > 0 && rest >= facts.icebox_after_minutes.saturating_mul(60_000)
     });
 
-    if facts.queued.pending
-        && idle
-        && facts.seat.ordinary
-        && !facts.seat.focused
-        && facts.ice == Ice::No
+    if facts.queued.pending && idle && facts.seat.ordinary && !facts.seat.focused && !facts.iceboxed
     {
         Step::Icebox
     } else {

@@ -238,7 +238,38 @@ impl Token {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
     colors: BTreeMap<Token, Rgb>,
+    shadow: Shadow,
 }
+
+/// The shadow under a floating surface, as the design states it in CSS; nothing that rests on a pane casts one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shadow {
+    pub color: Rgb,
+    pub alpha: u8,
+    pub offset_y: u16,
+    pub blur: u16,
+    pub spread: u16,
+}
+
+/// A soft drop under the surface, in `color` at `alpha`.
+const fn drop_shadow(color: u32, alpha: u8) -> Shadow {
+    Shadow {
+        color: Rgb::from_hex(color),
+        alpha,
+        offset_y: 8,
+        blur: 24,
+        spread: 0,
+    }
+}
+
+/// High contrast draws a 1px white ring in place of a drop.
+const RING: Shadow = Shadow {
+    color: Rgb::from_hex(0x00ff_ffff),
+    alpha: 0xff,
+    offset_y: 0,
+    blur: 0,
+    spread: 1,
+};
 
 /// Darcula, in the order of [`Token::all`]: the design artboard's greys, blues and statuses, syntax and ANSI from the `JetBrains`
 /// scheme. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
@@ -409,6 +440,7 @@ struct Builtin {
     name: &'static str,
     title: &'static str,
     colors: &'static [u32; TOKEN_COUNT],
+    shadow: Shadow,
 }
 
 /// Every built-in theme, the default first.
@@ -417,16 +449,19 @@ const BUILTINS: [Builtin; 3] = [
         name: "darcula",
         title: "Darcula",
         colors: &DARCULA,
+        shadow: drop_shadow(0, 0x80),
     },
     Builtin {
         name: "daylight",
         title: "Daylight",
         colors: &DAYLIGHT,
+        shadow: drop_shadow(0x0012_171c, 0x40),
     },
     Builtin {
         name: "contrast",
         title: "High contrast",
         colors: &CONTRAST,
+        shadow: RING,
     },
 ];
 
@@ -437,6 +472,7 @@ impl Builtin {
                 .zip(self.colors)
                 .map(|(token, hex)| (token, Rgb::from_hex(*hex)))
                 .collect(),
+            shadow: self.shadow,
         }
     }
 }
@@ -472,6 +508,18 @@ impl Theme {
     #[must_use]
     pub fn color(&self, token: Token) -> Rgb {
         self.colors.get(&token).copied().unwrap_or(Rgb::from_hex(0))
+    }
+
+    /// The veil behind a dialog and its opacity: near black in every theme.
+    #[must_use]
+    pub const fn scrim(&self) -> (Rgb, u8) {
+        (Rgb::from_hex(0x001e_1f20), 0xc0)
+    }
+
+    /// The shadow of a menu, dialog, tooltip or notice.
+    #[must_use]
+    pub const fn shadow(&self) -> Shadow {
+        self.shadow
     }
 
     /// Replaces the colour of the token a theme file calls `name`.
@@ -529,6 +577,7 @@ impl Theme {
             Token::Primary,
             4.5,
         ));
+        checks.push(check("badge", Token::Deck, Token::StatusAttention, 4.5));
         for surface in [
             Token::AttentionGround,
             Token::FailedGround,
@@ -537,7 +586,6 @@ impl Theme {
         ] {
             checks.push(check("label on a fill", Token::InkBright, surface, 4.5));
         }
-        checks.push(check("diff sign", Token::InkMuted, Token::DiffAdded, 4.5));
         for surface in [Token::Deck, Token::Hull] {
             for outline in [Token::Edge, Token::Focus] {
                 checks.push(check("outline", outline, surface, 3.0));
@@ -592,6 +640,27 @@ pub struct ContrastCheck {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn each_built_in_theme_keeps_the_designs_shadow() {
+        let cases = [
+            ("darcula", (0x0000_0000, 0x80, 8, 24, 0)),
+            ("daylight", (0x0012_171c, 0x40, 8, 24, 0)),
+            ("contrast", (0x00ff_ffff, 0xff, 0, 0, 1)),
+        ];
+
+        for (name, expected) in cases {
+            let shadow = Theme::builtin(name).expect("a built-in").shadow();
+            let drawn = (
+                shadow.color.hex(),
+                shadow.alpha,
+                shadow.offset_y,
+                shadow.blur,
+                shadow.spread,
+            );
+            assert_eq!(drawn, expected, "{name}");
+        }
+    }
+
     use super::*;
 
     fn darcula(token: Token) -> Rgb {

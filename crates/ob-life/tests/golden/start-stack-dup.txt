@@ -32,8 +32,7 @@ overbridge: 5 is listed twice in --stack
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

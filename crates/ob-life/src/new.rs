@@ -1,6 +1,7 @@
-//! `overbridge new <name> [-r repo]... [--agent claude|agy]`: an empty workspace, its trust, files and worktrees, then its
+//! `overbridge new <name> [-r repo]... [--agent claude]`: an empty workspace, its trust, files and worktrees, then its
 //! background tab (`createWorkspace` in `src/commands.ts`).
 
+use ob_ws::LaunchRole;
 use std::path::Path;
 
 use ob_mux::TabFocus;
@@ -13,10 +14,10 @@ use crate::failure::Failure;
 use crate::opening::{Opening, require_tab};
 use crate::state::{read_state_value, read_workspace, with_state, workspaces_of};
 
-const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)";
+const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
 /// The agents a workspace can run.
-pub(crate) const AGENTS: [&str; 2] = ["claude", "agy"];
+pub(crate) const AGENTS: [&str; 1] = ["claude"];
 
 /// Whether `name` is a workspace name: `NAME_RE` of `src/paths.ts`.
 pub(crate) fn valid_name(name: &str) -> bool {
@@ -28,7 +29,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
         && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
 }
 
-pub(crate) use ob_launch::{agy_settings, claude_config, non_empty};
+pub(crate) use ob_launch::{claude_config, non_empty};
 
 /// The agent the root config runs for a new workspace.
 fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
@@ -138,7 +139,7 @@ pub(crate) fn create_workspace(
 
         Ok(())
     })?;
-    let finished = finish_claimed(ctx, name, repos, &agent, (&config, &root, &folder));
+    let finished = finish_claimed(ctx, name, repos, (&config, &root, &folder));
 
     if finished.is_err() {
         // a workspace that did not get built is not left claimed
@@ -160,16 +161,10 @@ fn finish_claimed(
     ctx: &mut Ctx<'_>,
     name: &str,
     repos: &[String],
-    agent: &str,
     (config, root, folder): (&Path, &Path, &Path),
 ) -> Result<(), Failure> {
     trusted(ctx, |warn| ob_ws::claude_trust(config, root, folder, warn))?;
 
-    if agent == "agy" {
-        let settings = agy_settings(ctx.var);
-
-        trusted(ctx, |warn| ob_ws::agy_trust(&settings, root, folder, warn))?;
-    }
     scaffold(ctx, name)?;
 
     for repo in repos {
@@ -212,6 +207,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             prompt: None,
             resume: false,
             focus: TabFocus::Background,
+            role: LaunchRole::Implementer,
         },
     )?;
     drop(writeln!(ctx.out, "{name}"));

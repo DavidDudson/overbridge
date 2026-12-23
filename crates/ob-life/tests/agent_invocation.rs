@@ -17,11 +17,10 @@ type Res<Out> = Result<Out, Box<dyn std::error::Error>>;
 const GOLDEN: &str = include_str!("golden/agent-invocation.json");
 
 /// What a launch leaves that the golden keeps, relative to the root.
-const KEPT: [&str; 4] = [
+const KEPT: [&str; 3] = [
     ".overbridge/plugins.settings.json",
     ".overbridge/agent/w1.shell",
     "claude-config/.claude.json",
-    "agy-settings.json",
 ];
 
 /// Every tmux call fails: a launch never touches the multiplexer.
@@ -137,10 +136,6 @@ fn launch_vars(root: &Path, package: &Path, case: &Value) -> Vars {
         ("HOME".to_owned(), at("home")),
         ("XDG_CACHE_HOME".to_owned(), at("cache")),
         ("CLAUDE_CONFIG_DIR".to_owned(), at("claude-config")),
-        (
-            "OVERBRIDGE_AGY_SETTINGS".to_owned(),
-            at("agy-settings.json"),
-        ),
         ("OVERBRIDGE_ROOT".to_owned(), root.display().to_string()),
         ("OVERBRIDGE_HOOK_BIN".to_owned(), "/opt/ob-hook".to_owned()),
         ("OVERBRIDGE_OB".to_owned(), "/opt/ob".to_owned()),

@@ -265,7 +265,6 @@ fn remove_listed(
     io: &mut RemoveIo<'_>,
 ) -> Result<(), RemoveError> {
     let claims = claims_of(plan.ws, record)?;
-    let agy = record.get("agent").and_then(Value::as_str) == Some("agy");
     let (env, ws) = (plan.env, plan.ws);
 
     if !plan.force {
@@ -313,7 +312,6 @@ fn remove_listed(
             env,
             var: plan.var,
             ws,
-            agy,
             git_limit: plan.git_limit,
         },
         &mut *io.err,

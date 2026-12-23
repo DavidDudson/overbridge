@@ -1,16 +1,15 @@
-//! The check wake that runs before each watch tick: types the results of finished queued checks into
-//! the agent's pane, thaws a workspace iceboxed for them and iceboxes one that only waits. The rules are `ob_checkq::wake_tick`;
+//! The check wake that runs before each watch tick: delivers the results of finished queued checks to
+//! the agent, stores those of an iceboxed one in its inbox and iceboxes one that only waits. The rules are `ob_checkq::wake_tick`;
 //! this is the order of reads and writes around them, over injected ports.
 
 use std::path::Path;
 
 use ob_checkq::wake::{self, Batch, Check, Pending};
 use ob_checkq::wake_tick::{
-    self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Ice, Queued, REFUSED_RETRY_MAX_MS,
-    Seat, Step,
+    self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Queued, REFUSED_RETRY_MAX_MS, Seat,
+    Step,
 };
-use ob_proto::state::AgentKind;
-use ob_proto::state::{IceboxReason, State, Workspace};
+use ob_proto::state::{State, Workspace};
 
 use crate::wake_inbox::{self as inbox, Event};
 
@@ -68,7 +67,6 @@ pub(crate) trait WakeActs {
     fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, Refusal>;
     /// Hand `prompt` to the agent, opening its tab when it has none; a line saying what was sent.
     fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal>;
-    fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), Refusal>;
     fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal>;
 }
 
@@ -76,15 +74,14 @@ pub(crate) trait WakeActs {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct WakeReport {
     pub delivered: Vec<String>,
-    pub thawed: Vec<String>,
     pub iceboxed: Vec<String>,
     pub logs: Vec<String>,
 }
 
 impl WakeReport {
-    /// The workspaces just typed into.
+    /// The workspaces just delivered to.
     pub(crate) fn woken(&self) -> Vec<String> {
-        self.delivered.iter().chain(&self.thawed).cloned().collect()
+        self.delivered.clone()
     }
 }
 
@@ -113,10 +110,6 @@ fn step_for(
     record: &Workspace,
     file: &Pending,
 ) -> Step {
-    let for_checks = record
-        .iceboxed
-        .as_ref()
-        .is_some_and(|ice| ice.reason() == IceboxReason::CheckWait);
     let agent = world.agent(ws);
     let pane_open = record.iceboxed.is_none() && world.pane_open(ws);
     let now = tick.now_ms;
@@ -132,11 +125,7 @@ fn step_for(
                 && !ob_proc::tree::is_orchestration_tab(ws),
             focused: world.focused().as_deref() == Some(ws),
         },
-        ice: match (record.iceboxed.is_some(), for_checks) {
-            (false, _) => Ice::No,
-            (true, true) => Ice::ForChecks,
-            (true, false) => Ice::Otherwise,
-        },
+        iceboxed: record.iceboxed.is_some(),
         agent_busy: pane_open && agent.known && !agent.resting,
         resting_ms: agent
             .at_ms
@@ -189,11 +178,11 @@ struct Job<'a> {
     ws: &'a str,
     ready: &'a [Batch],
     id: String,
-    /// A Claude with a live pane: its hooks take the results from the inbox, so nothing is typed.
-    inbox_only: bool,
+    /// The inbox alone takes the results: the agent pane is open, or the workspace is iceboxed.
+    pane_open: bool,
 }
 
-fn type_results(
+fn deliver_results(
     job: &Job<'_>,
     acts: &mut dyn WakeActs,
     logs: &mut Vec<String>,
@@ -203,7 +192,7 @@ fn type_results(
         ws,
         ready,
         id,
-        inbox_only,
+        pane_open,
     } = job;
     let path = acts.report(ws, ready);
     let stored = inbox::update(tick.meta, ws, &mut |events| {
@@ -219,7 +208,7 @@ fn type_results(
     }
     let path = path?;
 
-    if *inbox_only {
+    if *pane_open {
         return Ok(());
     }
     let prompt = rules::prompt(ready, &path, tick.marker);
@@ -229,7 +218,7 @@ fn type_results(
     Ok(())
 }
 
-/// A refused delivery: back off on disk, or stop typing for good. The refusal count.
+/// A refused delivery: back off on disk, or stop delivering for good. The refusal count.
 fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Vec<String>) -> u64 {
     let Job {
         tick,
@@ -258,7 +247,7 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
     if gave_up && stored {
         without(tick.meta, ws, ready);
         logs.push(format!(
-            "check wake for {ws}: gave up typing the results after {attempts} refusals ({cause}); they wait in its inbox"
+            "check wake for {ws}: gave up delivering the results after {attempts} refusals ({cause}); they wait in its inbox"
         ));
     }
 
@@ -275,7 +264,7 @@ fn deliver_ready(
         ws,
         ready,
         id,
-        inbox_only,
+        pane_open,
     } = job;
     let known = inbox::read(tick.meta, ws)
         .into_iter()
@@ -297,12 +286,12 @@ fn deliver_ready(
     {
         return Ok(());
     }
-    if let Err(cause) = type_results(job, acts, &mut report.logs) {
+    if let Err(cause) = deliver_results(job, acts, &mut report.logs) {
         let attempts = note_refusal(job, known.as_ref(), cause.as_str(), &mut report.logs);
 
         return if attempts == 1 { Err(cause) } else { Ok(()) };
     }
-    if !*inbox_only {
+    if !*pane_open {
         quiet(patch(tick.meta, ws, id, |event| {
             event.read_at_ms.get_or_insert(now);
         }));
@@ -342,34 +331,37 @@ fn wake_one(
     let ready = rules::ready_batches(&file);
     let step = step_for(tick, world, ws, record, &file);
 
-    if step != Step::Deliver && !ready.is_empty() {
+    if !matches!(step, Step::Deliver | Step::Store) && !ready.is_empty() {
         quiet(patch(tick.meta, ws, &rules::event_id(&ready), |event| {
             event.retry_at_ms = None;
         }));
     }
 
     match step {
-        // no session to type into: keep the results, and count no refusal towards giving up
-        Step::Deliver | Step::Thaw if !world.in_session() => Ok(()),
+        // no session to deliver to: keep the results, and count no refusal towards giving up
+        Step::Deliver if !world.in_session() => Ok(()),
         Step::Deliver => {
             let job = Job {
                 tick,
                 ws,
                 ready: &ready,
                 id: rules::event_id(&ready),
-                inbox_only: record.agent != Some(AgentKind::Agy) && world.pane_open(ws),
+                pane_open: world.pane_open(ws),
             };
 
             deliver_ready(&job, acts, report)
         }
-        Step::Thaw => {
-            let path = acts.report(ws, &ready)?;
+        // no session to deliver to: the inbox holds them, and the waker thaws it when its reason lets them
+        Step::Store => {
+            let job = Job {
+                tick,
+                ws,
+                ready: &ready,
+                id: rules::event_id(&ready),
+                pane_open: true,
+            };
 
-            acts.thaw(ws, &rules::prompt(&ready, &path, tick.marker))?;
-            without(tick.meta, ws, &ready);
-            report.thawed.push(ws.to_owned());
-
-            Ok(())
+            deliver_ready(&job, acts, report)
         }
         Step::Icebox => {
             acts.icebox(

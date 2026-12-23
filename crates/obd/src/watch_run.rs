@@ -141,7 +141,7 @@ struct AgentFacts {
 #[serde(rename_all = "camelCase", default)]
 struct CacheFacts {
     prs_open: Option<bool>,
-    merged: Option<bool>,
+    merged: Option<serde_json::Map<String, Value>>,
     title: Option<String>,
 }
 
@@ -360,7 +360,7 @@ impl WatchPrs for Port<'_> {
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
             prs_open: writer.cache.prs_open,
-            merged: writer.cache.merged == Some(true),
+            merged: writer.cache.merged.is_some(),
             title: writer.cache.title.clone(),
         })
     }
@@ -482,10 +482,6 @@ impl WatchActs for Port<'_> {
     }
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure> {
         self.effect("nudge", &json!({ "ws": ws, "prompt": prompt }), DELIVER_MS)
-            .map(|_| ())
-    }
-    fn thaw(&mut self, ws: &str) -> Result<(), pass::Failure> {
-        self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
             .map(|_| ())
     }
 }
@@ -644,20 +640,31 @@ pub(crate) enum Beat {
     Failed,
 }
 
-/// Restart each session an inbox event waits for and no waiter can wake; the effect holds the gates.
-fn restart_stranded(port: &Port<'_>, meta: &Path) {
+/// Wake each workspace its inbox calls for; the effect holds the gates.
+fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
     let now = WatchStore::now(port);
-    let stranded: Vec<String> = port
+    let called: Vec<String> = port
         .state()
         .workspaces
-        .keys()
-        .filter(|ws| ob_fs::inbox::stranded(meta, ws, now))
-        .cloned()
+        .iter()
+        .filter(|(ws, record)| {
+            ob_watch::calls_for_wake(
+                record.iceboxed.as_ref(),
+                &ob_fs::inbox::waking(meta, ws),
+                now,
+                enabled && ob_fs::inbox::stranded(meta, ws, now),
+            )
+        })
+        .map(|(ws, _)| ws.clone())
         .collect();
 
-    for ws in stranded {
-        if let Err(err) = port.effect("inbox-restart", &json!({ "ws": ws }), DELIVER_MS) {
-            tracing::warn!("watch: restarting {ws} for its inbox: {err}");
+    for ws in called {
+        if let Err(err) = port.effect(
+            "inbox-wake",
+            &json!({ "ws": ws, "restart": enabled }),
+            DELIVER_MS,
+        ) {
+            tracing::warn!("watch: waking {ws} for its inbox: {err}");
         }
     }
 }
@@ -702,10 +709,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
+        wake_from_inbox(&port, &run.meta, enabled);
         return Beat::Skipped;
-    }
-    if enabled {
-        restart_stranded(&port, &run.meta);
     }
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);
@@ -714,6 +719,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     });
     port.soft("blockers", "the PR blocker pass");
     port.soft("reviews", "the review tick");
+    // last, so an event written this beat wakes this beat
+    wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }
 
@@ -911,7 +918,7 @@ mod tests {
             "focused": "ws1",
             "workspaces": { "ws1": {
                 "agent": { "state": "done", "atMs": 5, "turnStartMs": 3 },
-                "cache": { "prsOpen": true, "merged": false, "title": "t" },
+                "cache": { "prsOpen": true, "merged": { "app": "abc" }, "title": "t" },
                 "hasAgentPane": true, "waitsOnChecks": true, "proposals": 2, "removing": false
             } },
             "repos": { "app": "acme/app" },
@@ -930,6 +937,7 @@ mod tests {
                 ws.waits_on_checks,
                 ws.proposals,
                 ws.cache.prs_open,
+                ws.cache.merged.is_some(),
                 facts.repos["app"].as_deref()
             ),
             (
@@ -941,6 +949,7 @@ mod tests {
                 true,
                 2,
                 Some(true),
+                true,
                 Some("acme/app")
             )
         );

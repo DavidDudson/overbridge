@@ -3,6 +3,8 @@
 mod common;
 mod tmux;
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use common::{Opts, Res, drive, drive_with, world};
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
@@ -225,7 +227,6 @@ fn a_blocker_pr_that_cannot_be_read_is_left_alone() -> Res<()> {
     Ok(())
 }
 
-/// Turn on `review-env` in the root config and write the reviews list as read at `at` with `rows`.
 #[test]
 fn a_blocked_cleanup_mark_is_dropped_once_its_dependency_closed() -> Res<()> {
     let world = world("send")?;
@@ -263,6 +264,7 @@ fn a_blocked_cleanup_mark_is_dropped_once_its_dependency_closed() -> Res<()> {
     Ok(())
 }
 
+/// Turn on `review-env` in the root config and write the reviews list as read at `at` with `rows`.
 fn review_world(at: u64, rows: &serde_json::Value) -> Res<common::World> {
     let world = world("send")?;
     let meta = world.root.join(".overbridge");
@@ -425,6 +427,194 @@ fn a_wake_effect_without_its_workspace_answers_the_missing_field() -> Res<()> {
     assert_eq!(
         ran.out.trim(),
         r#"{"ok":false,"error":"the effect needs `ws`"}"#
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_merged_blocker_writes_one_inbox_event_and_leaves_the_thaw_to_the_waker() -> Res<()> {
+    let world = world("send")?;
+    let state_file = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    state
+        .pointer_mut("/workspaces/w2")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("no w2 record")?
+        .insert(
+            "iceboxed".to_owned(),
+            serde_json::json!({
+                "since": "2026-12-01T00:00:00.000Z",
+                "blocked": {"onPr": {"slug": "o/r", "pr": 7}}
+            }),
+        );
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+    let path = fake_gh(
+        &world.root,
+        r#"{"data":{"repository":{"i7":{"__typename":"PullRequest","number":7,"title":"t","state":"MERGED","url":"https://github.com/o/r/pull/7","closedAt":null,"mergedAt":null,"updatedAt":"2026-01-01T00:00:00Z","body":"","isDraft":false,"headRefName":"feat/o","baseRefName":"main","headRefOid":"abc123","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":null,"author":{"login":"a"},"repository":{"nameWithOwner":"o/r"},"labels":{"nodes":[]},"closingIssuesReferences":{"nodes":[]},"reviewThreads":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}}}}}"#,
+    )?;
+    let mux = Client::new(System::default(), Options::default());
+
+    for _ in 0..2 {
+        drive_with(
+            &world,
+            None,
+            &args(&["watch", "effect", "blockers"]),
+            &mux,
+            Opts {
+                extra: &[("PATH", &path)],
+                stdin: "{}",
+                ..Opts::default()
+            },
+        )?;
+    }
+    let inbox: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/inbox/w2.json"),
+    )?)?;
+    let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    assert_eq!(
+        (
+            inbox
+                .pointer("/events")
+                .and_then(serde_json::Value::as_array)
+                .map(Vec::len),
+            inbox
+                .pointer("/events/0/category")
+                .and_then(serde_json::Value::as_str),
+        ),
+        (Some(1), Some("next-stack")),
+        "{inbox}"
+    );
+    assert!(after.pointer("/workspaces/w2/iceboxed").is_some());
+
+    Ok(())
+}
+
+fn pane_commands(server: &Server, tab: &str) -> Vec<String> {
+    let format = "#{pane_title}\t#{pane_start_command}";
+
+    server
+        .tmux(&["list-panes", "-t", &format!("ob:{tab}"), "-F", format])
+        .stdout
+        .lines()
+        .filter(|line| line.contains("claude w1"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_one_alone() -> Res<()>
+{
+    let server = Server::start("wake-role");
+    let made = server.tmux(&[
+        "new-session",
+        "-d",
+        "-s",
+        "ob",
+        "-n",
+        "@root",
+        "-x",
+        "200",
+        "-y",
+        "50",
+        "cat",
+    ]);
+    assert!(made.ok, "{}", made.stderr);
+    let world = world("go")?;
+    let own = world.root.join("fake-ob");
+    std::fs::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755))?;
+    let own = own.to_string_lossy().into_owned();
+    let home = world.root.join("home").to_string_lossy().into_owned();
+    let deliver = || {
+        drive_with(
+            &world,
+            None,
+            &args(&["watch", "effect", "wake-deliver"]),
+            &server.client("ob"),
+            Opts {
+                extra: &[
+                    ("OVERBRIDGE_SELF", own.as_str()),
+                    ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+                    ("HOME", home.as_str()),
+                    ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+                ],
+                stdin: r#"{"ws":"w1","prompt":"done"}"#,
+                ..Opts::default()
+            },
+        )
+    };
+    let on_the_role = "claude w1 --role check-wake -- --continue -- done";
+
+    let closed_tab = deliver()?;
+    let opened = pane_commands(&server, "w1");
+    let live = deliver()?;
+    let after_live = pane_commands(&server, "w1");
+
+    assert!(
+        closed_tab.out.contains("reopened w1's tab"),
+        "{}",
+        closed_tab.out
+    );
+    assert!(
+        opened.len() == 1 && opened[0].contains(on_the_role),
+        "{opened:?}"
+    );
+    assert!(live.out.contains("sent the task"), "{}", live.out);
+    assert_eq!(after_live, opened);
+
+    let agent_pane = server
+        .tmux(&[
+            "list-panes",
+            "-t",
+            "ob:w1",
+            "-F",
+            "#{pane_id} #{pane_start_command}",
+        ])
+        .stdout
+        .lines()
+        .find(|line| line.contains("claude w1"))
+        .and_then(|line| line.split(' ').next())
+        .map(str::to_owned)
+        .ok_or("no agent pane")?;
+    assert!(server.tmux(&["kill-pane", "-t", &agent_pane]).ok);
+
+    let closed_pane = deliver()?;
+    let reopened = pane_commands(&server, "w1");
+
+    assert!(
+        closed_pane.out.contains("reopened w1's agent"),
+        "{}",
+        closed_pane.out
+    );
+    assert!(
+        reopened.len() == 1 && reopened[0].contains(on_the_role),
+        "{reopened:?}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_unknown_launch_role_is_refused() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive(
+        &world,
+        None,
+        &args(&["claude", "w1", "--role", "wat"]),
+        &mux,
+        &[],
+    )?;
+
+    assert_eq!(
+        (ran.code, ran.err.contains("[--role check-wake]")),
+        (1, true),
+        "{}",
+        ran.err
     );
 
     Ok(())

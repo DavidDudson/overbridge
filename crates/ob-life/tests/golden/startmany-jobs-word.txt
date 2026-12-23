@@ -32,8 +32,7 @@ overbridge: --jobs must be a whole number of at least 1
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

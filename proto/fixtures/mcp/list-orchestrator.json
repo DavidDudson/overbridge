@@ -241,7 +241,7 @@
                 },
                 "agent": {
                   "type": "string",
-                  "description": "claude or agy [string]"
+                  "description": "claude [string]"
                 },
                 "zero-comments": {
                   "type": "boolean",
@@ -263,7 +263,7 @@
           },
           {
             "name": "send",
-            "description": "Type text into a workspace's agent pane and submit it. Quoting is not an issue: text is passed as one argument.",
+            "description": "Put a message in a workspace's inbox for its agent. Quoting is not an issue: text is passed as one argument.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -992,6 +992,33 @@
               "type": "object",
               "properties": {},
               "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "propose_withdraw",
+            "description": "Withdraw one open proposal, such as one whose change was made another way. Changes no file. Refuses a decided or already applied one.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Proposal number from propose_add or propose_status [number or string, e.g. 3]"
+                }
+              },
+              "required": [
+                "id"
+              ],
               "additionalProperties": false
             },
             "annotations": {

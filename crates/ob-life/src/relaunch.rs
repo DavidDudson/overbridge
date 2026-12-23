@@ -5,6 +5,7 @@
 
 use crate::add::scaffold;
 use ob_fs::inbox::{claim_waiter, stranded, waiter_path};
+use ob_ws::LaunchRole;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Map, Value};
 
@@ -28,6 +29,7 @@ use crate::layout::{ORCHESTRATION, tab_spec};
 use crate::opening::{Opening, log, require_tab, verify_agent};
 use crate::order::{is_removing, pid_alive};
 use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state, workspace};
+use crate::watch_deliver::has_agent_pane;
 use ob_mux::TabFocus;
 
 const USAGE: &str = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
@@ -57,6 +59,11 @@ pub(crate) use ob_launch::current_launch;
 fn live_launcher(ctx: &Ctx<'_>, ws: &str) -> Option<Launcher> {
     read_launcher(&ctx.env.meta(), ws)
         .filter(|launcher| pid_alive(launcher.pid.into()) && pid_alive(launcher.child.into()))
+}
+
+/// Whether `ws` has an agent that could still take an event: a live launcher, or an agent pane in its tab.
+pub(crate) fn agent_running(ctx: &Ctx<'_>, ws: &str) -> bool {
+    live_launcher(ctx, ws).is_some() || has_agent_pane(ctx, ws)
 }
 
 /// Refuse a relaunch that must not happen, before anything is written. Returns the caller runs in `ws`'s own tab and its supervisor.
@@ -314,6 +321,7 @@ pub(crate) fn relaunch(
         prompt: Some(&prompt),
         resume: opts.session == SessionMode::Continue,
         focus: TabFocus::Foreground,
+        role: LaunchRole::Implementer,
     };
 
     require_tab(ctx, &opening)?;
@@ -325,7 +333,15 @@ pub(crate) fn relaunch(
 }
 
 fn tab_spec_cwd(ctx: &Ctx<'_>, ws: &str, record: &Record, prompt: &str) -> Result<String, Failure> {
-    Ok(tab_spec(ctx, ws, record, Some(prompt), true)?.main.cwd)
+    Ok(tab_spec(
+        ctx,
+        ws,
+        record,
+        (LaunchRole::Implementer, Some(prompt)),
+        true,
+    )?
+    .main
+    .cwd)
 }
 
 fn tab_spec_cwd_of(
@@ -339,7 +355,7 @@ fn tab_spec_cwd_of(
         ctx,
         ws,
         record,
-        Some(prompt),
+        (LaunchRole::Implementer, Some(prompt)),
         session == SessionMode::Continue,
     )?
     .main

@@ -1,5 +1,5 @@
 exit 1
-overbridge: usage: overbridge icebox <name> [--prune] [--drop-worktree]
+overbridge: usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]
 --- state
 {
   "version": 1,
@@ -30,15 +30,13 @@ overbridge: usage: overbridge icebox <name> [--prune] [--drop-worktree]
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

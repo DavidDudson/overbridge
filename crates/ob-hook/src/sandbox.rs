@@ -5,7 +5,6 @@
 use std::fs;
 use std::path::Path;
 
-use ob_guard::Agent;
 use ob_sandbox::config::Mode;
 use ob_sandbox::{Call, Ctx, SandboxSection, events};
 use ob_section::Section as _;
@@ -48,10 +47,7 @@ pub(crate) fn record(cfg: &SandboxSection, env: &Env, input: &Value, now: u64) {
             ws,
             home: &home,
         },
-        agent: match env.agent {
-            Agent::Claude => "claude",
-            Agent::Agy => "agy",
-        },
+        agent: "claude",
         now,
     };
 

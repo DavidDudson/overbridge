@@ -1,5 +1,6 @@
 //! `Select`: chooses one value from a list too long for a segmented control.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, AppContext as _, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     KeyDownEvent, Keystroke, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
@@ -69,6 +70,7 @@ pub(crate) struct Select {
     theme: Theme,
     disabled: bool,
     show_focus: bool,
+    inline: bool,
 }
 
 impl Select {
@@ -101,11 +103,18 @@ impl Select {
             theme: theme.clone(),
             disabled: false,
             show_focus: false,
+            inline: false,
         }
     }
 
     pub(crate) const fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Drops the caption above the trigger, for a toolbar row. The label stays the accessible name.
+    pub(crate) const fn inline(mut self) -> Self {
+        self.inline = true;
         self
     }
 
@@ -150,17 +159,21 @@ impl RenderOnce for Select {
             .clone();
         // A filtered list takes typing into its filter row.
         let jumps = !filtered(options.len()) && !self.disabled;
+        let caption = (!self.inline).then(|| {
+            div()
+                .text_size(px(f32::from(text::LABEL.size)))
+                .line_height(px(f32::from(text::LABEL.line_height)))
+                .text_color(colour(Token::Ink))
+                .child(self.label)
+        });
         div()
             .flex()
             .flex_col()
             .gap(px(f32::from(space::S4)))
-            .child(
-                div()
-                    .text_size(px(f32::from(text::LABEL.size)))
-                    .line_height(px(f32::from(text::LABEL.line_height)))
-                    .text_color(colour(Token::Ink))
-                    .child(self.label),
-            )
+            .when(self.inline, |select| {
+                select.flex_none().w(px(f32::from(size::PICKER)))
+            })
+            .children(caption)
             .child(ringed_field(trigger, focused.then(|| colour(Token::Focus))))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if jumps && trigger_focus.is_focused(window) {

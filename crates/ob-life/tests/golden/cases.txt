@@ -81,7 +81,6 @@ add-new-repo | w1 | add lib
 add-two-repos | w5 | add lib docs
 add-cached-clone | w1 | add docs
 add-ws-flag | - | add lib --ws w2
-add-agy | w6 | add docs
 add-admin-zero | w7 | add docs
 add-already | w1 | add app
 add-unknown | w1 | add nope
@@ -158,9 +157,6 @@ new-two-repos | - | new fresh -r docs -r lib
 new-long-repo | - | new fresh --repo=lib
 new-short-attached | - | new fresh -rdocs
 new-no-repo | - | new fresh
-new-agy | - | new fresh --agent agy
-new-agy-repo | - | new fresh --agent agy -r docs
-new-agent-twice | - | new fresh --agent agy --agent claude
 new-extra-positional | - | new fresh other
 new-bound | w1 | new fresh
 new-no-name | - | new
@@ -181,11 +177,9 @@ new-ambiguous-value | - | new fresh -r -x
 new-ambiguous-long | - | new fresh --repo -x
 new-equals-short | - | new fresh -r=docs
 new-flag-with-value | - | new fresh --agent
-newagy-config-default | - | new fresh
-newagy-flag-overrides | - | new fresh --agent claude
 newbadcfg-root-config | - | new fresh -r docs
 newhook-post-add | - | new fresh -r docs
-newtrust-keeps-keys | - | new fresh --agent agy
+newtrust-keeps-keys | - | new fresh --agent claude
 newbadtrust-warns | - | new fresh
 newtab-open-fails | - | new fresh -r docs
 newtab-no-repo | - | new fresh
@@ -204,14 +198,12 @@ start-new-plain | - | start app 5
 start-new-prompt | - | start app 5 --prompt 'do it'
 start-new-zero-comments | - | start app 6 --zero-comments
 start-new-no-zero-comments | - | start app 6 --no-zero-comments
-start-agent-agy | - | start app 5 --agent agy
 startnoskill-skill-missing | - | start app 5
-startrules-label-picks-agy | - | start app 7
 startrules-no-match-keeps-claude | - | start app 5
 startrules-flag-wins | - | start app 7 --agent claude
 startnamed-existing-by-name | - | start app 5
 startnamed-prompt-not-sent | - | start app 5 --prompt hello
-startnamed-agent-ignored | - | start app 5 --agent agy
+startnamed-agent-ignored | - | start app 5 --agent claude
 startnamed-zero-comments-ignored | - | start app 5 --zero-comments
 startheld-existing-by-claim | - | start app 5
 startheld-here-keeps-claim | w9 | start app 5 --here
@@ -230,13 +222,12 @@ start-task-bad-name | - | start app --task 'bad name' --prompt x
 start-task-blank-prompt | - | start app --task spike --prompt '  '
 start-task-unknown-repo | - | start nope --task spike --prompt x
 start-task-plain | - | start app --task spike --prompt 'file the ticket'
-start-task-agent-agy | - | start app --task spike --prompt x --agent agy
 start-task-zero-comments | - | start app --task spike --prompt x --zero-comments
 start-task-no-zero-comments | - | start app --task spike --prompt x --no-zero-comments
 start-task-name-misuse | - | start app --task spike --prompt x --name y
 startnoskill-task-skill-missing | - | start app --task spike --prompt x
 startnamed-task-exists | - | start app --task gh-app-5 --prompt hello
-startnamed-task-agent-ignored | - | start app --task gh-app-5 --prompt hello --agent agy
+startnamed-task-agent-ignored | - | start app --task gh-app-5 --prompt hello --agent claude
 startrebind-task-claimed-rolls-back | - | start app --task spike --prompt x
 # start --stack: the fake gh also answers `gh stack init` and `unstack`; w9 and gh-app-5-stack are what a variant adds
 start-stack-no-ids | - | start app --stack
@@ -254,15 +245,13 @@ start-stack-plain | - | start app --stack 5 6
 start-stack-named | - | start app --stack 5 6 --name pair
 start-stack-prompt | - | start app --stack 5 6 --prompt 'do it'
 start-stack-three | - | start app --stack 5 6 7
-start-stack-agent-agy | - | start app --stack 5 6 --agent agy
 start-stack-zero-comments | - | start app --stack 5 6 --zero-comments
 start-stack-no-zero-comments | - | start app --stack 5 6 --no-zero-comments
-startstackrules-bottom-picks-agy | - | start app --stack 7 6
 startstackrules-flag-wins | - | start app --stack 7 6 --agent claude
 startstacknoskill-skill-missing | - | start app --stack 5 6
 startstackexists-opens-existing | - | start app --stack 5 6
 startstackexists-prompt-not-sent | - | start app --stack 5 6 --prompt hello
-startstackexists-flags-ignored | - | start app --stack 5 6 --agent agy --zero-comments
+startstackexists-flags-ignored | - | start app --stack 5 6 --agent claude --zero-comments
 startstackremote-layer-on-origin | - | start app --stack 5 6
 startstackheld-bottom-claimed | - | start app --stack 5 6
 startstackheldtop-top-claimed | - | start app --stack 5 6
@@ -285,7 +274,7 @@ startmany-stagger-word | - | start app 5 6 --many --stagger-seconds soon
 startmany-inside-workspace | w1 | start app 5 6 --many
 startmany-dup | - | start app 5 6 5 --many
 startmany-plain | - | start app 5 6 --many --stagger-seconds 0
-startmany-flags-forwarded | - | start app 4 --many --prompt 'do it' --agent agy --zero-comments --stagger-seconds 0
+startmany-flags-forwarded | - | start app 4 --many --prompt 'do it' --agent claude --zero-comments --stagger-seconds 0
 startmany-no-zero-comments-forwarded | - | start app 4 --many --no-zero-comments --stagger-seconds 0
 startmany-mixed | - | start app 5 8 9 6 --many --jobs 1 --stagger-seconds 0
 startmany-all-fail | - | start app 8 9 --many --jobs 2 --stagger-seconds 0
@@ -360,7 +349,6 @@ rl-two-names | - | relaunch w1 w2
 rl-prompt-dashed | - | relaunch w1 --prompt --x
 rl-prompt-then-terminator | - | relaunch w1 --prompt --
 rl-ghost | - | relaunch ghost
-rlagents-claude-only-on-agy | - | relaunch w3 --chrome
 rlagents-iceboxed | - | relaunch w4
 mdl-prints-default | - | model w1
 mdlcfg-prints-root-model | - | model w1

@@ -101,45 +101,22 @@ fn numbers(env: &Env, state: &State) -> HashMap<String, u64> {
 
 struct Lookup<'world> {
     env: &'world Env,
-    state: &'world State,
     numbers: HashMap<String, u64>,
     now: f64,
 }
 
 impl Lookup<'_> {
-    fn cell(
-        &self,
-        ws: &str,
-        iceboxed: bool,
-        entry: Option<&ob_proto::state::WatchEntry>,
-    ) -> WsCell {
+    fn cell(&self, ws: &str, iceboxed: bool) -> WsCell {
         let state = ob_ws::agent_state(&self.env.meta(), ws, self.now, &alive);
         let known: Option<AgentState> = state
             .as_ref()
             .and_then(|name| serde_json::from_value(Value::String(name.clone())).ok());
-        let is_agy = self
-            .state
-            .workspaces
-            .get(ws)
-            .and_then(|found| serde_json::to_value(found.agent.as_ref()).ok())
-            .and_then(|kind| kind.as_str().map(str::to_owned))
-            .as_deref()
-            == Some("agy");
-        let watch_turn = if is_agy {
-            entry.is_some_and(|found| {
-                found.fired_at.is_some()
-                    && found
-                        .turn_started_at
-                        .as_ref()
-                        .is_none_or(|started| Some(started) < found.fired_at.as_ref())
-            })
-        } else {
-            self.env
-                .meta()
-                .join("agent")
-                .join(format!("{ws}.watch-turn"))
-                .exists()
-        };
+        let watch_turn = self
+            .env
+            .meta()
+            .join("agent")
+            .join(format!("{ws}.watch-turn"))
+            .exists();
 
         WsCell {
             ws: ws.to_owned(),
@@ -173,7 +150,6 @@ pub(crate) fn workspaces_of(
     // milliseconds as the agent files count them
     let lookup = Lookup {
         env,
-        state,
         numbers: numbers(env, state),
         now: u32::try_from(now_ms / 1000).map_or(0.0, |secs| f64::from(secs) * 1000.0),
     };
@@ -187,12 +163,10 @@ pub(crate) fn workspaces_of(
             .and_then(|key| state.watching.as_ref()?.get(&key));
 
         if let Some(found) = claim {
-            let own = entry.filter(|held| held.ws == found.ws);
-
-            out.insert(row.url.clone(), lookup.cell(&found.ws, found.iceboxed, own));
+            out.insert(row.url.clone(), lookup.cell(&found.ws, found.iceboxed));
         } else if let Some(held) = entry {
             let cell = if state.workspaces.contains_key(&held.ws) {
-                lookup.cell(&held.ws, false, Some(held))
+                lookup.cell(&held.ws, false)
             } else {
                 WsCell {
                     ws: held.ws.clone(),

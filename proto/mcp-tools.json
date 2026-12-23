@@ -162,6 +162,147 @@
     {
       "positionals": [
         {
+          "name": "title",
+          "description": "What the task is",
+          "required": true,
+          "text": true,
+          "example": "Add the store"
+        }
+      ],
+      "flags": [
+        {
+          "name": "kind",
+          "description": "impl (default), commit, ack, ci, conflict or ac",
+          "type": "string",
+          "example": "ac"
+        },
+        {
+          "name": "after",
+          "description": "Ids of the tasks it waits on",
+          "type": "list",
+          "example": [
+            1
+          ]
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_add",
+      "cli": [
+        "task",
+        "add"
+      ],
+      "description": "Add a task to this workspace's list; prints its id. kind=ac records an acceptance criterion."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "The task that waits",
+          "required": true,
+          "numeric": true,
+          "example": 2
+        },
+        {
+          "name": "on",
+          "description": "The task it waits on",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_dep",
+      "cli": [
+        "task",
+        "dep"
+      ],
+      "description": "Make one task wait on another."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Task id",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_start",
+      "cli": [
+        "task",
+        "start"
+      ],
+      "description": "Start a task, reopening it when it was resolved. Refused while it waits on another."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Task id",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        },
+        {
+          "name": "resolution",
+          "description": "done, obsolete, skipped, blocked or failed",
+          "required": true,
+          "example": "done"
+        }
+      ],
+      "flags": [
+        {
+          "name": "note",
+          "description": "Why; required for anything but done",
+          "type": "string",
+          "example": "Covered by task 2"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_resolve",
+      "cli": [
+        "task",
+        "resolve"
+      ],
+      "description": "End a task. A failed task stays in the left count; a blocked one is listed apart."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "task_ls",
+      "cli": [
+        "task",
+        "ls"
+      ],
+      "description": "Every task of this workspace's list, resolved ones included.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "task_status",
+      "cli": [
+        "task",
+        "status"
+      ],
+      "description": "Tasks left and blocked, and acceptance criteria met, skipped and open.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
           "name": "repo",
           "description": "Repo name",
           "required": true
@@ -209,7 +350,7 @@
         },
         {
           "name": "agent",
-          "description": "claude or agy",
+          "description": "claude",
           "type": "string"
         },
         {
@@ -252,7 +393,7 @@
       "cli": [
         "send"
       ],
-      "description": "Type text into a workspace's agent pane and submit it. Quoting is not an issue: text is passed as one argument."
+      "description": "Put a message in a workspace's inbox for its agent. Quoting is not an issue: text is passed as one argument."
     },
     {
       "positionals": [
@@ -1627,6 +1768,26 @@
     {
       "positionals": [
         {
+          "name": "id",
+          "description": "Proposal number from propose_add or propose_status",
+          "required": true,
+          "numeric": true,
+          "example": 3
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_withdraw",
+      "cli": [
+        "propose",
+        "withdraw"
+      ],
+      "description": "Withdraw one open proposal, such as one whose change was made another way. Changes no file. Refuses a decided or already applied one."
+    },
+    {
+      "positionals": [
+        {
           "name": "file",
           "description": "JSON file of proposals, relative to the repo directory",
           "required": true,
@@ -1856,7 +2017,7 @@
         "inbox",
         "read"
       ],
-      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here when it could not be typed into the session."
+      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here."
     },
     {
       "positionals": [],

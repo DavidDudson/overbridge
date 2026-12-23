@@ -24,7 +24,7 @@
   "description": "What a hook receives on stdin. Every field is optional because the hook must tolerate\npayloads from agents that omit them; unknown fields are kept in `extra`.",
   "properties": {
     "agent_cwd": {
-      "description": "Set for agy, whose tool calls can name their own folder in `cwd`.",
+      "description": "The agent's own folder, set when a tool call names another in `cwd`.",
       "type": [
         "string",
         "null"

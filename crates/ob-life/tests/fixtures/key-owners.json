@@ -204,6 +204,7 @@
   ],
   "owners": {
     "sidebar": {
+      " ": "expand this card",
       "0": "a number key",
       "1": "a number key",
       "2": "a number key",
@@ -266,6 +267,7 @@
       "z": "freeze"
     },
     "prs": {
+      " ": "expand",
       "0": "a number key",
       "1": "a number key",
       "2": "a number key",

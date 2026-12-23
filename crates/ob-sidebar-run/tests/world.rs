@@ -134,8 +134,7 @@ mod cases {
             reload: Box::new(|| (Vec::new(), None)),
             item: Box::new(|| None),
             iceboxed: Box::new(|_| false),
-            waiting: Box::new(|_| false),
-            type_text: Box::new(|_, _| Ok(())),
+            deliver: Box::new(|_, _| Ok(())),
             env: Vec::new(),
         };
         let next: &'a dyn Fn() = Box::leak(Box::new(|| {}));

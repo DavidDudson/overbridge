@@ -69,7 +69,7 @@ pub fn binding_env(target: &BindingTarget, input: Option<&str>) -> Vec<(&'static
         .collect()
 }
 
-/// The text a `send` binding types: its `send`, then the prompt's text after a space, on one line.
+/// The text a `send` binding sends: its `send`, then the prompt's text after a space, on one line.
 #[must_use]
 pub fn send_text_of(binding: &KeyBinding, input: Option<&str>) -> String {
     let send = binding.send.as_deref().unwrap_or_default();

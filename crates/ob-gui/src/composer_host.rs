@@ -1,7 +1,7 @@
 //! The chat composer as the shell holds it: the text the user writes, and what sending it asks of obd.
 //!
-//! No window type here. Enter makes a [`Send`] job the shell runs off the window's thread: it posts the `send` action, which types
-//! the message into the workspace's agent, and its answer comes back to [`ComposerHost::finish`].
+//! No window type here. Enter makes a [`Send`] job the shell runs off the window's thread: it posts the `send` action, which puts
+//! the message in the workspace's inbox, and its answer comes back to [`ComposerHost::finish`].
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

@@ -36,8 +36,7 @@ gh-app-5
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",
@@ -550,7 +549,7 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   (never `gh stack checkout` or `gh stack trunk`). Run `overbridge pr <repo>` after moving between layers or submitting.
 - Run lint, typecheck, test and build commands (`ng`, `nx`, `vite`, `pnpm build`, `npm run test`) through `overbridge check <repo> -- <cmd>`. It queues them
   across all workspaces and runs several at once, in the repo's dev shell, while the machine's CPU and load allow. overbridge kills a run that
-  goes over its time limit (exit 124: split it into smaller checks, the limit can't be raised) or stops using CPU (exit 137). If it cannot start within a short wait, it keeps its place in the queue, exits 75 and types its result into this session when it ends:
+  goes over its time limit (exit 124: split it into smaller checks, the limit can't be raised) or stops using CPU (exit 137). If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends:
   end your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).
 - One check is one command: never chain commands inside it (`sh -c 'a; b'`, `a && b`). Queue each as its own
   `overbridge check`; it runs in the named repo's worktree, and `--dir <path>` (relative to it) picks a folder inside, so no `cd` is needed. Never pipe or wrap a check (no `set -o pipefail`, no `bash -c`, no `| tail`; the guard refuses it): shape the output with `--quiet` (one line on a pass, the last 40 lines of a failure), `--tail <n>` or `--grep <regex>`, which keep the exit code (`overbridge check <repo> --quiet -- vitest run a.ts`).
@@ -564,7 +563,7 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 - Narrowest check first: run the one spec file or project you changed, widen to the project's target only once it passes, and use the affected-only run last.
   After a failure, fix the cause and rerun only what failed (the failing command, or the "rerun only what failed" block that `check --changed` prints), never the full set: each wide rerun
   waits in the queue again. A result marked `unchanged since last run` means the code did not change; fix it before you rerun.
-- Waiting: a queued check (exit 75) types its result into this session when it ends, and a background task or detached script reports when it finishes, so end the
+- Waiting: a queued check (exit 75) delivers its result to this session when it ends, and a background task or detached script reports when it finishes, so end the
   turn and let that result wake you instead of calling `Poll` in a loop. Call `Poll` once, only when a result you started is due. Every `Poll` result stays in your
   context: keep what a script returns small (in a REPL `preview(out, 2000)`; on a check `--quiet`, `--tail <n>` or `--grep <regex>`), and never return a whole log or file.
 

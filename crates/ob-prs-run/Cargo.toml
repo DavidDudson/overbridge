@@ -17,6 +17,7 @@ ob-decor = { path = "../ob-decor" }
 ob-fs = { path = "../ob-fs" }
 ob-mux = { path = "../ob-mux" }
 ob-pane = { path = "../ob-pane" }
+ob-proc = { path = "../ob-proc" }
 ob-prs-cmd = { path = "../ob-prs-cmd" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }

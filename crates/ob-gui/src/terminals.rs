@@ -84,7 +84,11 @@ fn on_path(name: &str, path: &str) -> bool {
 fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
     SpawnRequest {
         argv: argv(kind),
-        env: [("TERM".to_owned(), "xterm-256color".to_owned())].into(),
+        env: [
+            ("TERM".to_owned(), "xterm-256color".to_owned()),
+            ("COLORTERM".to_owned(), "truecolor".to_owned()),
+        ]
+        .into(),
         cwd,
         columns: COLUMNS,
         rows: ROWS,
@@ -308,7 +312,7 @@ impl Terminals {
 }
 
 /// The pane settings in the code style and the colours of `theme`, with the bundled monospace face, which resolves with no fontconfig.
-fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
+pub(crate) fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
     let mut config = PaneConfig::default();
     config.view.font_family = crate::fonts::MONO.into();
     config.view.font_size = f32::from(text::CODE.size);
@@ -405,6 +409,10 @@ mod tests {
         assert_eq!(
             (request.argv, request.cwd, request.columns, request.rows),
             (vec!["claude".to_owned()], PathBuf::from("/r/w"), 80, 24)
+        );
+        assert_eq!(
+            request.env.get("COLORTERM").map(String::as_str),
+            Some("truecolor")
         );
     }
 }

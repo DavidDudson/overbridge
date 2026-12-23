@@ -27,19 +27,14 @@ mod cases {
         }
     }
 
-    fn facts(
-        list: Vec<KeyBinding>,
-        typed: &Rc<RefCell<Vec<String>>>,
-        waiting: bool,
-    ) -> Facts<'static> {
+    fn facts(list: Vec<KeyBinding>, typed: &Rc<RefCell<Vec<String>>>) -> Facts<'static> {
         let record = Rc::clone(typed);
 
         Facts {
             reload: Box::new(move || (list.clone(), None)),
             item: Box::new(|| Some("T-1".to_owned())),
             iceboxed: Box::new(|_ws| false),
-            waiting: Box::new(move |_ws| waiting),
-            type_text: Box::new(move |ws, text| {
+            deliver: Box::new(move |ws, text| {
                 record.borrow_mut().push(format!("{ws}: {text}"));
 
                 Ok(())
@@ -85,7 +80,7 @@ mod cases {
             ),
             binding("y", "fail", Some("echo broke >&2; exit 3"), None, None),
         ];
-        let mut host = MuxBindings::new("w", dir.path(), &[], facts(list, &typed, false));
+        let mut host = MuxBindings::new("w", dir.path(), &[], facts(list, &typed));
 
         assert_eq!(
             host.binding_press("x"),
@@ -112,14 +107,11 @@ mod cases {
     }
 
     #[test]
-    fn a_send_binding_types_into_the_row_and_refuses_what_it_must() {
+    fn a_send_binding_sends_its_text_to_the_row_as_written() {
         let dir = tempfile::tempdir().expect("tempdir");
         let typed = Rc::new(RefCell::new(Vec::new()));
-        let list = vec![
-            binding("x", "say", None, Some("hello"), None),
-            binding("y", "bang", None, Some("!rm"), None),
-        ];
-        let mut host = MuxBindings::new("w", dir.path(), &[], facts(list.clone(), &typed, false));
+        let list = vec![binding("x", "say", None, Some("!rm"), None)];
+        let mut host = MuxBindings::new("w", dir.path(), &[], facts(list, &typed));
 
         assert_eq!(
             host.binding_press("x"),
@@ -127,18 +119,8 @@ mod cases {
                 message: "say: sent to w".to_owned()
             })
         );
-        assert_eq!(typed.borrow().clone(), ["w: hello"]);
-        assert_eq!(host.binding_press("y"), Some(Footer::Error { message: "bang: refused, text starting with '!' would run a shell command outside the guard".to_owned() }));
+        assert_eq!(typed.borrow().clone(), ["w: !rm"]);
         assert!(!host.binding_busy());
-
-        let mut asked = MuxBindings::new("w", dir.path(), &[], facts(list, &typed, true));
-
-        assert_eq!(
-            asked.binding_press("x"),
-            Some(Footer::Error {
-                message: "say: w is asking you something; answer it there first".to_owned()
-            })
-        );
     }
 
     #[test]
@@ -146,7 +128,7 @@ mod cases {
         let dir = tempfile::tempdir().expect("tempdir");
         let typed = Rc::new(RefCell::new(Vec::new()));
         let list = vec![binding("u", "note", None, Some("say"), Some("what"))];
-        let mut host = MuxBindings::new("w", dir.path(), &[], facts(list, &typed, false));
+        let mut host = MuxBindings::new("w", dir.path(), &[], facts(list, &typed));
 
         assert_eq!(
             host.binding_press("u"),
@@ -188,8 +170,7 @@ mod cases {
             "echo 'overbridge: no such repo' >&2; exit 1".to_owned(),
             "x".to_owned(),
         ];
-        let mut host =
-            MuxBindings::new("w", dir.path(), &program, facts(Vec::new(), &typed, false));
+        let mut host = MuxBindings::new("w", dir.path(), &program, facts(Vec::new(), &typed));
 
         host.run_start("r", "T-9");
         assert_eq!(

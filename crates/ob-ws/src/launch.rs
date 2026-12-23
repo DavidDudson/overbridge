@@ -17,7 +17,7 @@ pub const DEFAULT_MODEL: &str = "default";
 /// overbridge sets these itself; a launch setting may not, or the agent could bind to another workspace.
 const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";
 
-/// The agent flag that picks its model; Claude Code and agy both take it.
+/// The agent flag that picks its model; Claude Code takes it.
 const MODEL_ARG: &str = "--model";
 
 const MODEL_PREFIX: &str = "--model=";
@@ -320,6 +320,26 @@ pub fn with_model(launch: &AgentLaunch, model: Option<&str>) -> AgentLaunch {
     args.extend(tail.iter().cloned());
 
     launch_of(launch.env.clone(), args)
+}
+
+/// Which `agent-roles` entry a workspace's agent starts with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LaunchRole {
+    #[default]
+    Implementer,
+    /// Started to handle a finished check.
+    CheckWake,
+}
+
+impl LaunchRole {
+    /// The `overbridge claude` words that ask for this role; none for the default.
+    #[must_use]
+    pub const fn words(self) -> &'static [&'static str] {
+        match self {
+            Self::Implementer => &[],
+            Self::CheckWake => &["--role", "check-wake"],
+        }
+    }
 }
 
 /// The launch a role's `model` and `effort` make; empty when it sets neither.

@@ -31,6 +31,17 @@ jobs:
       - run: just rs-deny
       - run: just gui-deny
 
+  # No GH_TOKEN, so the changelog page is one link to the releases rather than every PR they name.
+  docs-links:
+    name: docs / external links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - run: nix develop .#docs -c just docs-links
+
   nix-darwin:
     name: rust / nix (aarch64-darwin)
     runs-on: macos-latest

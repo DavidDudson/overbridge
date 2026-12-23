@@ -83,7 +83,7 @@ sha256 of the trace id, kind and start time, so they are stable between exports.
 | `service.name` | string | `overbridge` |
 | `overbridge.workspace` | string | the workspace name |
 | `overbridge.session.id` | string | Claude's session id |
-| `overbridge.agent` | string | `claude` or `agy` |
+| `overbridge.agent` | string | `claude` |
 | `overbridge.repo` | string[] | `owner/name` of each claimed repo (the overbridge name when it has no GitHub remote) |
 | `overbridge.repo.name` | string[] | the repos' names in overbridge |
 | `overbridge.branch` | string[] | the claimed branches |

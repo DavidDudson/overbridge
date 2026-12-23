@@ -36,12 +36,11 @@ overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket t
                                           # re-binds it to the item (claim moves, task branch deleted)
 overbridge start <repo> <id> --here               # re-bind the current workspace from any claim, when nothing
                                           # is uncommitted or unpushed
-overbridge start ... --agent claude|agy           # the new workspace's agent: Claude Code or Antigravity CLI
+overbridge start ... --agent claude               # the new workspace's agent: Claude Code
                                           # (default: the first config.yml agent-rules entry matching
                                           # the item, else the agent key, else claude); a workspace keeps
                                           # its agent
-overbridge send <name> <text>                     # type a message into a workspace's agent pane and submit it
-                                          # (the orchestrator's way to reach an agy workspace)
+overbridge send <name> <text>                     # put a message in a workspace's inbox for its agent
 overbridge new <name> -r <repo> [-r <repo>...]    # by hand; name it for its work item; opens its tab
 overbridge tab <name> [--prompt text]             # reopen a workspace's closed tab (focuses it when open)
 overbridge add <repo> --ws <name>                 # add another repo to an existing workspace
@@ -49,7 +48,8 @@ overbridge rm <name> [--force]                    # refuses with uncommitted cha
                                           # an orphan (a workspace folder that status does not list)
 overbridge cleanup [--json] [--no-fetch]          # report which workspaces and orphans can go (remove, review,
                                           # rebind, ask, keep); removes nothing. The cleanup skill acts on it
-overbridge icebox <name> [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
+overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
+                                                  # --wait-inbox: an inbox event (checks, review, CI, blocker) thaws it; unsaved work is kept
                                                   # --prune deletes the repo's icebox.prune paths (untracked only); --drop-worktree removes worktrees, keeps branches
 overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged is shown, not thawed; thaw clears a block)
 overbridge block <name> --on-pr <owner/name#n|url>   # freeze until that PR (anyone's) merges, or its CI fails or it conflicts on a new head; the watch reads it and thaws with a note (needs watch.enabled)

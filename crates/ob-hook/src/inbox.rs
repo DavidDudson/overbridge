@@ -7,7 +7,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_fs::Pace;
-use ob_guard::Agent;
 use serde_json::Value;
 
 use crate::env::Env;
@@ -23,7 +22,7 @@ const POLL: Duration = Duration::from_secs(1);
 const ALIVE_EVERY: u64 = 5;
 const HEADER: &str = "overbridge inbox (each event is delivered once, so act on it now):";
 
-/// The unread events for this call, marked read. Only the workspace's main Claude gets them, never a subagent.
+/// The unread events for this call, marked read. Only the main Claude of a workspace or orchestration tab gets them, never a subagent.
 pub(crate) fn context(
     env: &Env,
     input: &Value,
@@ -33,11 +32,10 @@ pub(crate) fn context(
 ) -> Option<String> {
     // too little room left would cut the event to nothing; it waits for the next call
     let room = LIMIT.checked_sub(advice).filter(|room| *room >= ROOM_MIN)?;
-    let ws = env.name.as_deref()?;
+    let ws = env.ws()?;
     let event = str_field(input, "hook_event_name").unwrap_or("");
 
-    if env.agent != Agent::Claude
-        || str_field(input, "agent_id").is_some()
+    if str_field(input, "agent_id").is_some()
         || !matches!(event, "PostToolUse" | "UserPromptSubmit" | "SessionStart")
     {
         return None;
@@ -153,6 +151,28 @@ mod tests {
         };
 
         wait(&waiting, pace)
+    }
+
+    #[test]
+    fn an_orchestration_tab_is_given_its_events() {
+        let root = tempfile::tempdir().unwrap();
+        let vars = |key: &str| match key {
+            "OVERBRIDGE_ROOT" => Some(root.path().to_string_lossy().into_owned()),
+            "OVERBRIDGE_TAB" => Some("@root".to_owned()),
+            _ => None,
+        };
+        let env = Env::from_vars(&vars, root.path());
+        fs::create_dir_all(env.meta().join("inbox")).unwrap();
+        fs::write(
+            ob_fs::inbox::path(&env.meta(), "@root"),
+            r#"{"events":[{"id":"a","category":"info","priority":6,"atMs":1,"summary":"done"}]}"#,
+        )
+        .unwrap();
+        let input = serde_json::json!({ "hook_event_name": "PostToolUse" });
+
+        let got = context(&env, &input, 0, &ob_fs::SystemPace, 2);
+
+        assert_eq!(got.as_deref(), Some(&*format!("{HEADER}\n[info] done")));
     }
 
     fn push(meta: &Path) {

@@ -36,10 +36,11 @@ fn run(meta: &Path, action: &Action, fail: Option<&str>, waiter_alive: bool) -> 
     };
     let apply = |_: &Path, _: &str, mode: ApplyMode| {
         calls.applied.borrow_mut().push(match mode {
-            ApplyMode::Apply => "apply",
+            ApplyMode::Apply | ApplyMode::Exact => "apply",
             ApplyMode::Revert => "revert",
             ApplyMode::CheckApply => "check",
             ApplyMode::CheckRevert => "check-revert",
+            ApplyMode::Held => "held",
         });
 
         fail.map(str::to_owned)
@@ -175,4 +176,137 @@ fn a_decision_on_a_revision_the_agent_replaced_is_ignored() {
     let first = read_batch(meta.path(), "work").proposals.into_iter().next();
 
     assert_eq!(first.map(|proposal| proposal.status), Some(Status::Pending));
+}
+
+#[test]
+fn approving_a_change_already_in_the_file_settles_it_without_touching_it() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+
+    let asked = RefCell::new(Vec::new());
+    let apply = |_: &Path, _: &str, mode: ApplyMode| {
+        asked.borrow_mut().push(mode);
+
+        matches!(mode, ApplyMode::Exact).then(|| "patch does not apply".to_owned())
+    };
+    let edit = |_: &Path, _: u64| None;
+    let alive = |_: u32| false;
+    let type_text = |_: &str| true;
+    let deps = ActDeps {
+        meta: meta.path(),
+        ws: "work",
+        apply: &apply,
+        edit: &edit,
+        alive: &alive,
+        type_text: &type_text,
+    };
+
+    drop(act(&deps, 1, 0, &Action::Approve));
+
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(
+        asked.borrow().as_slice(),
+        [ApplyMode::Exact, ApplyMode::Held]
+    );
+    assert_eq!(
+        first.map(|proposal| (proposal.status, proposal.error)),
+        Some((Status::Approved, None))
+    );
+}
+
+#[rstest::rstest]
+#[case::made_by_hand("b\n", "@@ -1 +1 @@\n-a\n+b\n", Status::Approved, "b\n")]
+#[case::appended_by_hand(
+    "a\nb\nnew\n",
+    "@@ -1,2 +1,3 @@\n a\n b\n+new\n",
+    Status::Approved,
+    "a\nb\nnew\n"
+)]
+#[case::deleted_line_since_reworded(
+    "a\nb\nreworded\nc\nd\n\nb\nc\n",
+    "@@ -1,5 +1,4 @@\n a\n b\n-old\n c\n d\n",
+    Status::Pending,
+    "a\nb\nreworded\nc\nd\n\nb\nc\n"
+)]
+fn approve_against_real_git_never_duplicates_or_invents_a_change(
+    #[case] before: &str,
+    #[case] hunk: &str,
+    #[case] status: Status,
+    #[case] after: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let meta = tempfile::tempdir()?;
+    let repo = tempfile::tempdir()?;
+
+    std::fs::write(repo.path().join("f.md"), before)?;
+
+    let item = NewProposal {
+        dir: repo.path().to_string_lossy().into_owned(),
+        file: "f.md".to_owned(),
+        kind: Kind::Docs,
+        why: "why".to_owned(),
+        diff: format!("--- a/f.md\n+++ b/f.md\n{hunk}"),
+        applied: false,
+    };
+
+    update_batch::<ModelError>(meta.path(), "work", |batch| Ok(add(&batch, vec![item]).0))?;
+
+    let deps = ActDeps {
+        meta: meta.path(),
+        ws: "work",
+        apply: &ob_propose::apply_diff,
+        edit: &|_, _| None,
+        alive: &|_| false,
+        type_text: &|_| true,
+    };
+
+    drop(act(&deps, 1, 0, &Action::Approve));
+
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(
+        (
+            first.map(|proposal| proposal.status),
+            std::fs::read_to_string(repo.path().join("f.md"))?
+        ),
+        (Some(status), after.to_owned())
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_failed_editor_leaves_a_change_the_pane_never_applied_unapplied() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+
+    let apply = |_: &Path, _: &str, mode: ApplyMode| {
+        (!matches!(mode, ApplyMode::Held)).then(|| "patch does not apply".to_owned())
+    };
+    let edit = |_: &Path, _: u64| Some("no editor".to_owned());
+    let alive = |_: u32| false;
+    let type_text = |_: &str| true;
+    let deps = ActDeps {
+        meta: meta.path(),
+        ws: "work",
+        apply: &apply,
+        edit: &edit,
+        alive: &alive,
+        type_text: &type_text,
+    };
+
+    drop(act(&deps, 1, 0, &Action::Edit));
+
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(
+        first.map(|proposal| (proposal.status, proposal.applied)),
+        Some((Status::Pending, false))
+    );
 }

@@ -268,6 +268,32 @@ fn changes_decides_site(#[case] paths: &[&str], #[case] want: &str) -> Result<()
     Ok(())
 }
 
+/// The source file of each generated docs page: the last argument of its `head_of` call.
+fn generated_page_sources() -> Result<Vec<String>, String> {
+    Ok(read("site/scripts/gen-reference.sh")?
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("head_of \""))
+        .filter_map(|call| call.rsplit('"').nth(1))
+        .map(str::to_owned)
+        .collect())
+}
+
+#[test]
+fn a_generated_page_source_rebuilds_and_redeploys_the_site() -> Result<(), String> {
+    let sources = generated_page_sources()?;
+    let pages = read(".github/workflows/pages.yml")?;
+    assert!(sources.len() >= 5, "head_of calls not found: {sources:?}");
+
+    for source in sources {
+        assert!(
+            pages.contains(&format!("\"{source}\"")),
+            "pages.yml paths lack {source}"
+        );
+        assert_eq!(site_area(&[&source])?, "true", "changes.sh: {source}");
+    }
+    Ok(())
+}
+
 fn needs(results: &[(&str, &str)]) -> String {
     let entries: Vec<String> = results
         .iter()

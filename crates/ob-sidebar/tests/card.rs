@@ -3,7 +3,8 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        CardView, Entry, Section, entry_height, entry_lines, header_at, header_for, starts_lane,
+        CardView, Checks, Entry, Section, entry_height, entry_lines, header_at, header_for,
+        starts_lane,
     };
     use pretty_assertions::assert_eq;
     use serde_json::Value;
@@ -107,6 +108,24 @@ mod cases {
 
             assert!(lines[0].starts_with(opening), "{headline}: {:?}", lines[0]);
         }
+    }
+
+    #[test]
+    fn the_status_row_shows_one_icon_per_check() {
+        let view = view_of(&serde_json::json!({ "now": 0 }));
+        let mut entry = headed("a", "wait.check");
+        entry.checks = Some(Checks {
+            running: 1,
+            waiting: 2,
+        });
+
+        let lines = entry_lines(&entry, 1, true, 40, &view);
+
+        assert!(
+            lines[1].contains("\u{f04e6} \u{f051f} \u{f051f}"),
+            "{:?}",
+            lines[1]
+        );
     }
 
     #[test]

@@ -12,16 +12,16 @@ use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
-    CODE_MODE_ENV, GitSite, PreCommit, admin_prompt, agent_git_env, agy_args, agy_trust,
-    claude_trust, code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config,
-    repo_config, role_launch, scaffold_plugins, scratch_env,
+    CODE_MODE_ENV, GitSite, LaunchRole, PreCommit, admin_prompt, agent_git_env, claude_trust,
+    code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config, repo_config,
+    role_launch, scaffold_plugins, scratch_env,
 };
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::site::{
-    Site, SiteFiles, agent_dir, agy_settings, can_resume, claude_config, current_launch, on_path,
-    own_command, scaffold, trusted,
+    Site, SiteFiles, agent_dir, can_resume, claude_config, current_launch, on_path, own_command,
+    scaffold, trusted,
 };
 use crate::state::{agent_of, read_workspace, repo_names};
 
@@ -95,11 +95,26 @@ pub(crate) fn role_of(root: &Value, role: &str) -> Option<AgentLaunch> {
     (!is_empty_launch(&launch)).then_some(launch)
 }
 
+/// The role flags a workspace's Claude starts with: `implementer`, under `check-wake` for an agent started by a finished check.
+fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
+    let implementer = role_of(root, "implementer");
+    let wake = match role {
+        LaunchRole::Implementer => None,
+        LaunchRole::CheckWake => role_of(root, "check-wake"),
+    };
+
+    match (implementer, wake) {
+        (Some(base), Some(over)) => Some(layer_role(&base, &over)),
+        (base, over) => over.or(base),
+    }
+}
+
 /// The root config's `agent-launch` for `agent`, under the workspace's own launch settings (`agentLaunchOf`).
 fn launch_of_workspace(
     site: &Site<'_>,
     record: &serde_json::Map<String, Value>,
     agent: &str,
+    role: LaunchRole,
 ) -> Result<AgentLaunch, Failure> {
     let layers = load_root_layers(&site.env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
@@ -111,7 +126,7 @@ fn launch_of_workspace(
     let own = layer_launch(root.as_ref(), Some(&current_launch(record)?));
 
     let role = (agent == "claude")
-        .then(|| role_of(layers.to_json(), "implementer"))
+        .then(|| workspace_role(layers.to_json(), role))
         .flatten();
 
     Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
@@ -150,21 +165,13 @@ fn mcp_json_with(site: &mut Site<'_>, browser: bool) -> String {
 }
 
 /// Record the workspace folder, and the folder the agent starts in when it is another, as trusted.
-fn trust(site: &mut Site<'_>, folder: &Path, start: &Path, agy: bool) -> Result<(), Failure> {
+fn trust(site: &mut Site<'_>, folder: &Path, start: &Path) -> Result<(), Failure> {
     let root = site.env.root.clone();
     let config = claude_config(site.var);
 
     trusted(&mut *site.err, |warn| {
         claude_trust(&config, &root, folder, warn)
     })?;
-
-    if agy {
-        let settings = agy_settings(site.var);
-
-        trusted(&mut *site.err, |warn| {
-            agy_trust(&settings, &root, folder, warn)
-        })?;
-    }
 
     if start != folder {
         trusted(&mut *site.err, |warn| {
@@ -272,17 +279,16 @@ fn record_shell(site: &Site<'_>, ws: &str, inside: Option<&str>) -> Result<(), F
     std::fs::write(&file, repo).map_err(|fault| io_failure(&fault))
 }
 
-/// The launch layers' arguments, then the caller's, then an admin workspace's prompt (Claude only).
+/// The launch layers' arguments, then the caller's, then an admin workspace's prompt.
 fn agent_flags(
     record: &serde_json::Map<String, Value>,
     launch: &AgentLaunch,
     extra: &[String],
-    agy: bool,
 ) -> Vec<String> {
     let mut flags = launch.args.clone();
     flags.extend(extra.iter().cloned());
 
-    if record.get("admin").is_some_and(|mark| !mark.is_null()) && !agy {
+    if record.get("admin").is_some_and(|mark| !mark.is_null()) {
         flags.push("--append-system-prompt".to_owned());
         flags.push(admin_prompt().to_owned());
     }
@@ -320,21 +326,26 @@ fn settings_file(
 pub fn invoke(
     site: &mut Site<'_>,
     ws: &str,
+    role: LaunchRole,
     extra: &[String],
     process_env: &Vars,
 ) -> Result<AgentInvocation, Failure> {
     let record = read_workspace(site.env, ws)?;
     let repos = repo_names(&record)?;
     let agent = agent_of(&record)?;
-    let agy = agent == "agy";
-    let launch = launch_of_workspace(site, &record, &agent)?;
+    if agent == "agy" {
+        return Err(Failure::say(format!(
+            "{ws} was made for agy, which overbridge no longer runs; remove it with `overbridge rm {ws}`"
+        )));
+    }
+    let launch = launch_of_workspace(site, &record, &agent, role)?;
 
     scaffold(site, ws)?;
     let root = site.env.root.clone();
     let folder = root.join(ws);
-    let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos, &agent));
+    let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos));
 
-    trust(site, &folder, &start, agy)?;
+    trust(site, &folder, &start)?;
     let only = match repos.as_slice() {
         [only] => Some(only.as_str()),
         _ => None,
@@ -346,14 +357,9 @@ pub fn invoke(
         None => None,
     };
     let warned = RefCell::new(Vec::new());
-    let flags = agent_flags(&record, &launch, extra, agy);
-    let argv = if agy {
-        agy_args(&flags)
-    } else {
-        let settings = settings_file(site, ws, &start, &warned)?;
-
-        workspace_claude_args(ws, &settings, &workspace_mcp_json(site), &flags)
-    };
+    let flags = agent_flags(&record, &launch, extra);
+    let settings = settings_file(site, ws, &start, &warned)?;
+    let argv = workspace_claude_args(ws, &settings, &workspace_mcp_json(site), &flags);
     let plain = ShellRun {
         cmd: argv,
         cwd: start,
@@ -378,11 +384,8 @@ pub fn invoke(
     record_shell(site, ws, only.filter(|_repo| spec.is_some()))?;
     let mut env = Vars::new();
 
-    if !agy {
-        let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
-
-        env.insert(name, value);
-    }
+    let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
+    env.insert(name, value);
     env.extend(run.env);
     env.extend(launch.env);
     let seen: Vars = process_env
@@ -432,9 +435,64 @@ pub fn first_launch_in(
     process_env: &Vars,
 ) -> Result<AgentInvocation, InvocationError> {
     let resume = read_workspace(site.env, ws)
-        .and_then(|record| Ok((repo_names(&record)?, agent_of(&record)?)))
-        .map(|(repos, agent)| can_resume(site.env, site.var, ws, &repos, &agent))
+        .and_then(|record| repo_names(&record))
+        .map(|repos| can_resume(site.env, site.var, ws, &repos))
         .map_err(InvocationError::of)?;
 
-    invoke(site, ws, &launch_args(extra, resume, extra), process_env).map_err(InvocationError::of)
+    invoke(
+        site,
+        ws,
+        LaunchRole::Implementer,
+        &launch_args(extra, resume, extra),
+        process_env,
+    )
+    .map_err(InvocationError::of)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    const BOTH: &str = r#"{"agentRoles":{"implementer":{"model":"i","effort":"high"},"check-wake":{"model":"w","effort":"low"}}}"#;
+
+    #[rstest]
+    #[case::implementer_ignores_check_wake(BOTH, LaunchRole::Implementer, &[], &["--model", "i", "--effort", "high"])]
+    #[case::check_wake(BOTH, LaunchRole::CheckWake, &[], &["--model", "w", "--effort", "low"])]
+    #[case::unset_field_falls_back(
+        r#"{"agentRoles":{"implementer":{"model":"i","effort":"high"},"check-wake":{"effort":"low"}}}"#,
+        LaunchRole::CheckWake,
+        &[],
+        &["--model", "i", "--effort", "low"]
+    )]
+    #[case::unset_role_changes_nothing(
+        r#"{"agentRoles":{"implementer":{"model":"i"}}}"#,
+        LaunchRole::CheckWake,
+        &[],
+        &["--model", "i"]
+    )]
+    #[case::check_wake_alone(
+        r#"{"agentRoles":{"check-wake":{"model":"w"}}}"#,
+        LaunchRole::CheckWake,
+        &[],
+        &["--model", "w"]
+    )]
+    #[case::workspace_wins(BOTH, LaunchRole::CheckWake, &["--model", "mine"], &["--effort", "low", "--model", "mine"])]
+    fn a_workspace_agent_starts_with_its_role(
+        #[case] root: &str,
+        #[case] role: LaunchRole,
+        #[case] own: &[&str],
+        #[case] want: &[&str],
+    ) -> Result<(), serde_json::Error> {
+        let root: Value = serde_json::from_str(root)?;
+        let own = own.iter().map(|word| (*word).to_owned()).collect();
+        let own = ob_ws::launch_of(BTreeMap::new(), own);
+        let got = workspace_role(&root, role).map(|found| layer_role(&found, &own).args);
+
+        assert_eq!(got.unwrap_or_default(), want);
+
+        Ok(())
+    }
 }
