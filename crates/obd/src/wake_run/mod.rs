@@ -9,9 +9,9 @@ use ob_checkq::wake_tick::{
     self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Queued, REFUSED_RETRY_MAX_MS, Seat,
     Step,
 };
+use ob_fs::SystemPace;
+use ob_fs::inbox::{self, Event};
 use ob_proto::state::{State, Workspace};
-
-use crate::wake_inbox::{self as inbox, Event};
 
 /// The `check-wake` block of the root config.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +143,7 @@ fn quiet(done: bool) {
 }
 
 fn patch(meta: &Path, ws: &str, id: &str, change: impl Fn(&mut Event)) -> bool {
-    inbox::update(meta, ws, &mut |events| {
+    inbox::update(meta, ws, &SystemPace, |events| {
         events
             .into_iter()
             .map(|mut event| {
@@ -195,7 +195,7 @@ fn deliver_results(
         pane_open,
     } = job;
     let path = acts.report(ws, ready);
-    let stored = inbox::update(tick.meta, ws, &mut |events| {
+    let stored = inbox::update(tick.meta, ws, &SystemPace, |events| {
         let mut next = events;
         if !next.iter().any(|event| event.id == *id) {
             next.push(event_of(ready, path.as_deref().ok(), tick.now_ms));
