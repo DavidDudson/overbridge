@@ -209,7 +209,7 @@
         },
         {
           "name": "agent",
-          "description": "claude or agy",
+          "description": "claude",
           "type": "string"
         },
         {

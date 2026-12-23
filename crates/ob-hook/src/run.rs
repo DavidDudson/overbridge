@@ -4,7 +4,6 @@ use std::fs;
 use std::path::Path;
 
 use ob_fs::SystemPace;
-use ob_guard::Agent;
 use serde_json::Value;
 
 use crate::classify::is_check_command;
@@ -86,18 +85,12 @@ pub struct Reply {
     pub text: String,
     /// A `Stop` the hook blocks: the agent goes on instead of ending its turn.
     pub block: bool,
-    /// The same for agy, which answers `continue` where Claude answers `block`.
-    pub proceed: bool,
 }
 
 impl Reply {
     /// The reply as `JSON.stringify` prints it.
     #[must_use]
     pub fn to_json(&self) -> String {
-        if self.proceed {
-            return crate::agy::continue_reply(&self.text).to_string();
-        }
-
         if self.block {
             return format!(
                 r#"{{"decision":"block","reason":{}}}"#,
@@ -121,16 +114,14 @@ impl Reply {
                 |response| format!("{}\n{text}", response.text),
             ),
             block: false,
-            proceed: false,
         }
     }
 
-    fn blocking(reason: &str, agent: Agent) -> Self {
+    fn blocking(reason: &str) -> Self {
         Self {
             event: "Stop",
             text: reason.to_owned(),
-            block: agent == Agent::Claude,
-            proceed: agent == Agent::Agy,
+            block: true,
         }
     }
 }
@@ -313,11 +304,6 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
     let tool = str_field(input, "tool_name");
     let mut reply: Option<Reply> = None;
 
-    // agy has no channel for advice after a call
-    if env.agent == Agent::Agy {
-        return None;
-    }
-
     if event == "PostToolUseFailure"
         && named
         && !env.is_off(Nudge::MissingHint)
@@ -330,7 +316,6 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
                 event: "PostToolUseFailure",
                 text: missing.hint,
                 block: false,
-                proceed: false,
             });
         }
     }
@@ -343,7 +328,6 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
             event: "PostToolUse",
             text,
             block: false,
-            proceed: false,
         });
     }
 
@@ -521,8 +505,8 @@ fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
         drop(record_watch_turn(meta, ws, prompt));
     }
 
-    // what the person typed, for the Stats tab: Claude only
-    if named && env.agent == Agent::Claude {
+    // what the person typed, for the Stats tab
+    if named {
         timer.run("human", || {
             drop(record_human_input(
                 meta,
@@ -615,7 +599,6 @@ fn stop_block(call: &Hook<'_>) -> Option<Reply> {
     let reason = if take_compact_restart(meta, ws, now) {
         COMPACT_RESTART_REASON
     } else if env.name.is_some()
-        && env.agent == Agent::Claude
         && str_field(input, "transcript_path")
             .is_some_and(|path| !path.is_empty() && asked_in_text(path))
     {
@@ -632,7 +615,7 @@ fn stop_block(call: &Hook<'_>) -> Option<Reply> {
         &Activity::default(),
     ));
 
-    Some(Reply::blocking(reason, env.agent))
+    Some(Reply::blocking(reason))
 }
 
 /// Record `input` for the workspace in `env` and return the advice the call earns, if any. Never fails: a status hook must not get in
@@ -720,6 +703,5 @@ fn with_inbox(reply: Option<Reply>, call: &Hook<'_>) -> Option<Reply> {
             |found| format!("{}\n{events}", found.text),
         ),
         block: false,
-        proceed: false,
     })
 }

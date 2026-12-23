@@ -2,8 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_guard::Agent;
-
 /// The advice the hook can give, each with a switch that turns it off without a new build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Nudge {
@@ -78,8 +76,6 @@ pub struct Env {
     /// `OVERBRIDGE_LSP_NUDGE` set and `OVERBRIDGE_NO_LSP_NUDGE` not: advise a language-server lookup for a symbol search or a whole
     /// read of a long file. Off by default.
     pub lsp_nudge: bool,
-    /// Whose hook this is: agy has no advice channel, no typed-prompt record and its own Stop answer.
-    pub agent: Agent,
 }
 
 fn flag(get: &dyn Fn(&str) -> Option<String>, name: &str) -> bool {
@@ -117,14 +113,7 @@ impl Env {
             project_dir: get("CLAUDE_PROJECT_DIR"),
             self_cmd,
             lsp_nudge: flag(get, "OVERBRIDGE_LSP_NUDGE") && !flag(get, "OVERBRIDGE_NO_LSP_NUDGE"),
-            agent: Agent::Claude,
         }
-    }
-
-    /// The same environment for `agent`.
-    #[must_use]
-    pub fn for_agent(self, agent: Agent) -> Self {
-        Self { agent, ..self }
     }
 
     /// Whether `nudge` is switched off.

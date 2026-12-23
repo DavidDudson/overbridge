@@ -30,15 +30,13 @@ overbridge: could not switch to w1: no tab w1
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

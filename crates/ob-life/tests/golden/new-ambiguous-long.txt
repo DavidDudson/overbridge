@@ -34,8 +34,7 @@ To specify an option argument starting with a dash use '--repo=-XYZ'.
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

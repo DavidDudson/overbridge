@@ -20,14 +20,6 @@ pub enum Verdict {
     Deferred(&'static str),
 }
 
-/// The coding agent whose call is judged: agy has its own shell rules and no native-tools advice.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Agent {
-    #[default]
-    Claude,
-    Agy,
-}
-
 /// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
 #[derive(Debug, Clone, Default)]
 pub struct Ctx {
@@ -61,8 +53,6 @@ pub struct Ctx {
     pub ship_ask: bool,
     /// `guard.browser-mcp`: whether the agent may call the `chrome-devtools` MCP server that drives its browser panel.
     pub browser_mcp: BrowserMcp,
-    /// Whose call this is.
-    pub agent: Agent,
 }
 
 /// Whose PR the workspace holds: its own, or someone else's under review.
@@ -116,8 +106,6 @@ const WRITE_TOOLS: [&str; 4] = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
 const READ_TOOLS: [&str; 4] = ["Read", "Glob", "Grep", "LS"];
 const PATH_KEYS: [&str; 3] = ["file_path", "path", "notebook_path"];
 
-/// The name of the tool agy's unreadable calls are given (`UNREADABLE_TOOL`).
-const UNREADABLE_TOOL: &str = "AgyUnreadable";
 const ASK_TOOL: &str = "AskUserQuestion";
 const BASH_TOOL: &str = "Bash";
 /// The `chrome-devtools` MCP server that drives the workspace's browser panel.
@@ -229,14 +217,6 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or("");
     let empty = Map::new();
     let ti = input.tool_input.as_ref().unwrap_or(&empty);
-
-    if tool == UNREADABLE_TOOL {
-        return Verdict::Block(
-            string_field(ti, "reason")
-                .unwrap_or("overbridge cannot read this agy tool call")
-                .to_owned(),
-        );
-    }
 
     if tool == ASK_TOOL {
         return if ctx.ship_ask && crate::ship_ask::asks_to_ship(ti) {
@@ -398,23 +378,6 @@ mod tests {
             Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
         );
         assert_eq!(check(&other, &ch), Verdict::Allow);
-    }
-
-    #[test]
-    fn an_unreadable_agy_call_blocks_with_its_reason() {
-        let ch = ctx(Path::new("/w"));
-
-        assert_eq!(
-            check(
-                &call("AgyUnreadable", &json!({ "reason": "cannot parse" })),
-                &ch
-            ),
-            Verdict::Block("cannot parse".into())
-        );
-        assert_eq!(
-            check(&call("AgyUnreadable", &json!({})), &ch),
-            Verdict::Block("overbridge cannot read this agy tool call".into())
-        );
     }
 
     #[test]

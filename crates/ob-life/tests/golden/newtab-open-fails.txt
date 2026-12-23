@@ -36,8 +36,7 @@ overbridge: fresh exists but its tab did not open (error connecting to /tmp/ob-g
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

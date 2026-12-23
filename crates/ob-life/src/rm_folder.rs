@@ -8,7 +8,7 @@ use std::time::Duration;
 use ob_cli::Env;
 
 use crate::add::read_repos;
-use crate::new::{agy_settings, claude_config};
+use crate::new::claude_config;
 use crate::rm_types::{RemoveError, failed};
 
 /// The per-workspace files under the metadata folder, which go with the workspace.
@@ -66,8 +66,6 @@ pub(crate) struct Folder<'site> {
     pub(crate) env: &'site Env,
     pub(crate) var: &'site dyn Fn(&str) -> Option<String>,
     pub(crate) ws: &'site str,
-    /// Whether agy's trusted folders hold it: a workspace that runs agy, or an orphan, which has no record to say.
-    pub(crate) agy: bool,
     pub(crate) git_limit: Duration,
 }
 
@@ -88,26 +86,6 @@ pub(crate) fn untrust_claude(
     }
 
     done.map_err(|fault| failed(fault.to_string()))
-}
-
-/// Drop `dir` from agy's trusted folders; a fault in that optional file only warns.
-fn untrust_agy(folder: &Folder<'_>, err: &mut dyn Write, dir: &Path) {
-    let warned = RefCell::new(Vec::new());
-    let done = ob_ws::agy_untrust(&agy_settings(folder.var), &folder.env.root, dir, &|text| {
-        warned.borrow_mut().push(text.to_owned());
-    });
-
-    for line in warned.take() {
-        drop(writeln!(err, "{line}"));
-    }
-
-    if let Err(fault) = done {
-        drop(writeln!(
-            err,
-            "warning: could not drop {} from agy's trusted folders: {fault}",
-            dir.display()
-        ));
-    }
 }
 
 /// Unregister the scratch trees, which live in the shared clones, before their folder goes.
@@ -147,9 +125,6 @@ pub(crate) fn remove_folder(folder: &Folder<'_>, err: &mut dyn Write) -> Result<
 
     untrust_claude(folder.env, folder.var, err, &dir)?;
 
-    if folder.agy {
-        untrust_agy(folder, err, &dir);
-    }
     remove_any(&dir)?;
     drop_scratch(folder, err);
     remove_any(&meta.join("agent").join(format!("{}.sub", folder.ws)))?;

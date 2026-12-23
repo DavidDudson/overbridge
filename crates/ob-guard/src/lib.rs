@@ -1,4 +1,4 @@
-//! The `PreToolUse` guard in Rust: it decides the path and tool rules for a call, for Claude and for agy.
+//! The `PreToolUse` guard in Rust: it decides the path and tool rules for a call, for Claude.
 //!
 //! Layout: [`paths`] (symlink-resolving containment, as `src/paths.ts`), [`config`] (the `guard-config.json` cache and
 //! `ob-config` behind it), [`tools`] (the rules), [`deny`] (the config's `deny` patterns) and [`scope`] (the workspace the
@@ -21,4 +21,4 @@ pub mod ship_ask;
 mod suggest;
 pub mod tools;
 
-pub use tools::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
+pub use tools::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};

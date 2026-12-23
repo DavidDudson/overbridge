@@ -105,32 +105,6 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         .collect()
 });
 
-/// The message of the deny that keeps agy out of the `.agents` folder overbridge manages.
-pub(crate) const AGENTS_MANAGED: &str = "workspace .agents config is managed by overbridge";
-
-/// Shell rules for agy workspaces only (`AGY_BASH_RULES`). Best effort: the guard's own config lives in `.agents/hooks.json`, which every launch rewrites.
-pub(crate) static AGY_BASH_RULES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
-    vec![
-        (
-            re(
-                r"\.agents\b[\s\S]*\b(?:hooks|skills)\.json\b|\b(?:hooks|skills)\.json\b[\s\S]*\.agents\b|\bcd\s+\S*\.agents\b",
-                "",
-            ),
-            AGENTS_MANAGED,
-        ),
-        (
-            re(
-                concat!(
-                    cmd!(),
-                    r#"(?:rm|rmdir|mv|cp|ln|chmod|chown|touch|truncate|tee|install|sed\s+-i|perl\s+-p?i)\b[^;&|\n]*(?:^|[\s/'"=])\.agents\b|>\s*['"]?\S*\.agents\b"#
-                ),
-                "",
-            ),
-            AGENTS_MANAGED,
-        ),
-    ]
-});
-
 /// What a review environment's agent may not run against GitHub: any `gh` but a read, a `gh api` that writes, and `git push`.
 pub(crate) static GH_WRITES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     vec![

@@ -262,7 +262,7 @@
                 },
                 "agent": {
                   "type": "string",
-                  "description": "claude or agy [string]"
+                  "description": "claude [string]"
                 },
                 "zero-comments": {
                   "type": "boolean",

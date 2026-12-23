@@ -129,7 +129,6 @@ fn worker(server: &Server, world: &World, ws: &str) -> Res<Ran> {
     let root = world.root.display().to_string();
     let home = format!("{root}/home");
     let cache = format!("{root}/cache");
-    let agy = format!("{root}/agy-settings.json");
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
 
     drive(
@@ -140,7 +139,6 @@ fn worker(server: &Server, world: &World, ws: &str) -> Res<Ran> {
         &[
             ("HOME", home.as_str()),
             ("XDG_CACHE_HOME", cache.as_str()),
-            ("OVERBRIDGE_AGY_SETTINGS", agy.as_str()),
             ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ("PATH", path.as_str()),
         ],

@@ -98,7 +98,7 @@ fn a_record_of_an_odd_shape_is_a_message_naming_the_fault() -> Res<()> {
     let world = world("send")?;
     let state = world.root.join(".overbridge/state.json");
     let odd =
-        std::fs::read_to_string(&state)?.replacen("\"agent\": \"agy\"", "\"agent\": false", 1);
+        std::fs::read_to_string(&state)?.replacen("\"w3\": {", "\"w3\": {\"agent\": false,", 1);
     std::fs::write(&state, odd)?;
     let mux = Client::new(System::default(), Options::default());
     let words = ["send".to_owned(), "w3".to_owned(), "hi".to_owned()];

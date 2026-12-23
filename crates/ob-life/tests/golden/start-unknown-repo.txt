@@ -32,8 +32,7 @@ overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

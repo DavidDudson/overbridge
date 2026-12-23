@@ -53,8 +53,7 @@ post-add hooks skipped for w1/docs: @ROOT@/config.yml:
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

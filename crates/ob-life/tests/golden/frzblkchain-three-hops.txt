@@ -40,7 +40,6 @@ overbridge: w1 is itself waiting on w2: a cycle would never thaw
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "blocked",
@@ -56,7 +55,6 @@ overbridge: w1 is itself waiting on w2: a cycle would never thaw
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

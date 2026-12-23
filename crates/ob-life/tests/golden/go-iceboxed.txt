@@ -30,15 +30,13 @@ overbridge: no tab 'w4': w4 is iceboxed; `overbridge thaw w4` reopens it
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

@@ -20,7 +20,7 @@ use crate::reap::{
 use crate::reclaim_run::iso;
 use crate::usage_pass::server_pid;
 
-/// The generated folders of a workspace (`AGY_DIR` is `.agents`).
+/// The generated folders of a workspace (`.agents` too, which workspaces made for agy still hold).
 const GENERATED: [&str; 2] = [".claude", ".agents"];
 
 fn is_dir(path: &Path) -> bool {

@@ -1,5 +1,5 @@
 //! What the binary does with a payload it does not record (an event it does not know, text that is not JSON): it drops it
-//! quietly. agy reads a JSON answer from every hook, so it always gets `{}`.
+//! quietly.
 
 use std::error::Error;
 use std::fs;
@@ -64,23 +64,6 @@ fn only_a_known_event_is_recorded(
     if !recorded {
         assert_eq!(stdout, "", "nothing is printed for a dropped event");
     }
-
-    Ok(())
-}
-
-#[rstest]
-#[case::session(r#"{"hookEventName":"SessionStart","conversationId":"c1"}"#, true)]
-#[case::tool(r#"{"hookEventName":"PostToolUse","toolCall":{"name":"read_file","args":{"AbsolutePath":"/x"}}}"#, true)]
-#[case::unknown_event(r#"{"hookEventName":"SomethingNew"}"#, false)]
-#[case::not_json("not json", false)]
-fn agy_always_gets_an_answer(
-    #[case] stdin: &str,
-    #[case] recorded: bool,
-) -> Result<(), Box<dyn Error>> {
-    let (stdout, state) = run(&["--agy"], stdin, &[])?;
-
-    assert_eq!(stdout, "{}\n");
-    assert_eq!(state, recorded, "the agent state was written");
 
     Ok(())
 }

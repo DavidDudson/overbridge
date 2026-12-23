@@ -17,7 +17,7 @@ use crate::agent_invocation::{InvocationError, Vars, invoke};
 use crate::claude_host;
 use crate::failure::Failure;
 use crate::layout::{ORCHESTRATION, can_resume};
-use crate::state::{agent_of, read_workspace, repo_names};
+use crate::state::{read_workspace, repo_names};
 use crate::supervisor::{Outcome, Recorded, Run, Supervisor};
 use crate::{Ctx, Io, ctx_of};
 
@@ -126,12 +126,7 @@ fn fresh_session_line(tab: &str, next: RestartPlan) -> String {
 fn resumable(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
     let record = read_workspace(ctx, ws)?;
 
-    Ok(can_resume(
-        ctx,
-        ws,
-        &repo_names(&record)?,
-        &agent_of(&record)?,
-    ))
+    Ok(can_resume(ctx, ws, &repo_names(&record)?))
 }
 
 /// What the supervisor does after the agent ran once.

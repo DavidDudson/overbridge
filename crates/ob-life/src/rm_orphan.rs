@@ -40,7 +40,6 @@ pub(crate) fn remove_orphan(
             env: plan.env,
             var: plan.var,
             ws: name,
-            agy: true,
             git_limit: plan.git_limit,
         },
         err,

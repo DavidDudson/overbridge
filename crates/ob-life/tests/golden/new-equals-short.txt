@@ -32,8 +32,7 @@ overbridge: unknown repo '=docs'; register it with `overbridge repo add =docs <u
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

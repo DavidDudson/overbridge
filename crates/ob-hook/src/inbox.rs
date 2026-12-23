@@ -7,7 +7,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_fs::Pace;
-use ob_guard::Agent;
 use serde_json::Value;
 
 use crate::env::Env;
@@ -36,8 +35,7 @@ pub(crate) fn context(
     let ws = env.name.as_deref()?;
     let event = str_field(input, "hook_event_name").unwrap_or("");
 
-    if env.agent != Agent::Claude
-        || str_field(input, "agent_id").is_some()
+    if str_field(input, "agent_id").is_some()
         || !matches!(event, "PostToolUse" | "UserPromptSubmit" | "SessionStart")
     {
         return None;

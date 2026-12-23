@@ -12,16 +12,16 @@ use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
-    CODE_MODE_ENV, GitSite, PreCommit, admin_prompt, agent_git_env, agy_args, agy_trust,
-    claude_trust, code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config,
-    repo_config, role_launch, scaffold_plugins, scratch_env,
+    CODE_MODE_ENV, GitSite, PreCommit, admin_prompt, agent_git_env, claude_trust,
+    code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config, repo_config,
+    role_launch, scaffold_plugins, scratch_env,
 };
 use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::site::{
-    Site, SiteFiles, agent_dir, agy_settings, can_resume, claude_config, current_launch, on_path,
-    own_command, scaffold, trusted,
+    Site, SiteFiles, agent_dir, can_resume, claude_config, current_launch, on_path, own_command,
+    scaffold, trusted,
 };
 use crate::state::{agent_of, read_workspace, repo_names};
 
@@ -150,21 +150,13 @@ fn mcp_json_with(site: &mut Site<'_>, browser: bool) -> String {
 }
 
 /// Record the workspace folder, and the folder the agent starts in when it is another, as trusted.
-fn trust(site: &mut Site<'_>, folder: &Path, start: &Path, agy: bool) -> Result<(), Failure> {
+fn trust(site: &mut Site<'_>, folder: &Path, start: &Path) -> Result<(), Failure> {
     let root = site.env.root.clone();
     let config = claude_config(site.var);
 
     trusted(&mut *site.err, |warn| {
         claude_trust(&config, &root, folder, warn)
     })?;
-
-    if agy {
-        let settings = agy_settings(site.var);
-
-        trusted(&mut *site.err, |warn| {
-            agy_trust(&settings, &root, folder, warn)
-        })?;
-    }
 
     if start != folder {
         trusted(&mut *site.err, |warn| {
@@ -272,17 +264,16 @@ fn record_shell(site: &Site<'_>, ws: &str, inside: Option<&str>) -> Result<(), F
     std::fs::write(&file, repo).map_err(|fault| io_failure(&fault))
 }
 
-/// The launch layers' arguments, then the caller's, then an admin workspace's prompt (Claude only).
+/// The launch layers' arguments, then the caller's, then an admin workspace's prompt.
 fn agent_flags(
     record: &serde_json::Map<String, Value>,
     launch: &AgentLaunch,
     extra: &[String],
-    agy: bool,
 ) -> Vec<String> {
     let mut flags = launch.args.clone();
     flags.extend(extra.iter().cloned());
 
-    if record.get("admin").is_some_and(|mark| !mark.is_null()) && !agy {
+    if record.get("admin").is_some_and(|mark| !mark.is_null()) {
         flags.push("--append-system-prompt".to_owned());
         flags.push(admin_prompt().to_owned());
     }
@@ -326,15 +317,19 @@ pub fn invoke(
     let record = read_workspace(site.env, ws)?;
     let repos = repo_names(&record)?;
     let agent = agent_of(&record)?;
-    let agy = agent == "agy";
+    if agent == "agy" {
+        return Err(Failure::say(format!(
+            "{ws} was made for agy, which overbridge no longer runs; remove it with `overbridge rm {ws}`"
+        )));
+    }
     let launch = launch_of_workspace(site, &record, &agent)?;
 
     scaffold(site, ws)?;
     let root = site.env.root.clone();
     let folder = root.join(ws);
-    let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos, &agent));
+    let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos));
 
-    trust(site, &folder, &start, agy)?;
+    trust(site, &folder, &start)?;
     let only = match repos.as_slice() {
         [only] => Some(only.as_str()),
         _ => None,
@@ -346,14 +341,9 @@ pub fn invoke(
         None => None,
     };
     let warned = RefCell::new(Vec::new());
-    let flags = agent_flags(&record, &launch, extra, agy);
-    let argv = if agy {
-        agy_args(&flags)
-    } else {
-        let settings = settings_file(site, ws, &start, &warned)?;
-
-        workspace_claude_args(ws, &settings, &workspace_mcp_json(site), &flags)
-    };
+    let flags = agent_flags(&record, &launch, extra);
+    let settings = settings_file(site, ws, &start, &warned)?;
+    let argv = workspace_claude_args(ws, &settings, &workspace_mcp_json(site), &flags);
     let plain = ShellRun {
         cmd: argv,
         cwd: start,
@@ -378,11 +368,8 @@ pub fn invoke(
     record_shell(site, ws, only.filter(|_repo| spec.is_some()))?;
     let mut env = Vars::new();
 
-    if !agy {
-        let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
-
-        env.insert(name, value);
-    }
+    let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
+    env.insert(name, value);
     env.extend(run.env);
     env.extend(launch.env);
     let seen: Vars = process_env
@@ -432,8 +419,8 @@ pub fn first_launch_in(
     process_env: &Vars,
 ) -> Result<AgentInvocation, InvocationError> {
     let resume = read_workspace(site.env, ws)
-        .and_then(|record| Ok((repo_names(&record)?, agent_of(&record)?)))
-        .map(|(repos, agent)| can_resume(site.env, site.var, ws, &repos, &agent))
+        .and_then(|record| repo_names(&record))
+        .map(|repos| can_resume(site.env, site.var, ws, &repos))
         .map_err(InvocationError::of)?;
 
     invoke(site, ws, &launch_args(extra, resume, extra), process_env).map_err(InvocationError::of)

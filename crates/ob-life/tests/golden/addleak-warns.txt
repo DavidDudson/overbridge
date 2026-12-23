@@ -34,8 +34,7 @@ warning: the agent in w1 runs inside app's dev shell, so that env leaks into wor
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

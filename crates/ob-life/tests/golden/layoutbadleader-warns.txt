@@ -107,15 +107,13 @@ overbridge: repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

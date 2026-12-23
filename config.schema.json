@@ -7,8 +7,8 @@
   "properties": {
     "version": { "const": 1 },
     "agent": {
-      "description": "The coding agent a new workspace runs: claude (Claude Code, the default) or agy (Antigravity CLI). `overbridge start --agent` overrides it for one workspace, which keeps its agent from then on.",
-      "enum": ["claude", "agy"]
+      "description": "The coding agent a new workspace runs: claude (Claude Code, the default and the only one). `overbridge start --agent` overrides it for one workspace, which keeps its agent from then on.",
+      "enum": ["claude"]
     },
     "agent-rules": {
       "description": "Rules that pick a new workspace's agent from its work item when `overbridge start` has no --agent. The first rule that matches wins; with none, `agent` applies. A rule matches when every criterion it sets matches, each by any of its values, ignoring case. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
@@ -19,7 +19,7 @@
         "required": ["agent"],
         "anyOf": [{ "required": ["priority"] }, { "required": ["labels"] }, { "required": ["parent"] }],
         "properties": {
-          "agent": { "description": "The agent a matching item's workspace runs.", "enum": ["claude", "agy"] },
+          "agent": { "description": "The agent a matching item's workspace runs.", "enum": ["claude"] },
           "priority": { "description": "The item's priority name, such as Jira's Low. GitHub issues have no priority, so a rule with this never matches one.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
           "labels": { "description": "At least one of the item's labels.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
           "parent": { "description": "The id of any item above it: its epic or the epic's initiative, such as ENG-100 for Jira or owner/repo#42 for a GitHub parent issue, since the rules apply to every repo. A bare #42 or 42 is rejected.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } }
@@ -61,10 +61,10 @@
       "description": "Extra environment and arguments each kind of agent starts with, in every workspace. `overbridge relaunch` stores a workspace's own settings, applied over these. Root-only, so a branch cannot change how agents start. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "claude": { "$ref": "#/$defs/agent-launch" }, "agy": { "$ref": "#/$defs/agent-launch" } }
+      "properties": { "claude": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake, summaries, dependency-bumps. orchestrator, implementer (Claude agents only) and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts; check-wake, summaries and dependency-bumps are accepted and reserved, nothing reads them yet. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake, summaries, dependency-bumps. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts; check-wake, summaries and dependency-bumps are accepted and reserved, nothing reads them yet. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

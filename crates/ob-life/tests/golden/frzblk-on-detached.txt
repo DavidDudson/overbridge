@@ -42,15 +42,13 @@ blocked w1 on w2; handoff at @ROOT@/w1/.overbridge/handoffs/<stamp>-icebox.md; i
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

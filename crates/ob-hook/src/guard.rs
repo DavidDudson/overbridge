@@ -6,15 +6,14 @@
 
 use std::sync::LazyLock;
 
+use ob_guard::Verdict;
 use ob_guard::decide::decide;
 use ob_guard::scope::Vars;
-use ob_guard::{Agent, Verdict};
 use ob_proto::hook;
 use ob_shellview::js::{self, group, re, replace_with};
 use regress::Regex;
 use serde_json::{Map, Value, json};
 
-use crate::agy::{from_agy, tool_decision};
 use crate::classify::bash_class;
 use crate::env::{Env, Nudge};
 use crate::history::{append_trim, store_file};
@@ -108,46 +107,36 @@ fn guard_denial(input: &Value, reason: &str, at: u64) -> Value {
     Value::Object(record)
 }
 
-/// Block with `message`: exit 2 and stderr for Claude; for agy, exit 0 with its JSON deny on stdout (agy reads nothing at all as allow).
-fn blocked(agent: Agent, message: &str) -> Outcome {
-    match agent {
-        Agent::Claude => Outcome {
-            code: 2,
-            stdout: None,
-            stderr: Some(message.to_owned()),
-        },
-        Agent::Agy => Outcome {
-            code: 0,
-            stdout: Some(tool_decision(Some(message))),
-            stderr: None,
-        },
+/// Block with `message`: exit 2 and stderr.
+fn blocked(message: &str) -> Outcome {
+    Outcome {
+        code: 2,
+        stdout: None,
+        stderr: Some(message.to_owned()),
     }
 }
 
 /// The answer when the guard ran out of time before deciding: a call that only reads goes ahead with a note, anything else is blocked.
 #[must_use]
-pub fn timed_out(tool: Option<&str>, agent: Agent) -> Outcome {
+pub fn timed_out(tool: Option<&str>) -> Outcome {
     const READ_ONLY: [&str; 6] = ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"];
     let note = "overbridge guard: timed out before it could check this call";
 
     match tool {
-        Some(tool) if agent == Agent::Claude && READ_ONLY.contains(&tool) => Outcome {
+        Some(tool) if READ_ONLY.contains(&tool) => Outcome {
             code: 0,
             stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}; it ran unchecked because {tool} only reads.") } }).to_string()),
             stderr: None,
         },
-        _ => blocked(agent, &format!("{note}; blocking to be safe. Retry the call.")),
+        _ => blocked(&format!("{note}; blocking to be safe. Retry the call.")),
     }
 }
 
-/// The payload as the guard reads it: Claude's as sent, agy's translated to Claude's shape. `None` when it is not JSON (an object, for Claude).
-fn payload(raw: &str, agent: Agent) -> Option<Value> {
-    let parsed = serde_json::from_str::<Value>(raw).ok()?;
-
-    match agent {
-        Agent::Claude => parsed.is_object().then_some(parsed),
-        Agent::Agy => Some(from_agy(&parsed)),
-    }
+/// The payload as the guard reads it; `None` when it is not a JSON object.
+fn payload(raw: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(raw)
+        .ok()
+        .filter(Value::is_object)
 }
 
 /// What one guard run is asked: the payload from stdin, and `--record`.
@@ -165,7 +154,7 @@ fn lsp_refusal(
     ws: Option<&str>,
     now: u64,
 ) -> Option<String> {
-    if !undecided || !env.lsp_nudge || env.is_off(Nudge::LspRefuse) || env.agent != Agent::Claude {
+    if !undecided || !env.lsp_nudge || env.is_off(Nudge::LspRefuse) {
         return None;
     }
 
@@ -178,7 +167,7 @@ fn lsp_refusal(
     )
 }
 
-/// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
+/// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record`.
 pub fn execute(
     env: &Env,
     call: &Call<'_>,
@@ -187,10 +176,8 @@ pub fn execute(
     timer: &mut Timer,
 ) -> Outcome {
     let Call { raw, record } = *call;
-    let agent = env.agent;
-    let Some(mut value) = payload(raw, agent) else {
+    let Some(mut value) = payload(raw) else {
         return blocked(
-            agent,
             "overbridge guard: internal error, blocking to be safe: the payload is not a JSON object",
         );
     };
@@ -209,12 +196,11 @@ pub fn execute(
 
     let Ok(input) = serde_json::from_value::<hook::Input>(typed) else {
         return blocked(
-            agent,
             "overbridge guard: internal error, blocking to be safe: the payload is not a hook input",
         );
     };
     let now = (ports.now)();
-    let decision = timer.run("rules", || decide(&input, vars, "", now, agent));
+    let decision = timer.run("rules", || decide(&input, vars, "", now));
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
     let (reason, advice) = match &decision.verdict {
@@ -234,14 +220,14 @@ pub fn execute(
         });
     }
 
-    if record || agent == Agent::Agy {
+    if record {
         // the guard writes the call's one timing record itself
         let quiet = Env {
             timing: false,
             ..env.clone()
         };
 
-        if let (Agent::Claude, Some(object)) = (agent, value.as_object_mut()) {
+        if let Some(object) = value.as_object_mut() {
             object.insert("hook_event_name".into(), "PreToolUse".into());
         }
 
@@ -249,11 +235,8 @@ pub fn execute(
     }
 
     let context = advice.map(|advice| format!("overbridge guard: {advice}"));
-    // only Claude's orchestrator skips the prompt for a safe removal
-    let allow_rm = decision
-        .allow_rm
-        .as_ref()
-        .filter(|_| agent == Agent::Claude);
+    // only the orchestrator skips the prompt for a safe removal
+    let allow_rm = decision.allow_rm.as_ref();
     let refusal = lsp_refusal(env, &value, reason.is_none(), ws.as_deref(), now);
 
     if let (Some(text), Some(ws)) = (&refusal, ws.as_deref()) {
@@ -267,7 +250,7 @@ pub fn execute(
     }
 
     let outcome = match (refusal.as_ref().or(reason.as_ref()), allow_rm) {
-        (Some(reason), _) => blocked(agent, &format!("overbridge guard: {reason}")),
+        (Some(reason), _) => blocked(&format!("overbridge guard: {reason}")),
         (None, Some(rm)) => Outcome { code: 0, stdout: Some(ob_guard::rm_allow::allow_output(rm, context.as_deref())), stderr: None },
         (None, None) => Outcome {
             code: 0,
@@ -342,8 +325,8 @@ mod tests {
 
     #[test]
     fn running_out_of_time_lets_a_read_through_and_blocks_the_rest() {
-        assert_eq!(timed_out(Some("Read"), Agent::Claude).code, 0);
-        assert_eq!(timed_out(Some("Bash"), Agent::Claude).code, 2);
-        assert_eq!(timed_out(None, Agent::Claude).code, 2);
+        assert_eq!(timed_out(Some("Read")).code, 0);
+        assert_eq!(timed_out(Some("Bash")).code, 2);
+        assert_eq!(timed_out(None).code, 2);
     }
 }

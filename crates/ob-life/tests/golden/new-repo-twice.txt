@@ -33,8 +33,7 @@ overbridge: docs is already in fresh
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

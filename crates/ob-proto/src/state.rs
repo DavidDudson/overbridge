@@ -12,7 +12,7 @@ use crate::extra::Extra;
 
 open_enum! {
     /// The agent a workspace runs.
-    AgentKind { Claude => "claude", Agy => "agy" }
+    AgentKind { Claude => "claude" }
 }
 
 open_enum! {

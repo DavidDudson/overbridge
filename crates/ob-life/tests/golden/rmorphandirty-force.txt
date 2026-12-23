@@ -28,8 +28,7 @@ removed orphan w9 (worktrees: app)
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     }
   }
 }
@@ -72,7 +71,6 @@ removed orphan w9 (worktrees: app)
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
-./agy-settings.json
 ./claude-config
 ./claude-config/.claude.json
 ./home
@@ -104,8 +102,6 @@ removed orphan w9 (worktrees: app)
     }
   }
 }
---- file agy-settings.json
-{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
 --- worktrees app
 worktree @ROOT@/.bare/app.git
 worktree @ROOT@/w1/app

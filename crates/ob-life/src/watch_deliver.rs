@@ -126,8 +126,7 @@ pub(crate) fn deliver_to(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<St
 
         return Ok(format!("sent the task to {} in {ws}", agent_of(&record)?));
     }
-    let agent = agent_of(&record)?;
-    let cwd = agent_dir(ctx, ws, &repo_names(&record)?, &agent);
+    let cwd = agent_dir(ctx, ws, &repo_names(&record)?);
     let own = own_command(ctx);
     let reopen = Reopen {
         ws,

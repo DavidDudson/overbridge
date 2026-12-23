@@ -34,8 +34,7 @@ overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace 
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

@@ -1,6 +1,5 @@
 exit 0
 gh-app-5-stack already exists
-gh-app-5-stack runs claude; --agent agy applies only to a new workspace
 gh-app-5-stack has no tab outside tmux; run `overbridge up` to open it
 --- out
 gh-app-5-stack
@@ -36,8 +35,7 @@ gh-app-5-stack
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     },
     "w7": {
       "created": "<at>",

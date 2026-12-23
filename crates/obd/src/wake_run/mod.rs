@@ -9,7 +9,6 @@ use ob_checkq::wake_tick::{
     self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Ice, Queued, REFUSED_RETRY_MAX_MS,
     Seat, Step,
 };
-use ob_proto::state::AgentKind;
 use ob_proto::state::{IceboxReason, State, Workspace};
 
 use crate::wake_inbox::{self as inbox, Event};
@@ -357,7 +356,7 @@ fn wake_one(
                 ws,
                 ready: &ready,
                 id: rules::event_id(&ready),
-                inbox_only: record.agent != Some(AgentKind::Agy) && world.pane_open(ws),
+                inbox_only: world.pane_open(ws),
             };
 
             deliver_ready(&job, acts, report)
