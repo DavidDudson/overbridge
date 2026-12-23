@@ -1,13 +1,19 @@
 //! The thread parts as the gallery shows them, in each of their states.
 
-use gpui::{AnyElement, IntoElement, ParentElement as _, Styled as _, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, RenderOnce, SharedString,
+    Styled as _, Window, div, px,
+};
+use gpui_component::input::TextareaState;
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
 
 use super::approval_prompt::{ApprovalPrompt, Ask};
+use super::composer::{Composer, Picker};
 use super::message::{Author, Message};
 use super::plan_list::{PlanList, Step, StepState};
 use super::tool_call::{Outcome, ToolCall};
+use crate::controls::select::Select;
 
 /// A specimen at the width a transcript gives it.
 fn wide(part: impl IntoElement) -> AnyElement {
@@ -233,4 +239,78 @@ pub(crate) fn approval_prompts(theme: &Theme) -> Vec<AnyElement> {
             .answered("You denied it with a note."),
         ),
     ]
+}
+
+/// A sample composer, which keeps its own states for as long as the gallery draws it.
+#[derive(IntoElement)]
+struct ComposerSample {
+    id: &'static str,
+    theme: Theme,
+}
+
+fn sample_input(id: &str, window: &mut Window, cx: &mut App) -> Entity<TextareaState> {
+    let input = Composer::input(window, cx);
+    if id == "gallery-composer-draft" {
+        input.update(cx, |input, cx| {
+            input.set_value("Also cover the 503 path.\nKeep the cap.", window, cx);
+        });
+    }
+    input
+}
+
+fn picker(id: SharedString, options: &[&'static str], window: &mut Window, cx: &mut App) -> Picker {
+    let options: Vec<SharedString> = options.iter().map(|&option| option.into()).collect();
+    let state = window
+        .use_keyed_state(id, cx, |window, cx| Select::state(&options, 0, window, cx))
+        .read(cx)
+        .clone();
+    Picker { state, options }
+}
+
+impl RenderOnce for ComposerSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let input = window
+            .use_keyed_state(id, cx, |window, cx| sample_input(id, window, cx))
+            .read(cx)
+            .clone();
+        let agent = picker(
+            format!("{id}-agent").into(),
+            &["Claude Code", "Codex"],
+            window,
+            cx,
+        );
+        let permission = picker(
+            format!("{id}-permission").into(),
+            &["Ask before edits", "Edit freely", "Plan first"],
+            window,
+            cx,
+        );
+        let composer = Composer::new(id, &input, agent, permission, &self.theme)
+            .branch("navcom/fix-retry-backoff")
+            .on_action(|_, _, _| {});
+        wide(match id {
+            "gallery-composer-focused" => composer.show_focus(true),
+            "gallery-composer-running" => composer.running(true),
+            "gallery-composer-queued" => composer
+                .running(true)
+                .queued("Then add a changelog line for the retry change"),
+            _ => composer,
+        })
+    }
+}
+
+pub(crate) fn composers(theme: &Theme) -> Vec<AnyElement> {
+    [
+        "gallery-composer-empty",
+        "gallery-composer-draft",
+        "gallery-composer-focused",
+        "gallery-composer-running",
+        "gallery-composer-queued",
+    ]
+    .map(|id| {
+        let theme = theme.clone();
+        ComposerSample { id, theme }.into_any_element()
+    })
+    .into()
 }
