@@ -47,6 +47,7 @@ mod top_host;
 mod top_state;
 mod top_view;
 mod turns_host;
+mod workbench;
 mod worker;
 mod workspace_list;
 

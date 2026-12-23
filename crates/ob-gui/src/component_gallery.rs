@@ -27,6 +27,7 @@ use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
 use crate::title_bar::TitleBar;
+use crate::workbench::{Side, Workbench};
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -36,11 +37,13 @@ const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
 const STRIP_WIDTH: f32 = 520.0;
 const WINDOW_WIDTH: f32 = 800.0;
+const FRAME_HEIGHT: f32 = 240.0;
+const BANNER_HEIGHT: f32 = 44.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 17] = [
+const WIDGETS: [Widget; 18] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -58,6 +61,7 @@ const WIDGETS: [Widget; 17] = [
     ("TabStrip", tab_strips),
     ("TitleBar", title_bars),
     ("StatusBar", status_bars),
+    ("Workbench", workbenches),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -381,8 +385,9 @@ fn title_bars(theme: &Theme) -> Vec<AnyElement> {
             },
         ]
     };
-    let window = |bar: TitleBar| {
+    let window = |id: &'static str, bar: TitleBar| {
         div()
+            .id(id)
             .w(px(WINDOW_WIDTH))
             .child(
                 bar.on_screen(|_, _, _| {})
@@ -394,13 +399,16 @@ fn title_bars(theme: &Theme) -> Vec<AnyElement> {
             .into_any_element()
     };
     vec![
-        window(TitleBar::new(screens(None), 0, theme)),
-        window(TitleBar::new(screens(Some(4)), 1, theme)),
-        window(TitleBar::new(screens(None), 0, theme).trailing(Button::new(
-            "gallery-title-trailing",
-            "Exit full view",
-            theme,
-        ))),
+        window("gallery-title-1", TitleBar::new(screens(None), 0, theme)),
+        window("gallery-title-2", TitleBar::new(screens(Some(4)), 1, theme)),
+        window(
+            "gallery-title-3",
+            TitleBar::new(screens(None), 0, theme).trailing(Button::new(
+                "gallery-title-trailing",
+                "Exit full view",
+                theme,
+            )),
+        ),
     ]
 }
 
@@ -431,6 +439,70 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
                 .into_any_element()
         })
         .collect()
+}
+
+fn workbenches(theme: &Theme) -> Vec<AnyElement> {
+    let frame = |id: &'static str, width: f32, side, banner: bool| {
+        let pane = |name: &'static str| div().p(px(PAD)).child(name);
+        let plates = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(GAP))
+            .p(px(PAD))
+            .children(
+                PlateState::ALL
+                    .into_iter()
+                    .take(3)
+                    .map(|state| StatePlate::new(theme, state)),
+            );
+        let mut bench = Workbench::new(theme)
+            .at_width(width)
+            .title(
+                TitleBar::new(vec![TabItem::new("Fleet").hint("F2")], 0, theme)
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
+            .sidebar(size::SIDEBAR, pane("Sidebar"))
+            .rail(plates)
+            .thread(pane("Thread"))
+            .work("Changes", size::DIFF_PANEL, pane("Changes"))
+            .status(StatusBar::new(
+                StatusFacts {
+                    connected: !banner,
+                    mains: Vec::new(),
+                    apps: 0,
+                    limits: Vec::new(),
+                },
+                theme,
+            ))
+            .side(side)
+            .keyboard(side == Side::Work)
+            .on_side(|_, _, _| {});
+        if banner {
+            bench = bench.banner(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(BANNER_HEIGHT))
+                    .px(px(PAD))
+                    .child("Server disconnected"),
+            );
+        }
+        div()
+            .id(id)
+            .w(px(width))
+            .h(px(FRAME_HEIGHT))
+            .child(bench)
+            .into_any_element()
+    };
+    vec![
+        frame("gallery-bench-wide", 1200.0, Side::Thread, false),
+        frame("gallery-bench-tab", 1000.0, Side::Work, false),
+        frame("gallery-bench-rail", 700.0, Side::Thread, false),
+        frame("gallery-bench-banner", 1200.0, Side::Thread, true),
+    ]
 }
 
 /// The section, one row a widget.
