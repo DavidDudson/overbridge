@@ -508,6 +508,30 @@ mod tests {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
+    #[rstest]
+    #[case::workspace_wins(&["--model", "w"], &["--model", "c"], &["--model", "r"], Some("w"), SettingSource::Workspace)]
+    #[case::then_config(&[], &["--model=c"], &["--model", "r"], Some("c"), SettingSource::Config)]
+    #[case::then_role(&[], &[], &["--model", "r"], Some("r"), SettingSource::Role)]
+    #[case::else_default(&[], &["--", "--model", "p"], &[], None, SettingSource::Default)]
+    fn a_setting_comes_from_the_strongest_layer_that_sets_it(
+        #[case] ws: &[&str],
+        #[case] root: &[&str],
+        #[case] role: &[&str],
+        #[case] value: Option<&str>,
+        #[case] source: SettingSource,
+    ) {
+        let launch = |args: &[&str]| launch_of(BTreeMap::new(), strings(args));
+        let got = resolve_settings(&launch(ws), Some(&launch(root)), Some(&launch(role)));
+
+        assert_eq!(
+            got.model,
+            Setting {
+                value: value.map(str::to_owned),
+                source
+            }
+        );
+    }
+
     #[test]
     fn probe_models_ignores_the_marker_on_success() {
         let got = probe_models(&strings(&["a"]), |_| {

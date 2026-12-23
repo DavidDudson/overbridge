@@ -232,6 +232,41 @@ fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
 }
 
 #[test]
+fn a_change_for_the_next_turn_is_stored_and_cleared_one_setting_at_a_time() -> Res<()> {
+    let server = Server::start("when-idle");
+    session(&server)?;
+    let world = world("go")?;
+
+    let set = run(
+        &server,
+        &world,
+        &["model", "w1", "opus", "--effort", "low", "--when-idle"],
+    )?;
+    let after_set = state(&world)?["workspaces"]["w1"]["launch"]["args"].clone();
+    let cleared = run(
+        &server,
+        &world,
+        &["model", "w1", "--effort", "default", "--when-idle"],
+    )?;
+    let after_clear = state(&world)?["workspaces"]["w1"]["launch"]["args"].clone();
+
+    assert_eq!(
+        set.out.trim(),
+        "w1 set to opus --effort low; it applies at the agent's next start",
+        "{}",
+        set.err
+    );
+    assert_eq!(
+        after_set,
+        serde_json::json!(["--model", "opus", "--effort", "low"])
+    );
+    assert_eq!(cleared.code, 0, "{}", cleared.err);
+    assert_eq!(after_clear, serde_json::json!(["--model", "opus"]));
+
+    Ok(())
+}
+
+#[test]
 fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Res<()> {
     let server = Server::start("relaunch");
     session(&server)?;
