@@ -167,6 +167,10 @@ pub(crate) fn create_workspace(
             Ok(())
         }));
         drop(std::fs::remove_dir_all(&folder));
+
+        if matches!(origin, Origin::Fresh(_)) {
+            drop(names::forget(&ctx.env.meta(), name));
+        }
     }
 
     finished

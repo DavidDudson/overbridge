@@ -31,7 +31,22 @@ pub(crate) fn remember(meta: &Path, name: &str) -> std::io::Result<()> {
         .append(true)
         .open(meta.join(LEDGER))?;
 
-    writeln!(file, "{name}")
+    // one write, so two removals cannot interleave their lines
+    file.write_all(format!("{name}\n").as_bytes())
+}
+
+/// Take back the name of a workspace whose creation was rolled back.
+pub(crate) fn forget(meta: &Path, name: &str) -> std::io::Result<()> {
+    let ledger = meta.join(LEDGER);
+    let text = std::fs::read_to_string(&ledger)?;
+    let kept: String = text
+        .lines()
+        .filter(|line| *line != name)
+        .flat_map(|line| [line, "\n"])
+        .collect();
+
+    ob_fs::write_atomic(&ledger, kept.as_bytes())
+        .map_err(|fault| std::io::Error::other(fault.to_string()))
 }
 
 /// Whether a workspace had `name`: the ledger lists it, or it left a history file from before the ledger.
@@ -59,10 +74,13 @@ fn branches(root: &Path) -> Result<BTreeSet<String>, Failure> {
             "refs/heads",
             "refs/remotes/origin",
         ]);
-        let done = capture(&mut list, LIMIT)
-            .ok()
-            .filter(|done| done.success)
-            .ok_or_else(|| Failure::say(format!("{}: cannot list its branches", spec.name)))?;
+        let cannot =
+            |why: String| Failure::say(format!("{}: cannot list its branches: {why}", spec.name));
+        let done = capture(&mut list, LIMIT).map_err(|fault| cannot(fault.to_string()))?;
+
+        if !done.success {
+            return Err(cannot(done.stderr.trim().to_owned()));
+        }
 
         found.extend(done.stdout.lines().filter_map(|line| {
             line.strip_prefix("refs/heads/")
@@ -107,26 +125,46 @@ pub(crate) fn free_name(ctx: &Ctx<'_>, base: &str) -> Result<String, Failure> {
     Err(Failure::say(format!("no free name for '{base}'")))
 }
 
-/// Whether the live workspace `record` already has this claim: its claim on `repo` is `branch`, or it is still being built for `topic`.
-pub(crate) fn holds_claim(
-    record: &Map<String, Value>,
-    (repo, branch): (&str, &str),
-    topic: &str,
-    now_ms: u64,
-) -> bool {
+/// What a `start` is after: a claim on `repo`'s `branch`, made for `topic`; `same` tells whether another branch is that work too.
+#[derive(Clone, Copy)]
+pub(crate) struct Wanted<'ask> {
+    pub repo: &'ask str,
+    pub branch: &'ask str,
+    pub topic: &'ask str,
+    pub same: &'ask dyn Fn(&str) -> bool,
+}
+
+/// Whether the live workspace `record` already has the claim `wanted`: that branch, or one of the same work in a workspace made
+/// for its topic, which may also be still building it.
+pub(crate) fn holds_claim(record: &Map<String, Value>, wanted: Wanted<'_>, now_ms: u64) -> bool {
     if is_removing(record, now_ms) {
         return false;
     }
+    let ours = record.get("topic").and_then(Value::as_str) == Some(wanted.topic);
 
     record
         .get("repos")
-        .and_then(|repos| repos.get(repo))
+        .and_then(|repos| repos.get(wanted.repo))
         .and_then(|claim| claim.get("branch"))
         .and_then(Value::as_str)
-        .map_or_else(
-            || record.get("topic").and_then(Value::as_str) == Some(topic),
-            |held| held == branch,
-        )
+        .map_or(ours, |held| {
+            held == wanted.branch || (ours && (wanted.same)(held))
+        })
+}
+
+/// The workspace made for `wanted`'s topic that still has its claim, whatever it is named.
+pub(crate) fn working_on(state: &Value, wanted: Wanted<'_>, now_ms: u64) -> Option<String> {
+    state
+        .get("workspaces")?
+        .as_object()?
+        .iter()
+        .find(|(_name, record)| {
+            record.as_object().is_some_and(|fields| {
+                fields.get("topic").and_then(Value::as_str) == Some(wanted.topic)
+                    && holds_claim(fields, wanted, now_ms)
+            })
+        })
+        .map(|(name, _record)| name.clone())
 }
 
 #[cfg(test)]
@@ -139,16 +177,22 @@ mod tests {
     #[rstest]
     #[case::same_claim(json!({"repos": {"app": {"branch": "task/a"}}}), true)]
     #[case::other_claim(json!({"topic": "t", "repos": {"app": {"branch": "other"}}}), false)]
+    #[case::same_work(json!({"topic": "t", "repos": {"app": {"branch": "same"}}}), true)]
+    #[case::same_work_other_topic(json!({"topic": "u", "repos": {"app": {"branch": "same"}}}), false)]
     #[case::being_built(json!({"topic": "t", "repos": {}}), true)]
     #[case::empty_workspace(json!({"repos": {}}), false)]
     #[case::removing(json!({"removing": {"since": "2100-01-01T00:00:00Z"}, "repos": {"app": {"branch": "task/a"}}}), false)]
     fn only_the_same_claim_is_reused(#[case] record: Value, #[case] want: bool) {
         let record = record.as_object().cloned().unwrap_or_default();
 
-        assert_eq!(
-            holds_claim(&record, ("app", "task/a"), "t", 1_800_000_000_000),
-            want
-        );
+        let wanted = Wanted {
+            repo: "app",
+            branch: "task/a",
+            topic: "t",
+            same: &|held| held == "same",
+        };
+
+        assert_eq!(holds_claim(&record, wanted, 1_800_000_000_000), want);
     }
 
     #[test]
@@ -159,5 +203,7 @@ mod tests {
         remember(meta.path(), "w1").expect("write");
         assert!(used_before(meta.path(), "w1"));
         assert!(!used_before(meta.path(), "w"));
+        forget(meta.path(), "w1").expect("write");
+        assert!(!used_before(meta.path(), "w1"));
     }
 }

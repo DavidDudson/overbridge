@@ -152,6 +152,12 @@ pub fn review_plan(
         if row.draft
             || dismissed.contains(&key)
             || state.workspaces.contains_key(&ws)
+            // an iceboxed or leaving environment of this PR may carry a suffixed name
+            || state.workspaces.values().any(|held| {
+                held.review
+                    .as_ref()
+                    .is_some_and(|review| review_key(&review.slug, review.pr) == key)
+            })
             || team_only
             || room == 0
         {

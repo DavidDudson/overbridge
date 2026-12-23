@@ -492,7 +492,11 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
                 .is_some_and(|name| !name.is_empty())
         })
         .and_then(|(repo, found)| found.id_from_branch(repo.claim.branch.as_deref()?));
-    let named_id = first.and_then(|(repo, found)| found.named_item(&target.ws, &repo.repo));
+    let named_id = first.and_then(|(repo, found)| {
+        found
+            .named_item(&target.ws, &repo.repo)
+            .or_else(|| found.named_item(unsuffixed(&target.ws), &repo.repo))
+    });
     let fact = |id: Option<&String>| -> Result<Option<ItemFact>, ReadError> {
         let (Some(id), Some((_repo, found))) = (id, first) else {
             return Ok(None);
@@ -550,6 +554,13 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
         },
         problems,
     })
+}
+
+/// `ws` without the `-2`, `-3` a taken name gets.
+fn unsuffixed(ws: &str) -> &str {
+    ws.rsplit_once('-')
+        .filter(|(_base, count)| count.parse::<u32>().is_ok_and(|count| count > 1))
+        .map_or(ws, |(base, _count)| base)
 }
 
 #[cfg(test)]

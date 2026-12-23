@@ -349,6 +349,12 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
         return Ok(claim.branch);
     }
 
+    if ctx.inputs.unique == Unique::Never && known.exists && !known.claimed {
+        return Err(Refusal(format!(
+            "branch {base} already exists and no workspace holds it; branch.unique is never"
+        )));
+    }
+
     if known.needs_stamp(ctx.inputs.unique) {
         let stamp = branch_stamp(ctx.inputs.now_ms);
 

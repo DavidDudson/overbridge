@@ -17,7 +17,8 @@ overbridge checkout <repo> <proposedBranch from the brief>
 `overbridge checkout` claims the branch for this workspace and refuses if another workspace holds it.
 If it refuses, stop and tell the user which one does. Never use `git switch` or `git checkout`.
 
-If the branch already exists with commits, say so and ask whether to continue on it.
+The brief never proposes a branch that exists and that no workspace claims. When its `branches` lists such a branch for this
+item, say so and ask whether to carry it on (claim that branch instead) or start on `proposedBranch`.
 
 ### Other cases
 

@@ -145,7 +145,7 @@ struct Item<'item> {
 
 /// The branch the item is put on: its plain name, or one with a time stamp when the plain one is taken by a dead branch (`branch.unique`).
 fn start_branch(
-    ctx: &Ctx<'_>,
+    ctx: &mut Ctx<'_>,
     spec: &RepoSpec,
     item: &Item<'_>,
     (config, state): (&Value, &Value),
@@ -177,10 +177,22 @@ fn start_branch(
         return Ok(plain);
     }
     let stamp = branch_stamp(ctx.now_ms);
-
-    item.names
+    let stamped = item
+        .names
         .branch_name(item.id, &item.title, Some(&stamp))
-        .map_err(said)
+        .map_err(said)?;
+
+    if held.is_none() && probe.exists(&plain) {
+        log(
+            ctx,
+            &format!(
+                "branch {plain} exists and no workspace holds it, so starting {stamped}; to carry it on: overbridge checkout {} {plain}",
+                spec.name
+            ),
+        );
+    }
+
+    Ok(stamped)
 }
 
 /// Move workspace `ws`'s claim on `repo` from `claim` to the item's `branch`, in place. A task branch is the base, so its commits and
@@ -257,10 +269,26 @@ struct Opened<'open> {
     agent: Option<&'open str>,
     zero_comments: Option<bool>,
     layers: Option<stack::Layers<'open>>,
-    /// What the workspace is for: a live workspace for the same topic is joined.
+    /// What the workspace is for.
     topic: &'open str,
+    /// Whether a claimed branch other than `branch` is still this work.
+    same: &'open dyn Fn(&str) -> bool,
     /// Whether `branch` is named after the workspace (`task/<name>`), so it follows the name picked.
     task: bool,
+}
+
+impl<'open> Opened<'open> {
+    fn wanted<'ask>(&self, branch: &'ask str) -> names::Wanted<'ask>
+    where
+        'open: 'ask,
+    {
+        names::Wanted {
+            repo: self.repo,
+            branch,
+            topic: self.topic,
+            same: self.same,
+        }
+    }
 }
 
 /// The record of workspace `name` when it has the claim `at` asks for.
@@ -272,7 +300,7 @@ fn joinable(
     Ok(read_state_value(ctx)?
         .as_ref()
         .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned())
-        .filter(|held| names::holds_claim(held, (at.repo, branch), at.topic, ctx.now_ms)))
+        .filter(|held| names::holds_claim(held, at.wanted(branch), ctx.now_ms)))
 }
 
 /// A workspace's name, the branch it claims and, when it already existed, its record.
@@ -282,6 +310,17 @@ type Claimed = (String, String, Option<serde_json::Map<String, Value>>);
 /// name no workspace and no branch has had.
 fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     let (Name::Exact(base) | Name::From(base)) = at.name;
+
+    // the workspace for this work may sit after a name that has since come free
+    let made = read_state_value(ctx)?
+        .and_then(|state| names::working_on(&state, at.wanted(at.branch), ctx.now_ms))
+        .filter(|name| matches!(at.name, Name::From(_)) || name == base);
+
+    if let Some(name) = made
+        && let Some(held) = joinable(ctx, at, (&name, at.branch))?
+    {
+        return Ok((name, at.branch.to_owned(), Some(held)));
+    }
 
     for name in names::candidates(base) {
         let branch = if at.task {
@@ -382,8 +421,9 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         };
 
-        if let Err(why) = remove_workspace(ctx.env, name, true, &mut io) {
-            log(ctx, &format!("warning: {why}"));
+        match remove_workspace(ctx.env, name, true, &mut io) {
+            Ok(()) => drop(names::forget(&ctx.env.meta(), name)),
+            Err(why) => log(ctx, &format!("warning: {why}")),
         }
 
         return Err(fault);
@@ -505,6 +545,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             zero_comments: flags.zero_comments,
             layers: None,
             topic: &item_topic(repo, id),
+            same: &|held| item.names.id_from_branch(held).unwrap_or_default() == id,
             task: false,
         },
     )
@@ -570,6 +611,7 @@ fn start_task(
             zero_comments: flags.zero_comments,
             layers: None,
             topic: &format!("task:{repo}:{slug}"),
+            same: &|held| held.starts_with(TASK_PREFIX),
             task: true,
         },
     )
