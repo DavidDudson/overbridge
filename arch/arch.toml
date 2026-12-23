@@ -91,6 +91,7 @@ ob-terminal-gpui = 2
 ob-termtext = 0
 ob-testkit = 0
 ob-state = 1
+ob-task = 1
 ob-turn = 1
 ob-view = 2
 ob-watch = 2

@@ -3,6 +3,7 @@ paths:
   - "crates/ob-state/**"
   - "crates/ob-view/**"
   - "crates/ob-sidebar/**"
+  - "crates/ob-task/**"
 ---
 
 - Keep `ob-state` at layer 1: `serde`, `schemars` and `ob-section` only.
@@ -10,6 +11,8 @@ paths:
 - A new state is a row in `registry.rs` plus an item in `card.rs`.
 - A `state:` config row whose key names no registry row is refused. The section is read only from the root `config.yml`.
 
+- Keep task titles and notes (`WorkspaceState.tasks`) in workspace state, never in history, stats or perf.
+- Change and sum up a task list only through `crates/ob-task`.
 - Mutate claims only through `withState()` (lockfile plus atomic rename; a throw writes nothing).
 - Keep generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) idempotent; they come from `crates/ob-ws` and `crates/ob-mux/src/layout.rs`.
 - Change only the one key in `~/.claude.json` and write it with an atomic rename; Claude rewrites that file while running. Trust workspace folders only.

@@ -5890,6 +5890,17 @@ name = "ob-table"
 version = "2.11.1"
 
 [[package]]
+name = "ob-task"
+version = "2.11.1"
+dependencies = [
+ "ob-proto",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-terminal"
 version = "2.11.1"
 dependencies = [
@@ -6043,6 +6054,7 @@ dependencies = [
  "ob-spawn",
  "ob-stack",
  "ob-stacks",
+ "ob-task",
  "ob-termtext",
  "ob-turn",
  "ob-view",
