@@ -71,7 +71,8 @@
         "orchestrator": { "$ref": "#/$defs/agent-role" },
         "implementer": { "$ref": "#/$defs/agent-role" },
         "reviewer": { "$ref": "#/$defs/agent-role" },
-        "check-wake": { "$ref": "#/$defs/agent-role" }      }
+        "check-wake": { "$ref": "#/$defs/agent-role" }
+      }
     },
     "mods-dir": {
       "description": "The folder `overbridge mods` installs Claude Code mods into; every workspace Claude loads each mod in it. Absolute, ~/-relative or relative to the root. Root-only. Default: mods in Claude's config folder (~/.claude/mods).",
