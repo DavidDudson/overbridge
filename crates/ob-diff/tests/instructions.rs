@@ -66,6 +66,17 @@ fn facts(files: &[FileDiff], words: &[(&str, &str)]) -> HashMap<String, FileFact
                     .collect();
 
                 changed.insert(line.no);
+
+                if line
+                    .text
+                    .split_whitespace()
+                    .any(|word| words.contains(&(word, "comment")))
+                {
+                    match line.kind {
+                        LineKind::Removed => found.old_comment.insert(line.no),
+                        _ => found.new_comment.insert(line.no),
+                    };
+                }
                 tokens.get_or_insert_default().insert(line.no, on_line);
             }
 
@@ -156,6 +167,29 @@ fn cases() -> Vec<Case> {
                 &[(&["run  the tests"], &["run the tests"])],
             )
         }),
+        case(Noise::Docs, |dir| {
+            let path = if dir.is_empty() {
+                "docs/guide.md".to_owned()
+            } else {
+                name(dir, "a")
+            };
+
+            modified(&path, &[(&["old"], &["new"])])
+        }),
+        case(Noise::Tests, |dir| {
+            let path = name(dir, "tests/a");
+
+            format!(
+                "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+new\n"
+            )
+        }),
+        // no imports row: only a language with an import pattern has one, and no instruction file is in one
+        Case {
+            words: &[("aside", "comment")],
+            ..case(Noise::Comments, |dir| {
+                modified(&name(dir, "a"), &[(&["aside one"], &["aside two"])])
+            })
+        },
         case(Noise::Moved, |dir| {
             modified(&name(dir, "a"), &[(&MOVED, &[]), (&[], &MOVED)])
         }),
