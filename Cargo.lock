@@ -5017,6 +5017,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -5420,6 +5421,7 @@ name = "ob-gui-diff-gpui"
 version = "3.0.0"
 dependencies = [
  "gpui",
+ "ob-action",
  "ob-diff",
  "ob-diffview",
  "ob-gui-api",

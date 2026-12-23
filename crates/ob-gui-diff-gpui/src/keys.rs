@@ -1,5 +1,6 @@
 //! Keys of the diff pane and what each does to the state. Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
 
+use ob_action::Scope;
 use ob_diffview::Mode;
 use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::{DiffState, Move, PatchAction};
@@ -45,6 +46,8 @@ pub enum Command {
     Edit,
     /// Turn follow mode on or off.
     Follow,
+    /// Compare the next scope.
+    SwitchScope,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -61,6 +64,8 @@ pub enum Effect {
         /// The one-hunk patch.
         patch: String,
     },
+    /// Read the diff of this scope and show it.
+    Scope(Scope),
     /// Follow mode was turned on or off: the shell starts or stops reloading the diff.
     Follow,
     /// Open the diff's file number `file` in the editor at `line`, the cursor's.
@@ -70,6 +75,30 @@ pub enum Effect {
         /// The line to open at; none on a file header.
         line: Option<usize>,
     },
+}
+
+/// The scopes the pane switches between, in the order it shows them.
+pub const SCOPES: [Scope; 2] = [Scope::Branch, Scope::Uncommitted];
+
+/// What the switch calls `scope`.
+#[must_use]
+pub const fn scope_label(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Branch => "Branch",
+        Scope::Uncommitted => "Uncommitted",
+        Scope::Committed => "Committed",
+    }
+}
+
+/// The scope after `scope`, round [`SCOPES`].
+#[must_use]
+pub fn next_scope(scope: Scope) -> Scope {
+    SCOPES
+        .into_iter()
+        .cycle()
+        .skip_while(|listed| *listed != scope)
+        .nth(1)
+        .unwrap_or(Scope::Branch)
 }
 
 /// The command of a key, if it is one of the pane's. Revert needs shift, since it loses work.
@@ -99,6 +128,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("y", false, false) => Command::Copy,
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
+        ("t", false, false) => Command::SwitchScope,
         ("s", false, false) => Command::Patch(PatchAction::Stage),
         ("u", false, false) => Command::Patch(PatchAction::Unstage),
         ("r", false, true) => Command::Patch(PatchAction::Revert),
@@ -138,6 +168,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             state.set_mode(other, height);
         }
         Command::Select => state.toggle_selection(),
+        // the pane holds the scope, so it answers this one itself
+        Command::SwitchScope => {}
         Command::Copy => return Effect::Copy(state.selected_text()),
         Command::Follow => return Effect::Follow,
         Command::Edit => {
