@@ -42,19 +42,19 @@ fn socket(root: &Path) -> PathBuf {
 
 /// The line that opens agent session `session` in the real `claude` TUI; none for an id with anything but letters, digits,
 /// `-` and `_`, which a shell must never see.
-fn resume_command(session: &str) -> Option<String> {
+fn resume_command(ws: &str, session: &str) -> Option<String> {
     let plain = !session.is_empty()
         && session
             .chars()
             .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
-    plain.then(|| format!("claude --resume {session}"))
+    plain.then(|| format!("ob agent-exec {ws} -- claude --resume {session}"))
 }
 
 /// The resume line from the workspace's `origin.json`; none when the file names no session or a bad one.
-fn resume_line(origin: &str) -> Option<String> {
+fn resume_line(ws: &str, origin: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(origin).ok()?;
 
-    resume_command(value.get("session")?.as_str()?)
+    resume_command(ws, value.get("session")?.as_str()?)
 }
 
 /// The program a pane of `kind` runs.
@@ -271,7 +271,7 @@ impl Terminals {
         let line = if self.agents.is_some() {
             self.resumes
                 .get(workspace)
-                .and_then(|session| resume_command(session))
+                .and_then(|session| resume_command(workspace, session))
         } else {
             let origin = self
                 .root
@@ -280,7 +280,7 @@ impl Terminals {
                 .join(format!("{workspace}.origin.json"));
             let text = std::fs::read_to_string(&origin)
                 .map_err(|error| format!("{}: {error}", origin.display()))?;
-            resume_line(&text)
+            resume_line(workspace, &text)
         }
         .ok_or_else(|| "no session recorded yet".to_owned())?;
         pane.paste(&line);
@@ -344,7 +344,7 @@ mod tests {
         let cases = [
             (
                 r#"{"turn":"t","session":"3f2a-91_b"}"#,
-                Some("claude --resume 3f2a-91_b"),
+                Some("ob agent-exec w -- claude --resume 3f2a-91_b"),
             ),
             (r#"{"turn":"t"}"#, None),
             (r#"{"session":""}"#, None),
@@ -353,7 +353,7 @@ mod tests {
             ("not json", None),
         ];
         for (origin, expect) in cases {
-            assert_eq!(resume_line(origin).as_deref(), expect, "{origin}");
+            assert_eq!(resume_line("w", origin).as_deref(), expect, "{origin}");
         }
     }
 

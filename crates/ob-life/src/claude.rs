@@ -87,8 +87,9 @@ fn orchestrate(ctx: &mut Ctx<'_>, tab: &str, extra: &[String]) -> Result<i32, Fa
         let started = Instant::now();
         let launch = launch_of(ctx, tab, wanted, &inherited)?;
         let cwd = ctx.env.root.clone();
+        let argv = ob_launch::locked(&ob_launch::own_command(ctx.var), tab, &launch.argv);
         let run = Run {
-            cmd: &launch.argv,
+            cmd: &argv,
             cwd: &cwd,
             env: &launch.env,
         };
