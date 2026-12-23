@@ -39,6 +39,7 @@ paths:
 - A theme setting (`[gui] theme`, `OB_GUI_THEME`) is a built-in name or a file path; a file names its `base` or takes Darcula. A built-in theme is a row of `BUILTINS` in `theme.rs` and passes every floor. Label a `primary` fill with `primary_ink`.
 - Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way. `OB_GUI_THEME_WATCH=1` (off by default, for development) reloads the `OB_GUI_THEME` file on save; a bad save keeps the theme in use.
 - Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. Comments anchor by path, side and line text, never by row.
+- Draw a held review finding with `Flag` (filled when sent, hollow and muted when toggled off), and take findings only from `/view/diff/<ws>`. A diff marked `branch` takes no hunk action.
 - Keep idle renders of the window at 30 or fewer.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.

@@ -30,6 +30,7 @@ paths:
 - Keep the local review pane's frames and key steps equal to `crates/ob-work/tests/golden/local-review.json`; edit that golden by hand with a behaviour change.
 - `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
 - Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.
+- Read `review-held` files only through `ob_findings::held`, which the viewer and obd share. A workspace with held findings serves its branch diff with them.
 - Start every changed viewer frame with `FRAME_START` so no earlier page shows through.
 - The propose pane never calls difft.
 - A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `turns/category.rs`.
