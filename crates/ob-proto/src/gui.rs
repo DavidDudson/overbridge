@@ -543,7 +543,7 @@ pub struct TaskAcs {
     pub open: Vec<TaskNoted>,
 }
 
-/// `task status`: what a workspace still has to do. `left` and `blocked` exclude `ac` tasks.
+/// `GET /view/tasks/<ws>` and `task status`: what a workspace still has to do. `left` and `blocked` exclude `ac` tasks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TaskStatus {
     pub ws: String,

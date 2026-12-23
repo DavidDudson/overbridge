@@ -1,0 +1,42 @@
+{
+  "ws": "w",
+  "left": [
+    {
+      "id": 1,
+      "title": "Add the store",
+      "kind": "impl",
+      "started": false,
+      "failed": true,
+      "waitingOn": []
+    },
+    {
+      "id": 2,
+      "title": "Commit it",
+      "kind": "commit",
+      "started": false,
+      "failed": false,
+      "waitingOn": [
+        1
+      ]
+    }
+  ],
+  "blocked": [
+    {
+      "id": 3,
+      "title": "Read the CI result",
+      "kind": "ci",
+      "note": "no access"
+    }
+  ],
+  "acs": {
+    "met": [],
+    "skipped": [],
+    "open": [
+      {
+        "id": 4,
+        "title": "obd serves the status",
+        "kind": "ac"
+      }
+    ]
+  }
+}
