@@ -5011,6 +5011,7 @@ dependencies = [
 name = "ob-action"
 version = "2.14.0"
 dependencies = [
+ "ob-proto",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -6351,6 +6352,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-diff",
  "ob-findings",
  "ob-fs",
  "ob-gh",

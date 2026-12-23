@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use ob_proto::gui::DiffNotes;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
@@ -60,6 +61,9 @@ pub struct RepoDiff {
     pub repo: String,
     /// The text of `git diff HEAD`.
     pub diff: String,
+    /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<DiffNotes>,
 }
 
 /// `GET /view/diff/<ws>`.
@@ -152,7 +156,11 @@ impl<G: Git> DiffHost<G> {
             let diff = self
                 .git
                 .run(&dir, &["diff", "--no-color", "--no-ext-diff", "HEAD"], "")?;
-            repos.push(RepoDiff { repo: name, diff });
+            repos.push(RepoDiff {
+                repo: name,
+                diff,
+                notes: None,
+            });
         }
         Ok(DiffView { repos })
     }
@@ -204,7 +212,11 @@ impl<G: Git> DiffHost<G> {
                 )?,
                 None => String::new(),
             };
-            repos.push(RepoDiff { repo: name, diff });
+            repos.push(RepoDiff {
+                repo: name,
+                diff,
+                notes: None,
+            });
         }
         Ok(DiffView { repos })
     }

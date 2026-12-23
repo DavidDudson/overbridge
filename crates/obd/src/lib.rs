@@ -13,6 +13,7 @@ mod claims;
 pub mod context_run;
 pub mod daemon;
 mod daemon_beats;
+mod diff_notes;
 pub mod diff_run;
 pub mod events;
 mod export;
