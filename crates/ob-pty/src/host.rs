@@ -245,6 +245,13 @@ impl Host {
         self.map().values().any(|session| session.running())
     }
 
+    /// End every client's event stream; the sessions keep running.
+    pub fn detach_all(&self) {
+        for session in self.map().values() {
+            session.detach_clients();
+        }
+    }
+
     /// Ask every running session to stop.
     pub fn stop_all(&self, signal: Signal) {
         for session in self.map().values() {

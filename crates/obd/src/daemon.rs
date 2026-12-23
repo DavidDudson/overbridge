@@ -359,6 +359,9 @@ impl Daemon {
         core.drain();
         drop(listener);
         core.events().close_all();
+        if let Some(sessions) = core.sessions() {
+            sessions.detach_all();
+        }
         // a daemon that lost its files has a successor fronting the same upstream: leave it running
         let ours = hold_of(
             read_pid(&pid_file),
