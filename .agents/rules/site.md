@@ -10,3 +10,4 @@ paths:
 - Actions in `pages.yml` are pinned to a commit SHA.
 - Every foreground and background colour pair keeps WCAG AA contrast; `prefers-reduced-motion` removes all motion; fonts are self-hosted with their licence file beside them.
 - Never change the repo's Pages setting; it is the user's.
+- List every file a generated page is built from in `pages.yml` `paths` and as `site=true` in `.github/scripts/changes.sh`.

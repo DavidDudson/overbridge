@@ -304,3 +304,46 @@ fn send(
         failed(label, &format!("could not write {to}'s inbox"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn send_reaches_an_orchestration_tab_and_refuses_an_unknown_workspace() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: None,
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        let host = World {
+            env: &env,
+            own: &[],
+        };
+
+        for (to, ok, message) in [
+            ("@root", true, "sync: sent to @root"),
+            ("gone", false, "sync: there is no workspace gone"),
+        ] {
+            let binding = KeyBinding {
+                key: "T".to_owned(),
+                label: "sync".to_owned(),
+                run: None,
+                send: Some("/ticket-sync".to_owned()),
+                prompt: None,
+                to: Some(to.to_owned()),
+            };
+
+            let got = send(&host, &binding, &BindingTarget::default(), None);
+
+            assert_eq!((got.ok, got.message.as_str()), (ok, message));
+        }
+
+        let inbox = std::fs::read_to_string(ob_fs::inbox::path(&env.meta(), "@root")).unwrap();
+        assert!(inbox.contains("/ticket-sync"), "{inbox}");
+    }
+}
