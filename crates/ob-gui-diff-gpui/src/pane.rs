@@ -84,6 +84,13 @@ const fn text_token(tone: Tone, changed: bool, syntax: Option<Token>) -> Option<
     }
 }
 
+/// Inside a selection the cursor's row carries a bright bar, so the moving end stays visible.
+fn cursor_bar(index: usize, cursor: usize, selection: Option<(usize, usize)>) -> Option<Token> {
+    selection
+        .filter(|_| index == cursor)
+        .map(|_| Token::InkBright)
+}
+
 const fn sign(tone: Tone) -> &'static str {
     match tone {
         Tone::Context => "\u{a0}\u{a0}",
@@ -319,7 +326,10 @@ impl DiffPane {
                     .w(px(self.config.bar_width))
                     .h_full()
                     .flex_none()
-                    .bg(self.mark_colour(mark)),
+                    .bg(
+                        cursor_bar(index, self.state.cursor(), self.state.selection())
+                            .map_or_else(|| self.mark_colour(mark), |token| self.colour(token)),
+                    ),
             )
             .child(self.body(view));
         if index == self.state.cursor() || selected {
@@ -468,6 +478,14 @@ mod tests {
     #[test]
     fn drawn_text_keeps_its_spaces_and_expands_tabs() {
         assert_eq!(display("a b\tc"), "a\u{a0}b\u{a0}\u{a0}\u{a0}\u{a0}c");
+    }
+
+    #[test]
+    fn only_the_cursor_inside_a_selection_has_its_own_bar() {
+        let got = [(3, Some((1, 3))), (3, None), (2, Some((1, 3)))]
+            .map(|(index, selection)| cursor_bar(index, 3, selection));
+
+        assert_eq!(got, [Some(Token::InkBright), None, None]);
     }
 
     #[test]

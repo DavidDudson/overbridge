@@ -42,7 +42,7 @@ pub(crate) fn color_token(name: Option<&str>) -> Token {
         Some("yellow") => Token::StatusAttention,
         Some("blue") => Token::StatusRunning,
         Some("purple") => Token::StageMerged,
-        Some("cyan") => Token::StageMergeable,
+        Some("cyan") => Token::Ansi(6),
         Some("grey") => Token::InkMuted,
         Some(_) | None => Token::Ink,
     }
@@ -87,7 +87,7 @@ fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
     div()
         .px(px(GAP))
         .border_1()
-        .border_color(paint(theme, Token::Line))
+        .border_color(paint(theme, Token::Edge))
         .text_color(paint(theme, color_token(item.color.as_deref())))
         .child(format!("{digit}{}", item.text))
 }
@@ -251,6 +251,17 @@ mod tests {
     }
 
     #[test]
+    fn every_button_colour_name_looks_different() {
+        let theme = Theme::darcula();
+        let colours: std::collections::BTreeSet<u32> =
+            ["red", "green", "yellow", "blue", "purple", "cyan", "grey"]
+                .map(|name| theme.color(color_token(Some(name))).hex())
+                .into();
+
+        assert_eq!(colours.len(), 7);
+    }
+
+    #[test]
     fn a_button_colour_name_maps_to_a_token_and_an_unknown_one_is_plain() {
         let table = [
             (Some("red"), Token::StatusFailed),
@@ -258,7 +269,7 @@ mod tests {
             (Some("yellow"), Token::StatusAttention),
             (Some("blue"), Token::StatusRunning),
             (Some("purple"), Token::StageMerged),
-            (Some("cyan"), Token::StageMergeable),
+            (Some("cyan"), Token::Ansi(6)),
             (Some("grey"), Token::InkMuted),
             (Some("magenta"), Token::Ink),
             (None, Token::Ink),

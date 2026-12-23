@@ -14,7 +14,7 @@ const fn activity_token(activity: Activity) -> Token {
         Activity::Busy => Token::StatusRunning,
         Activity::Waiting => Token::StatusAttention,
         Activity::Done => Token::StatusDone,
-        Activity::Idle => Token::Edge,
+        Activity::Idle => Token::Line,
         Activity::Away => Token::InkMuted,
     }
 }
@@ -150,7 +150,25 @@ pub(crate) fn list(workspaces: &Workspaces, theme: &Theme) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use super::status;
+    use ob_gui_api::{Activity, Theme};
+
+    use super::{activity_token, status};
+
+    #[test]
+    fn every_activity_has_its_own_dot_colour() {
+        let theme = Theme::darcula();
+        let colours: std::collections::BTreeSet<u32> = [
+            Activity::Busy,
+            Activity::Waiting,
+            Activity::Done,
+            Activity::Idle,
+            Activity::Away,
+        ]
+        .map(|activity| theme.color(activity_token(activity)).hex())
+        .into();
+
+        assert_eq!(colours.len(), 5);
+    }
 
     #[test]
     fn an_error_or_an_empty_list_is_explained() {
