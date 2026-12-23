@@ -65,7 +65,7 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 27] = [
+const ALL: [Action; 28] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -527,7 +527,6 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     }
 }
 
-/// `layout pane <workspace> <claude|terminal|diff> [--open] [--anchor <pane id>]`.
 /// `model <ws> [<model>] [--effort <level>] --when-idle`; `default` clears a setting.
 fn model_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "model", "effort"])?;
@@ -548,6 +547,7 @@ fn model_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     Ok(())
 }
 
+/// `layout pane <workspace> <claude|terminal|diff> [--open] [--anchor <pane id>]`.
 fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "pane", "open", "anchor"])?;
     line.push(word(args, "workspace")?.to_owned());
@@ -760,7 +760,9 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         return Some(found);
     }
     let (name, rest) = words.split_first()?;
-    let action = Action::parse(name).filter(|found| !found.needs_human())?;
+    // the daemon cannot tell an agent's `model` from the user's, so the CLI always runs it itself
+    let action =
+        Action::parse(name).filter(|found| !found.needs_human() && *found != Action::Model)?;
     if action == Action::Next {
         return rest.is_empty().then(|| (action, Map::new()));
     }
@@ -782,7 +784,6 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             prompt_flag(&mut args, flags)?;
         }
         (Action::Thaw, flags) => prompt_flag(&mut args, flags)?,
-        (Action::Model, flags) => model_flags(&mut args, flags)?,
         (Action::Rm, []) => {}
         (Action::Rm, ["--backup", digest]) => {
             args.insert("digest".to_owned(), Value::String((*digest).to_owned()));
@@ -813,27 +814,6 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     }
     argv(action, &args).ok()?;
     Some((action, args))
-}
-
-/// The words after `model <ws>`; without `--when-idle` the command is not an action.
-fn model_flags(args: &mut Map<String, Value>, flags: &[&str]) -> Option<()> {
-    let [rest @ .., "--when-idle"] = flags else {
-        return None;
-    };
-    let (model, effort) = match rest {
-        [model] => (Some(model), None),
-        ["--effort", level] => (None, Some(level)),
-        [model, "--effort", level] => (Some(model), Some(level)),
-        _ => return None,
-    };
-
-    for (key, value) in [("model", model), ("effort", effort)] {
-        if let Some(value) = value {
-            args.insert(key.to_owned(), Value::String((*value).to_owned()));
-        }
-    }
-
-    Some(())
 }
 
 /// The top pane's commands, whose first words are not the action's name.

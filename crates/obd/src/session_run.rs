@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use hyper::body::{Body, Frame};
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Notice, push};
 use ob_launch::Supervised;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
@@ -356,13 +358,15 @@ async fn respawn(
     }
 }
 
+const NOT_APPLIED: &str = "The model or effort change is stored but not applied: the launch settings could not be read. Run it again.";
+
 /// How long reading the launch settings again may take.
 const REBUILD_LIMIT: Duration = Duration::from_secs(30);
 
 /// Take the launch settings as they are now into `sup` and `body`; on a fault both stay, so the agent still comes back.
-async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervise) {
+async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervise) -> bool {
     let Some(rebuild) = handle.rebuild.clone() else {
-        return;
+        return true;
     };
     let ws = sup.ws.clone();
     let built = tokio::task::spawn_blocking(move || rebuild(&ws));
@@ -384,7 +388,7 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
                 crate::holder_run::write_body(dir, body);
             }
 
-            return;
+            return true;
         }
         Ok(Ok(Err(why))) => why.to_string(),
         Ok(Err(err)) => err.to_string(),
@@ -392,6 +396,23 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
     };
 
     tracing::warn!(session = %body.id, error = %why, "could not read the launch settings; keeping the last ones");
+
+    false
+}
+
+/// Take the current launch settings for `request`, telling the workspace when its waiting change could not be read.
+async fn apply_request(
+    handle: &SessionHandle,
+    body: &mut SpawnBody,
+    sup: &mut Supervise,
+    request: &RelaunchRequest,
+) {
+    if !refresh(handle, body, sup).await
+        && request.when_idle
+        && !push(&sup.meta, &sup.ws, Notice::Info, NOT_APPLIED, &SystemPace)
+    {
+        tracing::warn!(session = %body.id, "could not tell the workspace its change was not applied");
+    }
 }
 
 async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
@@ -432,8 +453,8 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             tracing::warn!(session = %id, streak = next_streak, delay_ms = delay.as_millis(), "the agent keeps exiting at once; starting it again");
         }
 
-        if request.is_some() {
-            refresh(&handle, &mut body, &mut sup).await;
+        if let Some(found) = &request {
+            apply_request(&handle, &mut body, &mut sup, found).await;
         }
 
         let restart = Restart {
@@ -1047,6 +1068,36 @@ mod tests {
             runs.lines().collect::<Vec<_>>(),
             ["old- ", "fresh --model new -- go"]
         );
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_waiting_change_that_cannot_be_read_tells_the_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(meta.join("agent/w.json"), r#"{"state":"idle"}"#).unwrap();
+        let handle = SessionHandle::native().with_rebuild(Arc::new(|_ws: &str| {
+            Err(ob_launch::Failure::say("unreadable".to_owned()))
+        }));
+        let script = format!("echo \"$@\" >> {}; cat", out.display());
+        drop(answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", &script, dir.path(), Some(&meta)).as_bytes(),
+        ));
+        wait_for_lines(&out, 1).await;
+        let request = RelaunchRequest {
+            session: SessionMode::Continue,
+            prompt: String::new(),
+            requested_at_ms: now_ms(),
+            when_idle: true,
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
+        wait_for_lines(&out, 2).await;
+
+        assert!(ob_fs::inbox::has_unread(&meta, "w"));
         handle.stop_all();
     }
 

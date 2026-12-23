@@ -138,18 +138,22 @@ fn assert_relaunchable(
             "{ws}'s agent has no supervisor (an older overbridge started it), so a relaunch would close the tab it runs in; run `overbridge relaunch {ws}` from another tab"
         )));
     }
-    let state = agent_state(
-        &ctx.env.meta(),
-        ws,
-        std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0,
-        &|pid| pid_alive(pid.into()),
-    );
+    let meta = ctx.env.meta();
+    let now = std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0;
 
-    let may_stop = if opts.when_idle {
-        launcher.is_none_or(hosted)
-    } else {
-        opts.force || (in_own_tab && caller.agent)
-    };
+    if opts.when_idle {
+        let cannot_wait = launcher.is_some_and(|found| !hosted(found));
+
+        if cannot_wait && !turn_over(&meta, ws, now, &|pid| pid_alive(pid.into())) {
+            return Err(Failure::say(format!(
+                "{ws}'s agent is in a turn and its supervisor cannot wait for it; run this again when the turn ends"
+            )));
+        }
+
+        return Ok((in_own_tab, launcher));
+    }
+    let state = agent_state(&meta, ws, now, &|pid| pid_alive(pid.into()));
+    let may_stop = opts.force || (in_own_tab && caller.agent);
 
     if !(may_stop || at_rest(state.as_deref())) {
         return Err(Failure::say(format!(

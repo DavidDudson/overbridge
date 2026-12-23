@@ -62,7 +62,7 @@ overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--
                                                   # refuses a mid-turn agent unless --force; an agent can relaunch its own workspace, never another; an agent may not pass --env or agent args after --
 overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                                   # relaunch the agent on <model>, keeping its other launch settings; sticks for up, tab and thaw; default drops it
-                                                  # --when-idle: no handoff or message, restart once the current turn ends
+                                                  # --when-idle: no handoff or message; obd restarts the agent after its turn, any other supervisor refuses mid-turn
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
 overbridge model <name> --check                   # run the model its claude starts on through the installed claude (one real request); exit 1 on unrecognized_model
 overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
