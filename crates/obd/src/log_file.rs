@@ -111,7 +111,7 @@ fn record_error(meta: &Path, text: &str, build: &str, at_ms: u128) {
     if level != "WARN" && level != "ERROR" {
         return;
     }
-    let message: String = ob_shellview::redact_command(msg.trim())
+    let message: String = ob_shellview::redact_message(msg.trim())
         .chars()
         .take(ERROR_MESSAGE_MAX)
         .collect();
@@ -198,13 +198,16 @@ impl Write for Line {
         let line = json_line(&text, sink.pid, &sink.build);
 
         sink.append(&line);
-        if let Some(meta) = sink.dir.parent() {
+        let meta = sink.dir.parent().map(Path::to_path_buf);
+        let build = sink.build.clone();
+        drop(sink);
+        // outside the lock: the store's write must not hold up other threads' logging
+        if let Some(meta) = meta {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis());
-            record_error(meta, &text, &sink.build, now);
+            record_error(&meta, &text, &build, now);
         }
-        drop(sink);
 
         Ok(bytes.len())
     }

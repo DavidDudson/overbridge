@@ -165,15 +165,27 @@ fn listed(api: &dyn SessionApi, ws: &str) -> Listing {
     })
 }
 
-/// Ask the host to start the agent: true when it runs (started or already running), false when it is not hosted.
+/// What asking the host to start the agent came to.
+enum Spawn {
+    /// It runs: started now or already running.
+    Up,
+    /// No host answered.
+    Silent,
+    /// It cannot be hosted, and why.
+    Refused(String),
+}
+
+/// Ask the host to start the agent.
 fn spawn_hosted(
     api: &dyn SessionApi,
     hosted: &Hosted<'_>,
     term: &dyn Terminal,
-) -> Result<bool, InvocationError> {
+) -> Result<Spawn, InvocationError> {
     let probe = (hosted.invoke)(&[MARKER.to_owned()])?;
     let Some((head, tail)) = split_at(&probe.cmd) else {
-        return Ok(false);
+        return Ok(Spawn::Refused(
+            "the launch command hides the agent's arguments".to_owned(),
+        ));
     };
     let invocation = (hosted.invoke)(hosted.extra)?;
     let mut env = hosted.env.clone();
@@ -195,9 +207,71 @@ fn spawn_hosted(
     });
     let started = api.call("POST", "/session/spawn", Some(body.to_string().as_bytes()));
 
-    Ok(started.is_some_and(|reply| {
-        reply.status == 200 || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING))
-    }))
+    Ok(match started {
+        None => Spawn::Silent,
+        Some(reply)
+            if reply.status == 200
+                || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING)) =>
+        {
+            Spawn::Up
+        }
+        Some(reply) => Spawn::Refused(format!("{} {}", reply.status, reply.body.trim())),
+    })
+}
+
+/// Start the host again if it is gone, then pause before the next look.
+fn revive_and_wait(api: &dyn SessionApi, wait: &dyn Fn()) {
+    api.revive();
+    wait();
+}
+
+/// How asking the host for the agent ended.
+enum Claimed {
+    Hosted,
+    /// Nothing runs the agent yet: the caller supervises it itself.
+    Unhosted,
+    /// It runs in a holder but cannot be shown.
+    Unreachable,
+}
+
+/// Ask the host for the agent. While a holder runs it and no host answers, revive the host and wait: it is never started twice.
+fn claim(
+    api: &dyn SessionApi,
+    hosted: &Hosted<'_>,
+    term: &mut dyn Terminal,
+    wait: &dyn Fn(),
+) -> Result<Claimed, InvocationError> {
+    let id = ob_pty::agent_id(hosted.ws);
+    let mut told = false;
+    loop {
+        match spawn_hosted(api, hosted, term)? {
+            Spawn::Up => return Ok(Claimed::Hosted),
+            _ if !api.held(&id) => return Ok(Claimed::Unhosted),
+            Spawn::Refused(why) => {
+                let line = format!(
+                    "overbridge: this agent still runs, but the server refused to attach it: {why}\r\n"
+                );
+                term.write(line.as_bytes());
+
+                return Ok(Claimed::Unreachable);
+            }
+            Spawn::Silent => {}
+        }
+        if !told {
+            told = true;
+            term.write(b"overbridge: this agent still runs; waiting for the server (overbridge server start)\r\n");
+        }
+        // building the launch writes workspace files, so ask again only once something answers
+        loop {
+            revive_and_wait(api, wait);
+            if term.closed() {
+                return Ok(Claimed::Unreachable);
+            }
+            if !api.held(&id) || api.call("GET", "/session", None).is_some() {
+                break;
+            }
+        }
+    }
 }
 
 /// After the agent exits: wait until the supervisor runs it again (true) or the session is over (false).
@@ -231,7 +305,7 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
     loop {
         let Some(stream) = api.attach(ws) else {
             if host_away(api, ws, term) {
-                wait();
+                revive_and_wait(api, wait);
 
                 continue;
             }
@@ -241,11 +315,10 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
         let Some(code) = pump(stream, term) else {
             // the stream dropped without an exit: reattach while the session still runs
             match listed(api, ws) {
-                Listing::Row { running: true, .. } => {}
-                Listing::Down if !term.closed() && api.held(ws) => {}
+                Listing::Row { running: true, .. } => wait(),
+                Listing::Down if !term.closed() && api.held(ws) => revive_and_wait(api, wait),
                 Listing::Down | Listing::Row { .. } | Listing::Absent => return last,
             }
-            wait();
 
             continue;
         };
@@ -276,20 +349,13 @@ pub fn run_hosted(
     if !enabled(var) {
         return Ok(None);
     }
-    let id = ob_pty::agent_id(hosted.ws);
-    let mut told = false;
-    while !spawn_hosted(api, hosted, term)? {
-        if !api.held(&id) {
-            return Ok(None);
-        }
-        if !told {
-            told = true;
-            term.write(b"overbridge: this agent still runs; waiting for the server (overbridge server start)\r\n");
-        }
-        api.revive();
-        wait();
+    match claim(api, hosted, term, wait)? {
+        Claimed::Unhosted => return Ok(None),
+        Claimed::Unreachable => return Ok(Some(1)),
+        Claimed::Hosted => {}
     }
     term.attached();
+    let id = ob_pty::agent_id(hosted.ws);
 
     Ok(Some(attach_loop(api, &id, term, wait)))
 }
@@ -586,7 +652,11 @@ mod tests {
         bytes.extend(frame(1, r#"{"code":0,"signal":null}"#));
         let mut fake = Fake::default();
         fake.replies.borrow_mut().push_back(None);
-        fake = fake.reply(200, "{}").reply(200, LISTED_DOWN).stream(bytes);
+        fake = fake
+            .reply(200, "{}")
+            .reply(200, "{}")
+            .reply(200, LISTED_DOWN)
+            .stream(bytes);
         let api = Held {
             inner: fake,
             ..Held::default()
@@ -613,6 +683,61 @@ mod tests {
 
         assert_eq!((code, api.revived.get()), (Some(0), 1));
         assert!(String::from_utf8(screen.out).unwrap().ends_with("back"));
+    }
+
+    #[test]
+    fn a_held_agent_the_host_refuses_says_why_and_is_not_started() {
+        let api = Held {
+            inner: Fake::default().reply(409, "old build"),
+            ..Held::default()
+        };
+        let invoke = |args: &[String]| -> Result<AgentInvocation, InvocationError> {
+            Ok(AgentInvocation {
+                cmd: args.to_vec(),
+                cwd: PathBuf::from("/work"),
+                env: Vars::new(),
+            })
+        };
+        let env = Vars::new();
+        let hosted = Hosted {
+            ws: "w",
+            meta: Path::new("/m"),
+            extra: &[],
+            invoke: &invoke,
+            env: &env,
+        };
+        let mut screen = Screen::default();
+        let code = run_hosted(&host_enabled_env, &api, &hosted, &mut screen, &|| {}).unwrap();
+
+        assert_eq!(code, Some(1));
+        assert!(
+            String::from_utf8(screen.out)
+                .unwrap()
+                .contains("409 old build")
+        );
+    }
+
+    #[test]
+    fn a_dropped_stream_revives_a_host_that_went_away() {
+        let mut fake = Fake::default();
+        fake.replies.borrow_mut().push_back(None);
+        fake = fake
+            .reply(200, LISTED_DOWN)
+            .stream(frame(0, "a"))
+            .stream(frame(1, r#"{"code":0,"signal":null}"#));
+        let api = Held {
+            inner: fake,
+            ..Held::default()
+        };
+        let mut screen = Screen::default();
+
+        assert_eq!(
+            (
+                attach_loop(&api, "agent-w", &mut screen, &|| {}),
+                api.revived.get()
+            ),
+            (0, 1)
+        );
     }
 
     const LISTED_DOWN: &str =

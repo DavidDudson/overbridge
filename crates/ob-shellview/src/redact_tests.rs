@@ -1,7 +1,7 @@
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
-use super::redact_command;
+use super::{redact_command, redact_message};
 
 fn long() -> String {
     format!("echo héllo wörld {}", "x".repeat(600))
@@ -32,6 +32,20 @@ fn cut_long() -> String {
 )]
 fn redacts(#[case] command: &str, #[case] want: &str) {
     assert_eq!(redact_command(command), want);
+}
+
+#[rstest]
+#[case(
+    "sweep failed error=Permission denied signal=15",
+    "sweep failed error=Permission denied signal=15"
+)]
+#[case("push failed API_TOKEN=abc123 at x", "push failed API_TOKEN=*** at x")]
+#[case(
+    "GET https://me:pw@host/x?token=zzz&a=1 ghp_abcdefghijklmnop",
+    "GET https://***@host/x?token=*** ***"
+)]
+fn a_log_message_keeps_its_cause(#[case] message: &str, #[case] want: &str) {
+    assert_eq!(redact_message(message), want);
 }
 
 #[test]
