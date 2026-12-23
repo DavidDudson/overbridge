@@ -37,6 +37,7 @@ paths:
 - Keep idle renders of the window at 30 or fewer.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
+- Each signature shape has one meaning. Draw it only for that meaning and only with its component: `PaneFrame` brackets (typing goes here), `Hatch` (stop, approve or deny), `ContextGauge` segments (a measured, finite amount) and `StatePlate` (a workspace's state).
 - Add a text/surface pair that must stay readable to `Theme::contrast_checks`; the contrast test and the palette's `Gallery` view (`gallery.rs`, which also lists every token and the frame stats) both read it.
 - Keep the dev recipes in step with the stub: `gui-dev`, `gui-run`, `gui-scenarios`, `gui-shot`, `gui-shots`, `gui-golden` in `justfile`, `.github/scripts/gui-shot.sh`, and `nix run .#gui-dev` in `flake.nix`. A change that moves pixels re-blesses `test/gui-golden` with `just gui-golden-bless` in the same PR and says why.
 - Keep `just gui-dev-live` (`.github/scripts/gui-live.sh`) to a temp root, a clean obd environment and a `gh` shim that refuses writes; it never reads your root, tmux or the network.
