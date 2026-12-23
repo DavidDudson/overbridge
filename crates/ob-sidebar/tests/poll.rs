@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod cases {
     use ob_sidebar::{
-        Entry, Facts, Finish, Progress, Section, settle, stopped_tabs, with_counts, with_finish,
-        with_waiting_glyph,
+        Checks, Entry, Facts, Finish, Progress, Section, group_key, settle, stopped_tabs,
+        with_counts, with_finish, with_waiting_glyph,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -40,6 +40,33 @@ mod cases {
         });
 
         json!({ "tab": entry.tab, "section": section_name(entry.section), "glyph": entry.glyph, "finish": finish, "counts": counts })
+    }
+
+    #[test]
+    fn work_left_is_stuck_only_when_nothing_will_pick_it_up() {
+        let stopped = |section: &str| {
+            entry_of(&json!({
+                "tab": "a", "section": section, "glyph": "g", "label": "a", "state": "done"
+            }))
+        };
+        let with_checks = Entry {
+            checks: Some(Checks {
+                running: 0,
+                waiting: 1,
+            }),
+            ..stopped("workspaces")
+        };
+        let table = [
+            (stopped("workspaces"), "stuck"),
+            (with_checks, "waiting-on-checks"),
+            (stopped("local review"), "review-ready"),
+        ];
+
+        for (entry, want) in table {
+            let judged = with_finish(entry, Some(Finish::Stalled));
+
+            assert_eq!(group_key(&judged), Some(want));
+        }
     }
 
     #[test]

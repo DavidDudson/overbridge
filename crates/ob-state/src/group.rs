@@ -43,6 +43,7 @@ pub enum Group {
     Conflict,
     ChangesRequested,
     Working,
+    WaitingOnChecks,
     WaitingOnOthers,
     Idle,
     Done,
@@ -51,7 +52,7 @@ pub enum Group {
 
 impl Group {
     /// Every group in list order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::CommentProposals,
         Self::WaitingForInput,
         Self::PlanToApprove,
@@ -62,6 +63,7 @@ impl Group {
         Self::Conflict,
         Self::ChangesRequested,
         Self::Working,
+        Self::WaitingOnChecks,
         Self::WaitingOnOthers,
         Self::Idle,
         Self::Done,
@@ -82,6 +84,7 @@ impl Group {
             Self::Conflict => "conflict",
             Self::ChangesRequested => "changes-requested",
             Self::Working => "working",
+            Self::WaitingOnChecks => "waiting-on-checks",
             Self::WaitingOnOthers => "waiting-on-others",
             Self::Idle => "idle",
             Self::Done => "done",
@@ -109,6 +112,7 @@ impl Group {
             Self::Conflict => "Conflict",
             Self::ChangesRequested => "Changes requested",
             Self::Working => "Working",
+            Self::WaitingOnChecks => "Waiting on checks",
             Self::WaitingOnOthers => "Waiting on others",
             Self::Idle => "Idle",
             Self::Done => "Done",
@@ -130,6 +134,7 @@ impl Group {
             Self::Conflict => "failure.conflict",
             Self::ChangesRequested => "failure.changes",
             Self::Working => "run.working",
+            Self::WaitingOnChecks => "wait.check",
             Self::WaitingOnOthers => "wait.reviewer",
             Self::Idle => "rest.idle",
             Self::Done => "rest.merged",
@@ -150,7 +155,7 @@ impl Group {
             | Self::CiFailing
             | Self::Conflict
             | Self::ChangesRequested => Block::NeedsYou,
-            Self::Working | Self::WaitingOnOthers => Block::Active,
+            Self::Working | Self::WaitingOnChecks | Self::WaitingOnOthers => Block::Active,
             Self::Idle | Self::Done => Block::Quiet,
             Self::Iceboxed => Block::Frozen,
         }
@@ -162,7 +167,8 @@ impl Group {
 pub struct GroupFacts<'a> {
     /// The card headline's registry key, such as `run.working`; empty when the server sent no card.
     pub headline: &'a str,
-    /// Each pending kind of the card (`comment-approval`, `permission`, ...) with the epoch ms its first item appeared.
+    /// Each pending kind of the card (`comment-approval`, `permission`, ...) with the epoch ms its first item appeared, and
+    /// `checks` while local checks are queued or running.
     pub pending: &'a [(&'a str, u64)],
     /// When the headline began, epoch ms, for a group with no pending item.
     pub since: Option<u64>,
@@ -219,7 +225,10 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
         "failure.conflict" => Group::Conflict,
         "failure.changes" => Group::ChangesRequested,
         "pending.review" | "ready.mergeable" => Group::ReviewReady,
+        // the headline of a working agent is `run.working`, so this one means the agent stopped
+        "wait.check" | "run.check" => Group::WaitingOnChecks,
         key if key.starts_with("run.") || key.starts_with("fixing.") => Group::Working,
+        _ if has(facts, &["checks"]) => Group::WaitingOnChecks,
         key if key.starts_with("wait.") => Group::WaitingOnOthers,
         "rest.merged" | "rest.closed" => Group::Done,
         _ if facts.cleanup_marked => Group::Done,
@@ -275,7 +284,7 @@ mod tests {
 
     #[test]
     fn a_state_lands_in_its_group() {
-        let table: [Case<'_>; 17] = [
+        let table: [Case<'_>; 19] = [
             ("pending.plan", &[], Group::PlanToApprove),
             (
                 "run.working",
@@ -311,6 +320,8 @@ mod tests {
             ("failure.changes", &[], Group::ChangesRequested),
             ("fixing.ci", &[], Group::Working),
             ("wait.reviewer", &[], Group::WaitingOnOthers),
+            ("wait.check", &[], Group::WaitingOnChecks),
+            ("run.check", &[], Group::WaitingOnChecks),
             ("rest.merged", &[], Group::Done),
             ("", &[], Group::Idle),
         ];
@@ -364,6 +375,25 @@ mod tests {
             }),
             Group::CiFailing
         );
+    }
+
+    #[test]
+    fn pending_checks_outrank_rest_but_not_a_working_agent_or_a_failure() {
+        let table = [
+            ("", Group::WaitingOnChecks),
+            ("rest.idle", Group::WaitingOnChecks),
+            ("wait.reviewer", Group::WaitingOnChecks),
+            ("run.working", Group::Working),
+            ("failure.unsaved", Group::Stuck),
+        ];
+
+        for (headline, want) in table {
+            assert_eq!(
+                group_of(&facts(headline, &[("checks", 1)])),
+                want,
+                "{headline}"
+            );
+        }
     }
 
     #[test]

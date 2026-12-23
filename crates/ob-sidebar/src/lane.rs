@@ -60,8 +60,14 @@ pub(crate) fn rank_of_entry(entry: &Entry) -> Option<Rank> {
         .as_deref()
         .is_some_and(|text| !text.is_empty());
 
-    if entry.failed() || blocked || entry.marks.unsaved || entry.finish == Some(Finish::Stalled) {
+    // work waiting for a local review is meant to be unpushed, so it is no stall
+    let stalled = entry.finish == Some(Finish::Stalled) && entry.section != Section::LocalReview;
+    if entry.failed() || blocked || entry.marks.unsaved || stalled {
         pending.push(("stuck-failure", at));
+    }
+
+    if entry.checks.is_some() {
+        pending.push(("checks", at));
     }
 
     if entry.section == Section::LocalReview {
