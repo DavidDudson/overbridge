@@ -125,6 +125,10 @@ values! {
     HATCH_STRIPE = 6,
     /// The gap between hatch stripes, measured across them.
     HATCH_GAP = 8,
+    /// The width of a context gauge segment.
+    GAUGE_SEGMENT_WIDTH = 6,
+    /// The height of a context gauge segment.
+    GAUGE_SEGMENT_HEIGHT = 8,
 }
 
 values! {
