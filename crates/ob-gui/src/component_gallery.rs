@@ -8,8 +8,8 @@ use gpui::{
 use gpui_component::input::InputState;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
+use ob_gui_api::{Action, Theme};
 
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
@@ -22,6 +22,8 @@ use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
+use crate::overlays::key_hint::KeyHint;
+use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
@@ -43,7 +45,7 @@ const BANNER_HEIGHT: f32 = 44.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 18] = [
+const WIDGETS: [Widget; 20] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -62,6 +64,8 @@ const WIDGETS: [Widget; 18] = [
     ("TitleBar", title_bars),
     ("StatusBar", status_bars),
     ("Workbench", workbenches),
+    ("KeyHint", key_hints),
+    ("Tooltip", tooltips),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -502,6 +506,50 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
         frame("gallery-bench-tab", 1000.0, Side::Work, false),
         frame("gallery-bench-rail", 700.0, Side::Thread, false),
         frame("gallery-bench-banner", 1200.0, Side::Thread, true),
+    ]
+}
+
+fn key_hints(theme: &Theme) -> Vec<AnyElement> {
+    ["e", "shift-x", "ctrl-space y", "F6", " ", "escape"]
+        .into_iter()
+        .map(|key| KeyHint::new(key, theme).into_any_element())
+        .chain([KeyHint::action(Action::Enter, theme).into_any_element()])
+        .collect()
+}
+
+fn tooltips(theme: &Theme) -> Vec<AnyElement> {
+    let button = |id: &'static str| IconButton::new(id, Lucide::Plus, "New thread", theme);
+    vec![
+        tooltip::tip("Running for 4 minutes", None, theme).into_any_element(),
+        tooltip::tip("New thread", Some("n"), theme).into_any_element(),
+        Tooltip::new(
+            "gallery-tooltip-hover",
+            "New thread",
+            div().child("Hover me"),
+            theme,
+        )
+        .key("n")
+        .into_any_element(),
+        Tooltip::new(
+            "gallery-tooltip-focus",
+            "New thread",
+            button("gallery-tooltip-button").untipped().show_focus(true),
+            theme,
+        )
+        .key("n")
+        .show_focus(true)
+        .into_any_element(),
+        div()
+            .w(px(NAME_WIDTH))
+            .child(Tooltip::new(
+                "gallery-tooltip-cut",
+                "Rebase the branch onto main and rerun the checks",
+                div()
+                    .truncate()
+                    .child("Rebase the branch onto main and rerun the checks"),
+                theme,
+            ))
+            .into_any_element(),
     ]
 }
 
