@@ -235,6 +235,48 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     save(&file, &held)
 }
 
+/// The file a workspace's idle waiter claims; its presence says the session can be woken.
+#[must_use]
+pub fn waiter_path(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("inbox").join(format!("{ws}.waiter"))
+}
+
+/// How long a new session has to start its waiter before it is taken to have none.
+const WAITER_GRACE_MS: u64 = 60_000;
+
+/// Whether an event waits for a session that no waiter will wake: one started with settings from before the waiter.
+#[must_use]
+pub fn stranded(meta: &Path, ws: &str, now_ms: u64) -> bool {
+    if !hooked(meta, ws) || waiter_path(meta, ws).exists() {
+        return false;
+    }
+    let inbox: Option<Value> = fs::read_to_string(path(meta, ws))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok());
+
+    inbox
+        .as_ref()
+        .and_then(|inbox| inbox.get("events")?.as_array())
+        .is_some_and(|events| {
+            events.iter().any(|event| {
+                event.get("readAtMs").is_none()
+                    && event.get("gaveUpAtMs").is_none()
+                    && event
+                        .get("atMs")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|at| at.saturating_add(WAITER_GRACE_MS) <= now_ms)
+            })
+        })
+}
+
+/// Claim the waiter file for `ws` with no waiter behind it, so a stranded session is restarted only once.
+///
+/// # Errors
+/// The file cannot be written.
+pub fn claim_waiter(meta: &Path, ws: &str) -> std::io::Result<()> {
+    fs::write(waiter_path(meta, ws), "")
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -303,6 +345,21 @@ mod tests {
         .unwrap();
 
         assert_eq!(["a", "c"].map(|ws| hooked(meta.path(), ws)), [false, true]);
+    }
+
+    #[test]
+    fn only_an_old_unread_event_with_no_waiter_is_stranded() {
+        let meta = tempfile::tempdir().unwrap();
+        seed(meta.path(), &json!([event("a", 1, "one")]));
+
+        let young = stranded(meta.path(), "w1", 1000);
+        let old = stranded(meta.path(), "w1", 70_000);
+        claim_waiter(meta.path(), "w1").unwrap();
+
+        assert_eq!(
+            [young, old, stranded(meta.path(), "w1", 70_000)],
+            [false, true, false]
+        );
     }
 
     #[test]

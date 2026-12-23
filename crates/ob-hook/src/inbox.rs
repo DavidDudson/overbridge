@@ -85,7 +85,7 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
         alive,
         now,
     } = *waiting;
-    let waiter = meta.join("inbox").join(format!("{ws}.waiter"));
+    let waiter = ob_fs::inbox::waiter_path(meta, ws);
     let token = own.to_string();
 
     fs::create_dir_all(meta.join("inbox")).ok()?;

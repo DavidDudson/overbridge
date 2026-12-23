@@ -644,6 +644,24 @@ pub(crate) enum Beat {
     Failed,
 }
 
+/// Restart each session an inbox event waits for and no waiter can wake; the effect holds the gates.
+fn restart_stranded(port: &Port<'_>, meta: &Path) {
+    let now = WatchStore::now(port);
+    let stranded: Vec<String> = port
+        .state()
+        .workspaces
+        .keys()
+        .filter(|ws| ob_fs::inbox::stranded(meta, ws, now))
+        .cloned()
+        .collect();
+
+    for ws in stranded {
+        if let Err(err) = port.effect("inbox-restart", &json!({ "ws": ws }), DELIVER_MS) {
+            tracing::warn!("watch: restarting {ws} for its inbox: {err}");
+        }
+    }
+}
+
 fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let mut port = Port {
         run,
@@ -664,6 +682,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         wake_live::run(&run.meta, &state, &removing, &mut reach)
     };
     port.woken = woken.woken().into_iter().collect();
+    restart_stranded(&port, &run.meta);
     match read_facts(&run.meta)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
     {

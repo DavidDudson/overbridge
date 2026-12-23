@@ -3,6 +3,8 @@
 //! Writes a handoff, stores the new launch settings and restarts the agent on `/read-handoff`: by asking its supervisor (a request
 //! file and `SIGUSR2`), else by reopening the tab.
 
+use crate::add::scaffold;
+use ob_fs::inbox::{claim_waiter, stranded};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Map, Value};
 
@@ -176,6 +178,66 @@ fn signal_supervisor(
     }
 }
 
+/// What the restart sends the resumed session.
+const REWAKE_PROMPT: &str = "overbridge restarted this session so inbox notices can wake it; act on any notices above, else carry on";
+
+/// What stands between a stranded session and its restart.
+struct Seen {
+    focused: bool,
+    resting: bool,
+    held: bool,
+}
+
+/// Whether a stranded session may be restarted: nobody is looking at it and it is not working.
+const fn may_restart(seen: &Seen) -> bool {
+    !seen.focused && seen.resting && !seen.held
+}
+
+/// Restart an idle Claude that nothing can wake, once, with fresh settings. Returns whether it was asked to restart.
+pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Failure> {
+    let meta = ctx.env.meta();
+
+    if !stranded(&meta, ws, ctx.now_ms) {
+        return Ok(false);
+    }
+    let record = read_workspace(ctx, ws)?;
+    let held = ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws)
+        || is_removing(&record, ctx.now_ms)
+        || record.get("iceboxed").is_some_and(|mark| !mark.is_null())
+        || agent_of(&record)? != "claude";
+    let focused = ctx.mux.in_session() && ctx.mux.current_tab().as_deref() == Some(ws);
+    let state = agent_state(
+        &meta,
+        ws,
+        std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0,
+        &|pid| pid_alive(pid.into()),
+    );
+    let Some(supervisor) = live_launcher(ctx, ws) else {
+        return Ok(false);
+    };
+
+    let seen = Seen {
+        focused,
+        resting: at_rest(state.as_deref()),
+        held,
+    };
+
+    if !may_restart(&seen) {
+        return Ok(false);
+    }
+    claim_waiter(&meta, ws).map_err(|failed| Failure::say(failed.to_string()))?;
+    scaffold(ctx, ws)?;
+    log(ctx, &format!("restarting {ws} so its inbox can wake it"));
+
+    Ok(signal_supervisor(
+        ctx,
+        ws,
+        supervisor,
+        REWAKE_PROMPT,
+        SessionMode::Continue,
+    ))
+}
+
 /// Write a handoff, store `opts.launch`, and restart `ws`'s agent on `/read-handoff`; returns the handoff path.
 pub(crate) fn relaunch(
     ctx: &mut Ctx<'_>,
@@ -330,4 +392,29 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     drop(writeln!(ctx.out, "relaunching {ws}; handoff at {handoff}"));
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Seen, may_restart};
+
+    #[test]
+    fn only_an_unwatched_idle_workspace_is_restarted() {
+        let cases = [
+            ((false, true, false), true),
+            ((true, true, false), false),
+            ((false, false, false), false),
+            ((false, true, true), false),
+        ];
+
+        for ((focused, resting, held), expected) in cases {
+            let seen = Seen {
+                focused,
+                resting,
+                held,
+            };
+
+            assert_eq!(may_restart(&seen), expected);
+        }
+    }
 }

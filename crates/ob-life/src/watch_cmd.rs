@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
+use crate::relaunch::restart_stranded;
 use crate::send::tell;
 use crate::state::read_workspace;
 use crate::thaw::{thaw, thaw_in};
@@ -28,6 +29,7 @@ const KINDS: &[&str] = &[
     "wake-deliver",
     "wake-thaw",
     "wake-icebox",
+    "inbox-restart",
 ];
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
@@ -78,6 +80,7 @@ fn effect(
 
     match kind {
         "remove" => Ok(remove(ctx, session, ws)),
+        "inbox-restart" => restart_stranded(ctx, ws).map(Value::Bool).map_err(said),
         "thaw" => {
             let record = read_workspace(ctx, ws).map_err(said)?;
 
