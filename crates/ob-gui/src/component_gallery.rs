@@ -1,18 +1,19 @@
-//! The component section of the gallery: each widget of the library as the theme draws it. A ticket that brings in a
-//! widget adds it to [`WIDGETS`].
+//! The component section of the gallery: each control and library widget as the theme draws it. A ticket that brings in
+//! one adds it to [`WIDGETS`].
 
 use gpui::{
-    AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    div, px,
+    AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
+    Styled as _, div, px,
 };
-use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::switch::Switch;
 use gpui_component::tag::Tag;
-use gpui_component::{Disableable as _, Icon, Sizable as _};
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
 
 use crate::agent_status::{AgentState, AgentStatus};
+use crate::controls::button::{Button, Variant};
+use crate::controls::icon_button::IconButton;
 use crate::lucide::Lucide;
 
 const PAD: f32 = 10.0;
@@ -22,36 +23,59 @@ const NAME_WIDTH: f32 = 90.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 5] = [
+const WIDGETS: [Widget; 6] = [
     ("Button", buttons),
+    ("IconButton", icon_buttons),
     ("Switch", switches),
     ("Tag", tags),
     ("Icon", icons),
     ("AgentStatus", statuses),
 ];
 
-fn buttons(_: &Theme) -> Vec<AnyElement> {
+fn buttons(theme: &Theme) -> Vec<AnyElement> {
+    let variants = [
+        (Variant::Primary, "Primary"),
+        (Variant::Secondary, "Secondary"),
+        (Variant::Ghost, "Ghost"),
+        (Variant::Danger, "Danger"),
+    ];
+    variants
+        .into_iter()
+        .flat_map(|(variant, name)| {
+            let button = move |state: &str| {
+                let id = SharedString::from(format!("gallery-{name}-{state}"));
+                let label = if state.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{name} {state}")
+                };
+                Button::new(id, label, theme).variant(variant)
+            };
+            [
+                button("").on_click(|_, _, _| {}).into_any_element(),
+                button("focused").show_focus(true).into_any_element(),
+                button("disabled").disabled(true).into_any_element(),
+            ]
+        })
+        .chain([Button::new("gallery-leading", "With icon", theme)
+            .icon(Lucide::Plus)
+            .into_any_element()])
+        .collect()
+}
+
+fn icon_buttons(theme: &Theme) -> Vec<AnyElement> {
+    let button = |id: &'static str| IconButton::new(id, Lucide::Settings, "Settings", theme);
     vec![
-        Button::new("gallery-primary")
-            .primary()
-            .label("Primary")
+        button("gallery-icon")
+            .on_click(|_, _, _| {})
             .into_any_element(),
-        Button::new("gallery-secondary")
-            .secondary()
-            .label("Secondary")
+        button("gallery-icon-off").on(false).into_any_element(),
+        button("gallery-icon-on").on(true).into_any_element(),
+        button("gallery-icon-focused")
+            .show_focus(true)
             .into_any_element(),
-        Button::new("gallery-danger")
-            .danger()
-            .label("Danger")
-            .into_any_element(),
-        Button::new("gallery-ghost")
-            .ghost()
-            .label("Ghost")
-            .into_any_element(),
-        Button::new("gallery-disabled")
-            .primary()
+        button("gallery-icon-disabled")
             .disabled(true)
-            .label("Disabled")
             .into_any_element(),
     ]
 }

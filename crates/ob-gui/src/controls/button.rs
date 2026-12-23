@@ -1,0 +1,280 @@
+//! `Button`: starts an action.
+
+use gpui::{
+    App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement as _, RenderOnce,
+    SharedString, Styled as _, Window, div, px,
+};
+use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
+use gpui_component::{Disableable as _, FocusableExt as _, Icon, Sizable as _};
+use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Theme, Token};
+
+use super::{paint, ring_token, ringed};
+use crate::lucide::Lucide;
+
+type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Variant {
+    /// The one default action of a view, the one Enter performs.
+    Primary,
+    Secondary,
+    /// A dismissal beside a primary.
+    Ghost,
+    /// Only inside a dialog that names what is lost.
+    Danger,
+}
+
+/// The tokens a button is painted with. No token paints nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Look {
+    fill: Option<Token>,
+    border: Option<Token>,
+    label: Token,
+    hover_fill: Option<Token>,
+    hover_border: Option<Token>,
+}
+
+const fn look(variant: Variant, disabled: bool) -> Look {
+    let (fill, border, label) = match variant {
+        Variant::Primary => (
+            Some(Token::Primary),
+            Some(Token::Primary),
+            Token::PrimaryInk,
+        ),
+        Variant::Secondary => (Some(Token::Deck), Some(Token::Edge), Token::InkBright),
+        Variant::Ghost => (None, None, Token::InkBright),
+        Variant::Danger => (
+            Some(Token::Deck),
+            Some(Token::StatusFailed),
+            Token::StatusFailed,
+        ),
+    };
+    if disabled {
+        let (fill, border) = match variant {
+            Variant::Ghost => (None, None),
+            Variant::Primary | Variant::Secondary | Variant::Danger => {
+                (Some(Token::Deck), Some(Token::Line))
+            }
+        };
+        return Look {
+            fill,
+            border,
+            label: Token::InkMuted,
+            hover_fill: fill,
+            hover_border: border,
+        };
+    }
+    let (hover_fill, hover_border) = match variant {
+        Variant::Primary => (fill, Some(Token::InkBright)),
+        Variant::Secondary | Variant::Ghost | Variant::Danger => (Some(Token::Hull), border),
+    };
+    Look {
+        fill,
+        border,
+        label,
+        hover_fill,
+        hover_border,
+    }
+}
+
+#[derive(IntoElement)]
+pub(crate) struct Button {
+    id: ElementId,
+    label: SharedString,
+    theme: Theme,
+    variant: Variant,
+    icon: Option<Lucide>,
+    disabled: bool,
+    show_focus: bool,
+    on_click: Option<OnClick>,
+}
+
+impl Button {
+    /// A secondary button. `label` starts with a verb, in sentence case.
+    pub(crate) fn new(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        theme: &Theme,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            theme: theme.clone(),
+            variant: Variant::Secondary,
+            icon: None,
+            disabled: false,
+            show_focus: false,
+            on_click: None,
+        }
+    }
+
+    pub(crate) const fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub(crate) const fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Draws the focus ring without focus, for the gallery.
+    pub(crate) const fn show_focus(mut self, show: bool) -> Self {
+        self.show_focus = show;
+        self
+    }
+
+    pub(crate) fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window
+            .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let focused = focus.is_focused(window) && window.last_input_was_keyboard();
+        let look = look(self.variant, self.disabled);
+        let colour = |token| paint(&self.theme, token);
+        let label = colour(Some(look.label));
+        let style = if self.variant == Variant::Primary {
+            text::LABEL_STRONG
+        } else {
+            text::LABEL
+        };
+        // The library takes a custom variant's hover border from its base colour.
+        let variant = ButtonCustomVariant::new(cx)
+            .color(colour(look.hover_border))
+            .foreground(label)
+            .hover(colour(look.hover_fill))
+            .active(colour(look.hover_fill));
+        let content = div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S6)))
+            .text_size(px(f32::from(style.size)))
+            .line_height(px(f32::from(style.line_height)))
+            .font_weight(FontWeight(f32::from(style.weight)))
+            .children(
+                self.icon
+                    .map(|icon| Icon::new(icon).with_size(px(f32::from(size::ICON)))),
+            )
+            .child(self.label.clone());
+        let button = gpui_component::button::Button::new(self.id)
+            .custom(variant)
+            .track_focus(&focus)
+            .focus_ring(false)
+            .disabled(self.disabled)
+            .accessibility_label(self.label)
+            .h(px(f32::from(size::CONTROL)))
+            .px(px(f32::from(size::BUTTON_PAD)))
+            .rounded(px(f32::from(radius::CONTROL)))
+            .border_1()
+            .border_color(colour(look.border))
+            .bg(colour(look.fill))
+            .text_color(label)
+            .child(content);
+        let button = match self.on_click {
+            Some(handler) => button.on_click(handler),
+            None => button,
+        };
+        let ring =
+            (self.show_focus || focused).then(|| paint(&self.theme, Some(ring_token(look.fill))));
+        ringed(button, ring)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn each_variant_takes_the_design_systems_tokens() {
+        use Token::{Deck, Edge, Hull, InkBright, InkMuted, Line, Primary, PrimaryInk};
+        const FAILED: Token = Token::StatusFailed;
+        // (variant, disabled, fill, border, label, hover fill, hover border)
+        let cases = [
+            (
+                Variant::Primary,
+                false,
+                Some(Primary),
+                Some(Primary),
+                PrimaryInk,
+                Some(Primary),
+                Some(InkBright),
+            ),
+            (
+                Variant::Secondary,
+                false,
+                Some(Deck),
+                Some(Edge),
+                InkBright,
+                Some(Hull),
+                Some(Edge),
+            ),
+            (
+                Variant::Ghost,
+                false,
+                None,
+                None,
+                InkBright,
+                Some(Hull),
+                None,
+            ),
+            (
+                Variant::Danger,
+                false,
+                Some(Deck),
+                Some(FAILED),
+                FAILED,
+                Some(Hull),
+                Some(FAILED),
+            ),
+            (
+                Variant::Primary,
+                true,
+                Some(Deck),
+                Some(Line),
+                InkMuted,
+                Some(Deck),
+                Some(Line),
+            ),
+            (Variant::Ghost, true, None, None, InkMuted, None, None),
+            (
+                Variant::Danger,
+                true,
+                Some(Deck),
+                Some(Line),
+                InkMuted,
+                Some(Deck),
+                Some(Line),
+            ),
+        ];
+
+        for (variant, disabled, fill, border, label, hover_fill, hover_border) in cases {
+            let expected = Look {
+                fill,
+                border,
+                label,
+                hover_fill,
+                hover_border,
+            };
+
+            assert_eq!(look(variant, disabled), expected, "{variant:?} {disabled}");
+        }
+    }
+}

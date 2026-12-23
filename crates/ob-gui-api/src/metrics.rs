@@ -95,6 +95,8 @@ values! {
     STATE_PLATE = 28,
     /// A button or field.
     CONTROL = 28,
+    /// A button's side padding.
+    BUTTON_PAD = 10,
     /// The title bar.
     TITLE_BAR = 36,
     /// A pane header.
