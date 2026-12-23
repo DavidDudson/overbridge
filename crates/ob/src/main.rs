@@ -1000,7 +1000,33 @@ fn own_command() -> Vec<String> {
         )
 }
 
-/// Asks the daemon to decide a proposal, as the person who holds its human token; true when it ran, false with no daemon, no token or a refusal, and the proposal stays pending.
+/// What the daemon's answer means for the pane. The command it ran prints why it failed on stdout, so `output` stands in for an empty
+/// `error`.
+fn decided(sent: obd_client::Sent) -> Result<(), ob_propose_ui::DecideError> {
+    use ob_propose_ui::DecideError;
+
+    match sent {
+        obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok => Ok(()),
+        obd_client::Sent::Done(done) => Err(DecideError::Failed(
+            [done.error.trim(), done.output.trim()]
+                .into_iter()
+                .find(|why| !why.is_empty())
+                .unwrap_or("the decision did not go through")
+                .to_owned(),
+        )),
+        obd_client::Sent::Refused(refusal) => Err(DecideError::Refused(refusal.error)),
+        obd_client::Sent::Indeterminate(why) => Err(DecideError::Indeterminate(why)),
+        obd_client::Sent::Unreachable => Err(DecideError::Unreachable),
+    }
+}
+
+/// The idempotency key of one press: the decision it names and the instant it was made.
+fn press_key(ws: &str, id: u64, rev: u64, verdict: &str, pressed: u128) -> String {
+    format!("{ws}:{id}:{rev}:{verdict}:{pressed}")
+}
+
+/// Asks the daemon to decide a proposal, as the person who holds its human token. With no daemon, no token or a refusal the
+/// proposal stays pending and the error says why.
 ///
 /// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
 fn decide_remote(
@@ -1009,16 +1035,16 @@ fn decide_remote(
     id: u64,
     rev: u64,
     action: &ob_propose_ui::Action,
-) -> bool {
+) -> Result<(), ob_propose_ui::DecideError> {
     let (verdict, note) = match action {
         ob_propose_ui::Action::Approve => ("approve", None),
         ob_propose_ui::Action::Deny => ("deny", None),
         ob_propose_ui::Action::Edit => ("edit", None),
         ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
-        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return false,
+        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return Ok(()),
     };
     let Some(token) = obd_client::human_token(client) else {
-        return false;
+        return Err(ob_propose_ui::DecideError::NoToken);
     };
     let mut args = serde_json::Map::new();
 
@@ -1031,8 +1057,11 @@ fn decide_remote(
         args.insert("note".to_owned(), text.into());
     }
 
-    // the key is what every frontend sees: the same decision of the same revision is one action
-    let key = format!("{ws}:{id}:{rev}:{verdict}");
+    // each press is its own request: the daemon answers a repeated key with the old answer and runs nothing
+    let pressed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let key = press_key(ws, id, rev, verdict, pressed);
     let sent = obd_client::send_human_action(
         client,
         (&format!("tui-{}", std::process::id()), &key),
@@ -1041,7 +1070,7 @@ fn decide_remote(
         &token,
     );
 
-    matches!(sent, obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok)
+    decided(sent)
 }
 
 /// What `propose-ui` was asked: a workspace, `--pane`, `--hosted`, or the words of a `decide`.
@@ -1583,4 +1612,45 @@ fn served(
         .unwrap_or_default();
 
     Some(served.code)
+}
+
+#[cfg(test)]
+mod proposal_decision_tests {
+    use ob_propose_ui::DecideError;
+
+    use super::{decided, press_key};
+
+    fn done(error: &str, output: &str) -> obd_client::Sent {
+        obd_client::Sent::Done(ob_action::Response {
+            id: "act-1".to_owned(),
+            status: ob_action::Status::Failed,
+            output: output.to_owned(),
+            error: error.to_owned(),
+        })
+    }
+
+    #[test]
+    fn a_press_is_keyed_by_its_decision_and_instant() {
+        assert_eq!(press_key("w1", 1, 0, "approve", 7), "w1:1:0:approve:7");
+    }
+
+    #[test]
+    fn a_failed_decision_keeps_its_reason() {
+        assert_eq!(
+            [
+                decided(done("boom", "")),
+                decided(done("", "already decided\n")),
+                decided(done("", "")),
+                decided(obd_client::Sent::Unreachable),
+            ],
+            [
+                Err(DecideError::Failed("boom".to_owned())),
+                Err(DecideError::Failed("already decided".to_owned())),
+                Err(DecideError::Failed(
+                    "the decision did not go through".to_owned()
+                )),
+                Err(DecideError::Unreachable),
+            ]
+        );
+    }
 }

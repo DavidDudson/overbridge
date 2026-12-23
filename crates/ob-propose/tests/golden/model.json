@@ -708,7 +708,7 @@
    }
   },
   {
-   "name": "add after done restarts",
+   "name": "add after done keeps numbering",
    "op": {
     "add": [
      {
@@ -723,7 +723,7 @@
    },
    "batch": {
     "v": 1,
-    "nextId": 2,
+    "nextId": 5,
     "proposals": [
      {
       "dir": "/r",
@@ -732,7 +732,7 @@
       "why": "w c.md",
       "diff": "d c.md",
       "applied": false,
-      "id": 1,
+      "id": 4,
       "status": "pending",
       "rev": 0
      }
@@ -748,7 +748,7 @@
     "changed": [],
     "edited": [],
     "pending": [
-     1
+     4
     ],
     "commit": [],
     "summary": "1 proposals: 0 approved, 0 edited, 0 denied, 0 to revise, 1 pending"
