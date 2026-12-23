@@ -123,13 +123,33 @@ impl RenderOnce for SegmentedControl {
         let on_select = self.on_select;
         ringed(outline, ring).track_focus(&focus).on_key_down(
             move |event: &KeyDownEvent, window, cx| {
-                let next = step(selected, count, &event.keystroke.key);
-                if let (Some(handler), Some(index)) = (&on_select, next) {
-                    handler(index, window, cx);
-                }
+                arrow(event, (selected, count), on_select.as_ref(), window, cx);
             },
         )
     }
+}
+
+/// Moves the selection for Left and Right.
+fn arrow(
+    event: &KeyDownEvent,
+    (selected, count): (usize, usize),
+    on_select: Option<&OnSelect>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let key = event.keystroke.key.as_str();
+    let next = step(selected, count, key).filter(|_| !event.keystroke.modifiers.modified());
+    let (Some(handler), Some(index)) = (on_select, next) else {
+        return;
+    };
+    cx.stop_propagation();
+    // Focus goes with the selection, or Space on the old segment would select it again.
+    if key == "left" {
+        window.focus_prev(cx);
+    } else {
+        window.focus_next(cx);
+    }
+    handler(index, window, cx);
 }
 
 #[cfg(test)]

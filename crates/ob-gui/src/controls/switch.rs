@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    App, ElementId, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Disableable as _, FocusableExt as _};
 use ob_gui_api::metrics::{size, space, text};
@@ -71,7 +71,7 @@ impl RenderOnce for Switch {
         let colour = |token| paint(&self.theme, Some(token));
         let on_change = self.on_change.map(Rc::new);
         // The library sets its own label at 14px against the top of the row, so the label is drawn here.
-        let track = gpui_component::switch::Switch::new(self.id)
+        let track = gpui_component::switch::Switch::new(self.id.clone())
             .checked(self.checked)
             .disabled(self.disabled)
             .focus_ring(false)
@@ -86,7 +86,7 @@ impl RenderOnce for Switch {
             Token::Ink
         };
         let label = div()
-            .id("label")
+            .id((self.id.clone(), "label"))
             .text_size(px(f32::from(text::LABEL.size)))
             .line_height(px(f32::from(text::LABEL.line_height)))
             .text_color(colour(ink))
@@ -105,7 +105,10 @@ impl RenderOnce for Switch {
             .h(px(f32::from(size::CONTROL)))
             .px(px(f32::from(space::S4)))
             .child(track)
-            .child(label);
+            .child(label)
+            // The wrapper only watches for focus. A click beside the track must not move focus to it, where Space
+            // and Enter would reach no switch.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
         let ring = (self.show_focus || focused).then(|| colour(Token::Focus));
         ringed(row, ring).track_focus(&focus)
     }
