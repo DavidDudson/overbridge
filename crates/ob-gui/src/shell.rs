@@ -1037,6 +1037,7 @@ impl Shell {
                 .id("gallery")
                 .absolute()
                 .size_full()
+                .occlude()
                 .overflow_y_scroll()
                 .bg(rgb(self.theme.color(Token::Background).hex()))
                 .child(component_gallery::section())

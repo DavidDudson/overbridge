@@ -1,7 +1,10 @@
 //! The component section of the gallery: each widget of the library as the theme draws it. A ticket that brings in a
 //! widget adds it to [`WIDGETS`].
 
-use gpui::{AnyElement, Div, IntoElement as _, ParentElement as _, Styled as _, div, px};
+use gpui::{
+    AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
+    div, px,
+};
 use gpui_component::Disableable as _;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::switch::Switch;
@@ -70,6 +73,7 @@ pub(crate) fn section() -> Div {
         .flex()
         .flex_col()
         .flex_none()
+        .capture_any_mouse_down(|_, window, _| window.prevent_default())
         .gap(px(GAP))
         .p(px(PAD))
         .children(WIDGETS.iter().map(|(name, states)| {
