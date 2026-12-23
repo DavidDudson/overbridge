@@ -11,6 +11,7 @@ use gpui_component::{Icon, Sizable as _};
 use ob_diff::parse_diff;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{Action, Key, Modifiers, Notice, NoticeKind, Pane as _, Size, Theme};
+use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
@@ -888,6 +889,7 @@ impl RenderOnce for DiffSample {
         let state = window.use_keyed_state(id, cx, |_, _| {
             let files = parse_diff(DIFF_PATCH).unwrap_or_default();
             let mut pane = DiffPane::new(files, theme.clone(), diffs::pane_config());
+            pane.set_findings(sample_findings());
             pane.resized(Size {
                 width: u32::from(CODE_WIDTH),
                 height: u32::from(DIFF_HEIGHT),
@@ -909,6 +911,21 @@ impl RenderOnce for DiffSample {
             .h(px(f32::from(DIFF_HEIGHT)))
             .child(view)
     }
+}
+
+/// One finding the review sends and one toggled off, on lines of the sample patch.
+fn sample_findings() -> Findings {
+    let held = |line, severity, keep, summary: &str| HeldMark {
+        file: "src/planner/retry.rs".to_owned(),
+        line,
+        severity,
+        keep,
+        summary: summary.to_owned(),
+    };
+    Findings::new(vec![
+        held(20, Tier::ChangeRequested, true, "Retry-After is not capped"),
+        held(22, Tier::Nit, false, "Jitter could live in backoff"),
+    ])
 }
 
 /// What a terminal of the sample's size shows after the fixture bytes.

@@ -62,12 +62,48 @@ pub struct RepoDiff {
     pub diff: String,
 }
 
+/// How much a held review finding matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tier {
+    /// Must change.
+    ChangeRequested,
+    /// Small.
+    Nit,
+    /// Worth doing later.
+    Future,
+}
+
+/// A review finding held for the user to post, as far as a diff shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct HeldMark {
+    /// The path of the file, relative to its repo.
+    pub file: String,
+    /// The line in the new file.
+    pub line: usize,
+    /// How much it matters.
+    pub severity: Tier,
+    /// Whether the review sends it.
+    pub keep: bool,
+    /// What it says. Reviewer text, never trusted.
+    pub summary: String,
+}
+
 /// `GET /view/diff/<ws>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiffView {
     /// Each repo of the workspace, in name order.
     pub repos: Vec<RepoDiff>,
+    /// The review findings held for the workspace.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldMark>,
+    /// Whether `repos` holds the branch's commits and not the working tree, so no hunk of it can be applied.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub branch: bool,
 }
+
+/// Reads the findings held for a workspace.
+type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
 
 #[derive(Debug)]
 struct Watch {
@@ -82,6 +118,7 @@ pub struct DiffHost<G: Git> {
     max_patch: usize,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     watched: Mutex<HashMap<String, Watch>>,
+    held: HeldReader,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -101,6 +138,8 @@ fn fingerprint(view: &DiffView) -> u64 {
         repo.repo.hash(&mut hasher);
         repo.diff.hash(&mut hasher);
     }
+    view.held.hash(&mut hasher);
+    view.branch.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -122,7 +161,18 @@ impl<G: Git> DiffHost<G> {
             max_patch,
             locks: Mutex::new(HashMap::new()),
             watched: Mutex::new(HashMap::new()),
+            held: Box::new(|_| Vec::new()),
         }
+    }
+
+    /// Reads held findings with `held`: a workspace that has some shows its branch diff with them.
+    #[must_use]
+    pub fn with_held(
+        mut self,
+        held: impl Fn(&str) -> Vec<HeldMark> + Send + Sync + 'static,
+    ) -> Self {
+        self.held = Box::new(held);
+        self
     }
 
     /// The folders of workspace `ws` that are git worktrees: each has a `.git` entry. Sorted by name.
@@ -147,6 +197,22 @@ impl<G: Git> DiffHost<G> {
     }
 
     fn read(&self, ws: &str) -> Result<DiffView, Failure> {
+        let held = if plain(ws) {
+            (self.held)(ws)
+        } else {
+            Vec::new()
+        };
+        if held.is_empty() {
+            return self.tree_view(ws);
+        }
+        Ok(DiffView {
+            held,
+            branch: true,
+            ..self.branch_view(ws)?
+        })
+    }
+
+    fn tree_view(&self, ws: &str) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
         for (name, dir) in self.repos(ws)? {
             let diff = self
@@ -154,7 +220,10 @@ impl<G: Git> DiffHost<G> {
                 .run(&dir, &["diff", "--no-color", "--no-ext-diff", "HEAD"], "")?;
             repos.push(RepoDiff { repo: name, diff });
         }
-        Ok(DiffView { repos })
+        Ok(DiffView {
+            repos,
+            ..DiffView::default()
+        })
     }
 
     /// The branch the repo's work is compared against: the remote's default branch, else `origin/main` or `origin/master`.
@@ -206,7 +275,10 @@ impl<G: Git> DiffHost<G> {
             };
             repos.push(RepoDiff { repo: name, diff });
         }
-        Ok(DiffView { repos })
+        Ok(DiffView {
+            repos,
+            ..DiffView::default()
+        })
     }
 
     /// The diff of `ws` now. Reading it puts the workspace on the watch list until its time runs out.
@@ -411,6 +483,58 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(true, false)]
         );
+    }
+
+    /// Commits `b.txt` on a branch cut from a default branch holding the fixture's first commit.
+    fn committed_branch(repo: &Path) {
+        for args in [
+            &["checkout", "-q", "--", "a.txt"][..],
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+            &["checkout", "-q", "-b", "feature"],
+        ] {
+            git(repo, args);
+        }
+        std::fs::write(repo.join("b.txt"), "committed\n").expect("write");
+        git(repo, &["add", "b.txt"]);
+        git(
+            repo,
+            &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "second"],
+        );
+    }
+
+    fn mark(keep: bool) -> HeldMark {
+        HeldMark {
+            file: "b.txt".to_owned(),
+            line: 1,
+            severity: Tier::Nit,
+            keep,
+            summary: "why".to_owned(),
+        }
+    }
+
+    #[test]
+    fn held_findings_put_the_branch_diff_in_the_view_and_a_toggle_is_a_move() {
+        let (_root, host, repo) = fixture();
+        committed_branch(&repo);
+        let keep = Arc::new(Mutex::new(true));
+        let read = Arc::clone(&keep);
+        let host = host.with_held(move |_| vec![mark(*locked(&read))]);
+        let (start, ttl) = (Instant::now(), Duration::from_secs(60));
+
+        let view = host.view("w", start).expect("view");
+        assert_eq!(
+            (
+                view.branch,
+                view.held,
+                view.repos
+                    .iter()
+                    .any(|part| part.diff.contains("+committed"))
+            ),
+            (true, vec![mark(true)], true)
+        );
+        assert_eq!(host.changed(start, ttl), Vec::<String>::new());
+        *locked(&keep) = false;
+        assert_eq!(host.changed(start, ttl), ["w"]);
     }
 
     #[test]

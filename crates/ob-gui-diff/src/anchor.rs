@@ -6,6 +6,8 @@ use ob_diffview::{HunkId, Row};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Anchor {
     File(usize),
+    /// A note row, by file and note.
+    Note(usize, usize),
     Hunk(HunkId),
     Line(HunkId, usize),
 }
@@ -14,7 +16,7 @@ pub(crate) enum Anchor {
 #[must_use]
 pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
     match row {
-        Row::File { .. } => None,
+        Row::File { .. } | Row::Note { .. } => None,
         Row::Hunk { id, .. }
         | Row::Context { id, .. }
         | Row::Removed { id, .. }
@@ -28,6 +30,7 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
 pub(crate) const fn anchor_of(row: &Row) -> Anchor {
     match row {
         Row::File { file } => Anchor::File(*file),
+        Row::Note { file, note } => Anchor::Note(*file, *note),
         Row::Hunk { id, .. } => Anchor::Hunk(*id),
         Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
             Anchor::Line(*id, *line)
@@ -42,6 +45,13 @@ pub(crate) const fn anchor_of(row: &Row) -> Anchor {
 fn holds(row: &Row, anchor: Anchor) -> bool {
     match (anchor, row) {
         (Anchor::File(file), Row::File { file: have }) => file == *have,
+        (
+            Anchor::Note(file, note),
+            Row::Note {
+                file: in_file,
+                note: have,
+            },
+        ) => file == *in_file && note == *have,
         (Anchor::Hunk(id), Row::Hunk { id: have, .. }) => id == *have,
         (
             Anchor::Line(id, line),
@@ -70,10 +80,11 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
     position(anchor)
         .or_else(|| match anchor {
             Anchor::Line(id, _) => position(Anchor::Hunk(id)),
+            Anchor::Note(file, _) => position(Anchor::File(file)),
             Anchor::File(_) | Anchor::Hunk(_) => None,
         })
         .or_else(|| match anchor {
             Anchor::Line(id, _) | Anchor::Hunk(id) => position(Anchor::File(id.file)),
-            Anchor::File(_) => None,
+            Anchor::File(_) | Anchor::Note(..) => None,
         })
 }

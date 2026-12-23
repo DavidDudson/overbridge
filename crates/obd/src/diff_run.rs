@@ -1,15 +1,18 @@
 //! `GET /view/diff/<ws>`: the diff of a workspace's repo folders, read in obd for every frontend.
 //!
 //! The pure parts (the diff host and the hunk patch) are in `ob-action`. A hunk is applied by the `diff-patch` action, a command the
-//! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
+//! daemon runs; this module reads and watches. A workspace with held review findings is shown its branch diff with them. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
 //! tells the frontends when it moved, whoever moved it.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ob_action::{DiffHost, Failure, SystemGit};
+use ob_action::{DiffHost, Failure, HeldMark, SystemGit, Tier};
+use ob_findings::held::{Read, Severity, read_held};
 use serde_json::{Value, json};
 
+use crate::files::meta_dir;
 use crate::handler::Reply;
 
 /// The prefix of the route.
@@ -37,6 +40,27 @@ pub fn diff_key(ws: &str) -> String {
     format!("diff:{ws}")
 }
 
+/// The findings held for `ws`, as the diff view carries them.
+fn held_marks(meta: &Path, ws: &str) -> Vec<HeldMark> {
+    let Read::Held(held) = read_held(meta, ws) else {
+        return Vec::new();
+    };
+    held.findings
+        .into_iter()
+        .map(|found| HeldMark {
+            file: found.file,
+            line: usize::try_from(found.line).unwrap_or_default(),
+            severity: match found.severity {
+                Severity::ChangeRequested => Tier::ChangeRequested,
+                Severity::Nit => Tier::Nit,
+                Severity::Future => Tier::Future,
+            },
+            keep: found.keep,
+            summary: found.summary,
+        })
+        .collect()
+}
+
 /// The diff host over the workspaces root.
 #[derive(Clone)]
 pub struct DiffHandle {
@@ -53,8 +77,11 @@ impl DiffHandle {
     /// A host over the workspaces in `root`.
     #[must_use]
     pub fn new(root: std::path::PathBuf) -> Self {
+        let meta = meta_dir(&root);
+        let host = DiffHost::new(root, SystemGit::new(GIT_LIMIT), 0)
+            .with_held(move |ws| held_marks(&meta, ws));
         Self {
-            host: Arc::new(DiffHost::new(root, SystemGit::new(GIT_LIMIT), 0)),
+            host: Arc::new(host),
         }
     }
 
