@@ -741,6 +741,53 @@ pub struct Diff {
     pub repos: Vec<RepoDiff>,
 }
 
+/// A commit no remote branch holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalCommit {
+    pub sha: String,
+    pub subject: String,
+}
+
+/// A file that differs from `HEAD`, or that git does not track yet. A binary file has no line counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalFile {
+    pub path: String,
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+}
+
+/// What of a repo's branch GitHub already holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SafeWork {
+    /// The branch's commits past the default branch that a remote has; absent when git cannot tell.
+    pub commits: Option<u64>,
+    /// The pull request the workspace claims.
+    pub pr: Option<u64>,
+}
+
+/// What of one repo exists only on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepoLocalWork {
+    pub repo: String,
+    /// The checked-out branch; absent when detached.
+    pub branch: Option<String>,
+    pub commits: Vec<LocalCommit>,
+    pub uncommitted: Vec<LocalFile>,
+    pub untracked: Vec<LocalFile>,
+    pub safe: SafeWork,
+    /// Why a backup cannot hold this repo's work; the lists may be incomplete then.
+    pub blocked: Option<String>,
+}
+
+/// `GET /view/local/<ws>`: the work of a workspace that removing it would lose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalWork {
+    pub ws: String,
+    /// Names each repo's commit and files as listed here; a removal that backs them up takes it back.
+    pub digest: String,
+    pub repos: Vec<RepoLocalWork>,
+}
+
 /// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).
 ///
 /// `env` holds only what the launch adds or overrides; the host keeps the rest.

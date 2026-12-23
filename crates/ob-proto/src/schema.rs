@@ -62,6 +62,7 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-diff", schema_of::<gui::Diff>()),
         ("gui-spawn", schema_of::<gui::SpawnSpec>()),
         ("gui-tasks", schema_of::<gui::TaskStatus>()),
+        ("gui-local", schema_of::<gui::LocalWork>()),
     ]
 }
 
@@ -101,7 +102,8 @@ mod tests {
                 "gui-held",
                 "gui-diff",
                 "gui-spawn",
-                "gui-tasks"
+                "gui-tasks",
+                "gui-local"
             ]
         );
         assert!(

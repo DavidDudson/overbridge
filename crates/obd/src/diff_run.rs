@@ -41,6 +41,7 @@ pub fn diff_key(ws: &str) -> String {
 /// The diff host over the workspaces root.
 #[derive(Clone)]
 pub struct DiffHandle {
+    root: std::path::PathBuf,
     host: Arc<DiffHost<SystemGit>>,
 }
 
@@ -55,8 +56,15 @@ impl DiffHandle {
     #[must_use]
     pub fn new(root: std::path::PathBuf) -> Self {
         Self {
-            host: Arc::new(DiffHost::new(root, SystemGit::new(GIT_LIMIT), 0)),
+            host: Arc::new(DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)),
+            root,
         }
+    }
+
+    /// The workspaces root the handle reads under.
+    #[must_use]
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
     }
 
     fn view(&self, ws: &str, scope: Scope) -> Result<Value, Failure> {
