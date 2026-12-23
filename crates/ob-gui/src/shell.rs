@@ -4,11 +4,12 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, IntoElement, KeyDownEvent,
-    Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, FontFeatures, IntoElement,
+    KeyDownEvent, Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
+use ob_gui_api::metrics::text;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
@@ -25,6 +26,7 @@ use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
+use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
@@ -131,6 +133,8 @@ pub(crate) struct Shell {
     stub: Option<ob_gui_fixture::Server>,
     /// Whether the gallery is drawn over the window.
     gallery: bool,
+    /// Where the gallery is scrolled to.
+    gallery_scroll: ScrollHandle,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as the server served it at start.
@@ -234,6 +238,7 @@ impl Shell {
             started: launch.started,
             stub: launch.stub,
             gallery: false,
+            gallery_scroll: ScrollHandle::new(),
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
@@ -1035,7 +1040,11 @@ impl Shell {
                 .absolute()
                 .size_full()
                 .bg(rgb(self.theme.color(Token::Deck).hex()))
-                .child(lines_view::lines(&rows, &self.theme))
+                .child(lines_view::scrolled(
+                    &rows,
+                    &self.theme,
+                    &self.gallery_scroll,
+                ))
         })
     }
 
@@ -1390,7 +1399,8 @@ impl Shell {
         };
         div()
             .size_full()
-            .font_family(crate::fonts::UI)
+            .typeset(text::LABEL)
+            .font_features(FontFeatures::disable_ligatures())
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

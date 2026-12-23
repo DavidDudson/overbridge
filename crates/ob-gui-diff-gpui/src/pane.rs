@@ -2,7 +2,8 @@
 //! rows to GPUI elements, and nothing else in the crate names the toolkit.
 
 use gpui::{
-    AnyElement, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px, rgb,
+    AnyElement, Div, FontFeatures, IntoElement as _, ParentElement as _, SharedString, Styled as _,
+    div, px, rgb,
 };
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
@@ -23,6 +24,8 @@ pub struct DiffConfig {
     pub font_family: SharedString,
     /// Font size in pixels.
     pub font_size: f32,
+    /// Whether contextual ligatures are drawn.
+    pub ligatures: bool,
     /// Height of a row in pixels.
     pub row_height: u16,
     /// Width of a line-number column in pixels.
@@ -44,6 +47,7 @@ impl Default for DiffConfig {
         Self {
             font_family: SharedString::from("monospace"),
             font_size: 13.0,
+            ligatures: true,
             row_height: 20,
             number_width: 44.0,
             bar_width: 3.0,
@@ -411,6 +415,12 @@ impl Pane<AnyElement> for DiffPane {
             .flex_row()
             .font_family(self.config.font_family.clone())
             .text_size(px(self.config.font_size))
+            .line_height(px(f32::from(self.config.row_height)))
+            .font_features(if self.config.ligatures {
+                FontFeatures::default()
+            } else {
+                FontFeatures::disable_ligatures()
+            })
             .bg(self.colour(Token::Deck))
             .text_color(self.colour(Token::Ink))
             .child(

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
+use ob_gui_api::metrics::text;
 use ob_gui_api::{Pane as _, Theme};
 use ob_terminal::{
     ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
@@ -152,7 +153,7 @@ impl Terminals {
             self.client.clone(),
             (id, PaneKind::Claude),
             (COLUMNS, ROWS),
-            pane_config(&self.theme),
+            pane_config(PaneKind::Claude, &self.theme),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -171,7 +172,7 @@ impl Terminals {
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
                 (COLUMNS, ROWS),
-                pane_config(&self.theme),
+                pane_config(PaneKind::Claude, &self.theme),
                 cx,
             )
             .map_err(|error| error.to_string())?;
@@ -224,7 +225,7 @@ impl Terminals {
             self.client.clone(),
             (&id, kind),
             request,
-            pane_config(&self.theme),
+            pane_config(kind, &self.theme),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -306,10 +307,13 @@ impl Terminals {
     }
 }
 
-/// The pane settings with the bundled monospace face, which resolves with no fontconfig, in the colours of `theme`.
-fn pane_config(theme: &Theme) -> PaneConfig {
+/// The pane settings in the code style and the colours of `theme`, with the bundled monospace face, which resolves with no fontconfig.
+fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
     let mut config = PaneConfig::default();
     config.view.font_family = crate::fonts::MONO.into();
+    config.view.font_size = f32::from(text::CODE.size);
+    config.view.line_height = f32::from(text::CODE.line_height);
+    config.view.ligatures = kind == PaneKind::Editor;
     config.view.palette = Palette::from(theme);
 
     config
@@ -320,6 +324,16 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn only_the_editor_pane_draws_ligatures() {
+        let kinds = [PaneKind::Claude, PaneKind::Shell, PaneKind::Editor];
+
+        assert_eq!(
+            kinds.map(|kind| pane_config(kind, &Theme::darcula()).view.ligatures),
+            [false, false, true]
+        );
+    }
 
     #[test]
     fn the_resume_line_needs_a_plain_session_id() {
