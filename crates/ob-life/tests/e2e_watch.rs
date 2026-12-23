@@ -1,6 +1,7 @@
 //! `watch wake` refusals and the `watch effect` kinds, each checked before anything is sent.
 
 mod common;
+mod script;
 mod tmux;
 
 use common::{Opts, Res, drive, drive_with, world};
@@ -136,15 +137,12 @@ fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
 
 /// A `gh` that answers every call with `reply`, put first on `PATH`.
 fn fake_gh(dir: &std::path::Path, reply: &str) -> Res<String> {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let bin = dir.join("bin");
 
     std::fs::create_dir_all(&bin)?;
     let script = bin.join("gh");
 
-    std::fs::write(&script, format!("#!/bin/sh\ncat <<'EOF'\n{reply}\nEOF\n"))?;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
+    script::write_script(&script, format!("#!/bin/sh\ncat <<'EOF'\n{reply}\nEOF\n"))?;
 
     Ok(format!("{}:{}", bin.display(), std::env::var("PATH")?))
 }

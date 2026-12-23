@@ -2,9 +2,8 @@
 //! settings stored in `state.json`.
 
 mod common;
+mod script;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
@@ -13,8 +12,7 @@ use tmux::{Server, args};
 
 fn fake_self(world: &World) -> Res<String> {
     let path = world.root.join("fake-ob");
-    std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    script::write_script(&path, "#!/bin/sh\nexec sleep 60\n")?;
 
     Ok(path.to_string_lossy().into_owned())
 }

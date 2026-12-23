@@ -106,12 +106,17 @@ fn mcp_is_served_in_rust() -> Res {
     Ok(())
 }
 
-/// A root whose `.overbridge` is the history golden meta folder.
+/// A root whose `.overbridge` is a copy of the history golden meta folder: `ob` logs each call into it.
 fn history_root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden");
 
-    std::os::unix::fs::symlink(golden.join("meta"), dir.path().join(".overbridge"))?;
+    let copied = std::process::Command::new("cp")
+        .arg("-R")
+        .arg(golden.join("meta"))
+        .arg(dir.path().join(".overbridge"))
+        .status()?;
+    assert!(copied.success(), "cp: {copied}");
     std::fs::write(dir.path().join("config.yml"), "version: 1\n")?;
 
     Ok(dir)

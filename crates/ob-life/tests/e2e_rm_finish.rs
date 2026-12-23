@@ -2,6 +2,7 @@
 //! starts the worker and closes the tab; the worker removes everything and logs it, or restores the workspace and reopens its tab.
 
 mod common;
+mod script;
 mod tmux;
 
 use std::cell::RefCell;
@@ -75,8 +76,7 @@ fn stub_tab_commands(server: &Server, world: &World) -> Res<()> {
     for name in ["claude", "ob"] {
         let script = bin.join(name);
 
-        std::fs::write(&script, "#!/bin/sh\nexec cat\n")?;
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+        script::write_script(&script, "#!/bin/sh\nexec cat\n")?;
     }
 
     let path = format!(
@@ -294,8 +294,7 @@ fn the_worker_spawner_runs_the_command_detached_with_its_output_in_the_remove_lo
     let world = world("rmfinishclean")?;
     let script = world.root.join("fake-ob.sh");
 
-    std::fs::write(&script, "#!/bin/sh\necho \"$@ $PWD\"\n")?;
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    script::write_script(&script, "#!/bin/sh\necho \"$@ $PWD\"\n")?;
     let env = env(&world);
     let spawn = worker_spawner(&env, vec![script.display().to_string(), "lead".to_owned()]);
     let pid = spawn("w1").map_err(|why| why.to_string())?;
