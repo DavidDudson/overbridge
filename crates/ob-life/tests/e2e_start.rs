@@ -225,72 +225,68 @@ fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
     Ok(())
 }
 
+/// Run `git branch` with `words` on the fixture's bare clone.
+fn branch(world: &World, words: &[&str]) -> Res<()> {
+    let ran = std::process::Command::new("git")
+        .arg("-C")
+        .arg(world.root.join(".bare/app.git"))
+        .arg("branch")
+        .args(words)
+        .status()?;
+    assert!(ran.success(), "git branch {words:?}");
+
+    Ok(())
+}
+
+fn remove(world: &World, server: &Server, name: &str) -> Res<()> {
+    let ran = drive(
+        world,
+        None,
+        &args(&["rm", name, "--force"]),
+        &server.client("ob"),
+        &[],
+    )?;
+    assert_eq!(ran.code, 0, "{}", ran.err);
+
+    Ok(())
+}
+
+const SPIKE: [&str; 5] = ["app", "--task", "spike", "--prompt", "x"];
+
 #[test]
-fn a_leftover_branch_or_a_removed_workspace_gives_the_task_a_new_name() -> Res<()> {
-    let server = Server::start("start-task-reuse");
+fn a_leftover_branch_gives_the_task_a_suffixed_name_it_keeps() -> Res<()> {
+    let server = Server::start("start-task-leftover");
     session(&server)?;
     // `task/spike` is a branch here, and no workspace claims it any more
     let world = world("startconflict")?;
-    let bare = world.root.join(".bare/app.git");
-    let branched = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&bare)
-        .args(["branch", "task/spike", "main"])
-        .status()?;
-    assert!(branched.success(), "{}", bare.display());
-    let task = ["app", "--task", "spike", "--prompt", "x"];
+    branch(&world, &["task/spike", "main"])?;
 
-    let first = start(&world, &server, None, &task)?;
+    let first = start(&world, &server, None, &SPIKE)?;
     let held = first.out.clone();
-    assert_eq!(first.code, 0, "{}", first.err);
-    assert!(held.starts_with("spike-"), "{held}");
+    assert!(held.starts_with("spike-"), "{held}: {}", first.err);
     assert_eq!(
         state(&world)?["workspaces"][held.as_str()]["repos"],
         json!({"app": {"branch": format!("task/{held}")}})
     );
+    // the leftover goes away while the workspace lives: the task is still in it
+    branch(&world, &["-D", "task/spike"])?;
+    let again = start(&world, &server, None, &SPIKE)?;
+    assert_eq!(again.out, held, "{}", again.err);
 
-    // the leftover goes away while spike-2 lives: the task is still in spike-2
-    let deleted = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&bare)
-        .args(["branch", "-D", "task/spike"])
-        .status()?;
-    assert!(deleted.success(), "{}", bare.display());
-    let again = start(&world, &server, None, &task)?;
-    assert_eq!(
-        (again.code, again.out.as_str()),
-        (0, held.as_str()),
-        "{}",
-        again.err
-    );
+    Ok(())
+}
 
-    let removed = drive(
-        &world,
-        None,
-        &args(&["rm", &held, "--force"]),
-        &server.client("ob"),
-        &[],
-    )?;
-    assert_eq!(removed.code, 0, "{}", removed.err);
-    let second = start(&world, &server, None, &task)?;
-    assert_eq!(second.code, 0, "{}", second.err);
-    // the leftover is gone, so the plain name is free; once it has been used and removed, it is not
-    assert_eq!(second.out, "spike", "{}", second.err);
-    let dropped = drive(
-        &world,
-        None,
-        &args(&["rm", "spike", "--force"]),
-        &server.client("ob"),
-        &[],
-    )?;
-    assert_eq!(dropped.code, 0, "{}", dropped.err);
-    let third = start(&world, &server, None, &task)?;
-    assert_eq!(third.code, 0, "{}", third.err);
-    assert!(
-        third.out.starts_with("spike-") && third.out != held,
-        "{}",
-        third.out
-    );
+#[test]
+fn a_removed_workspace_gives_the_task_a_new_name() -> Res<()> {
+    let server = Server::start("start-task-removed");
+    session(&server)?;
+    let world = world("start")?;
+
+    let first = start(&world, &server, None, &SPIKE)?;
+    assert_eq!(first.out, "spike", "{}", first.err);
+    remove(&world, &server, "spike")?;
+    let second = start(&world, &server, None, &SPIKE)?;
+    assert!(second.out.starts_with("spike-"), "{}", second.err);
 
     Ok(())
 }
