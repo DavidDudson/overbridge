@@ -11,15 +11,24 @@ use crate::lucide::Lucide;
 /// Matches `StartupWMClass` and the file name of `assets/overbridge.desktop`.
 pub(crate) const APP_ID: &str = "overbridge";
 /// The full drawing, for `gpui::svg().path(..)`, which tints it with the text colour.
-const FULL_PATH: &str = "icons/full.svg";
+pub(crate) const FULL_PATH: &str = "icons/full.svg";
 const FULL: &[u8] = include_bytes!("../assets/icons/full.svg");
 
 pub(crate) struct Assets;
+
+/// The paths the library's window buttons load, each drawn with one of our icons.
+const WINDOW_CONTROLS: [(&str, Lucide); 4] = [
+    ("icons/window-minimize.svg", Lucide::Minus),
+    ("icons/window-maximize.svg", Lucide::Square),
+    ("icons/window-restore.svg", Lucide::Copy),
+    ("icons/window-close.svg", Lucide::Close),
+];
 
 /// Every drawing by the path it is served under.
 fn drawings() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     std::iter::once((FULL_PATH, FULL))
         .chain(Lucide::ALL.iter().map(|icon| icon.asset()))
+        .chain(WINDOW_CONTROLS.map(|(path, icon)| (path, icon.asset().1)))
         .chain(AgentState::ALL.into_iter().map(AgentState::asset))
 }
 
@@ -54,6 +63,22 @@ mod tests {
                 .lines()
                 .any(|line| line == format!("StartupWMClass={APP_ID}"))
         );
+    }
+
+    #[test]
+    fn the_library_s_window_buttons_load_a_drawing() {
+        use gpui_component::{IconName, IconNamed as _};
+
+        for name in [
+            IconName::WindowMinimize,
+            IconName::WindowMaximize,
+            IconName::WindowRestore,
+            IconName::WindowClose,
+        ] {
+            let path = name.path();
+
+            assert!(Assets.load(&path).expect("never fails").is_some(), "{path}");
+        }
     }
 
     #[test]
