@@ -1,5 +1,5 @@
 exit 1
-overbridge: repos.toml: gui.theme must be the path of a JSON file
+overbridge: repos.toml: gui.theme must be a built-in theme name or the path of a JSON file
 --- state
 {
   "version": 1,

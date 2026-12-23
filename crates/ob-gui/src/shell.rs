@@ -1060,7 +1060,11 @@ impl Shell {
         cx.notify();
     }
 
-    fn press_button(&mut self, button: &str) {
+    fn press_button(&mut self, button: &str, cx: &mut Context<'_, Self>) {
+        if let Some(theme) = gallery::theme_of(button) {
+            self.apply_theme(theme, cx);
+            return;
+        }
         if button == gallery::TOGGLE {
             self.gallery = !self.gallery;
             return;
@@ -1205,7 +1209,7 @@ impl Shell {
     }
 
     /// Does what a key press asked of the window.
-    fn carry_out(&mut self, outcome: Outcome, cx: &Context<'_, Self>) {
+    fn carry_out(&mut self, outcome: Outcome, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
@@ -1217,7 +1221,7 @@ impl Shell {
                 };
                 writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
             }
-            Outcome::Press(button) => self.press_button(&button),
+            Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
             Outcome::Notice(message) => self.notice = Some(message),
         }
@@ -1225,7 +1229,7 @@ impl Shell {
 
     /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
     /// when the key was part of the chord.
-    fn on_leader(&mut self, event: &KeyDownEvent, cx: &Context<'_, Self>) -> bool {
+    fn on_leader(&mut self, event: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
         if self.overlay != Overlay::None || self.controller.palette().is_some() {
             return false;
         }

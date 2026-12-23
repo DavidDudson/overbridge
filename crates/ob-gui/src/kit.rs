@@ -35,7 +35,7 @@ const COLORS: [(&str, Token); 46] = [
     ("accent.foreground", Token::InkBright),
     ("selection.background", Token::Selected),
     ("primary.background", Token::Primary),
-    ("primary.foreground", Token::InkBright),
+    ("primary.foreground", Token::PrimaryInk),
     ("secondary.background", Token::Deck),
     ("secondary.hover.background", Token::Hull),
     ("secondary.active.background", Token::Selected),
@@ -68,7 +68,7 @@ const COLORS: [(&str, Token); 46] = [
     ("base.magenta", Token::StageMerged),
     ("base.cyan", Token::Ansi(6)),
     ("switch.background", Token::Edge),
-    ("switch.thumb.background", Token::InkBright),
+    ("switch.thumb.background", Token::PrimaryInk),
 ];
 
 /// The syntax colours of the library's editor and Markdown.
@@ -105,7 +105,7 @@ fn config(theme: &Theme) -> Result<ThemeConfig, serde_json::Error> {
 
     serde_json::from_value(json!({
         "name": "Overbridge",
-        "mode": "dark",
+        "mode": if theme.is_light() { "light" } else { "dark" },
         "font.family": fonts::UI,
         "font.size": FONT_SIZE,
         "mono_font.family": fonts::MONO,
@@ -170,6 +170,22 @@ mod tests {
         gpui::actions!(kit_test, [Library]);
     }
     use library::Library;
+
+    #[test]
+    fn the_mode_follows_the_ground_of_the_theme() {
+        let modes = ["darcula", "daylight", "contrast"].map(|name| {
+            let theme = Theme::builtin(name).expect("a built-in");
+            serde_json::to_value(config(&theme).expect("a config"))
+                .expect("a value")
+                .get("mode")
+                .cloned()
+        });
+
+        assert_eq!(
+            modes,
+            ["dark", "light", "dark"].map(|mode| Some(Value::String(mode.to_owned())))
+        );
+    }
 
     #[test]
     fn the_config_takes_its_colours_from_the_theme() {

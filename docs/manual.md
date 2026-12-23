@@ -1999,7 +1999,8 @@ stays the default interface:
 # repos.toml
 [gui]
 enabled = false           # true lets `overbridge gui` open the window
-theme = "~/gui-theme.json" # optional: token colours laid over Darcula, such as {"deck": "#101010", "ansi_1": "#ff5555"}
+theme = "daylight"        # optional: darcula (default), daylight, contrast, or the path of a theme file, such as
+                          # {"base": "daylight", "deck": "#ffffff", "ansi_1": "#a00000"}
 
 [keys]
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
