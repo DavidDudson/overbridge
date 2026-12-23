@@ -5,7 +5,7 @@ name: pages
 on:
   push:
     branches: [main]
-    # The files after site/** are what generated pages are built from (site/scripts/gen-reference.sh).
+    # help.txt through manual.md are what generated pages are built from (site/scripts/gen-reference.sh).
     paths:
       - "site/**"
       - "crates/ob-cli/tests/golden/help.txt"
