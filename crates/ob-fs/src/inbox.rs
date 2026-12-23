@@ -106,7 +106,7 @@ pub fn has_unread(meta: &Path, ws: &str) -> bool {
     events(&path(meta, ws)).iter().any(is_unread)
 }
 
-/// How long an unread event can still bring its workspace back, so an old inbox never reopens a fleet.
+/// How long an unread event can still reopen a session.
 const WAKE_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// What an unread event can bring back a workspace for.
@@ -135,9 +135,17 @@ pub struct Waiting {
     pub at_ms: u64,
 }
 
-/// The unread events of `ws` that still wake it.
+impl Waiting {
+    /// Whether it is new enough to reopen a session: an old inbox never brings back a fleet.
+    #[must_use]
+    pub const fn is_recent(&self, now_ms: u64) -> bool {
+        self.at_ms.saturating_add(WAKE_MAX_AGE_MS) > now_ms
+    }
+}
+
+/// The unread events of `ws` that can wake it.
 #[must_use]
-pub fn waking(meta: &Path, ws: &str, now_ms: u64) -> Vec<Waiting> {
+pub fn waking(meta: &Path, ws: &str) -> Vec<Waiting> {
     events(&path(meta, ws))
         .iter()
         .filter(|event| is_unread(event) && event.get("gaveUpAtMs").is_none())
@@ -145,17 +153,52 @@ pub fn waking(meta: &Path, ws: &str, now_ms: u64) -> Vec<Waiting> {
             let at_ms = event.get("atMs").and_then(Value::as_u64)?;
             let class = wake_class(text_of(event, "category"))?;
 
-            (at_ms.saturating_add(WAKE_MAX_AGE_MS) > now_ms).then_some(Waiting { class, at_ms })
+            Some(Waiting { class, at_ms })
         })
         .collect()
 }
 
-/// The unread events of `ws` as `take_unread` would give them, left unread.
-#[must_use]
-pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<String> {
-    let taken = take(&mut events(&path(meta, ws)), limit, 0);
+/// What `take_unread` would give, left unread, with the ids of those events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peeked {
+    pub text: String,
+    pub ids: Vec<String>,
+}
 
-    (!taken.is_empty()).then(|| taken.join("\n\n"))
+/// The unread events of `ws` that fit in `limit` characters; none when there are none.
+#[must_use]
+pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
+    // no event is read at this time, so it marks what was just taken
+    const TAKEN: u64 = u64::MAX;
+    let mut held = events(&path(meta, ws));
+    let text = take(&mut held, limit, TAKEN).join("\n\n");
+    let ids = held
+        .iter()
+        .filter(|event| event.get("readAtMs").and_then(Value::as_u64) == Some(TAKEN))
+        .map(|event| text_of(event, "id").to_owned())
+        .collect();
+
+    (!text.is_empty()).then_some(Peeked { text, ids })
+}
+
+/// Mark the events `ids` of `ws` read, and no other; false when the inbox could not be written.
+#[must_use]
+pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms: u64) -> bool {
+    let file = path(meta, ws);
+    let Some(_lock) = lock(&file, pace) else {
+        return false;
+    };
+    let mut held = events(&file);
+
+    for event in &mut held {
+        let delivered = ids.iter().any(|id| id == text_of(event, "id"));
+
+        if let Some(fields) = event.as_object_mut().filter(|_| delivered) {
+            fields.insert("readAtMs".to_owned(), json!(now_ms));
+        }
+    }
+
+    save(&file, &held)
 }
 
 /// Take the unread events of `ws` as text, marking them read; none when there are none or the lock stayed held.
@@ -448,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn only_recent_unread_events_worth_a_wake_are_waking() {
+    fn only_unread_events_worth_a_wake_are_waking_and_they_age() {
         let meta = tempfile::tempdir().unwrap();
         let held = |category: &str, extra: &str| {
             let mut one =
@@ -468,15 +511,36 @@ mod tests {
                 held("review-feedback", "gaveUpAtMs"),
             ]),
         );
-        let classes = |now| {
-            waking(meta.path(), "w1", now)
-                .iter()
-                .map(|event| event.class)
-                .collect::<Vec<_>>()
-        };
+        let found = waking(meta.path(), "w1");
 
-        assert_eq!(classes(200), [WakeClass::Check, WakeClass::Task]);
-        assert_eq!(classes(100 + 24 * 60 * 60 * 1000), []);
+        assert_eq!(
+            found.iter().map(|event| event.class).collect::<Vec<_>>(),
+            [WakeClass::Check, WakeClass::Task]
+        );
+        assert_eq!(
+            [200, 100 + 24 * 60 * 60 * 1000].map(|now| found[0].is_recent(now)),
+            [true, false]
+        );
+    }
+
+    #[test]
+    fn only_the_peeked_events_are_marked_read() {
+        let meta = tempfile::tempdir().unwrap();
+        seed(meta.path(), &json!([event("a", 2, "first")]));
+        let peeked = peek_unread(meta.path(), "w1", 1000).unwrap();
+        seed(
+            meta.path(),
+            &json!([event("a", 2, "first"), event("b", 1, "late")]),
+        );
+
+        assert!(mark_read(meta.path(), "w1", &peeked.ids, &SystemPace, 5));
+
+        assert_eq!(
+            take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+                .unwrap()
+                .as_deref(),
+            Some("[info] late")
+        );
     }
 
     #[test]

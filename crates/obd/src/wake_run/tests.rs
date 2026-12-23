@@ -266,7 +266,7 @@ fn an_iceboxed_workspaces_results_go_to_its_inbox_and_nothing_is_typed() {
     assert_eq!(got.delivered, vec!["w".to_owned()]);
     assert_eq!(acts.calls, vec!["report w".to_owned()]);
     assert_eq!(left(dir.path()), 0);
-    assert_eq!(ob_fs::inbox::waking(dir.path(), "w", 6_000).len(), 1);
+    assert_eq!(ob_fs::inbox::waking(dir.path(), "w").len(), 1);
 }
 
 #[test]

@@ -235,8 +235,9 @@ Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), 
 Machine pressure). `status` and the frozen view
 show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
 
-**Waking.** An unread inbox event less than a day old brings its workspace back: a dead session reopens on its
-conversation, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake.
+**Waking.** An unread inbox event brings its workspace back: a dead session reopens, for one less than a day old, on its
+conversation, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake. An iceboxed
+workspace takes events of any age; `blocked`, `paused` and `local review` take only those that arrived after it was frozen.
 
 | Reason | Check results | Tasks (review, CI, conflict, proposal, blocker) |
 | --- | --- | --- |

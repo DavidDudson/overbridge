@@ -76,7 +76,13 @@ fn effect(
 
     match kind {
         "remove" => Ok(remove(ctx, session, ws)),
-        "inbox-wake" => inbox_wake::wake(ctx, ws).map(Value::Bool).map_err(said),
+        "inbox-wake" => {
+            let restart = input.get("restart").and_then(Value::as_bool) == Some(true);
+
+            inbox_wake::wake(ctx, ws, restart)
+                .map(Value::Bool)
+                .map_err(said)
+        }
         "wake-deliver" => deliver_to(ctx, ws, field(input, "prompt")?)
             .map(Value::String)
             .map_err(said),

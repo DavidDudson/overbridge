@@ -17,7 +17,7 @@ paths:
 - Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line, since typing flattens it.
 - Nudge through the workspace's inbox; type only to agy, which has no delivery hook. Never reopen or recreate a workspace to nudge. Restart a session only when no inbox waiter can wake it: once, and never one that is working or focused.
-- Wake a workspace only through the inbox: senders write an event, and the `inbox-wake` effect alone thaws, reopens or restarts. Which icebox reason an event thaws is `thaws` in `crates/ob-watch/src/wake.rs`.
+- Thaw an iceboxed workspace only through the inbox: senders write an event and the `inbox-wake` effect alone thaws it. Which events thaw it is decided in `crates/ob-watch/src/wake.rs`. Delivering a task may still reopen the tab of one that is not iceboxed.
 - Every layer of a stack belongs to the workspace that claims any layer.
 - Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
 - Keep the root `watch` block root-only.

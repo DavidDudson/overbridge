@@ -3,7 +3,7 @@
 //! can wake is restarted. Also the blocker events, which senders only write.
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Once, Waiting, hooked, peek_unread, push_once, take_unread, waking};
+use ob_fs::inbox::{Once, Waiting, hooked, mark_read, peek_unread, push_once, waking};
 use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
 use serde_json::{Map, Value};
@@ -60,15 +60,11 @@ fn with_events(
     }
     let events = peek_unread(&meta, ws, PROMPT_LIMIT);
 
-    open(ctx, events.as_deref())?;
-    // left unread, they are offered again rather than lost
-    drop(take_unread(
-        &meta,
-        ws,
-        PROMPT_LIMIT,
-        &SystemPace,
-        ctx.now_ms,
-    ));
+    open(ctx, events.as_ref().map(|events| events.text.as_str()))?;
+    // only what the prompt held; left unread on a failed write, they are offered again rather than lost
+    if let Some(events) = events {
+        let _marked = mark_read(&meta, ws, &events.ids, &SystemPace, ctx.now_ms);
+    }
 
     Ok(())
 }
@@ -82,11 +78,7 @@ fn thaw_for(
 ) -> Result<bool, Failure> {
     let reason = mark.reason();
 
-    if !waiting
-        .iter()
-        .any(|event| ob_watch::thaws(&reason, event.class))
-        || !claim_try(ctx, ws)?
-    {
+    if !ob_watch::thaws_any(mark, waiting) || !claim_try(ctx, ws)? {
         return Ok(false);
     }
     let note = (reason == IceboxReason::Blocked).then_some(UNBLOCKED_PROMPT);
@@ -98,8 +90,8 @@ fn thaw_for(
     Ok(true)
 }
 
-/// Wake `ws` if an unread event calls for it; whether it was woken.
-pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Failure> {
+/// Wake `ws` if an unread event calls for it; whether it was woken. `restart` is off while the watch is.
+pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, Failure> {
     if !ctx.mux.in_session() || ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Ok(false);
     }
@@ -108,7 +100,7 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Failure> {
     if is_removing(&record, ctx.now_ms) || record.get("admin").is_some_and(|mark| !mark.is_null()) {
         return Ok(false);
     }
-    let waiting = waking(&ctx.env.meta(), ws, ctx.now_ms);
+    let waiting = waking(&ctx.env.meta(), ws);
 
     if let Some(mark) = record.get("iceboxed").filter(|mark| !mark.is_null()) {
         let mark: Iceboxed = serde_json::from_value(mark.clone())
@@ -116,12 +108,16 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Failure> {
 
         return thaw_for(ctx, ws, &record, &mark, &waiting);
     }
-    let overdue = waiting
-        .iter()
-        .any(|event| event.at_ms.saturating_add(DEAD_GRACE_MS) <= ctx.now_ms);
+    let overdue = waiting.iter().any(|event| {
+        event.is_recent(ctx.now_ms) && event.at_ms.saturating_add(DEAD_GRACE_MS) <= ctx.now_ms
+    });
 
     if !overdue || agent_running(ctx, ws) {
-        return restart_stranded(ctx, ws);
+        return if restart {
+            restart_stranded(ctx, ws)
+        } else {
+            Ok(false)
+        };
     }
     if !claim_try(ctx, ws)? {
         return Ok(false);

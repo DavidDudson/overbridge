@@ -640,23 +640,6 @@ pub(crate) enum Beat {
     Failed,
 }
 
-/// Whether the inbox of `ws` may call for a wake: an event an iceboxed one's reason lets through, any waking event
-/// for one that may have no agent left, or a session nothing can wake (only while the watch is on).
-fn calls_for_wake(meta: &Path, ws: &str, record: &Workspace, now: u64, enabled: bool) -> bool {
-    let waiting = ob_fs::inbox::waking(meta, ws, now);
-
-    record.iceboxed.as_ref().map_or_else(
-        || !waiting.is_empty() || (enabled && ob_fs::inbox::stranded(meta, ws, now)),
-        |ice| {
-            let reason = ice.reason();
-
-            waiting
-                .iter()
-                .any(|event| ob_watch::thaws(&reason, event.class))
-        },
-    )
-}
-
 /// Wake each workspace its inbox calls for; the effect holds the gates.
 fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
     let now = WatchStore::now(port);
@@ -664,12 +647,23 @@ fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
         .state()
         .workspaces
         .iter()
-        .filter(|(ws, record)| calls_for_wake(meta, ws, record, now, enabled))
+        .filter(|(ws, record)| {
+            ob_watch::calls_for_wake(
+                record.iceboxed.as_ref(),
+                &ob_fs::inbox::waking(meta, ws),
+                now,
+                enabled && ob_fs::inbox::stranded(meta, ws, now),
+            )
+        })
         .map(|(ws, _)| ws.clone())
         .collect();
 
     for ws in called {
-        if let Err(err) = port.effect("inbox-wake", &json!({ "ws": ws }), DELIVER_MS) {
+        if let Err(err) = port.effect(
+            "inbox-wake",
+            &json!({ "ws": ws, "restart": enabled }),
+            DELIVER_MS,
+        ) {
             tracing::warn!("watch: waking {ws} for its inbox: {err}");
         }
     }

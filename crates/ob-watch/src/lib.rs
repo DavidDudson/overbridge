@@ -47,4 +47,4 @@ pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
     manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
 };
-pub use wake::thaws;
+pub use wake::{calls_for_wake, thaws, thaws_any};
