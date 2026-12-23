@@ -69,8 +69,13 @@ impl DiffHandle {
         &self.root
     }
 
-    fn view(&self, ws: &str, scope: Scope) -> Result<Value, Failure> {
-        let mut view = self.host.view(ws, scope, Instant::now())?;
+    fn view(&self, ws: &str, scope: Scope, at: Option<u64>) -> Result<Value, Failure> {
+        let mut view = if scope == Scope::Turn {
+            let meta = crate::files::meta_dir(self.host.root());
+            crate::diff_turn::view(&self.host, &meta, ws, at)?
+        } else {
+            self.host.view(ws, scope, Instant::now())?
+        };
         self.annotate(ws, &mut view);
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
     }
@@ -106,10 +111,20 @@ pub fn scope_of(query: Option<&str>) -> Scope {
         .unwrap_or_default()
 }
 
+/// The turn `?at=` names, by when it began (ms).
+#[must_use]
+pub fn at_of(query: Option<&str>) -> Option<u64> {
+    query
+        .into_iter()
+        .flat_map(|text| text.split('&'))
+        .find_map(|pair| pair.strip_prefix("at=")?.parse().ok())
+}
+
 /// Answers one `GET /view/diff/<ws>`.
-pub async fn answer(handle: &DiffHandle, ws: &str, scope: Scope) -> Reply {
+pub async fn answer(handle: &DiffHandle, ws: &str, query: Option<&str>) -> Reply {
+    let (scope, at) = (scope_of(query), at_of(query));
     let (worker, name) = (handle.clone(), ws.to_owned());
-    match tokio::task::spawn_blocking(move || worker.view(&name, scope)).await {
+    match tokio::task::spawn_blocking(move || worker.view(&name, scope, at)).await {
         Ok(Ok(view)) => Reply::json(200, &view),
         Ok(Err(error)) => Reply::json(404, &json!({ "error": error.to_string() })),
         Err(_) => Reply::json(500, &json!({ "error": "diff read aborted" })),
@@ -167,7 +182,7 @@ mod tests {
         }
 
         let view = DiffHandle::new(root.path().to_path_buf())
-            .view("w", Scope::Uncommitted)
+            .view("w", Scope::Uncommitted, None)
             .expect("view");
 
         view["repos"][0]["notes"]["files"][0]["hidden"].as_bool()
