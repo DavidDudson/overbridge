@@ -6,6 +6,8 @@ use ob_gui_api::{Notice, NoticeKind};
 use ob_proto::gui::{Sidebar, SidebarRow};
 use ob_state::{Block, Group};
 
+/// The headlines of CI queued or running: the agent is parked on checks, whatever group that sorts into.
+const ON_CI: [&str; 2] = ["wait.ci", "run.ci"];
 /// The headline of a workspace whose PR can be merged; its group is shared with a local review to read.
 const MERGEABLE: &str = "ready.mergeable";
 const GO_THERE: &str = "Go there";
@@ -23,28 +25,28 @@ enum State {
     Checks,
     Rest,
     Ready,
-    NeedsYou,
+    /// The group says why, so a new reason is a change.
+    NeedsYou(Group),
     Frozen,
 }
 
 /// None for a row that does not say: no group, or one this build does not know.
 fn state_of(row: &SidebarRow) -> Option<State> {
     let group = row.group.as_deref().and_then(Group::from_key)?;
-    let mergeable = row
-        .state
-        .as_ref()
-        .is_some_and(|card| card.headline.key == MERGEABLE);
+    let headline = row.state.as_ref().map(|card| card.headline.key.as_str());
+    let mergeable = headline == Some(MERGEABLE);
+    let on_ci = headline.is_some_and(|key| ON_CI.contains(&key));
 
     Some(if group == Group::Iceboxed {
         State::Frozen
     } else if group == Group::ReviewReady && mergeable {
         State::Ready
     } else if group.block() == Block::NeedsYou {
-        State::NeedsYou
+        State::NeedsYou(group)
+    } else if group == Group::WaitingOnChecks || on_ci {
+        State::Checks
     } else if group == Group::Working {
         State::Working
-    } else if group == Group::WaitingOnChecks {
-        State::Checks
     } else {
         State::Rest
     })
@@ -66,14 +68,34 @@ fn title_of(row: &SidebarRow) -> String {
     row.title.clone().unwrap_or_else(|| row.ws.clone())
 }
 
-/// The longest waiting question, else the headline in words.
-fn ask_of(row: &SidebarRow) -> String {
+/// The pending kinds that put a workspace in `group`.
+fn kinds_of(group: Group) -> &'static [&'static str] {
+    if group == Group::CommentProposals {
+        &["comment-approval"]
+    } else if group == Group::WaitingForInput {
+        &["permission", "question"]
+    } else if group == Group::PlanToApprove {
+        &["plan-approval"]
+    } else if group == Group::Requests {
+        &["request"]
+    } else if group == Group::Stuck {
+        &["stuck-failure"]
+    } else if group == Group::ReviewReady {
+        &["review-to-read"]
+    } else {
+        &[]
+    }
+}
+
+/// What the longest waiting item of `group` says, else the headline in words.
+fn ask_of(row: &SidebarRow, group: Group) -> String {
     let Some(card) = &row.state else {
         return title_of(row);
     };
 
     card.pending
         .iter()
+        .filter(|item| kinds_of(group).contains(&item.kind.as_str()))
         .filter_map(|item| Some((item.since, item.detail.as_ref()?)))
         .min_by_key(|(since, _)| *since)
         .map_or_else(|| card.headline.text.clone(), |(_, detail)| detail.clone())
@@ -86,9 +108,9 @@ fn change(from: State, to: State, row: &SidebarRow) -> Option<Change> {
         _ if from == to => None,
         (State::Frozen, _) => None,
         (_, State::Ready) => post(NoticeKind::Done, "is ready to merge", title_of(row)),
-        (_, State::NeedsYou) => post(NoticeKind::NeedsYou, "needs you", ask_of(row)),
+        (_, State::NeedsYou(group)) => post(NoticeKind::NeedsYou, "needs you", ask_of(row, group)),
         (State::Working, State::Rest) => post(NoticeKind::Done, "finished", title_of(row)),
-        (State::NeedsYou | State::Ready, _) | (_, State::Frozen) => {
+        (State::NeedsYou(_) | State::Ready, _) | (_, State::Frozen) => {
             Some(Change::Clear(row.ws.clone()))
         }
         _ => None,
@@ -108,14 +130,19 @@ impl States {
             .iter()
             .map(|row| row.ws.as_str())
             .collect();
-        let mut changes: Vec<Change> = self
-            .0
-            .iter()
-            .filter(|(ws, state)| {
-                matches!(state, State::NeedsYou | State::Ready) && !listed.contains(ws.as_str())
-            })
-            .map(|(ws, _)| Change::Clear(ws.clone()))
-            .collect();
+        // A removed workspace must not leave a notice behind, nor its state to one later made under its name. What waits
+        // on the user is kept, so a partial read cannot post it again.
+        let mut changes = Vec::new();
+        self.0.retain(|ws, state| {
+            if listed.contains(ws.as_str()) {
+                return true;
+            }
+            let waits = matches!(state, State::NeedsYou(_) | State::Ready);
+            if waits {
+                changes.push(Change::Clear(ws.clone()));
+            }
+            waits
+        });
 
         for row in &sidebar.workspaces {
             let Some(to) = state_of(row) else {
@@ -184,6 +211,8 @@ mod tests {
         const IDLE: (&str, &str) = ("idle", "rest.idle");
         const OTHERS: (&str, &str) = ("waiting-on-others", "wait.reviewer");
         const MERGED: (&str, &str) = ("done", "rest.merged");
+        const CI_QUEUED: (&str, &str) = ("waiting-on-others", "wait.ci");
+        const CI_RUNNING: (&str, &str) = ("working", "run.ci");
         const ASKS: (&str, &str) = ("waiting-for-input", "pending.question");
         const CI: (&str, &str) = ("ci-failing", "failure.ci");
         const REVIEW: (&str, &str) = ("review-ready", "pending.review");
@@ -201,11 +230,14 @@ mod tests {
             (WORKING, MERGED, Some(finished)),
             (WORKING, CHECKS, None),
             (CHECKS, IDLE, None),
+            (WORKING, CI_QUEUED, None),
+            (CI_RUNNING, IDLE, None),
             (WORKING, ASKS, Some(needs)),
             (IDLE, CI, Some(needs)),
             (WORKING, REVIEW, Some(needs)),
             (MERGEABLE, ASKS, Some(needs)),
-            (ASKS, CI, None),
+            (ASKS, CI, Some(needs)),
+            (REVIEW, ASKS, Some(needs)),
             (OTHERS, MERGEABLE, Some(ready)),
             (REVIEW, MERGEABLE, Some(ready)),
             (ASKS, WORKING, Some(clear)),
@@ -224,6 +256,40 @@ mod tests {
                 "{from:?} to {to:?}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_needs_you_notice_says_what_its_own_group_waits_on() -> Result<(), serde_json::Error> {
+        let mut states = States::default();
+        states.take_in(&read(&[("working", "run.working")])?);
+        let mut asks = read(&[("waiting-for-input", "pending.question")])?;
+        let pending = json!([
+            {"kind": "stuck-failure", "count": 1, "since": 1, "detail": "an old failure"},
+            {"kind": "question", "count": 1, "since": 2, "detail": null},
+            {"kind": "permission", "count": 1, "since": 3, "detail": "run make?"},
+        ]);
+        for row in &mut asks.workspaces {
+            if let Some(card) = &mut row.state {
+                card.pending = serde_json::from_value(pending.clone())?;
+            }
+        }
+
+        assert_eq!(
+            told(&states.take_in(&asks)),
+            [(Some(NoticeKind::NeedsYou), "#1 needs you", "run make?")]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_workspace_made_again_under_a_removed_name_is_a_first_sight()
+    -> Result<(), serde_json::Error> {
+        let mut states = States::default();
+        states.take_in(&read(&[("working", "run.working")])?);
+        states.take_in(&read(&[])?);
+
+        assert_eq!(states.take_in(&read(&[("idle", "rest.idle")])?), []);
         Ok(())
     }
 

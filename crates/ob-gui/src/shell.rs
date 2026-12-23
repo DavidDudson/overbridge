@@ -1039,6 +1039,12 @@ impl Shell {
         if !self.controller.open_workspace(ws) {
             return;
         }
+        // Whatever covers the tab would hide the pane the keyboard goes to.
+        self.overlay = Overlay::None;
+        self.diff_open.remove(ws);
+        self.diff_error = None;
+        self.focus_top(false);
+        self.focus_turns(false);
         self.sync_top(cx);
         self.focus_tab(window, cx);
         cx.notify();
