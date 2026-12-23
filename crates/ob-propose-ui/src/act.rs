@@ -96,10 +96,18 @@ fn apply_once(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Result<Option<Ap
 
     let dir = Path::new(&proposal.dir);
 
-    (deps.apply)(dir, &proposal.diff, ApplyMode::Apply).map_or(Ok(Some(ApplyMode::Revert)), |why| {
-        (deps.apply)(dir, &proposal.diff, ApplyMode::CheckRevert)
-            .map_or(Ok(None), |_refused| Err(why))
-    })
+    let run = |mode| (deps.apply)(dir, &proposal.diff, mode);
+
+    if run(ApplyMode::Exact).is_none() {
+        return Ok(Some(ApplyMode::Revert));
+    }
+
+    // before the loose retry, which can add a change the file already holds a second time
+    if run(ApplyMode::Held).is_none() {
+        return Ok(None);
+    }
+
+    run(ApplyMode::Apply).map_or(Ok(Some(ApplyMode::Revert)), Err)
 }
 
 fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
@@ -140,7 +148,7 @@ fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
 
     edited.map_or_else(
         || set(deps, proposal, &settled(Status::Edited, true), undo),
-        |text| set(deps, proposal, &pending(text, Some(true)), undo),
+        |text| set(deps, proposal, &pending(text, undo.map(|_| true)), undo),
     )
 }
 
