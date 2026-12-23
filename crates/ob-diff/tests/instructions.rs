@@ -74,7 +74,7 @@ fn facts(files: &[FileDiff], words: &[(&str, &str)]) -> HashMap<String, FileFact
                 {
                     match line.kind {
                         LineKind::Removed => found.old_comment.insert(line.no),
-                        _ => found.new_comment.insert(line.no),
+                        LineKind::Context | LineKind::Added => found.new_comment.insert(line.no),
                     };
                 }
                 tokens.get_or_insert_default().insert(line.no, on_line);
@@ -295,7 +295,10 @@ fn rendered(diff: &str) -> Result<[String; 2], DiffError> {
 
 #[test]
 fn shows_a_new_instruction_file_whole() -> Result<(), DiffError> {
-    let body: String = (1..=30).map(|num| format!("+step {num}\n")).collect();
+    let body = (1..=30)
+        .map(|num| format!("+step {num}\n"))
+        .collect::<Vec<_>>()
+        .concat();
     let diff = format!(
         "diff --git a/SKILL.md b/SKILL.md\nnew file mode 100644\n--- /dev/null\n+++ b/SKILL.md\n@@ -0,0 +1,30 @@\n{body}"
     );
