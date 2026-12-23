@@ -647,8 +647,7 @@ impl ob_perf_cmd::Host for PerfHost {
         };
 
         match self.client.call("POST", path, &opts) {
-            Some(reply) if matches!(reply.status, 200 | 202) => Ok(()),
-            Some(_) => Err("perf.json could not be rebuilt: showing the last views".to_owned()),
+            Some(reply) => ob_perf_cmd::refresh_outcome(reply.status, &reply.body),
             None => Err("server unavailable: showing the last views".to_owned()),
         }
     }

@@ -178,7 +178,7 @@ fn links_of(
                 agent: ch.agent.as_deref(),
             };
 
-            let links = links::read_links(&name, &claim, &src, now)?;
+            let links = links::read_links(&name, &claim, &src, now);
 
             // a failed write leaves the last snapshot: the links just read are still what the caller wants
             if keep {
@@ -265,7 +265,7 @@ fn utc_offset_minutes() -> Option<f64> {
     Some(sign * hours.mul_add(60.0, minutes))
 }
 
-/// Why `refresh_perf` left the rebuild to TypeScript.
+/// Why `refresh_perf` or `snapshot_links` wrote nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declined(pub String);
 
@@ -280,7 +280,7 @@ impl fmt::Display for Declined {
 /// The deps the TypeScript side reads (root prices and settings, the links of every workspace with history, claims, the queue cap) are read here, then every view is computed and written by rename.
 ///
 /// # Errors
-/// The links of a claimed workspace cannot be built exactly as the TypeScript does, or a view or the write failed: the caller leaves the refresh to TypeScript.
+/// `state.json` cannot be read, or a view or the write failed.
 pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
     let root = meta
         .parent()
@@ -297,7 +297,7 @@ pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
         },
         false,
     )
-    .ok_or_else(|| Declined("links of a claimed workspace need TypeScript".to_owned()))?;
+    .ok_or_else(|| Declined("cannot read state.json".to_owned()))?;
     let deps = Deps {
         prices: settings.prices.clone(),
         links: Ordered::from_entries(links),
@@ -324,7 +324,7 @@ pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
 /// stats keep a removed workspace's PRs and items.
 ///
 /// # Errors
-/// The links of the claimed workspace cannot be built exactly as the TypeScript does, or the state cannot be read: no snapshot was written.
+/// The state cannot be read: no snapshot was written.
 pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
     links_of(
         meta,
@@ -337,7 +337,7 @@ pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
         true,
     )
     .map(drop)
-    .ok_or_else(|| Declined(format!("the links of {ws} need TypeScript")))
+    .ok_or_else(|| Declined(format!("cannot read state.json for the links of {ws}")))
 }
 
 /// `overbridge review stats`'s reviewer report: the history under `meta` priced from the root config at `root`.

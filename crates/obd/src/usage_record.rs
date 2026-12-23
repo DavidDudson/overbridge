@@ -15,6 +15,8 @@ use ob_history::store::file_for;
 use ob_proc::usage::{self, GroupKind};
 use serde::{Deserialize, Serialize};
 
+use crate::machine_darwin;
+
 /// `USAGE_PASS_MS`.
 pub const USAGE_PASS_MS: f64 = 10_000.0;
 /// A sample covers at most this many sample intervals; the time past it is a gap.
@@ -52,6 +54,9 @@ pub struct Psi {
 pub struct MachineRaw {
     pub at: f64,
     pub cpu: CpuTimes,
+    /// CPU use read directly, where there are no cumulative times to take a difference of (macOS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
     pub mem_total_kb: f64,
     pub mem_avail_kb: f64,
     pub swap_total_kb: f64,
@@ -131,6 +136,7 @@ pub fn read_machine(now: f64) -> Option<MachineRaw> {
     Some(MachineRaw {
         at: now,
         cpu,
+        cpu_percent: None,
         mem_total_kb: meminfo(&info, "MemTotal")?,
         mem_avail_kb: meminfo(&info, "MemAvailable")?,
         swap_total_kb: meminfo(&info, "SwapTotal").unwrap_or(0.0),
@@ -145,9 +151,26 @@ pub fn read_machine(now: f64) -> Option<MachineRaw> {
     })
 }
 
+/// The machine sample the usage series records: `/proc` on Linux, `sysctl` and `vm_stat` on macOS. The reclaim pass
+/// reads `read_machine` alone, so its machine loop stays off where there is no `/proc`.
+#[must_use]
+pub fn sample_machine(now: f64) -> Option<MachineRaw> {
+    if cfg!(target_os = "macos") {
+        let cores = std::thread::available_parallelism()
+            .ok()
+            .and_then(|count| u32::try_from(count.get()).ok())
+            .map_or(1.0, f64::from);
+        return machine_darwin::read(now, cores, &machine_darwin::run);
+    }
+    read_machine(now)
+}
+
 /// The one-minute load average.
 #[must_use]
 pub fn load1() -> Option<f64> {
+    if cfg!(target_os = "macos") {
+        return machine_darwin::load1(&machine_darwin::run);
+    }
     read("/proc/loadavg")?
         .split_whitespace()
         .next()?
@@ -178,7 +201,8 @@ pub fn sample_of(now: &MachineRaw, before: Option<&MachineRaw>) -> MachineSample
     let total = before.map_or(0.0, |right| now.cpu.total - right.cpu.total);
     let cpu_percent = before
         .filter(|_| total > 0.0)
-        .map(|right| (((now.cpu.busy - right.cpu.busy) / total) * 100.0).clamp(0.0, 100.0));
+        .map(|right| (((now.cpu.busy - right.cpu.busy) / total) * 100.0).clamp(0.0, 100.0))
+        .or(now.cpu_percent);
     let used = if now.mem_total_kb > 0.0 {
         (now.mem_total_kb - now.mem_avail_kb) / now.mem_total_kb * 100.0
     } else {
@@ -542,6 +566,7 @@ mod tests {
 
     fn raw(at: f64, busy: f64, total: f64) -> MachineRaw {
         MachineRaw {
+            cpu_percent: None,
             at,
             cpu: CpuTimes { busy, total },
             mem_total_kb: 1000.0,

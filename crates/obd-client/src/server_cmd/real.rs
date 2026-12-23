@@ -12,7 +12,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 
 use super::{Clock, Control, Marks, Probe, Refusal, obd_command, run};
-use crate::{CallOptions, Client};
+use crate::{CallOptions, Client, clear_start_error, note_start_error, start_error};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -141,6 +141,10 @@ impl Marks for Process {
         let _removed = std::fs::remove_file(self.meta.join("server.stopping")).is_ok();
     }
 
+    fn start_error(&self) -> Option<String> {
+        start_error(&self.meta)
+    }
+
     fn clear_files(&self) {
         let _pid = std::fs::remove_file(self.meta.join("server.pid")).is_ok();
         let _sock = std::fs::remove_file(self.client.sock()).is_ok();
@@ -235,15 +239,23 @@ pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
         return Err(Refusal::ServeUsage);
     }
     let host = process(&|name| std::env::var(name).ok());
-    let bin = host.obd.as_deref().ok_or(Refusal::NoObd)?;
+    let refused = |why: Refusal| {
+        note_start_error(&host.meta, &why.to_string());
+        why
+    };
+    let bin = host.obd.as_deref().ok_or_else(|| refused(Refusal::NoObd))?;
     let cmd = obd_command(bin, &host.self_cmd);
     let (program, rest) = cmd.split_first().ok_or(Refusal::NoObd)?;
     let mut command = Command::new(program);
+    clear_start_error(&host.meta);
     let status = ob_spawn::scrub_command(&mut command)
         .args(rest)
         .envs(host.identity.iter().map(|(name, value)| (*name, value)))
         .status()
-        .map_err(|err| Refusal::Spawn(format!("{program}: {err}")))?;
+        .map_err(|err| refused(Refusal::Spawn(format!("{program}: {err}"))))?;
+    if let Some(code) = status.code().filter(|code| *code != 0) {
+        note_start_error(&host.meta, &format!("{program} exited {code}"));
+    }
 
     Ok(status.code().unwrap_or(1))
 }

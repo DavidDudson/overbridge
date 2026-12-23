@@ -54,6 +54,8 @@ pub(crate) trait Clock {
 
 /// The files a stop leaves and removes.
 pub(crate) trait Marks {
+    /// Why the last start failed, when one did.
+    fn start_error(&self) -> Option<String>;
     /// Mark that the daemon is being stopped, so the watchdog does not bring it back.
     fn mark_stopping(&self, pid: u32);
     fn clear_stopping(&self);
@@ -429,6 +431,9 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
         Some("status") => {
             let Some(status) = host.status() else {
                 say(out, "server not running");
+                if let Some(why) = host.start_error() {
+                    say(out, &format!("last start failed: {why}"));
+                }
                 return Ok(1);
             };
             let text = if json {
@@ -532,6 +537,7 @@ mod tests {
         silent: bool,
         file_pid: Option<u32>,
         name: Option<&'static str>,
+        start_error: Option<&'static str>,
     }
 
     impl Fake {
@@ -545,6 +551,7 @@ mod tests {
                 silent: false,
                 file_pid: None,
                 name: None,
+                start_error: None,
             }
         }
 
@@ -599,6 +606,9 @@ mod tests {
     }
 
     impl Marks for Fake {
+        fn start_error(&self) -> Option<String> {
+            self.start_error.map(str::to_owned)
+        }
         fn mark_stopping(&self, _pid: u32) {
             self.note("mark");
         }
@@ -648,6 +658,20 @@ mod tests {
         assert_eq!(
             ran(&host, &["status"]),
             (Ok(1), "server not running\n".to_owned())
+        );
+    }
+
+    #[test]
+    fn status_of_a_down_server_names_the_failed_start() {
+        let mut host = Fake::new(Mood::Down);
+        host.start_error = Some("obd exited 1");
+
+        assert_eq!(
+            ran(&host, &["status"]),
+            (
+                Ok(1),
+                "server not running\nlast start failed: obd exited 1\n".to_owned()
+            )
         );
     }
 
