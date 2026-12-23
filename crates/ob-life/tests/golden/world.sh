@@ -440,6 +440,15 @@ case "${2:-}" in
   startstackexists)
     jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}, topic: "stack:app:5,6"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startstacknever)
+    printf 'project-management:\n  name: github\n  project: o/r\nbranch:\n  unique: never\n' > "$root.src/overbridge.yml"
+    git -C "$root.src" commit -qam never
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    git -C "$root/.bare/app.git" branch 5-fix-the-thing origin/main ;;
+  startstackmoved)
+    holds 6-add-more-things
+    jq '.workspaces["gh-app-5-stack-2"] = (.workspaces.w9 + {topic: "stack:app:5,6"}) | del(.workspaces.w9)' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   startstackremote)
     git -C "$root.src" branch 6-add-more-things
     git -C "$root/.bare/app.git" fetch -q origin --prune ;;

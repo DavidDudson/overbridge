@@ -409,6 +409,20 @@ mod tests {
         )
     }
 
+    #[rstest]
+    #[case::iceboxed("iceboxed", json!({"since": "x"}))]
+    #[case::removing("removing", json!({"since": "2100-01-01T00:00:00Z"}))]
+    fn a_suffixed_environment_that_is_not_live_still_holds_its_pr(
+        #[case] mark: &str,
+        #[case] value: Value,
+    ) {
+        let mut held = env("ready", 7, "h7");
+        held[mark] = value;
+        let snapshot = state(json!({"review-app-7-2": held}), json!({}));
+
+        assert_eq!(plan(vec![row(7)], &snapshot, &config(), true).open, []);
+    }
+
     fn opened(plan: &ReviewPlan) -> Vec<u64> {
         plan.open.iter().map(|open| open.row.number).collect()
     }

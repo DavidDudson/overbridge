@@ -1,6 +1,7 @@
 //! Workspace names are used once: one that any workspace holds or held, or that names a branch, goes to no new workspace.
 
 use std::collections::BTreeSet;
+use std::hash::{BuildHasher as _, RandomState};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -109,9 +110,30 @@ pub(crate) fn is_taken(ctx: &Ctx<'_>, name: &str) -> Result<bool, Failure> {
     Ok(held.contains(name) || held.contains(&format!("task/{name}")))
 }
 
-/// `base`, then `base-2`, `base-3` and on.
+/// The hex digits of the suffix a taken name gets.
+const SUFFIX: usize = 4;
+
+/// `base`, then `base` with a random suffix, over and over.
 pub(crate) fn candidates(base: &str) -> impl Iterator<Item = String> + '_ {
-    std::iter::once(base.to_owned()).chain((2_u32..).map(move |count| format!("{base}-{count}")))
+    std::iter::once(base.to_owned()).chain(std::iter::repeat_with(move || {
+        format!("{base}-{}", suffix())
+    }))
+}
+
+fn suffix() -> String {
+    // every `RandomState` is seeded afresh
+    let random = RandomState::new().hash_one(0_u8) & 0xffff;
+
+    format!("{random:0SUFFIX$x}")
+}
+
+/// `name` without the suffix a taken name gets. Try the name itself first: a number can look like a suffix.
+pub(crate) fn unsuffixed(name: &str) -> &str {
+    name.rsplit_once('-')
+        .filter(|(_base, end)| {
+            end.len() == SUFFIX && end.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map_or(name, |(base, _end)| base)
 }
 
 /// The first of [`candidates`] that is not taken.
@@ -193,6 +215,26 @@ mod tests {
         };
 
         assert_eq!(holds_claim(&record, wanted, 1_800_000_000_000), want);
+    }
+
+    #[rstest]
+    #[case::suffixed("gh-app-5-3f9a", "gh-app-5")]
+    #[case::item_number("gh-app-5", "gh-app-5")]
+    #[case::not_hex("spike-next", "spike-next")]
+    fn only_a_suffix_is_stripped(#[case] name: &str, #[case] want: &str) {
+        assert_eq!(unsuffixed(name), want);
+    }
+
+    #[test]
+    fn the_plain_name_comes_first_then_suffixed_ones() {
+        let names: Vec<String> = candidates("spike").take(3).collect();
+
+        assert_eq!(names[0], "spike");
+        assert!(
+            names[1..]
+                .iter()
+                .all(|name| unsuffixed(name) == "spike" && name != "spike")
+        );
     }
 
     #[test]

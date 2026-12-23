@@ -176,6 +176,9 @@ fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
     );
     assert!(state(&world)?["workspaces"]["gh-app-5"].is_null());
     assert!(!world.root.join("gh-app-5").exists());
+    // a creation that was undone does not use the name up
+    let used = std::fs::read_to_string(world.root.join(".overbridge/ws-names"))?;
+    assert!(!used.lines().any(|name| name == "gh-app-5"), "{used}");
     assert_eq!(windows(&server), ["@root"]);
 
     Ok(())
@@ -238,31 +241,55 @@ fn a_leftover_branch_or_a_removed_workspace_gives_the_task_a_new_name() -> Res<(
     let task = ["app", "--task", "spike", "--prompt", "x"];
 
     let first = start(&world, &server, None, &task)?;
+    let held = first.out.clone();
+    assert_eq!(first.code, 0, "{}", first.err);
+    assert!(held.starts_with("spike-"), "{held}");
     assert_eq!(
-        (first.code, first.out.as_str()),
-        (0, "spike-2"),
-        "{}",
-        first.err
+        state(&world)?["workspaces"][held.as_str()]["repos"],
+        json!({"app": {"branch": format!("task/{held}")}})
     );
+
+    // the leftover goes away while spike-2 lives: the task is still in spike-2
+    let deleted = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&bare)
+        .args(["branch", "-D", "task/spike"])
+        .status()?;
+    assert!(deleted.success(), "{}", bare.display());
+    let again = start(&world, &server, None, &task)?;
     assert_eq!(
-        state(&world)?["workspaces"]["spike-2"]["repos"],
-        json!({"app": {"branch": "task/spike-2"}})
+        (again.code, again.out.as_str()),
+        (0, held.as_str()),
+        "{}",
+        again.err
     );
 
     let removed = drive(
         &world,
         None,
-        &args(&["rm", "spike-2", "--force"]),
+        &args(&["rm", &held, "--force"]),
         &server.client("ob"),
         &[],
     )?;
     assert_eq!(removed.code, 0, "{}", removed.err);
     let second = start(&world, &server, None, &task)?;
-    assert_eq!(
-        (second.code, second.out.as_str()),
-        (0, "spike-3"),
+    assert_eq!(second.code, 0, "{}", second.err);
+    // the leftover is gone, so the plain name is free; once it has been used and removed, it is not
+    assert_eq!(second.out, "spike", "{}", second.err);
+    let dropped = drive(
+        &world,
+        None,
+        &args(&["rm", "spike", "--force"]),
+        &server.client("ob"),
+        &[],
+    )?;
+    assert_eq!(dropped.code, 0, "{}", dropped.err);
+    let third = start(&world, &server, None, &task)?;
+    assert_eq!(third.code, 0, "{}", third.err);
+    assert!(
+        third.out.starts_with("spike-") && third.out != held,
         "{}",
-        second.err
+        third.out
     );
 
     Ok(())

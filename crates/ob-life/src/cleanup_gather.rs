@@ -10,6 +10,7 @@ use crate::cleanup_scan::{
     ClaimKind, ItemFact, PrFact, PrState, RepoFacts, StackState, WorkspaceFacts,
 };
 use crate::cleanup_tracker::Tracker;
+use crate::names;
 
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
 const PULLS: &str = "repos/{owner}/{repo}/pulls";
@@ -495,7 +496,7 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
     let named_id = first.and_then(|(repo, found)| {
         found
             .named_item(&target.ws, &repo.repo)
-            .or_else(|| found.named_item(unsuffixed(&target.ws), &repo.repo))
+            .or_else(|| found.named_item(names::unsuffixed(&target.ws), &repo.repo))
     });
     let fact = |id: Option<&String>| -> Result<Option<ItemFact>, ReadError> {
         let (Some(id), Some((_repo, found))) = (id, first) else {
@@ -554,13 +555,6 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
         },
         problems,
     })
-}
-
-/// `ws` without the `-2`, `-3` a taken name gets.
-fn unsuffixed(ws: &str) -> &str {
-    ws.rsplit_once('-')
-        .filter(|(_base, count)| count.parse::<u32>().is_ok_and(|count| count > 1))
-        .map_or(ws, |(base, _count)| base)
 }
 
 #[cfg(test)]

@@ -251,6 +251,8 @@ startstacknoskill-skill-missing | - | start app --stack 5 6
 startstackexists-opens-existing | - | start app --stack 5 6
 startstackexists-prompt-not-sent | - | start app --stack 5 6 --prompt hello
 startstackexists-flags-ignored | - | start app --stack 5 6 --agent claude --zero-comments
+startstacknever-branch-exists | - | start app --stack 5 6
+startstackmoved-opens-existing | - | start app --stack 5 6
 startstackremote-layer-on-origin | - | start app --stack 5 6
 startstackheld-bottom-claimed | - | start app --stack 5 6
 startstackheldtop-top-claimed | - | start app --stack 5 6

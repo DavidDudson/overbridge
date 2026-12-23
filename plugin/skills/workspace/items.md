@@ -7,7 +7,7 @@ a ticket, or spiked), `overbridge start <repo> <id>` re-binds it to the item ins
 branch's commits and uncommitted work onto the item's branch; `--here` does the same from any clean claim.
 
 A workspace name is used once: one a workspace holds or held, or that names a branch (`x` or `task/x`), goes to no new workspace.
-`start` and the watch take `<name>-2`, `-3` and on; `new <name>` and `admin start <name>` refuse. Only a live workspace that already
+`start` and the watch take `<name>-<4 hex>` (`gh-app-5-3f9a`); `new <name>` and `admin start <name>` refuse. Only a live workspace that already
 claims the item is joined. The item's branch is `proposedBranch` in `item brief` (the repo's `project-management.branch` template). A branch
 that already exists and that no workspace claims is never reused, even with an open PR: it gets a time stamp,
 `<id>-<type>-<slug>-<stamp>`. To carry on such a PR, use `overbridge checkout <repo> #<pr>`. `branch.unique` in `overbridge.yml` sets this
