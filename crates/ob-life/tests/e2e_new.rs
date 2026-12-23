@@ -62,7 +62,6 @@ fn new(world: &World, mux: &dyn ob_life::Session, words: &[&str]) -> Res<Ran> {
         .canonicalize()?
         .to_string_lossy()
         .into_owned();
-    let agy_settings = format!("{root}/agy-settings.json");
     let mut all = vec!["new"];
     all.extend_from_slice(words);
 
@@ -77,7 +76,6 @@ fn new(world: &World, mux: &dyn ob_life::Session, words: &[&str]) -> Res<Ran> {
             ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
             ("OVERBRIDGE_PACKAGE", package.as_str()),
             ("OVERBRIDGE_SELF", own.as_str()),
-            ("OVERBRIDGE_AGY_SETTINGS", agy_settings.as_str()),
             ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
         ],
     )
@@ -136,28 +134,6 @@ fn creates_the_workspace_with_worktrees_trust_and_a_background_tab() -> Res<()> 
 }
 
 #[test]
-fn an_agy_workspace_is_recorded_and_trusted_by_agy() -> Res<()> {
-    let server = Server::start("new-agy");
-    session(&server)?;
-    let world = world("add")?;
-
-    let ran = new(&world, &server.client("ob"), &["fresh", "--agent", "agy"])?;
-
-    assert_eq!(ran.code, 0, "{}", ran.err);
-    assert_eq!(state(&world)?["workspaces"]["fresh"]["agent"], "agy");
-    let settings: Value = serde_json::from_str(&std::fs::read_to_string(
-        world.root.join("agy-settings.json"),
-    )?)?;
-    assert_eq!(
-        settings["trustedWorkspaces"],
-        json!([world.root.join("fresh").to_string_lossy()])
-    );
-    assert!(world.root.join("fresh/AGENTS.md").is_file());
-
-    Ok(())
-}
-
-#[test]
 fn refusals_say_why_and_change_nothing() -> Res<()> {
     let server = Server::start("new-refused");
     session(&server)?;
@@ -177,7 +153,7 @@ fn refusals_say_why_and_change_nothing() -> Res<()> {
         ),
         (
             vec!["fresh", "--agent", "nope"],
-            "overbridge: --agent: unknown agent \"nope\"; use one of claude, agy",
+            "overbridge: --agent: unknown agent \"nope\"; use one of claude",
         ),
     ] {
         let ran = new(&world, &client, &words)?;

@@ -27,7 +27,7 @@ paths:
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - A detached holder keeps its place past `wait-seconds` and settles its wake on every exit but a signal (which the wake reports lost).
-- Type no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
+- Deliver no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
 - Test queue logic as pure functions; `crates/ob-check/tests` drive the real queue.
 - Never weaken `crates/ob-checks/tests/golden`: they are frozen from the TypeScript output that is gone.
 

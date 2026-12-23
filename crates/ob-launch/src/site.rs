@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 type Record = Map<String, Value>;
 
 use crate::failure::Failure;
-use crate::state::{agent_of, read_workspace, repo_names};
+use crate::state::{read_workspace, repo_names};
 
 /// What a launch reads and says: where it runs, the variables it sees and where its warnings go.
 pub struct Site<'site> {
@@ -29,9 +29,6 @@ impl std::fmt::Debug for Site<'_> {
             .finish_non_exhaustive()
     }
 }
-
-/// `agyTrust`'s settings file when `OVERBRIDGE_AGY_SETTINGS` does not name one, under the home folder.
-const AGY_SETTINGS: [&str; 3] = [".gemini", "antigravity-cli", "settings.json"];
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
@@ -91,19 +88,6 @@ pub fn claude_config(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     Path::new(&base).join(".claude.json")
 }
 
-/// agy's user settings: `OVERBRIDGE_AGY_SETTINGS`, else the file under the home folder.
-pub fn agy_settings(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
-    non_empty(var, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
-        || {
-            AGY_SETTINGS.iter().fold(
-                PathBuf::from(non_empty(var, "HOME").unwrap_or_default()),
-                |path, part| path.join(part),
-            )
-        },
-        PathBuf::from,
-    )
-}
-
 /// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
 pub fn own_command(var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     var("OVERBRIDGE_SELF")
@@ -149,19 +133,18 @@ pub fn has_transcript(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> bool {
         })
 }
 
-/// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for agy, for none, or
-/// when only the workspace folder holds transcripts.
+/// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for none, or when only
+/// the workspace folder holds transcripts.
 pub fn agent_dir(
     env: &Env,
     var: &dyn Fn(&str) -> Option<String>,
     name: &str,
     repos: &[String],
-    agent: &str,
 ) -> String {
     let home = text(&env.root.join(name));
 
     match repos.first() {
-        Some(first) if agent != "agy" => {
+        Some(first) => {
             let repo = text(&env.root.join(name).join(first));
             if !has_transcript(var, &repo) && has_transcript(var, &home) {
                 home
@@ -169,22 +152,19 @@ pub fn agent_dir(
                 repo
             }
         }
-        Some(_) | None => home,
+        None => home,
     }
 }
 
-/// Whether `ws`'s agent has a conversation to `--continue`.
-///
-/// Agy starts afresh by itself when it has nothing to continue, and Claude
-/// exits at once with "no conversation found" when there is none (`canResume` in `src/layout.ts`).
+/// Whether `ws`'s agent has a conversation to `--continue`: Claude exits at once with "no conversation found" when there is
+/// none (`canResume` in `src/layout.ts`).
 pub fn can_resume(
     env: &Env,
     var: &dyn Fn(&str) -> Option<String>,
     ws: &str,
     repos: &[String],
-    agent: &str,
 ) -> bool {
-    agent == "agy" || has_transcript(var, &agent_dir(env, var, ws, repos, agent))
+    has_transcript(var, &agent_dir(env, var, ws, repos))
 }
 
 /// What `ScaffoldSite` borrows: the folders and variables the agent's files are made from.
@@ -250,8 +230,7 @@ impl SiteFiles {
 pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
     let record = read_workspace(site.env, ws)?;
     let repos = repo_names(&record)?;
-    let agent = agent_of(&record)?;
-    let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos, &agent));
+    let start = PathBuf::from(agent_dir(site.env, site.var, ws, &repos));
     let files = SiteFiles::of(site.var);
     let warned = RefCell::new(Vec::new());
     let warn = |text: &str| warned.borrow_mut().push(text.to_owned());
@@ -263,7 +242,6 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
     let facts = ScaffoldWorkspace {
         name: ws,
         repos: &repos,
-        agy: agent == "agy",
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
         zero_comments: record.get("zeroComments").and_then(Value::as_bool),
     };

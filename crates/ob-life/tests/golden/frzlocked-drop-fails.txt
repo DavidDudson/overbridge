@@ -37,15 +37,13 @@ use 'remove -f -f' to override or unlock first
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

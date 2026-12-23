@@ -145,22 +145,18 @@ impl Dirs<'_> {
             .as_ref()
             .and_then(|found| found.get("repos")?.as_object())
             .map_or_default(|map| map.keys().cloned().collect());
-        let agy = record
-            .as_ref()
-            .and_then(|found| found.get("agent")?.as_str())
-            == Some("agy");
         let home = self.root.join(ws);
-        let start = match repos.first() {
-            Some(first) if !agy => {
+        let start = repos.first().map_or_else(
+            || home.clone(),
+            |first| {
                 let repo = home.join(first);
                 if !self.has_transcript(&repo) && self.has_transcript(&home) {
                     home.clone()
                 } else {
                     repo
                 }
-            }
-            Some(_) | None => home.clone(),
-        };
+            },
+        );
         let mut dirs = vec![start.join(PLANS_DIR)];
 
         for repo in &repos {

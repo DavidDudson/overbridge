@@ -297,7 +297,7 @@ pub fn mcp_config(bin: Option<&str>, browser: bool) -> String {
     json!({ "mcpServers": servers }).to_string()
 }
 
-fn pretty(value: &Json) -> String {
+pub(crate) fn pretty(value: &Json) -> String {
     let mut text = serde_json::to_string_pretty(value).unwrap_or_default();
     text.push('\n');
 

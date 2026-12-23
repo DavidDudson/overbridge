@@ -30,15 +30,13 @@ attaching to ob-golden-none (use `overbridge up --fresh` to rebuild the layout)
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"
@@ -54,9 +52,7 @@ w1/.claude/settings.json
 w1/CLAUDE.md
 w2/.claude/settings.json
 w2/CLAUDE.md
-w3/.agents/hooks.json
 w3/.claude/settings.json
-w3/AGENTS.md
 w3/CLAUDE.md
 --- file .overbridge/launch.log
 <at> tmux ob-golden-none attach pid=<pid> ppid=<ppid>

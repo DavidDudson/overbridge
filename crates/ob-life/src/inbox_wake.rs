@@ -3,7 +3,7 @@
 //! can wake is restarted. Also the blocker events, which senders only write.
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Once, Waiting, WakeClass, hooked, mark_read, peek_unread, push_once, waking};
+use ob_fs::inbox::{Once, Waiting, WakeClass, push_once, waking};
 use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
 use ob_ws::LaunchRole;
@@ -24,8 +24,6 @@ type Record = Map<String, Value>;
 const DEAD_GRACE_MS: u64 = 60_000;
 /// The gap between two tries, so a slow start or a failing thaw is not repeated every beat.
 const RETRY_MS: u64 = 5 * 60_000;
-/// What `take_unread` may give an agent that has no inbox hook.
-const PROMPT_LIMIT: usize = 9_000;
 const REOPENED_PROMPT: &str =
     "overbridge reopened this session for new inbox events; act on the notices above";
 const UNBLOCKED_PROMPT: &str = "overbridge thawed you for a new inbox event, which lifted your block; if you still wait on it, block again";
@@ -44,30 +42,6 @@ fn claim_try(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
     Ok(true)
-}
-
-/// Run `open` with the opening message: `default` for an agent whose hooks deliver the events, else the events themselves,
-/// marked read only once it opened.
-fn with_events(
-    ctx: &mut Ctx<'_>,
-    ws: &str,
-    default: Option<&str>,
-    open: impl FnOnce(&mut Ctx<'_>, Option<&str>) -> Result<(), Failure>,
-) -> Result<(), Failure> {
-    let meta = ctx.env.meta();
-
-    if hooked(&meta, ws) {
-        return open(ctx, default);
-    }
-    let events = peek_unread(&meta, ws, PROMPT_LIMIT);
-
-    open(ctx, events.as_ref().map(|events| events.text.as_str()))?;
-    // only what the prompt held; left unread on a failed write, they are offered again rather than lost
-    if let Some(events) = events {
-        let _marked = mark_read(&meta, ws, &events.ids, &SystemPace, ctx.now_ms);
-    }
-
-    Ok(())
 }
 
 /// The role a woken agent starts with: the check-wake one when only finished checks wait.
@@ -93,15 +67,13 @@ fn thaw_for(
     }
     let note = (reason == IceboxReason::Blocked).then_some(UNBLOCKED_PROMPT);
 
-    with_events(ctx, ws, note, |ctx, prompt| {
-        thaw_in(
-            ctx,
-            ws,
-            record,
-            (role_for(waiting), prompt),
-            TabFocus::Background,
-        )
-    })?;
+    thaw_in(
+        ctx,
+        ws,
+        record,
+        (role_for(waiting), note),
+        TabFocus::Background,
+    )?;
 
     Ok(true)
 }
@@ -138,9 +110,12 @@ pub(crate) fn wake(ctx: &mut Ctx<'_>, ws: &str, restart: bool) -> Result<bool, F
     if !claim_try(ctx, ws)? {
         return Ok(false);
     }
-    with_events(ctx, ws, Some(REOPENED_PROMPT), |ctx, prompt| {
-        reopen(ctx, ws, &record, (role_for(&waiting), prompt)).map(drop)
-    })?;
+    reopen(
+        ctx,
+        ws,
+        &record,
+        (role_for(&waiting), Some(REOPENED_PROMPT)),
+    )?;
 
     Ok(true)
 }

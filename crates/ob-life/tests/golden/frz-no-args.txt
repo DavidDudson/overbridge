@@ -30,15 +30,13 @@ overbridge: usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-wor
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

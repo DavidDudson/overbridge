@@ -57,5 +57,5 @@ paths:
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::adopt_held`). A restart of obd must leave the agents running.
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
-- Type into an agent only through `POST /session/agent-<ws>/input` (the text, then `\r`). A sender with no obd answering fails; it never falls back to a tmux pane.
+- Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.
 - The tmux pane is a thin client of `agent-<ws>` whenever the server is on (`OVERBRIDGE_NO_SERVER` unset); there is no opt-in variable.

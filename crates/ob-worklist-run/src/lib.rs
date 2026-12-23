@@ -10,7 +10,6 @@ use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_cli::worklist::Row;
-use ob_mux::Mux;
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, FrozenRow, Ranked, frozen_rows, key_of};
 use ob_worklist_cmd::{
@@ -36,16 +35,15 @@ mod decor;
 type ClassKey = (String, Vec<String>);
 
 /// The pane's host on this machine.
-pub struct Machine<'mux> {
+pub struct Machine {
     env: Env,
     own: Vec<String>,
-    mux: &'mux dyn Mux,
     runs: bound::Runs,
     refresh: Option<(Child, Instant)>,
     classes: HashMap<ClassKey, Class>,
 }
 
-impl std::fmt::Debug for Machine<'_> {
+impl std::fmt::Debug for Machine {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("Machine")
             .field("own", &self.own)
@@ -53,13 +51,12 @@ impl std::fmt::Debug for Machine<'_> {
     }
 }
 
-impl<'mux> Machine<'mux> {
+impl Machine {
     #[must_use]
-    pub fn new(env: Env, own: Vec<String>, mux: &'mux dyn Mux) -> Self {
+    pub fn new(env: Env, own: Vec<String>) -> Self {
         Self {
             env,
             own,
-            mux,
             runs: bound::Runs::default(),
             refresh: None,
             classes: HashMap::new(),
@@ -150,7 +147,7 @@ fn child_error(what: &str, stderr: &str, exit: Option<i32>) -> String {
         )
 }
 
-impl Source for Machine<'_> {
+impl Source for Machine {
     fn read(&mut self) -> Cache {
         let text = std::fs::read_to_string(self.cache_path()).unwrap_or_default();
         let (at, rows, notes) = read_cache(&text);
@@ -203,7 +200,7 @@ impl Source for Machine<'_> {
     }
 }
 
-impl Refresher for Machine<'_> {
+impl Refresher for Machine {
     fn begin_refresh(&mut self, _force: bool) {
         self.refresh = self
             .command(&["worklist", "refresh"])
@@ -249,7 +246,7 @@ impl Refresher for Machine<'_> {
     }
 }
 
-impl Decorate for Machine<'_> {
+impl Decorate for Machine {
     fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated> {
         let records = ob_work::decorate_list(&self.env, &self.own, "tickets", &|| {
             (decor::tickets_input(list), decor::tickets_key(list))
@@ -259,7 +256,7 @@ impl Decorate for Machine<'_> {
     }
 }
 
-impl Bound for Machine<'_> {
+impl Bound for Machine {
     fn bindings(&mut self, reload: bool) -> (Vec<KeyBinding>, Option<String>) {
         self.runs.bindings(&self.env, reload)
     }
@@ -280,7 +277,7 @@ impl Bound for Machine<'_> {
     }
 }
 
-impl Actions for Machine<'_> {
+impl Actions for Machine {
     fn open(&mut self, url: &str) {
         let opener = if cfg!(target_os = "macos") {
             "open"
@@ -340,8 +337,8 @@ impl Actions for Machine<'_> {
 }
 
 /// Run the Tickets pane in this terminal: the exit code.
-pub fn run(env: Env, own: Vec<String>, mux: &dyn Mux, err: &mut dyn std::io::Write) -> i32 {
-    let mut pane = Worklist::new(Machine::new(env, own, mux));
+pub fn run(env: Env, own: Vec<String>, err: &mut dyn std::io::Write) -> i32 {
+    let mut pane = Worklist::new(Machine::new(env, own));
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
         // a closed stderr cannot be reported anywhere

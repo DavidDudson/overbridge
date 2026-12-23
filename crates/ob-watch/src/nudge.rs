@@ -133,7 +133,7 @@ fn main_note(role: &MainRole) -> String {
     }
 }
 
-/// The message sent to a workspace, one line (the multiplexer submits on a newline). Layers are listed bottom to top.
+/// The message sent to a workspace, one line. Layers are listed bottom to top.
 pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
     let needy: Vec<&NudgeLayer> = layers
         .iter()

@@ -7,7 +7,7 @@ use crate::topcache::describe;
 /// The launch env names overbridge sets itself.
 const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";
 
-/// The agents a workspace can run.
+/// The agents a record can name; `agy` passes so that a workspace made for it still lists and can be removed.
 const AGENT_KINDS: [&str; 2] = ["claude", "agy"];
 
 /// The reasons a merged workspace is kept.

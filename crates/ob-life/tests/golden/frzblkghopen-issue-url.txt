@@ -30,15 +30,13 @@ overbridge: not a PR: 'https://github.com/acme/app/issues/4'; pass owner/name#nu
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"

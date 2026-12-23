@@ -1,4 +1,4 @@
-//! `watch effect deliver`: hand a watch task to the workspace of a watched PR: type it into a running agent, reopen a closed
+//! `watch effect deliver`: hand a watch task to the workspace of a watched PR: put it in a running agent's inbox, reopen a closed
 //! agent pane or tab on the last conversation, or recreate a removed workspace on the PR's branch.
 
 use ob_fs::inbox::Notice;
@@ -130,8 +130,7 @@ pub(crate) fn reopen(
 
         return Ok(format!("reopened {ws}'s tab"));
     }
-    let agent = agent_of(record)?;
-    let cwd = agent_dir(ctx, ws, &repo_names(record)?, &agent);
+    let cwd = agent_dir(ctx, ws, &repo_names(record)?);
     let own = own_command(ctx);
     let reopen = Reopen {
         ws,

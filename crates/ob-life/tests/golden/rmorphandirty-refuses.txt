@@ -28,8 +28,7 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     }
   }
 }
@@ -73,7 +72,6 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
-./agy-settings.json
 ./claude-config
 ./claude-config/.claude.json
 ./home
@@ -92,8 +90,6 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
 ./w9/app/dirty.txt
 --- file claude-config/.claude.json
 {"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"@ROOT@/w1":{"hasTrustDialogAccepted":true},"@ROOT@/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"@ROOT@/w9":{"hasTrustDialogAccepted":true}}}
---- file agy-settings.json
-{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
 --- worktrees app
 worktree @ROOT@/.bare/app.git
 worktree @ROOT@/w1/app

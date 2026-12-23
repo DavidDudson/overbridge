@@ -31,8 +31,7 @@ overbridge: w1 is not finished (no merged or open PR, no live cleanup mark, and 
     },
     "w6": {
       "created": "<at>",
-      "repos": {},
-      "agent": "agy"
+      "repos": {}
     }
   },
   "cleanups": [
@@ -86,7 +85,6 @@ overbridge: w1 is not finished (no merged or open PR, no live cleanup mark, and 
 ./.overbridge/top/w1.json
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
-./agy-settings.json
 ./bin
 ./bin/gh
 ./claude-config
@@ -102,8 +100,6 @@ overbridge: w1 is not finished (no merged or open PR, no live cleanup mark, and 
 ./w6
 --- file claude-config/.claude.json
 {"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"@ROOT@/w1":{"hasTrustDialogAccepted":true},"@ROOT@/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"@ROOT@/w9":{"hasTrustDialogAccepted":true}}}
---- file agy-settings.json
-{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
 --- worktrees app
 worktree @ROOT@/.bare/app.git
 worktree @ROOT@/w1/app

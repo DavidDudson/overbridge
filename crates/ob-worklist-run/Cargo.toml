@@ -14,12 +14,12 @@ ob-bindings = { path = "../ob-bindings" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
-ob-mux = { path = "../ob-mux" }
+ob-fs = { path = "../ob-fs" }
 ob-pane = { path = "../ob-pane" }
+ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
 ob-work = { path = "../ob-work" }
-ob-ws = { path = "../ob-ws" }
 ob-worklist = { path = "../ob-worklist" }
 ob-worklist-cmd = { path = "../ob-worklist-cmd" }
 serde_json.workspace = true
@@ -27,6 +27,7 @@ sha1.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -1,5 +1,5 @@
 //! The files that bind an agent to a workspace (`scaffold` in `src/scaffold.ts`): the `.claude/settings.json` and its copy in the meta
-//! folder, the brief, the zero-comments marker and, for agy, its `.agents` files.
+//! folder, the brief, the zero-comments marker.
 //!
 //! The builders live in the sibling modules; this one reads what they are built from (the root config, each repo's
 //! `overbridge.yml`, the package and the user's mods) and writes the results. The generated files must never block a launch, so a
@@ -15,7 +15,6 @@ use crate::agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     orchestration_settings, plugins_settings_file, workspace_settings,
 };
-use crate::agy::{AgyScaffold, REQUIRED_SKILLS, agy_skills, scaffold_agy};
 use crate::brief::{
     Brief, dev_shell_section, orchestrator_prompt, parse_gh_repos, render_brief, wording_from_root,
     zero_comments_section,
@@ -59,7 +58,6 @@ pub struct ScaffoldWorkspace<'ws> {
     pub name: &'ws str,
     /// The repos it holds, in claim order.
     pub repos: &'ws [String],
-    pub agy: bool,
     pub admin: bool,
     /// Its own zero-comments setting; none follows each repo's config.
     pub zero_comments: Option<bool>,
@@ -166,32 +164,6 @@ fn root_ide(
     }
 
     Ide::from_env(site.ide_env)
-}
-
-/// The skill folders Claude loads from: the user's, then each installed plugin's.
-fn skill_dirs(site: &ScaffoldSite<'_>) -> Vec<PathBuf> {
-    let config = site
-        .claude_config
-        .filter(|dir| !dir.is_empty())
-        .map_or_else(|| site.home.join(".claude"), PathBuf::from);
-    let mut dirs = vec![config.join("skills")];
-    let installed = fs::read_to_string(config.join("plugins").join("installed_plugins.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Json>(&text).ok());
-    let plugins = installed
-        .as_ref()
-        .and_then(|json| json.get("plugins"))
-        .and_then(Json::as_object);
-
-    for entries in plugins.into_iter().flat_map(|map| map.values()) {
-        for entry in entries.as_array().into_iter().flatten() {
-            if let Some(path) = text_at(entry, "/installPath").filter(|path| !path.is_empty()) {
-                dirs.push(Path::new(path).join("skills"));
-            }
-        }
-    }
-
-    dirs
 }
 
 /// `<xdg cache or ~/.cache>/overbridge/github-repos.json`.
@@ -436,23 +408,6 @@ pub fn scaffold(
 
     write(&dir.join("CLAUDE.md"), &brief)?;
     zero_comments_marker(&meta, ws.name, zero_comments)?;
-
-    if ws.agy {
-        let skills = agy_skills(site.package, &REQUIRED_SKILLS, &skill_dirs(site));
-
-        scaffold_agy(
-            &AgyScaffold {
-                workspace: ws.name,
-                root: site.root,
-                dir: &dir,
-                brief: &brief,
-                bin: site.hook_bin,
-                skills: &skills,
-            },
-            warn,
-        )
-        .map_err(ScaffoldError::of)?;
-    }
 
     Ok(())
 }

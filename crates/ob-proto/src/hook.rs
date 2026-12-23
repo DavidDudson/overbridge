@@ -31,7 +31,7 @@ pub struct Input {
     pub hook_event_name: Option<Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
-    /// Set for agy, whose tool calls can name their own folder in `cwd`.
+    /// The agent's own folder, set when a tool call names another in `cwd`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

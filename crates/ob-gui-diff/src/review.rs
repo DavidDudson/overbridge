@@ -9,7 +9,7 @@ use ob_proto::gui::{ReviewRow, Risk};
 
 use crate::state::{Move, shifted};
 
-/// What an approval types into the workspace.
+/// What an approval sends to the workspace.
 pub const SHIP_PROMPT: &str = "/ship-pr";
 const QUOTED_LINES: usize = 3;
 const QUOTED_CHARS: usize = 80;
@@ -176,7 +176,7 @@ fn flat_line(text: &str) -> String {
     out.trim().to_owned()
 }
 
-/// What a request for changes types into the workspace.
+/// What a request for changes sends to the workspace.
 #[must_use]
 pub fn change_request(notes: &[ChunkNote]) -> String {
     let asks: Vec<String> = notes
@@ -330,7 +330,7 @@ impl ReviewList {
         self.kept.insert(ws.to_owned(), notes);
     }
 
-    /// What sending the notes types into the selected row's workspace; `None` with no notes.
+    /// What sending the notes sends to the selected row's workspace; `None` with no notes.
     #[must_use]
     pub fn send(&self, notes: &[ChunkNote]) -> Option<Outbound> {
         if notes.is_empty() {

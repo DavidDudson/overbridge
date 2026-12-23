@@ -5,7 +5,7 @@ use std::path::Path;
 
 use ob_guard::config::Deny;
 use ob_guard::gh_nudge::Nudge;
-use ob_guard::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
+use ob_guard::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 use ob_proto::hook;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
@@ -100,11 +100,6 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
             .and_then(Value::as_bool)
             .unwrap_or(false)
             .into(),
-        agent: if ctx_json.get("agent").and_then(Value::as_str) == Some("agy") {
-            Agent::Agy
-        } else {
-            Agent::Claude
-        },
     }
 }
 

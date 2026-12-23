@@ -15,8 +15,7 @@
     },
     "AgentKind": {
       "examples": [
-        "claude",
-        "agy"
+        "claude"
       ],
       "type": "string"
     },

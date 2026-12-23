@@ -11,7 +11,7 @@ use crate::config::{self, Sources};
 use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
-use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
+use crate::tools::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 
 /// What the guard decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,15 +50,9 @@ fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<Strin
     target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
 }
 
-/// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
+/// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it).
 #[must_use]
-pub fn decide(
-    input: &hook::Input,
-    vars: &dyn Vars,
-    version: &str,
-    now_ms: u64,
-    agent: Agent,
-) -> Decision {
+pub fn decide(input: &hook::Input, vars: &dyn Vars, version: &str, now_ms: u64) -> Decision {
     let none = |verdict| Decision {
         ws: None,
         verdict,
@@ -149,7 +143,6 @@ pub fn decide(
                 },
                 ship_ask,
                 browser_mcp: cfg.browser_mcp,
-                agent,
             };
 
             check(input, &ctx)

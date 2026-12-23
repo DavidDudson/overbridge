@@ -17,7 +17,7 @@ pub const DEFAULT_MODEL: &str = "default";
 /// overbridge sets these itself; a launch setting may not, or the agent could bind to another workspace.
 const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";
 
-/// The agent flag that picks its model; Claude Code and agy both take it.
+/// The agent flag that picks its model; Claude Code takes it.
 const MODEL_ARG: &str = "--model";
 
 const MODEL_PREFIX: &str = "--model=";

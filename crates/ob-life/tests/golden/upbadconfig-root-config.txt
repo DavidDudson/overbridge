@@ -1,42 +1,45 @@
 exit 1
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 Claude will ask before starting app's .mcp.json servers
 warning: could not load the Claude Code mods: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 app: cannot read overbridge.yml for agent.zero-comments (@ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")); zero-comments mode is off for it
+  agent: expected one of claude (got "nope")); zero-comments mode is off for it
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 app's ide is left out of the file links in CLAUDE.md
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 file links follow $OVERBRIDGE_IDE alone
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 Claude will ask before starting app's .mcp.json servers
 warning: could not load the Claude Code mods: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 app: cannot read overbridge.yml for agent.zero-comments (@ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")); zero-comments mode is off for it
+  agent: expected one of claude (got "nope")); zero-comments mode is off for it
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 app's ide is left out of the file links in CLAUDE.md
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 file links follow $OVERBRIDGE_IDE alone
-warning: could not load the Claude Code mods: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
-app: cannot read overbridge.yml for agent.zero-comments (@ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")); zero-comments mode is off for it
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
+Claude will ask before starting app's .mcp.json servers
+warning: could not load the Claude Code mods: @ROOT@/config.yml:
+  agent: expected one of claude (got "nope")
+app: cannot read overbridge.yml for agent.zero-comments (@ROOT@/config.yml:
+  agent: expected one of claude (got "nope")); zero-comments mode is off for it
+warning: @ROOT@/config.yml:
+  agent: expected one of claude (got "nope")
 app's ide is left out of the file links in CLAUDE.md
 warning: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 file links follow $OVERBRIDGE_IDE alone
 overbridge: @ROOT@/config.yml:
-  agent: expected one of claude, agy (got "nope")
+  agent: expected one of claude (got "nope")
 --- state
 {
   "version": 1,
@@ -67,15 +70,13 @@ overbridge: @ROOT@/config.yml:
       "created": "<at>",
       "repos": {
         "app": {}
-      },
-      "agent": "agy"
+      }
     },
     "w4": {
       "created": "<at>",
       "repos": {
         "app": {}
       },
-      "agent": "agy",
       "iceboxed": {
         "since": "<at>",
         "reason": "frozen"
@@ -91,7 +92,5 @@ w1/.claude/settings.json
 w1/CLAUDE.md
 w2/.claude/settings.json
 w2/CLAUDE.md
-w3/.agents/hooks.json
 w3/.claude/settings.json
-w3/AGENTS.md
 w3/CLAUDE.md

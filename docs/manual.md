@@ -141,8 +141,8 @@ has checked out names that layer and says to move to it first (`gh stack up` or 
 ends with a one-line digest of it: unresolved thread ids with path:line (a bot's first sentence only, never a human's words),
 failing check names (never log text, which is the contributor's own output), the conflicted files, the bundle's age and its
 path, capped at 1,800 characters. With no bundle, one of an older head, or one read before the PR last changed, the plain task
-is sent. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
-finishes first. A workspace with no agent pane running, such as one whose tab was closed, has nothing to finish: its tab or
+is sent. A running agent gets it in its inbox: an idle one is woken, and a busy one reads it
+after its next tool call. A workspace with no agent pane running, such as one whose tab was closed, has nothing to finish: its tab or
 agent is reopened with the task, whatever state its agent last recorded. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
 list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch rm` keeps the PR from being
@@ -153,12 +153,11 @@ watched again.
 **Nudges.** A trigger fires once per head commit, so a workspace that stopped with its PR still red would sit there. Each
 tick therefore also reads every claimed PR's needs from the same @prs list (no per-PR `gh` call): a merge conflict, failing
 checks (named), unresolved bot review threads, behind the base branch, and a block a reviewer set (changes requested, open
-threads from people). When the owning workspace's agent is at rest, the watch types it one message listing them:
+threads from people). When the owning workspace's agent is at rest, the watch puts one message in its inbox listing them:
 `/merge-main` for conflicts and being behind, `/pickup` for bot threads, and the standing steps: check whether a
 failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), merge
 the default branch, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
-message for the workspace that holds it, its layers listed bottom to top. The message goes to the live agent pane (Claude or agy);
-a nudge never reopens a tab or recreates a workspace.
+message for the workspace that holds it, its layers listed bottom to top. A nudge never reopens a tab or recreates a workspace.
 
 The need-set is hashed per PR (the head commit is not in it). The same hash is not sent again within
 `watch.nudge-cooldown-minutes` (30), and after `watch.nudge-max` sends (3) of one unchanged need-set the watch stops: the PR
@@ -309,7 +308,7 @@ agent-roles:
   check-wake: { model: claude-sonnet-5-6, effort: low }
 ```
 
-`orchestrator` applies when an orchestration tab starts, `implementer` to every workspace agent (`start`, `relaunch`, `up`, `tab`, `thaw`) and `reviewer` to the `default`-model personas of a review panel (`review plan` prints it as `reviewerRole`). `check-wake` applies when a finished check thaws an iceboxed workspace or reopens its closed agent; the conversation resumes, and a field it leaves unset comes from `implementer`. A result typed into a running agent changes nothing. The agent keeps the role, across restarts, until the next `relaunch`, `thaw` or tab reopen; an agent the server hosts keeps it through a relaunch too, until its tab is reopened. `implementer` and `check-wake` apply to Claude agents only. A model or effort from `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replaces the role's. A role takes effect when an agent starts: change it, then relaunch, never mid-session, since thinking blocks carry over only between models of the same family. Unset roles change nothing. Builds older than the one that added `agent-roles` reject the key.
+`orchestrator` applies when an orchestration tab starts, `implementer` to every workspace agent (`start`, `relaunch`, `up`, `tab`, `thaw`) and `reviewer` to the `default`-model personas of a review panel (`review plan` prints it as `reviewerRole`). `check-wake` applies when a finished check thaws an iceboxed workspace or reopens its closed agent; the conversation resumes, and a field it leaves unset comes from `implementer`. A result delivered to a running agent changes nothing. The agent keeps the role, across restarts, until the next `relaunch`, `thaw` or tab reopen; an agent the server hosts keeps it through a relaunch too, until its tab is reopened. A model or effort from `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replaces the role's. A role takes effect when an agent starts: change it, then relaunch, never mid-session, since thinking blocks carry over only between models of the same family. Unset roles change nothing. Builds older than the one that added `agent-roles` reject the key.
 
 `overbridge claude <name>` supervises the agent. A relaunch signals the supervisor, which stops the agent and every
 process under it (SIGTERM, then SIGKILL after 10 seconds) and starts it again. A tab whose agent was started by an older
@@ -325,8 +324,7 @@ variable. These checks raise the bar for an agent; they do not make it impossibl
 
 **Model.** `overbridge model <name> <model>` relaunches a workspace's agent on another model, the same way as
 `relaunch`: a handoff, then a restart that resumes the conversation (`--fresh` for a new one, `--force` to stop a
-mid-turn agent). It keeps the workspace's other launch settings and passes `--model <model>` to the agent (Claude Code
-and agy both take it), so the model sticks for `up`, `tab`, and `thaw`, where `/model` in the tab lasts one session.
+mid-turn agent). It keeps the workspace's other launch settings and passes `--model <model>` to the agent, so the model sticks for `up`, `tab`, and `thaw`, where `/model` in the tab lasts one session.
 A workspace model replaces any `--model` in the root `config.yml`'s `agent-launch`. `default` drops the workspace's
 model, and `overbridge model <name>` with no model prints the one its agent starts on. Agents may run it: the
 orchestrator for any workspace, a workspace's agent for its own. A later `relaunch` replaces every setting, the model
@@ -571,55 +569,11 @@ under Claude: when `CLAUDECODE` is set, or a `claude` process is above them. Tha
 Claude, so run them in a terminal outside Claude, such as the workspace's terminal pane. The guard also blocks them
 in a workspace Claude. `ls` works from anywhere.
 
-## Agents: Claude Code or Antigravity
+## Agent
 
-Each workspace runs one agent: Claude Code (`claude`, the default) or Google's Antigravity CLI (`agy`). Set the
-default for new workspaces with `agent: agy` at the top of the root `config.yml`, and pick one for a single
-workspace with `overbridge start ... --agent agy` (or `--agent claude`; `overbridge new` takes it too). The choice
-is stored in the workspace's state when it is created, so changing the default never switches an existing
-workspace. `overbridge status --all` marks agy workspaces. The orchestrator knows the flag, so asking it to "start
-ENG-123 with agy" opens an agy workspace.
-
-`agent-rules` in the root `config.yml` picks the agent from the work item when `overbridge start` has no `--agent`:
-
-```yaml
-agent: claude
-agent-rules:
-  - { agent: agy, priority: [Low, Lowest], labels: [tech-debt] }
-  - { agent: agy, parent: [ENG-100] }
-```
-
-The first rule that matches wins. When none matches, `agent` applies. Each rule sets at least one of the keys below,
-and matches when every key it sets matches one of its values, ignoring case:
-
-- **`priority`**: the item's priority name, such as Jira's `Low`. GitHub issues have no priority, so a rule with this key never matches one.
-- **`labels`**: any of the item's labels.
-- **`parent`**: any item above it, such as its epic or the epic's initiative. Write a Jira parent as its key, such as `ENG-100`, and a GitHub parent issue as `owner/repo#42`, because the rules apply to every repo.
-
-`--agent` always wins, and an existing workspace keeps its agent, so the rules apply only to a new workspace.
-`--stack` matches on the bottom item. A `--task` workspace has no item, so it gets `agent`. When `start` can't read
-the item, it says so and uses `agent`. It reads the item only when the config has rules.
-
-An agy workspace gets the same rules as a Claude one, through the files agy reads:
-
-| Claude | agy |
-| --- | --- |
-| `CLAUDE.md` in the workspace | `AGENTS.md` in the workspace, with the same text |
-| `.claude/settings.json` hooks | `.agents/hooks.json` in the workspace: the guard on every tool call, the agent-state hook on `SessionStart`, `PreInvocation`, `PostToolUse` and `Stop` |
-| Plugins from the installed overbridge | Copies of the installed `plugin/skills` and `plugin-review/skills`, plus `gh-stack`, in `.agents/skills/`. agy loads a workspace's skills only from real folders inside it, so it ignores a `skills.json` entry or a symlink that points outside |
-| Folder trust in `~/.claude.json` | The workspace folder in `trustedWorkspaces` of `~/.gemini/antigravity-cli/settings.json` |
-| `--continue`, first prompt after `--` | `--continue`, first prompt as `-i <prompt>` |
-| `SendMessage` from the orchestrator | `overbridge send <ws> '<text>'`, which types the message into the agent pane |
-
-agy starts in the workspace folder, not the first repo, because it reads `AGENTS.md` and `.agents/` only from its
-start folder up to the repo root. The workspace folder holds no repo, so none of these files lands in a worktree.
-The guard translates agy's tools to the Claude tools it checks: `read_file`, `write_file`, `edit_file`, `run_command`,
-and `run_workflow` in agy CLI 1.5, and older names such as `view_file` and `write_to_file`. It checks any path argument
-of a tool it does not know as a write, and it blocks writes to `.agents`. To allow a call, the guard prints nothing, which
-leaves the call to agy's own permission check. agy reads `{}` as a deny with an empty reason.
-
-Not there yet for agy: the context gauge and usage limits (both read Claude's statusline), and the orchestrator
-hearing when an agy workspace finishes.
+Each workspace runs Claude Code (`claude`), the only value of the `agent` key in the root `config.yml` and of
+`--agent` on `overbridge start` and `overbridge new`. `agent-rules` in the root `config.yml` picks a new workspace's
+agent from its work item (`priority`, `labels` or `parent`) when `start` has no `--agent`.
 
 ### Zero-comments mode
 
@@ -636,7 +590,7 @@ Switch it on in any of three places; the narrowest wins:
 - `defaults.agent.zero-comments: true` in the root `config.yml`, for every repo (`owners.<owner>` and `repos.<name>` work too).
 
 A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
-on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
+on, the generated `CLAUDE.md` has a "Zero-comments mode" section, `overbridge ship prepare` prints
 `"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `pickup` skills follow it.
 
 The last step before shipping is the comments mode of the `propose-changes` skill (the retired `comment-recommend`): it lists the few comments that would earn their place (three per file at most) and submits them with `overbridge propose add-comments`, so the user approves, denies, changes or edits each one in the review pane (see Propose changes below). Approved comments are an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `pickup` and `merge-main` run it too, which is how watch tasks reach it. The `comment_recommend_table` and `comment_recommend_apply` tools (no CLI subcommand) refuse while the mode is off.
@@ -654,7 +608,7 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 | `propose status` / `propose clear` | the same result without waiting; forget decided proposals |
 | `propose withdraw <id>` (`propose_withdraw`) | remove one open proposal without touching any file; refused once it is decided or already applied |
 
-`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`; a change the file already holds is approved as it is), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json`. `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
+`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`; a change the file already holds is approved as it is), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (put in the workspace's inbox when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json`. `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
 A nudge backs the rule up (`crates/ob-comments`, `crates/ob-hook/src/zero_comments.rs`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
@@ -902,8 +856,8 @@ defaults:
    `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Stats tab sum by hour.
 5. **Wake.** An agent never waits on a busy queue. Its check waits at most `check-wake.agent-wait-seconds` (30), then
    keeps its place as a detached run and exits 75, and the agent ends its turn. `check --changed` queues its remaining
-   steps the same way and lists them as `queued`. When every check of the call has ended, the watch tick types the
-   results into the agent, with a file under the workspace's scratch folder holding each output. An agent that rests
+   steps the same way and lists them as `queued`. When every check of the call has ended, the watch tick puts the
+   results in the agent's inbox, with a file under the workspace's scratch folder holding each output. An agent that rests
    `check-wake.icebox-after-minutes` (10) with only queued checks is iceboxed, keeping its unsaved work and its checks,
    and is thawed with the results. `check-wake: false` turns this off.
 5. **Quick checks.** A check whose own passing runs took under `skip-queue-seconds` (the median of its last runs,
@@ -1077,7 +1031,7 @@ is no token to store in the config. A branch names its item when it contains the
 ### File links
 
 Every agent writes a file reference as a markdown link, with an absolute path and a line wherever the point is
-one spot in the file. The workspace `CLAUDE.md` (and agy's `AGENTS.md`) and the orchestrator's brief say how,
+one spot in the file. The workspace `CLAUDE.md` and the orchestrator's brief say how,
 from the `ide` of the workspace's first repo that sets one, else the root `defaults`, else `$OVERBRIDGE_IDE`
 when it names an ide. With none of those, the brief has no file links section. With `ide: zed`:
 
@@ -1098,7 +1052,7 @@ want to commit an `overbridge.yml` to, and for settings that are yours rather th
 
 ```yaml
 version: 1
-agent: claude         # the agent a new workspace runs: claude or agy (see Agents)
+agent: claude         # the agent a new workspace runs: claude (see Agent)
 defaults:             # under every repo's overbridge.yml
   ide: zed
   project-management:
@@ -1363,7 +1317,7 @@ jq '.viewer as $me | [.prs[] | select(.table == "reviews") | . as $p
 ### Key bindings
 
 `bindings` in the root `config.yml` gives a key the sidebar, the Tickets tab (`@work`) or the Pull Requests tab (`@prs`)
-does not use itself a command to run or a text to type into an agent. Like hooks and buttons, it is read only from the
+does not use itself a command to run or a text to send to an agent. Like hooks and buttons, it is read only from the
 root `config.yml`, because a key press runs it.
 
 ```yaml
@@ -1389,10 +1343,9 @@ bindings:
   after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
   shows. The limit follows the command itself: a process it leaves in the background (`cmd &`) keeps running, and the pane
   stops waiting for it once the command has exited.
-- **`send`** types its text into an agent pane and submits it, as if you had typed it: into `to` (an orchestration tab such
-  as `@root`), else into the workspace the row stands for. The text may not start with `!`, which would run a shell command
-  outside the guard. An iceboxed workspace, one with no agent pane in the session, and an agent that is asking you
-  something (a permission or a question, which the Enter would answer unseen) are reported in the footer instead.
+- **`send`** puts its text in an inbox: `to`'s (`@root`, the one orchestration tab that runs an agent), else that of the workspace the
+  row stands for. The agent reads it there, so a leading slash command is text to the agent and is not run. The text may
+  not start with `!`. An iceboxed or missing workspace is reported in the footer instead.
 - **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text, trimmed, reaches `run` as
   `$OVERBRIDGE_INPUT` and is appended to `send` after a space; an empty answer does nothing. The prompt keeps the row it
   was opened on, so a list that moves while you type never sends the text to another row (one that left the list is not
@@ -1514,7 +1467,7 @@ config that lists one is rejected):
   folder, `.git/config`, `.git/hooks`, another workspace, or a `.claude`/`.agents` folder;
 - a program inside the workspaces (an agent wrote it) or a relative program path.
 
-**Taint.** A turn is tainted when it began with a task the watch typed, began with a message from another session, or has
+**Taint.** A turn is tainted when it began with a task the watch sent, began with a message from another session, or has
 read GitHub, the web or an MCP tool (`gh pr view`, `gh issue view`, `gh api`, `curl`, `WebFetch`). A tainted request is
 shown as such, can be approved once only (never `--workspace`), and never runs from `request.allow` or a grant. A turn with
 no hook record counts as tainted. Taint is a flag for you, not a boundary: a repository file can carry an injection that no
@@ -1540,7 +1493,7 @@ push or PR since), nothing uncommitted or unpushed, and is not an admin workspac
 (`crates/ob-guard/src/rm_allow.rs`). Every other `rm` is judged as before.
 
 **Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
-Claude or agy (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
+Claude (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
 the guard blocks the commands, and the store is under the root, outside every workspace. Like the rest of the guard this is a
 fence against a mistaken or injected agent, not a sandbox against one that sets out to escape it: the user is the one gate
 that holds. The `request` block is root-only: a repo's `overbridge.yml` cannot have one.
@@ -2377,8 +2330,8 @@ writer, not a dependency for drawing.
 - **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
   removes only the files that are still its own.
-- **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`: it samples the usage of each workspace (not an orchestration tab, the session or the server). A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing. The workspace's agent is then told, typed into its pane (`overbridge send` for agy), not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`. Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
-- **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first: (1) **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none); (2) **pause**: the worst tree's workspace is paused politely: its checks and apps are stopped, a handoff is written, its tab is closed (so its agent and subagents end) and it is iceboxed with reason `paused`. Only a workspace with nothing unsaved is paused, and only from inside the multiplexer session; anything else goes straight to the next step. An idle agent (no turn in progress) is paused before a busy workspace, lowest class and biggest first, even with no heavy tree of its own. `machine.pause: false` skips this step. An idle pause has no `sleep-max-seconds` cap: it thaws on calm, and one still paused after `pause-die-seconds` (3600; 0 never) is removed, since it holds nothing unsaved and its branch is pushed (the watch recreates it if a PR needs it; a merged PR's workspace is removed by the merged-PR sweep as usual). A paused workspace is thawed by the loop, one per calm step after any sleeper (a workspace you thawed or froze yourself is left alone), and a busy workspace's pause also ends after `sleep-max-seconds`; (3) **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step; (4) **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal). Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by priority class (lowest first), then a check, lint, test or benchmark before another build tool before any other tree, then the biggest by the scarce resource, then the shortest running (least work lost). A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. Each kill or sleep is typed into the owning agent's pane (`overbridge send` for agy) with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
+- **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`: it samples the usage of each workspace (not an orchestration tab, the session or the server). A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing. The workspace's agent is then told, through its inbox, not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`. Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
+- **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first: (1) **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none); (2) **pause**: the worst tree's workspace is paused politely: its checks and apps are stopped, a handoff is written, its tab is closed (so its agent and subagents end) and it is iceboxed with reason `paused`. Only a workspace with nothing unsaved is paused, and only from inside the multiplexer session; anything else goes straight to the next step. An idle agent (no turn in progress) is paused before a busy workspace, lowest class and biggest first, even with no heavy tree of its own. `machine.pause: false` skips this step. An idle pause has no `sleep-max-seconds` cap: it thaws on calm, and one still paused after `pause-die-seconds` (3600; 0 never) is removed, since it holds nothing unsaved and its branch is pushed (the watch recreates it if a PR needs it; a merged PR's workspace is removed by the merged-PR sweep as usual). A paused workspace is thawed by the loop, one per calm step after any sleeper (a workspace you thawed or froze yourself is left alone), and a busy workspace's pause also ends after `sleep-max-seconds`; (3) **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step; (4) **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal). Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by priority class (lowest first), then a check, lint, test or benchmark before another build tool before any other tree, then the biggest by the scarce resource, then the shortest running (least work lost). A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its
   workspace. A folder holds a workspace when it has a worktree, `.claude`, or `.agents`. A folder that such a process

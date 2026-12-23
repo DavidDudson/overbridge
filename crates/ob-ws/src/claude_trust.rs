@@ -3,11 +3,11 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value as Json};
 
-use crate::agy::{pretty, real_path, write_atomic};
+use crate::agent_settings::pretty;
 
 const TRUST_KEY: &str = "hasTrustDialogAccepted";
 
@@ -25,6 +25,35 @@ pub enum ClaudeTrustError {
         #[source]
         source: io::Error,
     },
+}
+
+/// Write `file` through a sibling and a rename, so a Claude starting at the same moment never reads half of it.
+fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
+    let mut tmp = file.as_os_str().to_owned();
+    tmp.push(format!(".{}.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    fs::write(&tmp, text)?;
+
+    fs::rename(&tmp, file)
+}
+
+/// `path` with every symlink resolved, for a path that may not exist yet: the deepest existing ancestor is resolved and the missing tail
+/// re-appended. None for a dangling symlink on the way, since where a write through it lands is unknown.
+fn real_path(path: &Path) -> Option<PathBuf> {
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = path.to_path_buf();
+
+    loop {
+        if let Ok(resolved) = fs::canonicalize(&cur) {
+            return Some(tail.iter().rev().fold(resolved, |acc, part| acc.join(part)));
+        }
+
+        if fs::symlink_metadata(&cur).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return None;
+        }
+        tail.push(cur.file_name()?.to_owned());
+        cur = cur.parent()?.to_path_buf();
+    }
 }
 
 fn update_projects(

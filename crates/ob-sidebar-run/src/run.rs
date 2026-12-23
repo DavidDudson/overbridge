@@ -9,14 +9,16 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Notice, push};
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
+use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::review_approved;
 use ob_section::Section as _;
 use ob_sidebar::{Layout, OrchestrationTab, QueueView};
 use ob_view::read::pid_alive;
-use ob_ws::find_pane;
 use serde_json::Value;
 
 use crate::actions::{MuxActions, Site};
@@ -494,7 +496,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         remove: io.remove,
     };
     let source = binding_source(env.root.join("config.yml"));
-    let mut facts = binding_facts(env, mux, &meta, &program, Rc::clone(&source));
+    let mut facts = binding_facts(env, &meta, &program, Rc::clone(&source));
 
     facts.item = own_item(&meta, own);
 
@@ -688,12 +690,12 @@ fn binding_source(file: PathBuf) -> Rc<RefCell<BindingSource<'static>>> {
 
 fn binding_facts<'a>(
     env: &Env,
-    mux: &'a dyn Mux,
     meta: &Path,
     program: &[String],
     source: Rc<RefCell<BindingSource<'static>>>,
 ) -> Facts<'a> {
-    let (agent_dir, state) = (meta.join("agent"), meta.join("state.json"));
+    let state = meta.join("state.json");
+    let (known, inboxes) = (state.clone(), meta.to_path_buf());
 
     Facts {
         reload: Box::new(move || source.borrow_mut().sidebar_after_reload()),
@@ -705,19 +707,26 @@ fn binding_facts<'a>(
                 .and_then(|record| record.get("iceboxed"))
                 .is_some_and(|mark| !mark.is_null())
         }),
-        waiting: Box::new(move |ws| {
-            read_state_file(&agent_dir.join(format!("{ws}.json")))
-                .get("state")
-                .and_then(Value::as_str)
-                == Some("waiting")
+        deliver: Box::new(move |ws, text| {
+            if is_orchestration_tab(ws) && !runs_agent(ws) {
+                return Err(format!("{ws} runs no agent"));
+            }
+            // an orchestration tab has no workspace record
+            if !is_orchestration_tab(ws)
+                && read_state_file(&known)
+                    .get("workspaces")
+                    .and_then(|all| all.get(ws))
+                    .is_none()
+            {
+                return Err(format!("there is no workspace {ws}"));
+            }
+
+            if push(&inboxes, ws, Notice::Message, text, &SystemPace) {
+                Ok(())
+            } else {
+                Err(format!("could not write {ws}'s inbox"))
+            }
         }),
-        type_text: Box::new(
-            move |ws, text| match find_pane(&mux.list_panes(), ws, "claude") {
-                Some(found) if mux.send_text(&found.id, text) => Ok(()),
-                Some(_) => Err("could not type into the agent pane".to_owned()),
-                None => Err(format!("{ws} has no agent pane")),
-            },
-        ),
         env: vec![
             (
                 "OVERBRIDGE_ROOT".to_owned(),

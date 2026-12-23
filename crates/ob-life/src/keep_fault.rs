@@ -168,6 +168,7 @@ pub(crate) fn workspace_fault(record: Option<&Value>) -> Option<String> {
         return Some(fault);
     }
 
+    // `agy` passes so that a workspace made for it still lists and can be removed
     if let Some(agent) = map
         .get("agent")
         .filter(|agent| !matches!(agent.as_str(), Some("claude" | "agy")))
