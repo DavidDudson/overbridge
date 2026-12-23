@@ -10,6 +10,7 @@ use rustix::stdio::{stdin, stdout};
 use rustix::termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetattr};
 
 use crate::editor::open_editor;
+use crate::error::DecideError;
 use crate::input::{Input, decode};
 use crate::text::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 use crate::ui::{Action, Room, UiState, body_height, body_of, current_of, screen, settle, step};
@@ -22,7 +23,7 @@ pub struct Pane<'pane> {
     pub meta: &'pane std::path::Path,
     pub ws: &'pane str,
     /// Asks the daemon to decide the proposal at its revision; the error says why it did not.
-    pub remote: &'pane dyn Fn(u64, u64, &Action) -> Result<(), String>,
+    pub remote: &'pane dyn Fn(u64, u64, &Action) -> Result<(), DecideError>,
 }
 
 impl std::fmt::Debug for Pane<'_> {
@@ -196,8 +197,17 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
                     line,
                 ));
             }
-            *state = settle(state.clone(), &read_batch(pane.meta, pane.ws));
-            state.notice = decided.err().filter(|_| !applied);
+            let after = read_batch(pane.meta, pane.ws);
+            // a lost answer may still have decided it, so only a proposal left as it was is reported
+            let unchanged = after.proposals.iter().any(|item| {
+                item.id == proposal.id && item.rev == proposal.rev && item.status == Status::Pending
+            });
+
+            *state = settle(state.clone(), &after);
+            state.notice = decided
+                .err()
+                .filter(|_| unchanged)
+                .map(|why| why.to_string());
         }
     }
 
@@ -306,7 +316,7 @@ mod tests {
             if daemon_up {
                 Ok(())
             } else {
-                Err("no daemon".to_owned())
+                Err(DecideError::Unreachable)
             }
         };
         let editor = |file: &Path, line: u64| {
@@ -349,7 +359,9 @@ mod tests {
     #[test]
     fn a_refused_decision_says_why_until_the_next_key() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let remote = |_: u64, _: u64, _: &Action| Err("needs the human token".to_owned());
+        let remote = |_: u64, _: u64, _: &Action| {
+            Err(DecideError::Refused("needs the human token".to_owned()))
+        };
         let pane = Pane {
             meta: dir.path(),
             ws: "w1",
@@ -373,6 +385,36 @@ mod tests {
             [after("y"), after("j")],
             [Some("needs the human token".to_owned()), None]
         );
+    }
+
+    #[test]
+    fn a_lost_answer_for_an_applied_decision_reports_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = dir.path();
+        let remote = |_: u64, _: u64, _: &Action| {
+            drop(update_batch::<ModelError>(meta, "w1", |mut batch| {
+                batch.proposals[0].status = Status::Approved;
+                Ok(batch)
+            }));
+
+            Err(DecideError::Indeterminate("no answer".to_owned()))
+        };
+        let pane = Pane {
+            meta,
+            ws: "w1",
+            remote: &remote,
+        };
+
+        seed(meta);
+
+        let mut state = settle(UiState::initial(), &read_batch(meta, "w1"));
+        let input = Input::Key("y".to_owned());
+
+        assert!(matches!(
+            handle(&pane, &|_, _| None, &mut state, &input),
+            Flow::Stay
+        ));
+        assert_eq!(state.notice, None);
     }
 
     #[test]

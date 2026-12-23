@@ -16,4 +16,4 @@ pub use model::{
     Status, add, decide, result_of, revise,
 };
 pub use review::{Clock, ReviewError, Reviewed, review, review_title, show_review, type_into};
-pub use store::{UpdateError, read_batch, update_batch};
+pub use store::{UpdateError, lock_decisions, read_batch, update_batch};
