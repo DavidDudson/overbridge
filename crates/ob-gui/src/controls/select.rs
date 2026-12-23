@@ -2,14 +2,15 @@
 
 use gpui::{
     App, AppContext as _, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
+    KeyDownEvent, Keystroke, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
+    div, px,
 };
 use gpui_component::select::{SearchableVec, Select as LibrarySelect, SelectEvent, SelectState};
 use gpui_component::{FocusableExt as _, IndexPath};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::{paint, ringed};
+use super::{paint, ringed_field};
 
 pub(crate) type State = SelectState<SearchableVec<SharedString>>;
 
@@ -20,7 +21,7 @@ const fn filtered(options: usize) -> bool {
     options > UNFILTERED
 }
 
-/// The next option after `selected`, wrapping, that starts with `typed`.
+/// The next option after `selected`, wrapping, that starts with `typed`; none when that is `selected` itself.
 fn jump(options: &[SharedString], selected: Option<usize>, typed: &str) -> Option<usize> {
     let first = selected.map_or(0, |index| index.saturating_add(1));
     let typed = typed.to_lowercase();
@@ -31,21 +32,29 @@ fn jump(options: &[SharedString], selected: Option<usize>, typed: &str) -> Optio
         .skip(first)
         .take(options.len())
         .find_map(|(index, option)| option.to_lowercase().starts_with(&typed).then_some(index))
+        .filter(|index| Some(*index) != selected)
 }
 
-/// Selects the option `typed` jumps to and tells the subscribers.
+/// Selects the option the typed character jumps to and tells the subscribers.
 fn type_to(
     state: &Entity<State>,
     options: &[SharedString],
-    typed: &str,
+    keystroke: &Keystroke,
     window: &mut Window,
     cx: &mut App,
 ) {
+    let held = keystroke.modifiers;
+    let chord = held.control || held.alt || held.platform || held.function;
+    let typed = keystroke.key_char.as_deref();
+    let Some(typed) = typed.filter(|typed| !chord && !typed.trim().is_empty()) else {
+        return;
+    };
     state.update(cx, |state, cx| {
         let selected = state.selected_index(cx).map(|index| index.row);
         let Some(row) = jump(options, selected, typed) else {
             return;
         };
+        cx.stop_propagation();
         let index = IndexPath::default().row(row);
         state.set_selected_index(Some(index), window, cx);
         cx.emit(SelectEvent::Confirm(options.get(row).cloned()));
@@ -132,6 +141,13 @@ impl RenderOnce for Select {
             .h(px(f32::from(size::CONTROL)))
             .child(trigger);
         let (state, options) = (self.state, self.options);
+        // Taken while the menu is closed: an open one hands its focus to the list, and Escape could not undo a commit.
+        let trigger_focus = window
+            .use_keyed_state(("select-trigger", state.entity_id()), cx, |_, cx| {
+                state.read(cx).focus_handle(cx)
+            })
+            .read(cx)
+            .clone();
         // A filtered list takes typing into its filter row.
         let jumps = !filtered(options.len()) && !self.disabled;
         div()
@@ -145,15 +161,11 @@ impl RenderOnce for Select {
                     .text_color(colour(Token::Ink))
                     .child(self.label),
             )
-            .child(ringed(trigger, focused.then(|| colour(Token::Focus))))
+            .child(ringed_field(trigger, focused.then(|| colour(Token::Focus))))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let keystroke = &event.keystroke;
-                let Some(typed) = keystroke.key_char.as_deref().filter(|typed| {
-                    jumps && !keystroke.modifiers.control && !typed.trim().is_empty()
-                }) else {
-                    return;
-                };
-                type_to(&state, &options, typed, window, cx);
+                if jumps && trigger_focus.is_focused(window) {
+                    type_to(&state, &options, &event.keystroke, window, cx);
+                }
             })
     }
 }
@@ -181,6 +193,7 @@ mod tests {
             (Some(1), "O", Some(3)),
             (Some(3), "o", Some(1)),
             (Some(0), "z", None),
+            (Some(0), "h", None),
         ];
 
         for (selected, typed, expected) in cases {

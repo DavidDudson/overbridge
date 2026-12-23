@@ -32,8 +32,21 @@ pub(crate) const fn ring_token(fill: Option<Token>) -> Token {
 
 /// `control` under its 2px focus ring, drawn inside its edge so a scrolling parent cannot clip it.
 pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
-    let frame = div().relative().flex().flex_none().child(control);
-    let frame = match ring {
+    // A column parent stretches its children. The frame inside this row keeps the control's width, and the ring with it.
+    div()
+        .flex()
+        .flex_none()
+        .child(framed(div().relative().flex().flex_none(), control, ring))
+}
+
+/// As [`ringed`], for a field, which takes its parent's width.
+pub(crate) fn ringed_field(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
+    framed(div().relative().w_full(), control, ring)
+}
+
+fn framed(frame: Div, control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
+    let frame = frame.child(control);
+    match ring {
         Some(colour) => frame.child(
             div()
                 .absolute()
@@ -45,9 +58,7 @@ pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div
                 .border_color(colour),
         ),
         None => frame,
-    };
-    // A column parent stretches its children. The frame inside this row keeps the control's width, and the ring with it.
-    div().flex().flex_none().child(frame)
+    }
 }
 
 /// The focus handle of a wrapper around a library widget that keeps its own to itself, and whether the keyboard has

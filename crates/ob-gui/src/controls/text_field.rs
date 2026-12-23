@@ -10,7 +10,7 @@ use gpui_component::{ActiveTheme as _, FocusableExt as _, Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::{paint, ringed};
+use super::{paint, ringed_field};
 use crate::agent_status::AgentState;
 use crate::lucide::Lucide;
 
@@ -139,7 +139,7 @@ impl RenderOnce for TextField {
                     .text_color(colour(Token::Ink))
                     .child(self.label),
             )
-            .child(ringed(input, ring.map(colour)))
+            .child(ringed_field(input, ring.map(colour)))
             .when_some(self.error, |field, message| {
                 let glyph = svg()
                     .path(AgentState::Failed.asset().0)
