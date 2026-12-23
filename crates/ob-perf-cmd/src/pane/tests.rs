@@ -266,7 +266,7 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
 
     let shown = screen(&pane);
 
-    assert!(shown.contains("perf.json unreadable: showing the last views"));
+    assert!(shown.contains("perf.json unreadable: EOF while parsing an object at line 1 column 1"));
     assert!(shown.contains("Stats dashboard · 24h"));
 }
 

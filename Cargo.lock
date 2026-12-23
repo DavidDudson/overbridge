@@ -5517,6 +5517,7 @@ dependencies = [
 name = "ob-perf"
 version = "2.10.1"
 dependencies = [
+ "num-traits",
  "ob-history",
  "ob-table",
  "ob-termtext",
@@ -5529,6 +5530,7 @@ dependencies = [
 name = "ob-perf-cmd"
 version = "2.10.1"
 dependencies = [
+ "ob-history",
  "ob-pane",
  "ob-perf",
  "ob-table",

@@ -20,6 +20,7 @@ const LEGEND: &str = "j/k move   g/G ends   v view   r reload   q quit   w windo
 pub struct MachineLast {
     #[serde(rename = "memTotalKb")]
     pub mem_total_kb: f64,
+    #[serde(deserialize_with = "crate::whole::whole")]
     pub at: i64,
 }
 

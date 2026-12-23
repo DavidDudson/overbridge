@@ -27,7 +27,7 @@ const START_WINDOW: usize = 1;
 /// How often a pane that is not the focused tab asks obd for fresh views.
 const HIDDEN_POLL_MS: i64 = 30_000;
 
-const UNREADABLE: &str = "perf.json unreadable: showing the last views";
+const UNREADABLE: &str = "perf.json unreadable";
 
 /// What the pane needs of the machine around it.
 pub trait Host {
@@ -315,15 +315,15 @@ impl<'a> PerfPane<'a> {
         let before = self.keys();
 
         match load(&self.file) {
-            Some(views) => {
+            Ok(views) => {
                 self.views = views;
                 self.loaded = modified;
-                if self.notice == UNREADABLE {
+                if self.notice.starts_with(UNREADABLE) {
                     self.notice.clear();
                 }
                 self.keep_selection(&before);
             }
-            None => UNREADABLE.clone_into(&mut self.notice),
+            Err(why) => self.notice = format!("{UNREADABLE}: {why} (showing the last views)"),
         }
     }
 

@@ -68,6 +68,7 @@ pub struct UsageGroup {
 /// One process sample.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct UsageSnapshot {
+    #[serde(deserialize_with = "crate::whole::whole")]
     pub at: i64,
     pub groups: Vec<UsageGroup>,
 }
