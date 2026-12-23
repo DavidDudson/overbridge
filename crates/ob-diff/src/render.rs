@@ -292,6 +292,20 @@ fn file_tag(file: &AnalyzedFile) -> String {
     }
 }
 
+/// An instruction file is read whole: an outline would hide most of it.
+fn whole_cap(file: &AnalyzedFile, max_whole: usize) -> usize {
+    if changes_instructions(file) {
+        usize::MAX
+    } else {
+        max_whole
+    }
+}
+
+/// Said when the header alone would not show that a file's mode changed.
+fn mode_changed(file: &AnalyzedFile) -> bool {
+    file.mode_change && (file.hunks.is_empty() || changes_instructions(file))
+}
+
 /// A new or deleted file: its outline down one side, and how much of it was left out.
 fn whole_file_rows(
     pred: &Patterns,
@@ -311,6 +325,7 @@ fn whole_file_rows(
             }
         })
         .collect();
+    let max_whole = whole_cap(file, max_whole);
     let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
     let mut rows: Vec<String> = outlined
         .iter()
@@ -349,6 +364,10 @@ fn render_file(
 
     if file.binary {
         body.push(format!("{DIM} binary file differs{RESET}"));
+    }
+
+    if mode_changed(file) {
+        body.push(format!("{DIM} mode changed{RESET}"));
     }
 
     if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
@@ -572,6 +591,7 @@ fn whole_file_side_rows(
             }
         })
         .collect();
+    let max_whole = whole_cap(file, max_whole);
     let shown = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
     let mut rows: Vec<SideRow> = shown
         .iter()
@@ -679,6 +699,10 @@ fn side_rows_in(
     }
     let mut rows = Vec::new();
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
+
+    if mode_changed(file) {
+        rows.push(SideRow::Note("mode changed".to_owned()));
+    }
 
     for handle in &file.hunks {
         if has_signal(handle) {

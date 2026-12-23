@@ -207,8 +207,17 @@ const INSTRUCTION_FILES: [&str; 5] = [
     "copilot-instructions.md",
 ];
 
-const INSTRUCTION_DIRS: [&str; 9] = [
-    "skills", ".claude", ".agents", ".cursor", "prompt", "prompts", "commands", "agents", "rules",
+const INSTRUCTION_DIRS: [&str; 10] = [
+    "skills",
+    ".claude",
+    ".agents",
+    ".cursor",
+    ".windsurf",
+    "prompt",
+    "prompts",
+    "commands",
+    "agents",
+    "rules",
 ];
 
 /// Editor rule files that are instructions wherever they sit.

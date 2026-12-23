@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use ob_diff::{
     AnalyzedFile, DiffError, FileDiff, FileFacts, FocusOptions, LineKind, Noise, Token, analyze,
-    changes, is_instruction_file, parse_diff,
+    changes, focused_diff, is_instruction_file, parse_diff, side_rows,
 };
 
 /// One run of changed lines, between a line of context either side.
@@ -282,6 +282,43 @@ fn renaming_away_from_an_instruction_file_still_shows() -> Result<(), DiffError>
     Ok(())
 }
 
+/// The mini diff and the side-by-side rows of a diff, as one text each.
+fn rendered(diff: &str) -> Result<[String; 2], DiffError> {
+    let options = FocusOptions::default();
+    let rows = analyze(&parse_diff(diff)?, &options)?
+        .iter()
+        .map(|file| side_rows(file, 2, 2))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok([focused_diff(diff, &options)?, format!("{rows:?}")])
+}
+
+#[test]
+fn shows_a_new_instruction_file_whole() -> Result<(), DiffError> {
+    let body: String = (1..=30).map(|num| format!("+step {num}\n")).collect();
+    let diff = format!(
+        "diff --git a/SKILL.md b/SKILL.md\nnew file mode 100644\n--- /dev/null\n+++ b/SKILL.md\n@@ -0,0 +1,30 @@\n{body}"
+    );
+    let shown =
+        rendered(&diff)?.map(|text| (text.contains("step 29"), text.contains("more lines")));
+
+    assert_eq!(shown, [(true, false), (true, false)]);
+
+    Ok(())
+}
+
+#[test]
+fn says_that_an_instruction_file_changed_mode() -> Result<(), DiffError> {
+    let diff = "diff --git a/.claude/commands/x.md b/.claude/commands/x.md\nold mode 100644\nnew mode 100755\n";
+
+    assert_eq!(
+        rendered(diff)?.map(|text| text.contains("mode changed")),
+        [true, true]
+    );
+
+    Ok(())
+}
+
 #[test]
 fn knows_an_instruction_file_by_its_path() {
     let table = [
@@ -297,6 +334,7 @@ fn knows_an_instruction_file_by_its_path() {
         ("app/.windsurfrules", true),
         ("docs/guide.md", false),
         ("src/commands/run.rs", false),
+        (".windsurf/workflows/deploy.md", true),
         (".claude/settings.json", false),
     ];
     let got = table.map(|(path, _)| (path, is_instruction_file(path)));
