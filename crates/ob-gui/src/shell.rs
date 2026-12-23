@@ -5,9 +5,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, IntoElement, KeyDownEvent,
-    Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
+    Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px, rgb,
 };
-use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
+use gpui::{
+    InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
@@ -40,7 +42,7 @@ use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
-use crate::{gallery, stub};
+use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
@@ -1023,7 +1025,7 @@ impl Shell {
     }
 
     /// The gallery over the whole window while it is open.
-    fn gallery_layer(&self) -> Option<Div> {
+    fn gallery_layer(&self) -> Option<Stateful<Div>> {
         self.gallery.then(|| {
             let rows = gallery::rows(
                 &self.theme,
@@ -1032,16 +1034,20 @@ impl Shell {
                 self.stats.p95_micros(),
             );
             div()
+                .id("gallery")
                 .absolute()
                 .size_full()
+                .overflow_y_scroll()
                 .bg(rgb(self.theme.color(Token::Background).hex()))
-                .child(lines_view::lines(&rows, &self.theme))
+                .child(component_gallery::section())
+                .child(lines_view::listed(&rows, &self.theme))
         })
     }
 
     /// Draws with `theme` from the next frame: the shell's own colours at once, and each diff pane the next time it opens.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
+        kit::apply(&theme, cx);
         self.theme = theme;
         cx.notify();
     }
@@ -1392,6 +1398,7 @@ impl Shell {
             .font_family(crate::fonts::UI)
             .flex()
             .track_focus(&self.focus)
+            .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.on_leader(event, cx)
                     || this.on_pane_chord(event, window, cx)

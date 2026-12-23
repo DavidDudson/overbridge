@@ -47,7 +47,10 @@ crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
 # 462: +6 for the diff pane's syntax colours (#1077): tree-sitter, tree-sitter-highlight, tree-sitter-language,
 # streaming-iterator and the rust and json grammars.
-max-unique-crates = 462
+# 526: gpui-component 1.1.0 (#1941) with its base, assets and macro crates and what they pull in (html5ever, ropey,
+# lsp-types, notify, rust-i18n and others). Its five proc-macros: gpui-component-macros, gpui-pre-macros,
+# rust-i18n-macro, enum-iterator-derive and paste.
+max-unique-crates = 526
 proc-macro-allow = [
   "async-recursion",
   "async-trait",
@@ -57,18 +60,23 @@ proc-macro-allow = [
   "displaydoc",
   "document-features",
   "enumflags2_derive",
+  "enum-iterator-derive",
   "enumn",
   "futures-macro",
+  "gpui-component-macros",
   "gpui-macros",
+  "gpui-pre-macros",
   "gpui_derive_refineable",
   "macro_rules_attribute-proc_macro",
   "multiversion-macros",
   "multiversion_no_op",
+  "paste",
   "pastey",
   "phf_macros",
   "pin-project-internal",
   "profiling-procmacros",
   "ref-cast-impl",
+  "rust-i18n-macro",
   "rustversion",
   "schemars_derive",
   "serde_derive",

@@ -27,6 +27,11 @@ pub(crate) fn scrolled(
         .track_scroll(scroll)
 }
 
+/// The rows of `rows` at their own height, for a parent that scrolls them with what is above.
+pub(crate) fn listed(rows: &[ViewLine], theme: &Theme) -> Div {
+    column(rows, theme).h_auto().flex_none()
+}
+
 fn column(rows: &[ViewLine], theme: &Theme) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
 
