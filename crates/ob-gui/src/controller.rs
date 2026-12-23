@@ -31,7 +31,7 @@ pub(crate) enum Outcome {
     Notice(String),
 }
 
-const OPEN_PALETTE: &str = "ctrl-k";
+pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
 /// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,17 +197,20 @@ impl Controller {
         self.workspaces.toggle_block(block);
     }
 
-    /// Takes in a `GET /view/sidebar` body: the list is replaced, tabs of workspaces that are gone close and what changed
-    /// since the last one comes back. A body that is not a sidebar leaves the list as it was and says why.
-    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<Vec<Change>, String> {
+    /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
+    /// a sidebar leaves the list as it was and says why. Returns whether any card changed, and what changed since the last
+    /// body as notices.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
-        self.latest = sidebar::cards(&sidebar, None);
+        let cards = sidebar::cards(&sidebar, None);
+        let changed = cards != self.latest;
+        self.latest = cards;
         let latest = &self.latest;
         self.held
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
         self.arrange();
 
-        Ok(self.states.take_in(&sidebar))
+        Ok((changed, self.states.take_in(&sidebar)))
     }
 
     /// Drops what was seen, for a switch to another server: its first read posts nothing.
@@ -668,9 +671,9 @@ mod tests {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         let waiting = read(&[("a", "waiting-for-input")]);
 
-        assert_eq!(controller.apply_sidebar(&waiting), Ok(Vec::new()));
+        assert_eq!(controller.apply_sidebar(&waiting), Ok((true, Vec::new())));
         assert_eq!(controller.apply_sidebar("not json").is_err(), true);
-        assert_eq!(controller.apply_sidebar(&waiting), Ok(Vec::new()));
+        assert_eq!(controller.apply_sidebar(&waiting), Ok((false, Vec::new())));
     }
 
     #[test]
@@ -687,6 +690,16 @@ mod tests {
         assert_eq!(controller.hover("b", false), true);
         assert_eq!(placed(&controller), [after[1], after[0]]);
         Ok(())
+    }
+
+    #[test]
+    fn a_sidebar_read_says_whether_the_cards_changed() {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let one = read(&[("a", "working")]);
+
+        assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&read(&[])), Ok((true, Vec::new())));
     }
 
     #[test]
@@ -796,7 +809,7 @@ mod tests {
         press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(Vec::new()));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
 
         let names: Vec<_> = controller
             .workspaces()
