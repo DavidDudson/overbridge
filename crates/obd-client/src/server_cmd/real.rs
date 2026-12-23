@@ -1,7 +1,7 @@
 //! The process side of [`super::run`]: the daemon's socket, its pid file, signals and a detached start.
 
 use std::io::Write;
-use std::os::unix::process::CommandExt as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -161,7 +161,9 @@ impl Control for Process {
     }
 
     fn spawn(&self) -> bool {
+        clear_start_error(&self.meta);
         let Some(bin) = &self.obd else {
+            note_start_error(&self.meta, &Refusal::NoObd.to_string());
             return false;
         };
         let cmd = obd_command(bin, &self.self_cmd);
@@ -183,13 +185,15 @@ impl Control for Process {
             item.current_dir(home);
         }
 
-        item.spawn().is_ok_and(|mut child| {
-            // reaped when it exits, so this process never leaves a zombie
-            std::thread::spawn(move || {
-                let _status = child.wait().is_ok();
-            });
-            true
-        })
+        item.spawn()
+            .inspect_err(|err| note_start_error(&self.meta, &format!("{program}: {err}")))
+            .is_ok_and(|mut child| {
+                // reaped when it exits, so this process never leaves a zombie
+                std::thread::spawn(move || {
+                    let _status = child.wait().is_ok();
+                });
+                true
+            })
     }
 }
 
@@ -253,8 +257,12 @@ pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
         .envs(host.identity.iter().map(|(name, value)| (*name, value)))
         .status()
         .map_err(|err| refused(Refusal::Spawn(format!("{program}: {err}"))))?;
-    if let Some(code) = status.code().filter(|code| *code != 0) {
-        note_start_error(&host.meta, &format!("{program} exited {code}"));
+    // TERM and INT are how `server stop` ends a server
+    let stopped = [Signal::TERM, Signal::INT]
+        .iter()
+        .any(|signal| status.signal() == Some(signal.as_raw()));
+    if !status.success() && !stopped {
+        note_start_error(&host.meta, &format!("{program} ended with {status}"));
     }
 
     Ok(status.code().unwrap_or(1))

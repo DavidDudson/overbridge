@@ -140,19 +140,19 @@ pub(crate) struct Lookup<'a> {
 
 /// The links of each workspace `--by prs` reads (`ws`, or every workspace with history): a workspace claimed in
 /// `state.json` has its links built from the claims, the top cache and the repo's git remote, any other the saved
-/// snapshot. None when a claimed workspace's links cannot be built exactly as the TypeScript does.
+/// snapshot. An error when `state.json` cannot be read.
 fn links_of(
     meta: &Path,
     ws: Option<&str>,
     now: f64,
     lookup: Lookup<'_>,
     keep: bool,
-) -> Option<Vec<(String, Value)>> {
+) -> std::io::Result<Vec<(String, Value)>> {
     let Lookup { slug, gh } = lookup;
     let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => Some(serde_json::from_str(&text).ok()?),
+        Ok(text) => Some(serde_json::from_str(&text)?),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return None,
+        Err(err) => return Err(err),
     };
     let names = ws.map_or_else(
         || store::workspaces(&meta.join("history")),
@@ -160,7 +160,7 @@ fn links_of(
     );
     let src = Sources {
         meta,
-        root: meta.parent()?,
+        root: meta.parent().ok_or(std::io::ErrorKind::NotFound)?,
         slug,
         gh,
     };
@@ -189,7 +189,7 @@ fn links_of(
             out.push((name, links));
         }
     }
-    Some(out)
+    Ok(out)
 }
 
 /// `idleFromState`'s list: the workspaces that hold a repo, none when `state.json` cannot be read.
@@ -297,7 +297,7 @@ pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
         },
         false,
     )
-    .ok_or_else(|| Declined("cannot read state.json".to_owned()))?;
+    .map_err(|err| Declined(format!("cannot read state.json: {err}")))?;
     let deps = Deps {
         prices: settings.prices.clone(),
         links: Ordered::from_entries(links),
@@ -337,7 +337,11 @@ pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
         true,
     )
     .map(drop)
-    .ok_or_else(|| Declined(format!("cannot read state.json for the links of {ws}")))
+    .map_err(|err| {
+        Declined(format!(
+            "cannot read state.json for the links of {ws}: {err}"
+        ))
+    })
 }
 
 /// `overbridge review stats`'s reviewer report: the history under `meta` priced from the root config at `root`.
@@ -490,6 +494,7 @@ fn pr_links(
             },
             false,
         )
+        .ok()
     } else {
         Some(Vec::new())
     }

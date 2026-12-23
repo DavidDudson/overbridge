@@ -168,15 +168,13 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::create_dir_all(meta_dir(dir.path())).expect("meta");
         std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
+        let why = "cannot read state.json: EOF while parsing an object at line 1 column 1";
         let handle = PerfHandle::new(dir.path());
         let got = served(&answer(&handle, &Events::default(), None).await);
 
         assert_eq!(
             (got, handle.last_error()),
-            (
-                (502, json!({ "error": "cannot read state.json" })),
-                Some("cannot read state.json".to_owned())
-            )
+            ((502, json!({ "error": why })), Some(why.to_owned()))
         );
     }
 
