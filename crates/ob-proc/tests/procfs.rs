@@ -171,6 +171,40 @@ fn proc_info_reads_stat_cmdline_and_environ() {
 }
 
 #[test]
+fn a_cwd_scan_drops_exited_and_exiting_processes_only() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::write(dir.path().join("uptime"), "5000.50 100.00\n").expect("uptime");
+    let exiting = " 0 0 0 4 ";
+
+    for (pid, state, flags) in [
+        (20, "S", " 0 0 0 0 "),
+        (21, "Z", " 0 0 0 0 "),
+        (22, "R", exiting),
+    ] {
+        let stat = Stat {
+            pid,
+            comm: "git",
+            state,
+            parent: 1,
+            group: pid,
+            ticks: (0, 0),
+            nice: 0,
+            start: 1000,
+            rss: 0,
+        }
+        .line()
+        .replacen(" 0 0 0 0 ", flags, 1);
+        add_proc(dir.path(), pid, &stat, &[], &[]).expect("fake proc");
+    }
+
+    let infos = ProcFs::new(dir.path())
+        .list_proc_info(&[], true)
+        .expect("uptime readable");
+
+    assert_eq!(infos.iter().map(|info| info.pid).collect::<Vec<_>>(), [20]);
+}
+
+#[test]
 fn rss_uses_the_injected_page_size() {
     let dir = fake_proc().expect("fake proc");
     let infos = ProcFs::new(dir.path())
