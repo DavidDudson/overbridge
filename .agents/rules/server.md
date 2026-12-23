@@ -56,6 +56,7 @@ paths:
 - Only read agent state files. A relaunch request file wins over the restart policy.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::adopt_held`). A restart of obd must leave the agents running.
+- Never start a second agent while a holder runs one: the pane revives obd and waits.
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
 - Type into an agent only through `POST /session/agent-<ws>/input` (the text, then `\r`). A sender with no obd answering fails; it never falls back to a tmux pane.
 - The tmux pane is a thin client of `agent-<ws>` whenever the server is on (`OVERBRIDGE_NO_SERVER` unset); there is no opt-in variable.

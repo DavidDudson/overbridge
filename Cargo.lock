@@ -6177,6 +6177,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-pty",
+ "ob-shellview",
  "ob-spawn",
  "ob-stacks",
  "ob-sweep",
