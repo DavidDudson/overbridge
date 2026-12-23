@@ -11,6 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{self, TurnSummary};
+use crate::state::TaskKind;
 
 open_enum! {
     /// A PR's classified state (`classifyPr` in `src/top.ts`).
@@ -509,6 +510,46 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
     pub files: Vec<TurnFile>,
+}
+
+/// A task still to do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskLeft {
+    pub id: u64,
+    pub title: String,
+    pub kind: TaskKind,
+    pub started: bool,
+    pub failed: bool,
+    /// The dependencies not yet met.
+    pub waiting_on: Vec<u64>,
+}
+
+/// A task that needs outside help, or an acceptance criterion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TaskNoted {
+    pub id: u64,
+    pub title: String,
+    pub kind: TaskKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The `ac` tasks by state.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TaskAcs {
+    pub met: Vec<TaskNoted>,
+    pub skipped: Vec<TaskNoted>,
+    pub open: Vec<TaskNoted>,
+}
+
+/// `task status`: what a workspace still has to do. `left` and `blocked` exclude `ac` tasks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TaskStatus {
+    pub ws: String,
+    pub left: Vec<TaskLeft>,
+    pub blocked: Vec<TaskNoted>,
+    pub acs: TaskAcs,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.

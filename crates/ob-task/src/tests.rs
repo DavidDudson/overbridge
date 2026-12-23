@@ -1,0 +1,111 @@
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+
+use super::*;
+
+/// Tasks 1, 2 and 3, where 2 waits on 1 and 3 waits on 2.
+fn chain() -> Vec<Task> {
+    let mut tasks = Vec::new();
+
+    for after in [&[][..], &[1], &[2]] {
+        let new = New {
+            title: "step",
+            kind: TaskKind::Impl,
+            after,
+        };
+        add(&mut tasks, &new, "t0").expect("add");
+    }
+
+    tasks
+}
+
+type Change = fn(&mut Vec<Task>) -> Result<(), Refusal>;
+
+#[rstest]
+#[case::unknown(|tasks: &mut Vec<Task>| start(tasks, 9, "t1"), Refusal::Unknown(9))]
+#[case::unknown_dependency(|tasks: &mut Vec<Task>| dep(tasks, 1, 9), Refusal::Unknown(9))]
+#[case::on_itself(|tasks: &mut Vec<Task>| dep(tasks, 2, 2), Refusal::OnItself(2))]
+#[case::cycle(|tasks: &mut Vec<Task>| dep(tasks, 1, 3), Refusal::Cycle { id: 1, on: 3 })]
+#[case::waiting(|tasks: &mut Vec<Task>| start(tasks, 2, "t1"), Refusal::Waiting { id: 2, on: vec![1] })]
+#[case::no_note(|tasks: &mut Vec<Task>| resolve(tasks, 1, TaskResult::Failed, Some(" "), "t1"), Refusal::NoNote("failed".into()))]
+#[case::no_title(
+    |tasks: &mut Vec<Task>| add(tasks, &New { title: "  ", kind: TaskKind::Ack, after: &[] }, "t1").map(drop),
+    Refusal::NoTitle
+)]
+fn a_refused_change_leaves_the_list_alone(#[case] change: Change, #[case] why: Refusal) {
+    let mut tasks = chain();
+
+    assert_eq!(change(&mut tasks), Err(why));
+    assert_eq!(tasks, chain());
+}
+
+#[rstest]
+#[case::done(TaskResult::Done, true)]
+#[case::obsolete(TaskResult::Obsolete, true)]
+#[case::skipped(TaskResult::Skipped, true)]
+#[case::blocked(TaskResult::Blocked, false)]
+#[case::failed(TaskResult::Failed, false)]
+fn only_a_met_dependency_lets_the_next_task_start(
+    #[case] result: TaskResult,
+    #[case] starts: bool,
+) {
+    let mut tasks = chain();
+    resolve(&mut tasks, 1, result, Some("why"), "t1").expect("resolve");
+
+    assert_eq!(start(&mut tasks, 2, "t2").is_ok(), starts);
+}
+
+#[test]
+fn starting_a_resolved_task_reopens_it() {
+    let mut tasks = chain();
+    resolve(&mut tasks, 1, TaskResult::Done, None, "t1").expect("resolve");
+
+    start(&mut tasks, 1, "t2").expect("start");
+
+    assert_eq!(
+        (tasks[0].resolution.clone(), tasks[0].started_at.as_deref()),
+        (None, Some("t2"))
+    );
+}
+
+#[test]
+fn status_splits_left_blocked_and_criteria() {
+    let mut tasks = Vec::new();
+
+    for (title, kind, after) in [
+        ("done", TaskKind::Commit, &[][..]),
+        ("failed", TaskKind::Ci, &[]),
+        ("stuck", TaskKind::Conflict, &[]),
+        ("waits", TaskKind::Impl, &[1, 2]),
+        ("met", TaskKind::Ac, &[]),
+        ("dropped", TaskKind::Ac, &[]),
+        ("unmet", TaskKind::Ac, &[]),
+    ] {
+        add(&mut tasks, &New { title, kind, after }, "t0").expect("add");
+    }
+    for (id, result, note) in [
+        (1, TaskResult::Done, None),
+        (2, TaskResult::Failed, Some("red")),
+        (3, TaskResult::Blocked, Some("no access")),
+        (5, TaskResult::Done, None),
+        (6, TaskResult::Obsolete, Some("cut")),
+        (7, TaskResult::Blocked, Some("later")),
+    ] {
+        resolve(&mut tasks, id, result, note, "t1").expect("resolve");
+    }
+
+    let want: TaskStatus = serde_json::from_str(
+        r#"{"ws":"w",
+            "left":[
+              {"id":2,"title":"failed","kind":"ci","started":false,"failed":true,"waitingOn":[]},
+              {"id":4,"title":"waits","kind":"impl","started":false,"failed":false,"waitingOn":[2]}],
+            "blocked":[{"id":3,"title":"stuck","kind":"conflict","note":"no access"}],
+            "acs":{
+              "met":[{"id":5,"title":"met","kind":"ac"}],
+              "skipped":[{"id":6,"title":"dropped","kind":"ac","note":"cut"}],
+              "open":[{"id":7,"title":"unmet","kind":"ac","note":"later"}]}}"#,
+    )
+    .expect("status");
+
+    assert_eq!(status("w", &tasks), want);
+}
