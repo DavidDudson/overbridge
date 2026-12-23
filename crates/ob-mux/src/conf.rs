@@ -98,7 +98,7 @@ pub fn conf(
         "set -g default-terminal tmux-256color",
         "set -as terminal-overrides ',*:RGB'",
         "set -g pane-border-style fg=brightblack",
-        "set -g pane-active-border-style fg=brightblack",
+        "set -g pane-active-border-style fg=blue",
         "set -g pane-border-lines single",
     ]
     .iter()

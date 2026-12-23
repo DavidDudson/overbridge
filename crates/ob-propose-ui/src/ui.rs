@@ -22,6 +22,8 @@ pub(crate) struct UiState {
     pub mode: Mode,
     /// The text typed so far in note mode.
     pub input: String,
+    /// Why the last decision did not happen; the next key clears it.
+    pub notice: Option<String>,
 }
 
 /// What a key asks the loop to do.
@@ -59,6 +61,7 @@ impl UiState {
             top: 0,
             mode: Mode::Review,
             input: String::new(),
+            notice: None,
         }
     }
 }
@@ -91,6 +94,7 @@ pub(crate) fn settle(state: UiState, batch: &Batch) -> UiState {
         top: 0,
         mode: Mode::Review,
         input: String::new(),
+        notice: None,
     }
 }
 
@@ -500,6 +504,8 @@ pub(crate) fn screen(state: &UiState, batch: &Batch, rows: usize, cols: usize) -
             "change> {}█   Enter sends it to the agent, Esc cancels",
             state.input
         )
+    } else if let Some(why) = &state.notice {
+        colorize(&format!("not done: {}", safe(why)), RED)
     } else if shown.is_some() {
         FOOTER.to_owned()
     } else {

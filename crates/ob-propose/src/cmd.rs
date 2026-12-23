@@ -11,7 +11,7 @@ use crate::apply::ApplyMode;
 use crate::classify::{Kind, classify, code_refusal, parse_patch};
 use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
 use crate::review::{Clock, review};
-use crate::store::{read_batch, update_batch};
+use crate::store::{UpdateError, read_batch, update_batch};
 
 /// The words `ob` runs in Rust.
 pub const ROUTES: &[&[&str]] = &[
@@ -464,16 +464,24 @@ fn status(env: &Env<'_>) -> Reply {
     )
 }
 
+/// Empties the batch but keeps its next id: an id used twice would get the first decision's answer back.
 fn clear(env: &Env<'_>) -> Reply {
-    if !read_batch(env.meta, env.ws).is_done() {
-        return Reply::refused("proposals are still open: review them first");
+    let cleared = update_batch::<String>(env.meta, env.ws, |mut batch| {
+        if !batch.is_done() {
+            return Err("proposals are still open: review them first".to_owned());
+        }
+
+        batch.proposals.clear();
+        batch.waiter = None;
+
+        Ok(batch)
+    });
+
+    match cleared {
+        Ok(_) => Reply::json(0, &json!({"ok": true})),
+        Err(UpdateError::Refused(why)) => Reply::refused(&why),
+        Err(error) => Reply::thrown(&error.to_string()),
     }
-
-    drop(std::fs::remove_file(
-        env.meta.join("propose").join(format!("{}.json", env.ws)),
-    ));
-
-    Reply::json(0, &json!({"ok": true}))
 }
 
 fn open(env: &Env<'_>) -> Reply {
