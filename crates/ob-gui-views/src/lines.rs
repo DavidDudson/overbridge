@@ -61,5 +61,5 @@ pub(crate) fn step(cursor: usize, delta: isize, len: usize) -> usize {
 pub(crate) fn error_line(error: &str) -> ViewLine {
     let flat: String = error.chars().filter(|ch| !ch.is_control()).collect();
 
-    ViewLine::plain(format!("! {flat}"), Token::Danger)
+    ViewLine::plain(format!("! {flat}"), Token::StatusFailed)
 }

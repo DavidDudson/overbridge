@@ -66,7 +66,7 @@ fn with_cursor(mut lines: Vec<ViewLine>, row: usize, col: usize) -> Vec<ViewLine
         .iter()
         .flat_map(|span| span.text.chars().map(|ch| (ch, span.token)))
         .collect();
-    cells.insert(col.min(cells.len()), (CURSOR, Token::Accent));
+    cells.insert(col.min(cells.len()), (CURSOR, Token::Signal));
     let mut spans: Vec<Span> = Vec::new();
     for (ch, token) in cells {
         match spans.last_mut() {
@@ -135,17 +135,17 @@ impl ComposerHost {
         if !view.suggestions.is_empty() {
             lines.push(ViewLine::plain(
                 view.suggestions.join("  "),
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
         }
         if view.queued > 0 {
             lines.push(ViewLine::plain(
                 format!("{} queued", view.queued),
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
         }
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
         lines
@@ -241,10 +241,7 @@ mod tests {
     #[test]
     fn the_cursor_bar_sits_in_front_of_its_cell() {
         let lines = vec![ViewLine {
-            spans: vec![
-                Span::new("> ", Token::Accent),
-                Span::new("abc", Token::Foreground),
-            ],
+            spans: vec![Span::new("> ", Token::Signal), Span::new("abc", Token::Ink)],
             selected: false,
         }];
 

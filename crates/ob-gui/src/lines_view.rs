@@ -38,9 +38,9 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
         .overflow_hidden()
         .children(rows.iter().map(|row| {
             let background = if row.selected {
-                Token::Selection
+                Token::Selected
             } else {
-                Token::Background
+                Token::Deck
             };
 
             div()

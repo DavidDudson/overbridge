@@ -241,7 +241,7 @@ impl ReviewHost {
             ReviewView::Chunk(chunk) => chunk_lines(&chunk),
         };
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
         lines
@@ -249,12 +249,9 @@ impl ReviewHost {
 }
 
 fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> Vec<ViewLine> {
-    let mut lines = vec![ViewLine::plain("local review", Token::Accent)];
+    let mut lines = vec![ViewLine::plain("local review", Token::InkBright)];
     if rows.is_empty() {
-        lines.push(ViewLine::plain(
-            "nothing waits for review",
-            Token::MutedForeground,
-        ));
+        lines.push(ViewLine::plain("nothing waits for review", Token::InkMuted));
     }
     for (at, row) in rows.iter().enumerate() {
         let ice = if row.iceboxed { " · iceboxed" } else { "" };
@@ -265,17 +262,17 @@ fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> 
         };
         let mut line = ViewLine::plain(
             format!("{} {}{ice}{risks}  {}", row.ws, row.since, row.summary),
-            Token::Foreground,
+            Token::Ink,
         );
         line.selected = at == selected;
         lines.push(line);
     }
     if !notice.is_empty() {
-        lines.push(ViewLine::plain(notice, Token::Info));
+        lines.push(ViewLine::plain(notice, Token::InkBright));
     }
     lines.push(ViewLine::plain(
         "enter open · z thaw · d drop mark · r refresh · q close",
-        Token::MutedForeground,
+        Token::InkMuted,
     ));
 
     lines
@@ -283,33 +280,39 @@ fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> 
 
 fn chunk_lines(chunk: &ob_gui_diff::ChunkView) -> Vec<ViewLine> {
     let mut lines = vec![
-        ViewLine::plain(format!("{} · {}", chunk.ws, chunk.summary), Token::Accent),
-        ViewLine::plain(chunk.counts.clone(), Token::MutedForeground),
-        ViewLine::plain(chunk.place.clone(), Token::Link),
+        ViewLine::plain(
+            format!("{} · {}", chunk.ws, chunk.summary),
+            Token::InkBright,
+        ),
+        ViewLine::plain(chunk.counts.clone(), Token::InkMuted),
+        ViewLine::plain(chunk.place.clone(), Token::Focus),
     ];
     if let Some(risk) = &chunk.risk {
-        lines.push(ViewLine::plain(format!("risk: {risk}"), Token::Warning));
+        lines.push(ViewLine::plain(
+            format!("risk: {risk}"),
+            Token::StatusAttention,
+        ));
     }
     if let Some(note) = &chunk.note {
-        lines.push(ViewLine::plain(format!("note: {note}"), Token::Info));
+        lines.push(ViewLine::plain(format!("note: {note}"), Token::InkBright));
     }
     for line in &chunk.body {
         let token = match line.kind {
-            LineKind::Added => Token::Success,
-            LineKind::Removed => Token::Danger,
-            LineKind::Context => Token::Foreground,
+            LineKind::Added => Token::StatusDone,
+            LineKind::Removed => Token::StatusFailed,
+            LineKind::Context => Token::Ink,
         };
         lines.push(ViewLine::plain(line.text.clone(), token));
     }
     if let Some(typing) = &chunk.editing {
-        lines.push(ViewLine::plain(format!("note> {typing}"), Token::Accent));
+        lines.push(ViewLine::plain(format!("note> {typing}"), Token::InkBright));
     }
     if !chunk.notice.is_empty() {
-        lines.push(ViewLine::plain(chunk.notice.clone(), Token::Info));
+        lines.push(ViewLine::plain(chunk.notice.clone(), Token::InkBright));
     }
     lines.push(ViewLine::plain(
         "] next · [ previous · } risky · j k scroll · c note · s send · y approve · r reload · q back",
-        Token::MutedForeground,
+        Token::InkMuted,
     ));
 
     lines

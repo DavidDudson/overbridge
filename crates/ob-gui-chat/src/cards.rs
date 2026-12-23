@@ -222,18 +222,21 @@ const fn marker(card: &Card, open: bool) -> &'static str {
 /// The header line of a card.
 pub(crate) fn header_line(card: &Card, open: bool) -> ViewLine {
     let mut spans = vec![
-        Span::new(marker(card, open), Token::MutedForeground),
-        Span::new(card.tool.as_str(), Token::Accent),
-        Span::new(format!(" {}", card.summary), Token::Foreground),
+        Span::new(marker(card, open), Token::InkMuted),
+        Span::new(card.tool.as_str(), Token::InkBright),
+        Span::new(format!(" {}", card.summary), Token::Ink),
     ];
     match card.state {
-        State::Running => spans.push(Span::new("  running", Token::Warning)),
-        State::Failed => spans.push(Span::new("  failed", Token::Danger)),
+        State::Running => spans.push(Span::new("  running", Token::StatusRunning)),
+        State::Failed => spans.push(Span::new("  failed", Token::StatusFailed)),
         State::Done => {}
     }
     if let Some(edit) = &card.edit {
-        spans.push(Span::new(format!(" +{}", edit.added), Token::Success));
-        spans.push(Span::new(format!(" -{}", edit.deleted), Token::Danger));
+        spans.push(Span::new(format!(" +{}", edit.added), Token::StatusDone));
+        spans.push(Span::new(
+            format!(" -{}", edit.deleted),
+            Token::StatusFailed,
+        ));
     }
 
     ViewLine {
@@ -244,7 +247,7 @@ pub(crate) fn header_line(card: &Card, open: bool) -> ViewLine {
 
 /// The header line of one hunk.
 pub(crate) fn hunk_header_line(hunk: &Hunk) -> ViewLine {
-    ViewLine::plain(format!("    {}", hunk.header), Token::Accent)
+    ViewLine::plain(format!("    {}", hunk.header), Token::InkBright)
 }
 
 /// The lines of one hunk's body, each with its diff sign.
@@ -253,9 +256,9 @@ pub(crate) fn hunk_body_lines(hunk: &Hunk) -> Vec<ViewLine> {
         .iter()
         .map(|line| {
             let (sign, token) = match line.kind {
-                LineKind::Added => ('+', Token::Success),
-                LineKind::Removed => ('-', Token::Danger),
-                LineKind::Context => (' ', Token::MutedForeground),
+                LineKind::Added => ('+', Token::StatusDone),
+                LineKind::Removed => ('-', Token::StatusFailed),
+                LineKind::Context => (' ', Token::InkMuted),
             };
 
             ViewLine::plain(format!("    {sign}{}", line.text), token)

@@ -92,50 +92,48 @@ impl std::error::Error for ThemeError {}
 /// A named colour slot. Panes ask the theme for a token, never for a literal colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Token {
-    /// The window and pane background.
-    Background,
-    /// Body text.
-    Foreground,
-    /// Raised surfaces: sidebar, tab bar, popovers.
-    Panel,
-    /// A panel row under the pointer.
-    PanelHover,
-    /// The selected panel row.
-    PanelActive,
-    /// Dividers and outlines.
-    Border,
-    /// Quiet fills.
-    Muted,
-    /// Secondary text.
-    MutedForeground,
-    /// The brand colour of focus and primary buttons.
-    Accent,
-    /// Text on the accent.
-    AccentForeground,
-    /// Selected text.
-    Selection,
-    /// Links.
-    Link,
-    /// Done and passing.
-    Success,
-    /// Needs a look.
-    Warning,
-    /// Failed and destructive.
-    Danger,
-    /// Neutral notices.
-    Info,
+    /// Every background: panes, sidebar, bars, popups.
+    Deck,
+    /// The ground under the pointer, and nowhere else.
+    Hull,
+    /// Lines between panes, rows and sections. Decorative.
+    Line,
+    /// Outlines of buttons, fields and popups.
+    Edge,
+    /// Default text.
+    Ink,
+    /// Titles, values and labels on fills.
+    InkBright,
+    /// Ids, times, metadata and removed lines.
+    InkMuted,
+    /// The fill of the one default action.
+    Primary,
+    /// The selected row.
+    Selected,
+    /// The focus ring, the active edge and links.
+    Focus,
+    /// The mark of where typing goes: the prompt and the caret.
+    Signal,
+    /// Needs a decision from you.
+    StatusAttention,
+    /// Broken: CI, conflict, stuck. Also lines removed.
+    StatusFailed,
+    /// A stage in progress.
+    StatusRunning,
+    /// A stage finished, and lines added.
+    StatusDone,
+    /// Ready to merge.
+    StageMergeable,
+    /// Merged.
+    StageMerged,
+    /// Behind script lines that reach outside the worktree.
+    AttentionGround,
+    /// Behind an error message.
+    FailedGround,
     /// An added line's background.
-    DiffAddedBackground,
-    /// A removed line's background (a red tint, not the grey `JetBrains` uses: it reads better).
-    DiffRemovedBackground,
+    DiffAdded,
     /// The changed words of an added line.
-    DiffAddedWord,
-    /// The changed words of a removed line.
-    DiffRemovedWord,
-    /// The gutter bar and minimap mark of an added line.
-    DiffAddedGutter,
-    /// The gutter bar and minimap mark of a removed line.
-    DiffRemovedGutter,
+    DiffChanged,
     /// Keywords in a diff or file.
     SyntaxKeyword,
     /// String literals.
@@ -167,29 +165,28 @@ pub enum Token {
 /// The ANSI colours a terminal pane maps.
 const ANSI_COUNT: u8 = 16;
 
-const NAMED: [(Token, &str); 34] = [
-    (Token::Background, "background"),
-    (Token::Foreground, "foreground"),
-    (Token::Panel, "panel"),
-    (Token::PanelHover, "panel_hover"),
-    (Token::PanelActive, "panel_active"),
-    (Token::Border, "border"),
-    (Token::Muted, "muted"),
-    (Token::MutedForeground, "muted_foreground"),
-    (Token::Accent, "accent"),
-    (Token::AccentForeground, "accent_foreground"),
-    (Token::Selection, "selection"),
-    (Token::Link, "link"),
-    (Token::Success, "success"),
-    (Token::Warning, "warning"),
-    (Token::Danger, "danger"),
-    (Token::Info, "info"),
-    (Token::DiffAddedBackground, "diff_added_background"),
-    (Token::DiffRemovedBackground, "diff_removed_background"),
-    (Token::DiffAddedWord, "diff_added_word"),
-    (Token::DiffRemovedWord, "diff_removed_word"),
-    (Token::DiffAddedGutter, "diff_added_gutter"),
-    (Token::DiffRemovedGutter, "diff_removed_gutter"),
+const NAMED: [(Token, &str); 33] = [
+    (Token::Deck, "deck"),
+    (Token::Hull, "hull"),
+    (Token::Line, "line"),
+    (Token::Edge, "edge"),
+    (Token::Ink, "ink"),
+    (Token::InkBright, "ink_bright"),
+    (Token::InkMuted, "ink_muted"),
+    (Token::Primary, "primary"),
+    (Token::Selected, "selected"),
+    (Token::Focus, "focus"),
+    (Token::Signal, "signal"),
+    (Token::StatusAttention, "status_attention"),
+    (Token::StatusFailed, "status_failed"),
+    (Token::StatusRunning, "status_running"),
+    (Token::StatusDone, "status_done"),
+    (Token::StageMergeable, "stage_mergeable"),
+    (Token::StageMerged, "stage_merged"),
+    (Token::AttentionGround, "attention_ground"),
+    (Token::FailedGround, "failed_ground"),
+    (Token::DiffAdded, "diff_added"),
+    (Token::DiffChanged, "diff_changed"),
     (Token::SyntaxKeyword, "syntax_keyword"),
     (Token::SyntaxString, "syntax_string"),
     (Token::SyntaxNumber, "syntax_number"),
@@ -238,30 +235,30 @@ pub struct Theme {
     colors: BTreeMap<Token, Rgb>,
 }
 
-/// Darcula, in the order of [`Token::all`]: the `JetBrains` greys and blues, ANSI from its console scheme.
-const DARCULA: [u32; 50] = [
-    0x002b_2b2b, // background
-    0x00a9_b7c6, // foreground
-    0x003c_3f41, // panel
-    0x0032_3232, // panel_hover
-    0x000d_293e, // panel_active
-    0x0032_3232, // border
-    0x003c_3f41, // muted
-    0x0080_8080, // muted_foreground
-    0x004b_6eaf, // accent
-    0x00ff_ffff, // accent_foreground
-    0x0021_4283, // selection
-    0x0028_7bde, // link
-    0x0062_9755, // success
-    0x00cc_7832, // warning
-    0x00bc_3f3c, // danger
-    0x0068_97bb, // info
-    0x0029_4436, // diff_added_background
-    0x004a_2c2c, // diff_removed_background
-    0x003a_6b4a, // diff_added_word
-    0x006b_3a3a, // diff_removed_word
-    0x0062_9755, // diff_added_gutter
-    0x00bc_3f3c, // diff_removed_gutter
+/// Darcula, in the order of [`Token::all`]: the design artboard's greys, blues and statuses, syntax and ANSI from the `JetBrains`
+/// scheme. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
+const DARCULA: [u32; 49] = [
+    0x002b_2b2b, // deck
+    0x003c_3f41, // hull
+    0x0050_5050, // line
+    0x0094_9799, // edge
+    0x00bb_bbbb, // ink
+    0x00df_e1e5, // ink_bright
+    0x00aa_adb0, // ink_muted
+    0x0036_5880, // primary
+    0x0011_3a5c, // selected
+    0x0058_9df6, // focus
+    0x00cc_7832, // signal
+    0x00ff_c66d, // status_attention
+    0x00ff_9a96, // status_failed
+    0x008a_b4d6, // status_running
+    0x0098_bd80, // status_done
+    0x0098_bd80, // stage_mergeable
+    0x00c3_a6d8, // stage_merged
+    0x0052_503a, // attention_ground
+    0x0045_302b, // failed_ground
+    0x0029_4436, // diff_added
+    0x0038_5570, // diff_changed
     0x00cc_7832, // syntax_keyword
     0x006a_8759, // syntax_string
     0x0068_97bb, // syntax_number
@@ -333,50 +330,45 @@ impl Theme {
             floor,
         };
         let mut checks = vec![
-            check(
-                "foreground on background",
-                Token::Foreground,
-                Token::Background,
-                4.5,
-            ),
-            check(
-                "secondary text",
-                Token::MutedForeground,
-                Token::Background,
-                3.0,
-            ),
-            check(
-                "text on accent",
-                Token::AccentForeground,
-                Token::Accent,
-                4.5,
-            ),
+            check("link", Token::Focus, Token::Deck, 4.5),
+            check("error block", Token::StatusFailed, Token::FailedGround, 4.5),
             check(
                 "terminal text",
                 Token::TerminalForeground,
                 Token::TerminalBackground,
                 4.5,
             ),
-            check(
-                "added line",
-                Token::Foreground,
-                Token::DiffAddedBackground,
-                4.5,
-            ),
-            check(
-                "removed line",
-                Token::Foreground,
-                Token::DiffRemovedBackground,
-                4.5,
-            ),
-            check("added words", Token::Foreground, Token::DiffAddedWord, 3.0),
-            check(
-                "removed words",
-                Token::Foreground,
-                Token::DiffRemovedWord,
-                3.0,
-            ),
+            check("prompt mark", Token::Signal, Token::Deck, 3.0),
         ];
+        for surface in [Token::Deck, Token::Hull, Token::Selected] {
+            for text in [Token::Ink, Token::InkBright, Token::InkMuted] {
+                checks.push(check("text", text, surface, 4.5));
+            }
+            for text in [
+                Token::StatusAttention,
+                Token::StatusFailed,
+                Token::StatusRunning,
+                Token::StatusDone,
+                Token::StageMergeable,
+                Token::StageMerged,
+            ] {
+                checks.push(check("status", text, surface, 4.5));
+            }
+        }
+        for surface in [
+            Token::Primary,
+            Token::AttentionGround,
+            Token::FailedGround,
+            Token::DiffAdded,
+            Token::DiffChanged,
+        ] {
+            checks.push(check("label on a fill", Token::InkBright, surface, 4.5));
+        }
+        for surface in [Token::Deck, Token::Hull] {
+            for outline in [Token::Edge, Token::Focus] {
+                checks.push(check("outline", outline, surface, 3.0));
+            }
+        }
         for token in [
             Token::SyntaxKeyword,
             Token::SyntaxString,
@@ -387,7 +379,7 @@ impl Theme {
             Token::SyntaxConstant,
             Token::SyntaxAttribute,
         ] {
-            checks.push(check("syntax", token, Token::Background, 3.0));
+            checks.push(check("syntax", token, Token::Deck, 3.0));
         }
         for index in (1..ANSI_COUNT).filter(|index| *index != 8) {
             checks.push(check(
@@ -410,8 +402,8 @@ impl Theme {
 
 /// A text colour that has to stay readable on the surface it is drawn on.
 ///
-/// The floor is 4.5:1 for body, diff and terminal text and 3:1 for secondary text, syntax, word marks and ANSI colours. The gallery
-/// lists these and a test holds the built-in theme to them.
+/// The floor is 4.5:1 for text, statuses, diffs and terminal text and 3:1 for outlines, the prompt mark, syntax and ANSI colours.
+/// The gallery lists these and a test holds the built-in theme to them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ContrastCheck {
     /// What is drawn.
@@ -472,19 +464,52 @@ mod tests {
     }
 
     #[test]
-    fn the_floors_cover_text_diffs_syntax_and_fifteen_ansi_colours() {
+    fn the_floors_cover_every_kind_of_text_and_surface() {
         let checks = Theme::contrast_checks();
         let count = |what: &str| checks.iter().filter(|check| check.what == what).count();
 
         assert_eq!(
             (
                 checks.len(),
+                count("text"),
+                count("status"),
+                count("label on a fill"),
+                count("outline"),
                 count("syntax"),
-                count("ansi"),
-                count("terminal text")
+                count("ansi")
             ),
-            (30, 8, 14, 1)
+            (62, 9, 18, 5, 4, 8, 14)
         );
+    }
+
+    #[test]
+    fn darcula_takes_the_artboard_values() {
+        let cases = [
+            (Token::Deck, 0x002b_2b2b),
+            (Token::Hull, 0x003c_3f41),
+            (Token::Line, 0x0050_5050),
+            (Token::Edge, 0x0094_9799),
+            (Token::Ink, 0x00bb_bbbb),
+            (Token::InkBright, 0x00df_e1e5),
+            (Token::InkMuted, 0x00aa_adb0),
+            (Token::Primary, 0x0036_5880),
+            (Token::Selected, 0x0011_3a5c),
+            (Token::Focus, 0x0058_9df6),
+            (Token::Signal, 0x00cc_7832),
+            (Token::StatusAttention, 0x00ff_c66d),
+            (Token::StatusFailed, 0x00ff_9a96),
+            (Token::StatusRunning, 0x008a_b4d6),
+            (Token::StatusDone, 0x0098_bd80),
+            (Token::StageMergeable, 0x0098_bd80),
+            (Token::StageMerged, 0x00c3_a6d8),
+            (Token::AttentionGround, 0x0052_503a),
+            (Token::FailedGround, 0x0045_302b),
+            (Token::DiffAdded, 0x0029_4436),
+            (Token::DiffChanged, 0x0038_5570),
+        ];
+        for (token, hex) in cases {
+            assert_eq!(darcula(token), Rgb::from_hex(hex), "{token:?}");
+        }
     }
 
     #[test]
@@ -498,26 +523,22 @@ mod tests {
     #[test]
     fn a_theme_file_entry_overrides_one_token_or_is_refused() {
         let mut theme = Theme::darcula();
-        assert_eq!(theme.set_named("background", "#102030"), Ok(()));
-        assert_eq!(theme.color(Token::Background), Rgb::from_hex(0x0010_2030));
+        assert_eq!(theme.set_named("deck", "#102030"), Ok(()));
+        assert_eq!(theme.color(Token::Deck), Rgb::from_hex(0x0010_2030));
+        assert_eq!(theme.color(Token::Ink), darcula(Token::Ink), "others stay");
         assert_eq!(
-            theme.color(Token::Foreground),
-            darcula(Token::Foreground),
-            "others stay"
-        );
-        assert_eq!(
-            theme.set_named("backgroud", "#102030"),
-            Err(ThemeError::UnknownToken("backgroud".to_owned()))
+            theme.set_named("dekc", "#102030"),
+            Err(ThemeError::UnknownToken("dekc".to_owned()))
         );
         for bad in ["", "#12345", "#1234567", "#12345g", "red"] {
             assert_eq!(
-                theme.set_named("border", bad),
+                theme.set_named("line", bad),
                 Err(ThemeError::BadColor(bad.to_owned()))
             );
         }
         assert_eq!(
-            theme.color(Token::Border),
-            darcula(Token::Border),
+            theme.color(Token::Line),
+            darcula(Token::Line),
             "a refused entry changes nothing"
         );
         assert_eq!(Rgb::parse("FFAA00"), Ok(Rgb::from_hex(0x00ff_aa00)));
