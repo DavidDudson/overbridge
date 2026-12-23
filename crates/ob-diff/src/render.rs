@@ -4,11 +4,12 @@ use crate::error::DiffError;
 use crate::js::{OrdMap, bump, indent_of, strip_cr, trim};
 use crate::lexer::{self, Lang, is_star_line};
 use crate::patterns::{Patterns, patterns};
+use crate::rules::changes_instructions;
 use crate::types::{
     AnalyzedFile, AnalyzedHunk, Change, FileStatus, FocusOptions, Noise, Part, changes,
     count_changed_lines,
 };
-use crate::{analyze, parse_diff};
+use crate::{INSTRUCTIONS_NOTE, analyze, parse_diff};
 
 pub const MAX_WHOLE_FILE_LINES: usize = 20;
 
@@ -377,6 +378,26 @@ fn render_file(
     body
 }
 
+/// What follows the shown files: the collapsed ones, then the note on instruction files.
+fn tail_of(files: &[AnalyzedFile], collapsed: &[String], any_hidden: bool) -> Vec<String> {
+    let mut tail: Vec<String> = Vec::new();
+
+    if !collapsed.is_empty() {
+        tail.push(format!("{DIM}collapsed{RESET}"));
+        tail.extend(collapsed.iter().map(|label| format!("{DIM}{label}{RESET}")));
+    }
+
+    if any_hidden && files.iter().any(changes_instructions) {
+        tail.push(format!("{DIM}{INSTRUCTIONS_NOTE}{RESET}"));
+    }
+
+    if !tail.is_empty() {
+        tail.push(String::new());
+    }
+
+    tail
+}
+
 /// The mini diff: files with real changes first, then one line per file that was all noise.
 ///
 /// # Errors
@@ -437,14 +458,7 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         plural(files.len()),
         plural(shown_changes)
     );
-    let tail: Vec<String> = if collapsed.is_empty() {
-        Vec::new()
-    } else {
-        std::iter::once(format!("{DIM}collapsed{RESET}"))
-            .chain(collapsed.iter().map(|label| format!("{DIM}{label}{RESET}")))
-            .chain(std::iter::once(String::new()))
-            .collect()
-    };
+    let tail = tail_of(files, &collapsed, !hidden.is_empty());
 
     std::iter::once(summary)
         .chain(std::iter::once(String::new()))

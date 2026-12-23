@@ -5,7 +5,7 @@
 use crate::js::trim;
 use crate::lexer::is_word_char;
 use crate::patterns::Patterns;
-use crate::types::Token;
+use crate::types::{AnalyzedFile, Token};
 
 /// A name: word characters only, not starting with a digit.
 pub fn is_ident(state: &str) -> bool {
@@ -211,21 +211,53 @@ const INSTRUCTION_DIRS: [&str; 9] = [
     "skills", ".claude", ".agents", ".cursor", "prompt", "prompts", "commands", "agents", "rules",
 ];
 
-/// Files that tell an agent what to do are behaviour, not documentation, so they never count as docs.
-#[must_use]
-pub fn is_docs_file(path: &str) -> bool {
-    let base = base_of(path).to_lowercase();
+/// Editor rule files that are instructions wherever they sit.
+const RULE_FILES: [&str; 2] = [".cursorrules", ".windsurfrules"];
 
-    if !DOCS_EXT.contains(&ext_of(path).as_str())
-        || INSTRUCTION_FILES.contains(&base.as_str())
+/// Cursor's rule format: always an instruction file.
+const RULE_EXT: &str = "mdc";
+
+/// Said under the hidden list of a diff that changes an instruction file.
+pub const INSTRUCTIONS_NOTE: &str = "agent instructions are never hidden";
+
+/// A file that tells an agent what to do: it changes behaviour, so no noise rule may hide it.
+#[must_use]
+pub fn is_instruction_file(path: &str) -> bool {
+    let base = base_of(path).to_lowercase();
+    let ext = ext_of(path);
+
+    if ext == RULE_EXT || RULE_FILES.contains(&base.as_str()) {
+        return true;
+    }
+
+    if !DOCS_EXT.contains(&ext.as_str()) {
+        return false;
+    }
+
+    if INSTRUCTION_FILES.contains(&base.as_str())
         || base.ends_with(".instructions.md")
         || base.starts_with("claude.")
     {
-        return false;
+        return true;
     }
     let dirs = path.rsplit_once('/').map_or("", |(data, _)| data);
 
-    !dirs
-        .split('/')
+    dirs.split('/')
         .any(|data| INSTRUCTION_DIRS.contains(&data.to_lowercase().as_str()))
+}
+
+/// The change touches an instruction file. Renaming one away changes what the agent reads too.
+pub(crate) fn changes_instructions(file: &AnalyzedFile) -> bool {
+    touches_instructions(&file.path, &file.old_path)
+}
+
+/// Either side of a change is an instruction file.
+pub(crate) fn touches_instructions(path: &str, old_path: &str) -> bool {
+    is_instruction_file(path) || is_instruction_file(old_path)
+}
+
+/// Prose for people. Instruction files are not documentation.
+#[must_use]
+pub fn is_docs_file(path: &str) -> bool {
+    DOCS_EXT.contains(&ext_of(path).as_str()) && !is_instruction_file(path)
 }

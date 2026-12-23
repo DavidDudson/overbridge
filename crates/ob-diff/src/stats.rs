@@ -3,8 +3,9 @@
 use crate::error::DiffError;
 use crate::js::OrdMap;
 use crate::render::{show_file, tally};
+use crate::rules::changes_instructions;
 use crate::types::{AnalyzedFile, Change, FocusOptions, Noise, changes};
-use crate::{analyze, parse_diff};
+use crate::{INSTRUCTIONS_NOTE, analyze, parse_diff};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HiddenStats {
@@ -24,6 +25,8 @@ pub struct Stats {
     pub review_lines: usize,
     /// What hid the rest, per kind, in the order the kinds first appeared.
     pub hidden: Vec<(Noise, HiddenStats)>,
+    /// The diff changes an agent instruction file.
+    pub instructions: bool,
 }
 
 fn line_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
@@ -83,6 +86,7 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
         lines,
         review_lines,
         hidden: hidden.iter().map(|(key, hunk)| (*key, *hunk)).collect(),
+        instructions: files.iter().any(changes_instructions),
     }
 }
 
@@ -145,6 +149,10 @@ pub fn render_stats(text: &Stats) -> String {
             kind.as_str(),
             hunk.lines
         ));
+    }
+
+    if text.instructions && !text.hidden.is_empty() {
+        rows.push(format!("  {INSTRUCTIONS_NOTE}"));
     }
 
     rows.join("\n")
