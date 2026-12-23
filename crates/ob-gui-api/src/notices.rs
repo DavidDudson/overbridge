@@ -73,6 +73,13 @@ impl Notices {
             notice,
             clock,
         });
+        // A notice pushed out of view gets no hover end, so its hold ends here.
+        let hidden = self.hidden();
+        for posted in self.posted.iter_mut().take(hidden) {
+            if let Clock::Held(left) = posted.clock {
+                posted.clock = Clock::Leaves(now.saturating_add(left));
+            }
+        }
         self.last_id
     }
 
@@ -179,6 +186,19 @@ mod tests {
 
         notices.hover(secs(60), id, false);
         assert_eq!(notices.next_expiry(), Some(secs(63)));
+    }
+
+    #[test]
+    fn a_hovered_notice_pushed_out_of_view_starts_counting_again() {
+        let mut notices = Notices::default();
+        let id = notices.post(secs(0), notice(NoticeKind::Done, "done"));
+        notices.hover(secs(5), id, true);
+
+        for title in ["a", "b", "c"] {
+            notices.post(secs(20), notice(NoticeKind::NeedsYou, title));
+        }
+
+        assert_eq!(notices.next_expiry(), Some(secs(23)));
     }
 
     #[test]
