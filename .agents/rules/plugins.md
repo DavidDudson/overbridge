@@ -10,6 +10,7 @@ paths:
 ---
 
 - Keep skills in step with CLI commands and flags.
+- Keep the task commands, resolutions and finish rule in `plugin/skills/workspace/tasks.md`. A skill links it and states only which tasks it adds and when.
 - Mark extension points with `ext: <phase>` lines. A new or renamed phase goes in the skill's Extensions section and the README's phase table.
 - Omit `version` from both `plugin.json` files, so Claude Code versions each plugin by git commit.
 - A new persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md` and in its README list. A new guard key goes in `GUARD_KEYS` in `crates/ob-work/src/skills/mod.rs`.

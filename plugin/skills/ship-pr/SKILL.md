@@ -52,6 +52,8 @@ With `item` set, read it for the PR body's acceptance criteria and links: `overb
 
 Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no AC table or Related items.
 
+Record the work on the task list (`../workspace/tasks.md`, from this skill's folder). A run from `loop-item` already did; otherwise add each of the item's acceptance criteria that `overbridge task ls` does not list with `overbridge task add "<item id> <letter>: <criterion>" --kind ac`.
+
 ## 3. Check the change
 
 Read `check.md` now. Every run.
@@ -122,6 +124,8 @@ When `watch` is false (the watch is off, the repo's owner is outside `github-org
 - **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. With `closeFully.on` false, add it unless the PR is one slice of a larger item (then `Refs #<n>`). With it true, always add it: see "Close fully".
 - **Jira**: the key in the PR title or the commit body links it. Moving the ticket to review is the Jira integration's or the user's job; offer `jira issue move <key> "<status>"` only when asked, and look up the status names first rather than guessing.
 
+Before the final summary, apply the finish rule in `../workspace/tasks.md`: resolve each criterion the PR meets as `done`, and leave none open that is not `blocked`.
+
 ## Close fully
 
 Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` or `Part of` wording, and no PR that closes only part of an item.
@@ -129,7 +133,7 @@ Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` 
 1. At step 3, list the gaps: acceptance criteria the diff does not meet, unticked task-list boxes on the item, "follow-up" or TODO notes in the commits, review threads and item comments, and slices a `SPLIT` from `scope-item` left over. None: nothing else changes.
 2. For each gap, draft one self-contained ticket: a title; context that links the item and this PR; the exact remaining acceptance criteria; the repo's labels; the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion` and file each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing: put the drafts in the PR body under "Follow-up (not filed)" and say so in the summary.
 3. File before step 8, so the body can link every ticket: one `**Follow-up:**` line each (`TEMPLATE.md`).
-4. Edit the item so no box is left unticked on it: tick what the PR covers, and turn each gap's box into a link to its ticket (`- [x] <criterion> (moved to #<n>)`).
+4. Edit the item so no box is left unticked on it: tick what the PR covers, and turn each gap's box into a link to its ticket (`- [x] <criterion> (moved to #<n>)`). Resolve a moved criterion's task `skipped`, with the ticket in `--note`.
 5. Close the item. GitHub: `Closes #<n>` at the end of the body. Jira: the key in the title as above; the done transition is the merge flow's `overbridge item close`.
 6. An epic with open children is never closed: close the child this PR implements. On a stack only the top layer's body carries `Closes`; lower layers name the item without a closing keyword.
 7. A PR closed without merge closes nothing. Name the follow-ups it filed to the user, so they keep or close them.

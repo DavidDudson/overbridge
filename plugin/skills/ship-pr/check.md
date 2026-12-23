@@ -15,6 +15,8 @@ Run each through the check queue: `overbridge check <repo> -- <command>`. To run
 
 ## Push back on gaps
 
+Start from this PR's criteria in `acs.open` of `overbridge task status --json`; one resolved `blocked` on a later stack layer is not this PR's gap. Resolve each criterion the change delivers as `done`, with the test in `--note`; what stays open is a gap. "Ship anyway" from the user resolves that criterion `skipped`, with their reason.
+
 Before committing, hold the change against the item's ACs, the plan's test conditions, and the variations it spans. Close each gap, or leave it for the gap report:
 
 - **Test gap** (an AC, a planned test condition, or a variation with no automated test): write the test at the cheapest level that proves it. Testing by hand does not close a gap.
