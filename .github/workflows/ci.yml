@@ -312,9 +312,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just version-check
 
-  # Linux nix only: the installed packages and the test check, one job each. Neither saves a Nix cache: the Actions cache
-  # rate limit disabled it seconds into every run. fmt and clippy already run above, so they are not repeated here. Runs on
-  # PRs that touch the flake, the lockfile, the toolchain or a crate manifest, and on every main push. aarch64-darwin runs nightly.
+  # Linux nix only: the installed packages and the test check, one job each. No Nix cache: the Actions cache rate limit
+  # disables it. fmt and clippy run above. Runs on PRs that touch the flake, lockfile, toolchain or a crate manifest, and on
+  # every main push. aarch64-darwin runs nightly.
   nix-linux:
     name: rust / nix ${{ matrix.leg }} (${{ matrix.system }})
     needs: changes

@@ -30,7 +30,7 @@
           common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
           # Packages build release dependencies; the test and clippy checks build the `ci` profile, as their `just` recipes do.
           cargoArtifacts = craneLib.buildDepsOnly (common // { doCheck = false; });
-          # Tests read checked-in files all over the tree, and their stubs name `/usr/bin/env`, which the sandbox lacks.
+          # Tests read checked-in files all over the tree.
           checkCommon = common // {
             src = pkgs.lib.cleanSource ./.;
             CARGO_PROFILE = "ci";
@@ -157,6 +157,7 @@
             # tmux turns non-ASCII into `_` outside a UTF-8 locale.
             preCheck = ''
               export LANG=C.UTF-8
+              # The test stubs' shebangs name `/usr/bin/env`, which the sandbox lacks.
               grep -rlF '#!/usr/bin/env bash' crates | xargs sed -i 's|#!/usr/bin/env bash|#!${r.pkgs.bash}/bin/bash|g'
             '';
           });

@@ -67,7 +67,7 @@ fn env(world: &World) -> ob_cli::Env {
 
 /// The stub a reopened tab's panes run as `OVERBRIDGE_SELF`: one that stays up. It is named by path because tmux gives a pane
 /// opened by a detached client that client's `PATH`, and a pane that exits takes its window with it before the test lists it.
-fn stub_tab_commands(world: &World) -> Res<()> {
+fn stub_own_command(world: &World) -> Res<()> {
     let bin = world.root.join("bin");
 
     std::fs::create_dir_all(&bin)?;
@@ -237,7 +237,7 @@ fn a_failed_worker_restores_the_workspace_with_the_error_and_reopens_its_tab() -
     let server = Server::start("rmf-fail");
     session(&server, &["w1"])?;
     let world = world("rmfinishlocked")?;
-    stub_tab_commands(&world)?;
+    stub_own_command(&world)?;
 
     let (done, _spawned) = begin(&server, &world, "w1", None);
 
@@ -412,7 +412,7 @@ fn a_cleanup_mark_finishes_a_workspace_with_nothing_unsaved(
     let server = Server::start(socket);
     session(&server, &["w2"])?;
     let world = world("rmfinishstale")?;
-    stub_tab_commands(&world)?;
+    stub_own_command(&world)?;
     mark(&world, case)?;
 
     worker(&server, &world, "w1")?;
