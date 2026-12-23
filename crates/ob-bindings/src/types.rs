@@ -21,7 +21,7 @@ impl BindingPane {
     }
 }
 
-/// One binding with its key: a `label` for the legend, and one of `run` (a `sh -c` command) or `send` (text typed into an agent).
+/// One binding with its key: a `label` for the legend, and one of `run` (a `sh -c` command) or `send` (text sent to an agent's inbox).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyBinding {
     pub key: String,
@@ -30,7 +30,7 @@ pub struct KeyBinding {
     pub send: Option<String>,
     /// Ask for one line of text first.
     pub prompt: Option<String>,
-    /// `send` only: the tab to type into, instead of the row's own workspace.
+    /// `send` only: the tab to send to, instead of the row's own workspace.
     pub to: Option<String>,
 }
 

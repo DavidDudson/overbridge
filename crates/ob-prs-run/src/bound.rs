@@ -14,6 +14,7 @@ use ob_bindings::{
 use ob_cli::Env;
 use ob_fs::SystemPace;
 use ob_fs::inbox::{Notice, push};
+use ob_proc::tree::is_orchestration_tab;
 use ob_proto::state::State;
 use rustix::process::{Pid, Signal, kill_process_group};
 
@@ -279,16 +280,19 @@ fn send(
         );
     };
 
-    let state = state(host.env);
-    let Some(workspace) = state.as_ref().and_then(|state| state.workspaces.get(&to)) else {
-        return failed(label, &format!("there is no workspace {to}"));
-    };
+    // an orchestration tab has no workspace record
+    if !is_orchestration_tab(&to) {
+        let state = state(host.env);
+        let Some(workspace) = state.as_ref().and_then(|state| state.workspaces.get(&to)) else {
+            return failed(label, &format!("there is no workspace {to}"));
+        };
 
-    if workspace.iceboxed.is_some() {
-        return failed(
-            label,
-            &format!("{to} is iceboxed, so no agent is running; thaw it first"),
-        );
+        if workspace.iceboxed.is_some() {
+            return failed(
+                label,
+                &format!("{to} is iceboxed, so no agent is running; thaw it first"),
+            );
+        }
     }
 
     if push(&host.env.meta(), &to, Notice::Message, &typed, &SystemPace) {

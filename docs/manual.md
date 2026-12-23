@@ -1332,9 +1332,9 @@ bindings:
   after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
   shows. The limit follows the command itself: a process it leaves in the background (`cmd &`) keeps running, and the pane
   stops waiting for it once the command has exited.
-- **`send`** puts its text in the inbox of the workspace the row stands for, and its agent reads it there, so a leading
-  slash command is text to the agent and is not run. The text may not start with `!`. An iceboxed or missing workspace is
-  reported in the footer instead, and so is a `to` naming an orchestration tab, which has no inbox.
+- **`send`** puts its text in an inbox: `to`'s (an orchestration tab such as `@root`), else that of the workspace the
+  row stands for. The agent reads it there, so a leading slash command is text to the agent and is not run. The text may
+  not start with `!`. An iceboxed or missing workspace is reported in the footer instead.
 - **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text, trimmed, reaches `run` as
   `$OVERBRIDGE_INPUT` and is appended to `send` after a space; an empty answer does nothing. The prompt keeps the row it
   was opened on, so a list that moves while you type never sends the text to another row (one that left the list is not

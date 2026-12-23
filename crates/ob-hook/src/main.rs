@@ -63,7 +63,7 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     drop(std::io::stdin().read_to_end(&mut raw));
 
     let own = std::process::id();
-    let (Some(ws), Some(claude)) = (env.name.as_deref(), ob_hook::claude_ancestor(own)) else {
+    let (Some(ws), Some(claude)) = (env.ws(), ob_hook::claude_ancestor(own)) else {
         return ExitCode::SUCCESS;
     };
     let meta = env.meta();
