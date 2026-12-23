@@ -39,6 +39,9 @@ skip = [
   { crate = "hashbrown@0.16.1", reason = "gix (clru, gix-index) pins hashbrown 0.16" },
   { crate = "jiff@0.2.46", reason = "gix-diff (via gix) pins jiff 0.2; ob crates use jiff 1" },
   { crate = "jiff-core@0.1.8", reason = "the shared core of jiff 0.2 above" },
+  { crate = "lock_api@0.4.14", reason = "the lock_api half of parking_lot 0.12 below" },
+  { crate = "parking_lot@0.12.5", reason = "prodash (via gix) pins parking_lot 0.12; gix crates use 0.13" },
+  { crate = "parking_lot_core@0.9.12", reason = "the core of parking_lot 0.12 above" },
   { crate = "syn@2.0.119", reason = "maybe-async (gix-protocol) and thiserror-impl 1 stay on syn 2" },
   { crate = "thiserror@1.0.69", reason = "filedescriptor (via portable-pty) pins thiserror 1" },
   { crate = "thiserror-impl@1.0.69", reason = "the macro half of thiserror 1 above" },
@@ -49,7 +52,7 @@ deny = [
   { crate = "openssl-sys", reason = "no C TLS in a nix-packaged CLI; use rustls" },
   { crate = "native-tls", reason = "no C TLS in a nix-packaged CLI; use rustls" },
   { crate = "once_cell", wrappers = [
-    "gix-features",
+    "gix-parallel",
     "rustls",
     "tempfile",
     "tracing-subscriber",

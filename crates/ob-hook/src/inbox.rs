@@ -1,0 +1,228 @@
+//! Handing the workspace inbox to its Claude, as context or by waking it.
+//!
+//! The waiter is an `asyncRewake` hook: exit 2 wakes an idle Claude with stderr, and what the user is typing is left alone.
+
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
+
+use ob_fs::Pace;
+use ob_guard::Agent;
+use serde_json::Value;
+
+use crate::env::Env;
+use crate::util::str_field;
+
+/// Claude caps one hook string at 10,000 characters.
+const LIMIT: usize = 9_000;
+/// The least room worth filling after other advice.
+const ROOM_MIN: usize = 1_000;
+const POLL: Duration = Duration::from_secs(1);
+/// The process list is read every this many polls.
+const ALIVE_EVERY: u64 = 5;
+const HEADER: &str = "overbridge inbox (each event is delivered once, so act on it now):";
+
+/// The unread events for this call, marked read. Only the workspace's main Claude gets them, never a subagent.
+pub(crate) fn context(
+    env: &Env,
+    input: &Value,
+    advice: usize,
+    pace: &impl Pace,
+    now_ms: u64,
+) -> Option<String> {
+    // too little room left would cut the event to nothing; it waits for the next call
+    let room = LIMIT.checked_sub(advice).filter(|room| *room >= ROOM_MIN)?;
+    let ws = env.name.as_deref()?;
+    let event = str_field(input, "hook_event_name").unwrap_or("");
+
+    if env.agent != Agent::Claude
+        || str_field(input, "agent_id").is_some()
+        || !matches!(event, "PostToolUse" | "UserPromptSubmit" | "SessionStart")
+    {
+        return None;
+    }
+    let events = ob_fs::inbox::take_unread(&env.meta(), ws, room, pace, now_ms).ok()??;
+
+    Some(format!("{HEADER}\n{events}"))
+}
+
+/// One waiter process and what it asks of the machine.
+pub struct Waiter<'a> {
+    pub meta: &'a Path,
+    pub ws: &'a str,
+    /// This process, so a newer waiter can replace it.
+    pub own: u32,
+    /// Whether its Claude is still running.
+    pub alive: &'a dyn Fn() -> bool,
+    /// Epoch milliseconds.
+    pub now: &'a dyn Fn() -> u64,
+}
+
+impl std::fmt::Debug for Waiter<'_> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Waiter")
+            .field("ws", &self.ws)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Whether a running process is the waiter of `ws`.
+pub fn held(meta: &Path, ws: &str, running: &dyn Fn(u32) -> bool) -> bool {
+    fs::read_to_string(meta.join("inbox").join(format!("{ws}.waiter")))
+        .ok()
+        .and_then(|token| token.parse().ok())
+        .is_some_and(running)
+}
+
+/// Wait until the workspace has unread events and take them.
+///
+/// None once a newer waiter replaced this one or its Claude is gone, so nothing is marked read for a session that cannot show it.
+pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
+    let Waiter {
+        meta,
+        ws,
+        own,
+        alive,
+        now,
+    } = *waiting;
+    let waiter = meta.join("inbox").join(format!("{ws}.waiter"));
+    let token = own.to_string();
+
+    fs::create_dir_all(meta.join("inbox")).ok()?;
+    fs::write(&waiter, &token).ok()?;
+    let mut polls = 0_u64;
+
+    loop {
+        if fs::read_to_string(&waiter).ok()? != token
+            || (polls.checked_rem(ALIVE_EVERY) == Some(0) && !alive())
+        {
+            return None;
+        }
+        // a Claude that exited since the last look must not have the event marked read for it
+        if ob_fs::inbox::has_unread(meta, ws) && !alive() {
+            return None;
+        }
+        if let Some(events) = ob_fs::inbox::take_unread(meta, ws, LIMIT, pace, now()).ok()? {
+            return Some(format!("{HEADER}\n{events}"));
+        }
+        pace.pause(POLL);
+        polls = polls.saturating_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::SystemTime;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// A clock whose every pause runs `on_pause` instead of sleeping.
+    struct Fake<F: Fn()> {
+        on_pause: F,
+    }
+
+    impl<F: Fn()> Pace for Fake<F> {
+        fn now(&self) -> SystemTime {
+            SystemTime::UNIX_EPOCH
+        }
+
+        fn pause(&self, _span: Duration) {
+            (self.on_pause)();
+        }
+    }
+
+    fn run_wait(meta: &Path, alive: bool, pace: &impl Pace) -> Option<String> {
+        let waiting = Waiter {
+            meta,
+            ws: "w1",
+            own: 7,
+            alive: &|| alive,
+            now: &|| 2,
+        };
+
+        wait(&waiting, pace)
+    }
+
+    fn push(meta: &Path) {
+        let event =
+            r#"{"events":[{"id":"a","category":"info","priority":6,"atMs":1,"summary":"done"}]}"#;
+
+        fs::write(ob_fs::inbox::path(meta, "w1"), event).unwrap();
+    }
+
+    #[test]
+    fn returns_an_event_that_arrives_while_waiting() {
+        let meta = tempfile::tempdir().unwrap();
+        let pace = Fake {
+            on_pause: || push(meta.path()),
+        };
+
+        let got = run_wait(meta.path(), true, &pace);
+
+        assert_eq!(got.as_deref(), Some(&*format!("{HEADER}\n[info] done")));
+    }
+
+    #[test]
+    fn leaves_events_unread_once_claude_is_gone() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        push(meta.path());
+        let pace = Fake { on_pause: || {} };
+
+        assert_eq!(run_wait(meta.path(), false, &pace), None);
+        assert!(
+            fs::read_to_string(ob_fs::inbox::path(meta.path(), "w1"))
+                .is_ok_and(|text| !text.contains("readAtMs"))
+        );
+    }
+
+    #[test]
+    fn gives_way_to_a_newer_waiter() {
+        let meta = tempfile::tempdir().unwrap();
+        let pace = Fake {
+            on_pause: || fs::write(meta.path().join("inbox/w1.waiter"), "8").unwrap(),
+        };
+
+        assert_eq!(run_wait(meta.path(), true, &pace), None);
+    }
+
+    #[test]
+    fn leaves_the_event_unread_when_claude_exited_while_waiting() {
+        let meta = tempfile::tempdir().unwrap();
+        let alive = std::cell::Cell::new(true);
+        let pace = Fake {
+            on_pause: || {
+                alive.set(false);
+                push(meta.path());
+            },
+        };
+        let waiting = Waiter {
+            meta: meta.path(),
+            ws: "w1",
+            own: 7,
+            alive: &|| alive.get(),
+            now: &|| 2,
+        };
+
+        assert_eq!(wait(&waiting, &pace), None);
+        assert!(ob_fs::inbox::has_unread(meta.path(), "w1"));
+    }
+
+    #[test]
+    fn a_waiter_is_held_only_while_its_process_runs() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        fs::write(meta.path().join("inbox/w1.waiter"), "7").unwrap();
+
+        assert_eq!(
+            [
+                held(meta.path(), "w1", &|pid| pid == 7),
+                held(meta.path(), "w1", &|_| false),
+                held(meta.path(), "w2", &|_| true),
+            ],
+            [true, false, false]
+        );
+    }
+}

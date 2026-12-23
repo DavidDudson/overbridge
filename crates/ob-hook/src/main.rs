@@ -58,6 +58,40 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
     ExitCode::from(outcome.code)
 }
 
+/// `ob-hook inbox-wait`: the `asyncRewake` hook. Exits 2 with the events on stderr when some arrive.
+fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
+    let mut raw = Vec::new();
+
+    drop(std::io::stdin().read_to_end(&mut raw));
+
+    let own = std::process::id();
+    let (Some(ws), Some(claude)) = (env.name.as_deref(), ob_hook::claude_ancestor(own)) else {
+        return ExitCode::SUCCESS;
+    };
+    let meta = env.meta();
+    // a subagent's call must not become the session's waiter, and a tool call leaves a live one alone
+    let subagent =
+        serde_json::from_slice::<Value>(&raw).is_ok_and(|input| input.get("agent_id").is_some());
+    let only_if_none = args.iter().any(|arg| arg == "--if-none");
+
+    if subagent || (only_if_none && ob_hook::inbox::held(&meta, ws, &ob_hook::running)) {
+        return ExitCode::SUCCESS;
+    }
+    let waiting = ob_hook::inbox::Waiter {
+        meta: &meta,
+        ws,
+        own,
+        alive: &|| ob_hook::running(claude),
+        now: &now_ms,
+    };
+    let Some(events) = ob_hook::inbox::wait(&waiting, &SystemPace) else {
+        return ExitCode::SUCCESS;
+    };
+    drop(writeln!(std::io::stderr(), "{events}"));
+
+    ExitCode::from(2)
+}
+
 /// `ob-hook permission-gate`: the `PermissionRequest` hook that routes a prompt to the @requests inbox.
 fn permission_gate(env: &Env) -> ExitCode {
     let Ok(layers) = ob_config::load_root_layers(&env.root.join("config.yml")) else {
@@ -260,6 +294,7 @@ fn main() -> ExitCode {
     match argv.split_first().map(|(arg, rest)| (arg.as_str(), rest)) {
         Some(("agent-gate", rest)) => agent_gate(&env, rest),
         Some(("permission-gate", _)) => permission_gate(&env),
+        Some(("inbox-wait", rest)) => inbox_wait(&env, rest),
         Some(("guard", rest)) => guard(&env, &home, rest),
         _ => hook(&env, &home),
     }

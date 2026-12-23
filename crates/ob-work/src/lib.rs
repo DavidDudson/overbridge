@@ -192,6 +192,16 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
     run_with(env, args, &NoServer, io)
 }
 
+/// `prs act`, run from HOME when the working folder is gone.
+fn prs_act(env: &Env, rest: &[&str], io: &mut Io<'_>) -> Exit {
+    let cwd = if env.cwd.exists() {
+        env.cwd.clone()
+    } else {
+        std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+    };
+    pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
+}
+
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
 pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -270,14 +280,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
-        ["prs", "act", rest @ ..] => {
-            let cwd = if env.cwd.exists() {
-                env.cwd.clone()
-            } else {
-                std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
-            };
-            pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
-        }
+        ["prs", "act", rest @ ..] => prs_act(env, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, rest, io),
