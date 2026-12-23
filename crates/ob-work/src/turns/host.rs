@@ -88,6 +88,10 @@ fn record_of(line: &str) -> Option<Record> {
                 .saturating_add(count("cacheRead")),
             output: count("output"),
         },
+        "context" => map
+            .get("added")
+            .and_then(Value::as_i64)
+            .map_or(RecordKind::Other, |added| RecordKind::Context { added }),
         _ => RecordKind::Other,
     };
 

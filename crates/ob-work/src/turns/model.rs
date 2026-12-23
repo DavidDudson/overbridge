@@ -48,6 +48,10 @@ pub enum RecordKind {
         context: u64,
         output: u64,
     },
+    /// A context record's net growth over the turn before; negative after a compaction.
+    Context {
+        added: i64,
+    },
     Other,
 }
 
@@ -76,6 +80,8 @@ pub struct TurnEntry {
     /// Context plus output tokens, and output alone; unset with no usage record.
     pub tokens: Option<u64>,
     pub output: Option<u64>,
+    /// Context tokens the turn added; unset with no context record.
+    pub context_added: Option<i64>,
     pub files: Vec<TurnFile>,
     pub added: u64,
     pub deleted: u64,
@@ -122,7 +128,34 @@ pub fn dominant_repo(files: &[TurnFile]) -> Option<String> {
         .map(|(repo, _)| (*repo).to_owned())
 }
 
-/// Each usage record's turn, by ring index: the turn whose stop it follows (within `USAGE_LAG_MS`), else the turn running when it was written.
+/// A stop record's turn, by ring index: the turn whose stop it follows (within `USAGE_LAG_MS`), else the turn running when it was written.
+fn turn_of(ring: &[RingTurn], at: u64) -> Option<usize> {
+    let stopped = ring.iter().rposition(|turn| {
+        turn.ended_at
+            .is_some_and(|ended| ended <= at && at <= ended.saturating_add(USAGE_LAG_MS))
+    });
+
+    stopped.or_else(|| ring.iter().rposition(|turn| turn.at <= at))
+}
+
+/// Each turn's context growth, by ring index, summed over its context records.
+fn context_by_turn(ring: &[RingTurn], records: &[Record]) -> Vec<Option<i64>> {
+    let mut out: Vec<Option<i64>> = vec![None; ring.len()];
+
+    for record in records {
+        let RecordKind::Context { added } = record.kind else {
+            continue;
+        };
+
+        if let Some(sum) = turn_of(ring, record.at).and_then(|index| out.get_mut(index)) {
+            *sum = Some(sum.unwrap_or(0).saturating_add(added));
+        }
+    }
+
+    out
+}
+
+/// Each usage record's turn, by ring index.
 fn usage_by_turn(ring: &[RingTurn], records: &[Record]) -> Vec<Vec<(u64, u64)>> {
     let mut out: Vec<Vec<(u64, u64)>> = ring.iter().map(|_| Vec::new()).collect();
 
@@ -130,14 +163,8 @@ fn usage_by_turn(ring: &[RingTurn], records: &[Record]) -> Vec<Vec<(u64, u64)>> 
         let RecordKind::Usage { context, output } = record.kind else {
             continue;
         };
-        let stopped = ring.iter().rposition(|turn| {
-            turn.ended_at.is_some_and(|ended| {
-                ended <= record.at && record.at <= ended.saturating_add(USAGE_LAG_MS)
-            })
-        });
-        let at = stopped.or_else(|| ring.iter().rposition(|turn| turn.at <= record.at));
 
-        if let Some(list) = at.and_then(|index| out.get_mut(index)) {
+        if let Some(list) = turn_of(ring, record.at).and_then(|index| out.get_mut(index)) {
             list.push((context, output));
         }
     }
@@ -149,6 +176,7 @@ fn usage_by_turn(ring: &[RingTurn], records: &[Record]) -> Vec<Vec<(u64, u64)>> 
 #[must_use]
 pub fn entries_of(ring: &[RingTurn], records: &[Record], now: u64) -> Vec<TurnEntry> {
     let usage = usage_by_turn(ring, records);
+    let context = context_by_turn(ring, records);
     let mut entries: Vec<TurnEntry> = ring
         .iter()
         .enumerate()
@@ -158,13 +186,17 @@ pub fn entries_of(ring: &[RingTurn], records: &[Record], now: u64) -> Vec<TurnEn
                 .map_or(now, |following| following.at);
             let running = !turn.ended && index.saturating_add(1) == ring.len();
 
-            entry_of(
+            let mut entry = entry_of(
                 turn,
                 next,
                 running,
                 records,
                 usage.get(index).map_or(&[][..], Vec::as_slice),
-            )
+            );
+
+            entry.context_added = context.get(index).copied().flatten();
+
+            entry
         })
         .collect();
 
@@ -206,7 +238,7 @@ fn entry_of(
                 checks = checks.saturating_add(1);
                 failed_checks = failed_checks.saturating_add(u64::from(*failed));
             }
-            RecordKind::Usage { .. } | RecordKind::Other => {}
+            RecordKind::Usage { .. } | RecordKind::Context { .. } | RecordKind::Other => {}
         }
     }
 
@@ -254,6 +286,7 @@ fn entry_of(
         labels,
         tokens: totals.map(|(tokens, _)| tokens),
         output: totals.map(|(_, output)| output),
+        context_added: None,
         added: turn.files.iter().map(|file| file.added).sum(),
         deleted: turn.files.iter().map(|file| file.deleted).sum(),
         repo: dominant_repo(&turn.files),
