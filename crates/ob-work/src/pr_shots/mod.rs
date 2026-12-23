@@ -14,6 +14,8 @@ use ob_cli::{Env, Git};
 use ob_gh::GhOut;
 use serde_json::Value;
 
+use ob_gh::strip_listen_hint;
+
 use self::body::{Shot, markdown, spliced};
 use crate::audited::{Audit, bound_workspace, fail, real_path, resolve};
 use crate::gh::claims;
@@ -258,7 +260,9 @@ fn write_body(host: &dyn Host, at: &Target, images: &str, url: &str) -> Result<(
         host.gh(&["api", &path, "--jq", ".body // \"\""]),
         "read the PR body",
     )?;
-    let new = spliced(old.strip_suffix('\n').unwrap_or(&old), images, url);
+    let old = old.strip_suffix('\n').unwrap_or(&old);
+    let cleaned = strip_listen_hint(old);
+    let new = spliced(cleaned.as_deref().unwrap_or(old), images, url);
 
     said(
         host.gh(&["api", "-X", "PATCH", &path, "-f", &format!("body={new}")]),
