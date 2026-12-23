@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use ob_config::Approvals;
 use serde_json::{Map, Value, json};
 
 /// What one `git` or `gh` call said.
@@ -57,7 +58,7 @@ pub(super) struct Plain {
     pub repo: Option<String>,
     pub default_branch: String,
     pub review_ship_pr: bool,
-    pub zero_comments: bool,
+    pub approvals: Approvals,
     pub close_fully: Option<bool>,
     pub watch: bool,
 }
@@ -241,7 +242,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("dirty".to_owned(), json!(dirty));
     out.insert("pr".to_owned(), pr);
     out.insert("reviewShipPr".to_owned(), json!(plain.review_ship_pr));
-    out.insert("zeroComments".to_owned(), json!(plain.zero_comments));
+    out.insert("approvals".to_owned(), plain.approvals.to_json());
     out.insert(
         "closeFully".to_owned(),
         close_fully_value(plain.close_fully, permission_read, &permission),

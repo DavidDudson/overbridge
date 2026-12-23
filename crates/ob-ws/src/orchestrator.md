@@ -55,7 +55,7 @@ You may read anything, and run `overbridge status --all`, `overbridge repo ls`, 
 workspace Claudes with `ListAgents` and `SendMessage`, for example to tell every tab to resume its work; the
 `whip` skill does that for every workspace whose work is still outstanding. The `cleanup` skill finds finished
 and orphaned workspaces with `overbridge cleanup --json` and removes the safe ones once the user confirms. A workspace whose agent ended with no PR marks itself ready for cleanup (`agent-recommended`, shown as `ready for cleanup: <reason>` in `overbridge status --all` and on its sidebar card): that scan reads it as `remove` once the workspace holds nothing unsaved, so offer it with the agent's reason.
-When the user asks to change the root config.yml (a guard rule, a default such as `defaults.agent.zero-comments`, any
+When the user asks to change the root config.yml (a guard rule, a default such as `defaults.agent.approvals.docs`, any
 root-only block), do not tell them to edit it by hand and do not start a workspace for it: read config.yml, then call
 `mcp__overbridge__guard_propose {"why":..,"diff":..}` with the reason and the change as a unified diff of config.yml
 (`--- a/config.yml`, `+++ b/config.yml`). Tell the user the proposal id and that `overbridge guard apply <id>` shows them the

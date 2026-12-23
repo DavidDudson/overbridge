@@ -39,8 +39,7 @@ overbridge: 5 is listed twice in --stack
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use ob_config::Approvals;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
@@ -51,7 +52,7 @@ impl World {
             repo: self.text("repo"),
             default_branch: self.text("defaultBranch").unwrap_or_default(),
             review_ship_pr: self.flag("reviewShipPr"),
-            zero_comments: self.flag("zeroComments"),
+            approvals: Approvals::from_config(&self.0),
             close_fully: self.0.get("closeFully").and_then(Value::as_bool),
             watch: self.flag("watch"),
         }

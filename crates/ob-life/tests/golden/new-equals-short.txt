@@ -39,8 +39,7 @@ overbridge: unknown repo '=docs'; register it with `overbridge repo add =docs <u
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

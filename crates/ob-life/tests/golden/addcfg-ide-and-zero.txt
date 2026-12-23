@@ -40,12 +40,13 @@ adding docs to w1
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }
---- file .overbridge/agent/w1.zero-comments
+--- file .overbridge/agent/w1.approvals
+docs
+comments
 --- file .overbridge/workspaces/w1.settings.json
 {
   "env": {
@@ -602,16 +603,15 @@ write a space as `%20` and parentheses as `%28` and `%29`, so the link does not 
   stays on the commit you read. It resolves on GitHub only once that commit is pushed. For a file outside a
   GitHub repo, use its absolute path as the label and leave the GitHub link out.
 
-## Zero-comments mode
+## Approvals
 
-This workspace is in zero-comments mode. While you work:
+`overbridge ship prepare` prints these as `"approvals"`.
+The user approves these changes before they land:
 
-- Add no comments: no `//`, `#`, block, `<!-- -->` or doc comments, and no commented-out code.
-- Make no README or docs edits, and no doc-comment changes.
-- Leave existing comments alone, unless the code they describe is deleted.
-- Generated files and licence headers are exempt.
+- Docs (`docs/`, doc-site pages, other markdown): propose each change with `propose_add`; never apply it yourself.
+- Code comments: add none while you work (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code), and leave existing ones unless the code they describe is deleted. Generated files and licence headers are exempt. Do not add one to satisfy a reviewer. The few worth keeping are proposed before shipping (`propose-changes`, comments mode).
 
-`overbridge ship prepare` prints `"zeroComments": true` while the mode is on. Do not add comments to satisfy a reviewer either.
+Edit these directly, with no proposal: agent files, READMEs and changelogs.
 
 ## GitHub repos
 

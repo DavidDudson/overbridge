@@ -471,7 +471,33 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "zero-comments": { "description": "Zero-comments mode: agents add no code comments and make no README or docs edits while they work. `overbridge start --zero-comments` or `--no-zero-comments` sets it per workspace and wins.", "type": "boolean", "default": false },
+        "approvals": {
+          "description": "Which changes need the user's approval: on, the agent proposes the change and the user decides; off, it edits directly. Root config.yml only (`defaults`, `owners.<owner>`, `repos.<name>`); a repo's overbridge.yml cannot set it. A workspace holding several repos needs approval for what any of them does.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "agent-files": {
+              "description": "CLAUDE.md, AGENTS.md, skills, .claude/ and other agent instructions.",
+              "type": "boolean",
+              "default": false
+            },
+            "readmes": {
+              "description": "README and CHANGELOG files.",
+              "type": "boolean",
+              "default": false
+            },
+            "docs": {
+              "description": "docs/, doc-site pages and other markdown, .rst and .adoc.",
+              "type": "boolean",
+              "default": false
+            },
+            "comments": {
+              "description": "Code comments. On, the agent adds none while it works and proposes the few worth keeping before shipping.",
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each gap the PR leaves becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },

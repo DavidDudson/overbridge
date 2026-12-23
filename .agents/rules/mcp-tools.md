@@ -22,7 +22,7 @@ paths:
 - Serve a command in process only through `crates/ob-mcp/src/native.rs`: add the parse there and a golden check against the CLI. `OVERBRIDGE_MCP_NATIVE` lists the first words served in process. Error text stays the CLI's, so any error runs the child.
 - Make `ob mcp` the only MCP server.
 - An agent-only command has no CLI subcommand. Put it in a crate below `ob-mcp`'s layer, add an arm in `InProcess::run`, and record its golden before deleting any older implementation. Raise `ob-mcp`'s fan-out ceiling in `arch/arch.toml` only as far as the new dependency needs.
-- `comment-recommend` reads the zero-comments mode from the `<meta>/agent/<ws>.zero-comments` marker, not from config. Keep it so.
+- `comment-recommend` reads whether comments need approval from the `<meta>/agent/<ws>.approvals` marker, not from config. Keep it so.
 - `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
 - `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep the reasons table in `crates/ob-findings/src/reasons.rs` in step with the `taxonomy` golden.
 

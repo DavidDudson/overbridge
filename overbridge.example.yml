@@ -154,12 +154,14 @@ icebox:
 # Needs the github/gh-pr-artifact gh extension and the Pull Request Artifacts preview on your account. Default false.
 # pr-artifacts: true
 
-# Zero-comments mode: agents add no code comments and make no README or docs edits while they work.
-# `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.
+# Which changes need the user's approval (on: the agent proposes them; off: it edits directly). Root config.yml only,
+# under `defaults.agent`, `owners.<owner>.agent` or `repos.<name>.agent`; a repo's overbridge.yml cannot set it. Defaults:
+# agent:
+#   approvals: { agent-files: false, readmes: false, docs: false, comments: true }
+#
 # Close-fully rule: a PR always closes its item, and each gap it leaves becomes a new follow-up ticket.
 # Unset: on when you are the repo's ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.
 # agent:
-#   zero-comments: true
 #   close-fully: true
 
 # Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards, and with `lists` badges and

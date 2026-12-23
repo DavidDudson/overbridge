@@ -90,6 +90,23 @@ fn a_diff_that_does_not_apply_is_refused() {
 }
 
 #[test]
+fn a_kind_that_needs_no_approval_is_refused_inside_the_workspace() {
+    let meta = tempfile::tempdir().expect("scratch");
+    std::fs::create_dir_all(meta.path().join("agent")).expect("agent dir");
+    std::fs::write(meta.path().join("agent/work.approvals"), "comments\n").expect("marker");
+    let add = ["add", "--why", "x", "--diff", DIFF, "--dir", "/ws/work/app"];
+    let (code, reply, _) = call(meta.path(), &add, &fits);
+
+    assert_eq!(code, 1);
+    assert_eq!(
+        reply["error"],
+        json!(
+            "README.md: readmes changes need no approval in this workspace (agent.approvals), so this is not a proposal: make the edit directly."
+        )
+    );
+}
+
+#[test]
 fn add_without_why_is_an_error() {
     let meta = tempfile::tempdir().expect("scratch");
     let (code, _, stderr) = call(meta.path(), &["add", "--diff", DIFF], &fits);

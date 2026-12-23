@@ -14,7 +14,7 @@ use serde::Deserialize;
 struct Case {
     name: String,
     args: Vec<String>,
-    zero: bool,
+    gated: bool,
     files: BTreeMap<String, String>,
     links: BTreeMap<String, String>,
     code: i32,
@@ -86,7 +86,7 @@ fn every_case_is_what_the_typescript_command_did() -> Res<()> {
 
         lay_out(dir.path(), &case)?;
 
-        let reply = run(&case.args, case.zero, dir.path());
+        let reply = run(&case.args, case.gated, dir.path());
         let want = match &case.error {
             Some(message) => Reply {
                 code: 1,

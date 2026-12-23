@@ -40,8 +40,7 @@ the 'gh-stack' skill is not installed, and the overbridge skills depend on it. I
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

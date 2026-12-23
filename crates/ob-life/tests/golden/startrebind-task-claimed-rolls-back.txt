@@ -41,8 +41,7 @@ overbridge: app task/spike (or its stack or issue) is claimed by workspace w9
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "w9": {
       "created": "<at>",

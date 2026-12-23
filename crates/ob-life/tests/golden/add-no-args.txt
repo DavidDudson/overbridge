@@ -39,8 +39,7 @@ overbridge: usage: overbridge add <repo>... [--ws name]
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

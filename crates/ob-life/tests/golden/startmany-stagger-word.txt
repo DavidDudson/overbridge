@@ -39,8 +39,7 @@ overbridge: --stagger-seconds must be a number of at least 0
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

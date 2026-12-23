@@ -82,7 +82,7 @@ the backup ref and leave the push to the user. If rejected, fetch, read what the
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
-In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run `propose-changes` in comments mode before the push and commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
+When `approvals.comments` is `true` (`overbridge ship prepare`) and resolving a conflict meant writing new lines (not just taking one side), run `propose-changes` in comments mode before the push and commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
 
 Then confirm the PR is mergeable:
 

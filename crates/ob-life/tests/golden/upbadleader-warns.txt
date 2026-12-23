@@ -45,6 +45,9 @@ overbridge: repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then
   }
 }
 --- scaffolded
+.overbridge/agent/w1.approvals
+.overbridge/agent/w2.approvals
+.overbridge/agent/w3.approvals
 .overbridge/workspaces/w1.settings.json
 .overbridge/workspaces/w2.settings.json
 .overbridge/workspaces/w3.settings.json

@@ -415,8 +415,6 @@ pub struct Workspace {
     pub agent: Option<AgentKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<AgentLaunch>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub zero_comments: Option<bool>,
     /// The workspace opted in to language servers (`overbridge lsp enable`). Servers never start for a workspace without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lsp: Option<LspOptIn>,

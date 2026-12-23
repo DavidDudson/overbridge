@@ -10,12 +10,12 @@ use ob_shellview::shell_view;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+use crate::approvals::approvals_advice;
 use crate::missing_path::{PathFs, PathScope, missing_path, nearest};
 use crate::read_nudge::{
     ReadDeps, ReadState, cd_advice, paths_in_output, read_advice_for, scan, segments,
 };
 use crate::repl_chain::chain_advice_for;
-use crate::zero_comments::zero_comments_advice;
 use ob_comments::added_comments;
 
 const CORPUS: &str = include_str!("../../../proto/fixtures/nudge/corpus.json");
@@ -228,13 +228,13 @@ fn comments_match() {
 }
 
 #[test]
-fn zero_comments_match() {
+fn approval_nudges_match() {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap();
     let text = root.display().to_string();
 
-    for (number, case) in cases("zero").iter().enumerate() {
-        let meta = root.join(format!("zero{number}"));
+    for (number, case) in cases("approvals").iter().enumerate() {
+        let meta = root.join(format!("approvals{number}"));
 
         fs::create_dir_all(meta.join("agent")).unwrap();
 
@@ -243,12 +243,14 @@ fn zero_comments_match() {
             .unwrap()
             .iter()
             .map(|op| {
-                if op["marker"] == true {
-                    fs::write(meta.join("agent/w.zero-comments"), "").unwrap();
+                if let Some(kinds) = op["marker"].as_array() {
+                    let text: String = kinds.iter().flat_map(|kind| [text_of(kind), "\n"]).collect();
+
+                    fs::write(meta.join("agent/w.approvals"), text).unwrap();
                 }
 
                 if op["clear"] == true {
-                    drop(fs::remove_file(meta.join("agent/w.zero-comments.seen.json")));
+                    drop(fs::remove_file(meta.join("agent/w.approvals.seen.json")));
                 }
 
                 let path = format!("{text}/w/{}", text_of(&op["rel"]));
@@ -267,7 +269,7 @@ fn zero_comments_match() {
                     input["tool_response"] = json!({"filePath": path, "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 1 + added.len(), "lines": lines}]});
                 }
 
-                opt(zero_comments_advice(&root, &meta, "w", &input).map(|advice| advice.replace(&text, "<root>")))
+                opt(approvals_advice(&root, &meta, "w", &input).map(|advice| advice.replace(&text, "<root>")))
             })
             .collect();
 

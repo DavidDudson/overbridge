@@ -41,8 +41,7 @@ To specify an option argument starting with a dash use '--repo=-XYZ'.
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

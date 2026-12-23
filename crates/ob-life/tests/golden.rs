@@ -127,7 +127,7 @@ fn scaffold_names(root: &Path) -> Res<Vec<String>> {
         }
     }
     found.extend(named(root, ".overbridge/workspaces", ".settings.json")?);
-    found.extend(named(root, ".overbridge/agent", ".zero-comments")?);
+    found.extend(named(root, ".overbridge/agent", ".approvals")?);
     found.sort();
 
     Ok(found)

@@ -57,14 +57,12 @@ pub(crate) fn already_exists(name: &str) -> String {
     format!("workspace '{name}' already exists")
 }
 
-/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with
-/// zero-comments mode as `zero_comments` says (unset follows each repo's config).
+/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default).
 pub(crate) fn create_workspace(
     ctx: &mut Ctx<'_>,
     name: &str,
     repos: &[String],
     agent: Option<&str>,
-    zero_comments: Option<bool>,
 ) -> Result<(), Failure> {
     let agent = match agent {
         Some(kind) => kind.to_owned(),
@@ -128,9 +126,6 @@ pub(crate) fn create_workspace(
             record.insert("agent".to_owned(), json!(agent));
         }
 
-        if let Some(flag) = zero_comments {
-            record.insert("zeroComments".to_owned(), json!(flag));
-        }
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
@@ -196,7 +191,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     };
 
-    create_workspace(ctx, name, parsed.all("repo"), agent, None)?;
+    create_workspace(ctx, name, parsed.all("repo"), agent)?;
     let record = read_workspace(ctx, name)?;
 
     require_tab(

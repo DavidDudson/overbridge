@@ -125,7 +125,7 @@ Then, whether the user or `loop.approve: auto` approved the plan, add one task p
 - When the diff grows past the plan's files or approach, stop and say so before going on.
 - Write only the tests the plan says you will keep. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
-- Zero-comments mode (`"zeroComments": true` in `overbridge ship prepare`, or a section in the workspace's `CLAUDE.md`): add no comments, commented-out code or README/docs edits, not even to satisfy a reviewer.
+- Approvals (`approvals` in `overbridge ship prepare`, or the workspace `CLAUDE.md`'s section): add no comments or commented-out code while `approvals.comments` is `true`, and leave a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) that is `true` to `propose-changes`. Not even to satisfy a reviewer.
 - Verify with the repo's own commands once the change for this push is done (not after each edit), cheap affected typecheck and lint first and the slow test run last, so a failure stops early:
   ```sh
   overbridge config get commands.test        # unset: the repo has none, say so
@@ -150,7 +150,7 @@ When `review.ship-pr` is `false`, run `overbridge phase mob-review` before the p
 Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet.
 Review sees only committed work.
 
-In zero-comments mode (`overbridge ship prepare` prints `"zeroComments": true`), `ship-pr` also runs `propose-changes` in comments mode before the panel (its step 4a). In stop-before-PR mode run `propose-changes` in comments mode yourself here, after the commit and before the panel below, and commit the files `propose_review` listed in `commit` as their own commit once the panel is done, then `propose_clear`.
+When `approvals.comments` is `true` (`overbridge ship prepare`), `ship-pr` also runs `propose-changes` in comments mode before the panel (its step 4a). In stop-before-PR mode run `propose-changes` in comments mode yourself here, after the commit and before the panel below, and commit the files `propose_review` listed in `commit` as their own commit once the panel is done, then `propose_clear`.
 
 In full mode, `ship-pr` runs `mob-review` on the branch before it pushes (its step 5, unless `review.ship-pr` is `false`), so
 that is the self-review: do not run the panel here as well. In stop-before-PR mode, or when `review.ship-pr` is `false`, and the `mob-review`

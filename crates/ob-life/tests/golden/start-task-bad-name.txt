@@ -39,8 +39,7 @@ overbridge: invalid task name 'bad name': use letters, digits, '.', '_' and '-'
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

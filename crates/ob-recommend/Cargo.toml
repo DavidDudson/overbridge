@@ -1,6 +1,6 @@
 [package]
 name = "ob-recommend"
-description = "Zero-comments mode's end-of-work step: cap the proposed comments per file, number them, and insert the chosen ones. Library code behind the comment_recommend_* tools; no CLI subcommand"
+description = "The end-of-work comment step: cap the proposed comments per file, number them, and insert the chosen ones. Library code behind the comment_recommend_* tools; no CLI subcommand"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

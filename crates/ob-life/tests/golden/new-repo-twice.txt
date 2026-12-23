@@ -40,11 +40,12 @@ overbridge: docs is already in fresh
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }
+--- file .overbridge/agent/fresh.approvals
+comments
 --- file .overbridge/workspaces/fresh.settings.json
 {
   "env": {

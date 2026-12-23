@@ -39,8 +39,7 @@ overbridge: start --many opens new workspaces, so run it from the orchestrator, 
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

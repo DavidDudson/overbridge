@@ -1081,12 +1081,6 @@
             "$ref": "#/$defs/Task"
           },
           "type": "array"
-        },
-        "zeroComments": {
-          "type": [
-            "boolean",
-            "null"
-          ]
         }
       },
       "required": [

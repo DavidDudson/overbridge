@@ -1,6 +1,6 @@
 [package]
 name = "ob-comments"
-description = "The comments and docs a unified diff adds, for zero-comments mode and for classifying a proposal"
+description = "The comments and docs a unified diff adds, for the approval gates and for classifying a proposal"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

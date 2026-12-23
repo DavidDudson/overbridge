@@ -5,10 +5,10 @@ warning: @ROOT@/config.yml:
 Claude will ask before starting app's .mcp.json servers
 warning: could not load the Claude Code mods: @ROOT@/config.yml:
   nope: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)
-app: cannot read overbridge.yml for agent.zero-comments (@ROOT@/config.yml:
-  nope: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)); zero-comments mode is off for it
-docs: cannot read overbridge.yml for agent.zero-comments (@ROOT@/config.yml:
-  nope: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)); zero-comments mode is off for it
+app: cannot read overbridge.yml for agent.approvals (@ROOT@/config.yml:
+  nope: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)); its repo file is left out of the approvals
+docs: cannot read overbridge.yml for agent.approvals (@ROOT@/config.yml:
+  nope: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)); its repo file is left out of the approvals
 warning: @ROOT@/config.yml:
   nope: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)
 app's ide is left out of the file links in CLAUDE.md
@@ -60,11 +60,12 @@ post-add hooks skipped for w1/docs: @ROOT@/config.yml:
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }
+--- file .overbridge/agent/w1.approvals
+comments
 --- file .overbridge/workspaces/w1.settings.json
 {
   "env": {
@@ -603,6 +604,15 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 - Never wait on CI: no `gh pr checks --watch`, `gh run watch` or poll loop. The guard refuses them. Push, then stop: the watch takes
   every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
   review bot comments. Read the checks once with the `pr_checks` tool when you need them.
+
+## Approvals
+
+`overbridge ship prepare` prints these as `"approvals"`.
+The user approves these changes before they land:
+
+- Code comments: add none while you work (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code), and leave existing ones unless the code they describe is deleted. Generated files and licence headers are exempt. Do not add one to satisfy a reviewer. The few worth keeping are proposed before shipping (`propose-changes`, comments mode).
+
+Edit these directly, with no proposal: agent files, READMEs and changelogs, docs.
 
 ## GitHub repos
 

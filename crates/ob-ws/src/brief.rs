@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use ob_config::Approvals;
 use serde_json::Value as Json;
 
 const BRIEF: &str = include_str!("brief.md");
@@ -125,14 +126,57 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// Zero-comments mode's section of the brief; empty when the mode is off.
+/// The brief's section on `agent.approvals`: what to propose, and what to just edit.
 #[must_use]
-pub fn zero_comments_section(on: bool) -> String {
-    if !on {
-        return String::new();
+pub fn approvals_section(set: Approvals) -> String {
+    const KINDS: [(&str, &str, &str); 4] = [
+        (
+            "agent-files",
+            "agent files",
+            "Agent files (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`): propose each change with `propose_add`; never apply it yourself.",
+        ),
+        (
+            "readmes",
+            "READMEs and changelogs",
+            "READMEs and changelogs: propose each change with `propose_add`; never apply it yourself.",
+        ),
+        (
+            "docs",
+            "docs",
+            "Docs (`docs/`, doc-site pages, other markdown): propose each change with `propose_add`; never apply it yourself.",
+        ),
+        (
+            "comments",
+            "code comments",
+            "Code comments: add none while you work (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code), and leave existing ones unless the code they describe is deleted. Generated files and licence headers are exempt. Do not add one to satisfy a reviewer. The few worth keeping are proposed before shipping (`propose-changes`, comments mode).",
+        ),
+    ];
+    let mut out =
+        "\n## Approvals\n\n`overbridge ship prepare` prints these as `\"approvals\"`.\n".to_owned();
+
+    if !set.kinds().is_empty() {
+        out.push_str("The user approves these changes before they land:\n\n");
+
+        for (_name, _label, rule) in KINDS.iter().filter(|(name, ..)| set.needs(name)) {
+            out.push_str("- ");
+            out.push_str(rule);
+            out.push('\n');
+        }
     }
 
-    "\n## Zero-comments mode\n\nThis workspace is in zero-comments mode. While you work:\n\n- Add no comments: no `//`, `#`, block, `<!-- -->` or doc comments, and no commented-out code.\n- Make no README or docs edits, and no doc-comment changes.\n- Leave existing comments alone, unless the code they describe is deleted.\n- Generated files and licence headers are exempt.\n\n`overbridge ship prepare` prints `\"zeroComments\": true` while the mode is on. Do not add comments to satisfy a reviewer either.\n".to_owned()
+    let free: Vec<&str> = KINDS
+        .iter()
+        .filter(|(name, ..)| !set.needs(name))
+        .map(|(_name, label, _rule)| *label)
+        .collect();
+
+    if !free.is_empty() {
+        out.push_str("\nEdit these directly, with no proposal: ");
+        out.push_str(&free.join(", "));
+        out.push_str(".\n");
+    }
+
+    out
 }
 
 /// The dev-shell section: only when the workspace holds several repos and some declare a dev shell.
@@ -160,7 +204,7 @@ pub struct Brief<'brief> {
     pub local_review: bool,
     /// The root config's `check-wake.enabled`.
     pub check_wake: bool,
-    /// `dev_shell_section`, `file_link_section` and `zero_comments_section`, joined.
+    /// `dev_shell_section`, `file_link_section` and `approvals_section`, joined.
     pub sections: &'brief str,
     /// The `gh repo list` cache file.
     pub repos_cache: &'brief Path,

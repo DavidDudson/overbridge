@@ -39,8 +39,7 @@ overbridge: usage: overbridge start <repo> --task <slug> --prompt <text>
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

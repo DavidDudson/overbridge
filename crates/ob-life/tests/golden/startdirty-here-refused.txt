@@ -39,8 +39,7 @@ overbridge: w9/app has uncommitted changes or unpushed commits on feat/dirty; co
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "w9": {
       "created": "<at>",

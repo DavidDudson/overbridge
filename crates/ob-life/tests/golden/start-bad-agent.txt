@@ -39,8 +39,7 @@ overbridge: --agent: unknown agent "nope"; use one of claude
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

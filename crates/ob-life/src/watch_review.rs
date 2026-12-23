@@ -77,7 +77,7 @@ impl World<'_, '_> {
     fn build(ctx: &mut Ctx<'_>, open: &ReviewOpen, prompt: &str) -> Result<(), Failure> {
         let ReviewOpen { row, repo, ws } = open;
 
-        create_workspace(ctx, ws, std::slice::from_ref(repo), None, None)?;
+        create_workspace(ctx, ws, std::slice::from_ref(repo), None)?;
         // creating the workspace just fetched the repo
         let options = Options {
             fetch: false,

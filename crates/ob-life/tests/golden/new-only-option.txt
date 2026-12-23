@@ -39,8 +39,7 @@ overbridge: usage: overbridge new <name> [-r repo]... [--agent claude] (name it 
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

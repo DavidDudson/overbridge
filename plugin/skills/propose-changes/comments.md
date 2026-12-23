@@ -1,11 +1,11 @@
-# Comments mode: recommend comments (zero-comments mode)
+# Comments mode: recommend comments
 
-In zero-comments mode the agent adds no comments while it works, so the diff a reviewer sees is free of comment noise. This step is the one
+Where comments need approval, the agent adds no comments while it works, so the diff a reviewer sees is free of comment noise. This step is the one
 place a comment can still get in: you propose the few that earn their place, the user decides, and only the chosen ones are written.
 
 ## 1. Gate
 
-Run `overbridge ship prepare`. When `zeroComments` is not `true`, stop: say the step does not apply and change nothing. (`propose_add_comments` itself does not check the mode: the gate is yours.)
+Run `overbridge ship prepare`. When `approvals.comments` is not `true`, stop: say the step does not apply and change nothing. (`propose_add_comments` itself does not check this: the gate is yours.)
 
 Run it only after the checks pass, and never on a branch whose diff is empty.
 

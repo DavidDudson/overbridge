@@ -40,8 +40,7 @@ overbridge: @ROOT@/config.yml:
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

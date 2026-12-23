@@ -47,7 +47,7 @@
  "title": "Do the thing",
  "linkPrefix": "https://example.test/",
  "reviewShipPr": true,
- "zeroComments": true,
+ "agent": {"approvals": {"comments": false}},
  "watch": true,
  "preCommit": null,
  "viewer": "me"

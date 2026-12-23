@@ -39,8 +39,7 @@ overbridge: gh-stack is not installed: run `gh extension install github/gh-stack
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

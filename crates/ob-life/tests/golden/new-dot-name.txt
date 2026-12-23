@@ -39,8 +39,7 @@ overbridge: invalid workspace name '.hidden'
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

@@ -39,8 +39,7 @@ overbridge: Option '-r, --repo <value>' argument missing
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

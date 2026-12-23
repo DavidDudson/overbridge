@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-4   started args: start app 4 --prompt do it --agent claude --zero-comments
+4   started args: start app 4 --prompt do it --agent claude
 1 started, 0 failed, 0 skipped
 --- state
 {
@@ -42,8 +42,7 @@ exit 0
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }
