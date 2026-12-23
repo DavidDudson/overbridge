@@ -19,17 +19,21 @@ use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::Select;
 use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
+use crate::hatch::Hatch;
 use crate::lucide::Lucide;
+use crate::pane_frame::PaneFrame;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
 const NAME_WIDTH: f32 = 130.0;
 const FIELD_WIDTH: f32 = 180.0;
+const SPECIMEN_WIDTH: f32 = 240.0;
+const PANE_HEIGHT: f32 = 90.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 10] = [
+const WIDGETS: [Widget; 12] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -40,6 +44,8 @@ const WIDGETS: [Widget; 10] = [
     ("Tag", tags),
     ("Icon", icons),
     ("AgentStatus", statuses),
+    ("PaneFrame", pane_frames),
+    ("Hatch", hatches),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -264,6 +270,28 @@ fn statuses(theme: &Theme) -> Vec<AnyElement> {
         .into_iter()
         .map(|state| AgentStatus::new(state, theme).into_any_element())
         .collect()
+}
+
+fn pane_frames(theme: &Theme) -> Vec<AnyElement> {
+    [(true, "Has the keyboard"), (false, "Does not")]
+        .into_iter()
+        .map(|(keyboard, content)| {
+            div()
+                .w(px(SPECIMEN_WIDTH))
+                .h(px(PANE_HEIGHT))
+                .child(PaneFrame::new(theme, "Thread", content).keyboard(keyboard))
+                .into_any_element()
+        })
+        .collect()
+}
+
+fn hatches(theme: &Theme) -> Vec<AnyElement> {
+    vec![
+        div()
+            .w(px(SPECIMEN_WIDTH))
+            .child(Hatch::new(theme))
+            .into_any_element(),
+    ]
 }
 
 /// The section, one row a widget.
