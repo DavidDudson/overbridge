@@ -59,6 +59,7 @@ paths:
 
 - Keep these crates toolkit-free: nothing reads a transcript, socket or clock. The shell injects the transport (`Fetch`) and calls in; panes draw `ViewLine`s with `ob_gui_api::Token`.
 - A pane carries out nothing itself. It queues an intent (`take_intent`, `take_target`, `take_reply`, `take_diff`, `take_copy`) for the shell to run.
+- `GET /view/held/<ws>` is a review workspace's held findings; re-read it on `held:<ws>`, `review` and `prlist:reviews`. Leave `newCommits` absent unless the reviews list or the environment says so.
 - A view reads `GET /view/<path>` and re-reads it only on an `event: changed` frame, never on a timer. Refuse a workspace name containing `/` in a `ViewKey` or refresh path.
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - `confirm` of a request decision refuses under an agent, when nothing was picked, and when the request is gone, decided, expired or has another digest than the one shown.

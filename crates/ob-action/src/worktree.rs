@@ -58,8 +58,10 @@ pub struct PatchArgs {
 pub struct RepoDiff {
     /// The repo folder, relative to the workspace.
     pub repo: String,
-    /// The text of `git diff HEAD`.
+    /// The text of `git diff`.
     pub diff: String,
+    /// The ref a branch diff was taken against; none for a working tree diff and when no base was found.
+    pub base: Option<String>,
 }
 
 /// `GET /view/diff/<ws>`.
@@ -152,9 +154,23 @@ impl<G: Git> DiffHost<G> {
             let diff = self
                 .git
                 .run(&dir, &["diff", "--no-color", "--no-ext-diff", "HEAD"], "")?;
-            repos.push(RepoDiff { repo: name, diff });
+            repos.push(RepoDiff {
+                repo: name,
+                diff,
+                base: None,
+            });
         }
         Ok(DiffView { repos })
+    }
+
+    /// `origin/<base>` when the repo has that remote branch. The full ref name keeps `base` from reading as a git flag.
+    fn remote_ref(&self, dir: &Path, base: &str) -> Option<String> {
+        let full = format!("refs/remotes/origin/{base}");
+
+        self.git
+            .run(dir, &["rev-parse", "--verify", "--quiet", &full], "")
+            .ok()
+            .map(|_| format!("origin/{base}"))
     }
 
     /// The branch the repo's work is compared against: the remote's default branch, else `origin/main` or `origin/master`.
@@ -181,30 +197,44 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// The committed changes of each repo of `ws` against the merge base with the remote's default branch: what a branch review looks at.
+    /// The committed changes of each repo of `ws` against the merge base with `origin/<base>`, or with the remote's default branch
+    /// when no base is given or the repo lacks it: what a branch review looks at.
     /// A repo with no such branch, or no common ancestor, has an empty diff. It does not join the watch list.
     ///
     /// # Errors
     /// The workspace name is not plain, its folder cannot be read, or git failed on the diff itself.
-    pub fn branch_view(&self, ws: &str) -> Result<DiffView, Failure> {
+    pub fn branch_view(&self, ws: &str, base: Option<&str>) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
         for (name, dir) in self.repos(ws)? {
-            let base = self.default_ref(&dir).and_then(|default| {
-                self.git
-                    .run(&dir, &["merge-base", "HEAD", &default], "")
-                    .ok()
-                    .map(|text| text.trim().to_owned())
-                    .filter(|sha| !sha.is_empty())
-            });
-            let diff = match base {
-                Some(sha) => self.git.run(
-                    &dir,
-                    &["diff", "--no-color", "--no-ext-diff", &sha, "HEAD"],
-                    "",
-                )?,
-                None => String::new(),
+            let found = base
+                .and_then(|base| self.remote_ref(&dir, base))
+                .or_else(|| self.default_ref(&dir))
+                .and_then(|against| {
+                    let sha = self
+                        .git
+                        .run(&dir, &["merge-base", "HEAD", &against], "")
+                        .ok()?
+                        .trim()
+                        .to_owned();
+
+                    (!sha.is_empty()).then_some((against, sha))
+                });
+            let (base, diff) = match found {
+                Some((against, sha)) => (
+                    Some(against),
+                    self.git.run(
+                        &dir,
+                        &["diff", "--no-color", "--no-ext-diff", &sha, "HEAD"],
+                        "",
+                    )?,
+                ),
+                None => (None, String::new()),
             };
-            repos.push(RepoDiff { repo: name, diff });
+            repos.push(RepoDiff {
+                repo: name,
+                diff,
+                base,
+            });
         }
         Ok(DiffView { repos })
     }
@@ -399,7 +429,7 @@ mod tests {
         std::fs::write(repo.join("c.txt"), "loose\n").expect("write");
         git(&repo, &["add", "c.txt"]);
 
-        let view = host.branch_view("w").expect("view");
+        let view = host.branch_view("w", None).expect("view");
 
         assert_eq!(
             view.repos
@@ -414,10 +444,49 @@ mod tests {
     }
 
     #[test]
+    fn a_base_branch_limits_the_view_to_its_commits_and_a_missing_one_falls_back() {
+        let (_root, host, repo) = fixture();
+        let commit = |name: &str| {
+            std::fs::write(repo.join(name), "x\n").expect("write");
+            git(&repo, &["add", name]);
+            git(
+                &repo,
+                &["-c", "commit.gpgsign=false", "commit", "-q", "-m", name],
+            );
+        };
+        git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        commit("lower.txt");
+        git(&repo, &["update-ref", "refs/remotes/origin/feat/a", "HEAD"]);
+        commit("upper.txt");
+        let seen = |base: &str| {
+            host.branch_view("w", Some(base))
+                .expect("view")
+                .repos
+                .into_iter()
+                .map(|part| {
+                    let files = (
+                        part.diff.contains("b/lower.txt"),
+                        part.diff.contains("b/upper.txt"),
+                    );
+                    (part.base, files)
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            [seen("feat/a"), seen("gone")],
+            [
+                [(Some("origin/feat/a".to_owned()), (false, true))],
+                [(Some("origin/main".to_owned()), (true, true))]
+            ]
+        );
+    }
+
+    #[test]
     fn a_repo_with_no_default_branch_has_an_empty_branch_view() {
         let (_root, host, _repo) = fixture();
 
-        let view = host.branch_view("w").expect("view");
+        let view = host.branch_view("w", None).expect("view");
 
         assert_eq!(
             view.repos

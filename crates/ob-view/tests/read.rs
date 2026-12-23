@@ -584,3 +584,46 @@ fn the_tasks_view_drops_a_row_it_cannot_read() -> Res {
     );
     Ok(())
 }
+
+#[test]
+fn a_review_workspace_reads_its_held_findings_and_the_listed_base() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let input = read_json(&fixture("gui-input").join("gui-held.full.json"))?;
+    let listed = field(&input, "listed")?;
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {
+            "app-review-7": {"repos": {}, "review": field(&input, "env")?},
+            "plain": {"repos": {}}
+        }}),
+    )?;
+    put(
+        meta,
+        "review-held/app-review-7.json",
+        field(&input, "held")?,
+    )?;
+    put(
+        meta,
+        "prlist-reviews.json",
+        &json!({"at": field(listed, "at")?, "rows": [
+            {"repo": "Acme/App", "number": 7, "head": field(listed, "head")?, "base": field(listed, "base")?}
+        ]}),
+    )?;
+
+    let got = get(meta, "held/app-review-7").map_err(|err| err.to_string())?;
+
+    assert_eq!(got, read_json(&fixture("gui").join("gui-held.full.json"))?);
+    assert_eq!(
+        ob_view::read::review_base(meta, "app-review-7"),
+        Some("feat/a".to_owned())
+    );
+    assert_eq!(ob_view::read::review_base(meta, "plain"), None);
+    assert!(matches!(
+        get(meta, "held/plain"),
+        Err(ViewError::NoWorkspace(_))
+    ));
+    Ok(())
+}

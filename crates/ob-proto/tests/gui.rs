@@ -2,8 +2,8 @@
 //! the Rust view models and write back unchanged.
 
 use ob_proto::gui::{
-    Agent, Changed, Hello, Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec,
-    Stats, TaskStatus, Top, Turns, Worklist,
+    Agent, Changed, Diff, HeldReview, Hello, Proposals, Prs, Requests, Resync, Review, Sidebar,
+    Snapshot, SpawnSpec, Stats, TaskStatus, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -52,6 +52,8 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-requests" => round_trip::<Requests>(&json, &file),
             "gui-proposals" => round_trip::<Proposals>(&json, &file),
             "gui-review" => round_trip::<Review>(&json, &file),
+            "gui-held" => round_trip::<HeldReview>(&json, &file),
+            "gui-diff" => round_trip::<Diff>(&json, &file),
             "gui-tasks" => round_trip::<TaskStatus>(&json, &file),
             "gui-spawn" => round_trip::<SpawnSpec>(&json, &file),
             other => Err(format!("{file}: no model for {other}")),

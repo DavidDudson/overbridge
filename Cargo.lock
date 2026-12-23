@@ -6191,6 +6191,7 @@ name = "ob-view"
 version = "2.15.0"
 dependencies = [
  "ob-apps",
+ "ob-history",
  "ob-proto",
  "ob-request",
  "ob-state",
@@ -6198,6 +6199,7 @@ dependencies = [
  "ob-testkit",
  "ob-turn",
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

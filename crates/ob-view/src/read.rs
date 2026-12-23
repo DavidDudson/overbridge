@@ -16,7 +16,8 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, progress, proposals, prs, requests, state as card, tasks, top, turns, worklist,
+    caches, facts, held, progress, proposals, prs, requests, state as card, tasks, top, turns,
+    worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -403,6 +404,36 @@ fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
     model(&proposals::proposals(proposals::Input { batches }))
 }
 
+/// The `review` record of `ws`, none when it is not a review environment.
+fn review_env(meta: &Path, ws: &str) -> Result<Option<held::Env>, ViewError> {
+    Ok(state(meta)?
+        .get("workspaces")
+        .and_then(|all| all.get(ws)?.get("review"))
+        .and_then(|review| serde_json::from_value(review.clone()).ok()))
+}
+
+fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
+    let env = review_env(meta, &ws)?.ok_or_else(|| ViewError::NoWorkspace(ws.clone()))?;
+    let file = json_file(&meta.join("review-held").join(format!("{ws}.json")))
+        .and_then(|raw| serde_json::from_value(raw).ok());
+    let listed = caches::review_row(meta, &env.slug, env.pr);
+
+    model(&held::held(held::Input {
+        ws,
+        env,
+        held: file,
+        listed,
+    }))
+}
+
+/// The base branch of the PR a review workspace is about, as the reviews list cache names it; none for any other workspace.
+#[must_use]
+pub fn review_base(meta: &Path, ws: &str) -> Option<String> {
+    let env = review_env(meta, ws).ok()??;
+
+    caches::review_row(meta, &env.slug, env.pr)?.base
+}
+
 /// A task row that does not read is left out rather than failing the view.
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
@@ -550,6 +581,7 @@ pub fn view_with(
             model(&turns::turns(turns::Input { ws, ring }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
+        ("held", _) => held_view(meta, for_ws()?),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {

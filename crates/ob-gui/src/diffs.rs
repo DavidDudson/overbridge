@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView};
+use ob_action::Action;
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
+use ob_proto::gui::Diff;
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -37,7 +38,7 @@ impl Loader {
         let body = daemon
             .get(&format!("/view/diff/{}", self.ws))
             .map_err(|error| hinted(&error))?;
-        let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
+        let view: Diff = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);

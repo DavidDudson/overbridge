@@ -1,0 +1,45 @@
+{
+  "$defs": {
+    "RepoDiff": {
+      "description": "One repo's part of a workspace diff.",
+      "properties": {
+        "base": {
+          "description": "The ref a branch diff was taken against; absent for a working tree diff and when no base was found.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "diff": {
+          "description": "The text of `git diff`.",
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repo folder, relative to the workspace.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "diff"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/diff/<ws>`.",
+  "properties": {
+    "repos": {
+      "description": "Each repo of the workspace, in name order.",
+      "items": {
+        "$ref": "#/$defs/RepoDiff"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "repos"
+  ],
+  "title": "Diff",
+  "type": "object"
+}

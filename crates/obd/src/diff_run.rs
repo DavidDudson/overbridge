@@ -7,7 +7,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ob_action::{DiffHost, Failure, SystemGit};
+use ob_action::{DiffHost, DiffView, Failure, SystemGit};
+use ob_proto::gui::{Diff, RepoDiff};
 use serde_json::{Value, json};
 
 use crate::handler::Reply;
@@ -61,9 +62,16 @@ impl DiffHandle {
     fn view(&self, ws: &str, scope: Scope) -> Result<Value, Failure> {
         let view = match scope {
             Scope::Tree => self.host.view(ws, Instant::now())?,
-            Scope::Branch => self.host.branch_view(ws)?,
+            Scope::Branch => self.branch(ws)?,
         };
-        serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
+        serde_json::to_value(wire(view)).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    /// The branch diff; a review workspace compares with its PR's base, not the default branch.
+    fn branch(&self, ws: &str) -> Result<DiffView, Failure> {
+        let base = ob_view::read::review_base(&crate::files::meta_dir(self.host.root()), ws);
+
+        self.host.branch_view(ws, base.as_deref())
     }
 
     fn changed(&self) -> Vec<String> {
@@ -71,12 +79,26 @@ impl DiffHandle {
     }
 }
 
+fn wire(view: DiffView) -> Diff {
+    let repos = view
+        .repos
+        .into_iter()
+        .map(|part| RepoDiff {
+            repo: part.repo,
+            diff: part.diff,
+            base: part.base,
+        })
+        .collect();
+
+    Diff { repos }
+}
+
 /// What a read of a diff compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     /// The working tree against `HEAD`, watched for changes.
     Tree,
-    /// The commits of the branch against its merge base with the default branch (`?scope=branch`).
+    /// The commits of the branch against its merge base with the default branch, or a review workspace's PR base (`?scope=branch`).
     Branch,
 }
 

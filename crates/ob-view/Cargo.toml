@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-apps = { path = "../ob-apps" }
+ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
 ob-state = { path = "../ob-state" }
@@ -21,6 +22,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+rstest.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
 

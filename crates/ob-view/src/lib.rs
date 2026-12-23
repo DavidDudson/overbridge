@@ -10,6 +10,7 @@
 
 mod caches;
 mod facts;
+pub mod held;
 mod ordered;
 mod progress;
 pub mod proposals;
