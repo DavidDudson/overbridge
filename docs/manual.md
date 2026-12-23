@@ -164,7 +164,7 @@ The need-set is hashed per PR (the head commit is not in it). The same hash is n
 `watch.nudge-cooldown-minutes` (30), and after `watch.nudge-max` sends (3) of one unchanged need-set the watch stops: the PR
 shows ⚠ in @prs and `watch ls` lists it as STUCK. A changed need-set resets the count. The watch never nudges a busy or
 asking agent, a workspace a trigger just woke, a paused PR (`w`) or one stopped with `watch rm`, a review environment, or an
-iceboxed workspace; with `watch.nudge-thaw: true` it thaws the iceboxed one and nudges it on the next tick.
+iceboxed workspace; with `watch.nudge-thaw: true` the nudge goes to the iceboxed one's inbox and thaws it, unless it was frozen by hand.
 `watch.nudge: false` turns nudges off.
 
 **Saving CI.** Every fix the watch asks for ends in a push, and every push runs CI, so the watch leaves two cases alone.
@@ -231,15 +231,24 @@ workspace merges, the merged-PR check removes it like any other. With `icebox.id
 iceboxing a workspace whose claimed PRs are all drafts and untouched that long: its card reads
 `draft PRs idle <n>d · icebox?` unless the agent is waiting on you. It only suggests; run `overbridge icebox <name>` to act.
 
-Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), `blocked` (below) or `paused` (set by the machine-pressure loop's pause step, see
+Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), `inbox-wait` (`icebox --wait-inbox`, which keeps queued checks and accepts unsaved work), `check-wait`, `local review`, `blocked` (below) or `paused` (set by the machine-pressure loop's pause step, see
 Machine pressure). `status` and the frozen view
 show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
+
+**Waking.** An unread inbox event less than a day old brings its workspace back: a dead session reopens on its
+conversation, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake.
+
+| Reason | Check results | Tasks (review, CI, conflict, proposal, blocker) |
+| --- | --- | --- |
+| `frozen` | stays | stays |
+| `blocked` | stays | thaws, lifting the block |
+| `paused`, `local review`, `check-wait`, `inbox-wait` | thaws | thaws |
 
 **Block.** `overbridge block <name> --on <workspace>` freezes a workspace that cannot go on until another one merges.
 It is `icebox` (same refusals, handoff and closed tab, claims kept) plus a record of the blocker and its branch and PR.
 `status` and the frozen view show `blocked on <ws> (<repo>:<branch> #<pr>)`. The merged-PR sweep (`overbridge top sweep`,
-run by the server and the sidebars) thaws it once the blocker's PRs merged, or once the sweep's own cleanup removed the
-blocker as merged, typing a note that the blocker merged into the agent after the handoff. A blocker removed any other way
+run by the server and the sidebars) writes to its inbox once the blocker's PRs merged, or once the sweep's own cleanup removed the
+blocker as merged, which thaws it. A blocker removed any other way
 (Cleanup, kill, watch, session end) or lost with no record is never taken for a merge: the workspace stays frozen and
 shows `blocker <ws> removed, not merged`; `thaw <name>` it by hand or block it on something else. Refused: itself, a
 missing or departing blocker, and a cycle. An agent may block only its own workspace; the orchestrator any. `thaw`
@@ -248,7 +257,7 @@ clears the block.
 `overbridge block <name> --on-pr <owner/name#n | PR URL>` waits on a PR instead, whoever opened it. This is the only way a
 PR you did not open is followed. The watch must be on (`watch.enabled`) and the PR open; failed CI or a conflict already on its head when the block is set is
 recorded as seen. Each watch tick reads every blocking PR, one batched call per repo through the server's item store, and
-thaws the workspace when the PR merges (with a note to merge the default branch), or when its CI fails or it conflicts on a
+writes to its inbox, which thaws it, when the PR merges (with a note to merge the default branch), or when its CI fails or it conflicts on a
 head the block had not seen (with a note naming the change, so the agent can block again or carry on). A PR closed without
 merging leaves the workspace frozen and shows `blocker <owner/name#n> closed, not merged`.
 
@@ -1115,7 +1124,7 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge: true                  # message an idle workspace listing what its PR needs (conflict, red checks, bot threads, behind)
   nudge-cooldown-minutes: 30   # the same need-set is not sent again before this
   nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
-  nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
+  nudge-thaw: false            # nudge an iceboxed workspace whose PR has needs, thawing it
   draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
   skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
   landed-refresh: true         # refresh a workspace's PR chip as soon as its PR is seen merged/closed (list read, webhook, gh write), not at the 60 s poll

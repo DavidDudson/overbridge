@@ -147,7 +147,7 @@ Workspaces
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it. cleanup unmark takes it back
-  overbridge icebox <name> [--prune] [--drop-worktree]
+  overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes

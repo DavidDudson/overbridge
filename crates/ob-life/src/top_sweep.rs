@@ -22,6 +22,7 @@ use crate::failure::Failure;
 use crate::heads::read_head_sha;
 use crate::hosted::SessionApi as _;
 use crate::hosted_net::SocketApi;
+use crate::inbox_wake::tell_blocker;
 use crate::layout::own_command;
 use crate::opening::log;
 use crate::order::{is_removing, pid_alive};
@@ -30,8 +31,7 @@ use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_cache::{claimed_cache, has_merged, read_top_cache};
 use crate::rm_types::RemoveError;
 use crate::rm_unsaved::{Site, no_unsaved_work};
-use crate::state::{read_state_value, read_workspace, update_state, workspaces_of};
-use crate::thaw::thaw;
+use crate::state::{read_state_value, update_state, workspaces_of};
 use crate::{Ctx, Session};
 
 type Record = Map<String, Value>;
@@ -297,13 +297,6 @@ fn apply_marks(
     }
 }
 
-/// Thaw `ws`, telling its agent its blocker merged.
-fn thaw_merged(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<(), Failure> {
-    let record = read_workspace(ctx, ws)?;
-
-    thaw(ctx, ws, &record, Some(prompt))
-}
-
 /// Record that `ws`'s blocker went without merging, once.
 fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
     let at = ob_gh::iso_text(ctx.now_ms);
@@ -396,7 +389,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
             continue;
         }
         match decision.verdict {
-            BlockerVerdict::Merged => match thaw_merged(ctx, ws, &merged_prompt(&on)) {
+            BlockerVerdict::Merged => match tell_blocker(ctx, ws, true, &merged_prompt(&on)) {
                 Ok(()) => log(ctx, &format!("thawed {ws}: {}", decision.why)),
                 Err(fault) => log(ctx, &format!("{ws}: block check failed: {fault}")),
             },

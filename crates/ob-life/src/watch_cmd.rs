@@ -5,21 +5,18 @@ use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
-use crate::relaunch::restart_stranded;
+use crate::inbox_wake;
 use crate::send::tell;
 use crate::state::read_workspace;
-use crate::thaw::{thaw, thaw_in};
 use crate::watch_deliver::{deliver, deliver_to};
 use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
 use ob_fs::inbox::Notice;
-use ob_mux::TabFocus;
 use ob_proto::state::WatchEntry;
 
 /// The effects served here; any other kind is left to the next implementation.
 const KINDS: &[&str] = &[
     "remove",
-    "thaw",
     "nudge",
     "deliver",
     "local-review",
@@ -27,9 +24,8 @@ const KINDS: &[&str] = &[
     "reviews",
     "prs",
     "wake-deliver",
-    "wake-thaw",
     "wake-icebox",
-    "inbox-restart",
+    "inbox-wake",
 ];
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
@@ -80,31 +76,10 @@ fn effect(
 
     match kind {
         "remove" => Ok(remove(ctx, session, ws)),
-        "inbox-restart" => restart_stranded(ctx, ws).map(Value::Bool).map_err(said),
-        "thaw" => {
-            let record = read_workspace(ctx, ws).map_err(said)?;
-
-            thaw(ctx, ws, &record, None).map_err(said)?;
-
-            Ok(Value::Bool(true))
-        }
+        "inbox-wake" => inbox_wake::wake(ctx, ws).map(Value::Bool).map_err(said),
         "wake-deliver" => deliver_to(ctx, ws, field(input, "prompt")?)
             .map(Value::String)
             .map_err(said),
-        "wake-thaw" => {
-            let record = read_workspace(ctx, ws).map_err(said)?;
-
-            thaw_in(
-                ctx,
-                ws,
-                &record,
-                Some(field(input, "prompt")?),
-                TabFocus::Background,
-            )
-            .map_err(said)?;
-
-            Ok(Value::Bool(true))
-        }
         "wake-icebox" => {
             let record = read_workspace(ctx, ws).map_err(said)?;
 
@@ -125,7 +100,15 @@ fn effect(
             Ok(Value::Bool(true))
         }
         "nudge" => {
-            tell(ctx, ws, Notice::Info, field(input, "prompt")?).map_err(said)?;
+            let record = read_workspace(ctx, ws).map_err(said)?;
+            // a nudge reaches an iceboxed workspace only with `watch.nudge-thaw`, and must count as a task to thaw it
+            let notice = if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
+                Notice::Task
+            } else {
+                Notice::Info
+            };
+
+            tell(ctx, ws, notice, field(input, "prompt")?).map_err(said)?;
 
             Ok(Value::Bool(true))
         }

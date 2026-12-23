@@ -4,6 +4,7 @@
 //! once per need-set and cooldown, and flag the ones that stay stuck. Rules are `ob-watch`'s (`needs_of`, `decide_nudge`,
 //! `route_main_fix`, `duplicates_of`, `nudge_message`).
 
+use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
@@ -59,8 +60,6 @@ pub struct NudgeReport {
     pub nudged: Vec<Nudged>,
     /// Units not nagged again, flagged in @prs.
     pub stuck: Vec<Stuck>,
-    /// Workspaces thawed to nudge next tick.
-    pub thawed: Vec<String>,
     /// Workspaces that duplicate another one's PRs, with the one they duplicate.
     pub duplicates: Vec<(String, String)>,
 }
@@ -237,7 +236,7 @@ pub struct NudgeInput<'a> {
 
 /// Nudge each idle workspace whose PRs have needs.
 ///
-/// One message per workspace and repo, listing every layer of a stack bottom to top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
+/// One message per workspace and repo, listing every layer of a stack bottom to top. A busy, departing or just-woken workspace, an iceboxed one without `watch.nudge-thaw`, a paused or opted-out PR and a need-set sent lately are left alone.
 pub fn nudge_tick<Param: WatchPort>(
     port: &mut Param,
     input: &NudgeInput<'_>,
@@ -508,27 +507,6 @@ fn layers_of(item: &Planned, fixer: Option<&String>, main: Option<&MainBreak>) -
         .collect()
 }
 
-/// An iceboxed workspace is thawed so the next tick can nudge it, once.
-fn thaw_to_nudge<Param: WatchPort>(
-    port: &mut Param,
-    unit: &Unit,
-    ctx: &Ctx<'_>,
-    report: &mut NudgeReport,
-) {
-    if ctx.config.nudge.thaw && !report.thawed.contains(&unit.ws) {
-        match port.thaw(&unit.ws) {
-            Ok(()) => {
-                report.thawed.push(unit.ws.clone());
-                port.log(&format!(
-                    "{}: thawed {} to nudge it next tick",
-                    unit.key, unit.ws
-                ));
-            }
-            Err(err) => port.log(&format!("{}: could not thaw {}: {err}", unit.key, unit.ws)),
-        }
-    }
-}
-
 /// The same needs after the most nudges allowed: flagged in @prs, once, and not nudged again.
 fn flag_stuck<Param: WatchPort>(
     port: &mut Param,
@@ -661,14 +639,16 @@ fn nudge_unit<Param: WatchPort>(
         return;
     }
 
-    if unit.item.iceboxed.is_some() {
-        thaw_to_nudge(port, unit, ctx, report);
+    // with `watch.nudge-thaw` the nudge is a task in an iceboxed one's inbox, which thaws it when its reason lets one in
+    if unit.item.iceboxed.as_ref().is_some_and(|ice| {
+        !(ctx.config.nudge.thaw && ob_watch::thaws(&ice.reason(), WakeClass::Task))
+    }) {
         return;
     }
 
     // never a busy agent, one a trigger just messaged, or one woken lately
     if ctx.sent.contains(&unit.ws)
-        || !is_resting(port.agent(&unit.ws).state.as_ref())
+        || (unit.item.iceboxed.is_none() && !is_resting(port.agent(&unit.ws).state.as_ref()))
         || ctx.now.saturating_sub(last_fired_ms(state, unit))
             < ctx.config.nudge.cooldown_minutes.saturating_mul(60_000)
     {

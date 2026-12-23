@@ -17,6 +17,7 @@ mod need;
 mod nudge;
 mod tick;
 mod trigger;
+mod wake;
 
 pub use blocker::{
     BlockAction, BlockEffect, BlockRead, BlockReads, BlockVerdict, PrBlockDecision, block_actions,
@@ -46,3 +47,4 @@ pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
     manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
 };
+pub use wake::thaws;

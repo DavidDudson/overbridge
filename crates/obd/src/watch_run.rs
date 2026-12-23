@@ -484,10 +484,6 @@ impl WatchActs for Port<'_> {
         self.effect("nudge", &json!({ "ws": ws, "prompt": prompt }), DELIVER_MS)
             .map(|_| ())
     }
-    fn thaw(&mut self, ws: &str) -> Result<(), pass::Failure> {
-        self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
-            .map(|_| ())
-    }
 }
 
 /// Like `exec`, but a non-zero exit still gives what was printed.
@@ -644,20 +640,37 @@ pub(crate) enum Beat {
     Failed,
 }
 
-/// Restart each session an inbox event waits for and no waiter can wake; the effect holds the gates.
-fn restart_stranded(port: &Port<'_>, meta: &Path) {
+/// Whether the inbox of `ws` may call for a wake: an event an iceboxed one's reason lets through, any waking event
+/// for one that may have no agent left, or a session nothing can wake (only while the watch is on).
+fn calls_for_wake(meta: &Path, ws: &str, record: &Workspace, now: u64, enabled: bool) -> bool {
+    let waiting = ob_fs::inbox::waking(meta, ws, now);
+
+    record.iceboxed.as_ref().map_or_else(
+        || !waiting.is_empty() || (enabled && ob_fs::inbox::stranded(meta, ws, now)),
+        |ice| {
+            let reason = ice.reason();
+
+            waiting
+                .iter()
+                .any(|event| ob_watch::thaws(&reason, event.class))
+        },
+    )
+}
+
+/// Wake each workspace its inbox calls for; the effect holds the gates.
+fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
     let now = WatchStore::now(port);
-    let stranded: Vec<String> = port
+    let called: Vec<String> = port
         .state()
         .workspaces
-        .keys()
-        .filter(|ws| ob_fs::inbox::stranded(meta, ws, now))
-        .cloned()
+        .iter()
+        .filter(|(ws, record)| calls_for_wake(meta, ws, record, now, enabled))
+        .map(|(ws, _)| ws.clone())
         .collect();
 
-    for ws in stranded {
-        if let Err(err) = port.effect("inbox-restart", &json!({ "ws": ws }), DELIVER_MS) {
-            tracing::warn!("watch: restarting {ws} for its inbox: {err}");
+    for ws in called {
+        if let Err(err) = port.effect("inbox-wake", &json!({ "ws": ws }), DELIVER_MS) {
+            tracing::warn!("watch: waking {ws} for its inbox: {err}");
         }
     }
 }
@@ -702,10 +715,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
+        wake_from_inbox(&port, &run.meta, enabled);
         return Beat::Skipped;
-    }
-    if enabled {
-        restart_stranded(&port, &run.meta);
     }
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);
@@ -714,6 +725,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     });
     port.soft("blockers", "the PR blocker pass");
     port.soft("reviews", "the review tick");
+    // last, so an event written this beat wakes this beat
+    wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }
 

@@ -106,6 +106,58 @@ pub fn has_unread(meta: &Path, ws: &str) -> bool {
     events(&path(meta, ws)).iter().any(is_unread)
 }
 
+/// How long an unread event can still bring its workspace back, so an old inbox never reopens a fleet.
+const WAKE_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// What an unread event can bring back a workspace for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WakeClass {
+    /// A queued check finished.
+    Check,
+    /// Something to act on: a conflict, CI, review feedback or a landed blocker.
+    Task,
+}
+
+/// The class of an event of `category`; none for one that wakes nothing.
+#[must_use]
+pub fn wake_class(category: &str) -> Option<WakeClass> {
+    match category {
+        "check-result" => Some(WakeClass::Check),
+        "conflict" | "ci-failure" | "review-feedback" | "next-stack" => Some(WakeClass::Task),
+        _ => None,
+    }
+}
+
+/// An unread event that can wake its workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waiting {
+    pub class: WakeClass,
+    pub at_ms: u64,
+}
+
+/// The unread events of `ws` that still wake it.
+#[must_use]
+pub fn waking(meta: &Path, ws: &str, now_ms: u64) -> Vec<Waiting> {
+    events(&path(meta, ws))
+        .iter()
+        .filter(|event| is_unread(event) && event.get("gaveUpAtMs").is_none())
+        .filter_map(|event| {
+            let at_ms = event.get("atMs").and_then(Value::as_u64)?;
+            let class = wake_class(text_of(event, "category"))?;
+
+            (at_ms.saturating_add(WAKE_MAX_AGE_MS) > now_ms).then_some(Waiting { class, at_ms })
+        })
+        .collect()
+}
+
+/// The unread events of `ws` as `take_unread` would give them, left unread.
+#[must_use]
+pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<String> {
+    let taken = take(&mut events(&path(meta, ws)), limit, 0);
+
+    (!taken.is_empty()).then(|| taken.join("\n\n"))
+}
+
 /// Take the unread events of `ws` as text, marking them read; none when there are none or the lock stayed held.
 ///
 /// # Errors
@@ -210,6 +262,44 @@ pub fn hooked(meta: &Path, ws: &str) -> bool {
     })
 }
 
+/// An event a producer may find again on a later pass.
+#[derive(Debug, Clone, Copy)]
+pub struct Once<'a> {
+    pub id: &'a str,
+    pub category: &'a str,
+    pub priority: u8,
+    pub summary: &'a str,
+    pub body: &'a str,
+}
+
+/// Add `once` unless the inbox already holds its id; false when it could not be written.
+#[must_use]
+pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bool {
+    let file = path(meta, ws);
+    let Some(_lock) = lock(&file, pace) else {
+        return false;
+    };
+    let mut held = events(&file);
+
+    if held.iter().any(|event| text_of(event, "id") == once.id) {
+        return true;
+    }
+    held.push(json!({
+        "id": once.id, "category": once.category, "priority": once.priority, "atMs": epoch_ms(pace),
+        "summary": once.summary, "body": once.body,
+    }));
+
+    save(&file, &held)
+}
+
+fn epoch_ms(pace: &impl Pace) -> u64 {
+    pace.now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
+
 /// Add a notice to `ws`'s inbox; false when it was not written.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
@@ -217,12 +307,7 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     let Some(_lock) = lock(&file, pace) else {
         return false;
     };
-    let now_ms = pace
-        .now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .and_then(|since| u64::try_from(since.as_millis()).ok())
-        .unwrap_or(0);
+    let now_ms = epoch_ms(pace);
     let (category, priority, summary) = notice.category();
     let mut held = events(&file);
     let id = format!("{category}-{now_ms}-{}", held.len());
@@ -359,6 +444,60 @@ mod tests {
         assert_eq!(
             [young, old, stranded(meta.path(), "w1", 70_000)],
             [false, true, false]
+        );
+    }
+
+    #[test]
+    fn only_recent_unread_events_worth_a_wake_are_waking() {
+        let meta = tempfile::tempdir().unwrap();
+        let held = |category: &str, extra: &str| {
+            let mut one =
+                json!({"id": category, "category": category, "atMs": 100, "summary": "s"});
+            if !extra.is_empty() {
+                one[extra] = json!(1);
+            }
+            one
+        };
+        seed(
+            meta.path(),
+            &json!([
+                held("check-result", ""),
+                held("conflict", ""),
+                held("info", ""),
+                held("ci-failure", "readAtMs"),
+                held("review-feedback", "gaveUpAtMs"),
+            ]),
+        );
+        let classes = |now| {
+            waking(meta.path(), "w1", now)
+                .iter()
+                .map(|event| event.class)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(classes(200), [WakeClass::Check, WakeClass::Task]);
+        assert_eq!(classes(100 + 24 * 60 * 60 * 1000), []);
+    }
+
+    #[test]
+    fn a_once_event_is_pushed_once() {
+        let meta = tempfile::tempdir().unwrap();
+        let once = Once {
+            id: "blocker:t:merged",
+            category: "next-stack",
+            priority: 5,
+            summary: "your blocker merged",
+            body: "carry on",
+        };
+
+        let pushed = [(), ()].map(|()| push_once(meta.path(), "w1", &once, &SystemPace));
+
+        assert_eq!(pushed, [true, true]);
+        assert_eq!(
+            take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
+                .unwrap()
+                .as_deref(),
+            Some("[next-stack] your blocker merged\ncarry on")
         );
     }
 

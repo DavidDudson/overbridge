@@ -143,7 +143,7 @@ fn what_cannot_be_iceboxed_is_refused_and_left_as_it_was() -> Res<()> {
         (usage.code, usage.err.as_str()),
         (
             1,
-            "overbridge: usage: overbridge icebox <name> [--prune] [--drop-worktree]"
+            "overbridge: usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]"
         )
     );
     assert_eq!(std::fs::read_to_string(&file)?, before);

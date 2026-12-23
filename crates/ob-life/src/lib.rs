@@ -42,6 +42,7 @@ mod host;
 mod hosted;
 mod hosted_net;
 mod icebox;
+mod inbox_wake;
 mod keep;
 mod keep_fault;
 mod keep_tabs;

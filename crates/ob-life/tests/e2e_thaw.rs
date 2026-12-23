@@ -5,7 +5,7 @@ mod tmux;
 
 use std::os::unix::fs::PermissionsExt as _;
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 use tmux::{Server, args};
@@ -214,6 +214,79 @@ fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_icebo
         before
     );
     assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+/// Freeze `w4` for `reason`, leave one review event in its inbox and run the waker: the reply, and whether it is still iceboxed.
+fn wake_w4(name: &str, reason: &str) -> Res<(String, bool, Vec<String>)> {
+    let server = Server::start(name);
+    session(&server)?;
+    let world = world("go")?;
+    let meta = world.root.join(".overbridge");
+    let mut marked = state(&world)?;
+    *marked
+        .pointer_mut("/workspaces/w4/iceboxed/reason")
+        .ok_or("w4 is not iceboxed")? = reason.into();
+    std::fs::write(
+        meta.join("state.json"),
+        serde_json::to_string_pretty(&marked)?,
+    )?;
+    let event = ob_fs::inbox::Once {
+        id: "e1",
+        category: "review-feedback",
+        priority: 1,
+        summary: "review",
+        body: "fix it",
+    };
+    if !ob_fs::inbox::push_once(&meta, "w4", &event, &ob_fs::SystemPace) {
+        return Err("the event was not written".into());
+    }
+    let own = fake_self(&world)?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "inbox-wake"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[
+                ("OVERBRIDGE_SELF", own.as_str()),
+                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin: r#"{"ws":"w4"}"#,
+            ..Opts::default()
+        },
+    )?;
+    let iceboxed = state(&world)?.pointer("/workspaces/w4/iceboxed").is_some();
+
+    Ok((ran.out.trim().to_owned(), iceboxed, windows(&server)))
+}
+
+#[test]
+fn an_inbox_event_thaws_a_waiting_workspace_and_never_a_frozen_one() -> Res<()> {
+    let waiting = wake_w4("wake-waiting", "inbox-wait")?;
+    let frozen = wake_w4("wake-frozen", "frozen")?;
+
+    assert_eq!(
+        waiting,
+        (
+            r#"{"ok":true,"value":true}"#.to_owned(),
+            false,
+            vec!["@root".to_owned(), "w4".to_owned()]
+        )
+    );
+    assert_eq!(
+        frozen,
+        (
+            r#"{"ok":true,"value":false}"#.to_owned(),
+            true,
+            vec!["@root".to_owned()]
+        )
+    );
 
     Ok(())
 }
