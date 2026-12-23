@@ -184,6 +184,9 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
     } else {
         div()
             .flex()
+            .flex_wrap()
+            .justify_end()
+            .min_w_0()
             .gap(px(f32::from(space::S4)))
             .children(head.badges.iter().map(|one| badge(head.block, one, theme)))
     };
@@ -194,8 +197,9 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
         .flex_none()
         .items_center()
         .gap(px(f32::from(space::S8)))
-        .h(px(f32::from(size::BLOCK_HEAD)))
+        .min_h(px(f32::from(size::BLOCK_HEAD)))
         .px(px(ROW_PAD_X))
+        .py(px(f32::from(space::S4)))
         .rounded(px(f32::from(radius::PANE)))
         .bg(ink(theme, background))
         .when(!head.selected, |row| row.hover(move |style| style.bg(hull)))
@@ -206,6 +210,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
         )
         .child(
             div()
+                .flex_none()
                 .typeset(text::LABEL_STRONG)
                 .text_color(ink(theme, Token::InkBright))
                 .child(block_name(head.block)),

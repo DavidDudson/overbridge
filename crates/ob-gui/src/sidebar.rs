@@ -91,6 +91,15 @@ pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>) -> Vec<Card> {
         .map(|card| rank(card).map(|found| (card.ws.as_str(), found)))
         .collect();
     let Some(ranked) = ranked else {
+        // A block gets one head, so its cards must stay together.
+        list.sort_by_key(|card| {
+            let block = card
+                .group
+                .as_deref()
+                .and_then(Group::from_key)
+                .map(Group::block);
+            (block.is_none(), block)
+        });
         return list;
     };
     let names: Vec<String> = order(&ranked, str::cmp)
@@ -306,6 +315,21 @@ mod tests {
             list.iter().map(|card| card.ws.as_str()).collect::<Vec<_>>(),
             ["z", "a"]
         );
+    }
+
+    #[test]
+    fn a_group_this_build_does_not_know_never_splits_a_block() {
+        let list = arranged(
+            vec![
+                grouped("a", "working", Some(1)),
+                grouped("new", "a-later-group", None),
+                grouped("b", "working", Some(2)),
+                grouped("c", "waiting-for-input", Some(3)),
+            ],
+            None,
+        );
+
+        assert_eq!(names(&list), ["c", "a", "b", "new"]);
     }
 
     #[test]
