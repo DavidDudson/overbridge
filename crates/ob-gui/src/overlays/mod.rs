@@ -1,5 +1,6 @@
 //! The floating things screens are composed from. Each is one module, drawn from [`Theme`] tokens and shown in the gallery.
 
+pub(crate) mod command_palette;
 pub(crate) mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod key_hint;

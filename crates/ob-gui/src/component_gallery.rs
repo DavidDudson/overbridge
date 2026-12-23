@@ -22,6 +22,7 @@ use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
+use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
 use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
@@ -48,7 +49,7 @@ const BANNER_HEIGHT: f32 = 44.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 23] = [
+const WIDGETS: [Widget; 24] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -72,6 +73,7 @@ const WIDGETS: [Widget; 23] = [
     ("ContextMenu", context_menus),
     ("Dialog", dialogs),
     ("Notification", notifications),
+    ("CommandPalette", command_palettes),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -714,6 +716,91 @@ fn notifications(theme: &Theme) -> Vec<AnyElement> {
         theme: theme.clone(),
     };
     cards.chain([live.into_any_element()]).collect()
+}
+
+fn palette_groups() -> Vec<Group> {
+    let entry = |id: &str, label: &str, key: Option<&str>| {
+        let mut entry = PaletteEntry::new(id.to_owned(), label.to_owned());
+        entry.key = key.map(|key| key.to_owned().into());
+        entry
+    };
+    let mut blocked = entry("merge-4127", "Merge #4127", None);
+    blocked.reason = Some("CI is failing".into());
+    let mut upgrade = entry("go-4087", "Upgrade tokio to 1.44, merged", None);
+    upgrade.lead = Some("#4087".into());
+    vec![
+        Group {
+            title: "Actions".into(),
+            entries: vec![
+                entry(
+                    "merge-4102",
+                    "Merge #4102 Add idempotency keys",
+                    Some("ctrl-space m"),
+                ),
+                entry(
+                    "conflict-4119",
+                    "Resolve merge conflict in #4119",
+                    Some("ctrl-space c"),
+                ),
+                blocked,
+            ],
+        },
+        Group {
+            title: "Go to".into(),
+            entries: vec![upgrade],
+        },
+    ]
+}
+
+/// A live palette with a query already typed, and a button that opens it over the window.
+#[derive(IntoElement)]
+struct PaletteSample {
+    id: &'static str,
+    query: &'static str,
+    theme: Theme,
+}
+
+impl RenderOnce for PaletteSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let held = window.use_keyed_state(self.id, cx, |window, cx| {
+            cx.new(|cx| {
+                let recents = vec!["go-4087".into()];
+                let palette =
+                    CommandPalette::new(palette_groups(), recents, &self.theme, window, cx);
+                palette.set_query(self.query, window, cx);
+                palette
+            })
+        });
+        let palette = held.read(cx).clone();
+        palette.update(cx, |palette, _| palette.set_theme(self.theme.clone()));
+        let target = palette.clone();
+        let opener = Button::new((self.id, 1_usize), "Open palette", &self.theme)
+            .on_click(move |_, window, cx| CommandPalette::open(&target, window, cx));
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(GAP))
+            .child(palette)
+            .child(opener)
+    }
+}
+
+fn command_palettes(theme: &Theme) -> Vec<AnyElement> {
+    [
+        ("gallery-palette-recent", ""),
+        ("gallery-palette-match", "mer"),
+        ("gallery-palette-none", "fix login"),
+    ]
+    .map(|(id, query)| {
+        PaletteSample {
+            id,
+            query,
+            theme: theme.clone(),
+        }
+        .into_any_element()
+    })
+    .into()
 }
 
 /// The section, one row a widget.
