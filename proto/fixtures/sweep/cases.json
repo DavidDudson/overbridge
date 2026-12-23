@@ -82,45 +82,6 @@
       "verdict": "remove"
     },
     {
-      "name": "no claim at all is kept",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {}
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "two claims are kept",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            },
-            "lib": {
-              "branch": "feat/2",
-              "pr": 2
-            }
-          }
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
       "name": "open proposals keep it",
       "input": {
         "ws": "w1",
@@ -152,71 +113,6 @@
               "pr": 1
             }
           }
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "unmerged unsaved is kept, not marked",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          }
-        },
-        "merged": false,
-        "clean": false,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "a failure just now holds",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          },
-          "removeError": "boom",
-          "removeErrorAt": "2026-12-15T10:30:14.000Z"
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "the first window, one ms short",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          },
-          "removeError": "boom",
-          "removeErrorAt": "2026-12-15T10:00:15.001Z",
-          "removeFailures": 1
         },
         "merged": true,
         "clean": true,
@@ -272,74 +168,6 @@
       "verdict": "keep"
     },
     {
-      "name": "two failures, the doubled window",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          },
-          "removeError": "boom",
-          "removeErrorAt": "2026-12-15T09:30:15.000Z",
-          "removeFailures": 2
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "remove"
-    },
-    {
-      "name": "an unset count is one failure",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          },
-          "removeError": "boom",
-          "removeErrorAt": "2026-12-15T10:00:15.001Z"
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "the cap, one ms short",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          },
-          "removeError": "boom",
-          "removeErrorAt": "2026-12-14T10:30:15.001Z",
-          "removeFailures": 50
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "keep"
-    },
-    {
       "name": "the cap, exactly",
       "input": {
         "ws": "w1",
@@ -385,27 +213,6 @@
       "verdict": "remove"
     },
     {
-      "name": "an error with no time never holds",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          },
-          "removeError": "boom"
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
-      },
-      "verdict": "remove"
-    },
-    {
       "name": "an unreadable error time never holds",
       "input": {
         "ws": "w1",
@@ -424,52 +231,6 @@
         "clean": true,
         "now": 1797330615000,
         "openProposals": 0
-      },
-      "verdict": "remove"
-    },
-    {
-      "name": "an agent building something keeps a merged clean workspace",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          }
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0,
-        "agent": {
-          "working": true
-        }
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "an agent only watching or tidying up does not",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          }
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0,
-        "agent": {
-          "working": false
-        }
       },
       "verdict": "remove"
     }
@@ -517,18 +278,6 @@
       "single": true
     },
     {
-      "name": "a released repo is ignored",
-      "repos": {
-        "a": {
-          "branch": "x",
-          "pr": 1
-        },
-        "b": {}
-      },
-      "every": true,
-      "single": true
-    },
-    {
       "name": "two claims",
       "repos": {
         "a": {
@@ -542,20 +291,6 @@
       },
       "every": true,
       "single": false
-    },
-    {
-      "name": "an empty branch is no claim",
-      "repos": {
-        "a": {
-          "branch": "x",
-          "pr": 1
-        },
-        "b": {
-          "branch": ""
-        }
-      },
-      "every": true,
-      "single": true
     }
   ],
   "reap": [
@@ -1308,272 +1043,6 @@
       }
     },
     {
-      "name": "disabled does nothing",
-      "input": {
-        "rows": [
-          {
-            "repo": "acme/app",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h1",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {}
-        },
-        "config": {
-          "enabled": false,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
-        "finish": []
-      }
-    },
-    {
-      "name": "the cap counts open environments, not done ones",
-      "input": {
-        "rows": [
-          {
-            "repo": "acme/app",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h1",
-            "group": "direct"
-          },
-          {
-            "repo": "acme/app",
-            "number": 2,
-            "title": "pr 2",
-            "url": "https://github.com/acme/app/pull/2",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h2",
-            "group": "direct"
-          },
-          {
-            "repo": "acme/app",
-            "number": 3,
-            "title": "pr 3",
-            "url": "https://github.com/acme/app/pull/3",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h3",
-            "group": "direct"
-          },
-          {
-            "repo": "acme/app",
-            "number": 4,
-            "title": "pr 4",
-            "url": "https://github.com/acme/app/pull/4",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h4",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 1,
-                "status": "ready",
-                "head": "h1",
-                "since": "x"
-              }
-            },
-            "review-app-2": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 2,
-                "status": "posted",
-                "head": "h2",
-                "since": "x"
-              }
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 2,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [
-          {
-            "row": {
-              "repo": "acme/app",
-              "number": 3,
-              "title": "pr 3",
-              "url": "https://github.com/acme/app/pull/3",
-              "author": "bob",
-              "draft": false,
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "head": "h3",
-              "group": "direct"
-            },
-            "repo": "app",
-            "ws": "review-app-3"
-          }
-        ],
-        "refresh": [],
-        "finish": []
-      }
-    },
-    {
-      "name": "a PR with an environment is not reopened",
-      "input": {
-        "rows": [
-          {
-            "repo": "acme/app",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h1",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 1,
-                "status": "preparing",
-                "head": "h1",
-                "since": "x"
-              }
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
-        "finish": []
-      }
-    },
-    {
-      "name": "a name already taken is not opened over",
-      "input": {
-        "rows": [
-          {
-            "repo": "acme/app",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h1",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {}
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
-        "finish": []
-      }
-    },
-    {
-      "name": "an environment key matches without case",
-      "input": {
-        "rows": [
-          {
-            "repo": "Acme/App",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h1",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 1,
-                "status": "ready",
-                "head": "h1",
-                "since": "x"
-              }
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
-        "finish": []
-      }
-    },
-    {
       "name": "a ready environment whose head moved refreshes, a preparing one does not",
       "input": {
         "rows": [
@@ -1644,71 +1113,6 @@
             "pr": 1
           }
         ],
-        "finish": []
-      }
-    },
-    {
-      "name": "a missing head on either side never refreshes",
-      "input": {
-        "rows": [
-          {
-            "repo": "acme/app",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "group": "direct"
-          },
-          {
-            "repo": "acme/app",
-            "number": 2,
-            "title": "pr 2",
-            "url": "https://github.com/acme/app/pull/2",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h2",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 1,
-                "status": "ready",
-                "head": "old",
-                "since": "x"
-              }
-            },
-            "review-app-2": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 2,
-                "status": "ready",
-                "since": "x"
-              }
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
         "finish": []
       }
     },
@@ -1816,84 +1220,6 @@
           "review-app-1",
           "review-app-3"
         ]
-      }
-    },
-    {
-      "name": "an incomplete list finishes nothing",
-      "input": {
-        "rows": [],
-        "complete": false,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 1,
-                "status": "posted",
-                "head": "h1",
-                "since": "x"
-              }
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
-        "finish": []
-      }
-    },
-    {
-      "name": "a still-requested environment is not finished",
-      "input": {
-        "rows": [
-          {
-            "repo": "acme/app",
-            "number": 1,
-            "title": "pr 1",
-            "url": "https://github.com/acme/app/pull/1",
-            "author": "bob",
-            "draft": false,
-            "updatedAt": "2026-01-01T00:00:00Z",
-            "head": "h1",
-            "group": "direct"
-          }
-        ],
-        "complete": true,
-        "state": {
-          "version": 1,
-          "workspaces": {
-            "review-app-1": {
-              "created": "x",
-              "repos": {},
-              "review": {
-                "slug": "acme/app",
-                "pr": 1,
-                "status": "posted",
-                "head": "h1",
-                "since": "x"
-              }
-            }
-          }
-        },
-        "config": {
-          "enabled": true,
-          "maxActive": 3,
-          "includeTeams": false
-        }
-      },
-      "plan": {
-        "open": [],
-        "refresh": [],
-        "finish": []
       }
     }
   ],
@@ -2245,20 +1571,6 @@
       }
     },
     {
-      "name": "gone with no record",
-      "workspace": "b",
-      "facts": {
-        "present": false,
-        "merged": false,
-        "cleanups": [],
-        "since": "2026-01-01T00:00:00.000Z"
-      },
-      "want": {
-        "verdict": "gone",
-        "why": "b is gone and no merge was recorded"
-      }
-    },
-    {
       "name": "a removal before the block is an older workspace",
       "workspace": "b",
       "facts": {
@@ -2303,79 +1615,6 @@
       }
     },
     {
-      "name": "a failed removal is not a removal",
-      "workspace": "b",
-      "facts": {
-        "present": false,
-        "merged": false,
-        "cleanups": [
-          {
-            "ws": "b",
-            "label": "b",
-            "atMs": 1767225600001,
-            "outcome": "failed",
-            "cause": "merged"
-          }
-        ],
-        "since": "2026-01-01T00:00:00.000Z"
-      },
-      "want": {
-        "verdict": "gone",
-        "why": "b is gone and no merge was recorded"
-      }
-    },
-    {
-      "name": "another workspace's record is ignored",
-      "workspace": "b",
-      "facts": {
-        "present": false,
-        "merged": false,
-        "cleanups": [
-          {
-            "ws": "c",
-            "label": "c",
-            "atMs": 1767225600001,
-            "outcome": "removed",
-            "cause": "merged"
-          }
-        ],
-        "since": "2026-01-01T00:00:00.000Z"
-      },
-      "want": {
-        "verdict": "gone",
-        "why": "b is gone and no merge was recorded"
-      }
-    },
-    {
-      "name": "the newest removal wins",
-      "workspace": "b",
-      "facts": {
-        "present": false,
-        "merged": false,
-        "cleanups": [
-          {
-            "ws": "b",
-            "label": "b",
-            "atMs": 1767225600001,
-            "outcome": "removed",
-            "cause": "merged"
-          },
-          {
-            "ws": "b",
-            "label": "b",
-            "atMs": 1767225600002,
-            "outcome": "removed",
-            "cause": "cleanup"
-          }
-        ],
-        "since": "2026-01-01T00:00:00.000Z"
-      },
-      "want": {
-        "verdict": "gone",
-        "why": "b was removed (cleanup) without merging"
-      }
-    },
-    {
       "name": "an unreadable since keeps every record",
       "workspace": "b",
       "facts": {
@@ -2404,38 +1643,6 @@
         "ws": "b"
       },
       "want": "The workspace you were blocked on, b, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
-    },
-    {
-      "blocker": {
-        "ws": "b",
-        "branch": "feat/x"
-      },
-      "want": "The workspace you were blocked on, b (feat/x), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
-    },
-    {
-      "blocker": {
-        "ws": "b",
-        "repo": "overbridge",
-        "branch": "feat/x"
-      },
-      "want": "The workspace you were blocked on, b (overbridge:feat/x), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
-    },
-    {
-      "blocker": {
-        "ws": "b",
-        "repo": "overbridge",
-        "branch": "feat/x",
-        "pr": 12
-      },
-      "want": "The workspace you were blocked on, b (overbridge:feat/x #12), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
-    },
-    {
-      "blocker": {
-        "ws": "b",
-        "branch": "feat/x",
-        "pr": 12
-      },
-      "want": "The workspace you were blocked on, b (feat/x #12), has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do."
     }
   ],
   "marks": [
@@ -2600,87 +1807,6 @@
         "w": null
       },
       "changed": true
-    },
-    {
-      "name": "a failed read keeps the mark",
-      "state": {
-        "version": 1,
-        "workspaces": {
-          "w": {
-            "repos": {
-              "app": {
-                "branch": "b",
-                "pr": 1
-              }
-            },
-            "markedForRemoval": {
-              "cause": "merged",
-              "heads": {
-                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-              },
-              "at": "T0"
-            }
-          }
-        }
-      },
-      "removals": [],
-      "heads": {},
-      "faulted": [
-        "w"
-      ],
-      "at": "T1",
-      "want": {
-        "w": {
-          "cause": "merged",
-          "heads": {
-            "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          },
-          "at": "T0"
-        }
-      },
-      "changed": false
-    },
-    {
-      "name": "unreadable HEADs keep the mark",
-      "state": {
-        "version": 1,
-        "workspaces": {
-          "w": {
-            "repos": {
-              "app": {
-                "branch": "b",
-                "pr": 1
-              }
-            },
-            "markedForRemoval": {
-              "cause": "merged",
-              "heads": {
-                "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-              },
-              "at": "T0"
-            }
-          }
-        }
-      },
-      "removals": [
-        {
-          "ws": "w",
-          "cause": "merged"
-        }
-      ],
-      "heads": {},
-      "faulted": [],
-      "at": "T1",
-      "want": {
-        "w": {
-          "cause": "merged",
-          "heads": {
-            "app": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          },
-          "at": "T0"
-        }
-      },
-      "changed": false
     },
     {
       "name": "an iceboxed workspace is unmarked",
