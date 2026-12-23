@@ -4,9 +4,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, DismissEvent, Div, ElementId, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, MouseButton, ParentElement as _, Pixels, Point, RenderOnce, SharedString,
-    Styled as _, Subscription, Window, anchored, deferred, div, px,
+    AnyElement, App, DismissEvent, Div, ElementId, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Point,
+    RenderOnce, SharedString, Styled as _, Subscription, Window, anchored, deferred, div, px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -114,18 +114,34 @@ fn run(handler: Option<&OnClick>, window: &mut Window, cx: &mut App) {
 fn entry(item: Item, theme: Theme) -> PopupMenuItem {
     let disabled = item.reason.is_some();
     let on_click = item.on_click.clone();
+    let spoken = item.reason.as_ref().map_or_else(
+        || item.label.clone(),
+        |reason| SharedString::from(format!("{}, {reason}", item.label)),
+    );
     PopupMenuItem::element(move |_, _| row(&item, &theme))
+        .accessibility_label(spoken)
         .disabled(disabled)
         .on_click(move |_, window, cx| {
             run(on_click.as_ref(), window, cx);
         })
 }
 
-fn build(entries: &[Entry], theme: &Theme, window: &mut Window, cx: &mut App) -> Entity<PopupMenu> {
+/// `back` is what takes the keyboard again once the menu closes.
+fn build(
+    entries: &[Entry],
+    theme: &Theme,
+    back: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<PopupMenu> {
     let entries = entries.to_vec();
     let theme = theme.clone();
     PopupMenu::build(window, cx, move |menu, _, _| {
         let menu = menu.min_w(px(WIDTH)).max_w(px(WIDTH));
+        let menu = match back {
+            Some(handle) => menu.action_context(handle),
+            None => menu,
+        };
         entries.into_iter().fold(menu, |menu, next| match next {
             Entry::Header(label) => menu.label(label),
             Entry::Separator => menu.separator(),
@@ -166,7 +182,7 @@ impl RenderOnce for OpenMenu {
         let deck = self.theme.color(Token::Deck).hex();
         let id = ElementId::NamedInteger(self.id.into(), u64::from(deck));
         let menu = window.use_keyed_state(id, cx, |window, cx| {
-            build(&self.entries, &self.theme, window, cx)
+            build(&self.entries, &self.theme, None, window, cx)
         });
         framed(menu.read(cx).clone(), &self.theme)
     }
@@ -233,7 +249,8 @@ impl RenderOnce for ContextMenu {
             .child(target)
             .children(popup)
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                let menu = build(&entries, &theme, window, cx);
+                let back = window.focused(cx);
+                let menu = build(&entries, &theme, back, window, cx);
                 menu.focus_handle(cx).focus(window, cx);
                 let closing = state.clone();
                 let dismissed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {

@@ -45,6 +45,15 @@ fn choose(action: Option<&Action>, window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Enter outside a button, such as in a field of the body: it never answers for a destructive dialog. The result
+/// keeps the library from closing it a second time.
+fn entered(destructive: bool, action: Option<&Action>, window: &mut Window, cx: &mut App) -> bool {
+    if !destructive {
+        choose(action, window, cx);
+    }
+    false
+}
+
 #[derive(Clone)]
 pub(crate) struct Dialog {
     title: SharedString,
@@ -126,6 +135,8 @@ impl Dialog {
         };
         window.open_dialog(cx, move |dialog, window, _| {
             let content = self.content(&theme, Some((&cancel, &confirm)), window);
+            let confirmed = self.on_confirm.clone();
+            let destructive = self.destructive;
             surface(dialog, &theme, radius::POPUP)
                 .shadow(shadow(&theme))
                 .width(px(f32::from(self.width)))
@@ -133,6 +144,7 @@ impl Dialog {
                 .close_button(false)
                 .p_0()
                 .child(content)
+                .on_ok(move |_, window, cx| entered(destructive, confirmed.as_ref(), window, cx))
         });
         // The dialog takes the focus as it opens, so the button takes it after.
         window.defer(cx, move |window, cx| start.focus(window, cx));
