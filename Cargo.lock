@@ -5726,7 +5726,6 @@ dependencies = [
  "ob-perf",
  "ob-table",
  "pretty_assertions",
- "serde",
  "serde_json",
  "tempfile",
 ]
