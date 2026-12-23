@@ -2,7 +2,7 @@
 Type=Application
 Name=Overbridge
 Comment=Agent workspaces
-Exec=ob-gui
+Exec=overbridge gui
 Icon=overbridge-symbolic
 StartupWMClass=overbridge
 Categories=Development;

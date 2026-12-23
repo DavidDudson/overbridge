@@ -212,7 +212,6 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: Some(icon::APP_ID.to_owned()),
-                    icon: icon::window_icon(&cx.svg_renderer(), cx.window_appearance()),
                     ..WindowOptions::default()
                 },
                 move |_, cx| {
