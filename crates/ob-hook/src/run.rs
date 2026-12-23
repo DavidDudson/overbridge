@@ -703,7 +703,8 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
 
 /// `reply` with the unread inbox events after it.
 fn with_inbox(reply: Option<Reply>, call: &Hook<'_>) -> Option<Reply> {
-    let Some(events) = inbox::context(call.env, call.input, &SystemPace, call.now) else {
+    let advice = reply.as_ref().map_or(0, |found| found.text.chars().count());
+    let Some(events) = inbox::context(call.env, call.input, advice, &SystemPace, call.now) else {
         return reply;
     };
     let event = match call.event {

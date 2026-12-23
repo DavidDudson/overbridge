@@ -15,13 +15,23 @@ use crate::util::str_field;
 
 /// Claude caps one hook string at 10,000 characters.
 const LIMIT: usize = 9_000;
+/// The least room worth filling after other advice.
+const ROOM_MIN: usize = 1_000;
 const POLL: Duration = Duration::from_secs(1);
 /// The process list is read every this many polls.
 const ALIVE_EVERY: u64 = 5;
 const HEADER: &str = "overbridge inbox (each event is delivered once, so act on it now):";
 
 /// The unread events for this call, marked read. Only the workspace's main Claude gets them, never a subagent.
-pub(crate) fn context(env: &Env, input: &Value, pace: &impl Pace, now_ms: u64) -> Option<String> {
+pub(crate) fn context(
+    env: &Env,
+    input: &Value,
+    advice: usize,
+    pace: &impl Pace,
+    now_ms: u64,
+) -> Option<String> {
+    // too little room left would cut the event to nothing; it waits for the next call
+    let room = LIMIT.checked_sub(advice).filter(|room| *room >= ROOM_MIN)?;
     let ws = env.name.as_deref()?;
     let event = str_field(input, "hook_event_name").unwrap_or("");
 
@@ -31,7 +41,7 @@ pub(crate) fn context(env: &Env, input: &Value, pace: &impl Pace, now_ms: u64) -
     {
         return None;
     }
-    let events = ob_fs::inbox::take_unread(&env.meta(), ws, LIMIT, pace, now_ms).ok()??;
+    let events = ob_fs::inbox::take_unread(&env.meta(), ws, room, pace, now_ms).ok()??;
 
     Some(format!("{HEADER}\n{events}"))
 }
@@ -78,6 +88,10 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
         if fs::read_to_string(&waiter).ok()? != token
             || (polls.checked_rem(ALIVE_EVERY) == Some(0) && !alive())
         {
+            return None;
+        }
+        // a Claude that exited since the last look must not have the event marked read for it
+        if ob_fs::inbox::has_unread(meta, ws) && !alive() {
             return None;
         }
         if let Some(events) = ob_fs::inbox::take_unread(meta, ws, LIMIT, pace, now()).ok()? {
@@ -164,5 +178,27 @@ mod tests {
         };
 
         assert_eq!(run_wait(meta.path(), true, &pace), None);
+    }
+
+    #[test]
+    fn leaves_the_event_unread_when_claude_exited_while_waiting() {
+        let meta = tempfile::tempdir().unwrap();
+        let alive = std::cell::Cell::new(true);
+        let pace = Fake {
+            on_pause: || {
+                alive.set(false);
+                push(meta.path());
+            },
+        };
+        let waiting = Waiter {
+            meta: meta.path(),
+            ws: "w1",
+            own: 7,
+            alive: &|| alive.get(),
+            now: &|| 2,
+        };
+
+        assert_eq!(wait(&waiting, &pace), None);
+        assert!(ob_fs::inbox::has_unread(meta.path(), "w1"));
     }
 }

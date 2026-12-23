@@ -43,13 +43,14 @@ fn render(event: &Value) -> String {
     let body = text_of(event, "body").trim_end();
     let report = text_of(event, "reportPath");
 
-    if !body.trim().is_empty() {
-        out.push('\n');
-        out.push_str(body);
-    }
+    // before the body, so a cut never loses where the rest is
     if !report.is_empty() {
         out.push_str("\nfull output: ");
         out.push_str(report);
+    }
+    if !body.trim().is_empty() {
+        out.push('\n');
+        out.push_str(body);
     }
 
     out
@@ -80,7 +81,12 @@ fn take(events: &mut [Value], limit: usize, now_ms: u64) -> Vec<String> {
 
     for event in order {
         let text = cut(render(event), limit);
-        used = used.saturating_add(text.chars().count());
+        // the blank line that joins it to the one before
+        used = used.saturating_add(text.chars().count().saturating_add(if taken.is_empty() {
+            0
+        } else {
+            2
+        }));
 
         if !taken.is_empty() && used > limit {
             break;
@@ -92,6 +98,12 @@ fn take(events: &mut [Value], limit: usize, now_ms: u64) -> Vec<String> {
     }
 
     taken
+}
+
+/// Whether an event of `ws` waits to be read.
+#[must_use]
+pub fn has_unread(meta: &Path, ws: &str) -> bool {
+    events(&path(meta, ws)).iter().any(is_unread)
 }
 
 /// Take the unread events of `ws` as text, marking them read; none when there are none or the lock stayed held.
@@ -168,6 +180,21 @@ mod tests {
 
         assert_eq!(take().as_deref(), Some("[info] first\n\n[info] later"));
         assert_eq!(take(), None);
+    }
+
+    #[test]
+    fn a_cut_event_keeps_its_report_path() {
+        let meta = tempfile::tempdir().unwrap();
+        let mut long = event("a", 3, "failed");
+        long["body"] = json!("x".repeat(100));
+        long["reportPath"] = json!("/r/1.log");
+        seed(meta.path(), &json!([long]));
+
+        let got = take_unread(meta.path(), "w1", 40, &SystemPace, 9)
+            .unwrap()
+            .unwrap();
+
+        assert!(got.starts_with("[info] failed\nfull output: /r/1.log\n"));
     }
 
     #[test]
