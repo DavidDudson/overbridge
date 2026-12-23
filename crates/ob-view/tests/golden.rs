@@ -2,9 +2,10 @@
 //! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
 
 use ob_proto::gui::{
-    Agent, Proposals, Prs, Requests, Review, Sidebar, TaskStatus, Top, Turns, Worklist,
+    Agent, Apps, Proposals, Prs, Requests, Review, Sidebar, TaskStatus, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
+use ob_view::apps::{self, apps};
 use ob_view::proposals::{self, proposals};
 use ob_view::prs::{self, prs};
 use ob_view::requests::{self, requests};
@@ -67,6 +68,7 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-proposals" => build(&input, &file, |index: proposals::Input| -> Proposals {
                 proposals(index)
             }),
+            "gui-apps" => build(&input, &file, |index: apps::Input| -> Apps { apps(index) }),
             "gui-tasks" => build(&input, &file, |index: tasks::Input| -> TaskStatus {
                 tasks(&index)
             }),

@@ -3,10 +3,9 @@
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_apps::{Found, Ready, Spec};
+use ob_apps::{Found, Spec};
 use ob_cli::Env;
 use ob_config::load_config_file;
 use ob_sidebar::top_cache_fault;
@@ -126,29 +125,6 @@ const fn status_word(status: ob_apps::Status) -> AppStatus {
     }
 }
 
-/// Whether the repo's checkout is on a branch other than the repo's default; a detached or missing checkout is not.
-fn on_feature_branch(root: &Path, repo: &str, dir: &Path, git: Duration) -> bool {
-    if !dir.exists() {
-        return false;
-    }
-    let mut command = Command::new("git");
-
-    command
-        .arg("-C")
-        .arg(dir)
-        .args(["branch", "--show-current"]);
-    let current = ob_spawn::capture(&mut command, git)
-        .ok()
-        .filter(|got| got.success)
-        .map(|got| got.stdout.trim().to_owned())
-        .filter(|name| !name.is_empty());
-    let Some(current) = current else { return false };
-    let default = ob_git::bare_git(root, repo, &["symbolic-ref", "--short", "HEAD"], git)
-        .map(|out| out.trim().to_owned());
-
-    default.is_ok_and(|name| name != current)
-}
-
 fn app_read(
     env: &Env,
     ws: &str,
@@ -159,15 +135,10 @@ fn app_read(
     let spec: Spec = ob_apps::spec_of(raw)
         .ok_or_else(|| Failure("apps: not in the shape the schema allows".to_owned()))?;
     let dir = PathBuf::from(&at.dir);
-    let label = raw
-        .get("label")
-        .and_then(Value::as_str)
-        .map_or_else(|| spec.id.clone(), str::to_owned);
-    let ready_url = match &spec.ready {
-        Some(Ready::Http(url)) => Some(url.clone()),
-        Some(Ready::Tcp(_)) | None => None,
-    };
-    let available = !spec.feature_branch || on_feature_branch(&env.root, &at.repo, &dir, git);
+    let label = ob_apps::label_of(raw, &spec.id);
+    let ready_url = spec.ready_url().map(str::to_owned);
+    let available =
+        !spec.feature_branch || ob_git::on_feature_branch(&env.root, &at.repo, &dir, git);
     let found = Found {
         repo: at.repo.clone(),
         dir,

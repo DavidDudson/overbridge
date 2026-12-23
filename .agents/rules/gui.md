@@ -73,5 +73,6 @@ paths:
 - Read maps whose key order the output keeps (`state.json` workspaces and claims, the top cache buttons) as `Ordered`, never a sorted map. Read agent files without a catch-all field, since serde buffers the whole object.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
+- Keep the reads of `GET /view/apps` in obd (`view_apps.rs`) and its filter and order in `ob-view` (`apps.rs`). Records of set-aside (admin, iceboxed, review) workspaces show only while they name an app; a browser panel's `@` record is never an app.
 - Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
 - Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.

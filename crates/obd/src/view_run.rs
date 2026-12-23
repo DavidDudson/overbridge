@@ -1,7 +1,7 @@
 //! `GET /view/<path>` answered in obd.
 //!
 //! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
-//! directory; `stats` and `review` are built by `view_extra`.
+//! directory; `stats` and `review` are built by `view_extra`, `apps` from `view_apps`'s reads.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
 
 use std::ffi::OsString;
@@ -15,13 +15,15 @@ use serde_json::{Value, json};
 use crate::files::meta_dir;
 use crate::handler::Reply;
 use crate::spawn_run;
+use crate::view_apps;
 use crate::view_extra;
 
 /// The path prefix of the route.
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 /// The views this port builds.
-const BUILT: [&str; 12] = [
+const BUILT: [&str; 13] = [
+    "apps",
     "sidebar",
     "agent",
     "turns",
@@ -55,6 +57,14 @@ fn config_section(root: &Path, name: &str) -> Reply {
             .cloned()
             .unwrap_or_else(|| json!({})),
     )
+}
+
+/// The `apps` model.
+fn apps(meta: &Path, root: &Path) -> Result<Value, ViewError> {
+    let input = view_apps::input(meta, root).map_err(ViewError::State)?;
+
+    serde_json::to_value(ob_view::apps::apps(input))
+        .map_err(|err| ViewError::State(err.to_string()))
 }
 
 fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewError> {
@@ -153,6 +163,7 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         };
 
         match rest.as_str() {
+            "apps" => apps(&meta, &root),
             "stats" => extra(view_extra::stats(&meta, probe.now_ms)),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => view_with(

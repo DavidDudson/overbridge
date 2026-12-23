@@ -159,10 +159,7 @@ struct Scan {
 fn app_url(app: &AppRead) -> Option<String> {
     let port = app.port.and_then(|part| u16::try_from(part).ok());
 
-    app.ready_url.as_ref().map_or_else(
-        || app.port.map(|part| format!("http://localhost:{part}")),
-        |url| Some(ob_apps::with_port(url, port)),
-    )
+    ob_apps::url_of(app.ready_url.as_deref(), port)
 }
 
 fn scan_repo(ws: &str, at: &RepoAt, cache: &Cache, reads: &dyn Reads, scan: &mut Scan) {

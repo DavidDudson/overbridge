@@ -6347,6 +6347,7 @@ dependencies = [
  "hyper-util",
  "num-traits",
  "ob-action",
+ "ob-apps",
  "ob-cache",
  "ob-checkq",
  "ob-cli",
