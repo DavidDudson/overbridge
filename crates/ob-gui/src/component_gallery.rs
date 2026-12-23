@@ -27,6 +27,8 @@ use crate::controls::select::Select;
 use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
 use crate::diffs;
+use crate::fleet::{Project, Thread};
+use crate::fleet_tree::FleetTree;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
@@ -51,6 +53,7 @@ const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
 const CARD_WIDTH: f32 = 300.0;
+const TREE_HEIGHT: f32 = 300.0;
 const STRIP_WIDTH: f32 = 520.0;
 const WINDOW_WIDTH: f32 = 800.0;
 const FRAME_HEIGHT: f32 = 240.0;
@@ -64,7 +67,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 32] = [
+const WIDGETS: [Widget; 33] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -97,6 +100,7 @@ const WIDGETS: [Widget; 32] = [
     ("DiffView", diff_views),
     ("TerminalPane", terminal_panes),
     ("AgentCard", agent_cards),
+    ("FleetTree", fleet_trees),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -983,6 +987,72 @@ fn agent_cards(theme: &Theme) -> Vec<AnyElement> {
                 .into_any_element()
         })
         .collect()
+}
+
+fn sample_fleet() -> Vec<Project> {
+    use AgentState::{Done, Failed, Idle, NeedsYou, Queued, Running};
+
+    let thread = |id: &'static str, title: &'static str, state, idle_secs| Thread {
+        id: id.into(),
+        title: title.into(),
+        state,
+        idle_secs,
+    };
+    let project = |name: &'static str, threads| Project {
+        id: name.into(),
+        name: name.into(),
+        threads,
+    };
+    vec![
+        project(
+            "navcom",
+            vec![
+                thread("retry", "Fix retry backoff", NeedsYou, Some(5)),
+                thread("charts", "Cache star charts", Running, Some(240)),
+                thread("vec3", "Rename Vec3 helpers", Done, Some(720)),
+                thread("lint", "Lint the autopilot", Failed, Some(900)),
+                thread("docs", "Draft the flight docs", Queued, None),
+                thread("spike", "Spike a new router", Idle, Some(90_000)),
+            ],
+        ),
+        project(
+            "hangar-api",
+            vec![thread("sqlx", "Upgrade sqlx to 0.8", NeedsYou, None)],
+        ),
+        project("dotfiles", Vec::new()),
+    ]
+}
+
+/// A sample tree, which keeps its selection and folds for as long as the gallery draws it.
+#[derive(IntoElement)]
+struct FleetSample {
+    theme: Theme,
+}
+
+impl RenderOnce for FleetSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = self.theme;
+        let fleet = window.use_keyed_state("gallery-fleet", cx, |_, cx| {
+            let mut fleet = FleetTree::new(sample_fleet(), &theme, cx);
+            fleet.select("retry", cx);
+            fleet.fold("hangar-api", cx);
+            fleet
+        });
+        fleet.update(cx, |fleet, _| fleet.theme = theme);
+        div()
+            .w(px(f32::from(size::SIDEBAR)))
+            .h(px(TREE_HEIGHT))
+            .child(fleet)
+    }
+}
+
+fn fleet_trees(theme: &Theme) -> Vec<AnyElement> {
+    vec![
+        FleetSample {
+            theme: theme.clone(),
+        }
+        .into_any_element(),
+    ]
 }
 
 /// The section, one row a widget.

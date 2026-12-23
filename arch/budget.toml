@@ -51,7 +51,9 @@ crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # 526: gpui-component 1.1.0 (#1941) with its base, assets and macro crates and what they pull in (html5ever, ropey,
 # lsp-types, notify, rust-i18n and others). Its five proc-macros: gpui-component-macros, gpui-pre-macros,
 # rust-i18n-macro, enum-iterator-derive and paste.
-max-unique-crates = 526
+# 545: gpui's test-support for ob-gui's window tests (#1950), dev-only: proptest, criterion and what they pull in.
+# Its one proc-macro is proptest-macro.
+max-unique-crates = 545
 proc-macro-allow = [
   "async-recursion",
   "async-trait",
@@ -76,6 +78,7 @@ proc-macro-allow = [
   "phf_macros",
   "pin-project-internal",
   "profiling-procmacros",
+  "proptest-macro",
   "ref-cast-impl",
   "rust-i18n-macro",
   "rustversion",
