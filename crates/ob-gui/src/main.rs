@@ -35,6 +35,7 @@ mod sidebar;
 mod state_plate;
 mod stderr_log;
 mod stub;
+mod tab_strip;
 mod tabs;
 mod terminals;
 #[cfg(test)]

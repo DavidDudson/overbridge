@@ -24,6 +24,7 @@ use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
+use crate::tab_strip::{Leading, TabItem, TabStrip};
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -31,11 +32,12 @@ const NAME_WIDTH: f32 = 130.0;
 const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
+const STRIP_WIDTH: f32 = 520.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 14] = [
+const WIDGETS: [Widget; 15] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -50,6 +52,7 @@ const WIDGETS: [Widget; 14] = [
     ("Hatch", hatches),
     ("ContextGauge", gauges),
     ("StatePlate", plates),
+    ("TabStrip", tab_strips),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -316,6 +319,50 @@ fn plates(theme: &Theme) -> Vec<AnyElement> {
         .into_iter()
         .map(|state| StatePlate::new(theme, state).into_any_element())
         .collect()
+}
+
+fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
+    let threads = || {
+        vec![
+            TabItem::new("Fix retry backoff")
+                .leading(Leading::Status(AgentState::NeedsYou))
+                .closable(),
+            TabItem::new("Cache star charts")
+                .leading(Leading::Status(AgentState::Running))
+                .closable(),
+            TabItem::new("planner.rs")
+                .leading(Leading::Icon(Lucide::FileText))
+                .closable(),
+        ]
+    };
+    let screens = vec![
+        TabItem::new("Fleet").hint("F2"),
+        TabItem::new("Reviews").badge(4).hint("F3"),
+    ];
+    let strip = |width, strip: TabStrip| {
+        div()
+            .w(px(width))
+            .child(strip.on_select(|_, _, _| {}).on_close(|_, _, _| {}))
+            .into_any_element()
+    };
+    vec![
+        strip(
+            STRIP_WIDTH,
+            TabStrip::new("gallery-tabs-keyboard", threads(), 0, theme).keyboard(true),
+        ),
+        strip(
+            STRIP_WIDTH,
+            TabStrip::new("gallery-tabs-idle", threads(), 2, theme),
+        ),
+        strip(
+            SPECIMEN_WIDTH,
+            TabStrip::new("gallery-tabs-overflow", threads(), 2, theme),
+        ),
+        strip(
+            SPECIMEN_WIDTH,
+            TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
+        ),
+    ]
 }
 
 /// The section, one row a widget.
