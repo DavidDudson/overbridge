@@ -125,6 +125,14 @@ fn fixtures() -> Result<Vec<(String, Value)>, Box<dyn Error>> {
 
 /// Record `input` in a fresh root as workspace `ws1` and return what was written and what was printed.
 fn record(input: &Value) -> Result<(BTreeMap<String, String>, Value), Box<dyn Error>> {
+    record_over(input, None)
+}
+
+/// `record` over a root that already holds `state` as its `state.json`.
+fn record_over(
+    input: &Value,
+    state: Option<&str>,
+) -> Result<(BTreeMap<String, String>, Value), Box<dyn Error>> {
     let root = tempfile::tempdir()?;
     let root_path = fs::canonicalize(root.path())?;
     let vars = |key: &str| match key {
@@ -136,6 +144,10 @@ fn record(input: &Value) -> Result<(BTreeMap<String, String>, Value), Box<dyn Er
     let env = Env::from_vars(&vars, Path::new("/nonexistent"));
 
     fs::create_dir_all(env.meta())?;
+
+    if let Some(state) = state {
+        fs::write(env.meta().join("state.json"), state)?;
+    }
 
     let client = Client::from_env(
         vars,
@@ -223,6 +235,21 @@ fn handled_events_write_what_typescript_wrote() {
         ],
         "the handled fixtures"
     );
+}
+
+#[test]
+fn a_continued_stop_is_still_held_on_an_open_task() {
+    let state = r#"{"workspaces":{"ws1":{"tasks":[{"id":1,"title":"ship it","kind":"impl","created":"t0"}]}}}"#;
+    let input = serde_json::json!({"hook_event_name": "Stop", "stop_hook_active": true});
+    let (files, reply) = record_over(&input, Some(state)).expect("record");
+
+    assert_eq!(reply["decision"], "block");
+    assert!(
+        reply["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("#1 impl ship it"))
+    );
+    assert!(files["agent/ws1.json"].contains(r#""state":"busy""#));
 }
 
 #[test]

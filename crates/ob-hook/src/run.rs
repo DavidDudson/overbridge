@@ -36,7 +36,7 @@ use crate::stop::{
 use crate::timing::{self, Timer};
 use crate::util::str_field;
 use crate::zero_comments::zero_comments_advice;
-use crate::{edits, inbox, origin, tooling, turn};
+use crate::{edits, hold, inbox, origin, tooling, turn};
 use ob_shellview::{output_size, shell_view};
 
 /// One hook call: who it is for and what arrived.
@@ -398,7 +398,7 @@ fn bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
 
     match event {
         "UserPromptSubmit" => prompt_bookkeeping(call, ports, timer),
-        "Stop" if !stop_hook_active(input) => close_turn(env, meta, ws, timer),
+        "Stop" => close_turn(env, meta, ws, timer),
         "PostToolUse" => post_tool_bookkeeping(env, meta, ws, input, (timer, ports)),
         _ => {}
     }
@@ -579,9 +579,9 @@ fn stop_hook_active(input: &Value) -> bool {
     input.get("stop_hook_active").and_then(Value::as_bool) == Some(true)
 }
 
-/// A `Stop` the hook sends back: right after an automatic compaction, or after a turn that ended on a plain-text question. Either
-/// way the agent is busy again, and nothing else is recorded (`recordHook` returns here).
-fn stop_block(call: &Hook<'_>) -> Option<Reply> {
+/// A `Stop` the hook sends back: right after an automatic compaction, after a turn that ended on a plain-text question, or while
+/// tasks are open. Each way the agent is busy again, and nothing else is recorded (`recordHook` returns here).
+fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
     let Hook {
         env,
         meta,
@@ -592,19 +592,33 @@ fn stop_block(call: &Hook<'_>) -> Option<Reply> {
         ..
     } = *call;
 
-    if event != "Stop" || stop_hook_active(input) {
+    if event != "Stop" {
         return None;
     }
 
-    let reason = if take_compact_restart(meta, ws, now) {
-        COMPACT_RESTART_REASON
-    } else if env.name.is_some()
+    let first = !stop_hook_active(input);
+
+    if first {
+        hold::reset(meta, ws);
+    }
+
+    let reason = if first && take_compact_restart(meta, ws, now) {
+        COMPACT_RESTART_REASON.to_owned()
+    } else if first
+        && env.name.is_some()
         && str_field(input, "transcript_path")
             .is_some_and(|path| !path.is_empty() && asked_in_text(path))
     {
-        ASK_TOOL_REASON
+        ASK_TOOL_REASON.to_owned()
     } else {
-        return None;
+        env.name.as_ref()?;
+        hold::take(&hold::Stop {
+            meta,
+            ws,
+            input,
+            now,
+            background: ports.background,
+        })?
     };
 
     drop(record_state(
@@ -615,7 +629,7 @@ fn stop_block(call: &Hook<'_>) -> Option<Reply> {
         &Activity::default(),
     ));
 
-    Some(Reply::blocking(reason))
+    Some(Reply::blocking(&reason))
 }
 
 /// Record `input` for the workspace in `env` and return the advice the call earns, if any. Never fails: a status hook must not get in
@@ -642,7 +656,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         drop(fs::remove_file(compact_marker(&meta, ws)));
     }
 
-    if let Some(reply) = stop_block(&call) {
+    if let Some(reply) = stop_block(&call, ports) {
         if env.timing {
             timing::append(&meta, ws, &timer.finish((ports.now)()));
         }

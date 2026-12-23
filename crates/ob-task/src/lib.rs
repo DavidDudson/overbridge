@@ -218,6 +218,22 @@ fn noted(task: &Task) -> TaskNoted {
     }
 }
 
+/// The tasks still to work on: unresolved or failed, and not behind a blocked one.
+#[must_use]
+pub fn open(tasks: &[Task]) -> Vec<&Task> {
+    let blocked: Vec<u64> = tasks
+        .iter()
+        .filter(|task| result_of(task) == Some(&TaskResult::Blocked))
+        .map(|task| task.id)
+        .collect();
+
+    tasks
+        .iter()
+        .filter(|task| matches!(result_of(task), None | Some(TaskResult::Failed)))
+        .filter(|task| !blocked.iter().any(|&on| reaches(tasks, task.id, on)))
+        .collect()
+}
+
 /// What `ws` still has to do.
 #[must_use]
 pub fn status(ws: &str, tasks: &[Task]) -> TaskStatus {

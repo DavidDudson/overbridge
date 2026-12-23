@@ -25,6 +25,7 @@ ob-request = { path = "../ob-request" }
 ob-sandbox = { path = "../ob-sandbox" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
+ob-task = { path = "../ob-task" }
 ob-turn = { path = "../ob-turn" }
 obd-client = { path = "../obd-client" }
 regress.workspace = true
