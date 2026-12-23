@@ -72,6 +72,8 @@ pub fn holder_for<'a>(live: &'a [Ticket], who: Who<'_>, hold: &Hold) -> Option<&
 pub struct Launch<'a> {
     pub repo: &'a str,
     pub ws: &'a str,
+    /// The caller's `--dir`; without it the holder runs from the folder it was started in.
+    pub dir: Option<&'a str>,
     pub cmd: &'a [String],
     pub timeout_seconds: Option<u64>,
     pub fresh: bool,
@@ -84,6 +86,9 @@ pub fn holder_argv(this: &[String], launch: &Launch<'_>) -> Vec<String> {
     let mut argv: Vec<String> = this.to_vec();
 
     argv.extend(["check", launch.repo, "--ws", launch.ws].map(str::to_owned));
+    if let Some(dir) = launch.dir {
+        argv.extend(["--dir", dir].map(str::to_owned));
+    }
     if let Some(seconds) = launch.timeout_seconds {
         argv.extend(["--timeout-seconds".to_owned(), seconds.to_string()]);
     }
@@ -200,6 +205,7 @@ mod tests {
         let launch = Launch {
             repo: "app",
             ws: "w",
+            dir: Some("libs/ui"),
             cmd: &cmd,
             timeout_seconds: Some(90),
             fresh: true,
@@ -208,7 +214,7 @@ mod tests {
 
         assert_eq!(
             holder_argv(&["ob".to_owned()], &launch).join(" "),
-            "ob check app --ws w --timeout-seconds 90 --fresh -- nx lint"
+            "ob check app --ws w --dir libs/ui --timeout-seconds 90 --fresh -- nx lint"
         );
         assert_eq!(AGENT_JOIN_SECONDS, 570);
     }

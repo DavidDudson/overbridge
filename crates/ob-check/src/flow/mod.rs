@@ -778,9 +778,10 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
         Err(exit) => return exit,
     };
 
-    match finish(env, parsed, &plan, io, log) {
-        Ok(code) | Err(Exit::Code(code)) => Exit::Code(code),
-    }
+    let (Ok(code) | Err(Exit::Code(code))) = finish(env, parsed, &plan, io, log);
+    agent::settle_early(&env.meta(), &plan, code, vars);
+
+    Exit::Code(code)
 }
 
 /// From the stamps to the last line: reuse, the run, the records and the printed output.

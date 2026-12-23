@@ -22,16 +22,6 @@ const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "othe
 /// The `Status` values of `src/change-proposal.ts`.
 const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited"];
 
-/// The `WakeOutcome` values of `src/check-wake.ts`.
-const OUTCOMES: [&str; 6] = [
-    "passed",
-    "failed",
-    "timed out",
-    "stalled",
-    "not run",
-    "lost",
-];
-
 /// `<meta>/agent/<ws>.turn.json` (`turnPath`).
 #[must_use]
 pub(crate) fn turn_path(meta: &Path, ws: &str) -> PathBuf {
@@ -271,17 +261,6 @@ pub fn open_proposals(meta: &Path, ws: &str) -> usize {
         })
 }
 
-/// `parseResult(v) !== undefined`: `exit`, `tail`, `endedAtMs` and a known `outcome`.
-fn is_wake_result(value: Option<&Value>) -> bool {
-    let Some(row) = value.and_then(Value::as_object) else {
-        return false;
-    };
-    row.get("exit").is_some_and(Value::is_number)
-        && row.get("tail").is_some_and(Value::is_string)
-        && row.get("endedAtMs").is_some_and(Value::is_number)
-        && str_field(row, "outcome").is_some_and(|opts| OUTCOMES.contains(&opts))
-}
-
 /// `parseEntry(v)` has an entry: `repo`, `command`, `stamp` and `passDir` strings.
 fn is_wake_entry(value: &Value) -> bool {
     value.as_object().is_some_and(|err| {
@@ -291,10 +270,10 @@ fn is_wake_entry(value: &Value) -> bool {
     })
 }
 
-/// `pendingCount(readWake(ws))`: the entries, in the batches that parse, with no parsed result.
+/// The entries, in the batches that parse, that still hold the workspace.
 ///
-/// An entry whose `result` does
-/// not parse (an unknown outcome, say) is still pending. A missing or corrupt file, or one without a `batches` array, has none.
+/// A queued check, or a finished one whose result has not reached the agent: delivery removes the entry, and a workspace
+/// removed before that loses it. A missing or corrupt file, or one without a `batches` array, has none.
 #[must_use]
 pub(crate) fn pending_wakes(meta: &Path, ws: &str) -> usize {
     let Some(raw) = read_json(&wake_path(meta, ws)) else {
@@ -312,7 +291,7 @@ pub(crate) fn pending_wakes(meta: &Path, ws: &str) -> usize {
         })
         .filter_map(|second| second.get("entries").and_then(Value::as_array))
         .flatten()
-        .filter(|err| is_wake_entry(err) && !is_wake_result(err.get("result")))
+        .filter(|err| is_wake_entry(err))
         .count()
 }
 
@@ -564,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_wakes_counts_entries_without_a_parsed_result() {
+    fn pending_wakes_counts_every_entry_not_yet_delivered() {
         let dir = tempfile::tempdir().expect("tmp");
         let done = json!({"exit":0,"outcome":"passed","tail":"","endedAtMs":5});
         let odd_outcome = json!({"exit":0,"outcome":"maybe","tail":"","endedAtMs":5});
@@ -578,7 +557,7 @@ mod tests {
             "junk"
         ]});
         put(dir.path(), "check-wake/w.json", &wake.to_string());
-        assert_eq!(pending_wakes(dir.path(), "w"), 3);
+        assert_eq!(pending_wakes(dir.path(), "w"), 5);
     }
 
     #[rstest]
