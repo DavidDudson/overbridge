@@ -177,6 +177,11 @@ impl Session {
         }
     }
 
+    /// End every client's event stream. The session and its child stay.
+    pub fn detach_clients(&self) {
+        lock(&self.inner).clients.clear();
+    }
+
     /// Join the session: the scrollback now and the live events after it. An ended session replays and then yields its exit.
     #[must_use]
     pub fn attach(&self) -> Attachment {
