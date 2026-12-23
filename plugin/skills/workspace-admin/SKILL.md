@@ -49,7 +49,8 @@ overbridge rm <name> [--force]                    # refuses with uncommitted cha
                                           # an orphan (a workspace folder that status does not list)
 overbridge cleanup [--json] [--no-fetch]          # report which workspaces and orphans can go (remove, review,
                                           # rebind, ask, keep); removes nothing. The cleanup skill acts on it
-overbridge icebox <name> [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
+overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
+                                                  # --wait-inbox: an inbox event (checks, review, CI, blocker) thaws it; unsaved work is kept
                                                   # --prune deletes the repo's icebox.prune paths (untracked only); --drop-worktree removes worktrees, keeps branches
 overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged is shown, not thawed; thaw clears a block)
 overbridge block <name> --on-pr <owner/name#n|url>   # freeze until that PR (anyone's) merges, or its CI fails or it conflicts on a new head; the watch reads it and thaws with a note (needs watch.enabled)

@@ -6018,6 +6018,7 @@ dependencies = [
 name = "ob-watch"
 version = "2.13.0"
 dependencies = [
+ "ob-fs",
  "ob-gh",
  "ob-prlist",
  "ob-proto",

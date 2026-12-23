@@ -1,4 +1,4 @@
-//! `overbridge icebox <name> [--prune] [--drop-worktree]`: pause a workspace (`icebox` in `src/icebox.ts`, which the watch still runs).
+//! `overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]`: pause a workspace (`icebox` in `src/icebox.ts`, which the watch still runs).
 //!
 //! Refuses while a repo holds unsaved work, stops the workspace's running apps, its browser panels and its queued checks, writes a
 //! handoff, marks the workspace iceboxed (its claims stay) and reclaims what was asked: `--prune` deletes each repo's configured
@@ -25,7 +25,7 @@ use crate::opening::{log, sidebar_pane};
 use crate::order::is_removing;
 use crate::state::{read_workspace, repo_names, require_ws, with_state, workspace};
 
-const USAGE: &str = "usage: overbridge icebox <name> [--prune] [--drop-worktree]";
+const USAGE: &str = "usage: overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]";
 const KILL_GRACE_ENV: &str = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
 const DEFAULT_KILL_GRACE_MS: u64 = 10_000;
 const SHORT_SHA: usize = 7;
@@ -474,9 +474,12 @@ pub(crate) struct Freezing<'how> {
 }
 
 impl Freezing<'_> {
-    /// A workspace frozen while its queued checks run keeps them running and reclaims nothing, so it has no unsaved work to refuse.
+    /// A workspace frozen to wait for its checks or its inbox keeps the checks running and reclaims nothing, so it has no
+    /// unsaved work to refuse.
     fn for_checks(&self) -> bool {
-        self.reason == "check-wait" && !self.reclaim.prune && !self.reclaim.drop_worktree
+        matches!(self.reason, "check-wait" | "inbox-wait")
+            && !self.reclaim.prune
+            && !self.reclaim.drop_worktree
     }
 }
 
@@ -566,7 +569,7 @@ pub(crate) fn freeze(
 
 /// `overbridge icebox`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &[], &["prune", "drop-worktree"])?;
+    let parsed = parse(words, &[], &["prune", "drop-worktree", "wait-inbox"])?;
     let [asked] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
@@ -589,7 +592,11 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         &ws,
         &record,
         &Freezing {
-            reason: "frozen",
+            reason: if parsed.flag("wait-inbox") {
+                "inbox-wait"
+            } else {
+                "frozen"
+            },
             blocked: None,
             next: &next,
             reclaim,
