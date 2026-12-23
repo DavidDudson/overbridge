@@ -10,6 +10,7 @@ mod errors;
 mod findings;
 mod fmt;
 mod frame;
+pub mod gui;
 mod hooks;
 mod human;
 mod machine;

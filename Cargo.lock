@@ -5710,6 +5710,7 @@ version = "3.0.0"
 dependencies = [
  "num-traits",
  "ob-history",
+ "ob-proto",
  "ob-table",
  "ob-termtext",
  "pretty_assertions",
@@ -6196,6 +6197,7 @@ dependencies = [
  "ob-apps",
  "ob-gh",
  "ob-history",
+ "ob-perf",
  "ob-proto",
  "ob-request",
  "ob-state",

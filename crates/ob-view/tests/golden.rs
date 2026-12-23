@@ -1,6 +1,8 @@
 //! Every input in `proto/fixtures/gui-input` (frozen from the TypeScript samples, now `test/helpers/gui-samples.ts`) goes through the
 //! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
 
+use ob_perf::gui as perf_views;
+use ob_proto::gui::perf::{Perf, Procs};
 use ob_proto::gui::{
     Agent, HeldReview, Proposals, Prs, Requests, Review, Sidebar, TaskStatus, Top, Turns, Worklist,
 };
@@ -76,6 +78,12 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             }),
             "gui-review" => build(&input, &file, |index: review::Input| -> Review {
                 review(index)
+            }),
+            "gui-perf" => build(&input, &file, |index: perf_views::Input| -> Perf {
+                perf_views::perf(index)
+            }),
+            "gui-procs" => build(&input, &file, |index: perf_views::ProcsInput| -> Procs {
+                perf_views::procs(index)
             }),
             other => Err(format!("{file}: no builder for {other}")),
         }?;

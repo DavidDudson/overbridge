@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "PerfProc": {
+      "description": "A process and the processes it started.",
+      "properties": {
+        "children": {
+          "items": {
+            "$ref": "#/$defs/PerfProc"
+          },
+          "type": "array"
+        },
+        "comm": {
+          "type": "string"
+        },
+        "cpuPct": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        },
+        "pid": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "rssKb": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "pid",
+        "comm",
+        "label",
+        "cpuPct",
+        "rssKb",
+        "children"
+      ],
+      "type": "object"
+    },
+    "PerfProcGroup": {
+      "description": "One workspace's (or stray session's) processes.",
+      "properties": {
+        "cpuPct": {
+          "type": "number"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProcKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "procs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "roots": {
+          "items": {
+            "$ref": "#/$defs/PerfProc"
+          },
+          "type": "array"
+        },
+        "rssKb": {
+          "type": "number"
+        },
+        "subagents": {
+          "items": {
+            "$ref": "#/$defs/PerfSubagent"
+          },
+          "type": "array"
+        },
+        "urgent": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "urgent",
+        "procs",
+        "cpuPct",
+        "rssKb",
+        "roots",
+        "subagents"
+      ],
+      "type": "object"
+    },
+    "PerfSubagent": {
+      "description": "A running subagent.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ProcKind": {
+      "examples": [
+        "workspace",
+        "orchestration",
+        "session",
+        "server",
+        "stray",
+        "gone"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/procs`: the latest process sample, taken `at`; absent before the first.",
+  "properties": {
+    "at": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/PerfProcGroup"
+      },
+      "type": "array"
+    },
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "groups"
+  ],
+  "title": "Procs",
+  "type": "object"
+}

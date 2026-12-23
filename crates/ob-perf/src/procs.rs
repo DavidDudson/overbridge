@@ -25,7 +25,7 @@ pub enum GroupKind {
 }
 
 impl GroupKind {
-    const fn urgent(self) -> bool {
+    pub(crate) const fn urgent(self) -> bool {
         matches!(self, Self::Stray | Self::Gone)
     }
 }
@@ -154,7 +154,7 @@ pub(crate) fn sort_groups(groups: &[UsageGroup], sort: Option<SortState>) -> Vec
         .collect()
 }
 
-const fn note(kind: GroupKind) -> Option<&'static str> {
+pub(crate) const fn note(kind: GroupKind) -> Option<&'static str> {
     match kind {
         GroupKind::Stray => Some("stray session: the live one does not reach it"),
         GroupKind::Gone => Some("not in state: left by a removed workspace"),
