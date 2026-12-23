@@ -1000,7 +1000,8 @@ fn own_command() -> Vec<String> {
         )
 }
 
-/// Asks the daemon to decide a proposal, as the person who holds its human token; true when it ran, false with no daemon, no token or a refusal, and the proposal stays pending.
+/// Asks the daemon to decide a proposal, as the person who holds its human token. With no daemon, no token or a refusal the
+/// proposal stays pending and the error says why.
 ///
 /// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
 fn decide_remote(
@@ -1009,16 +1010,16 @@ fn decide_remote(
     id: u64,
     rev: u64,
     action: &ob_propose_ui::Action,
-) -> bool {
+) -> Result<(), String> {
     let (verdict, note) = match action {
         ob_propose_ui::Action::Approve => ("approve", None),
         ob_propose_ui::Action::Deny => ("deny", None),
         ob_propose_ui::Action::Edit => ("edit", None),
         ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
-        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return false,
+        ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return Ok(()),
     };
     let Some(token) = obd_client::human_token(client) else {
-        return false;
+        return Err("no human token: is the daemon running?".to_owned());
     };
     let mut args = serde_json::Map::new();
 
@@ -1031,8 +1032,11 @@ fn decide_remote(
         args.insert("note".to_owned(), text.into());
     }
 
-    // the key is what every frontend sees: the same decision of the same revision is one action
-    let key = format!("{ws}:{id}:{rev}:{verdict}");
+    // each press is its own request: the daemon answers a repeated key with the old answer and runs nothing
+    let pressed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let key = format!("{ws}:{id}:{rev}:{verdict}:{pressed}");
     let sent = obd_client::send_human_action(
         client,
         (&format!("tui-{}", std::process::id()), &key),
@@ -1041,7 +1045,16 @@ fn decide_remote(
         &token,
     );
 
-    matches!(sent, obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok)
+    match sent {
+        obd_client::Sent::Done(done) if done.status == ob_action::Status::Ok => Ok(()),
+        obd_client::Sent::Done(done) if done.error.trim().is_empty() => {
+            Err("the decision did not go through".to_owned())
+        }
+        obd_client::Sent::Done(done) => Err(done.error.trim().to_owned()),
+        obd_client::Sent::Refused(refusal) => Err(refusal.error),
+        obd_client::Sent::Indeterminate(why) => Err(why),
+        obd_client::Sent::Unreachable => Err("the daemon is not reachable".to_owned()),
+    }
 }
 
 /// What `propose-ui` was asked: a workspace, `--pane`, `--hosted`, or the words of a `decide`.

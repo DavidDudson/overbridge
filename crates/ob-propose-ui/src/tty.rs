@@ -21,8 +21,8 @@ const POLL_MS: i64 = 400;
 pub struct Pane<'pane> {
     pub meta: &'pane std::path::Path,
     pub ws: &'pane str,
-    /// Asks the daemon to decide the proposal at its revision; true when it did, false when there is no daemon or it refused.
-    pub remote: &'pane dyn Fn(u64, u64, &Action) -> bool,
+    /// Asks the daemon to decide the proposal at its revision; the error says why it did not.
+    pub remote: &'pane dyn Fn(u64, u64, &Action) -> Result<(), String>,
 }
 
 impl std::fmt::Debug for Pane<'_> {
@@ -169,16 +169,20 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
 
     *state = next.state;
 
+    if matches!(input, Input::Key(_)) {
+        state.notice = None;
+    }
+
     match next.action {
         Action::Quit => return Flow::Close,
         Action::None => {}
         Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
-            // every decision is the daemon's; with no daemon the key does nothing and the proposal stays pending
+            // every decision is the daemon's; with no daemon the proposal stays pending and the pane says why
             let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
 
             // the editor needs this terminal, so it is the only part of an edit the pane does; the daemon applied the diff
             // an answer that never came may still have applied it, so the batch decides when the daemon did not say
-            let applied = decided
+            let applied = decided.is_ok()
                 || read_batch(pane.meta, pane.ws)
                     .proposals
                     .iter()
@@ -193,6 +197,7 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
                 ));
             }
             *state = settle(state.clone(), &read_batch(pane.meta, pane.ws));
+            state.notice = decided.err().filter(|_| !applied);
         }
     }
 
@@ -298,7 +303,11 @@ mod tests {
         let remote = |id: u64, rev: u64, action: &Action| {
             asked.borrow_mut().push(format!("{id} {rev} {action:?}"));
 
-            daemon_up
+            if daemon_up {
+                Ok(())
+            } else {
+                Err("no daemon".to_owned())
+            }
         };
         let editor = |file: &Path, line: u64| {
             opened.borrow_mut().push((file.to_path_buf(), line));
@@ -334,6 +343,35 @@ mod tests {
                 (vec!["1 0 Deny".to_owned()], vec![], Status::Pending),
                 (vec!["1 0 Approve".to_owned()], vec![], Status::Pending),
             ]
+        );
+    }
+
+    #[test]
+    fn a_refused_decision_says_why_until_the_next_key() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let remote = |_: u64, _: u64, _: &Action| Err("needs the human token".to_owned());
+        let pane = Pane {
+            meta: dir.path(),
+            ws: "w1",
+            remote: &remote,
+        };
+
+        seed(dir.path());
+
+        let mut state = settle(UiState::initial(), &read_batch(dir.path(), "w1"));
+        let mut after = |key: &str| {
+            let input = Input::Key(key.to_owned());
+            assert!(matches!(
+                handle(&pane, &|_, _| None, &mut state, &input),
+                Flow::Stay
+            ));
+
+            state.notice.clone()
+        };
+
+        assert_eq!(
+            [after("y"), after("j")],
+            [Some("needs the human token".to_owned()), None]
         );
     }
 
