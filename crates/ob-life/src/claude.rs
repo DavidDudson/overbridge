@@ -385,6 +385,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    use ob_pty::supervise::{RelaunchRequest, SessionMode, write_relaunch_request};
+
     use super::*;
 
     #[rstest]
@@ -398,5 +400,57 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(stopped(signal), want);
+    }
+
+    struct NoTmux;
+
+    impl ob_mux::Exec for NoTmux {
+        fn run(&self, _cmd: &[String]) -> ob_mux::exec::Outcome {
+            ob_mux::exec::Outcome::default()
+        }
+    }
+
+    #[test]
+    fn a_relaunch_request_drops_the_launch_role() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: None,
+        };
+        let request = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "go".to_owned(),
+            requested_at_ms: now_ms(),
+        };
+        std::fs::create_dir_all(env.meta()).expect("meta dir");
+        write_relaunch_request(&env.meta(), "w1", &request).expect("request written");
+        let mux = ob_mux::tmux::Client::new(NoTmux, ob_mux::tmux::Options::default());
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut io = Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+            mux: &mux,
+            var: &|_| None,
+            host: None,
+            obd: None,
+            stdin: &String::new,
+        };
+        let ran = crate::supervisor::Ran {
+            code: 0,
+            signal: None,
+        };
+        let mut role = LaunchRole::CheckWake;
+
+        next_step(
+            &mut ctx_of(&env, &mut io),
+            "w1",
+            &ran,
+            Duration::ZERO,
+            (0, &mut role),
+        );
+
+        assert_eq!(role, LaunchRole::Implementer);
     }
 }
