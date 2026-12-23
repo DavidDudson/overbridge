@@ -1,13 +1,10 @@
 //! `AgentStatus`: what an agent is doing, as a glyph and a word. Each glyph has its own silhouette, so a state never
 //! depends on its colour.
 
-use std::time::Duration;
-
 use gpui::{
-    App, IntoElement, ParentElement as _, RenderOnce, Styled as _, TimedTransformation,
-    Transformation, Window, div, px, rgb, svg,
+    App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div, px, rgb, svg,
 };
-use ob_gui_api::metrics::{motion, size, space, text};
+use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +57,14 @@ impl AgentState {
         }
     }
 
+    /// `StatusRunning` colours the glyph only, never text.
+    const fn word_token(self) -> Token {
+        match self {
+            Self::Running => Token::InkMuted,
+            Self::NeedsYou | Self::Done | Self::Failed | Self::Idle | Self::Queued => self.token(),
+        }
+    }
+
     /// The path the asset source serves the glyph under, and its drawing.
     pub(crate) const fn asset(self) -> (&'static str, &'static [u8]) {
         match self {
@@ -77,6 +82,7 @@ impl AgentState {
 pub(crate) struct AgentStatus {
     state: AgentState,
     colour: u32,
+    word_colour: u32,
 }
 
 impl AgentStatus {
@@ -84,6 +90,7 @@ impl AgentStatus {
         Self {
             state,
             colour: theme.color(state.token()).hex(),
+            word_colour: theme.color(state.word_token()).hex(),
         }
     }
 }
@@ -95,16 +102,6 @@ impl RenderOnce for AgentStatus {
             .flex_none()
             .size(px(f32::from(size::ICON)))
             .text_color(rgb(self.colour));
-        // The window turns the drawn sprite itself, so no view renders for it; GPUI holds it still under reduced motion.
-        let glyph = if self.state == AgentState::Running {
-            glyph.with_timed_transformation(TimedTransformation::rotation(
-                Duration::from_millis(u64::from(motion::GLYPH_TURN_MS)),
-                Transformation::default(),
-            ))
-        } else {
-            glyph
-        };
-
         div()
             .flex()
             .flex_none()
@@ -112,7 +109,7 @@ impl RenderOnce for AgentStatus {
             .gap(px(f32::from(space::S6)))
             .text_size(px(f32::from(text::LABEL.size)))
             .line_height(px(f32::from(text::LABEL.line_height)))
-            .text_color(rgb(self.colour))
+            .text_color(rgb(self.word_colour))
             .child(glyph)
             .child(self.state.word())
     }
@@ -129,14 +126,46 @@ mod tests {
     #[test]
     fn each_state_has_its_word_glyph_and_colour() {
         let cases = [
-            ("Running", "status/running.svg", Token::StatusRunning),
-            ("Needs you", "status/attention.svg", Token::StatusAttention),
-            ("Done", "status/done.svg", Token::StatusDone),
-            ("Failed", "status/failed.svg", Token::StatusFailed),
-            ("Idle", "status/idle.svg", Token::InkMuted),
-            ("Queued", "status/queued.svg", Token::InkMuted),
+            (
+                "Running",
+                "status/running.svg",
+                Token::StatusRunning,
+                Token::InkMuted,
+            ),
+            (
+                "Needs you",
+                "status/attention.svg",
+                Token::StatusAttention,
+                Token::StatusAttention,
+            ),
+            (
+                "Done",
+                "status/done.svg",
+                Token::StatusDone,
+                Token::StatusDone,
+            ),
+            (
+                "Failed",
+                "status/failed.svg",
+                Token::StatusFailed,
+                Token::StatusFailed,
+            ),
+            ("Idle", "status/idle.svg", Token::InkMuted, Token::InkMuted),
+            (
+                "Queued",
+                "status/queued.svg",
+                Token::InkMuted,
+                Token::InkMuted,
+            ),
         ];
-        let shown = AgentState::ALL.map(|state| (state.word(), state.asset().0, state.token()));
+        let shown = AgentState::ALL.map(|state| {
+            (
+                state.word(),
+                state.asset().0,
+                state.token(),
+                state.word_token(),
+            )
+        });
 
         assert_eq!(shown, cases);
     }

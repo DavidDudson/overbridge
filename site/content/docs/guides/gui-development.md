@@ -36,8 +36,6 @@ Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/
 
 `just gui-dev` sets `OB_GUI_THEME=target/gui-dev/theme.json` and `OB_GUI_THEME_WATCH=1`. Save a token colour in that file and the window redraws. A bad file keeps the theme in use and prints why on stderr. Open the palette's `Gallery` entry to see every token, each WCAG contrast floor with its ratio now, and the render count against the limit of 30 idle renders.
 
-GPUI does not read the desktop's reduced-motion setting on Linux. `OB_GUI_REDUCE_MOTION=1` holds every animation still.
-
 ## Screenshots
 
 ```sh

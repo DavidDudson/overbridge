@@ -212,7 +212,6 @@ fn main() {
                 std::process::exit(1);
             }
             kit::init(&theme, cx);
-            cx.set_reduce_motion(options.reduce_motion);
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
             let opened = cx.open_window(
                 WindowOptions {
