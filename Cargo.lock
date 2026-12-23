@@ -5015,6 +5015,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "gpui_platform",
+ "image",
  "log",
  "ob-action",
  "ob-browser",

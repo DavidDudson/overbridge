@@ -50,7 +50,16 @@
           gui = r.craneLib.buildPackage (guiCommon // {
             cargoArtifacts = r.craneLib.buildDepsOnly guiCommon;
             doCheck = false;
+            nativeBuildInputs = guiCommon.nativeBuildInputs ++ [ pkgs.desktop-file-utils ];
             postInstall = ''
+              install -Dm644 crates/ob-gui/assets/overbridge.desktop $out/share/applications/overbridge.desktop
+              desktop-file-validate $out/share/applications/overbridge.desktop
+              # size:drawing. The -symbolic name lets GTK recolour it; the plain name is what docks look up by app id.
+              for entry in 96:full 64:full 48:full 32:small 24:small 16:16; do
+                dir=$out/share/icons/hicolor/''${entry%:*}x''${entry%:*}/apps
+                install -Dm644 crates/ob-gui/assets/icons/''${entry#*:}.svg $dir/overbridge-symbolic.svg
+                ln -s overbridge-symbolic.svg $dir/overbridge.svg
+              done
               # /run/opengl-driver/lib holds the host GPU driver (NVIDIA's libGLX_nvidia, the Vulkan ICD's library) on NixOS; a store binary finds it only from here.
               wrapProgram $out/bin/ob-gui --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
             '';
