@@ -83,6 +83,10 @@ same workspace: never a new workspace for a layer. Size the layers with `overbri
 
 Read `claim.md` (beside this file) and follow it: it claims the branch here, or hands the item to its own workspace. Every case ends at step 5 here, or stops this run.
 
+### Record the criteria
+
+Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only, and only in the workspace that runs the item.
+
 ## 5. Plan mode (STOP: the user approves)
 
 Run `overbridge phase plan` so the sidebar shows the workspace as planning.
@@ -109,6 +113,8 @@ Enter plan mode, in every mode and however the run started (typed, `overbridge s
 With `config.loop.approve` = `auto`: skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)", keep it for the PR body, and carry straight on to step 6 in the same turn. A `SPLIT` or `CLARIFY` from step 3 has already stopped the run, so nothing here overrides the scope gate.
 
 Otherwise do not implement before approval. When the user approves (the plan and its scope), carry straight on to step 6 in the same turn: approval is not the end of the run. If they change the plan or reject it, revise and ask again.
+Once the plan is approved, add one task per step of its approach: `overbridge task add "<step>"`, with `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`.
+
 Keep the approved plan for the PR body's summary, and for the check in step 6 that the work has not outgrown it.
 
 ## 6. Implement
@@ -116,6 +122,7 @@ Keep the approved plan for the PR body's summary, and for the check in step 6 th
 Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` for layer n of an m-layer stack).
 
 - Follow the plan's order, riskiest first.
+- `overbridge task start` each step as you begin it and resolve it as it ends. Resolve a criterion `done` only once its proof passes, with the proof in `--note`. A re-plan resolves dropped steps `obsolete` and adds the new ones.
 - Surgical diff: every changed line traces to an acceptance criterion or the plan. Do not tidy neighbouring code; mention unrelated problems in the report instead. Remove only what your change orphaned.
 - When the diff grows past the plan's files or approach, stop and say so before going on.
 - Write only the tests the plan says you will keep. If that changes while you work, tell the user.
@@ -155,6 +162,8 @@ findings on your own branch. Anything left at `change-requested` is a stop: fix 
 stated reason, with the user. If `mob-review` is not installed, read your own diff once for correctness, tests
 and leftovers before moving on.
 
+Before moving on, read `overbridge task status`: resolve what the work and the review settled, and fix what is still owed.
+
 ## 8. Ship (full mode only)
 
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
@@ -171,6 +180,8 @@ or a review bot comments, and `pickup`'s `ci.md` says how to fix a failed build 
 is `pickup`, run on its own when the reviews land.
 
 ## Report
+
+A run ends only under the finish rule in `../workspace/tasks.md`, in both modes: `overbridge task status` has nothing open beyond what is `blocked`. A run that stops early resolves the tasks it drops, each with the reason.
 
 A run that ends with no PR (a `SPLIT` whose slices were filed for other workspaces, an item that was already done or a duplicate, a block you cannot clear) ends with `overbridge cleanup mark --reason "<why>" [--items <filed ids>]` once nothing is uncommitted or unpushed, so the orchestrator can remove the workspace.
 

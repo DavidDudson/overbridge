@@ -13,6 +13,8 @@ overbridge pr context <repo> --pr <pr>  # each failing check with its log tail, 
 
 - **Gates** are checks that wait for a person (a policy or approval bot, a visual-review check). `ci.gates` in the root `config.yml` lists them as regexes, and `overbridge pr status` reports them apart. Identify new ones by name, and tell the user which you are treating as gates and to add them to `ci.gates`. A pending gate is not a failure: hand the user its link and say it needs their approval. Never rerun it.
 
+Put each failing check on the task list (`../workspace/tasks.md`): `overbridge task add "<pr> <check>: <class>" --kind ci`, unless `overbridge task ls` already has it or one task for the PR's red CI. Resolve it `done` once its fix is pushed or its rerun requested, `blocked` for a gate, naming who approves, and `skipped` for breakage that is not from this branch.
+
 For each failing check, by class (`overbridge pr status` gives it):
 
 - **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a branch behind its base, use the `merge-main` skill on a normal PR; on a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Read the failing step from `overbridge pr context` (`--fresh` when its `head` is not your `git rev-parse HEAD`), then `overbridge ci logs <repo> --pr <pr>` for more (trimmed, cached; `--tail <n>` for more lines, `--run <id>` for one run), never `gh run view --log-failed`.

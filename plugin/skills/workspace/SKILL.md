@@ -64,6 +64,10 @@ second branch for the same issue is refused.
 
 Read `stacked.md` when the branch is stacked, a `gh stack` command is needed, or `overbridge checkout` lands on a stack.
 
+## The task list
+
+Read `tasks.md` before adding or resolving tasks, or when a turn is held open by them.
+
 ## One workspace per item
 
 Read `items.md` before starting a different item, re-binding a task workspace, or when asked about cleanup or workspace removal.

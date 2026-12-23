@@ -13,7 +13,8 @@ a PR), start a workspace for it first, passing their request on, then stop. To l
 `overbridge gh issues <n>...` (any number, one cached GraphQL call), `overbridge gh prs --head <branch>...` and `overbridge gh pr-state`, not a `gh` call per item:
 
 - For a work item: `overbridge start <repo> <id>`. Its agent runs `/loop-item <id>`: plan approval first, then
-  implement, self-review, PR. The user approving the plan is what continues it into the work. To stop before the PR,
+  implement, self-review, PR. It keeps the criteria and steps on its task list and ends with none open.
+  The user approving the plan is what continues it into the work. To stop before the PR,
   when the user gave more than the id (a constraint, "stop before the PR"), give the whole prompt so it is not lost: `--prompt "/loop-item <id> [--no-pr] <the request, in the user's words>"`
 - For a PR (pick up, fix, resolve a conflict or review feedback, rebase): first look for the workspace that
   already has it. Run `overbridge status --all` and find the row whose `pr` is that PR, whose `claim` (or

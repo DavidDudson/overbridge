@@ -102,6 +102,7 @@ fn the_orchestrator_prompt_names_the_root_and_ends_with_the_file_links() {
     ));
     assert!(got.ends_with("no parsing); the guard checks each call the script makes, and `$` is for what has no tool.\nLINKS\n"));
     assert!(!got.contains('«'));
+    assert!(got.contains("ends with none open"));
     assert!(
         ORCHESTRATOR_LAUNCH_PROMPT
             .starts_with("Run `overbridge prs triage` and show me its table.")
