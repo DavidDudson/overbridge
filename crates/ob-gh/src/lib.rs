@@ -51,7 +51,7 @@ pub use checks::{
 };
 pub use ci_logs::{
     Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
-    render_hinted,
+    gh_run_within, render_hinted,
 };
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GhDeps, gh_command};

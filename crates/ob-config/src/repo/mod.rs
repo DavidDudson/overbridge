@@ -44,6 +44,7 @@ const TOP_KEYS: &[&str] = &[
     "icebox",
     "browser",
     "pre-commit",
+    "pr-artifacts",
     "loop",
     "branch",
     "diff",
@@ -353,6 +354,7 @@ pub fn validate_config(
     icebox(&mut pred, raw, &mut config);
     browser(&mut pred, raw, &mut config);
     pre_commit(&mut pred, raw, &mut config);
+    pr_artifacts(&mut pred, raw, &mut config);
 
     if let Some(ide) = parse_ide(&mut pred, raw.get("ide")) {
         put(&mut config, "ide", Value::Object(ide));
@@ -1020,6 +1022,17 @@ fn pre_commit(pred: &mut Problems, raw: &Obj, config: &mut Value) {
             |run| json!({ "skip": skips, "run": run }),
         ),
     );
+}
+
+fn pr_artifacts(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    match def(raw, "pr-artifacts") {
+        None => {}
+        Some(Value::Bool(on)) => put(config, "prArtifacts", Value::Bool(*on)),
+        Some(other) => pred.add(
+            "pr-artifacts",
+            &format!("expected true or false (got {})", stringify(other)),
+        ),
+    }
 }
 
 fn parse_ide(pred: &mut Problems, raw: Option<&Value>) -> Option<Obj> {

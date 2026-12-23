@@ -150,6 +150,10 @@ icebox:
 #   skip: true
 #   run: pnpm lint-staged --diff={base}...HEAD
 
+# `overbridge pr screenshots` publishes before/after images as a pull request artifact and shows them in the PR body.
+# Needs the github/gh-pr-artifact gh extension and the Pull Request Artifacts preview on your account. Default false.
+# pr-artifacts: true
+
 # Zero-comments mode: agents add no code comments and make no README or docs edits while they work.
 # `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.
 # Close-fully rule: a PR always closes its item, and each gap it leaves becomes a new follow-up ticket.

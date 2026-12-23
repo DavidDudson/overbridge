@@ -23,3 +23,6 @@ pre-commit:
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:
   prune: [target]
+
+# ship-pr publishes before/after screenshots as a pull request artifact.
+pr-artifacts: true

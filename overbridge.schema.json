@@ -218,6 +218,10 @@
         }
       }
     },
+    "pr-artifacts": {
+      "description": "`overbridge pr screenshots` may publish images as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
+      "type": "boolean"
+    },
     "pre-commit": {
       "description": "Whether agent commits skip the repo's pre-commit hook, and what runs its tools before each agent push instead (`overbridge check <repo> --pre-commit`, run by ship-pr and the forwarded pre-push hook). Commits outside an agent, and every other hook, are unchanged. Every key is optional.",
       "type": "object",

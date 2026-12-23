@@ -4,7 +4,8 @@
 
 mod facts;
 mod real;
-pub(crate) use self::real::{registered_slug, repo_by_slug, shadowed};
+pub(crate) use self::facts::Held;
+pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
@@ -15,7 +16,7 @@ use ob_cli::worklist_board::js_trim;
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
-use self::facts::{Held, Op, REPLY_MARKER, Thread, refusal, thread_from};
+use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};
 use crate::audited::{Audit, bound_workspace, fail, real_path, resolve};
 use crate::gh::claims;
 use crate::pr_target::Refusal;
@@ -40,6 +41,10 @@ const RESOLVE: &str =
 /// What a thread action reads and writes outside this process.
 pub(crate) trait Host {
     fn gh(&self, args: &[&str]) -> GhOut;
+    /// A `gh` call that uploads files, so it gets longer than a read.
+    fn upload(&self, args: &[&str]) -> GhOut {
+        self.gh(args)
+    }
     fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal>;
     fn is_review(&self, ws: &str) -> bool;
     /// The line printed after a thread changed: the PR's bundle, read again.
@@ -326,7 +331,7 @@ pub(crate) fn run(
         now_ms: io.now_ms,
         action: if reply { "pr-reply" } else { "pr-resolve" },
     };
-    let host = real::Real { env, git, server };
+    let host = Real { env, git, server };
     let request = Request {
         ws,
         op: if reply { Op::Reply } else { Op::Resolve },

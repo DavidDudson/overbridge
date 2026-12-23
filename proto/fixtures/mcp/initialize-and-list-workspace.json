@@ -713,6 +713,62 @@
             }
           },
           {
+            "name": "pr_screenshots",
+            "description": "Publish before/after images as the PR's screenshots artifact and put them in its body; needs pr-artifacts: true in the repo's config. Audited.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Repo in this workspace [string, e.g. \"app\"]"
+                },
+                "shots": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "One per view, label=after.png or label=before.png:after.png [array of strings, or one comma-separated string, e.g. [\"Settings page=before.png:after.png\"]]"
+                },
+                "pr": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Another layer's PR number (default: the claimed PR) [number or numeric string, e.g. 7]"
+                }
+              },
+              "required": [
+                "repo",
+                "shots"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "item_view",
             "description": "{id,title,url} of a work item.",
             "inputSchema": {

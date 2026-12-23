@@ -1,6 +1,7 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use ob_cli::stack::{cover, read_stacks};
 use ob_cli::{Env, Git};
@@ -12,9 +13,12 @@ use crate::Server;
 use crate::gh::{claims, owner_repo};
 use crate::pr_context::{Answer, answer_for};
 use crate::pr_target::Refusal;
-use ob_gh::{GhOut, gh_run};
+use ob_gh::{GhOut, gh_run, gh_run_within};
 
-pub(super) struct Real<'real> {
+/// Twenty attachments of 10 MB each on a slow uplink.
+const UPLOAD_LIMIT: Duration = Duration::from_secs(600);
+
+pub(crate) struct Real<'real> {
     pub env: &'real Env,
     pub git: &'real dyn Git,
     pub server: &'real dyn Server,
@@ -55,6 +59,10 @@ pub(crate) fn shadowed(env: &Env, name: &str) -> bool {
 impl Host for Real<'_> {
     fn gh(&self, args: &[&str]) -> GhOut {
         gh_run(None, args)
+    }
+
+    fn upload(&self, args: &[&str]) -> GhOut {
+        gh_run_within(None, args, UPLOAD_LIMIT)
     }
 
     fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal> {

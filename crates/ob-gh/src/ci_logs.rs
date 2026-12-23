@@ -296,6 +296,12 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<St
 /// `gh <args>` (in `dir`, when given) with both streams kept; one that cannot start or runs past the limit is a failure.
 #[must_use]
 pub fn gh_run(dir: Option<&Path>, args: &[&str]) -> GhOut {
+    gh_run_within(dir, args, GH_LIMIT)
+}
+
+/// `gh_run` with its own limit, for a call that moves files.
+#[must_use]
+pub fn gh_run_within(dir: Option<&Path>, args: &[&str], limit: Duration) -> GhOut {
     let failed = |stderr: String| GhOut {
         ok: false,
         code: None,
@@ -319,7 +325,7 @@ pub fn gh_run(dir: Option<&Path>, args: &[&str]) -> GhOut {
     };
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
-    let status = ob_spawn::wait_within(&mut child, GH_LIMIT);
+    let status = ob_spawn::wait_within(&mut child, limit);
     let (stdout, stderr) = (
         stdout.join().unwrap_or_default(),
         stderr.join().unwrap_or_default(),
