@@ -25,7 +25,7 @@ pub(crate) const fn ring_token(fill: Option<Token>) -> Token {
 /// `control` under its 2px focus ring, drawn inside its edge so a scrolling parent cannot clip it.
 pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
     let frame = div().relative().flex().flex_none().child(control);
-    match ring {
+    let frame = match ring {
         Some(colour) => frame.child(
             div()
                 .absolute()
@@ -37,7 +37,9 @@ pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div
                 .border_color(colour),
         ),
         None => frame,
-    }
+    };
+    // A column parent stretches its children. The frame inside this row keeps the control's width, and the ring with it.
+    div().flex().flex_none().child(frame)
 }
 
 #[cfg(test)]

@@ -104,17 +104,20 @@ impl RenderOnce for IconButton {
             .hover_foreground(colour(Some(hover_glyph)))
             .hover(colour(hover_fill))
             .active(colour(hover_fill));
+        let pressed = colour(Some(hover_glyph));
         let button = gpui_component::button::Button::new(self.id)
             .custom(variant)
             .track_focus(&focus)
             .focus_ring(false)
             .disabled(self.disabled)
-            .tooltip(self.name.clone())
-            .accessibility_label(self.name)
+            // The library takes an unlabelled button's name from its tooltip, so a label too would say it twice.
+            .tooltip(self.name)
             .size(px(f32::from(size::CONTROL)))
             .p_0()
             .rounded(px(f32::from(radius::CONTROL)))
             .bg(colour(fill))
+            // The pressed text takes the variant's resting colour, not the hover one.
+            .active(move |style| style.text_color(pressed))
             .child(Icon::new(self.icon).with_size(px(f32::from(size::ICON))));
         let button = match self.on {
             Some(on) => button.toggled(on),
