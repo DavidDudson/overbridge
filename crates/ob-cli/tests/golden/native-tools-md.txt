@@ -26,7 +26,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
-| `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force` | orchestrator |
+| `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force`, `?backup`, `?local` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch`, `?explain` | orchestrator |
 | `mcp__overbridge__branches_prune` | `overbridge branches prune` | `?repo`, `?dry-run`, `?remote`, `?keep`, `?grace-days` | orchestrator |
 | `mcp__overbridge__prs_triage` | `overbridge prs triage` | none | orchestrator |

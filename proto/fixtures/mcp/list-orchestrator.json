@@ -351,6 +351,14 @@
                 "force": {
                   "type": "boolean",
                   "description": "Remove despite unsaved work [boolean, e.g. true]"
+                },
+                "backup": {
+                  "type": "string",
+                  "description": "Push local-only work to backup branches first; the digest rm <ws> --local printed [string, e.g. \"9f2c4e1a\"]"
+                },
+                "local": {
+                  "type": "boolean",
+                  "description": "Print the local-only work and its digest; removes nothing [boolean, e.g. true]"
                 }
               },
               "required": [

@@ -67,6 +67,7 @@ mod review_approve;
 mod review_dismiss;
 mod rm;
 mod rm_apps;
+mod rm_backup;
 mod rm_begin;
 mod rm_begin_cmd;
 mod rm_cache;
