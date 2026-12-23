@@ -433,6 +433,9 @@ impl Workspaces {
 
     /// Selects the card of `name` (its block's head while folded), opens its tab once and focuses it.
     fn open(&mut self, name: String) -> &str {
+        if self.expanded.as_ref() != Some(&name) {
+            self.expanded = None;
+        }
         if let Some(stop) = self.card(&name).map(|card| self.stop_for(card)) {
             self.selected = Some(stop);
         }
@@ -791,6 +794,16 @@ mod tests {
         }
         assert_eq!(list.tabs(), ["b".to_owned(), "c".to_owned()]);
         assert_eq!(drawn(&list), "[+on 3] a ice *b [rest 1]");
+    }
+
+    #[test]
+    fn opening_another_workspace_folds_the_expanded_card() {
+        let mut list = numbered();
+        list.toggle_expand();
+
+        list.open_at(1);
+
+        assert_eq!(list.is_expanded("a"), false);
     }
 
     #[test]

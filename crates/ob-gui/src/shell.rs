@@ -1206,7 +1206,11 @@ impl Shell {
             return false;
         }
         self.sync_top(cx);
-        self.focus_tab(window, cx);
+        if self.diff_workspace().is_some() {
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
         true
     }
 
