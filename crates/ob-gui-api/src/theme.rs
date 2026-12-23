@@ -510,6 +510,12 @@ impl Theme {
         self.colors.get(&token).copied().unwrap_or(Rgb::from_hex(0))
     }
 
+    /// The veil behind a dialog and its opacity: near black in every theme.
+    #[must_use]
+    pub const fn scrim(&self) -> (Rgb, u8) {
+        (Rgb::from_hex(0x001e_1f20), 0xc0)
+    }
+
     /// The shadow of a menu, dialog, tooltip or notice.
     #[must_use]
     pub const fn shadow(&self) -> Shadow {
