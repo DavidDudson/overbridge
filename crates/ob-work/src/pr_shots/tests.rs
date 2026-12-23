@@ -21,7 +21,9 @@ impl Host for Fake {
             ["pr-artifact", "view", ..] => {
                 r#"{"body":"![a](https://github.test/a.png)","url":"https://github.test/art/3"}"#
             }
-            ["api", _, "--jq", ..] => "intro\n<!-- screenshots -->\n",
+            ["api", _, "--jq", ..] => {
+                "hint: if you need to wait for review\n  - Event subscriptions are in preview and may not be enabled for your account.\nintro\n<!-- screenshots -->\n"
+            }
             _ => "",
         };
 

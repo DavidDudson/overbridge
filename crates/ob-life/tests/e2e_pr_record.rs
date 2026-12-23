@@ -181,3 +181,38 @@ fn a_found_pr_runs_the_post_pr_hooks_with_the_claim() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_found_pr_has_the_gh_agent_hint_taken_out_of_its_body() -> Res<()> {
+    let world = world("")?;
+    let sandbox = tempfile::tempdir()?;
+    let bin = sandbox.path().join("bin");
+    let spec: Value = serde_json::from_str(
+        r#"{"state":{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"}}}}},"catalogJson":{},"heads":{"w1/app":"feat/x"},"prs":{}}"#,
+    )?;
+    build(&world, &spec, &bin)?;
+    let sent = sandbox.path().join("sent");
+    std::fs::write(
+        bin.join("gh"),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in\n  'pr view feat/x --json number') echo '{{\"number\":7}}';;\n  'api repos/{{owner}}/{{repo}}/pulls/7 --jq '*) printf 'hint: if you need to wait for review\\n  - Event subscriptions are in preview and may not be enabled for your account.\\nThe body\\n';;\n  'api -X PATCH '*) printf '%s' \"$6\" > '{}';;\n  *) exit 1;;\nesac\n",
+            sent.display()
+        ),
+    )?;
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let words = ["pr", "--ws", "w1"].map(str::to_owned);
+
+    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+
+    assert_eq!(std::fs::read_to_string(sent)?, "body=The body");
+    assert_eq!(
+        ran.err,
+        "w1/app feat/x: PR #7\nremoved gh's agent hint from the body of PR #7"
+    );
+
+    Ok(())
+}

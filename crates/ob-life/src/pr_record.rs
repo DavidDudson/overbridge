@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use ob_gh::strip_listen_hint;
 use ob_stacks::{Stack, containing, cover, current_branch, local_stacks, worktree_path};
 use ob_ws::{Hook, HookContext, Sinks, Site};
 
@@ -352,12 +353,56 @@ fn post_pr(ctx: &mut Ctx<'_>, name: &str, found: &[Found]) {
     }
 }
 
+/// A bounded `gh api` call on the PR's own endpoint in `tree`; its output when it succeeds.
+fn gh_body(var: &dyn Fn(&str) -> Option<String>, tree: &Path, args: &[&str]) -> Option<String> {
+    let mut gh = Command::new("gh");
+    gh.arg("api").args(args).current_dir(tree);
+
+    if let Some(path) = var("PATH") {
+        gh.env("PATH", path);
+    }
+
+    ob_spawn::capture(&mut gh, GH_LIMIT)
+        .ok()
+        .filter(|done| done.success)
+        .map(|done| done.stdout)
+}
+
+/// Take `gh`'s agent hint out of each recorded PR's body. A review workspace posts nothing to GitHub.
+fn clean_bodies(ctx: &mut Ctx<'_>, name: &str, found: &[Found]) {
+    for item in found {
+        let tree = worktree_path(&ctx.env.root, name, &item.repo);
+        let path = format!("repos/{{owner}}/{{repo}}/pulls/{}", item.pr);
+        let Some(clean) = gh_body(ctx.var, &tree, &[&path, "--jq", ".body // \"\""])
+            .and_then(|body| strip_listen_hint(&body))
+        else {
+            continue;
+        };
+        let field = format!("body={clean}");
+        let outcome = gh_body(ctx.var, &tree, &["-X", "PATCH", &path, "-f", &field]).map_or_else(
+            || "could not remove gh's agent hint from",
+            |_reply| "removed gh's agent hint from",
+        );
+
+        drop(writeln!(ctx.err, "{outcome} the body of PR #{}", item.pr));
+    }
+}
+
 /// `overbridge pr [repo] [--ws name]`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words)?;
     let name = require_ws(ctx, parsed.ws.as_deref())?;
     let only = parsed.repo;
-    let found = with_state(ctx, |ctx, state| record(ctx, state, &name, only.as_deref()))?;
+    let (found, review) = with_state(ctx, |ctx, state| {
+        let found = record(ctx, state, &name, only.as_deref())?;
+        let review = workspace(state, &name)?.get("review") == Some(&Value::Bool(true));
+
+        Ok((found, review))
+    })?;
+
+    if !review {
+        clean_bodies(ctx, &name, &found);
+    }
     post_pr(ctx, &name, &found);
 
     Ok(())
