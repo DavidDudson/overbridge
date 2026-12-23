@@ -4,7 +4,9 @@ use gpui::{AnyElement, IntoElement, ParentElement as _, Styled as _, div, px};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::size;
 
+use super::approval_prompt::{ApprovalPrompt, Ask};
 use super::message::{Author, Message};
+use super::plan_list::{PlanList, Step, StepState};
 use super::tool_call::{Outcome, ToolCall};
 
 /// A specimen at the width a transcript gives it.
@@ -161,6 +163,74 @@ fn long_calls(theme: &Theme) -> Vec<AnyElement> {
                 )
                 .changed(31, 19),
             ]),
+        ),
+    ]
+}
+
+fn plan(states: &[(&'static str, StepState, Option<&'static str>)]) -> Vec<Step> {
+    states
+        .iter()
+        .map(|&(label, state, note)| Step {
+            label: label.into(),
+            state,
+            note: note.map(Into::into),
+        })
+        .collect()
+}
+
+pub(crate) fn plan_lists(theme: &Theme) -> Vec<AnyElement> {
+    use StepState::{Current, Done, NeedsYou, Todo};
+    let working = [
+        ("Find the 429 handling", Done, None),
+        ("Add backoff with jitter", Done, None),
+        ("Honour the Retry-After header", Current, None),
+        ("Test the 429 path", Todo, None),
+        ("Update the changelog", Todo, None),
+    ];
+    let asking = [
+        ("Rotate the staging key", NeedsYou, Some("waiting for you")),
+        ("Check both tokens", Todo, None),
+    ];
+    let finished = [("Find the 429 handling", Done, None)];
+    let narrow = |part: PlanList| {
+        div()
+            .w(px(f32::from(size::DIFF_PANEL)))
+            .child(part)
+            .into_any_element()
+    };
+    vec![
+        narrow(PlanList::new(plan(&working), theme)),
+        narrow(PlanList::new(plan(&asking), theme)),
+        narrow(PlanList::new(plan(&finished), theme)),
+        narrow(PlanList::new(plan(&working), theme).collapsed(true)),
+        narrow(PlanList::new(Vec::new(), theme)),
+    ]
+}
+
+pub(crate) fn approval_prompts(theme: &Theme) -> Vec<AnyElement> {
+    let prompt = |id: &'static str, ask| {
+        ApprovalPrompt::new(id, "Claude Code", ask, "navcom/fix-retry-backoff", theme)
+            .on_decide(|_, _, _| {})
+    };
+    let long = format!(
+        "./scripts/rotate-staging.sh --overlap 24h \\\n  --keys {} && echo done",
+        "session-key-0123456789,".repeat(6)
+    );
+    vec![
+        wide(
+            prompt(
+                "gallery-approval",
+                Ask::Command("cargo test -p planner -- --nocapture".into()),
+            )
+            .reason("The overlap window only shows up against a real key pair."),
+        ),
+        wide(prompt("gallery-approval-long", Ask::Command(long.into()))),
+        wide(
+            prompt(
+                "gallery-approval-files",
+                Ask::Files(vec!["src/planner.rs".into(), "CHANGELOG.md".into()]),
+            )
+            .answered("You denied it with a note."),
         ),
     ]
 }
