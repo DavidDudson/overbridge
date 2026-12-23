@@ -18,6 +18,7 @@ mod controls;
 mod daemon;
 mod diffs;
 mod fleet;
+mod fleet_tree;
 mod fonts;
 mod frame_stats;
 mod gallery;
