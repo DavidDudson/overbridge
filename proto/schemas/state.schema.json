@@ -547,6 +547,29 @@
       ],
       "type": "object"
     },
+    "Resolution": {
+      "additionalProperties": true,
+      "description": "A task's resolution, with the reason for anything but `done`.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TaskResult"
+        }
+      },
+      "required": [
+        "result",
+        "at"
+      ],
+      "type": "object"
+    },
     "ReviewEnv": {
       "additionalProperties": true,
       "description": "A review environment: a workspace opened to review someone else's PR.",
@@ -634,6 +657,79 @@
         "sync-main",
         "mergeable",
         "merged"
+      ],
+      "type": "string"
+    },
+    "Task": {
+      "additionalProperties": true,
+      "description": "One entry of a workspace's task list. The title and note are agent text: keep them out of history, stats and perf.",
+      "properties": {
+        "after": {
+          "description": "The tasks that must be met before this one starts.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "created": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/TaskKind"
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "created"
+      ],
+      "type": "object"
+    },
+    "TaskKind": {
+      "examples": [
+        "impl",
+        "commit",
+        "ack",
+        "ci",
+        "conflict",
+        "ac"
+      ],
+      "type": "string"
+    },
+    "TaskResult": {
+      "examples": [
+        "done",
+        "obsolete",
+        "skipped",
+        "blocked",
+        "failed"
       ],
       "type": "string"
     },
@@ -979,6 +1075,12 @@
               "type": "null"
             }
           ]
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/Task"
+          },
+          "type": "array"
         },
         "zeroComments": {
           "type": [

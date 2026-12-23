@@ -29,6 +29,7 @@ paths:
 
 - Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it, `flake.nix` reads it, the plugin JSON files carry none, and the release job writes it (`cargo xtask version-set`). `just version-check` must pass.
 - Keep the toolchain in `rust-toolchain.toml`; `flake.nix` reads it. Add a Rust crate or dependency without breaking the `rust / nix` job (`rust-{fmt,clippy,test}` checks and the release package on every system).
+- Build the Nix `rust-clippy` and `rust-test` checks in the `ci` profile, and release dependencies without tests. A test that needs a host tool or locale gets it in `rust-test` (`nativeCheckInputs`, `preCheck`).
 - Run `just rs-check` for the Rust gates and `just rust-nix` for the Nix build, through `overbridge check`.
 - Delete `crates/ob-smoke` once real crates cover its dependencies.
 

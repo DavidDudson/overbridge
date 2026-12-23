@@ -53,6 +53,16 @@ fn windows(server: &Server) -> Vec<String> {
         .collect()
 }
 
+/// A stand-in for `ob` that stays up, for the reopened tab's panes: one that exits takes its window before it is split.
+fn stub_own_command(world: &World) -> Res<String> {
+    let script = world.root.join("ob");
+
+    std::fs::write(&script, "#!/bin/sh\nexec cat\n")?;
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+
+    Ok(script.to_string_lossy().into_owned())
+}
+
 /// Give w1's worktree a remote-tracking ref, so its one commit counts as pushed.
 fn pushed(world: &World) -> Res<()> {
     let made = std::process::Command::new("git")
@@ -189,12 +199,16 @@ fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
     session(&server)?;
     let world = world("go")?;
     pushed(&world)?;
+    let own = stub_own_command(&world)?;
 
     let ran = run_as(
         &server,
         &world,
         &["model", "w1", "opus"],
-        &[("OVERBRIDGE_NO_AGENT_CHECK", "1")],
+        &[
+            ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+            ("OVERBRIDGE_SELF", own.as_str()),
+        ],
     )?;
     let after = state(&world)?;
     let launch = &after["workspaces"]["w1"]["launch"];
@@ -202,9 +216,11 @@ fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
     let handoff = out
         .strip_prefix("relaunching w1 on opus; handoff at ")
         .unwrap_or_default();
-    let text = std::fs::read_to_string(handoff)?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
+
+    let text = std::fs::read_to_string(handoff)?;
+
     assert_eq!(launch["args"], serde_json::json!(["--model", "opus"]));
     assert!(handoff.ends_with("-relaunch.md"), "{handoff}");
     assert!(

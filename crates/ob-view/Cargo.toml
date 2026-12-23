@@ -14,6 +14,7 @@ ob-apps = { path = "../ob-apps" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
 ob-state = { path = "../ob-state" }
+ob-task = { path = "../ob-task" }
 ob-turn = { path = "../ob-turn" }
 serde.workspace = true
 serde_json.workspace = true

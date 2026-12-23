@@ -3,6 +3,8 @@
 
 use ob_mux::tmux::{Direction, Mux, MuxPane, NewPane};
 
+use crate::LaunchRole;
+
 /// After opening a Claude pane, leave the multiplexer this long to list it before another is opened.
 pub const REOPEN_COOLDOWN_MS: u64 = 10_000;
 
@@ -90,12 +92,15 @@ pub fn plan_reopen(
 pub fn agent_command(
     own: &[String],
     ws: &str,
+    role: LaunchRole,
     prompt: Option<&str>,
     conversation: Conversation,
 ) -> Vec<String> {
     let mut command: Vec<String> = own.to_vec();
 
-    command.extend(["claude".to_owned(), ws.to_owned(), "--".to_owned()]);
+    command.extend(["claude".to_owned(), ws.to_owned()]);
+    command.extend(role.words().iter().map(|word| (*word).to_owned()));
+    command.push("--".to_owned());
 
     match prompt.filter(|text| !text.is_empty()) {
         Some(text) => {
@@ -117,6 +122,7 @@ pub struct Reopen<'reopen> {
     pub cwd: &'reopen str,
     pub own: &'reopen [String],
     pub now_ms: u64,
+    pub role: LaunchRole,
     pub prompt: Option<&'reopen str>,
     pub conversation: Conversation,
 }
@@ -150,7 +156,13 @@ pub fn ensure_agent_pane(
         direction,
         title: pane_title(reopen.ws, "claude"),
         cwd: reopen.cwd.to_owned(),
-        command: agent_command(reopen.own, reopen.ws, reopen.prompt, reopen.conversation),
+        command: agent_command(
+            reopen.own,
+            reopen.ws,
+            reopen.role,
+            reopen.prompt,
+            reopen.conversation,
+        ),
         floating: false,
         size: None,
     })
@@ -162,6 +174,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{Conversation, Plan, agent_command, plan_reopen};
+    use crate::LaunchRole;
 
     fn pane(id: &str, tab: &str, title: &str, exited: bool) -> MuxPane {
         MuxPane {
@@ -260,16 +273,55 @@ mod tests {
         };
 
         assert_eq!(
-            agent_command(&own, "w1", None, Conversation::Fresh),
+            agent_command(
+                &own,
+                "w1",
+                LaunchRole::Implementer,
+                None,
+                Conversation::Fresh
+            ),
             words(&["ob", "--x", "claude", "w1", "--", "--continue"])
         );
         assert_eq!(
-            agent_command(&own, "w1", Some("hi"), Conversation::Fresh),
+            agent_command(
+                &own,
+                "w1",
+                LaunchRole::Implementer,
+                Some("hi"),
+                Conversation::Fresh
+            ),
             words(&["ob", "--x", "claude", "w1", "--", "--", "hi"])
         );
         assert_eq!(
-            agent_command(&own, "w1", Some("hi"), Conversation::Continue),
+            agent_command(
+                &own,
+                "w1",
+                LaunchRole::Implementer,
+                Some("hi"),
+                Conversation::Continue
+            ),
             words(&["ob", "--x", "claude", "w1", "--", "--continue", "--", "hi"])
+        );
+        assert_eq!(
+            agent_command(
+                &own,
+                "w1",
+                LaunchRole::CheckWake,
+                Some("hi"),
+                Conversation::Continue
+            ),
+            words(&[
+                "ob",
+                "--x",
+                "claude",
+                "w1",
+                "--role",
+                "check-wake",
+                "--",
+                "--continue",
+                "--",
+                "hi"
+            ])
         );
     }
 }

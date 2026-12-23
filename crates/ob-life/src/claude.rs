@@ -1,4 +1,4 @@
-//! `overbridge claude <name> [-- claude args]`: the supervisor of an agent's pane.
+//! `overbridge claude <name> [--role check-wake] [-- claude args]`: the supervisor of an agent's pane.
 //!
 //! A workspace's agent runs under obd's session host when one takes it, else here: started again when it exits on its own (resuming its
 //! conversation, backing off when it keeps exiting quickly), started again on `overbridge relaunch`, and ended for good with the
@@ -12,6 +12,7 @@ use ob_pty::policy::{
     restart_after,
 };
 use ob_pty::supervise::{ended_for_good, now_ms, relaunch_extra, take_relaunch_request};
+use ob_ws::LaunchRole;
 
 use crate::agent_invocation::{InvocationError, Vars, invoke};
 use crate::claude_host;
@@ -23,7 +24,7 @@ use crate::{Ctx, Io, ctx_of};
 
 /// Set to run the agent as a plain child with no supervisor; `relaunch` then reopens the tab instead.
 const NO_SUPERVISOR_ENV: &str = "OVERBRIDGE_NO_SUPERVISOR";
-const USAGE: &str = "usage: overbridge claude <name> [-- claude args]";
+const USAGE: &str = "usage: overbridge claude <name> [--role check-wake] [-- claude args]";
 
 pub use ob_launch::OrchestrationLaunch;
 pub(crate) use ob_launch::{first_session_args, process_env};
@@ -150,12 +151,13 @@ fn next_step(
     ws: &str,
     ran: &crate::supervisor::Ran,
     elapsed: Duration,
-    streak: u32,
+    (streak, role): (u32, &mut LaunchRole),
 ) -> Step {
     let meta = ctx.env.meta();
 
     if let Some(request) = take_relaunch_request(&meta, ws, now_ms()) {
         say(ctx, &format!("{ws}: relaunching the agent"));
+        *role = LaunchRole::Implementer;
 
         return Step::Again {
             wanted: relaunch_extra(&request),
@@ -211,11 +213,11 @@ impl std::fmt::Display for NotStarted {
 fn start(
     ctx: &mut Ctx<'_>,
     ws: &str,
-    args: &[String],
+    (role, args): (LaunchRole, &[String]),
     inherited: &Vars,
     sup: &mut Supervisor,
 ) -> Result<Outcome, NotStarted> {
-    let launch = invoke(ctx, ws, args, inherited)
+    let launch = invoke(ctx, ws, role, args, inherited)
         .map_err(|fault| NotStarted(InvocationError::of(fault).to_string()))?;
     let run = Run {
         cmd: &launch.cmd,
@@ -255,7 +257,12 @@ fn retry_later(
 }
 
 /// The supervisor of a workspace's agent.
-fn supervise(ctx: &mut Ctx<'_>, ws: &str, extra: &[String]) -> Result<i32, Failure> {
+fn supervise(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    mut role: LaunchRole,
+    extra: &[String],
+) -> Result<i32, Failure> {
     let inherited = process_env();
     let mut sup = Supervisor::new().map_err(|fault| io_failure(&fault))?;
     let mut wanted = extra.to_vec();
@@ -265,7 +272,7 @@ fn supervise(ctx: &mut Ctx<'_>, ws: &str, extra: &[String]) -> Result<i32, Failu
         let started = Instant::now();
         // a state file that cannot be read right now must not end the supervisor: start without resuming
         let args = launch_args(&wanted, resumable(ctx, ws).unwrap_or(false), extra);
-        let ran = match start(ctx, ws, &args, &inherited, &mut sup) {
+        let ran = match start(ctx, ws, (role, &args), &inherited, &mut sup) {
             Ok(Outcome::Closed(code)) => return Ok(code),
             Ok(Outcome::Ran(ran)) => ran,
             Err(fault) => {
@@ -279,7 +286,7 @@ fn supervise(ctx: &mut Ctx<'_>, ws: &str, extra: &[String]) -> Result<i32, Failu
             }
         };
 
-        match next_step(ctx, ws, &ran, started.elapsed(), streak) {
+        match next_step(ctx, ws, &ran, started.elapsed(), (streak, &mut role)) {
             Step::Done(code) => return Ok(code),
             Step::Again {
                 wanted: next,
@@ -300,10 +307,11 @@ fn supervise(ctx: &mut Ctx<'_>, ws: &str, extra: &[String]) -> Result<i32, Failu
 fn unsupervised(
     ctx: &mut Ctx<'_>,
     ws: &str,
+    role: LaunchRole,
     first: &[String],
     inherited: &Vars,
 ) -> Result<i32, Failure> {
-    let launch = invoke(ctx, ws, first, inherited)?;
+    let launch = invoke(ctx, ws, role, first, inherited)?;
     let mut command = std::process::Command::new(launch.cmd.first().map_or("", String::as_str));
     let status = ob_spawn::scrub_command(&mut command)
         .args(launch.cmd.get(1..).unwrap_or_default())
@@ -316,22 +324,38 @@ fn unsupervised(
 }
 
 /// Launch the agent of workspace `ws` in its folder, under the session host when it takes it (`claude`).
-fn workspace(ctx: &mut Ctx<'_>, ws: &str, extra: &[String]) -> Result<i32, Failure> {
+fn workspace(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    role: LaunchRole,
+    extra: &[String],
+) -> Result<i32, Failure> {
     let inherited = process_env();
     let plain = (ctx.var)(NO_SUPERVISOR_ENV).is_some_and(|value| !value.is_empty());
     let first = launch_args(extra, resumable(ctx, ws)?, extra);
 
     if plain {
-        return unsupervised(ctx, ws, &first, &inherited);
+        return unsupervised(ctx, ws, role, &first, &inherited);
     }
 
     if let Some(api) = ctx.host
-        && let Some(code) = claude_host::attempt(ctx, api, ws, &first, &inherited)?
+        && let Some(code) = claude_host::attempt(ctx, api, ws, (role, &first), &inherited)?
     {
         return Ok(code);
     }
 
-    supervise(ctx, ws, extra)
+    supervise(ctx, ws, role, extra)
+}
+
+/// The role `words` ask for with a leading `--role`, and the words after it.
+fn role_words<'words>(
+    words: &'words [&'words str],
+) -> Result<(LaunchRole, &'words [&'words str]), Failure> {
+    match words {
+        ["--role", "check-wake", rest @ ..] => Ok((LaunchRole::CheckWake, rest)),
+        ["--role", ..] => Err(Failure::say(USAGE)),
+        _ => Ok((LaunchRole::Implementer, words)),
+    }
 }
 
 /// `overbridge claude <name> [-- claude args]`.
@@ -339,6 +363,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     let Some((name, rest)) = words.split_first() else {
         return Err(Failure::say(USAGE));
     };
+    let (role, rest) = role_words(rest)?;
     let extra: Vec<String> = rest
         .strip_prefix(&["--"])
         .unwrap_or(rest)
@@ -351,7 +376,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
             "{tab} runs `overbridge {pane}`, not Claude"
         ))),
         Some((tab, None)) => orchestrate(ctx, tab, &extra),
-        None => workspace(ctx, name, &extra),
+        None => workspace(ctx, name, role, &extra),
     }
 }
 
@@ -359,6 +384,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    use ob_pty::supervise::{RelaunchRequest, SessionMode, write_relaunch_request};
 
     use super::*;
 
@@ -373,5 +400,57 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(stopped(signal), want);
+    }
+
+    struct NoTmux;
+
+    impl ob_mux::Exec for NoTmux {
+        fn run(&self, _cmd: &[String]) -> ob_mux::exec::Outcome {
+            ob_mux::exec::Outcome::default()
+        }
+    }
+
+    #[test]
+    fn a_relaunch_request_drops_the_launch_role() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: None,
+        };
+        let request = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "go".to_owned(),
+            requested_at_ms: now_ms(),
+        };
+        std::fs::create_dir_all(env.meta()).expect("meta dir");
+        write_relaunch_request(&env.meta(), "w1", &request).expect("request written");
+        let mux = ob_mux::tmux::Client::new(NoTmux, ob_mux::tmux::Options::default());
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut io = Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+            mux: &mux,
+            var: &|_| None,
+            host: None,
+            obd: None,
+            stdin: &String::new,
+        };
+        let ran = crate::supervisor::Ran {
+            code: 0,
+            signal: None,
+        };
+        let mut role = LaunchRole::CheckWake;
+
+        next_step(
+            &mut ctx_of(&env, &mut io),
+            "w1",
+            &ran,
+            Duration::ZERO,
+            (0, &mut role),
+        );
+
+        assert_eq!(role, LaunchRole::Implementer);
     }
 }
