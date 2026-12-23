@@ -53,6 +53,14 @@ impl CliGit {
         Self { timeout }
     }
 
+    /// Stdout of `git args` in `wt` when it exits 0; `None` when it cannot run, fails or runs out of time.
+    #[must_use]
+    pub fn output(&self, wt: &Path, args: &[&str]) -> Option<String> {
+        self.run_in(wt, args)
+            .filter(|run| run.ok)
+            .map(|run| run.stdout)
+    }
+
     pub(crate) fn run_in(&self, wt: &Path, args: &[&str]) -> Option<Run> {
         exec(Some(wt), args, self.timeout)
     }

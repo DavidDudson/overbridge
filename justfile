@@ -100,7 +100,7 @@ gui-dev-live:
 
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
-    @echo "full empty many long unicode waiting ci-failing errors old-server offline groups"
+    @echo "full empty many long unicode waiting ci-failing action-fails errors old-server offline groups"
 
 # A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
@@ -112,7 +112,7 @@ gui-shot scenario="full" size="1280x720":
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting ci-failing errors old-server offline groups; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png"; done
+    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png"; done
 
 # The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
 # machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.
