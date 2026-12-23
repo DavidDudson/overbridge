@@ -1,6 +1,6 @@
 //! The workspace list and the tabs opened from it: pure state, no toolkit and no I/O.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 /// What the agent in a workspace is doing, as a card shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,8 +67,8 @@ pub struct Card {
     /// The sidebar group's key from the server, and when the wait began; none from a server that predates them.
     pub group: Option<String>,
     pub waiting_since: Option<u64>,
-    /// How many cards of this one's group a fold left out.
-    pub folded: usize,
+    /// The key of the foldable block the group is in; a card without one is always shown.
+    pub block: Option<String>,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -80,43 +80,116 @@ pub enum Step {
     Last,
 }
 
-/// The cards, the selected one, and the workspaces opened as tabs with the one in focus.
+/// One line of the list: the head of a run of cards in one block, or a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Row<'a> {
+    Head {
+        block: &'a str,
+        open: bool,
+        /// How many cards the block holds, shown or not.
+        count: usize,
+        selected: bool,
+    },
+    Card {
+        card: &'a Card,
+        selected: bool,
+    },
+}
+
+/// What the selection sits on: a shown card, or the head of a folded block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stop {
+    Card(String),
+    Fold(String),
+}
+
+/// The cards, the open blocks, the selection, and the workspaces opened as tabs with the one in focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspaces {
-    /// What the list shows: `all` with the folded groups cut to their first card.
+    /// Every card, in list order; the cards of a block are adjacent.
     cards: Vec<Card>,
-    /// Every card, in the order the server's groups give.
-    all: Vec<Card>,
-    /// The folded groups: a group key to how many cards it had when folded.
-    folds: BTreeMap<String, usize>,
-    selected: usize,
+    /// The blocks whose cards are shown.
+    open: BTreeSet<String>,
+    selected: Option<Stop>,
     tabs: Vec<String>,
     focus: Option<String>,
     expanded: Option<String>,
 }
 
 impl Workspaces {
+    /// A list with every block folded.
     #[must_use]
     pub fn new(cards: Vec<Card>) -> Self {
-        Self {
-            all: cards.clone(),
+        let mut list = Self {
             cards,
-            folds: BTreeMap::new(),
-            selected: 0,
+            open: BTreeSet::new(),
+            selected: None,
             tabs: Vec::new(),
             focus: None,
             expanded: None,
-        }
+        };
+        list.selected = list.stops().into_iter().next();
+        list
     }
 
+    /// The same list with `block` open.
+    #[must_use]
+    pub fn with_open(mut self, block: &str) -> Self {
+        self.open.insert(block.to_owned());
+        self.selected = self.stops().into_iter().next();
+        self
+    }
+
+    /// Every card, those in folded blocks too.
     #[must_use]
     pub fn cards(&self) -> &[Card] {
         &self.cards
     }
 
+    /// The list top to bottom: a head before each block, then its cards while the block is open.
+    #[must_use]
+    pub fn rows(&self) -> Vec<Row<'_>> {
+        let mut rows = Vec::with_capacity(self.cards.len());
+        let mut last: Option<&str> = None;
+
+        for card in &self.cards {
+            let block = card.block.as_deref();
+            let open = block.is_none_or(|block| self.open.contains(block));
+
+            if let Some(block) = block.filter(|_| last != block) {
+                rows.push(Row::Head {
+                    block,
+                    open,
+                    count: self.count(block),
+                    selected: matches!(&self.selected, Some(Stop::Fold(name)) if name == block),
+                });
+            }
+            last = block;
+
+            if open {
+                rows.push(Row::Card {
+                    card,
+                    selected: matches!(&self.selected, Some(Stop::Card(ws)) if *ws == card.ws),
+                });
+            }
+        }
+
+        rows
+    }
+
+    /// The selected card; none while a folded block's head is selected.
     #[must_use]
     pub fn selected(&self) -> Option<&Card> {
-        self.cards.get(self.selected)
+        match &self.selected {
+            Some(Stop::Card(ws)) => self.card(ws),
+            Some(Stop::Fold(_)) | None => None,
+        }
+    }
+
+    /// Whether the head of a folded block is selected.
+    #[must_use]
+    pub const fn on_fold(&self) -> bool {
+        matches!(self.selected, Some(Stop::Fold(_)))
     }
 
     #[must_use]
@@ -146,29 +219,30 @@ impl Workspaces {
 
     pub fn select(&mut self, step: Step) {
         self.expanded = None;
-        let last = self.cards.len().saturating_sub(1);
-        self.selected = match step {
-            Step::Next => self.selected.saturating_add(1).min(last),
-            Step::Previous => self.selected.saturating_sub(1),
+        let mut stops = self.stops();
+        let last = stops.len().saturating_sub(1);
+        let at = self.position(&stops).unwrap_or(0);
+        let to = match step {
+            Step::Next => at.saturating_add(1).min(last),
+            Step::Previous => at.saturating_sub(1),
             Step::First => 0,
             Step::Last => last,
         };
+
+        self.selected = (to < stops.len()).then(|| stops.swap_remove(to));
     }
 
-    /// Swap in a fresh list. The selection stays on the same workspace when it is still there, else on the
-    /// nearest row; tabs of workspaces that are gone close, and focus moves to the last tab if its own closed.
+    /// Swap in a fresh list. The selection stays on the same workspace when it is still there (on its block's head when that
+    /// block is folded), else on the nearest row; tabs of workspaces that are gone close, and focus moves to the last tab if
+    /// its own closed.
     pub fn replace(&mut self, cards: Vec<Card>) {
-        let name = self.selected().map(|card| card.ws.clone());
-        self.all = cards;
-        self.show(name.as_deref());
-        let kept = &self.cards;
-        self.expanded
-            .take_if(|open| !kept.iter().any(|card| &card.ws == open));
-        let last = self.cards.len().saturating_sub(1);
-        self.selected = name
-            .and_then(|name| self.cards.iter().position(|card| card.ws == name))
-            .unwrap_or_else(|| self.selected.min(last));
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.cards = cards;
+        self.settle(at);
+
         let cards = &self.cards;
+
         self.tabs
             .retain(|tab| cards.iter().any(|card| &card.ws == tab));
         if self
@@ -180,70 +254,94 @@ impl Workspaces {
         }
     }
 
-    /// Folds the selected card's group to its first card, or opens it again; the selected card stays in view.
+    /// Folds the selected card's block, or opens the folded block whose head is selected.
     pub fn toggle_fold(&mut self) {
-        let Some(card) = self.selected() else {
-            return;
+        let block = match &self.selected {
+            Some(Stop::Fold(block)) => Some(block.clone()),
+            Some(Stop::Card(_)) | None => self.selected().and_then(|card| card.block.clone()),
         };
-        let (name, Some(group)) = (card.ws.clone(), card.group.clone()) else {
-            return;
-        };
-        let count = self
-            .all
-            .iter()
-            .filter(|other| other.group.as_deref() == Some(group.as_str()))
-            .count();
 
-        if self.folds.remove(&group).is_none() {
-            self.folds.insert(group, count);
+        if let Some(block) = block {
+            self.toggle_block(&block);
         }
-
-        self.show(Some(&name));
-        self.selected = self
-            .cards
-            .iter()
-            .position(|card| card.ws == name)
-            .unwrap_or(0);
     }
 
-    /// Rebuilds the shown cards from `all`. A folded group that gained a card opens again and stays open.
-    fn show(&mut self, keep: Option<&str>) {
-        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    /// Opens `block`, or folds it. A selection inside it moves to its head, and from its head to its first card.
+    pub fn toggle_block(&mut self, block: &str) {
+        let at = self.position(&self.stops()).unwrap_or(0);
 
-        for group in self.all.iter().filter_map(|card| card.group.as_deref()) {
-            let count = counts.entry(group).or_default();
+        if !self.open.remove(block) {
+            self.open.insert(block.to_owned());
 
-            *count = count.saturating_add(1);
-        }
-
-        self.folds
-            .retain(|group, was| counts.get(group.as_str()).is_none_or(|now| now <= was));
-
-        let mut shown: Vec<Card> = Vec::with_capacity(self.all.len());
-        let mut firsts: BTreeMap<&str, usize> = BTreeMap::new();
-
-        for card in &self.all {
-            let group = card.group.as_deref();
-            let folded = group.is_some_and(|group| self.folds.contains_key(group));
-
-            let hidden_under = group
-                .and_then(|group| firsts.get(group).copied())
-                .filter(|_| folded && keep != Some(card.ws.as_str()));
-
-            if let Some(head) = hidden_under.and_then(|first| shown.get_mut(first)) {
-                head.folded = head.folded.saturating_add(1);
-                continue;
+            if matches!(&self.selected, Some(Stop::Fold(name)) if name == block) {
+                self.selected = self.first_of(block).map(|card| Stop::Card(card.ws.clone()));
             }
-
-            let _first = group.map(|group| *firsts.entry(group).or_insert(shown.len()));
-
-            shown.push(Card {
-                folded: 0,
-                ..card.clone()
-            });
         }
 
-        self.cards = shown;
+        self.settle(at);
+    }
+
+    /// Puts the selection back on a row that exists, falling back to the one at `at`, and drops a hidden card's expansion.
+    fn settle(&mut self, at: usize) {
+        let mut stops = self.stops();
+        let kept = match &self.selected {
+            Some(Stop::Card(ws)) => self.card(ws).map(|card| self.stop_for(card)),
+            Some(stop) => stops.contains(stop).then(|| stop.clone()),
+            None => None,
+        };
+        let last = stops.len().saturating_sub(1);
+
+        self.selected =
+            kept.or_else(|| (!stops.is_empty()).then(|| stops.swap_remove(at.min(last))));
+
+        let shown = self
+            .expanded
+            .as_deref()
+            .and_then(|ws| self.card(ws))
+            .is_some_and(|card| matches!(self.stop_for(card), Stop::Card(_)));
+
+        if !shown {
+            self.expanded = None;
+        }
+    }
+
+    fn card(&self, ws: &str) -> Option<&Card> {
+        self.cards.iter().find(|card| card.ws == ws)
+    }
+
+    fn first_of(&self, block: &str) -> Option<&Card> {
+        self.cards
+            .iter()
+            .find(|card| card.block.as_deref() == Some(block))
+    }
+
+    fn count(&self, block: &str) -> usize {
+        self.cards
+            .iter()
+            .filter(|card| card.block.as_deref() == Some(block))
+            .count()
+    }
+
+    /// Where a selection of `card` sits.
+    fn stop_for(&self, card: &Card) -> Stop {
+        match &card.block {
+            Some(block) if !self.open.contains(block) => Stop::Fold(block.clone()),
+            Some(_) | None => Stop::Card(card.ws.clone()),
+        }
+    }
+
+    /// The rows the selection stops on, top to bottom.
+    fn stops(&self) -> Vec<Stop> {
+        let mut stops: Vec<Stop> = self.cards.iter().map(|card| self.stop_for(card)).collect();
+
+        stops.dedup();
+        stops
+    }
+
+    fn position(&self, stops: &[Stop]) -> Option<usize> {
+        stops
+            .iter()
+            .position(|stop| Some(stop) == self.selected.as_ref())
     }
 
     /// Open the selected workspace as a tab (once) and focus it; returns its name.
@@ -290,16 +388,50 @@ impl Workspaces {
     }
 
     /// Select and open the next workspace after the selected one whose agent waits, wrapping and skipping
-    /// iceboxed cards; returns its name, or `None` (nothing changes) when no card waits.
+    /// iceboxed cards; returns its name, or `None` (nothing changes) when no card waits. One in a folded block opens with
+    /// the block's head selected.
     pub fn open_next_waiting(&mut self) -> Option<&str> {
         let count = self.cards.len();
-        let found = (1..=count).find_map(|offset| {
-            let at = self.selected.saturating_add(offset).checked_rem(count)?;
+        let after = self.anchor();
+        let card = (1..=count).find_map(|offset| {
+            let at = after.saturating_add(offset).checked_rem(count)?;
             let card = self.cards.get(at)?;
-            (card.activity == Activity::Waiting && !card.iceboxed).then_some(at)
+            (card.activity == Activity::Waiting && !card.iceboxed).then_some(card)
         })?;
-        self.selected = found;
-        self.open_selected()
+        let name = card.ws.clone();
+
+        self.selected = Some(self.stop_for(card));
+        if !self.tabs.contains(&name) {
+            self.tabs.push(name.clone());
+        }
+        self.focus = Some(name);
+        self.focus.as_deref()
+    }
+
+    /// The card a search starts after: the selected one, or on a folded head the focused card of that block, else the card
+    /// before it.
+    fn anchor(&self) -> usize {
+        let index = |ws: &str| self.cards.iter().position(|card| card.ws == ws);
+
+        match &self.selected {
+            Some(Stop::Card(ws)) => index(ws).unwrap_or(0),
+            Some(Stop::Fold(block)) => {
+                let inside = |card: &Card| card.block.as_ref() == Some(block);
+
+                self.focus
+                    .as_deref()
+                    .filter(|ws| self.card(ws).is_some_and(inside))
+                    .and_then(index)
+                    .unwrap_or_else(|| {
+                        let first = self.cards.iter().position(inside).unwrap_or(0);
+
+                        first
+                            .checked_sub(1)
+                            .unwrap_or_else(|| self.cards.len().saturating_sub(1))
+                    })
+            }
+            None => 0,
+        }
     }
 
     /// Focus the tab at `index` (0-based); an index past the last tab changes nothing.
@@ -334,7 +466,7 @@ impl Workspaces {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Activity, Card, Ci, Step, Workspaces};
+    use super::{Activity, Card, Ci, Row, Step, Workspaces};
 
     fn card(ws: &str) -> Card {
         Card {
@@ -345,7 +477,7 @@ mod tests {
             blocked: false,
             group: None,
             waiting_since: None,
-            folded: 0,
+            block: None,
         }
     }
 
@@ -357,71 +489,104 @@ mod tests {
         list.selected().map(|card| card.ws.as_str())
     }
 
-    fn in_group(ws: &str, group: &str) -> Card {
+    fn in_block(ws: &str, block: &str) -> Card {
         Card {
-            group: Some(group.to_owned()),
+            block: Some(block.to_owned()),
             ..card(ws)
         }
     }
 
-    fn names(list: &Workspaces) -> Vec<&str> {
-        list.cards().iter().map(|card| card.ws.as_str()).collect()
+    /// The rows as text: `[block count]` for a head, `[+block count]` when open, `*` on the selected row.
+    fn drawn(list: &Workspaces) -> String {
+        let mark = |selected| if selected { "*" } else { "" };
+
+        list.rows()
+            .into_iter()
+            .map(|row| match row {
+                Row::Head {
+                    block,
+                    open,
+                    count,
+                    selected,
+                } => {
+                    let sign = if open { "+" } else { "" };
+
+                    format!("{}[{sign}{block} {count}]", mark(selected))
+                }
+                Row::Card { card, selected } => format!("{}{}", mark(selected), card.ws),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn blocks(cards: &[(&str, &str)]) -> Vec<Card> {
+        cards
+            .iter()
+            .map(|(ws, block)| in_block(ws, block))
+            .collect()
+    }
+
+    const MIXED: [(&str, &str); 4] = [("a", "you"), ("b", "on"), ("c", "on"), ("z", "rest")];
+
+    #[test]
+    fn only_the_open_block_shows_cards_and_selection_stops_on_folded_heads() {
+        let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
+
+        assert_eq!(drawn(&list), "[+you 1] *a [on 2] [rest 1]");
+
+        list.select(Step::Next);
+        assert_eq!(drawn(&list), "[+you 1] a *[on 2] [rest 1]");
+        assert_eq!((list.on_fold(), list.selected()), (true, None));
+
+        list.toggle_fold();
+        assert_eq!(drawn(&list), "[+you 1] a [+on 2] *b c [rest 1]");
+
+        list.select(Step::Next);
+        list.toggle_fold();
+        assert_eq!(drawn(&list), "[+you 1] a *[on 2] [rest 1]");
+
+        // a head clicked elsewhere leaves the selection where it was
+        list.toggle_block("rest");
+        assert_eq!(drawn(&list), "[+you 1] a *[on 2] [+rest 1] z");
     }
 
     #[test]
-    fn a_fold_keeps_the_first_card_and_the_selected_one_and_opens_when_the_group_grows() {
-        let mut list = Workspaces::new(vec![
-            in_group("a", "working"),
-            in_group("b", "working"),
-            in_group("c", "working"),
-            in_group("z", "idle"),
-        ]);
+    fn a_folded_block_stays_shut_and_takes_a_selection_that_moves_into_it() {
+        let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
 
-        list.select(Step::Next);
-        list.select(Step::Next);
-        list.toggle_fold();
-        assert_eq!(names(&list), ["a", "c", "z"]);
-        assert_eq!(selected(&list), Some("c"));
-        assert_eq!(list.cards().first().map(|card| card.folded), Some(1));
+        list.open_selected();
+        list.replace(blocks(&[
+            ("a", "on"),
+            ("b", "on"),
+            ("d", "on"),
+            ("z", "rest"),
+        ]));
 
-        // moving the selection keeps the rows still until the next refresh
-        list.select(Step::Last);
-        assert_eq!(names(&list), ["a", "c", "z"]);
-
-        // a refresh keeps the fold and the selection, and drops the card the selection left
-        list.replace(vec![
-            in_group("a", "working"),
-            in_group("b", "working"),
-            in_group("c", "working"),
-            in_group("z", "idle"),
-        ]);
-        assert_eq!((names(&list), selected(&list)), (vec!["a", "z"], Some("z")));
-
-        // a card joins the group: it opens again and stays open
-        list.replace(vec![
-            in_group("a", "working"),
-            in_group("b", "working"),
-            in_group("c", "working"),
-            in_group("d", "working"),
-            in_group("z", "idle"),
-        ]);
-        assert_eq!(names(&list), ["a", "b", "c", "d", "z"]);
-        list.replace(vec![
-            in_group("a", "working"),
-            in_group("b", "working"),
-            in_group("c", "working"),
-            in_group("z", "idle"),
-        ]);
-        assert_eq!(names(&list), ["a", "b", "c", "z"]);
-
-        // folding a card with no group does nothing
-        let mut plain = list_of(&["x", "y"]);
-        plain.toggle_fold();
-        assert_eq!(names(&plain), ["x", "y"]);
+        assert_eq!(drawn(&list), "*[on 3] [rest 1]");
+        assert_eq!(
+            (list.tabs(), list.focused()),
+            (&["a".to_owned()][..], Some("a"))
+        );
     }
 
-    fn list_of(names: &[&str]) -> Workspaces {
-        list(names)
+    #[test]
+    fn the_next_waiting_workspace_is_found_inside_a_folded_block() {
+        let waiting = |ws, block| Card {
+            activity: Activity::Waiting,
+            ..in_block(ws, block)
+        };
+        let mut list = Workspaces::new(vec![
+            waiting("a", "you"),
+            waiting("b", "on"),
+            waiting("c", "on"),
+        ])
+        .with_open("you");
+
+        for expect in ["b", "c", "a", "b"] {
+            assert_eq!(list.open_next_waiting(), Some(expect));
+        }
+        assert_eq!(drawn(&list), "[+you 1] a *[on 2]");
+        assert_eq!(list.title(), "overbridge (3 waiting)");
     }
 
     #[test]
