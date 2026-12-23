@@ -161,7 +161,7 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Ci, ContextUse, Face, Priority};
+    use ob_gui_api::{Activity, Ci, ContextUse, Face, Priority, Progress};
     use ob_gui_api::{Command, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
@@ -255,6 +255,7 @@ mod tests {
                     "headline": {"key": "pending.question", "class": "pending", "glyph": "", "color": "", "text": "asks"},
                     "chips": [],
                     "pending": pending,
+                    "progress": {"cells": ["done", "pending"], "current": "check", "mergeable": false, "closed": false, "text": "check", "bar": []},
                 },
             }]}))?;
             let face = cards(&sidebar, None)
@@ -265,6 +266,15 @@ mod tests {
             assert_eq!(
                 face.as_ref().and_then(|face| face.detail.as_deref()),
                 Some("asks")
+            );
+            assert_eq!(
+                face.as_ref().and_then(|face| face.progress.clone()),
+                Some(Progress {
+                    cells: vec!["done".to_owned(), "pending".to_owned()],
+                    current: "check".to_owned(),
+                    mergeable: false,
+                    closed: false,
+                })
             );
             assert_eq!(face.and_then(|face| face.ask).as_deref(), want);
         }
