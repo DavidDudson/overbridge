@@ -5,9 +5,6 @@ use std::collections::BTreeSet;
 
 use super::category::{Category, Counted, Facts, classify};
 
-/// How long after a turn's stop its usage record may land.
-const USAGE_LAG_MS: u64 = 10_000;
-
 /// Files an expanded turn lists before it says how many more there are.
 pub const FILES_SHOWN: usize = 12;
 
@@ -80,7 +77,7 @@ pub struct TurnEntry {
     /// Context plus output tokens, and output alone; unset with no usage record.
     pub tokens: Option<u64>,
     pub output: Option<u64>,
-    /// Context tokens the turn added; unset with no context record.
+    /// Context growth since the Stop before this turn's; unset with no context record.
     pub context_added: Option<i64>,
     pub files: Vec<TurnFile>,
     pub added: u64,
@@ -128,14 +125,10 @@ pub fn dominant_repo(files: &[TurnFile]) -> Option<String> {
         .map(|(repo, _)| (*repo).to_owned())
 }
 
-/// A stop record's turn, by ring index: the turn whose stop it follows (within `USAGE_LAG_MS`), else the turn running when it was written.
+/// A stop record's turn, by ring index: the last one started by then. The hook stamps its records before it writes the
+/// turn's end, so the previous turn's end says nothing about who owns them.
 fn turn_of(ring: &[RingTurn], at: u64) -> Option<usize> {
-    let stopped = ring.iter().rposition(|turn| {
-        turn.ended_at
-            .is_some_and(|ended| ended <= at && at <= ended.saturating_add(USAGE_LAG_MS))
-    });
-
-    stopped.or_else(|| ring.iter().rposition(|turn| turn.at <= at))
+    ring.iter().rposition(|turn| turn.at <= at)
 }
 
 /// Each turn's context growth, by ring index, summed over its context records.
