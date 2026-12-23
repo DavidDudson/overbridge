@@ -24,6 +24,7 @@ use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
+use crate::thread::samples;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -35,7 +36,7 @@ const PANE_HEIGHT: f32 = 90.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 14] = [
+const WIDGETS: [Widget; 16] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -50,6 +51,8 @@ const WIDGETS: [Widget; 14] = [
     ("Hatch", hatches),
     ("ContextGauge", gauges),
     ("StatePlate", plates),
+    ("Message", samples::messages),
+    ("ToolCall", samples::tool_calls),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {

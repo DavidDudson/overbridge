@@ -40,6 +40,7 @@ mod terminals;
 #[cfg(test)]
 mod test_obd;
 mod theme_file;
+mod thread;
 mod top_host;
 mod top_state;
 mod top_view;

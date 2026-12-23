@@ -95,6 +95,12 @@ values! {
     STATE_PLATE = 28,
     /// A button or field.
     CONTROL = 28,
+    /// The widest a transcript's prose and rows grow.
+    READING = 720,
+    /// A tool call row.
+    TOOL_ROW = 24,
+    /// The column of a tool call's verb.
+    VERB_COLUMN = 48,
     /// A button's side padding.
     BUTTON_PAD = 10,
     /// The title bar.
