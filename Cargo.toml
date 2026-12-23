@@ -116,7 +116,7 @@ regress = { version = "0.12", default-features = false, features = ["std"] }
 schemars = { version = "1.0", default-features = false, features = ["derive", "std"] }
 
 # In-process git reads (HEAD, refs, revision walks). Writes stay on the git CLI.
-gix = { version = "0.90", default-features = false, features = ["revision", "sha1"] }
+gix = { version = "0.91", default-features = false, features = ["revision", "sha1"] }
 
 
 # Pseudo-terminal spawn (openpty, setsid, resize) for the agent session host; its unsafe lives in the dep, ours stays forbidden.
