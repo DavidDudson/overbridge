@@ -9,6 +9,7 @@ use gpui::{
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
+use ob_termtext::is_unsafe_code;
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
@@ -57,13 +58,36 @@ impl Ask {
         }
     }
 
-    /// The whole text approved: nothing is cut.
+    /// The whole text approved: nothing is cut, and nothing that would hide or reorder it is drawn as itself.
     fn exact(&self) -> String {
         match self {
-            Self::Command(command) => command.to_string(),
-            Self::Files(files) => files.join("\n"),
+            Self::Command(command) => visible(command, true),
+            Self::Files(files) => files
+                .iter()
+                .map(|file| visible(file, false))
+                .collect::<Vec<_>>()
+                .join("\n"),
         }
     }
+}
+
+/// Characters that take no room, so two different texts look the same.
+const fn zero_width(letter: char) -> bool {
+    matches!(letter, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
+}
+
+/// `text` with control, bidi and zero-width characters written out as `\u{..}`.
+fn visible(text: &str, newlines: bool) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for letter in text.chars() {
+        let hidden = is_unsafe_code(letter) || zero_width(letter) || (letter == '\n' && !newlines);
+        if hidden {
+            shown.extend(letter.escape_unicode());
+        } else {
+            shown.push(letter);
+        }
+    }
+    shown
 }
 
 type OnDecide = Rc<dyn Fn(Decision, &mut Window, &mut App)>;
@@ -102,7 +126,7 @@ impl ApprovalPrompt {
 
     /// Why the agent asks, in its words.
     pub(crate) fn reason(mut self, reason: impl Into<SharedString>) -> Self {
-        self.reason = Some(reason.into());
+        self.reason = Some(visible(&reason.into(), true).into());
         self
     }
 
@@ -226,6 +250,16 @@ mod tests {
                 Ask::Files(vec!["src/a.rs".into(), "src/b.rs".into()]),
                 "wants to change files",
                 "src/a.rs\nsrc/b.rs".to_owned(),
+            ),
+            (
+                Ask::Command("rm a\u{202e}b\u{200b}c\r\n\techo".into()),
+                "wants to run a command",
+                "rm a\\u{202e}b\\u{200b}c\\u{d}\n\techo".to_owned(),
+            ),
+            (
+                Ask::Files(vec!["a\nb".into()]),
+                "wants to change files",
+                "a\\u{a}b".to_owned(),
             ),
         ];
 

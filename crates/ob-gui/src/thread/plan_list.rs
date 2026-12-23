@@ -3,6 +3,7 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
+    relative,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
@@ -54,9 +55,10 @@ fn count(steps: &[Step]) -> String {
     }
 }
 
-/// The step in hand: the one a collapsed list keeps.
+/// The step in hand, the one a collapsed list keeps: one waiting on the user comes before one running.
 fn current(steps: &[Step]) -> Option<&Step> {
-    steps.iter().find(|step| step.state.look().2)
+    let at = |state| steps.iter().find(|step| step.state == state);
+    at(StepState::NeedsYou).or_else(|| at(StepState::Current))
 }
 
 #[derive(IntoElement)]
@@ -113,7 +115,8 @@ impl PlanList {
             )
             .children(step.note.clone().map(|note| {
                 div()
-                    .flex_none()
+                    .min_w_0()
+                    .max_w(relative(0.5))
                     .pt(px(f32::from(space::S2)))
                     .typeset(text::CAPTION)
                     .text_color(colour(note_ink))
@@ -206,12 +209,13 @@ mod tests {
     fn the_count_and_the_step_in_hand_follow_the_states() {
         use StepState::{Current, Done, NeedsYou, Todo};
         // (states, count, step in hand)
-        let cases: [(&[StepState], &str, Option<&str>); 5] = [
+        let cases: [(&[StepState], &str, Option<&str>); 6] = [
             (&[], "No tasks yet", None),
             (&[Done, Done], "All 2 done", None),
             (&[Done, Current, Todo], "1 of 3", Some("step 1")),
             (&[Done, Done, NeedsYou], "2 of 3", Some("step 2")),
             (&[Todo, Todo], "0 of 2", None),
+            (&[Current, NeedsYou], "0 of 2", Some("step 1")),
         ];
 
         for (states, words, kept) in cases {

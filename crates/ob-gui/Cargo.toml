@@ -30,6 +30,7 @@ ob-gui-chat = { path = "../ob-gui-chat" }
 ob-gui-diff-gpui = { path = "../ob-gui-diff-gpui" }
 ob-gui-fixture = { path = "../ob-gui-fixture" }
 ob-gui-views = { path = "../ob-gui-views" }
+ob-termtext = { path = "../ob-termtext" }
 ob-proto = { path = "../ob-proto" }
 ob-terminal = { path = "../ob-terminal" }
 ob-terminal-gpui = { path = "../ob-terminal-gpui" }
