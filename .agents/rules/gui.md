@@ -26,6 +26,7 @@ paths:
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`, coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
+- Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top and turns panes. Alt-R and Alt-M (and the palette entries `Tab: @<name>`) show an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`; when a row cannot be ranked, order by block alone and keep the server's order inside one.
 - Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.

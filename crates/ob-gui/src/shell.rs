@@ -31,6 +31,7 @@ use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
+use crate::layout::{Layout, Turns, layout};
 use crate::lines_view;
 use crate::options::Options;
 use crate::palette_view::{self, PAD};
@@ -48,8 +49,6 @@ use crate::workspace_list;
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
-/// How wide the turns panel is beside the top pane.
-const TURNS_WIDTH: f32 = 420.0;
 /// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -1386,6 +1385,14 @@ impl Shell {
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
         let pane = self.pane_area();
+        let viewport = window.viewport_size();
+        let sizes = layout(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.section.list_width,
+            self.section.top_height,
+        );
+        let turns_focused = self.turns_focused();
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
             let rows = top.turns.lines();
@@ -1394,18 +1401,12 @@ impl Shell {
             }
             (rows, top.turns_scroll.clone())
         });
-        let turns_edge = if self.turns_focused() {
-            Token::Focus
-        } else {
-            Token::Line
-        };
         let top = prepared
             .as_ref()
             .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
-        let edge = if self.top_focused {
-            Token::Focus
-        } else {
-            Token::Line
+        let focus = TopFocus {
+            top: self.top_focused,
+            turns: turns_focused,
         };
         div()
             .size_full()
@@ -1430,7 +1431,7 @@ impl Shell {
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(
                 div()
-                    .w(px(f32::from(self.section.list_width)))
+                    .w(px(sizes.sidebar))
                     .h_full()
                     .flex()
                     .flex_col()
@@ -1467,17 +1468,7 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .children(top.map(|element| {
-                        div()
-                            .h(px(f32::from(self.section.top_height)))
-                            .flex_none()
-                            .flex()
-                            .overflow_hidden()
-                            .border_b_1()
-                            .border_color(rgb(self.theme.color(edge).hex()))
-                            .child(div().flex_1().h_full().overflow_hidden().child(element))
-                            .children(turns.map(|(rows, scroll)| {
-                                turns_column(&self.theme, &rows, &scroll, turns_edge)
-                            }))
+                        top_row(&self.theme, sizes, element.into_any_element(), turns, focus)
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
@@ -1520,7 +1511,56 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-/// The turns panel beside the top pane, its border on `edge`.
+/// Which half of the top row has the keyboard.
+#[derive(Clone, Copy)]
+struct TopFocus {
+    top: bool,
+    turns: bool,
+}
+
+const fn edge_of(focused: bool) -> Token {
+    if focused { Token::Focus } else { Token::Line }
+}
+
+/// The top pane with the turns beside it, or whichever of the two a narrow window shows.
+fn top_row(
+    theme: &Theme,
+    sizes: Layout,
+    top: AnyElement,
+    turns: Option<(Vec<ViewLine>, ScrollHandle)>,
+    focus: TopFocus,
+) -> Div {
+    let turns_edge = edge_of(focus.turns);
+    let mut edge = edge_of(focus.top);
+    let (main, column) = match (sizes.turns, turns) {
+        (Turns::Beside(width), turns) => (
+            top,
+            turns.map(|(rows, scroll)| {
+                turns_column(theme, &rows, &scroll, turns_edge)
+                    .w(px(width))
+                    .flex_none()
+                    .border_l_1()
+            }),
+        ),
+        (Turns::InPlaceOfTop, Some((rows, scroll))) if focus.turns => {
+            edge = turns_edge;
+            let turns = turns_column(theme, &rows, &scroll, turns_edge).w_full();
+            (turns.into_any_element(), None)
+        }
+        (Turns::InPlaceOfTop, _) => (top, None),
+    };
+
+    div()
+        .h(px(sizes.top))
+        .flex_none()
+        .flex()
+        .overflow_hidden()
+        .border_b_1()
+        .border_color(rgb(theme.color(edge).hex()))
+        .child(div().flex_1().h_full().overflow_hidden().child(main))
+        .children(column)
+}
+
 /// The list's clicks and hovers, sent on to the controller.
 fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
     let clicked = cx.entity().downgrade();
@@ -1543,18 +1583,11 @@ fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
     }
 }
 
-fn turns_column(
-    theme: &Theme,
-    rows: &[ViewLine],
-    scroll: &ScrollHandle,
-    edge: Token,
-) -> impl IntoElement + use<> {
+/// The turns panel, a border drawn on it in `edge`.
+fn turns_column(theme: &Theme, rows: &[ViewLine], scroll: &ScrollHandle, edge: Token) -> Div {
     div()
-        .w(px(TURNS_WIDTH))
         .h_full()
-        .flex_none()
         .overflow_hidden()
-        .border_l_1()
         .border_color(rgb(theme.color(edge).hex()))
         .child(lines_view::scrolled(rows, theme, scroll))
 }

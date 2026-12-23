@@ -24,9 +24,9 @@ pub struct GuiViewsSection {
     pub config_timeout: Duration,
     /// Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`.
     pub agent_attach: bool,
-    /// The width of the workspace list, in logical pixels.
+    /// The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.
     pub list_width: u16,
-    /// The height of the top pane above the terminal pane, in logical pixels.
+    /// The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height.
     pub top_height: u16,
 }
 

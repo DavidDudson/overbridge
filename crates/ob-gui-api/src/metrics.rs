@@ -138,8 +138,16 @@ values! {
     USAGE_RING = 14,
     /// The app's drawing in the title bar.
     APP_ICON = 32,
-    /// A window narrower than this shows the work column as a tab beside the thread.
-    WORK_TAB_BELOW = 1100,
+    /// A window this wide or less is narrow: the work column is a tab and the turns column goes.
+    NARROW = 1100,
+    /// The most the sidebar takes of a narrow window.
+    SIDEBAR_NARROW = 272,
+    /// The turns column at its widest.
+    TURNS = 420,
+    /// The narrowest the window goes.
+    WINDOW_MIN_WIDTH = 800,
+    /// The shortest the window goes.
+    WINDOW_MIN_HEIGHT = 500,
     /// A window narrower than this shows the rail in place of the sidebar.
     RAIL_BELOW = 800,
     /// The length of each arm of the keyboard bracket.
