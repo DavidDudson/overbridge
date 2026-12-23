@@ -337,3 +337,108 @@ fn docs_allowlist_names_the_file() -> Result<(), String> {
     );
     Ok(())
 }
+
+/// The one file that may spell a colour.
+const TOKEN_MODULE: &str = "crates/ob-gui-api/src/theme.rs";
+
+/// Whether `code` spells a colour: `0xRRGGBB` (or with two more digits), a `"#rrggbb"` string, or an `rgb` call on a number.
+fn spells_a_colour(code: &str) -> bool {
+    let hex_number = code.split("0x").skip(1).any(|rest| {
+        let digits = rest
+            .chars()
+            .take_while(|ch| ch.is_ascii_hexdigit() || *ch == '_')
+            .filter(char::is_ascii_hexdigit)
+            .count();
+        digits == 6 || digits == 8
+    });
+    let hex_string = code.split("\"#").skip(1).any(|rest| {
+        let digits = rest.chars().take_while(char::is_ascii_hexdigit).count();
+        matches!(digits, 3 | 6 | 8) && rest.chars().nth(digits) == Some('"')
+    });
+    let call = ["rgb(", "rgba(", "hsla("].iter().any(|name| {
+        code.split(name)
+            .skip(1)
+            .any(|rest| rest.starts_with(|ch: char| ch.is_ascii_digit()))
+    });
+
+    hex_number || hex_string || call
+}
+
+/// The line numbers of `source` that spell a colour outside comments and the test module at its end.
+fn colour_lines(source: &str) -> Vec<usize> {
+    let test_module = "#[cfg(test)]\nmod ";
+    let inline = source.match_indices(test_module).find_map(|(at, _)| {
+        let (before, module) = source.split_at_checked(at)?;
+        module.lines().nth(1)?.ends_with('{').then_some(before)
+    });
+    let code = inline.unwrap_or(source);
+
+    code.lines()
+        .zip(1..)
+        .filter(|(line, _)| !line.trim_start().starts_with("//") && spells_a_colour(line))
+        .map(|(_, number)| number)
+        .collect()
+}
+
+#[rstest]
+#[case::hex_number("    background: 0x001e_1e1e,", &[1])]
+#[case::short_hex_number("let c = rgb(0x2b2b2b);", &[1])]
+#[case::hex_string("set(\"#2b2b2b\")", &[1])]
+#[case::rgb_of_numbers("fill(rgb(255, 0, 0))", &[1])]
+#[case::a_token("rgb(theme.color(Token::Deck).hex())", &[])]
+#[case::a_byte_mask("value & 0xff", &[])]
+#[case::an_issue_number("\"#1942\"", &[])]
+#[case::a_comment("/// Reads `\"#2b2b2b\"`.", &[])]
+#[case::a_test_module("fn a() {}\n#[cfg(test)]\nmod tests {\n    const C: u32 = 0x2b2b2b;\n}", &[])]
+#[case::after_a_test_module_declaration("#[cfg(test)]\nmod stub;\nconst C: u32 = 0x2b2b2b;", &[3])]
+fn colour_literals_are_found(#[case] source: &str, #[case] want: &[usize]) {
+    assert_eq!(colour_lines(source), want);
+}
+
+fn rust_sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.is_dir() {
+            rust_sources(&path, found)?;
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path);
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn gui_colours_come_from_the_token_module() -> Result<(), String> {
+    let crates = repo().join("crates");
+    let mut sources = Vec::new();
+    for entry in fs::read_dir(&crates).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("ob-gui") || name.starts_with("ob-terminal") {
+            rust_sources(&entry.path().join("src"), &mut sources)?;
+        }
+    }
+    let token_module = repo().join(TOKEN_MODULE);
+    assert!(sources.contains(&crates.join("ob-gui-api/src/theme.rs")));
+
+    let mut spelled = Vec::new();
+    for path in sources {
+        if path.ends_with("ob-gui-api/src/theme.rs") {
+            continue;
+        }
+        let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+        for line in colour_lines(&source) {
+            spelled.push(format!("{}:{line}", path.display()));
+        }
+    }
+
+    assert_eq!(
+        spelled,
+        Vec::<String>::new(),
+        "take these colours from a token in {}",
+        token_module.display()
+    );
+
+    Ok(())
+}

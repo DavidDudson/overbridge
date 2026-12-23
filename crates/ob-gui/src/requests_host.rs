@@ -110,7 +110,7 @@ impl RequestsHost {
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
         let mut lines = self.pane.view();
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
         lines

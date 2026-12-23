@@ -1,5 +1,6 @@
 //! Colours: the theme's answer to what the terminal names symbolically.
 
+use ob_gui_api::{Theme, Token};
 use ob_terminal::Paint;
 
 /// First palette index of the 6x6x6 colour cube.
@@ -27,32 +28,25 @@ pub struct Palette {
     pub ansi: [u32; 16],
 }
 
+impl From<&Theme> for Palette {
+    fn from(theme: &Theme) -> Self {
+        let hex = |token| theme.color(token).hex();
+
+        Self {
+            foreground: hex(Token::TerminalForeground),
+            background: hex(Token::TerminalBackground),
+            cursor: hex(Token::TerminalCursor),
+            selection: hex(Token::TerminalSelection),
+            ansi: std::array::from_fn(|index| {
+                hex(Token::Ansi(u8::try_from(index).unwrap_or_default()))
+            }),
+        }
+    }
+}
+
 impl Default for Palette {
     fn default() -> Self {
-        Self {
-            foreground: 0x00d4_d4d4,
-            background: 0x001e_1e1e,
-            cursor: 0x00d4_d4d4,
-            selection: 0x0026_4f78,
-            ansi: [
-                0x0000_0000,
-                0x00cd_3131,
-                0x000d_bc79,
-                0x00e5_e510,
-                0x0024_72c8,
-                0x00bc_3fbc,
-                0x0011_a8cd,
-                0x00e5_e5e5,
-                0x0066_6666,
-                0x00f1_4c4c,
-                0x0023_d18b,
-                0x00f5_f543,
-                0x003b_8eea,
-                0x00d6_70d6,
-                0x0029_b8db,
-                0x00ff_ffff,
-            ],
-        }
+        Self::from(&Theme::darcula())
     }
 }
 
@@ -116,9 +110,9 @@ mod tests {
     fn paints_resolve_to_literal_colours() {
         let palette = Palette::default();
         let cases = [
-            (Paint::Foreground, 0x00d4_d4d4),
-            (Paint::Background, 0x001e_1e1e),
-            (Paint::Indexed(1), 0x00cd_3131),
+            (Paint::Foreground, 0x00a9_b7c6),
+            (Paint::Background, 0x002b_2b2b),
+            (Paint::Indexed(1), 0x00e0_605d),
             (Paint::Indexed(15), 0x00ff_ffff),
             (Paint::Indexed(16), 0x0000_0000),
             (Paint::Indexed(21), 0x0000_00ff),
@@ -138,5 +132,20 @@ mod tests {
         for (paint, expected) in cases {
             assert_eq!(palette.resolve(paint), expected, "{paint:?}");
         }
+    }
+
+    #[test]
+    fn a_theme_override_reaches_the_terminal() -> Result<(), ob_gui_api::ThemeError> {
+        let mut theme = Theme::darcula();
+        theme.set_named("ansi_1", "#102030")?;
+        theme.set_named("terminal_background", "#405060")?;
+        let palette = Palette::from(&theme);
+
+        assert_eq!(
+            (palette.resolve(Paint::Indexed(1)), palette.background),
+            (0x0010_2030, 0x0040_5060)
+        );
+
+        Ok(())
     }
 }

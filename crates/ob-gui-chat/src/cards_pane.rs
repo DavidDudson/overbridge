@@ -131,7 +131,7 @@ impl CardsPane {
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         if self.cards.is_empty() {
-            return vec![ViewLine::plain("no tool calls yet", Token::MutedForeground)];
+            return vec![ViewLine::plain("no tool calls yet", Token::InkMuted)];
         }
         let mut out = Vec::new();
         for (position, row) in self.rows().iter().enumerate() {
