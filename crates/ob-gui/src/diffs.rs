@@ -83,10 +83,12 @@ impl Diffs {
         }
     }
 
-    /// Draws the panes opened from now on with `theme`, and drops those open so each reopens with it.
+    /// Draws every pane with `theme`, those open and those opened from now on.
     pub(crate) fn set_theme(&mut self, theme: Theme) {
+        self.panes
+            .values_mut()
+            .for_each(|pane| pane.set_theme(theme.clone()));
         self.theme = theme;
-        self.panes.clear();
     }
 
     /// A reader of the diff of `workspace` that can run off the UI thread.
@@ -269,6 +271,20 @@ mod tests {
             Diffs::new(dir.to_owned(), Theme::darcula(), Some(daemon)),
             posted,
         )
+    }
+
+    #[test]
+    fn a_theme_change_keeps_the_open_diff() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-recolour-{}", std::process::id()));
+        let (mut diffs, _posted) = diffs_on(&dir, "{}");
+        let before = open_on_hunk(&mut diffs);
+        diffs.set_theme(Theme::builtin("daylight").expect("a built-in"));
+        let after = diffs
+            .get("work")
+            .and_then(|pane| pane.state().cursor_hunk_patch());
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(after, Some(before));
     }
 
     #[test]

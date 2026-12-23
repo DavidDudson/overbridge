@@ -1051,7 +1051,7 @@ impl Shell {
         })
     }
 
-    /// Draws with `theme` from the next frame: the shell's own colours at once, each diff pane the next time it opens, and terminal panes started from now on.
+    /// Draws with `theme` from the next frame: the shell's own colours at once, open diff panes too, and terminal panes started from now on.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         kit::apply(&theme, cx);
@@ -1290,7 +1290,8 @@ impl Shell {
             cx.notify();
             return;
         }
-        if let Some(workspace) = self.diff_workspace()
+        if self.controller.palette().is_none()
+            && let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
             self.edit_from_diff(window, cx);

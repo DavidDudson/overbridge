@@ -140,6 +140,11 @@ impl DiffPane {
         }
     }
 
+    /// Draws with `theme` from the next frame; the diff, cursor, folds and follow mode stay.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
     /// Shows a new diff in the current mode, from the top.
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
         self.syntax.clear();
