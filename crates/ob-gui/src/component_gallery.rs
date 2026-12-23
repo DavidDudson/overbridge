@@ -16,6 +16,7 @@ use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
 use ob_terminal_gpui::{Palette, PaneKind, TerminalView};
 
+use crate::agent_card::{Agent, AgentCard};
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
@@ -26,6 +27,8 @@ use crate::controls::select::Select;
 use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
 use crate::diffs;
+use crate::fleet::{Project, Thread};
+use crate::fleet_tree::FleetTree;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
@@ -52,6 +55,8 @@ const NAME_WIDTH: f32 = 130.0;
 const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
+const CARD_WIDTH: f32 = 300.0;
+const TREE_HEIGHT: f32 = 300.0;
 const STRIP_WIDTH: f32 = 520.0;
 const WINDOW_WIDTH: f32 = 800.0;
 const FRAME_HEIGHT: f32 = 240.0;
@@ -65,7 +70,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 32] = [
+const WIDGETS: [Widget; 34] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -98,6 +103,8 @@ const WIDGETS: [Widget; 32] = [
     ("Composer", samples::composers),
     ("DiffView", diff_views),
     ("TerminalPane", terminal_panes),
+    ("AgentCard", agent_cards),
+    ("FleetTree", fleet_trees),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -948,6 +955,143 @@ fn diff_views(theme: &Theme) -> Vec<AnyElement> {
 fn terminal_panes(theme: &Theme) -> Vec<AnyElement> {
     let theme = theme.clone();
     vec![TerminalSample { theme }.into_any_element()]
+}
+
+fn agent_cards(theme: &Theme) -> Vec<AnyElement> {
+    use AgentState::{Done, Failed, Idle, NeedsYou, Queued, Running};
+
+    // state, title, summary, context used of 200k, seconds idle
+    let samples: [(AgentState, &str, &str, u64, u64); 7] = [
+        (
+            NeedsYou,
+            "Fix retry backoff",
+            "Wants to run cargo test -p planner",
+            118_000,
+            5,
+        ),
+        (
+            Running,
+            "Cache star charts",
+            "Editing src/charts/cache.rs",
+            62_000,
+            240,
+        ),
+        (
+            Failed,
+            "Upgrade sqlx to 0.8",
+            "Build failed: 3 errors in db/pool.rs",
+            176_000,
+            1_860,
+        ),
+        (Done, "Rename Vec3 helpers", "Ready for review", 90_000, 720),
+        (
+            Idle,
+            "Write migration notes",
+            "Waiting for your next message",
+            0,
+            7_200,
+        ),
+        (
+            Queued,
+            "Paginate the docking log",
+            "Waiting for a free slot",
+            0,
+            90_000,
+        ),
+        (
+            Running,
+            "A thread title far too long to fit on the one line a card gives it",
+            "A summary that runs on past both of the lines a card keeps for it, so that the rest of it is cut off",
+            20_000,
+            0,
+        ),
+    ];
+    samples
+        .into_iter()
+        .enumerate()
+        .map(|(index, (state, title, summary, used, idle))| {
+            let agent = Agent {
+                state,
+                title: title.into(),
+                summary: summary.into(),
+                project: "navcom".into(),
+                name: "Claude Code".into(),
+                context_used: used,
+                context_total: 200_000,
+                idle_secs: idle,
+            };
+            div()
+                .w(px(CARD_WIDTH))
+                .child(AgentCard::new(agent, theme).selected(index == 0))
+                .into_any_element()
+        })
+        .collect()
+}
+
+fn sample_fleet() -> Vec<Project> {
+    use AgentState::{Done, Failed, Idle, NeedsYou, Queued, Running};
+
+    let thread = |id: &'static str, title: &'static str, state, idle_secs| Thread {
+        id: id.into(),
+        title: title.into(),
+        state,
+        idle_secs,
+    };
+    let project = |name: &'static str, threads| Project {
+        id: name.into(),
+        name: name.into(),
+        threads,
+    };
+    vec![
+        project(
+            "navcom",
+            vec![
+                thread("retry", "Fix retry backoff", NeedsYou, Some(5)),
+                thread("charts", "Cache star charts", Running, Some(240)),
+                thread("vec3", "Rename Vec3 helpers", Done, Some(720)),
+                thread("lint", "Lint the autopilot", Failed, Some(900)),
+                thread("docs", "Draft the flight docs", Queued, None),
+                thread("spike", "Spike a new router", Idle, Some(90_000)),
+            ],
+        ),
+        project(
+            "hangar-api",
+            vec![thread("sqlx", "Upgrade sqlx to 0.8", NeedsYou, None)],
+        ),
+        project("dotfiles", Vec::new()),
+    ]
+}
+
+/// A sample tree, which keeps its selection and folds for as long as the gallery draws it.
+#[derive(IntoElement)]
+struct FleetSample {
+    theme: Theme,
+}
+
+impl RenderOnce for FleetSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = self.theme;
+        let fleet = window.use_keyed_state("gallery-fleet", cx, |_, cx| {
+            let mut fleet = FleetTree::new(sample_fleet(), &theme, cx);
+            fleet.select("retry", cx);
+            fleet.fold("hangar-api", cx);
+            fleet
+        });
+        fleet.update(cx, |fleet, _| fleet.theme = theme);
+        div()
+            .w(px(f32::from(size::SIDEBAR)))
+            .h(px(TREE_HEIGHT))
+            .child(fleet)
+    }
+}
+
+fn fleet_trees(theme: &Theme) -> Vec<AnyElement> {
+    vec![
+        FleetSample {
+            theme: theme.clone(),
+        }
+        .into_any_element(),
+    ]
 }
 
 /// The section, one row a widget.

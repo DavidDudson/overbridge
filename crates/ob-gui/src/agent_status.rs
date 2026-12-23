@@ -36,7 +36,7 @@ impl AgentState {
         Self::Queued,
     ];
 
-    const fn word(self) -> &'static str {
+    pub(crate) const fn word(self) -> &'static str {
         match self {
             Self::Running => "Running",
             Self::NeedsYou => "Needs you",
