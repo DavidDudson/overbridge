@@ -1627,6 +1627,26 @@
     {
       "positionals": [
         {
+          "name": "id",
+          "description": "Proposal number from propose_add or propose_status",
+          "required": true,
+          "numeric": true,
+          "example": 3
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_withdraw",
+      "cli": [
+        "propose",
+        "withdraw"
+      ],
+      "description": "Withdraw one open proposal, such as one whose change was made another way. Changes no file. Refuses a decided or already applied one."
+    },
+    {
+      "positionals": [
+        {
           "name": "file",
           "description": "JSON file of proposals, relative to the repo directory",
           "required": true,

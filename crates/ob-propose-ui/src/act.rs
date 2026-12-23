@@ -88,18 +88,33 @@ fn set(
     stored.ok()
 }
 
-fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
-    let error = if proposal.applied {
-        None
-    } else {
-        (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Apply)
-    };
-    let undo = (!proposal.applied && error.is_none()).then_some(ApplyMode::Revert);
+/// Applies the diff unless the tree already holds it, and says how to take back what this call applied.
+fn apply_once(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Result<Option<ApplyMode>, String> {
+    if proposal.applied {
+        return Ok(None);
+    }
 
-    error.map_or_else(
-        || set(deps, proposal, &settled(Status::Approved, true), undo),
-        |text| set(deps, proposal, &pending(text, None), None),
-    )
+    let dir = Path::new(&proposal.dir);
+
+    let run = |mode| (deps.apply)(dir, &proposal.diff, mode);
+
+    if run(ApplyMode::Exact).is_none() {
+        return Ok(Some(ApplyMode::Revert));
+    }
+
+    // before the loose retry, which can add a change the file already holds a second time
+    if run(ApplyMode::Held).is_none() {
+        return Ok(None);
+    }
+
+    run(ApplyMode::Apply).map_or(Ok(Some(ApplyMode::Revert)), Err)
+}
+
+fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
+    match apply_once(deps, proposal) {
+        Ok(undo) => set(deps, proposal, &settled(Status::Approved, true), undo),
+        Err(why) => set(deps, proposal, &pending(why, None), None),
+    }
 }
 
 fn deny(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
@@ -121,17 +136,10 @@ fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
         Ok(parsed) => parsed,
         Err(error) => return set(deps, proposal, &pending(error.to_string(), None), None),
     };
-    let failed = if proposal.applied {
-        None
-    } else {
-        (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Apply)
+    let undo = match apply_once(deps, proposal) {
+        Ok(undo) => undo,
+        Err(why) => return set(deps, proposal, &pending(why, None), None),
     };
-
-    if let Some(text) = failed {
-        return set(deps, proposal, &pending(text, None), None);
-    }
-
-    let undo = (!proposal.applied).then_some(ApplyMode::Revert);
 
     let edited = (deps.edit)(
         &Path::new(&proposal.dir).join(&proposal.file),
@@ -140,7 +148,7 @@ fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
 
     edited.map_or_else(
         || set(deps, proposal, &settled(Status::Edited, true), undo),
-        |text| set(deps, proposal, &pending(text, Some(true)), undo),
+        |text| set(deps, proposal, &pending(text, undo.map(|_| true)), undo),
     )
 }
 

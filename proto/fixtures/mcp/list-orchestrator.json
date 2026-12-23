@@ -999,6 +999,33 @@
             }
           },
           {
+            "name": "propose_withdraw",
+            "description": "Withdraw one open proposal, such as one whose change was made another way. Changes no file. Refuses a decided or already applied one.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Proposal number from propose_add or propose_status [number or string, e.g. 3]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "stack_policy",
             "description": "The repo's stack rules (style, max-depth, intensity thresholds) as JSON; with layers, the PR plan and build steps they call for. Read it instead of hardcoding PR sizes or stack depth; exit 1 when the depth cap refuses the plan.",
             "inputSchema": {

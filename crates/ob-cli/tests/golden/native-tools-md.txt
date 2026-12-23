@@ -75,6 +75,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__propose_review` | `overbridge propose review` | `?timeout-seconds` | any |
 | `mcp__overbridge__propose_status` | `overbridge propose status` | none | any |
 | `mcp__overbridge__propose_clear` | `overbridge propose clear` | none | any |
+| `mcp__overbridge__propose_withdraw` | `overbridge propose withdraw` | `id` | any |
 | `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
 | `mcp__overbridge__comment_recommend_apply` | `overbridge comment-recommend apply` | `file`, `?all`, `?pick` | workspace |
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |

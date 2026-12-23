@@ -5587,6 +5587,7 @@ dependencies = [
  "ob-propose",
  "pretty_assertions",
  "regex",
+ "rstest",
  "rustix",
  "serde_json",
  "tempfile",
