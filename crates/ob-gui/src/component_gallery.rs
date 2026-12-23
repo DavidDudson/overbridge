@@ -22,6 +22,8 @@ use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
 use crate::hatch::Hatch;
 use crate::lucide::Lucide;
+use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
+use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
@@ -45,7 +47,7 @@ const BANNER_HEIGHT: f32 = 44.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 20] = [
+const WIDGETS: [Widget; 22] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -66,6 +68,8 @@ const WIDGETS: [Widget; 20] = [
     ("Workbench", workbenches),
     ("KeyHint", key_hints),
     ("Tooltip", tooltips),
+    ("ContextMenu", context_menus),
+    ("Dialog", dialogs),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -551,6 +555,87 @@ fn tooltips(theme: &Theme) -> Vec<AnyElement> {
             ))
             .into_any_element(),
     ]
+}
+
+fn menu_entries() -> Vec<Entry> {
+    vec![
+        Entry::Header("#4119 Waiting".into()),
+        Entry::Item(Item::new("Open in editor").key("e").on_click(|_, _| {})),
+        Entry::Item(Item::new("Open pull request").key("o")),
+        Entry::Separator,
+        Entry::Item(Item::new("Thaw").key("f").disabled("not frozen")),
+        Entry::Separator,
+        Entry::Item(Item::new("Remove workspace…").key("shift-x").destructive()),
+    ]
+}
+
+fn context_menus(theme: &Theme) -> Vec<AnyElement> {
+    vec![
+        OpenMenu::new("gallery-menu", menu_entries(), theme).into_any_element(),
+        ContextMenu::new(
+            "gallery-context",
+            div().child("Right-click me"),
+            menu_entries(),
+            theme,
+        )
+        .into_any_element(),
+    ]
+}
+
+/// A dialog drawn in place, over a button that opens the real one.
+#[derive(IntoElement)]
+struct DialogSample {
+    id: &'static str,
+    dialog: Dialog,
+    theme: Theme,
+}
+
+impl RenderOnce for DialogSample {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let card = self.dialog.card(&self.theme, window);
+        let Self { id, dialog, theme } = self;
+        let opener = Button::new(id, "Open dialog", &theme)
+            .on_click(move |_, window, cx| dialog.clone().open(&theme, window, cx));
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(GAP))
+            .child(card)
+            .child(opener)
+    }
+}
+
+fn dialogs(theme: &Theme) -> Vec<AnyElement> {
+    let discard = Dialog::new(
+        "Discard this worktree?",
+        "This deletes the folder and the branch. It has 42 added lines that aren't merged anywhere else.",
+        "Discard worktree",
+    )
+    .cancel("Keep it")
+    .destructive();
+    let merge = Dialog::new(
+        "Merge into main?",
+        "The branch is merged and the workspace stays open.",
+        "Merge",
+    )
+    .other("Open pull request", |_, _| {})
+    .body(|| div().child("2 commits, 9 files").into_any_element())
+    .width(580)
+    .on_confirm(|_, _| {});
+    [
+        ("gallery-dialog-discard", discard),
+        ("gallery-dialog-merge", merge),
+    ]
+    .map(|(id, dialog)| {
+        DialogSample {
+            id,
+            dialog,
+            theme: theme.clone(),
+        }
+        .into_any_element()
+    })
+    .into()
 }
 
 /// The section, one row a widget.
