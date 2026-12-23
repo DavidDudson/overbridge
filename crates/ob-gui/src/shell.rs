@@ -425,6 +425,7 @@ impl Shell {
 
     /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.focus_turns(false);
         let editing = self
             .controller
             .workspaces()
@@ -714,6 +715,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.focus_turns(false);
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => self.toggle_review(window, cx),
@@ -1147,6 +1149,7 @@ impl Shell {
     ) -> bool {
         if is_leave(event) {
             self.focus_top(false);
+            self.focus_turns(false);
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
@@ -1346,6 +1349,11 @@ impl Shell {
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
+            cx.on_blur(&self.focus, window, |shell, _, cx| {
+                shell.focus_turns(false);
+                cx.notify();
+            })
+            .detach();
             if let Some(seconds) = options.idle_seconds {
                 self.bench = Some(Self::bench_timeline(Duration::from_secs(seconds), cx));
             }
@@ -1583,7 +1591,7 @@ fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
     }
 }
 
-/// The turns panel, a border drawn on it in `edge`.
+/// The turns panel; `edge` colours whatever border the caller adds.
 fn turns_column(theme: &Theme, rows: &[ViewLine], scroll: &ScrollHandle, edge: Token) -> Div {
     div()
         .h_full()
