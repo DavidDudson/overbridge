@@ -11,7 +11,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 6] = ["", "agent", "propose", "requests", "top", "turn"];
+const WATCHED_DIRS: [&str; 7] = [
+    "",
+    "agent",
+    "propose",
+    "requests",
+    "review-held",
+    "top",
+    "turn",
+];
 
 /// A burst of writes publishes each key once, this long after the first.
 const BATCH: Duration = Duration::from_millis(50);
@@ -40,7 +48,17 @@ fn agent_workspace(name: &str) -> Option<&str> {
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     match dir {
-        "" if name == "state.json" => vec!["sidebar".to_owned(), "review".to_owned()],
+        "" if name == "state.json" => vec![
+            "sidebar".to_owned(),
+            "review".to_owned(),
+            "prs:reviews".to_owned(),
+        ],
+        "" if name == "silenced.json" || name == "mentions.json" => {
+            vec!["prs:prs".to_owned(), "prs:reviews".to_owned()]
+        }
+        "review-held" if Path::new(name).extension().is_some_and(|ext| ext == "json") => {
+            vec!["prs:reviews".to_owned()]
+        }
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
@@ -345,7 +363,11 @@ mod tests {
     use rstest::rstest;
 
     #[rstest]
-    #[case("", "state.json", &["sidebar", "review"])]
+    #[case("", "state.json", &["sidebar", "review", "prs:reviews"])]
+    #[case("", "silenced.json", &["prs:prs", "prs:reviews"])]
+    #[case("", "mentions.json", &["prs:prs", "prs:reviews"])]
+    #[case("review-held", "ws1.json", &["prs:reviews"])]
+    #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
@@ -398,7 +420,7 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), "{}").expect("write");
         assert_eq!(
             scanner.scan(dir.path()),
-            ["agent:ws1", "review", "sidebar"],
+            ["agent:ws1", "prs:reviews", "review", "sidebar"],
             "a file that went, and the state file that came"
         );
         std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");

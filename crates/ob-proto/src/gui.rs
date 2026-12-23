@@ -415,6 +415,35 @@ pub struct Worklist {
     pub notes: Vec<String>,
 }
 
+/// One AI reviewer on a listed PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrBot {
+    /// `Copilot` or `CodeRabbit`.
+    pub name: String,
+    /// `reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The review environment of a listed PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrReviewEnv {
+    pub ws: String,
+    /// `queued`, `preparing`, `ready`, `approved` or `posted`.
+    pub status: String,
+    /// The PR head the agent reviewed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// When the agent read the PR (ISO), once it held its findings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// Findings the post will send.
+    pub kept: u64,
+    /// All findings held.
+    pub held: u64,
+}
+
 /// One PR of a triage list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -452,6 +481,23 @@ pub struct PrRow {
     pub failing: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
+    /// The PR's head commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// Reviews list: `direct` when the review was asked of you, `team` when of a team of yours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Reviews list: the teams asked, `org/core, org/infra`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bots: Option<Vec<PrBot>>,
+    /// Present only when the row is silenced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silenced: Option<bool>,
+    /// Reviews list: the review environment opened for this PR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<PrReviewEnv>,
 }
 
 /// `GET /gui/prs/<kind>`: `prs` (yours) or `reviews` (asked of you).

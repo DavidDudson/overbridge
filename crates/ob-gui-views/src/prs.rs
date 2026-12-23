@@ -223,6 +223,12 @@ mod tests {
             ci: None,
             failing: None,
             decision: None,
+            head: None,
+            group: None,
+            via: None,
+            bots: None,
+            silenced: None,
+            review: None,
         }
     }
 

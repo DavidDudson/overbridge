@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod cases {
-    use ob_sidebar_run::Silence;
+    use ob_view::Silence;
     use serde_json::{Value, json};
 
     fn store(state: &str) -> Value {
