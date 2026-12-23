@@ -289,7 +289,11 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
         | Group::ReviewReady
         | Group::ChangesRequested => Tone::Bold(Color::Yellow),
         Group::Working => Tone::Color(Color::Blue),
-        Group::WaitingOnOthers | Group::Idle | Group::Done | Group::Iceboxed => Tone::Dim,
+        Group::WaitingOnChecks
+        | Group::WaitingOnOthers
+        | Group::Idle
+        | Group::Done
+        | Group::Iceboxed => Tone::Dim,
     }
 }
 

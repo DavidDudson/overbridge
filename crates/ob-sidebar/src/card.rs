@@ -4,7 +4,7 @@ use ob_proto::agent::AgentState;
 use ob_termtext::{Color, bold, colorize, dim, fit, inverse, strip_control, text_width};
 use serde::Deserialize;
 
-use crate::entry::{Entry, Section, Stack};
+use crate::entry::{Badge, Entry, Section, Stack};
 use ob_state::Group;
 
 use crate::lane::{Lane, lane_of};
@@ -30,6 +30,9 @@ const BADGE_INLINE_COLS: usize = 12;
 const MIN_CUT_COLS: usize = 4;
 const SEGMENT_GAP: &str = " · ";
 const GROUP_GLYPH: &str = "▸";
+/// The glyphs of the `@perf` panel's check badge.
+const RUNNING_CHECK: &str = "\u{f04e6}";
+const WAITING_CHECK: &str = "\u{f051f}";
 
 /// One tool call of the expanded card.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -268,7 +271,26 @@ fn badged_painted(row: &BadgedRow, status: Option<&StatusLine>) -> String {
     )
 }
 
-/// The status row, with its decorator badges after the text when it has any.
+/// The `@perf` panel's icons for the card's checks: one per running check, then one per waiting check.
+fn check_badges(entry: &Entry) -> Vec<Badge> {
+    let Some(checks) = entry.checks else {
+        return Vec::new();
+    };
+
+    [
+        (checks.running, RUNNING_CHECK, "yellow"),
+        (checks.waiting, WAITING_CHECK, "grey"),
+    ]
+    .into_iter()
+    .filter(|(count, ..)| *count > 0)
+    .map(|(count, icon, color)| Badge {
+        text: vec![icon; usize::try_from(count).unwrap_or(usize::MAX)].join(" "),
+        color: Some(color.to_owned()),
+    })
+    .collect()
+}
+
+/// The status row, with its check icons and decorator badges after the text when it has any.
 fn decorated_status(
     entry: &Entry,
     indent: &str,
@@ -277,10 +299,11 @@ fn decorated_status(
     inner: usize,
 ) -> StatusRows {
     let text = format!("{indent}{}", status.map_or("", |line| line.text.as_str()));
-    let badges = entry
-        .decor
-        .as_ref()
-        .map_or_default(|decor| decor.badges.as_slice());
+    let mut badges = check_badges(entry);
+
+    if let Some(decor) = &entry.decor {
+        badges.extend(decor.badges.iter().cloned());
+    }
 
     if badges.is_empty() {
         let plain = status_row(&text, edge, inner);
@@ -289,7 +312,7 @@ fn decorated_status(
         return StatusRows { plain, painted };
     }
 
-    let row = badged_row(&text, badges, edge, inner);
+    let row = badged_row(&text, &badges, edge, inner);
 
     StatusRows {
         plain: badged_plain(&row),
@@ -706,10 +729,11 @@ fn expanded_lines(
     let titles = title_rows(entry, index, inner, usize::MAX)
         .into_iter()
         .map(|row| fit(&row, inner));
-    let has_badges = entry
-        .decor
-        .as_ref()
-        .is_some_and(|decor| !decor.badges.is_empty());
+    let has_badges = entry.checks.is_some()
+        || entry
+            .decor
+            .as_ref()
+            .is_some_and(|decor| !decor.badges.is_empty());
     let row = (status.is_some() || has_badges)
         .then(|| decorated_status(entry, &indent, status.as_ref(), None, inner));
     let pad = spaces(text_width(&indent));
@@ -865,7 +889,7 @@ const fn lane_glyph(lane: Lane) -> &'static str {
     match lane {
         Lane::Group(group) => match group {
             Group::Working => "\u{f0493}",
-            Group::WaitingOnOthers => "\u{f051f}",
+            Group::WaitingOnChecks | Group::WaitingOnOthers => "\u{f051f}",
             Group::Idle => "■",
             Group::Done => "◇",
             Group::Iceboxed => "\u{f06d0}",
