@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Overbridge
+Comment=Agent workspaces
+Exec=overbridge gui
+Icon=overbridge-symbolic
+StartupWMClass=overbridge
+Categories=Development;
+Terminal=false

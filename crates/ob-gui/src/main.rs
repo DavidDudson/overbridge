@@ -16,6 +16,7 @@ mod diffs;
 mod fonts;
 mod frame_stats;
 mod gallery;
+mod icon;
 mod kit;
 mod lines_view;
 mod options;
@@ -201,34 +202,37 @@ fn main() {
     if options.report_first_frame {
         report_palette_open(&mut controller);
     }
-    gpui_platform::application().run(move |cx: &mut App| {
-        if let Err(error) = fonts::install(cx.text_system()) {
-            writeln!(std::io::stderr(), "ob-gui: {error}").unwrap_or_default();
-            std::process::exit(1);
-        }
-        kit::init(&theme, cx);
-        let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
-        let opened = cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..WindowOptions::default()
-            },
-            move |window, cx| {
-                let shell = cx.new(move |cx| {
-                    let launch = Launch {
-                        started,
-                        options,
-                        theme,
-                        settings,
-                        stub,
-                        theme_changes,
-                    };
-                    Shell::new(launch, controller, cx.focus_handle(), cx)
-                });
-                cx.new(|cx| gpui_component::Root::new(shell, window, cx))
-            },
-        );
-        opened.detach_and_log_err(cx);
-        cx.activate(true);
-    });
+    gpui_platform::application()
+        .with_assets(icon::Assets)
+        .run(move |cx: &mut App| {
+            if let Err(error) = fonts::install(cx.text_system()) {
+                writeln!(std::io::stderr(), "ob-gui: {error}").unwrap_or_default();
+                std::process::exit(1);
+            }
+            kit::init(&theme, cx);
+            let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+            let opened = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    app_id: Some(icon::APP_ID.to_owned()),
+                    ..WindowOptions::default()
+                },
+                move |window, cx| {
+                    let shell = cx.new(move |cx| {
+                        let launch = Launch {
+                            started,
+                            options,
+                            theme,
+                            settings,
+                            stub,
+                            theme_changes,
+                        };
+                        Shell::new(launch, controller, cx.focus_handle(), cx)
+                    });
+                    cx.new(|cx| gpui_component::Root::new(shell, window, cx))
+                },
+            );
+            opened.detach_and_log_err(cx);
+            cx.activate(true);
+        });
 }
