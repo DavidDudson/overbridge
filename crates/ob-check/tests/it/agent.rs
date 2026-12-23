@@ -167,3 +167,39 @@ fn a_holder_keeps_its_place_past_wait_seconds() {
     // it reaches its turn, where the made-up stamp drops it, instead of giving up in the queue
     assert!(res.said("files changed since this check was queued"));
 }
+
+#[test]
+fn a_detached_dir_check_hands_the_holder_the_resolved_folder() {
+    let file = Fixture::new("  wait-seconds: 1\n  max-parallel: 1\n").with_var("CLAUDECODE", "1");
+    let sub = file.root().join("cq/app/sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    let queue = file.meta().join("check-queue");
+    std::fs::create_dir_all(&queue).unwrap();
+    let pid = std::process::id();
+    std::fs::write(
+        queue.join(format!("{:015}-{pid}.json", 1)),
+        format!(
+            r#"{{"pid":{pid},"ws":"other","repo":"app","command":"busy","queuedAtMs":1,"runPid":{pid},"runningSinceMs":1}}"#
+        ),
+    )
+    .unwrap();
+    // the holder is a script that writes its arguments to a pipe the test reads
+    let pipe = file.root().join("scripts/argv");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let holder = file.script("holder.sh", &format!("echo \"$@\" > {}\n", pipe.display()));
+    let file = file.with_var("OVERBRIDGE_SELF", &format!("sh {}", holder.display()));
+    let res = file.check(&["--dir", "sub", "--", "true"]);
+
+    assert_eq!(res.exit, Exit::Code(75));
+    let argv = std::fs::read_to_string(&pipe).unwrap();
+    assert!(
+        argv.contains(&format!("--dir {} ", sub.display())),
+        "{argv}"
+    );
+}
