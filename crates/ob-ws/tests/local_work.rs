@@ -70,6 +70,7 @@ fn read(git: &impl LocalGit, dir: &Path) -> LocalWork {
     let claims = [LocalClaim {
         repo: "app".to_owned(),
         pr: Some(7),
+        base: None,
     }];
 
     local_work("w1", snapshots(git, dir, &claims))
@@ -166,6 +167,36 @@ impl LocalGit for NoListing {
     fn tree(&self, wt: &Path) -> Option<String> {
         SystemLocalGit.tree(wt)
     }
+}
+
+#[test]
+fn a_staged_file_gone_from_disk_blocks_the_repo() {
+    let root = tempfile::tempdir().unwrap();
+    let (dir, wt) = world(root.path());
+    fs::write(wt.join("staged.txt"), "only in the index\n").unwrap();
+    git(&wt, &["add", "staged.txt"]);
+    fs::remove_file(wt.join("staged.txt")).unwrap();
+
+    assert_eq!(
+        read(&SystemLocalGit, &dir).repos[0].blocked.as_deref(),
+        Some("a staged change is not in the files on disk")
+    );
+}
+
+#[test]
+fn an_unpushed_commit_that_moves_a_submodule_blocks_the_repo() {
+    let root = tempfile::tempdir().unwrap();
+    let (dir, wt) = world(root.path());
+    let head = git(&wt, &["rev-parse", "HEAD"]);
+    let entry = format!("160000,{},sub", head.trim());
+    git(&wt, &["update-index", "--add", "--cacheinfo", &entry]);
+    git(&wt, &["commit", "-qm", "bump"]);
+    fs::create_dir_all(wt.join("sub")).unwrap();
+
+    assert_eq!(
+        read(&SystemLocalGit, &dir).repos[0].blocked.as_deref(),
+        Some("an unpushed commit moves a submodule")
+    );
 }
 
 #[test]

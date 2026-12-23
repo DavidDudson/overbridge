@@ -42,6 +42,8 @@ impl LocalGit for SystemLocalGit {
 pub struct LocalClaim {
     pub repo: String,
     pub pr: Option<u64>,
+    /// The default branch `repos.toml` names for the repo; the bare clone's `HEAD` when it names none.
+    pub base: Option<String>,
 }
 
 /// One repo's work, and the commit and tree it was read from (`None` when git could not say).
@@ -62,16 +64,30 @@ pub fn local_claims(meta: &Path, ws: &str) -> Option<Vec<LocalClaim>> {
         .get(ws)?
         .get("repos")?
         .as_object()?;
+    let bases = configured_branches(meta);
     let mut claims: Vec<LocalClaim> = repos
         .iter()
         .map(|(repo, claim)| LocalClaim {
             repo: repo.clone(),
             pr: claim.get("pr").and_then(Value::as_u64).filter(|pr| *pr > 0),
+            base: bases
+                .get("repos")
+                .and_then(|table| table.get(repo)?.get("default_branch")?.as_str())
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned),
         })
         .collect();
     claims.sort_by(|left, right| left.repo.cmp(&right.repo));
 
     Some(claims)
+}
+
+/// `repos.toml` beside the state folder; empty when it cannot be read.
+fn configured_branches(meta: &Path) -> toml::Table {
+    meta.parent()
+        .and_then(|root| std::fs::read_to_string(root.join("repos.toml")).ok())
+        .and_then(|text| text.parse().ok())
+        .unwrap_or_default()
 }
 
 /// Reads every claimed repo under the workspace folder `dir`; a claim without a worktree holds nothing.
@@ -147,7 +163,7 @@ fn snapshot(git: &impl LocalGit, wt: &Path, claim: &LocalClaim) -> Snapshot {
         .as_deref()
         .zip(tree.as_deref())
         .ok_or_else(|| "git could not read the worktree".to_owned())
-        .and_then(|(head, tree)| fill(git, wt, (head, tree), &mut work));
+        .and_then(|(head, tree)| fill(git, wt, (head, tree), claim.base.as_deref(), &mut work));
     work.blocked = read.err();
 
     Snapshot { work, head, tree }
@@ -158,6 +174,7 @@ fn fill(
     git: &impl LocalGit,
     wt: &Path,
     (head, tree): (&str, &str),
+    base: Option<&str>,
     work: &mut RepoLocalWork,
 ) -> Result<(), String> {
     let read = |args: &[&str]| {
@@ -167,13 +184,14 @@ fn fill(
 
     work.commits = commits(&read(&[
         "log",
+        "--no-show-signature",
         "-z",
         "--format=%H%x00%s",
         head,
         "--not",
         "--remotes",
     ])?);
-    work.safe.commits = pushed_commits(git, wt, head, work.commits.len());
+    work.safe.commits = pushed_commits(git, wt, (head, base), work.commits.len());
 
     let others = read(&["ls-files", "-z", "--others", "--exclude-standard"])?;
     let others: BTreeSet<&str> = others.split('\0').filter(|path| !path.is_empty()).collect();
@@ -192,8 +210,49 @@ fn fill(
     }
     let raw = read(&["diff", "--raw", "-z", "--no-renames", head, tree, "--"])?;
 
-    if raw
-        .split('\0')
+    if names_gitlink(&raw) {
+        return Err("a submodule or nested repository changed".to_owned());
+    }
+    // removing the worktree deletes the submodule's object store, and with it a commit only the backup would name
+    let history = read(&[
+        "log",
+        "--no-show-signature",
+        "--raw",
+        "--no-renames",
+        "--diff-merges=first-parent",
+        "--format=",
+        "-z",
+        head,
+        "--not",
+        "--remotes",
+    ])?;
+
+    if names_gitlink(&history) {
+        return Err("an unpushed commit moves a submodule".to_owned());
+    }
+    let changed: BTreeSet<&str> = work
+        .uncommitted
+        .iter()
+        .chain(&work.untracked)
+        .map(|file| file.path.as_str())
+        .collect();
+
+    check_status(
+        &read(&[
+            "status",
+            "--porcelain=v2",
+            "-z",
+            "--no-renames",
+            "--ignore-submodules=none",
+        ])?,
+        &changed,
+    )
+}
+
+/// Whether a `--raw -z` diff holds a submodule or nested repository.
+fn names_gitlink(raw: &str) -> bool {
+    raw.split('\0')
+        .map(str::trim_start)
         .filter(|record| record.starts_with(':'))
         .any(|record| {
             record
@@ -201,43 +260,58 @@ fn fill(
                 .take(2)
                 .any(|mode| mode.ends_with(GITLINK))
         })
-    {
-        return Err("a submodule or nested repository changed".to_owned());
-    }
-
-    check_status(&read(&[
-        "status",
-        "--porcelain=v2",
-        "-z",
-        "--ignore-submodules=none",
-    ])?)
 }
 
-/// Unmerged paths lose their merge state in a commit, and a submodule's own changes are not in the tree at all.
-fn check_status(status: &str) -> Result<(), String> {
-    for record in status.split('\0') {
-        let mut words = record.split(' ');
+/// Unmerged paths lose their merge state in a commit, a submodule's own changes are not in the tree at all, and neither is
+/// a staged change whose file on disk is back at `HEAD` or gone (`changed` holds the paths the tree differs in).
+fn check_status(status: &str, changed: &BTreeSet<&str>) -> Result<(), String> {
+    status
+        .split('\0')
+        .try_for_each(|record| check_record(record, changed))
+}
 
-        match (words.next(), words.nth(1)) {
-            (Some("u"), _) => return Err("the merge has unresolved paths".to_owned()),
-            (Some("1" | "2"), Some(sub)) if sub.starts_with('S') => {
-                return Err("a submodule holds changes".to_owned());
-            }
-            _ => {}
-        }
+/// One record of `status --porcelain=v2`: `1 XY sub mH mI mW hH hI path`.
+fn check_record(record: &str, changed: &BTreeSet<&str>) -> Result<(), String> {
+    let mut words = record.splitn(9, ' ');
+    let (kind, state, sub) = (words.next(), words.next(), words.next());
+
+    if kind == Some("u") {
+        return Err("the merge has unresolved paths".to_owned());
+    }
+
+    if kind != Some("1") {
+        return Ok(());
+    }
+
+    if sub.is_some_and(|sub| sub.starts_with('S')) {
+        return Err("a submodule holds changes".to_owned());
+    }
+    let index_only = state.is_some_and(|state| !state.contains('.'))
+        && words.nth(5).is_some_and(|path| !changed.contains(path));
+
+    if index_only {
+        return Err("a staged change is not in the files on disk".to_owned());
     }
 
     Ok(())
 }
 
 /// How many commits past the default branch a remote already has.
-fn pushed_commits(git: &impl LocalGit, wt: &Path, head: &str, unpushed: usize) -> Option<u64> {
+fn pushed_commits(
+    git: &impl LocalGit,
+    wt: &Path,
+    (head, base): (&str, Option<&str>),
+    unpushed: usize,
+) -> Option<u64> {
     let common = git.output(
         wt,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?;
-    let bare = format!("--git-dir={}", common.trim());
-    let default = git.output(wt, &[&bare, "symbolic-ref", "--short", "HEAD"])?;
+    let git_dir = format!("--git-dir={}", common.trim());
+    let default = match base {
+        Some(name) => name.to_owned(),
+        None => git.output(wt, &[&git_dir, "symbolic-ref", "--short", "HEAD"])?,
+    };
     let range = format!("refs/remotes/origin/{}..{head}", default.trim());
     let ahead: u64 = git
         .output(wt, &["rev-list", "--count", &range])?
