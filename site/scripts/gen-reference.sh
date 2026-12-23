@@ -4,6 +4,7 @@
 #   reference/tools.md          proto/native-tools.json
 #   reference/configuration.md  docs/config-sections-reference.md
 #   reference/manual.md         docs/manual.md
+#   reference/keys.md           crates/ob-life/tests/fixtures/key-owners.json
 #   guides/stats-export.md      docs/stats-export.md
 #   changelog.md                the latest GitHub releases
 set -euo pipefail
@@ -69,6 +70,25 @@ head_of() { # title weight source
   head_of "Configuration sections" 3 "docs/config-sections-reference.md"
   tail -n +4 "$root/docs/config-sections-reference.md"
 } > "$out/reference/configuration.md"
+
+# Keys: the shared list keys, the leader chord's keys and what each pane uses, from the data the key tests pin.
+{
+  head_of "Keys" 4 "crates/ob-life/tests/fixtures/key-owners.json"
+  jq -r '
+    def shown: if . == " " then "space" elif . == "|" then "\\|" else . end;
+    def code: "`" + shown + "`";
+    def pane($title; $owners):
+      "## \($title)\n\n| key | does |\n|---|---|\n" +
+      ($owners | to_entries | map(select(.value != "a number key") | "| \(.key | code) | \(.value) |") | join("\n")) + "\n";
+    "## Shared list keys\n\nThe lists share these keys. The first key of an action is the one a legend shows.\n\n| keys | action |\n|---|---|\n" +
+    (.table | map("| " + (.[1] | map(code) | join(", ")) + " | \(.[0]) |") | join("\n")) + "\n",
+    "## Leader chord\n\nPress the leader, `C-Space` by default, then a top panel button key: " + (.press | map(code) | join(" ")) + ". `[keys] leader` in `repos.toml` changes the leader.\n",
+    "The tables below list one use per key. A key with two uses, such as `A` in Pull Requests, shows one of them. The number keys are taken in every pane. [Key bindings](@/docs/reference/manual.md#key-bindings) covers adding your own.\n",
+    pane("Sidebar"; .owners.sidebar),
+    pane("Tickets tab"; .owners.tickets),
+    pane("Pull Requests tab"; .owners.prs)
+  ' "$root/crates/ob-life/tests/fixtures/key-owners.json"
+} > "$out/reference/keys.md"
 
 # Stats export: the format document, minus its title; the sample file link points at GitHub.
 {
