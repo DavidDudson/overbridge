@@ -203,13 +203,22 @@ impl RenderOnce for StatusBar {
             .px(px(f32::from(space::S12)))
             .typeset(text::CAPTION)
             .text_color(draw.colour(Token::InkMuted))
-            .left(
+            // One row of our own: the library's two ends would clip the limits as fast as a long list of repos.
+            .child(
                 row(space::S16)
-                    .child(server)
-                    .children(mains)
-                    .child(draw.item("status-apps", StatusTarget::Apps).child(apps)),
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        row(space::S16)
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(server)
+                            .children(mains)
+                            .child(draw.item("status-apps", StatusTarget::Apps).child(apps)),
+                    )
+                    .child(row(space::S16).children(limits)),
             )
-            .right(row(space::S16).children(limits))
     }
 }
 
