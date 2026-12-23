@@ -31,7 +31,7 @@ use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
-use crate::layout::{Layout, Turns, layout};
+use crate::layout::{Layout, TopRow, layout};
 use crate::lines_view;
 use crate::options::Options;
 use crate::palette_view::{self, PAD};
@@ -1532,22 +1532,22 @@ fn top_row(
 ) -> Div {
     let turns_edge = edge_of(focus.turns);
     let mut edge = edge_of(focus.top);
-    let (main, column) = match (sizes.turns, turns) {
-        (Turns::Beside(width), turns) => (
+    let (main, column) = match (sizes.turns.row(focus.turns), turns) {
+        (TopRow::Both { turns_width }, turns) => (
             top,
             turns.map(|(rows, scroll)| {
                 turns_column(theme, &rows, &scroll, turns_edge)
-                    .w(px(width))
+                    .w(px(turns_width))
                     .flex_none()
                     .border_l_1()
             }),
         ),
-        (Turns::InPlaceOfTop, Some((rows, scroll))) if focus.turns => {
+        (TopRow::TurnsOnly, Some((rows, scroll))) => {
             edge = turns_edge;
             let turns = turns_column(theme, &rows, &scroll, turns_edge).w_full();
             (turns.into_any_element(), None)
         }
-        (Turns::InPlaceOfTop, _) => (top, None),
+        (TopRow::TopOnly | TopRow::TurnsOnly, _) => (top, None),
     };
 
     div()

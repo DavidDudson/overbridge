@@ -15,6 +15,24 @@ pub(crate) enum Turns {
     InPlaceOfTop,
 }
 
+/// What the top row draws.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum TopRow {
+    Both { turns_width: f32 },
+    TopOnly,
+    TurnsOnly,
+}
+
+impl Turns {
+    pub(crate) const fn row(self, turns_focused: bool) -> TopRow {
+        match self {
+            Self::Beside(turns_width) => TopRow::Both { turns_width },
+            Self::InPlaceOfTop if turns_focused => TopRow::TurnsOnly,
+            Self::InPlaceOfTop => TopRow::TopOnly,
+        }
+    }
+}
+
 /// The sizes of one frame, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Layout {
@@ -85,6 +103,20 @@ mod tests {
                 expected,
                 "{width}x{height}"
             );
+        }
+    }
+
+    #[test]
+    fn a_narrow_window_shows_the_turns_while_they_have_the_keyboard() {
+        let beside = TopRow::Both { turns_width: 420.0 };
+        let cases = [
+            (Turns::Beside(420.0), false, beside),
+            (Turns::Beside(420.0), true, beside),
+            (Turns::InPlaceOfTop, false, TopRow::TopOnly),
+            (Turns::InPlaceOfTop, true, TopRow::TurnsOnly),
+        ];
+        for (turns, focused, expected) in cases {
+            assert_eq!(turns.row(focused), expected, "{turns:?} {focused}");
         }
     }
 }
