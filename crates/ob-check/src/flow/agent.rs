@@ -390,11 +390,14 @@ fn spawn_holder(
                 .into_owned(),
         ],
     };
+    // the resolved folder: the holder names the repo, so a relative --dir could resolve elsewhere
+    let dir = parsed.dir.as_ref().map(|_| plan.inv.cwd.to_string_lossy());
     let argv = holder_argv(
         &this,
         &HolderLaunch {
             repo: &plan.target.repo,
             ws: &plan.target.ws,
+            dir: dir.as_deref(),
             cmd: &parsed.command,
             timeout_seconds: parsed.timeout_seconds,
             fresh: parsed.fresh,

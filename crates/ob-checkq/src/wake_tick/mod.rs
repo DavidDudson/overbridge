@@ -152,7 +152,7 @@ pub fn report(batches: &[Batch]) -> String {
                 });
             let why = match result.map(|result| result.outcome) {
                 Some(Outcome::NotRun) => {
-                    "\nit never ran: the queue stayed busy past wait-seconds, or files changed before its turn; run it again"
+                    "\nit never ran: the queue stayed busy too long, or files changed before its turn; run it again"
                 }
                 Some(Outcome::Lost) => "\nits detached run ended without a result; run it again",
                 _ => "",
