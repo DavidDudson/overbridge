@@ -5,6 +5,7 @@
         "repo-unlock",
         "pr-reply",
         "pr-resolve",
+        "pr-screenshots",
         "scratch-tree",
         "scratch-remove"
       ],

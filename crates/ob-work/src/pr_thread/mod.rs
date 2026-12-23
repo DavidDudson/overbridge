@@ -4,7 +4,8 @@
 
 mod facts;
 mod real;
-pub(crate) use self::real::{registered_slug, repo_by_slug, shadowed};
+pub(crate) use self::facts::Held;
+pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
@@ -15,7 +16,7 @@ use ob_cli::worklist_board::js_trim;
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
-use self::facts::{Held, Op, REPLY_MARKER, Thread, refusal, thread_from};
+use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};
 use crate::audited::{Audit, bound_workspace, fail, real_path, resolve};
 use crate::gh::claims;
 use crate::pr_target::Refusal;
@@ -326,7 +327,7 @@ pub(crate) fn run(
         now_ms: io.now_ms,
         action: if reply { "pr-reply" } else { "pr-resolve" },
     };
-    let host = real::Real { env, git, server };
+    let host = Real { env, git, server };
     let request = Request {
         ws,
         op: if reply { Op::Reply } else { Op::Resolve },

@@ -14,7 +14,7 @@ use crate::pr_context::{Answer, answer_for};
 use crate::pr_target::Refusal;
 use ob_gh::{GhOut, gh_run};
 
-pub(super) struct Real<'real> {
+pub(crate) struct Real<'real> {
     pub env: &'real Env,
     pub git: &'real dyn Git,
     pub server: &'real dyn Server,

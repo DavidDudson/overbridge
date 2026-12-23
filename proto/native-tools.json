@@ -824,6 +824,41 @@
     {
       "positionals": [
         {
+          "name": "repo",
+          "description": "Repo in this workspace",
+          "required": true,
+          "example": "app"
+        },
+        {
+          "name": "shots",
+          "description": "One per view, label=after.png or label=before.png:after.png",
+          "required": true,
+          "rest": true,
+          "example": [
+            "Settings page=before.png:after.png"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "Another layer's PR number (default: the claimed PR)",
+          "type": "number",
+          "example": 7
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_screenshots",
+      "cli": [
+        "pr",
+        "screenshots"
+      ],
+      "description": "Publish before/after images as the PR's screenshots artifact and put them in its body; needs pr-artifacts: true in the repo's config. Audited."
+    },
+    {
+      "positionals": [
+        {
           "name": "id",
           "description": "Item id: a number or key",
           "required": true,
