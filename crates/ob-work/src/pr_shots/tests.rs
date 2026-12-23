@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::collections::BTreeSet;
 
 use rstest::rstest;
 
@@ -111,6 +110,17 @@ fn publishes_and_puts_the_uploaded_images_at_the_marker() {
         calls.last().expect("patch"),
         "api -X PATCH repos/acme/app/pulls/7 -f body=intro\n<!-- screenshots:start -->\n![a](https://github.test/a.png)\n\n[Screenshots artifact](https://github.test/art/3)\n<!-- screenshots:end -->"
     );
+}
+
+#[test]
+fn an_image_used_twice_is_attached_once() {
+    let (exit, err, calls) = call(
+        "pr-artifacts: true\n",
+        &["app", "Light=after.png", "Dark=after.png"],
+    );
+
+    assert_eq!(exit, Exit::Code(0), "{err}");
+    assert_eq!(calls[0].matches("--attach").count(), 1);
 }
 
 #[rstest]

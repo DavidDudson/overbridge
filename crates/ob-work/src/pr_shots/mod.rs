@@ -6,6 +6,7 @@ mod body;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -289,8 +290,20 @@ fn publish(host: &dyn Host, at: &Target, shots: &[Shot], draft: &Path) -> Result
         &file,
     ];
 
-    args.extend(files.iter().flat_map(|path| ["--attach", path]));
-    let sent = said(host.gh(&args), "publish the artifact");
+    let mut seen = BTreeSet::new();
+
+    args.extend(
+        files
+            .iter()
+            .filter(|path| seen.insert(**path))
+            .flat_map(|path| ["--attach", path]),
+    );
+    let sent = said(host.upload(&args), "publish the artifact").map_err(|Refusal(why)| {
+        Refusal(format!(
+            "{why}; an artifact may still have been saved on {}#{}, check the PR",
+            at.slug, at.pr
+        ))
+    });
 
     drop(std::fs::remove_file(draft));
     sent?;

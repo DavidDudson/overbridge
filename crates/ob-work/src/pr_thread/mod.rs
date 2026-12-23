@@ -41,6 +41,10 @@ const RESOLVE: &str =
 /// What a thread action reads and writes outside this process.
 pub(crate) trait Host {
     fn gh(&self, args: &[&str]) -> GhOut;
+    /// A `gh` call that uploads files, so it gets longer than a read.
+    fn upload(&self, args: &[&str]) -> GhOut {
+        self.gh(args)
+    }
     fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal>;
     fn is_review(&self, ws: &str) -> bool;
     /// The line printed after a thread changed: the PR's bundle, read again.
