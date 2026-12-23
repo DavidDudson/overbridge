@@ -89,7 +89,10 @@ impl FleetTree {
         this
     }
 
-    #[expect(dead_code, reason = "for the screens that compose the tree")]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the screens that compose the tree")
+    )]
     pub(crate) fn update(&mut self, projects: Vec<Project>, cx: &mut Context<'_, Self>) {
         self.latest.clone_from(&projects);
         let next = if self.hovered {
@@ -260,9 +263,68 @@ impl Render for FleetTree {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::agent_status::AgentState;
+
+    fn fleet(second: AgentState) -> Vec<Project> {
+        let thread = |id: &'static str, state| Thread {
+            id: id.into(),
+            title: id.into(),
+            state,
+            idle_secs: None,
+        };
+        vec![Project {
+            id: "p".into(),
+            name: "p".into(),
+            threads: vec![thread("a", AgentState::Running), thread("b", second)],
+        }]
+    }
+
+    fn selected(tree: &Entity<FleetTree>, cx: &TestAppContext) -> Option<SharedString> {
+        tree.read_with(cx, |tree, cx| {
+            let item = tree.state.read(cx).selected_item();
+            item.map(|item| item.id.clone())
+        })
+    }
+
+    #[gpui::test]
+    fn the_selected_thread_stays_selected_when_an_update_moves_it(cx: &mut TestAppContext) {
+        let tree = cx.new(|cx| FleetTree::new(fleet(AgentState::Idle), &Theme::darcula(), cx));
+
+        tree.update(cx, |tree, cx| {
+            tree.select("b", cx);
+            tree.update(fleet(AgentState::NeedsYou), cx);
+        });
+
+        assert_eq!(selected(&tree, cx), Some("thread:b".into()));
+    }
+
+    #[gpui::test]
+    fn selecting_a_folded_thread_keeps_the_selection(cx: &mut TestAppContext) {
+        let mut projects = fleet(AgentState::Idle);
+        projects.push(Project {
+            id: "q".into(),
+            name: "q".into(),
+            threads: vec![Thread {
+                id: "c".into(),
+                title: "c".into(),
+                state: AgentState::Idle,
+                idle_secs: None,
+            }],
+        });
+        let tree = cx.new(|cx| FleetTree::new(projects, &Theme::darcula(), cx));
+
+        tree.update(cx, |tree, cx| {
+            tree.select("a", cx);
+            tree.fold("q", cx);
+            tree.select("c", cx);
+        });
+
+        assert_eq!(selected(&tree, cx), Some("thread:a".into()));
+    }
 
     fn project(id: &'static str) -> Project {
         Project {
