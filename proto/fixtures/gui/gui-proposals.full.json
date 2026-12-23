@@ -3,6 +3,7 @@
     {
       "ws": "ws1",
       "id": 1,
+      "dir": "/w/ws1/app",
       "rev": 1,
       "file": "CLAUDE.md",
       "kind": "rule",
@@ -13,6 +14,7 @@
     {
       "ws": "ws1",
       "id": 2,
+      "dir": "/w/ws1/app",
       "rev": 3,
       "file": "README.md",
       "kind": "docs",

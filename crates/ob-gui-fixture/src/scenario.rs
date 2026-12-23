@@ -25,11 +25,13 @@ pub enum Scenario {
     Offline,
     /// One workspace in each sidebar group, with everything a card shows.
     Groups,
+    /// A permission prompt, a command to run by hand, a tainted request and an expired one.
+    Requests,
 }
 
 impl Scenario {
     /// Every scenario, in the order the palette lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -41,6 +43,7 @@ impl Scenario {
         Self::OldServer,
         Self::Offline,
         Self::Groups,
+        Self::Requests,
     ];
 
     /// The name `OB_GUI_STUB` and the palette use.
@@ -58,6 +61,7 @@ impl Scenario {
             Self::OldServer => "old-server",
             Self::Offline => "offline",
             Self::Groups => "groups",
+            Self::Requests => "requests",
         }
     }
 
@@ -90,7 +94,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, errors, old-server, offline, groups"
+            "full, empty, many, long, unicode, waiting, ci-failing, errors, old-server, offline, groups, requests"
         );
     }
 }

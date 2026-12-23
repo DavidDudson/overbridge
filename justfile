@@ -112,7 +112,7 @@ gui-shot scenario="full" size="1280x720":
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting ci-failing errors old-server offline groups; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png"; done
+    for scenario in full empty many long unicode waiting ci-failing errors old-server offline groups requests; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png"; done
 
 # The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
 # machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.

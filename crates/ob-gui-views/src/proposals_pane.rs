@@ -341,6 +341,7 @@ mod tests {
             ws: ws.to_owned(),
             id,
             rev,
+            dir: None,
             file: "README.md".to_owned(),
             kind: "docs".to_owned(),
             why: "document it".to_owned(),

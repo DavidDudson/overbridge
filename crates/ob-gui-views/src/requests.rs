@@ -251,6 +251,7 @@ mod tests {
             taint: Vec::new(),
             created_at: 0,
             expires_at: 1000,
+            timeout_ms: None,
             status: RequestStatus::Pending,
             digest: digest.to_owned(),
             kind: None,
