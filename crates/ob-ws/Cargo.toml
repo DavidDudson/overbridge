@@ -16,7 +16,10 @@ ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
+ob-turn = { path = "../ob-turn" }
 serde_json.workspace = true
+toml.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

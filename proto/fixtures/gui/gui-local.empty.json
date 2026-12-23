@@ -1,0 +1,18 @@
+{
+  "ws": "w1",
+  "digest": "0b7e2c9d4a1f8e5b3c6d0a9f2e7b4c1d8a5f3e6b9c2d0a7f4e1b8c5d3a6f9e20",
+  "repos": [
+    {
+      "repo": "app",
+      "branch": "main",
+      "commits": [],
+      "uncommitted": [],
+      "untracked": [],
+      "safe": {
+        "commits": 0,
+        "pr": null
+      },
+      "blocked": null
+    }
+  ]
+}

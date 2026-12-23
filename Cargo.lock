@@ -6325,11 +6325,14 @@ dependencies = [
  "ob-mux",
  "ob-proto",
  "ob-shellview",
+ "ob-turn",
  "pretty_assertions",
  "rstest",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

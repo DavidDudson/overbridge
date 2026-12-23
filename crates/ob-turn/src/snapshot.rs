@@ -80,6 +80,18 @@ fn has_flagged_entries(dir: &Path, index: &Path, timeout: Duration) -> bool {
         .is_none_or(|listing| listing.lines().any(|line| !line.starts_with("H ")))
 }
 
+/// The copy keeps the index's mtime: git re-reads a file written since then, and a newer mtime would hide an edit that kept
+/// its size.
+fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
+    let written = fs::metadata(from)?.modified()?;
+    fs::copy(from, to)?;
+
+    fs::File::options()
+        .write(true)
+        .open(to)?
+        .set_modified(written)
+}
+
 fn seeded(dir: &Path, index: &Path, seed: Seed, timeout: Duration) {
     if seed == Seed::Index {
         let own = run_trim(
@@ -90,7 +102,7 @@ fn seeded(dir: &Path, index: &Path, seed: Seed, timeout: Duration) {
         );
 
         // `add -A` trusts the stat data of an assume-unchanged or skip-worktree entry and misses its edits
-        let copied = own.is_some_and(|path| fs::copy(path, index).is_ok());
+        let copied = own.is_some_and(|path| copy_index(Path::new(&path), index).is_ok());
 
         if copied && !has_flagged_entries(dir, index, timeout) {
             return;

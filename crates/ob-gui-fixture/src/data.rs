@@ -14,6 +14,8 @@ const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.jso
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
+const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
+const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
 const WORKLIST_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.empty.json");
 const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.json");
@@ -41,6 +43,7 @@ struct Views {
     requests: Value,
     proposals: Value,
     review: Value,
+    local: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -58,6 +61,7 @@ fn full() -> Views {
         requests: load(REQUESTS),
         proposals: load(PROPOSALS),
         review: load(REVIEW),
+        local: load(LOCAL),
     }
 }
 
@@ -69,6 +73,7 @@ fn empty() -> Views {
         requests: load(REQUESTS_EMPTY),
         proposals: load(PROPOSALS_EMPTY),
         review: load(REVIEW_EMPTY),
+        local: load(LOCAL_EMPTY),
         ..full()
     }
 }
@@ -300,6 +305,9 @@ fn serve(views: &Views) -> Table {
         put(format!("/view/top/{ws}"), &top);
         put(format!("/view/turns/{ws}"), &turns);
         put(format!("/view/agent/{ws}"), &agent);
+        let mut local = views.local.clone();
+        set(&mut local, "ws", json!(ws));
+        put(format!("/view/local/{ws}"), &local);
     }
     table
 }
@@ -320,6 +328,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
+        "/view/local/ws1",
     ] {
         table.insert(
             path.to_owned(),
@@ -378,6 +387,8 @@ mod tests {
             vec![
                 "/view/agent/ws1",
                 "/view/agent/ws2",
+                "/view/local/ws1",
+                "/view/local/ws2",
                 "/view/proposals",
                 "/view/prs/prs",
                 "/view/prs/reviews",
@@ -445,8 +456,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 11]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 11]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 12]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 12]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

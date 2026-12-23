@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use ob_turn::diffcache::{MIN_CONTEXT, read_cached_diff};
 use ob_turn::ring;
@@ -143,6 +144,38 @@ fn both_seeds_give_the_same_tree_id() {
         worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
         worktree_tree(dir.path(), &options(Seed::Head)).expect("a head tree"),
         "tree id"
+    );
+}
+
+#[test]
+fn a_same_size_edit_made_as_the_index_was_written_is_in_the_tree() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    repo(dir).unwrap();
+    let then = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    let stamp = |name: &str| {
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.join(name))
+            .unwrap();
+        file.set_modified(then).unwrap();
+    };
+    // ctime cannot be set, so take it out of the comparison
+    git(dir, &["config", "core.trustctime", "false"]).unwrap();
+    put(dir, "racy.txt", "one\n").unwrap();
+    stamp("racy.txt");
+    git(dir, &["add", "racy.txt"]).unwrap();
+    stamp(".git/index");
+    put(dir, "racy.txt", "two\n").unwrap();
+    stamp("racy.txt");
+
+    let tree = worktree_tree(dir, &options(Seed::Index)).unwrap();
+
+    assert_eq!(
+        git(dir, &["show", &format!("{tree}:racy.txt")])
+            .unwrap()
+            .trim(),
+        "two"
     );
 }
 
