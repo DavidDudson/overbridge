@@ -23,11 +23,13 @@ pub enum Scenario {
     OldServer,
     /// The connection is accepted and dropped without a reply.
     Offline,
+    /// One workspace in each sidebar group, with everything a card shows.
+    Groups,
 }
 
 impl Scenario {
     /// Every scenario, in the order the palette lists them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -38,6 +40,7 @@ impl Scenario {
         Self::Errors,
         Self::OldServer,
         Self::Offline,
+        Self::Groups,
     ];
 
     /// The name `OB_GUI_STUB` and the palette use.
@@ -54,6 +57,7 @@ impl Scenario {
             Self::Errors => "errors",
             Self::OldServer => "old-server",
             Self::Offline => "offline",
+            Self::Groups => "groups",
         }
     }
 
@@ -86,7 +90,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, errors, old-server, offline"
+            "full, empty, many, long, unicode, waiting, ci-failing, errors, old-server, offline, groups"
         );
     }
 }

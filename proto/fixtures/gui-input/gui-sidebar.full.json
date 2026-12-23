@@ -50,5 +50,19 @@
       "edits": 3,
       "errors": 0
     }
+  },
+  "tops": {
+    "ws1": {
+      "headline": "1 feat(app): add x",
+      "title": "feat(app): add x",
+      "priority": "normal",
+      "priorityIcon": "P"
+    }
+  },
+  "contexts": {
+    "ws1": {
+      "pct": 62,
+      "compacted": false
+    }
   }
 }

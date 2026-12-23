@@ -68,6 +68,17 @@ fn sidebar_world(meta: &Path) -> Res {
     for (ws, turn) in field(&input, "turns")?.as_object().ok_or("turns")? {
         put(meta, &format!("agent/{ws}.turn.json"), turn)?;
     }
+    for (ws, top) in field(&input, "tops")?.as_object().ok_or("tops")? {
+        put(meta, &format!("top/{ws}.json"), top)?;
+    }
+    for (ws, context) in field(&input, "contexts")?.as_object().ok_or("contexts")? {
+        let mut file = context.clone();
+
+        file.as_object_mut()
+            .ok_or("context")?
+            .insert("at".to_owned(), serde_json::json!(1_760_000_000_000_u64));
+        put(meta, &format!("context/{ws}.json"), &file)?;
+    }
 
     Ok(())
 }
