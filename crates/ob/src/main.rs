@@ -1000,6 +1000,15 @@ fn own_command() -> Vec<String> {
         )
 }
 
+/// The idempotency key of one press: the decision it names and the instant it was made.
+fn press_key(ws: &str, id: u64, rev: u64, verdict: &str) -> String {
+    let pressed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+
+    format!("{ws}:{id}:{rev}:{verdict}:{pressed}")
+}
+
 /// Asks the daemon to decide a proposal, as the person who holds its human token. With no daemon, no token or a refusal the
 /// proposal stays pending and the error says why.
 ///
@@ -1033,10 +1042,7 @@ fn decide_remote(
     }
 
     // each press is its own request: the daemon answers a repeated key with the old answer and runs nothing
-    let pressed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    let key = format!("{ws}:{id}:{rev}:{verdict}:{pressed}");
+    let key = press_key(ws, id, rev, verdict);
     let sent = obd_client::send_human_action(
         client,
         (&format!("tui-{}", std::process::id()), &key),
@@ -1596,4 +1602,19 @@ fn served(
         .unwrap_or_default();
 
     Some(served.code)
+}
+
+#[cfg(test)]
+mod press_key_tests {
+    use super::press_key;
+
+    #[test]
+    fn pressing_the_same_decision_again_is_a_new_request() {
+        let first = press_key("w1", 1, 0, "approve");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        let second = press_key("w1", 1, 0, "approve");
+
+        assert!(first.starts_with("w1:1:0:approve:"), "{first}");
+        assert_ne!(first, second);
+    }
 }
