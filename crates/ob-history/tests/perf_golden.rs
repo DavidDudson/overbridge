@@ -156,3 +156,44 @@ fn a_malformed_deps_file_fails_and_writes_nothing() -> anyhow::Result<()> {
     assert!(!target.exists());
     Ok(())
 }
+
+#[test]
+fn tasks_are_live_counts_then_the_last_record_of_each_removed_workspace() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let history = dir.path().join("history");
+    fs::create_dir_all(&history).unwrap_or_else(|err| panic!("{err}"));
+    let record = |at: f64, left: u64| {
+        format!(
+            "{{\"kind\":\"tasks\",\"at\":{at},\"counts\":{{\"left\":{left},\"blocked\":0,\"acsMet\":0,\"acsSkipped\":0,\"acsOpen\":0}}}}\n"
+        )
+    };
+    for (ws, text) in [
+        ("live", record(NOW, 9)),
+        ("gone", record(NOW - 2.0, 5) + &record(NOW - 1.0, 4)),
+        ("old", record(NOW - 7_200_000.0, 3)),
+    ] {
+        fs::write(history.join(format!("{ws}.jsonl")), text).unwrap_or_else(|err| panic!("{err}"));
+    }
+    let deps: Deps = serde_json::from_value(serde_json::json!({
+        "usageGapMs": 1,
+        "prices": null,
+        "maxParallel": null,
+        "workingHours": null,
+        "idleDays": 7,
+        "tasks": {
+            "live": {"left": 2, "blocked": 1, "acsMet": 1, "acsSkipped": 0, "acsOpen": 3},
+            "none": null,
+        },
+    }))
+    .unwrap_or_else(|err| panic!("{err}"));
+
+    let views = perf::compute(dir.path(), &deps, NOW).unwrap_or_else(|err| panic!("{err}"));
+
+    assert_eq!(
+        views["windows"]["1h"]["tasks"],
+        serde_json::json!([
+            {"ws": "live", "left": 2, "blocked": 1, "acsMet": 1, "acsSkipped": 0, "acsOpen": 3, "removed": false},
+            {"ws": "gone", "left": 4, "blocked": 0, "acsMet": 0, "acsSkipped": 0, "acsOpen": 0, "removed": true},
+        ])
+    );
+}

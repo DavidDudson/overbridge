@@ -2,7 +2,7 @@
 
 use ob_perf::{
     CheckPressure, CommandRow, CycleRow, DashboardExtra, DenialRow, IdleWorkspace, PrRow,
-    ReclaimRow, StageTally, Summary, dashboard_view,
+    ReclaimRow, StageTally, Summary, TaskRow, dashboard_view,
 };
 use ob_table::SortState;
 use pretty_assertions::assert_eq;
@@ -103,6 +103,7 @@ fn every_case_draws_what_the_typescript_drew() {
                 idle: &extra.idle,
                 idle_days: extra.idle_days,
                 stages: &extra.stages,
+                tasks: &[],
                 reclaims: &extra.reclaims,
                 denials: &extra.denials,
                 commands: &case.commands,
@@ -121,4 +122,51 @@ fn every_case_draws_what_the_typescript_drew() {
             case.name
         );
     }
+}
+
+#[test]
+fn the_tasks_section_lists_each_workspace_and_marks_removed_ones() {
+    let tasks: Vec<TaskRow> = serde_json::from_str(
+        r#"[{"ws":"live","left":2,"blocked":1,"acsMet":1,"acsSkipped":1,"acsOpen":3},
+            {"ws":"gone","left":1,"removed":true}]"#,
+    )
+    .unwrap();
+
+    let view = dashboard_view(
+        &Summary::default(),
+        0,
+        DashboardExtra {
+            sorts: &[],
+            focus: None,
+            prs: &[],
+            cycles: &[],
+            pressure: None,
+            idle: &[],
+            idle_days: None,
+            stages: &[],
+            tasks: &tasks,
+            reclaims: &[],
+            denials: &[],
+            commands: &[],
+            now: 0,
+        },
+    );
+
+    let start = view
+        .tables
+        .iter()
+        .find(|table| table.id == "tasks")
+        .unwrap()
+        .line;
+    let text = view.lines[start..].join("\n");
+    assert!(
+        text.contains("live                          left   2  blocked   1  AC 1/4 · 1 skipped"),
+        "{text}"
+    );
+    assert!(
+        text.contains("gone                          left   1  blocked   0  AC 0/0  (removed)"),
+        "{text}"
+    );
+    assert!(!text.contains("\u{1b}[2mlive"), "{text}");
+    assert!(text.contains("\u{1b}[2mgone"), "{text}");
 }

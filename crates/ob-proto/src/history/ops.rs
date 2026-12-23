@@ -1,5 +1,6 @@
 //! Check, stage, reclaim, denial, audit, request, hook, job and engine-error records.
 
+use crate::gui::TaskCounts;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
@@ -117,6 +118,15 @@ pub struct CheckRecord {
     pub limit_s: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nx: Option<NxStats>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A workspace's task counts changed. Counts only: a title or note never enters history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TasksRecord {
+    pub at: u64,
+    pub counts: TaskCounts,
     #[serde(flatten)]
     pub extra: Extra,
 }

@@ -23,6 +23,7 @@ use ob_history::ordered::Ordered;
 use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
 use ob_history::{hooks, lsp, store};
+use ob_proto::gui::TaskCounts;
 
 mod export_cmd;
 mod links;
@@ -275,13 +276,38 @@ impl fmt::Display for Declined {
     }
 }
 
+/// Sums the task rows of one state record. The caller supplies it: the rules live in `ob-task`, a layer this crate cannot
+/// depend on.
+pub type CountTasks = fn(&[Value]) -> Option<TaskCounts>;
+
+/// Every workspace of `state.json` with its task counts; empty when the file cannot be read.
+fn task_counts(meta: &Path, count: CountTasks) -> Vec<(String, Option<TaskCounts>)> {
+    let state: Option<Value> = std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let workspaces = state
+        .as_ref()
+        .and_then(|state| state.get("workspaces"))
+        .and_then(Value::as_object);
+
+    workspaces
+        .into_iter()
+        .flatten()
+        .map(|(ws, record)| {
+            let rows = record.get("tasks").and_then(Value::as_array);
+
+            (ws.clone(), rows.and_then(|rows| count(rows)))
+        })
+        .collect()
+}
+
 /// Rebuild `<meta>/perf.json` as `refreshPerf` does (`src/perf-cache.ts`).
 ///
 /// The deps the TypeScript side reads (root prices and settings, the links of every workspace with history, claims, the queue cap) are read here, then every view is computed and written by rename.
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
+pub fn refresh_perf(meta: &Path, count: CountTasks) -> Result<(), Declined> {
     let root = meta
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
@@ -309,6 +335,7 @@ pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
+        tasks: Ordered::from_entries(task_counts(meta, count)),
     };
     let views =
         ob_history::perf::compute(meta, &deps, now).map_err(|err| Declined(err.to_string()))?;
@@ -540,6 +567,7 @@ fn answer(
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims,
+        tasks: Ordered::default(),
     };
     let env = Env {
         meta,

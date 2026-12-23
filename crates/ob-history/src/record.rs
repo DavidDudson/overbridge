@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_proto::gui::TaskCounts;
 use serde::Deserialize;
 
 use crate::ordered::Ordered;
@@ -324,6 +325,13 @@ pub struct Stage {
     pub from: Option<String>,
 }
 
+/// The workspace's task counts changed.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Tasks {
+    pub at: f64,
+    pub counts: TaskCounts,
+}
+
 /// `ReclaimRecord`: the reclaimer (or the machine loop) acted on this workspace's processes.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Reclaim {
@@ -473,6 +481,8 @@ pub enum Record {
     ReviewOutcome(ReviewOutcome),
     #[serde(rename = "stage")]
     Stage(Stage),
+    #[serde(rename = "tasks")]
+    Tasks(Tasks),
     #[serde(rename = "reclaim")]
     Reclaim(Reclaim),
     #[serde(rename = "denial")]
@@ -508,6 +518,7 @@ impl Record {
             Self::Review(row) => row.fields.at,
             Self::ReviewOutcome(row) => row.at,
             Self::Stage(row) => row.at,
+            Self::Tasks(row) => row.at,
             Self::Reclaim(row) => row.at,
             Self::Denial(row) => row.at,
             Self::Audit(row) | Self::Hook(row) => row.at,

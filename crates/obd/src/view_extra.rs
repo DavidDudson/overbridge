@@ -55,7 +55,7 @@ fn perf_at(meta: &Path, now_ms: u64) -> Option<PerfIn> {
 pub(crate) fn stats(meta: &Path, now_ms: u64) -> Result<Value, Unreadable> {
     let perf = perf_at(meta, now_ms).or_else(|| {
         // a rebuild the port declines leaves what is there, as an unreadable cache leaves `loadPerf` computing nothing here
-        ob_history_native::refresh_perf(meta)
+        ob_history_native::refresh_perf(meta, ob_task::counts_of)
             .inspect_err(|why| tracing::warn!(error = %why, "could not rebuild perf.json"))
             .ok()?;
         perf_at(meta, u64::MAX / 2)

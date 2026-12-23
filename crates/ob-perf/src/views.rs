@@ -6,7 +6,8 @@ use serde::Deserialize;
 
 use crate::{
     CheckPressure, CommandRow, CycleRow, DenialRow, ErrorRow, IdleWorkspace, LimitsView,
-    MachineView, PrRow, ReclaimRow, RepoSummary, StageTally, Summary, UsageRow, WorkspaceSummary,
+    MachineView, PrRow, ReclaimRow, RepoSummary, StageTally, Summary, TaskRow, UsageRow,
+    WorkspaceSummary,
 };
 
 /// The window labels of `perf.json`, shortest first.
@@ -24,6 +25,7 @@ pub struct Window {
     pub cycles: Vec<CycleRow>,
     pub pressure: CheckPressure,
     pub stages: Vec<StageTally>,
+    pub tasks: Vec<TaskRow>,
     pub reclaims: Vec<ReclaimRow>,
     pub denials: Vec<DenialRow>,
     pub usage: Vec<UsageRow>,

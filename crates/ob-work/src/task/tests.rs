@@ -93,3 +93,25 @@ fn every_repeat_of_after_is_a_dependency() {
         json!([1, 2])
     );
 }
+
+#[test]
+fn history_gets_the_counts_only_when_they_change() {
+    let (dir, env) = root();
+
+    go(&env, &["add", "secret title"]);
+    go(&env, &["add", "--kind", "ac", "works"]);
+    go(&env, &["add", "--after", "9", "refused"]);
+    go(&env, &["start", "1"]);
+
+    let history =
+        std::fs::read_to_string(dir.path().join(".overbridge/history/w.jsonl")).expect("history");
+    assert_eq!(
+        history,
+        concat!(
+            r#"{"kind":"tasks","at":0,"counts":{"left":1,"blocked":0,"acsMet":0,"acsSkipped":0,"acsOpen":0}}"#,
+            "\n",
+            r#"{"kind":"tasks","at":0,"counts":{"left":1,"blocked":0,"acsMet":0,"acsSkipped":0,"acsOpen":1}}"#,
+            "\n",
+        )
+    );
+}

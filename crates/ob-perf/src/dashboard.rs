@@ -730,6 +730,7 @@ pub fn dashboard_view(
         && checks.count == 0.0
         && builder.extra.commands.is_empty()
         && builder.extra.stages.is_empty()
+        && builder.extra.tasks.is_empty()
         && builder.extra.reclaims.is_empty()
         && builder.extra.denials.is_empty()
     {

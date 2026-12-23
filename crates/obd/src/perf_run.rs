@@ -119,9 +119,11 @@ fn now_ms() -> i64 {
 impl Inner {
     async fn rebuild(self: Arc<Self>) -> Result<i64, String> {
         let meta = self.meta.clone();
-        let built = tokio::task::spawn_blocking(move || ob_history_native::refresh_perf(&meta))
-            .await
-            .map_err(|err| err.to_string())?;
+        let built = tokio::task::spawn_blocking(move || {
+            ob_history_native::refresh_perf(&meta, ob_task::counts_of)
+        })
+        .await
+        .map_err(|err| err.to_string())?;
 
         let failed = built.as_ref().err().map(|why| why.0.clone());
         if let Some(error) = &failed {
