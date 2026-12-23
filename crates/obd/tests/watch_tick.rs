@@ -393,6 +393,25 @@ fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()>
 }
 
 #[test]
+fn a_failed_delivery_is_forgotten_once_nothing_is_left_to_send() -> Res<()> {
+    let mut file = fake(
+        state(watching(json!({
+            "failure": "no tab", "failedAt": "2026-12-01T00:00:00.000Z",
+        })))?,
+        vec![row(json!({ "mergeable": "MERGEABLE" }))?],
+    );
+
+    let report = tick(&mut file);
+
+    assert_eq!(report.not_watched, Vec::<(String, String)>::new());
+    assert_eq!(
+        file.state.watching.as_ref().unwrap()["acme/app#7"].failure,
+        None
+    );
+    Ok(())
+}
+
+#[test]
 fn a_stale_pr_list_fires_and_drops_nothing() -> Res<()> {
     let mut file = fake(state(watching(json!({})))?, vec![]);
     file.rows = None;

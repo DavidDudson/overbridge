@@ -734,6 +734,17 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let armed = self.rearm(&firing);
         let triggers = triggers_for(&armed, row, &self.config.bots, &pass.gates.of_row(row));
         let now = self.port.now();
+        // nothing is left to send, so the failed task is moot; an UNKNOWN merge state may still be a conflict
+        if triggers.is_empty()
+            && entry.failure.is_some()
+            && row.mergeable.as_deref() != Some("UNKNOWN")
+        {
+            self.settle(key, &|elem| WatchEntry {
+                failure: None,
+                failed_at: None,
+                ..elem.clone()
+            });
+        }
         if self.held_back(&firing, &triggers, &run.messaged, now) {
             return;
         }
