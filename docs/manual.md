@@ -297,10 +297,9 @@ agent-roles:
   implementer: { model: claude-opus-5-6, effort: high }
   reviewer: { model: claude-opus-5-6, effort: high }
   check-wake: { model: claude-sonnet-5-6, effort: low }
-  summaries: { model: claude-sonnet-5-6, effort: low }
 ```
 
-`orchestrator` applies when an orchestration tab starts, `implementer` to every workspace agent (`start`, `relaunch`, `up`, `tab`, `thaw`) and `reviewer` to the `default`-model personas of a review panel (`review plan` prints it as `reviewerRole`). `implementer` applies to Claude agents only. `check-wake`, `summaries` and `dependency-bumps` are accepted and reserved: nothing reads them yet. A model or effort from `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replaces the role's. A role takes effect when an agent starts: change it, then relaunch, never mid-session, since thinking blocks carry over only between models of the same family. Unset roles change nothing. Builds older than the one that added `agent-roles` reject the key.
+`orchestrator` applies when an orchestration tab starts, `implementer` to every workspace agent (`start`, `relaunch`, `up`, `tab`, `thaw`) and `reviewer` to the `default`-model personas of a review panel (`review plan` prints it as `reviewerRole`). `check-wake` applies when a finished check thaws an iceboxed workspace or reopens its closed agent; the conversation resumes, and a field it leaves unset comes from `implementer`. A result typed into a running agent changes nothing. The agent keeps the role, across restarts, until the next `relaunch`, `thaw` or tab reopen; an agent the server hosts keeps it through a relaunch too, until its tab is reopened. `implementer` and `check-wake` apply to Claude agents only. A model or effort from `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replaces the role's. A role takes effect when an agent starts: change it, then relaunch, never mid-session, since thinking blocks carry over only between models of the same family. Unset roles change nothing. Builds older than the one that added `agent-roles` reject the key.
 
 `overbridge claude <name>` supervises the agent. A relaunch signals the supervisor, which stops the agent and every
 process under it (SIGTERM, then SIGKILL after 10 seconds) and starts it again. A tab whose agent was started by an older

@@ -64,17 +64,14 @@
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" }, "agy": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake, summaries, dependency-bumps. orchestrator, implementer (Claude agents only) and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts; check-wake, summaries and dependency-bumps are accepted and reserved, nothing reads them yet. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer (Claude agents only) and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake (Claude agents only) is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result typed into a running agent changes nothing. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "orchestrator": { "$ref": "#/$defs/agent-role" },
         "implementer": { "$ref": "#/$defs/agent-role" },
         "reviewer": { "$ref": "#/$defs/agent-role" },
-        "check-wake": { "$ref": "#/$defs/agent-role" },
-        "summaries": { "$ref": "#/$defs/agent-role" },
-        "dependency-bumps": { "$ref": "#/$defs/agent-role" }
-      }
+        "check-wake": { "$ref": "#/$defs/agent-role" }      }
     },
     "mods-dir": {
       "description": "The folder `overbridge mods` installs Claude Code mods into; every workspace Claude loads each mod in it. Absolute, ~/-relative or relative to the root. Root-only. Default: mods in Claude's config folder (~/.claude/mods).",

@@ -4,6 +4,7 @@
 pub use ob_launch::{AgentInvocation, InvocationError, Vars};
 
 use ob_cli::Env;
+use ob_ws::LaunchRole;
 
 use crate::Io;
 use crate::failure::Failure;
@@ -22,8 +23,14 @@ pub fn agent_invocation(
     extra: &[String],
     process_env: &Vars,
 ) -> Result<AgentInvocation, InvocationError> {
-    ob_launch::invoke(&mut ctx_of(env, io).site(), ws, extra, process_env)
-        .map_err(InvocationError::of)
+    ob_launch::invoke(
+        &mut ctx_of(env, io).site(),
+        ws,
+        LaunchRole::Implementer,
+        extra,
+        process_env,
+    )
+    .map_err(InvocationError::of)
 }
 
 /// The agent's first launch (`firstLaunch`): `--continue` stays only when the agent has a conversation to resume.
@@ -54,8 +61,9 @@ pub(crate) fn first_launch_in(
 pub(crate) fn invoke(
     ctx: &mut Ctx<'_>,
     ws: &str,
+    role: LaunchRole,
     extra: &[String],
     process_env: &Vars,
 ) -> Result<AgentInvocation, Failure> {
-    ob_launch::invoke(&mut ctx.site(), ws, extra, process_env)
+    ob_launch::invoke(&mut ctx.site(), ws, role, extra, process_env)
 }

@@ -1,6 +1,7 @@
 //! `overbridge new <name> [-r repo]... [--agent claude|agy]`: an empty workspace, its trust, files and worktrees, then its
 //! background tab (`createWorkspace` in `src/commands.ts`).
 
+use ob_ws::LaunchRole;
 use std::path::Path;
 
 use ob_mux::TabFocus;
@@ -212,6 +213,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             prompt: None,
             resume: false,
             focus: TabFocus::Background,
+            role: LaunchRole::Implementer,
         },
     )?;
     drop(writeln!(ctx.out, "{name}"));
