@@ -533,12 +533,23 @@ fn tooltips(theme: &Theme) -> Vec<AnyElement> {
         Tooltip::new(
             "gallery-tooltip-focus",
             "New thread",
-            button("gallery-tooltip-button").show_focus(true),
+            button("gallery-tooltip-button").untipped().show_focus(true),
             theme,
         )
         .key("n")
         .show_focus(true)
         .into_any_element(),
+        div()
+            .w(px(NAME_WIDTH))
+            .child(Tooltip::new(
+                "gallery-tooltip-cut",
+                "Rebase the branch onto main and rerun the checks",
+                div()
+                    .truncate()
+                    .child("Rebase the branch onto main and rerun the checks"),
+                theme,
+            ))
+            .into_any_element(),
     ]
 }
 
