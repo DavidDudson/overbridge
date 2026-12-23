@@ -77,8 +77,7 @@ impl Exec for StubTmux {
 
 /// What the `new` cases keep after the scaffold: the trust files, as `record.sh` lists them.
 fn trust_files(root: &Path) -> String {
-    ["claude-config/.claude.json"]
-        .iter()
+    std::iter::once("claude-config/.claude.json")
         .filter_map(|file| {
             std::fs::read_to_string(root.join(file))
                 .ok()
