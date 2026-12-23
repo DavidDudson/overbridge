@@ -65,7 +65,7 @@ impl StatsPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(stats) = self.slot.model() else {
             if out.is_empty() {
-                out.push(ViewLine::plain("no stats yet", Token::MutedForeground));
+                out.push(ViewLine::plain("no stats yet", Token::InkMuted));
             }
             return out;
         };
@@ -81,7 +81,7 @@ impl StatsPane {
                 "{:<KEY_WIDTH$} {:>8} {:>8} {:>8} {:>7} {:>6}  actioned",
                 "", "findings", "actioned", "not", "pending", "noise"
             ),
-            Token::MutedForeground,
+            Token::InkMuted,
         ));
         // The key reads A to Z; every count reads biggest first.
         let order = sort.map(|(column, _name)| (column, column != Column::Key));
@@ -91,29 +91,26 @@ impl StatsPane {
 
         let given = reasons(stats);
         if !given.is_empty() {
-            out.push(ViewLine::plain("", Token::Foreground));
-            out.push(ViewLine::plain(
-                "not actioned because",
-                Token::MutedForeground,
-            ));
+            out.push(ViewLine::plain("", Token::Ink));
+            out.push(ViewLine::plain("not actioned because", Token::InkMuted));
             out.extend(given.iter().map(|row| {
                 ViewLine::plain(
                     format!("{:>6}  {}", row.count, clean(&row.reason)),
-                    Token::Foreground,
+                    Token::Ink,
                 )
             }));
         }
         let idle_rows = idle(stats);
         if !idle_rows.is_empty() {
-            out.push(ViewLine::plain("", Token::Foreground));
+            out.push(ViewLine::plain("", Token::Ink));
             out.push(ViewLine::plain(
                 format!("idle {} days or more", stats.idle_days),
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
             out.extend(idle_rows.iter().map(|row| {
                 ViewLine::plain(
                     format!("{:>6}d  {}", row.idle_days, clean(&row.ws)),
-                    Token::Warning,
+                    Token::StatusAttention,
                 )
             }));
         }
@@ -132,17 +129,14 @@ fn tabs(active: usize, sort: Option<&str>) -> ViewLine {
         .enumerate()
         .map(|(index, (_which, name))| {
             if index == active {
-                Span::new(format!("[{name}] "), Token::Accent)
+                Span::new(format!("[{name}] "), Token::InkBright)
             } else {
-                Span::new(format!(" {name}  "), Token::MutedForeground)
+                Span::new(format!(" {name}  "), Token::InkMuted)
             }
         })
         .collect();
     if let Some(name) = sort {
-        spans.push(Span::new(
-            format!(" sorted by {name}"),
-            Token::MutedForeground,
-        ));
+        spans.push(Span::new(format!(" sorted by {name}"), Token::InkMuted));
     }
 
     ViewLine {
@@ -167,17 +161,20 @@ fn stat_line(line: &StatLine<'_>) -> ViewLine {
 
     ViewLine {
         spans: vec![
-            Span::new(format!("{key:<KEY_WIDTH$} "), Token::Foreground),
+            Span::new(format!("{key:<KEY_WIDTH$} "), Token::Ink),
             Span::new(
                 format!(
                     "{:>8} {:>8} {:>8} {:>7} ",
                     row.findings, row.actioned, row.not_actioned, row.pending
                 ),
-                Token::MutedForeground,
+                Token::InkMuted,
             ),
-            Span::new(format!("{:>6}  ", pct(line.noise_pct)), Token::Warning),
-            Span::new(bar, Token::Success),
-            Span::new(format!(" {}", pct(line.actioned_pct)), Token::Success),
+            Span::new(
+                format!("{:>6}  ", pct(line.noise_pct)),
+                Token::StatusAttention,
+            ),
+            Span::new(bar, Token::StatusDone),
+            Span::new(format!(" {}", pct(line.actioned_pct)), Token::StatusDone),
         ],
         selected: false,
     }

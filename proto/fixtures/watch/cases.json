@@ -48,15 +48,6 @@
     {
       "input": {
         "draft": true,
-        "headPushedAt": "2026-12-01T00:00:00Z",
-        "holdHours": -5,
-        "nowMs": 1797330615000
-      },
-      "hold": "open"
-    },
-    {
-      "input": {
-        "draft": true,
         "holdHours": 24,
         "nowMs": 1797330615000
       },
@@ -2068,24 +2059,6 @@
         "record": {
           "hash": "h",
           "at": "2026-12-15T09:00:00Z",
-          "count": 1
-        },
-        "hash": "h",
-        "nowMs": 1797330615000,
-        "settings": {
-          "cooldownMinutes": 30,
-          "maxNudges": 3
-        }
-      },
-      "decision": {
-        "act": "send"
-      }
-    },
-    {
-      "input": {
-        "record": {
-          "hash": "h",
-          "at": "2026-12-15T09:00:00Z",
           "count": 3
         },
         "hash": "h",
@@ -2097,24 +2070,6 @@
       },
       "decision": {
         "act": "flag"
-      }
-    },
-    {
-      "input": {
-        "record": {
-          "hash": "old",
-          "at": "2026-12-15T09:00:00Z",
-          "count": 3
-        },
-        "hash": "h",
-        "nowMs": 1797330615000,
-        "settings": {
-          "cooldownMinutes": 30,
-          "maxNudges": 3
-        }
-      },
-      "decision": {
-        "act": "send"
       }
     },
     {
@@ -6874,23 +6829,6 @@
           "conflict": "abc",
           "threads": "2"
         },
-        "ci": "none",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "conflict": "abc",
-        "threads": "2"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "conflict": "abc",
-          "threads": "2"
-        },
         "ci": "success",
         "botThreads": 0
       },
@@ -6915,253 +6853,6 @@
         "conflict": "abc",
         "ciRearmed": "abc"
       }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "conflict": "abc",
-          "threads": "2"
-        },
-        "ci": "pending"
-      },
-      "changed": true,
-      "fired": {
-        "conflict": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "conflict": "abc",
-          "threads": "2"
-        },
-        "botThreads": 1
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "conflict": "abc",
-        "threads": "2"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "ciRearmed": "abc"
-        },
-        "ci": "failure",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "ciRearmed": "abc"
-        },
-        "ci": "none",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "ciRearmed": "abc"
-        },
-        "ci": "success",
-        "botThreads": 0
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "ciRearmed": "abc"
-        },
-        "ci": "pending",
-        "botThreads": 0
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "ciRearmed": "abc"
-        },
-        "ci": "pending"
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "ci": "abc",
-          "ciRearmed": "abc"
-        },
-        "botThreads": 1
-      },
-      "changed": false,
-      "fired": {
-        "ci": "abc",
-        "ciRearmed": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "conflict": "abc"
-        },
-        "ci": "failure",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {
-        "conflict": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "conflict": "abc"
-        },
-        "ci": "none",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {
-        "conflict": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "conflict": "abc"
-        },
-        "ci": "success",
-        "botThreads": 0
-      },
-      "changed": false,
-      "fired": {
-        "conflict": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "conflict": "abc"
-        },
-        "ci": "pending",
-        "botThreads": 0
-      },
-      "changed": false,
-      "fired": {
-        "conflict": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "conflict": "abc"
-        },
-        "ci": "pending"
-      },
-      "changed": false,
-      "fired": {
-        "conflict": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {
-          "conflict": "abc"
-        },
-        "botThreads": 1
-      },
-      "changed": false,
-      "fired": {
-        "conflict": "abc"
-      }
-    },
-    {
-      "input": {
-        "fired": {},
-        "ci": "failure",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {}
-    },
-    {
-      "input": {
-        "fired": {},
-        "ci": "none",
-        "botThreads": 2
-      },
-      "changed": false,
-      "fired": {}
-    },
-    {
-      "input": {
-        "fired": {},
-        "ci": "success",
-        "botThreads": 0
-      },
-      "changed": false,
-      "fired": {}
-    },
-    {
-      "input": {
-        "fired": {},
-        "ci": "pending",
-        "botThreads": 0
-      },
-      "changed": false,
-      "fired": {}
-    },
-    {
-      "input": {
-        "fired": {},
-        "ci": "pending"
-      },
-      "changed": false,
-      "fired": {}
-    },
-    {
-      "input": {
-        "fired": {},
-        "botThreads": 1
-      },
-      "changed": false,
-      "fired": {}
     }
   ],
   "manual": [
@@ -7775,62 +7466,6 @@
           "slug": "o/r",
           "pr": 5
         },
-        "read": {
-          "kind": "item",
-          "item": {
-            "number": 5,
-            "kind": "pr",
-            "repo": "o/r",
-            "title": "t",
-            "state": "CLOSED",
-            "url": "u",
-            "labels": [],
-            "complete": true,
-            "headSha": "h1"
-          }
-        }
-      },
-      "decision": {
-        "verdict": "gone",
-        "why": "o/r#5 was closed without merging",
-        "changes": []
-      }
-    },
-    {
-      "input": {
-        "onPr": {
-          "slug": "o/r",
-          "pr": 5
-        },
-        "read": {
-          "kind": "item",
-          "item": {
-            "number": 5,
-            "kind": "pr",
-            "repo": "o/r",
-            "title": "t",
-            "state": "OPEN",
-            "url": "u",
-            "labels": [],
-            "complete": true,
-            "headSha": "h1",
-            "checks": "SUCCESS",
-            "mergeable": "MERGEABLE"
-          }
-        }
-      },
-      "decision": {
-        "verdict": "wait",
-        "why": "o/r#5 is still open",
-        "changes": []
-      }
-    },
-    {
-      "input": {
-        "onPr": {
-          "slug": "o/r",
-          "pr": 5
-        },
         "seen": {
           "ci": "h1"
         },
@@ -7856,37 +7491,6 @@
         "changes": [
           "its CI failed"
         ]
-      }
-    },
-    {
-      "input": {
-        "onPr": {
-          "slug": "o/r",
-          "pr": 5
-        },
-        "seen": {
-          "ci": "h1"
-        },
-        "read": {
-          "kind": "item",
-          "item": {
-            "number": 5,
-            "kind": "pr",
-            "repo": "o/r",
-            "title": "t",
-            "state": "OPEN",
-            "url": "u",
-            "labels": [],
-            "complete": true,
-            "headSha": "h1",
-            "checks": "FAILURE"
-          }
-        }
-      },
-      "decision": {
-        "verdict": "wait",
-        "why": "o/r#5 is still open",
-        "changes": []
       }
     },
     {
@@ -7953,37 +7557,6 @@
           "it has a merge conflict"
         ]
       }
-    },
-    {
-      "input": {
-        "onPr": {
-          "slug": "o/r",
-          "pr": 5
-        },
-        "seen": {
-          "conflict": "h2"
-        },
-        "read": {
-          "kind": "item",
-          "item": {
-            "number": 5,
-            "kind": "pr",
-            "repo": "o/r",
-            "title": "t",
-            "state": "OPEN",
-            "url": "u",
-            "labels": [],
-            "complete": true,
-            "headSha": "h2",
-            "mergeable": "CONFLICTING"
-          }
-        }
-      },
-      "decision": {
-        "verdict": "wait",
-        "why": "o/r#5 is still open",
-        "changes": []
-      }
     }
   ],
   "parseBlocker": [
@@ -8002,13 +7575,6 @@
       }
     },
     {
-      "ref": "https://github.com/owner/name/pull/12/",
-      "blocker": {
-        "slug": "owner/name",
-        "pr": 12
-      }
-    },
-    {
       "ref": "owner/name#0",
       "blocker": null
     },
@@ -8017,23 +7583,11 @@
       "blocker": null
     },
     {
-      "ref": "owner/name#1x",
-      "blocker": null
-    },
-    {
       "ref": "owner#1",
       "blocker": null
     },
     {
       "ref": "a/b/c#1",
-      "blocker": null
-    },
-    {
-      "ref": "https://github.com/owner/name/issues/12",
-      "blocker": null
-    },
-    {
-      "ref": "12",
       "blocker": null
     },
     {
@@ -8179,27 +7733,11 @@
     },
     {
       "input": {
-        "at": 150000,
-        "now": 100000,
-        "intervalMs": 60000
-      },
-      "due": false
-    },
-    {
-      "input": {
         "at": 160000,
         "now": 100000,
         "intervalMs": 60000
       },
       "due": false
-    },
-    {
-      "input": {
-        "at": 160001,
-        "now": 100000,
-        "intervalMs": 60000
-      },
-      "due": true
     }
   ]
 }

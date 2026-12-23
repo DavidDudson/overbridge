@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use ob_action::{Action, DiffView};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
+use ob_gui_api::metrics::text;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
@@ -107,16 +108,10 @@ impl Diffs {
     /// The pane of `workspace`, reloading its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
         let files = self.files_of(workspace)?;
-        let pane = self.panes.entry(workspace.to_owned()).or_insert_with(|| {
-            DiffPane::new(
-                Vec::new(),
-                self.theme.clone(),
-                DiffConfig {
-                    font_family: crate::fonts::MONO.into(),
-                    ..DiffConfig::default()
-                },
-            )
-        });
+        let pane = self
+            .panes
+            .entry(workspace.to_owned())
+            .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
         pane.set_files(files);
         Ok(pane)
     }
@@ -180,6 +175,17 @@ impl Diffs {
     /// The pane of `workspace` once opened.
     pub(crate) fn get(&mut self, workspace: &str) -> Option<&mut DiffPane> {
         self.panes.get_mut(workspace)
+    }
+}
+
+/// The diff pane in the code style, with the bundled monospace face and ligatures on.
+fn pane_config() -> DiffConfig {
+    DiffConfig {
+        font_family: crate::fonts::MONO.into(),
+        font_size: f32::from(text::CODE.size),
+        row_height: text::CODE.line_height,
+        ligatures: true,
+        ..DiffConfig::default()
     }
 }
 
@@ -263,6 +269,21 @@ mod tests {
             Diffs::new(dir.to_owned(), Theme::darcula(), Some(daemon)),
             posted,
         )
+    }
+
+    #[test]
+    fn the_diff_is_set_in_the_code_style_with_ligatures() {
+        let config = pane_config();
+
+        assert_eq!(
+            (
+                config.font_family.as_ref(),
+                config.font_size,
+                config.row_height,
+                config.ligatures
+            ),
+            ("Fira Code", 13.0, 20, true)
+        );
     }
 
     #[test]

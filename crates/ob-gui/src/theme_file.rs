@@ -29,7 +29,7 @@ impl fmt::Display for LoadError {
     }
 }
 
-/// Darcula with the entries of the JSON object in `text` laid over it (`{"background": "#101010"}`). A file may
+/// Darcula with the entries of the JSON object in `text` laid over it (`{"deck": "#101010"}`). A file may
 /// name any subset of the tokens; one bad entry refuses the whole file, so a typo never half-applies.
 pub(crate) fn overlay(text: &str) -> Result<Theme, LoadError> {
     let value: serde_json::Value = serde_json::from_str(text).map_err(LoadError::Json)?;
@@ -106,12 +106,12 @@ mod tests {
 
     #[test]
     fn a_partial_file_overrides_only_what_it_names() {
-        let colours = overlay(r##"{"background": "#101010", "ansi_1": "#ff0000"}"##)
+        let colours = overlay(r##"{"deck": "#101010", "ansi_1": "#ff0000"}"##)
             .map(|theme| {
                 (
-                    theme.color(Token::Background),
+                    theme.color(Token::Deck),
                     theme.color(Token::Ansi(1)),
-                    theme.color(Token::Foreground),
+                    theme.color(Token::Ink),
                 )
             })
             .map_err(|error| error.to_string());
@@ -120,7 +120,7 @@ mod tests {
             Ok((
                 Rgb::from_hex(0x0010_1010),
                 Rgb::from_hex(0x00ff_0000),
-                Theme::darcula().color(Token::Foreground)
+                Theme::darcula().color(Token::Ink)
             ))
         );
     }
@@ -130,9 +130,9 @@ mod tests {
         let cases = [
             ("[]", "JSON object"),
             ("{", "not valid JSON"),
-            (r##"{"backgroud": "#101010"}"##, "backgroud"),
-            (r##"{"background": "#101010", "border": "blue"}"##, "border"),
-            (r#"{"border": 3}"#, "must be a string"),
+            (r##"{"dekc": "#101010"}"##, "dekc"),
+            (r##"{"deck": "#101010", "line": "blue"}"##, "line"),
+            (r#"{"line": 3}"#, "must be a string"),
         ];
         for (text, mention) in cases {
             let message = overlay(text)
@@ -147,7 +147,7 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obg-theme-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let file = dir.join("theme.json");
-        std::fs::write(&file, r##"{"background": "#101010"}"##).expect("writes");
+        std::fs::write(&file, r##"{"deck": "#101010"}"##).expect("writes");
         let mut watch = Watch::new(file.clone());
         let at = |secs| Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs));
         let first = watch.seen;
@@ -160,13 +160,13 @@ mod tests {
             .poll_at(at(1))
             .expect("a new stamp reloads")
             .expect("a good file");
-        assert_eq!(applied.color(Token::Background), Rgb::from_hex(0x0010_1010));
+        assert_eq!(applied.color(Token::Deck), Rgb::from_hex(0x0010_1010));
         assert!(
             watch.poll_at(at(1)).is_none(),
             "the same stamp is not read again"
         );
 
-        std::fs::write(&file, r#"{"background": "nope"}"#).expect("writes");
+        std::fs::write(&file, r#"{"deck": "nope"}"#).expect("writes");
         let _refused = watch
             .poll_at(at(2))
             .expect("a new stamp reloads")

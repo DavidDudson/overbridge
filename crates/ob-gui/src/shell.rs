@@ -4,13 +4,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, IntoElement, KeyDownEvent,
-    Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px, rgb,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, FontFeatures, IntoElement,
+    KeyDownEvent, Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 use ob_browser::{Backing, SlotAction};
+use ob_gui_api::metrics::text;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
@@ -27,6 +28,7 @@ use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
+use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
@@ -133,6 +135,8 @@ pub(crate) struct Shell {
     stub: Option<ob_gui_fixture::Server>,
     /// Whether the gallery is drawn over the window.
     gallery: bool,
+    /// Where the gallery is scrolled to.
+    gallery_scroll: ScrollHandle,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as the server served it at start.
@@ -195,7 +199,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
-        let mut terminals = Terminals::new(root.clone());
+        let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = launch
             .settings
             .sock
@@ -236,6 +240,7 @@ impl Shell {
             started: launch.started,
             stub: launch.stub,
             gallery: false,
+            gallery_scroll: ScrollHandle::new(),
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
@@ -1039,16 +1044,18 @@ impl Shell {
                 .size_full()
                 .occlude()
                 .overflow_y_scroll()
-                .bg(rgb(self.theme.color(Token::Background).hex()))
+                .track_scroll(&self.gallery_scroll)
+                .bg(rgb(self.theme.color(Token::Deck).hex()))
                 .child(component_gallery::section())
                 .child(lines_view::listed(&rows, &self.theme))
         })
     }
 
-    /// Draws with `theme` from the next frame: the shell's own colours at once, and each diff pane the next time it opens.
+    /// Draws with `theme` from the next frame: the shell's own colours at once, each diff pane the next time it opens, and terminal panes started from now on.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         kit::apply(&theme, cx);
+        self.terminals.set_theme(theme.clone());
         self.theme = theme;
         cx.notify();
     }
@@ -1101,7 +1108,7 @@ impl Shell {
             return Some(
                 div()
                     .p(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                     .child(format!("{workspace}: {message}"))
                     .into_any_element(),
             );
@@ -1121,7 +1128,7 @@ impl Shell {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                 .child(format!("{workspace}: {message}"))
                 .into_any_element(),
         })
@@ -1364,7 +1371,7 @@ impl Shell {
         Some(
             div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                 .child(text),
         )
     }
@@ -1382,21 +1389,22 @@ impl Shell {
             (rows, top.turns_scroll.clone())
         });
         let turns_edge = if self.turns_focused() {
-            Token::Accent
+            Token::Focus
         } else {
-            Token::Border
+            Token::Line
         };
         let top = prepared
             .as_ref()
             .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
         let edge = if self.top_focused {
-            Token::Accent
+            Token::Focus
         } else {
-            Token::Border
+            Token::Line
         };
         div()
             .size_full()
-            .font_family(crate::fonts::UI)
+            .typeset(text::LABEL)
+            .font_features(FontFeatures::disable_ligatures())
             .flex()
             .track_focus(&self.focus)
             .key_context(kit::CONTEXT)
@@ -1412,8 +1420,8 @@ impl Shell {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.on_key(event, window, cx);
             }))
-            .bg(rgb(self.theme.color(Token::Background).hex()))
-            .text_color(rgb(self.theme.color(Token::Foreground).hex()))
+            .bg(rgb(self.theme.color(Token::Deck).hex()))
+            .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(
                 div()
                     .w(px(f32::from(self.section.list_width)))
@@ -1435,13 +1443,13 @@ impl Shell {
                     .children(self.controller.prompt().map(|line| {
                         div()
                             .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::Accent).hex()))
+                            .text_color(rgb(self.theme.color(Token::InkBright).hex()))
                             .child(format!("new workspace <repo> <id>: {line}_"))
                     }))
                     .children(self.notice.as_ref().map(|message| {
                         div()
                             .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                            .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                             .child(message.clone())
                     })),
             )

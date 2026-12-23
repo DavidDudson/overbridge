@@ -156,6 +156,20 @@ pub enum Refusal {
     Proposals(usize),
 }
 
+/// Whether the workspace's cleanup mark is live: every repo it names is still at the recorded commit with no PR.
+#[must_use]
+pub fn marked(root: &Path, ws: &str, workspace: &Map<String, Value>) -> bool {
+    let heads = workspace
+        .get("cleanup")
+        .and_then(|mark| mark.get("heads"))
+        .and_then(Value::as_object);
+    let repos = workspace.get("repos").and_then(Value::as_object);
+
+    heads
+        .zip(repos)
+        .is_some_and(|(heads, repos)| mark_live(heads, repos, root, ws))
+}
+
 /// `rmVerdict` over facts read from `<meta>/state.json` and git: `Ok` when removing `ws` is safe enough to skip the prompt, else why not.
 ///
 /// # Errors
@@ -190,13 +204,7 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), Refusal> {
         return Err(Refusal::Removing);
     }
 
-    let live = workspace
-        .get("cleanup")
-        .and_then(|context| context.get("heads"))
-        .and_then(Value::as_object)
-        .is_some_and(|heads| mark_live(heads, &repos, root, ws));
-
-    if !live {
+    if !marked(root, ws, workspace) {
         return Err(Refusal::NotMarked);
     }
 

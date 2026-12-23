@@ -10,6 +10,7 @@ use common::{Ran, Res, World, drive, world};
 use ob_fs::{Pace as _, SystemPace};
 use ob_life::{Begin, BeginIo, Landing, RemoveError, begin_removal, worker_spawner};
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 use serde_json::Value;
 use tmux::{Server, args};
 
@@ -345,6 +346,95 @@ fn begin_refuses_an_invalid_life_config_before_marking_or_closing_anything() -> 
     assert_eq!(spawned, Vec::<String>::new());
     assert_eq!(windows(&server), ["@root", "w1"]);
     assert_eq!(state(&world)?["workspaces"]["w1"].get("removing"), None);
+
+    Ok(())
+}
+
+/// What is in the way of `w1` of `rmfinishstale` (`feat/x`, clean, no PR) once it holds a cleanup mark.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Marked {
+    Clean,
+    Dirty,
+    AtAnotherCommit,
+    Admin,
+}
+
+fn mark(world: &World, case: Marked) -> Res<()> {
+    let head = std::process::Command::new("git")
+        .arg("-C")
+        .arg(world.root.join("w1/app"))
+        .args(["rev-parse", "HEAD"])
+        .output()?;
+    let head = if case == Marked::AtAnotherCommit {
+        "f".repeat(40)
+    } else {
+        String::from_utf8(head.stdout)?.trim().to_owned()
+    };
+    let mut marked = state(world)?;
+    let record = marked
+        .pointer_mut("/workspaces/w1")
+        .and_then(Value::as_object_mut)
+        .ok_or("w1 record")?;
+
+    record.insert(
+        "cleanup".to_owned(),
+        serde_json::json!({"reason": "filed", "at": "x", "heads": {"app": head}}),
+    );
+
+    if case == Marked::Admin {
+        record.insert("admin".to_owned(), serde_json::json!({"since": "x"}));
+    }
+    std::fs::write(
+        world.root.join(".overbridge/state.json"),
+        marked.to_string(),
+    )?;
+
+    if case == Marked::Dirty {
+        std::fs::write(world.root.join("w1/app/dirty.txt"), "hi")?;
+    }
+
+    Ok(())
+}
+
+#[rstest]
+#[case::clean("rmf-mark", Marked::Clean, "")]
+#[case::unsaved(
+    "rmf-mark-dirty",
+    Marked::Dirty,
+    "w1 is no longer clean (uncommitted or unpushed work); not removed"
+)]
+#[case::stale(
+    "rmf-mark-stale",
+    Marked::AtAnotherCommit,
+    "w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits); not removed"
+)]
+#[case::admin(
+    "rmf-mark-admin",
+    Marked::Admin,
+    "w1 is an orchestration, admin or review workspace, or has proposals waiting on you; not removed"
+)]
+fn a_cleanup_mark_finishes_a_workspace_with_nothing_unsaved(
+    #[case] socket: &str,
+    #[case] case: Marked,
+    #[case] refusal: &str,
+) -> Res<()> {
+    let server = Server::start(socket);
+    session(&server, &["w2"])?;
+    let world = world("rmfinishstale")?;
+    stub_tab_commands(&server, &world)?;
+    mark(&world, case)?;
+
+    worker(&server, &world, "w1")?;
+    let after = state(&world)?;
+    let error = after
+        .pointer("/workspaces/w1/removeError")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    assert_eq!(
+        (world.root.join("w1/app").exists(), error),
+        (!refusal.is_empty(), refusal)
+    );
 
     Ok(())
 }

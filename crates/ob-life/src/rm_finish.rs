@@ -20,7 +20,7 @@ use crate::opening::{Opening, log, open_tab, tab_command};
 use crate::rm::{RemoveIo, claims_of, limits, listed_workspaces, millis, remove_workspace};
 use crate::rm_apps::stop_apps;
 use crate::rm_cache::{Record, claimed_cache, pr_fate, read_top_cache, sidebar_label};
-use crate::rm_recheck::{Subject, cleanable, created_ms, field_truthy, recorded_stage};
+use crate::rm_recheck::{Kept, Subject, cleanable, created_ms, field_truthy, recorded_stage};
 use crate::rm_types::{RemoveError, failed, from_failure, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work, refresh};
 use crate::state::update_state;
@@ -66,16 +66,17 @@ fn recheck_cleanable(ctx: &mut Ctx<'_>, ws: &str, git_limit: Duration) -> Result
         now_ms: now_ms(),
         git_limit,
     };
-    let reviewed_clean =
-        field_truthy(&record, "review") && no_unsaved_work(&site, &ob_git::Git::default());
+    let verdict = cleanable(&subject).or_else(|kept| {
+        if !field_truthy(&record, "review") {
+            Err(kept)
+        } else if no_unsaved_work(&site, &ob_git::Git::default()) {
+            Ok(())
+        } else {
+            Err(Kept::Unsaved)
+        }
+    });
 
-    if cleanable(&subject) || reviewed_clean {
-        Ok(())
-    } else {
-        Err(failed(format!(
-            "{ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed"
-        )))
-    }
+    verdict.map_err(|kept| failed(format!("{ws} {kept}; not removed")))
 }
 
 /// What the worker does once the tab is gone: everything up to and including the removal and its log line.

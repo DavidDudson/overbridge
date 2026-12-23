@@ -33,7 +33,7 @@ pub(crate) fn render(text: &str, width: usize) -> Vec<ViewLine> {
         if raw.trim_start().starts_with("```") {
             fenced = !fenced;
         } else if fenced {
-            out.push(ViewLine::plain(format!("  {raw}"), Token::Info));
+            out.push(ViewLine::plain(format!("  {raw}"), Token::InkBright));
         } else if raw.trim().is_empty() {
             if out.last().is_some_and(|last| !last.spans.is_empty()) {
                 out.push(ViewLine::default());
@@ -58,14 +58,14 @@ pub(crate) fn plain(
 }
 
 fn line(raw: &str, width: usize) -> Vec<ViewLine> {
-    let muted = Token::MutedForeground;
+    let muted = Token::InkMuted;
     if let Some(rest) = heading(raw) {
-        return wrap(&[Seg::new(rest, Token::Accent)], ("", muted), "", width);
+        return wrap(&[Seg::new(rest, Token::InkBright)], ("", muted), "", width);
     }
     if let Some(rest) = raw.trim_start().strip_prefix("> ") {
         let segs = inline(rest)
             .into_iter()
-            .map(|seg| Seg::new(seg.text, Token::MutedForeground))
+            .map(|seg| Seg::new(seg.text, Token::InkMuted))
             .collect::<Vec<_>>();
         return wrap(&segs, ("▎ ", muted), "▎ ", width);
     }
@@ -125,16 +125,18 @@ fn inline(text: &str) -> Vec<Seg> {
     let mut at = 0;
     while let Some(&ch) = chars.get(at) {
         let rest = chars.get(at..).unwrap_or_default();
-        let found = match ch {
-            '`' => find(rest, 1, &['`']).map(|end| (Token::Info, 1, end, end.saturating_add(1))),
-            '*' if rest.starts_with(&['*', '*']) => find(rest, 2, &['*', '*'])
-                .map(|end| (Token::Foreground, 2, end, end.saturating_add(2))),
-            '[' => link(rest),
-            _plain => None,
-        };
+        let found =
+            match ch {
+                '`' => find(rest, 1, &['`'])
+                    .map(|end| (Token::InkBright, 1, end, end.saturating_add(1))),
+                '*' if rest.starts_with(&['*', '*']) => find(rest, 2, &['*', '*'])
+                    .map(|end| (Token::Ink, 2, end, end.saturating_add(2))),
+                '[' => link(rest),
+                _plain => None,
+            };
         if let Some((token, from, to, used)) = found {
             if !plain.is_empty() {
-                segs.push(Seg::new(take(&mut plain), Token::Foreground));
+                segs.push(Seg::new(take(&mut plain), Token::Ink));
             }
             segs.push(Seg::new(text_of(rest, from, to), token));
             at = at.saturating_add(used);
@@ -144,7 +146,7 @@ fn inline(text: &str) -> Vec<Seg> {
         }
     }
     if !plain.is_empty() {
-        segs.push(Seg::new(plain, Token::Foreground));
+        segs.push(Seg::new(plain, Token::Ink));
     }
 
     segs
@@ -155,7 +157,7 @@ fn link(rest: &[char]) -> Option<(Token, usize, usize, usize)> {
     let close = find(rest, 1, &[']', '('])?;
     let end = find(rest, close, &[')'])?;
 
-    Some((Token::Link, 1, close, end.saturating_add(1)))
+    Some((Token::Focus, 1, close, end.saturating_add(1)))
 }
 
 /// Greedy word wrap into lines of `width`, behind `first` on the first line and `indent` on the rest.
@@ -185,7 +187,7 @@ impl Wrap {
             selected: false,
         });
         self.spans
-            .push(Span::new(self.indent.as_str(), Token::MutedForeground));
+            .push(Span::new(self.indent.as_str(), Token::InkMuted));
         self.used = self.indent.chars().count();
         self.fresh = true;
     }
@@ -209,7 +211,7 @@ fn wrap(segs: &[Seg], first: (&str, Token), indent: &str, width: usize) -> Vec<V
         lines: Vec::new(),
         spans: vec![Span::new(first.0, first.1)],
         run: String::new(),
-        run_token: Token::Foreground,
+        run_token: Token::Ink,
         used: first.0.chars().count(),
         indent: indent.to_owned(),
         width: width.max(room.saturating_add(1)),
@@ -220,7 +222,7 @@ fn wrap(segs: &[Seg], first: (&str, Token), indent: &str, width: usize) -> Vec<V
         if !state.fresh {
             let fits = state.used.saturating_add(1).saturating_add(len) <= state.width;
             if fits || len > state.width.saturating_sub(state.indent.chars().count()) {
-                state.put(' ', Token::Foreground);
+                state.put(' ', Token::Ink);
             } else {
                 state.newline();
             }
@@ -312,16 +314,16 @@ mod tests {
 
         assert_eq!(
             spans(0).last().cloned(),
-            Some(("H".to_owned(), Token::Accent))
+            Some(("H".to_owned(), Token::InkBright))
         );
         assert_eq!(
             spans(1),
             [
-                (String::new(), Token::MutedForeground),
-                ("c".to_owned(), Token::Info),
-                (" ".to_owned(), Token::Foreground),
-                ("l".to_owned(), Token::Link),
-                (" p".to_owned(), Token::Foreground),
+                (String::new(), Token::InkMuted),
+                ("c".to_owned(), Token::InkBright),
+                (" ".to_owned(), Token::Ink),
+                ("l".to_owned(), Token::Focus),
+                (" p".to_owned(), Token::Ink),
             ]
         );
     }

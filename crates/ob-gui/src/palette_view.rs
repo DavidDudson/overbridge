@@ -18,9 +18,9 @@ pub(crate) fn view(palette: &Palette, theme: &Theme) -> impl IntoElement {
         .enumerate()
         .map(|(index, command)| {
             let background = if index == palette.highlighted() {
-                Token::Selection
+                Token::Selected
             } else {
-                Token::Panel
+                Token::Deck
             };
             div()
                 .px(px(PAD))
@@ -36,12 +36,12 @@ pub(crate) fn view(palette: &Palette, theme: &Theme) -> impl IntoElement {
         .flex()
         .flex_col()
         .border_1()
-        .border_color(colour(Token::Border))
-        .bg(colour(Token::Panel))
+        .border_color(colour(Token::Edge))
+        .bg(colour(Token::Deck))
         .child(
             div()
                 .px(px(PAD))
-                .text_color(colour(Token::Accent))
+                .text_color(colour(Token::InkBright))
                 .child(format!("> {}", palette.query())),
         )
         .children(rows)

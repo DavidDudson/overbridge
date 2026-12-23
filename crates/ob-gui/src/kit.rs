@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gpui::{App, KeyBinding, NoAction};
 use gpui_component::ThemeConfig;
+use ob_gui_api::metrics::{radius, text};
 use ob_gui_api::{Theme, Token};
 use serde_json::{Map, Value, json};
 
@@ -16,59 +17,58 @@ pub(crate) const CONTEXT: &str = "Shell";
 
 /// The window's text size. The component root makes it the rem size, so it stays at the size the panes are drawn at.
 const FONT_SIZE: f32 = 16.0;
-const MONO_FONT_SIZE: f32 = 13.0;
 /// How opaque the veil behind a dialog is, as the two hex digits after a colour.
 const OVERLAY_ALPHA: &str = "80";
 
 /// Each theme key of the library and the token it takes. A key left out here is derived by the library from these; the
 /// base colours it would otherwise take from its own palette (background to `base.*`) are all named.
 const COLORS: [(&str, Token); 46] = [
-    ("background", Token::Background),
-    ("foreground", Token::Foreground),
-    ("border", Token::Border),
-    ("input.border", Token::Border),
-    ("caret", Token::Foreground),
-    ("ring", Token::Accent),
-    ("muted.background", Token::Muted),
-    ("muted.foreground", Token::MutedForeground),
-    ("accent.background", Token::PanelHover),
-    ("accent.foreground", Token::Foreground),
-    ("selection.background", Token::Selection),
-    ("primary.background", Token::Accent),
-    ("primary.foreground", Token::AccentForeground),
-    ("secondary.background", Token::Panel),
-    ("secondary.hover.background", Token::PanelHover),
-    ("secondary.active.background", Token::PanelActive),
-    ("secondary.foreground", Token::Foreground),
-    ("danger.background", Token::Danger),
-    ("danger.foreground", Token::AccentForeground),
-    ("warning.background", Token::Warning),
-    ("warning.foreground", Token::Background),
-    ("success.background", Token::Success),
-    ("success.foreground", Token::Background),
-    ("info.background", Token::Info),
-    ("info.foreground", Token::Background),
-    ("link", Token::Link),
-    ("link.hover", Token::Link),
-    ("link.active", Token::Link),
-    ("list.background", Token::Background),
-    ("list.hover.background", Token::PanelHover),
-    ("list.active.background", Token::PanelActive),
-    ("list.active.border", Token::Accent),
-    ("popover.background", Token::Background),
-    ("popover.foreground", Token::Foreground),
-    ("sidebar.background", Token::Background),
-    ("sidebar.accent.background", Token::PanelActive),
-    ("title_bar.background", Token::Background),
-    ("status_bar.background", Token::Background),
-    ("base.red", Token::Danger),
-    ("base.green", Token::Success),
-    ("base.yellow", Token::Warning),
-    ("base.blue", Token::Info),
-    ("base.magenta", Token::SyntaxConstant),
+    ("background", Token::Deck),
+    ("foreground", Token::Ink),
+    ("border", Token::Line),
+    ("input.border", Token::Edge),
+    ("caret", Token::Signal),
+    ("ring", Token::Focus),
+    ("muted.background", Token::Deck),
+    ("muted.foreground", Token::InkMuted),
+    ("accent.background", Token::Hull),
+    ("accent.foreground", Token::InkBright),
+    ("selection.background", Token::Selected),
+    ("primary.background", Token::Primary),
+    ("primary.foreground", Token::InkBright),
+    ("secondary.background", Token::Deck),
+    ("secondary.hover.background", Token::Hull),
+    ("secondary.active.background", Token::Selected),
+    ("secondary.foreground", Token::Ink),
+    ("danger.background", Token::StatusFailed),
+    ("danger.foreground", Token::Deck),
+    ("warning.background", Token::StatusAttention),
+    ("warning.foreground", Token::Deck),
+    ("success.background", Token::StatusDone),
+    ("success.foreground", Token::Deck),
+    ("info.background", Token::StatusRunning),
+    ("info.foreground", Token::Deck),
+    ("link", Token::Focus),
+    ("link.hover", Token::Focus),
+    ("link.active", Token::Focus),
+    ("list.background", Token::Deck),
+    ("list.hover.background", Token::Hull),
+    ("list.active.background", Token::Selected),
+    ("list.active.border", Token::Focus),
+    ("popover.background", Token::Deck),
+    ("popover.foreground", Token::Ink),
+    ("sidebar.background", Token::Deck),
+    ("sidebar.accent.background", Token::Selected),
+    ("title_bar.background", Token::Deck),
+    ("status_bar.background", Token::Deck),
+    ("base.red", Token::StatusFailed),
+    ("base.green", Token::StatusDone),
+    ("base.yellow", Token::StatusAttention),
+    ("base.blue", Token::StatusRunning),
+    ("base.magenta", Token::StageMerged),
     ("base.cyan", Token::Ansi(6)),
-    ("switch.background", Token::Panel),
-    ("switch.thumb.background", Token::Foreground),
+    ("switch.background", Token::Edge),
+    ("switch.thumb.background", Token::InkBright),
 ];
 
 /// The syntax colours of the library's editor and Markdown.
@@ -96,7 +96,7 @@ fn config(theme: &Theme) -> Result<ThemeConfig, serde_json::Error> {
         .collect();
     colors.insert(
         "overlay".to_owned(),
-        Value::String(format!("{}{OVERLAY_ALPHA}", hex(theme, Token::Background))),
+        Value::String(format!("{}{OVERLAY_ALPHA}", hex(theme, Token::Deck))),
     );
     let syntax: Map<String, Value> = SYNTAX
         .iter()
@@ -109,14 +109,14 @@ fn config(theme: &Theme) -> Result<ThemeConfig, serde_json::Error> {
         "font.family": fonts::UI,
         "font.size": FONT_SIZE,
         "mono_font.family": fonts::MONO,
-        "mono_font.size": MONO_FONT_SIZE,
-        "radius": 3,
-        "radius.lg": 4,
+        "mono_font.size": text::CODE.size,
+        "radius": radius::CONTROL,
+        "radius.lg": radius::POPUP,
         "shadow": false,
         "colors": colors,
         "highlight": {
-            "editor.background": hex(theme, Token::Background),
-            "editor.foreground": hex(theme, Token::Foreground),
+            "editor.background": hex(theme, Token::Deck),
+            "editor.foreground": hex(theme, Token::Ink),
             "syntax": syntax,
         },
     }))
@@ -174,14 +174,15 @@ mod tests {
     #[test]
     fn the_config_takes_its_colours_from_the_theme() {
         let mut theme = Theme::darcula();
-        theme.set_named("accent", "#102030").expect("a colour");
+        theme.set_named("primary", "#102030").expect("a colour");
 
         let value = serde_json::to_value(config(&theme).expect("a config")).expect("json");
 
         for (pointer, colour) in [
             ("/colors/background", "#2b2b2b"),
             ("/colors/primary.background", "#102030"),
-            ("/colors/ring", "#102030"),
+            ("/colors/ring", "#589df6"),
+            ("/colors/accent.background", "#3c3f41"),
             ("/colors/overlay", "#2b2b2b80"),
             ("/highlight/syntax/keyword/color", "#cc7832ff"),
         ] {
