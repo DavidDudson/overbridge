@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_config::EFFORTS;
 use ob_proto::state::AgentLaunch;
 
 /// Claude Code's Code Mode switch: `1` gives the agent only REPL and Poll, `0` its normal tools.
@@ -19,8 +20,6 @@ const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";
 
 /// The agent flag that picks its model; Claude Code takes it.
 const MODEL_ARG: &str = "--model";
-
-const MODEL_PREFIX: &str = "--model=";
 
 /// The agent flag that sets its effort level.
 const EFFORT_ARG: &str = "--effort";
@@ -280,42 +279,56 @@ fn split_flags(args: &[String]) -> (&[String], &[String]) {
 /// The model the launch sets, if any; the last setting wins.
 #[must_use]
 pub fn launch_model(launch: &AgentLaunch) -> Option<String> {
-    let (flags, _prompt) = split_flags(&launch.args);
+    flag_value(launch, MODEL_ARG)
+}
 
-    flags
-        .iter()
-        .enumerate()
-        .filter_map(|(at, arg)| {
-            if arg == MODEL_ARG {
-                flags.get(at.saturating_add(1)).cloned()
-            } else {
-                arg.strip_prefix(MODEL_PREFIX).map(str::to_owned)
-            }
-        })
-        .next_back()
+/// The effort level the launch sets, if any; the last setting wins.
+#[must_use]
+pub fn launch_effort(launch: &AgentLaunch) -> Option<String> {
+    flag_value(launch, EFFORT_ARG)
 }
 
 /// The launch with its model set to `model`, or with no model when `model` is none; every other setting stays, and the model
 /// goes before any `--`.
 #[must_use]
 pub fn with_model(launch: &AgentLaunch, model: Option<&str>) -> AgentLaunch {
-    let (flags, tail) = split_flags(&launch.args);
-    let mut args: Vec<String> = flags
+    with_flag(launch, MODEL_ARG, model)
+}
+
+/// [`with_model`] for the effort level.
+#[must_use]
+pub fn with_effort(launch: &AgentLaunch, effort: Option<&str>) -> AgentLaunch {
+    with_flag(launch, EFFORT_ARG, effort)
+}
+
+/// The value of `arg` among the flags, as `arg value` or `arg=value`; the last one wins.
+fn flag_value(launch: &AgentLaunch, arg: &str) -> Option<String> {
+    let (flags, _prompt) = split_flags(&launch.args);
+
+    flags
         .iter()
         .enumerate()
-        .filter(|(at, arg)| {
-            arg.as_str() != MODEL_ARG
-                && !arg.starts_with(MODEL_PREFIX)
-                && at
-                    .checked_sub(1)
-                    .and_then(|before| flags.get(before))
-                    .is_none_or(|prev| prev != MODEL_ARG)
+        .filter_map(|(at, found)| {
+            if found == arg {
+                flags.get(at.saturating_add(1)).cloned()
+            } else {
+                found
+                    .strip_prefix(arg)?
+                    .strip_prefix('=')
+                    .map(str::to_owned)
+            }
         })
-        .map(|(_at, arg)| arg.clone())
-        .collect();
+        .next_back()
+}
 
-    if let Some(name) = model {
-        args.extend([MODEL_ARG.to_owned(), name.to_owned()]);
+/// The launch with `arg` set to `value`, or without it when `value` is none, before any `--`.
+fn with_flag(launch: &AgentLaunch, arg: &str, value: Option<&str>) -> AgentLaunch {
+    let without = without_flag(&launch.args, arg);
+    let (flags, tail) = split_flags(&without);
+    let mut args = flags.to_vec();
+
+    if let Some(found) = value {
+        args.extend([arg.to_owned(), found.to_owned()]);
     }
     args.extend(tail.iter().cloned());
 
@@ -404,25 +417,46 @@ pub fn layer_role(role: &AgentLaunch, over: &AgentLaunch) -> AgentLaunch {
     merge_launch(&[Some(&launch_of(role.env.clone(), args)), Some(over)])
 }
 
-/// Whether `next` is exactly what `overbridge model` builds from `current`: the same settings, with a valid model or none.
+/// Whether `next` is exactly what `overbridge model` builds from `current`: the same settings, with a valid model or none and a
+/// known effort level or none.
 #[must_use]
 pub fn only_model_changed(next: &AgentLaunch, current: &AgentLaunch) -> bool {
-    let model = launch_model(next);
+    let (model, effort) = (launch_model(next), launch_effort(next));
+    let built = with_effort(&with_model(current, model.as_deref()), effort.as_deref());
+    let again = with_effort(&with_model(next, model.as_deref()), effort.as_deref());
 
     model
         .as_deref()
         .is_none_or(|name| model_fault(name).is_none())
-        && next.env == with_model(current, model.as_deref()).env
-        && next.args == with_model(current, model.as_deref()).args
+        && effort
+            .as_deref()
+            .is_none_or(|level| effort_fault(level).is_none())
+        && again.env == built.env
+        && again.args == built.args
 }
 
-/// The root config's launch layer under the workspace's own; a workspace model replaces the root's, so the agent never gets two.
+/// Why `level` is not an effort level, or none when it is.
+#[must_use]
+pub fn effort_fault(level: &str) -> Option<String> {
+    (!EFFORTS.contains(&level)).then(|| format!("expected one of {}", EFFORTS.join(", ")))
+}
+
+/// The root config's launch layer under the workspace's own; a workspace model or effort replaces the root's, so the agent never
+/// gets two.
 #[must_use]
 pub fn layer_launch(root: Option<&AgentLaunch>, ws: Option<&AgentLaunch>) -> AgentLaunch {
-    let cleared = root
-        .zip(ws)
-        .filter(|(_root, own)| launch_model(own).is_some())
-        .map(|(base, _own)| with_model(base, None));
+    let cleared = root.zip(ws).map(|(base, own)| {
+        let mut base = base.clone();
+
+        if launch_model(own).is_some() {
+            base = with_model(&base, None);
+        }
+        if launch_effort(own).is_some() {
+            base = with_effort(&base, None);
+        }
+
+        base
+    });
 
     merge_launch(&[cleared.as_ref().or(root), ws])
 }
@@ -522,6 +556,40 @@ mod tests {
         #[case] want: AgentLaunch,
     ) {
         assert_eq!(layer_launch(Some(&root), own.as_ref()), want);
+    }
+
+    #[rstest]
+    #[case::set(&["--effort", "low"], Some("max"), &["--effort", "max"])]
+    #[case::cleared_in_either_form(&["--effort=low", "--model", "m"], None, &["--model", "m"])]
+    fn with_effort_replaces_only_the_effort(
+        #[case] args: &[&str],
+        #[case] effort: Option<&str>,
+        #[case] want: &[&str],
+    ) {
+        assert_eq!(with_effort(&launch(&[], args), effort), launch(&[], want));
+    }
+
+    #[rstest]
+    #[case::effort(&["--effort", "high"], true)]
+    #[case::both(&["--model", "m", "--effort", "low"], true)]
+    #[case::unknown_level(&["--effort", "extreme"], false)]
+    #[case::another_flag(&["--effort", "low", "--x"], false)]
+    fn an_agent_may_change_model_and_effort_only(#[case] next: &[&str], #[case] want: bool) {
+        assert_eq!(
+            only_model_changed(&launch(&[], next), &launch(&[], &[])),
+            want
+        );
+    }
+
+    #[test]
+    fn a_workspace_effort_replaces_the_root_one() {
+        let root = launch(&[], &["--effort", "low", "--model", "r"]);
+        let own = launch(&[], &["--effort", "max"]);
+
+        assert_eq!(
+            layer_launch(Some(&root), Some(&own)),
+            launch(&[], &["--model", "r", "--effort", "max"])
+        );
     }
 
     #[rstest]

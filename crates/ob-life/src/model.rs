@@ -1,5 +1,5 @@
-//! `overbridge model <name> [<model>|default] [--fresh] [--force]`: restart the agent on another model (`switchModel` in
-//! `src/relaunch.ts`), or with no model print the one the workspace's agent starts on, which layers the root config's
+//! `overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force]`: restart the agent on another
+//! model or effort level (`switchModel` in `src/relaunch.ts`), or with neither print the one the workspace's agent starts on, which layers the root config's
 //! `agent-launch` under the workspace's own launch.
 
 use std::process::Command;
@@ -9,7 +9,8 @@ use ob_proto::state::AgentLaunch;
 use ob_pty::supervise::SessionMode;
 use ob_spawn::capture;
 use ob_ws::{
-    DEFAULT_MODEL, ModelVerdict, launch_model, layer_launch, model_fault, probe_models, with_model,
+    DEFAULT_MODEL, ModelVerdict, effort_fault, launch_model, layer_launch, model_fault,
+    probe_models, with_effort, with_model,
 };
 
 use crate::Ctx;
@@ -18,7 +19,7 @@ use crate::failure::Failure;
 use crate::relaunch::{Change, Options, current_launch, relaunch};
 use crate::state::{Record, agent_of, read_workspace, require_ws};
 
-const USAGE: &str = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
+const USAGE: &str = "usage: overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force]";
 const CHECK_USAGE: &str = "usage: overbridge model <name> --check";
 
 /// How long one model probe may run.
@@ -102,7 +103,8 @@ fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
 
 /// `overbridge model`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &[], &["fresh", "force", "check"])?;
+    let parsed = parse(words, &["effort"], &["fresh", "force", "check"])?;
+    let effort = parsed.value("effort");
     let (asked, model) = match parsed.positionals.as_slice() {
         [asked] => (asked, None),
         [asked, model] => (asked, Some(model)),
@@ -113,11 +115,11 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if parsed.flag("check") {
         return match model {
-            None => check(ctx, &record),
-            Some(_) => Err(Failure::say(CHECK_USAGE)),
+            None if effort.is_none() => check(ctx, &record),
+            _ => Err(Failure::say(CHECK_USAGE)),
         };
     }
-    let Some(model) = model else {
+    if model.is_none() && effort.is_none() {
         let own = current_launch(&record)?;
         let starts_on = launch_model(&layer_launch(
             root_layer(ctx, &agent_of(&record)?)?.as_ref(),
@@ -131,16 +133,34 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ));
 
         return Ok(());
-    };
-    let chosen = (model != DEFAULT_MODEL).then_some(model.as_str());
-
-    if let Some(fault) = chosen.and_then(model_fault) {
-        return Err(Failure::say(format!("model '{model}': {fault}")));
     }
-    let launch = with_model(&current_launch(&record)?, chosen);
+    let mut launch = current_launch(&record)?;
+    let mut words = Vec::new();
+    let mut on = Vec::new();
+
+    if let Some(model) = model {
+        let chosen = (model != DEFAULT_MODEL).then_some(model.as_str());
+
+        if let Some(fault) = chosen.and_then(model_fault) {
+            return Err(Failure::say(format!("model '{model}': {fault}")));
+        }
+        launch = with_model(&launch, chosen);
+        words.push(model.to_owned());
+        on.push(chosen.unwrap_or("its default model").to_owned());
+    }
+    if let Some(level) = effort {
+        let chosen = (level != DEFAULT_MODEL).then_some(level);
+
+        if let Some(fault) = chosen.and_then(effort_fault) {
+            return Err(Failure::say(format!("effort '{level}': {fault}")));
+        }
+        launch = with_effort(&launch, chosen);
+        words.push(format!("--effort {level}"));
+        on.push(format!("{} effort", chosen.unwrap_or("default")));
+    }
+    let (words, on) = (words.join(" "), on.join(" at "));
     let next = format!(
-        "`overbridge model {ws} {model}` restarted the agent on {}; carry on with the task in progress",
-        chosen.unwrap_or("its default model")
+        "`overbridge model {ws} {words}` restarted the agent on {on}; carry on with the task in progress"
     );
     let handoff = relaunch(
         ctx,
@@ -162,7 +182,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "relaunching {ws} on {model}; handoff at {handoff}"
+        "relaunching {ws} on {words}; handoff at {handoff}"
     ));
 
     Ok(())

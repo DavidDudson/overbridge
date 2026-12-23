@@ -10,6 +10,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
+use ob_launch::{EXTRA_MARKER as MARKER, split_marker};
 use ob_pty::frame::{Frame, FrameDecoder};
 use serde_json::{Value, json};
 
@@ -18,8 +19,6 @@ use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
 /// How long `await_restart` waits between two looks at the session list.
 pub const POLL: Duration = Duration::from_millis(250);
 
-/// Stands where the supervisor changes the argv, to find it again in an invocation built around it.
-const MARKER: &str = "__overbridge_extra_marker__";
 /// What the host's 409 on a spawn says when the session is already up (`session_route.rs`).
 const ALREADY_RUNNING: &str = "already running";
 const READ_CHUNK: usize = 8192;
@@ -89,16 +88,6 @@ impl std::fmt::Debug for Hosted<'_> {
 #[must_use]
 pub fn enabled(var: &dyn Fn(&str) -> Option<String>) -> bool {
     var("OVERBRIDGE_NO_SERVER").is_none_or(|value| value.is_empty())
-}
-
-/// What comes before and after the part of an argv a restart changes, found by the marker; none when a wrapper hid it.
-fn split_at(probe: &[String]) -> Option<(Vec<String>, Vec<String>)> {
-    let at = probe.iter().position(|item| item == MARKER)?;
-
-    Some((
-        probe.get(..at)?.to_vec(),
-        probe.get(at.saturating_add(1)..)?.to_vec(),
-    ))
 }
 
 /// The exit code of an exit frame's `{code, signal}`; 1 for a signal or text that is not that.
@@ -182,7 +171,7 @@ fn spawn_hosted(
     term: &dyn Terminal,
 ) -> Result<Spawn, InvocationError> {
     let probe = (hosted.invoke)(&[MARKER.to_owned()])?;
-    let Some((head, tail)) = split_at(&probe.cmd) else {
+    let Some((head, tail)) = split_marker(&probe.cmd) else {
         return Ok(Spawn::Refused(
             "the launch command hides the agent's arguments".to_owned(),
         ));
@@ -494,7 +483,7 @@ mod tests {
         assert_eq!(golden["marker"], MARKER);
         for case in golden["splits"].as_array().unwrap() {
             let argv: Vec<String> = serde_json::from_value(case["argv"].clone()).unwrap();
-            let got = split_at(&argv).map_or(
+            let got = split_marker(&argv).map_or(
                 Value::Null,
                 |(head, tail)| json!({ "head": head, "tail": tail }),
             );

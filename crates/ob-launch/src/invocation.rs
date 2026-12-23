@@ -110,7 +110,7 @@ fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
 }
 
 /// The root config's `agent-launch` for `agent`, under the workspace's own launch settings (`agentLaunchOf`).
-fn launch_of_workspace(
+pub(crate) fn launch_of_workspace(
     site: &Site<'_>,
     record: &serde_json::Map<String, Value>,
     agent: &str,
