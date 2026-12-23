@@ -7,7 +7,7 @@ use std::path::Path;
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
 use ob_view::read::{Probe, ViewError, look, view, view_with};
-use ob_view::worklist::Facts;
+use ob_view::worklist::{Facts, RowClass};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -629,5 +629,42 @@ fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
         .collect();
 
     assert_eq!(silenced, [&json!(false), &json!(true)]);
+    Ok(())
+}
+
+#[test]
+fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = |repo: &str| json!({"repo": repo, "id": "AB-1", "title": "t", "url": repo, "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row("web"), row("app")], "notes": []}),
+    )?;
+
+    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|_| Facts {
+        classes: vec![
+            Some(RowClass {
+                name: "urgent".to_owned(),
+                rank: 0,
+            }),
+            Some(RowClass {
+                name: "later".to_owned(),
+                rank: 1,
+            }),
+        ],
+        ..Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
+    let first = &field(&view, "rows")?[0];
+
+    assert_eq!(first["repo"], json!("web"));
+    assert!(first["reasons"].to_string().contains("class urgent"));
     Ok(())
 }

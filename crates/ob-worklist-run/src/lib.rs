@@ -10,7 +10,7 @@ use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_proto::gui::WorkRow;
-use ob_worklist::{Class, FrozenRow, Ranked, frozen_rows, key_of};
+use ob_worklist::{Class, ClassKey, FrozenRow, Ranked, class_key, frozen_rows};
 use ob_worklist_cmd::{
     Actions, Bound, Cache, Decorate, Decorated, Failure, Refresher, Source, Worklist,
 };
@@ -29,9 +29,6 @@ const START_LIMIT: Duration = Duration::from_secs(120);
 
 mod bound;
 mod decor;
-
-/// What a class is looked up by: rows sharing a key still differ in labels.
-type ClassKey = (String, Vec<String>);
 
 /// The pane's host on this machine.
 pub struct Machine {
@@ -140,7 +137,7 @@ impl Source for Machine {
                 let found = class?;
 
                 Some((
-                    (key_of(row), row.labels.clone()),
+                    class_key(row),
                     Class {
                         name: found.name,
                         rank: found.rank,
@@ -168,9 +165,7 @@ impl Source for Machine {
     }
 
     fn class_of(&self, row: &WorkRow) -> Option<Class> {
-        self.classes
-            .get(&(key_of(row), row.labels.clone()))
-            .cloned()
+        self.classes.get(&class_key(row)).cloned()
     }
 
     fn now_ms(&mut self) -> i64 {

@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use ob_proto::gui::{Ranking, WorkRow, Worklist};
-use ob_worklist::{Class, key_of, rank};
+use ob_worklist::{Class, class_key, rank};
 use serde::Deserialize;
 
 /// The priority class of one row: its name and place in `priority-classes` (0 first).
@@ -34,11 +34,6 @@ pub struct Input {
     pub cache: Worklist,
     #[serde(default)]
     pub facts: Facts,
-}
-
-/// Rows sharing a key still differ in labels, and so in class.
-fn class_key(row: &WorkRow) -> (String, Vec<String>) {
-    (key_of(row), row.labels.clone())
 }
 
 /// The open rows of the cached list in pick-up order, each with its ranking.
