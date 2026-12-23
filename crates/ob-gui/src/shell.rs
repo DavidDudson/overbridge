@@ -193,7 +193,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
-        let mut terminals = Terminals::new(root.clone());
+        let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = launch
             .settings
             .sock
@@ -1039,9 +1039,10 @@ impl Shell {
         })
     }
 
-    /// Draws with `theme` from the next frame: the shell's own colours at once, and each diff pane the next time it opens.
+    /// Draws with `theme` from the next frame: the shell's own colours at once, and each diff or terminal pane the next time it opens.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
+        self.terminals.set_theme(theme.clone());
         self.theme = theme;
         cx.notify();
     }
