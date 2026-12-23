@@ -6,6 +6,7 @@ use std::path::Path;
 
 use ob_cli::natural::{compare, judgeable};
 use ob_proto::gui::{ReviewRow, Risk};
+use ob_proto::state::review_approved;
 use ob_stacks::worktree_path;
 use ob_termtext::{
     Color, bold, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse, strip_control,
@@ -153,6 +154,7 @@ pub(super) fn review_rows(
         })
         .collect();
 
+    rows.retain(|row| !review_approved(state, &row.ws, Some(&row.since)));
     rows.sort_by(order);
 
     rows
@@ -265,6 +267,24 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn an_approved_row_leaves_the_list() {
+        let state = json!({
+            "reviewApproved": { "done": "t1", "held": "t2" },
+            "workspaces": {
+                "done": { "repos": { "app": {} }, "localReview": { "summary": "s", "at": "t1", "heads": { "app": "aaa" } } },
+                "held": { "repos": { "app": {} }, "iceboxed": { "since": "t2", "reason": "local review" } },
+                "again": { "repos": { "app": {} }, "localReview": { "summary": "s", "at": "t3", "heads": { "app": "aaa" } } },
+            },
+        });
+        let rows = review_rows(&state, 0, &|_| false, &|_, _| Some("aaa".to_owned()));
+
+        assert_eq!(
+            rows.iter().map(|row| row.ws.as_str()).collect::<Vec<_>>(),
+            ["again"]
+        );
+    }
 
     #[test]
     fn a_live_mark_and_a_local_review_icebox_list_newest_first() {

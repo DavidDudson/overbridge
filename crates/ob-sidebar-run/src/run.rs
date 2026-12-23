@@ -12,6 +12,7 @@ use ob_cli::Env;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
+use ob_proto::state::review_approved;
 use ob_section::Section as _;
 use ob_sidebar::{Layout, OrchestrationTab, QueueView};
 use ob_view::read::pid_alive;
@@ -448,13 +449,13 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
                 .get("workspaces")
                 .and_then(Value::as_object)
                 .map_or(0, |all| {
-                    all.values()
-                        .filter(|record| {
-                            record
-                                .get("iceboxed")
-                                .and_then(|mark| mark.get("reason"))
-                                .and_then(Value::as_str)
+                    all.iter()
+                        .filter(|(ws, record)| {
+                            let since = record.pointer("/iceboxed/since").and_then(Value::as_str);
+
+                            record.pointer("/iceboxed/reason").and_then(Value::as_str)
                                 == Some("local review")
+                                && !review_approved(&state, ws, since)
                         })
                         .count()
                 });

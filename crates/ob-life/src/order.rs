@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use ob_proto::state::review_approved;
 use serde_json::{Map, Value};
 
 use crate::Ctx;
@@ -133,10 +134,26 @@ fn watched(ctx: &Ctx<'_>, state: &Value) -> BTreeSet<String> {
     )
 }
 
-fn section_of(ctx: &Ctx<'_>, name: &str, record: &Record, watching: &BTreeSet<String>) -> Section {
+/// Whether the user already approved the mark on `record`.
+pub(crate) fn mark_approved(state: &Value, name: &str, record: &Record) -> bool {
+    let at = record
+        .get("localReview")
+        .and_then(|mark| mark.get("at"))
+        .and_then(Value::as_str);
+
+    review_approved(state, name, at)
+}
+
+fn section_of(
+    ctx: &Ctx<'_>,
+    name: &str,
+    record: &Record,
+    watching: &BTreeSet<String>,
+    approved: bool,
+) -> Section {
     if record.get("review").is_some_and(|review| !review.is_null()) {
         Section::Reviews
-    } else if awaits_local_review(ctx, name, record) {
+    } else if !approved && awaits_local_review(ctx, name, record) {
         Section::LocalReview
     } else if watching.contains(name) {
         Section::Watching
@@ -171,7 +188,11 @@ pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>, tabs: &[String]) -> Result<Vec<String>
         if record.contains_key("iceboxed") || is_removing(&record, ctx.now_ms) {
             continue;
         }
-        shown.push((name, section_of(ctx, name, &record, &watching)));
+        let approved = state
+            .as_ref()
+            .is_some_and(|root| mark_approved(root, name, &record));
+
+        shown.push((name, section_of(ctx, name, &record, &watching, approved)));
     }
     shown.sort_by_key(|(name, _)| rank(name));
 
