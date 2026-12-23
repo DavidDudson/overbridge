@@ -63,22 +63,25 @@ pub(crate) fn is_resume(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
 }
 
-/// A tab move an Alt chord asks for.
+/// A move between tabs or workspaces an Alt chord asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TabMove {
+    Cycle(bool),
     Step(bool),
     Goto(usize),
 }
 
-/// Alt-] and Alt-. move to the next tab, Alt-[ and Alt-, to the previous, and Alt-1 to Alt-9 to the tab of that
-/// number, as the tmux bindings do.
+/// Alt-. and Alt-, move to the next and previous workspace and Alt-1 to Alt-9 to the workspace of that number, as the
+/// tmux bindings do; Alt-] and Alt-[ cycle the opened tabs.
 pub(crate) fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
     if !alt {
         return None;
     }
     match key {
-        "]" | "." => Some(TabMove::Step(true)),
-        "[" | "," => Some(TabMove::Step(false)),
+        "]" => Some(TabMove::Cycle(true)),
+        "[" => Some(TabMove::Cycle(false)),
+        "." => Some(TabMove::Step(true)),
+        "," => Some(TabMove::Step(false)),
         digit => {
             let number = digit
                 .parse::<usize>()
@@ -96,11 +99,11 @@ mod tests {
     use super::{TabMove, tab_move};
 
     #[test]
-    fn alt_chords_move_between_tabs_like_tmux() {
+    fn alt_chords_move_between_tabs_and_workspaces() {
         let cases = [
-            (true, "]", Some(TabMove::Step(true))),
+            (true, "]", Some(TabMove::Cycle(true))),
             (true, ".", Some(TabMove::Step(true))),
-            (true, "[", Some(TabMove::Step(false))),
+            (true, "[", Some(TabMove::Cycle(false))),
             (true, ",", Some(TabMove::Step(false))),
             (true, "1", Some(TabMove::Goto(0))),
             (true, "9", Some(TabMove::Goto(8))),

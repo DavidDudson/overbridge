@@ -1198,8 +1198,9 @@ impl Shell {
             self.controller.close_tab();
         } else if let Some(tab) = tab_move(plain_alt(event), &event.keystroke.key) {
             match tab {
-                TabMove::Step(forward) => self.controller.cycle_tab(forward),
-                TabMove::Goto(index) => self.controller.goto_tab(index),
+                TabMove::Cycle(forward) => self.controller.cycle_tab(forward),
+                TabMove::Step(forward) => self.controller.step_workspace(forward),
+                TabMove::Goto(index) => self.controller.goto_workspace(index),
             }
         } else {
             return false;
