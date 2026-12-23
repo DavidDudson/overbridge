@@ -37,6 +37,8 @@ pub struct AgentInvocation {
     pub cmd: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vars,
+    /// The names in `env` that the launch settings set, so a restart can drop the ones they no longer do.
+    pub launch_env: Vec<String>,
 }
 
 impl AgentInvocation {
@@ -110,7 +112,7 @@ fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
 }
 
 /// The root config's `agent-launch` for `agent`, under the workspace's own launch settings (`agentLaunchOf`).
-pub(crate) fn launch_of_workspace(
+fn launch_of_workspace(
     site: &Site<'_>,
     record: &serde_json::Map<String, Value>,
     agent: &str,
@@ -387,6 +389,7 @@ pub fn invoke(
     let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
     env.insert(name, value);
     env.extend(run.env);
+    let launch_env = launch.env.keys().cloned().collect();
     env.extend(launch.env);
     let seen: Vars = process_env
         .iter()
@@ -421,6 +424,7 @@ pub fn invoke(
         cmd: run.cmd,
         cwd: run.cwd,
         env,
+        launch_env,
     })
 }
 

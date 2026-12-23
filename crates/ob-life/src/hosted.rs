@@ -179,6 +179,7 @@ fn spawn_hosted(
     let invocation = (hosted.invoke)(hosted.extra)?;
     let mut env = hosted.env.clone();
     env.extend(invocation.env);
+    let launch_env = invocation.launch_env;
     let size = term.size();
     let body = json!({
         "id": ob_pty::agent_id(hosted.ws),
@@ -192,6 +193,7 @@ fn spawn_hosted(
             "head": head,
             "extra": hosted.extra,
             "tail": tail,
+            "launchEnv": launch_env,
         },
     });
     let started = api.call("POST", "/session/spawn", Some(body.to_string().as_bytes()));
@@ -596,6 +598,7 @@ mod tests {
                 cmd,
                 cwd: PathBuf::from("/work"),
                 env: [("A".to_owned(), "new".to_owned())].into(),
+                launch_env: vec!["A".to_owned()],
             })
         };
         let hosted = Hosted {
@@ -657,6 +660,7 @@ mod tests {
                     .collect(),
                 cwd: PathBuf::from("/work"),
                 env: Vars::new(),
+                launch_env: Vec::new(),
             })
         };
         let env = Vars::new();
@@ -685,6 +689,7 @@ mod tests {
                 cmd: args.to_vec(),
                 cwd: PathBuf::from("/work"),
                 env: Vars::new(),
+                launch_env: Vec::new(),
             })
         };
         let env = Vars::new();
@@ -761,6 +766,7 @@ mod tests {
                     "head": ["claude"],
                     "extra": ["--continue"],
                     "tail": ["--name", "w"],
+                    "launchEnv": ["A"],
                 },
             })
         );

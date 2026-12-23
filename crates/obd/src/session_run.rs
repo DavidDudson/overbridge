@@ -56,7 +56,7 @@ pub struct SessionHandle {
 }
 
 /// The parts of a supervised start that the launch settings decide, for one workspace.
-pub type Rebuild = Arc<dyn Fn(&str) -> Result<Supervised, String> + Send + Sync>;
+pub type Rebuild = Arc<dyn Fn(&str) -> Result<Supervised, ob_launch::Failure> + Send + Sync>;
 
 impl std::fmt::Debug for SessionHandle {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -360,6 +360,14 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
         Ok(Ok(Ok(now))) => {
             sup.head = now.head;
             sup.tail = now.tail;
+            for name in &sup.launch_env {
+                body.env.remove(name);
+                if name == ob_ws::CODE_MODE_ENV {
+                    let (name, value) = ob_ws::code_mode_default(None);
+                    body.env.insert(name, value);
+                }
+            }
+            sup.launch_env = now.env.keys().cloned().collect();
             body.env.extend(now.env);
             body.supervise = Some(sup.clone());
             if let Some(dir) = &handle.holders {
@@ -368,7 +376,7 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
 
             return;
         }
-        Ok(Ok(Err(why))) => why,
+        Ok(Ok(Err(why))) => why.to_string(),
         Ok(Err(err)) => err.to_string(),
         Err(late) => late.to_string(),
     };
@@ -985,7 +993,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let out = dir.path().join("runs");
-        let script = format!("echo \"$FLAVOUR $@\" >> {}; cat", out.display());
+        let script = format!("echo \"$GONE$FLAVOUR $@\" >> {}; cat", out.display());
         let head = ["sh", "-c", &script, "sh", "--model", "new"].map(str::to_owned);
         let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str| {
             Ok(Supervised {
@@ -995,6 +1003,11 @@ mod tests {
             })
         }));
         let body = spawn_body("w", &script, dir.path(), Some(&meta));
+
+        let mut body: Value = serde_json::from_str(&body).unwrap();
+        body["env"] = json!({ "GONE": "old-" });
+        body["supervise"]["launchEnv"] = json!(["GONE"]);
+        let body = body.to_string();
 
         drop(answer(&handle, &Call::Spawn, body.as_bytes()));
         wait_for_lines(&out, 1).await;
@@ -1009,7 +1022,7 @@ mod tests {
         let runs = std::fs::read_to_string(&out).unwrap();
         assert_eq!(
             runs.lines().collect::<Vec<_>>(),
-            [" ", "fresh --model new -- go"]
+            ["old- ", "fresh --model new -- go"]
         );
         handle.stop_all();
     }

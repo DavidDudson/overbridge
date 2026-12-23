@@ -136,7 +136,6 @@ pub fn rebuilder(root: &Path) -> crate::session_run::Rebuild {
         on_site(&root, |site, process| {
             ob_launch::supervised(site, ws, process)
         })
-        .map_err(|fault| fault.to_string())
     })
 }
 

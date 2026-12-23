@@ -428,9 +428,9 @@ pub fn only_model_changed(next: &AgentLaunch, current: &AgentLaunch) -> bool {
     model
         .as_deref()
         .is_none_or(|name| model_fault(name).is_none())
-        && effort
-            .as_deref()
-            .is_none_or(|level| effort_fault(level).is_none())
+        && effort.as_deref().is_none_or(|level| {
+            launch_effort(current).as_deref() == Some(level) || effort_fault(level).is_none()
+        })
         && again.env == built.env
         && again.args == built.args
 }
@@ -660,6 +660,7 @@ mod tests {
     #[case::bad_model(launch(&[], &["--model", "-bad"]), launch(&[], &[]), false)]
     #[case::other_flag_changed(launch(&[], &["--model", "n", "--x"]), launch(&[], &[]), false)]
     #[case::model_removed(launch(&[], &[]), launch(&[], &["--model", "o"]), true)]
+    #[case::unlisted_effort_kept(launch(&[], &["--effort", "x", "--model", "n"]), launch(&[], &["--effort", "x"]), true)]
     #[case::env_kept(launch(&[("K", "1")], &["--model", "n"]), launch(&[("K", "1")], &[]), true)]
     fn only_the_model_may_differ(
         #[case] next: AgentLaunch,
