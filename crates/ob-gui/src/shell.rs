@@ -563,6 +563,8 @@ impl Shell {
     /// Opens the top pane for the workspace the list just focused, unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            self.top = None;
+            self.top_focused = false;
             return;
         };
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
@@ -975,11 +977,7 @@ impl Shell {
         }
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             let failure = match body {
-                Ok(text) => self
-                    .controller
-                    .apply_sidebar(text)
-                    .err()
-                    .map(|error| format!("bad workspace list: {error}")),
+                Ok(text) => self.take_sidebar(text, cx).err(),
                 Err(error) => Some(format!("server: {error}")),
             };
             if failure.is_none() {
@@ -1001,6 +999,19 @@ impl Shell {
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
+    }
+
+    /// Takes in a sidebar body, and redraws when a card changed.
+    fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
+        let changed = self
+            .controller
+            .apply_sidebar(body)
+            .map_err(|error| format!("bad workspace list: {error}"))?;
+        if changed {
+            cx.notify();
+        }
+
+        Ok(())
     }
 
     /// Takes in how the list stands, and logs a new failure on stderr.
