@@ -614,6 +614,8 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         env.name.as_ref()?;
         hold::take(&hold::Stop {
             meta,
+            root: &env.root,
+            off: env.is_off(Nudge::TaskHold),
             ws,
             input,
             now,

@@ -143,3 +143,15 @@ fn open_tasks_after_the_first_resolves(#[case] result: Option<TaskResult>, #[cas
 
     assert_eq!(ids, want);
 }
+
+#[test]
+fn a_met_task_frees_what_follows_it_from_a_blocked_one() {
+    let mut tasks = chain();
+
+    resolve(&mut tasks, 1, TaskResult::Blocked, Some("why"), "t1").expect("resolve");
+    resolve(&mut tasks, 2, TaskResult::Skipped, Some("why"), "t1").expect("resolve");
+
+    let ids: Vec<u64> = open(&tasks).iter().map(|task| task.id).collect();
+
+    assert_eq!(ids, [3]);
+}

@@ -17,16 +17,19 @@ pub enum Nudge {
     MissingHint,
     /// The refusal of a first whole read of a long Rust or TypeScript file.
     LspRefuse,
+    /// The hold on a `Stop` while tasks are open.
+    TaskHold,
 }
 
 impl Nudge {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Read,
         Self::Cd,
         Self::Chain,
         Self::Poll,
         Self::MissingHint,
         Self::LspRefuse,
+        Self::TaskHold,
     ];
 
     const fn switch(self) -> &'static str {
@@ -37,6 +40,7 @@ impl Nudge {
             Self::Poll => "OVERBRIDGE_NO_POLL_NUDGE",
             Self::MissingHint => "OVERBRIDGE_NO_MISSING_HINT",
             Self::LspRefuse => "OVERBRIDGE_NO_LSP_REFUSE",
+            Self::TaskHold => "OVERBRIDGE_NO_TASK_HOLD",
         }
     }
 }

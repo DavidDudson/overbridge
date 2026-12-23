@@ -218,19 +218,34 @@ fn noted(task: &Task) -> TaskNoted {
     }
 }
 
+/// Whether an unmet dependency of `task`, direct or through other unmet ones, is blocked.
+fn held_back(tasks: &[Task], task: &Task) -> bool {
+    let mut seen = Vec::new();
+    let mut queue = waiting_on(tasks, task);
+
+    while let Some(id) = queue.pop() {
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        if let Ok(task) = find(tasks, id) {
+            if result_of(task) == Some(&TaskResult::Blocked) {
+                return true;
+            }
+            queue.extend(waiting_on(tasks, task));
+        }
+    }
+
+    false
+}
+
 /// The tasks still to work on: unresolved or failed, and not behind a blocked one.
 #[must_use]
 pub fn open(tasks: &[Task]) -> Vec<&Task> {
-    let blocked: Vec<u64> = tasks
-        .iter()
-        .filter(|task| result_of(task) == Some(&TaskResult::Blocked))
-        .map(|task| task.id)
-        .collect();
-
     tasks
         .iter()
         .filter(|task| matches!(result_of(task), None | Some(TaskResult::Failed)))
-        .filter(|task| !blocked.iter().any(|&on| reaches(tasks, task.id, on)))
+        .filter(|task| !held_back(tasks, task))
         .collect()
 }
 

@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ob_guard::ship_ask::mark_live;
 use ob_proto::state::Task;
 use serde_json::Value;
 
@@ -26,6 +27,10 @@ pub(crate) fn reset(meta: &Path, ws: &str) {
 /// What the hold reads about one `Stop`.
 pub(crate) struct Stop<'a> {
     pub(crate) meta: &'a Path,
+    /// The folder that holds the workspaces.
+    pub(crate) root: &'a Path,
+    /// The hold is switched off.
+    pub(crate) off: bool,
     pub(crate) ws: &'a str,
     pub(crate) input: &'a Value,
     pub(crate) now: u64,
@@ -33,15 +38,28 @@ pub(crate) struct Stop<'a> {
     pub(crate) background: &'a dyn Fn() -> Vec<u32>,
 }
 
-/// The open tasks of the workspace, unless it is marked finished. A state that cannot be read holds nothing.
-fn open_tasks(meta: &Path, ws: &str) -> Option<Vec<Task>> {
-    let state: Value = serde_json::from_slice(&fs::read(meta.join("state.json")).ok()?).ok()?;
-    let record = state.get("workspaces")?.get(ws)?;
+/// Whether a mark says the agent is done, and its repos are still where it said so.
+fn marked_done(record: &Value, root: &Path, ws: &str) -> bool {
+    let Some(repos) = record.get("repos").and_then(Value::as_object) else {
+        return false;
+    };
 
-    if ["localReview", "cleanup"]
-        .iter()
-        .any(|mark| record.get(mark).is_some_and(|value| !value.is_null()))
-    {
+    ["localReview", "cleanup"].iter().any(|mark| {
+        record
+            .get(mark)
+            .and_then(|mark| mark.get("heads"))
+            .and_then(Value::as_object)
+            .is_some_and(|heads| mark_live(heads, repos, root, ws))
+    })
+}
+
+/// The open tasks of the workspace, unless it is marked done. A state that cannot be read holds nothing.
+fn open_tasks(stop: &Stop<'_>) -> Option<Vec<Task>> {
+    let state: Value =
+        serde_json::from_slice(&fs::read(stop.meta.join("state.json")).ok()?).ok()?;
+    let record = state.get("workspaces")?.get(stop.ws)?;
+
+    if marked_done(record, stop.root, stop.ws) {
         return None;
     }
 
@@ -90,11 +108,11 @@ fn reason_of(tasks: &[Task]) -> String {
 
 /// Why this `Stop` is refused, when it is.
 pub(crate) fn take(stop: &Stop<'_>) -> Option<String> {
-    if str_field(stop.input, "permission_mode") == Some("plan") {
+    if stop.off || str_field(stop.input, "permission_mode") == Some("plan") {
         return None;
     }
 
-    let tasks = open_tasks(stop.meta, stop.ws)?;
+    let tasks = open_tasks(stop)?;
 
     (!waiting(stop) && counted(stop.meta, stop.ws)).then(|| reason_of(&tasks))
 }
@@ -124,6 +142,8 @@ mod tests {
     fn held(meta: &Path, input: &Value, background: &[u32]) -> Option<String> {
         take(&Stop {
             meta,
+            root: meta,
+            off: false,
             ws: "w",
             input,
             now: 1000,
@@ -155,8 +175,6 @@ mod tests {
 
     #[rstest]
     #[case::no_list(json!({}), json!({}), &[])]
-    #[case::review_ready(json!({"localReview": {"at": "t"}, "tasks": [task(1, "impl")]}), json!({}), &[])]
-    #[case::cleanup_marked(json!({"cleanup": {"at": "t"}, "tasks": [task(1, "impl")]}), json!({}), &[])]
     #[case::plan_mode(json!({"tasks": [task(1, "impl")]}), json!({"permission_mode": "plan"}), &[])]
     #[case::background_shell(json!({"tasks": [task(1, "impl")]}), json!({}), &[7])]
     fn a_stop_that_is_right_is_let_through(
@@ -167,6 +185,50 @@ mod tests {
         let meta = meta_of(&record);
 
         assert_eq!(held(meta.path(), &input, background), None);
+    }
+
+    #[rstest]
+    #[case::review_at_its_commit("localReview", 'a', false)]
+    #[case::cleanup_at_its_commit("cleanup", 'a', false)]
+    #[case::review_then_new_commit("localReview", 'b', true)]
+    fn a_done_mark_counts_only_while_its_commit_is_checked_out(
+        #[case] mark: &str,
+        #[case] head: char,
+        #[case] held_back: bool,
+    ) {
+        let marked: String = std::iter::repeat_n('a', 40).collect();
+        let meta = meta_of(&json!({
+            "repos": {"app": {}},
+            mark: {"heads": {"app": marked}},
+            "tasks": [task(1, "impl")],
+        }));
+        let worktree = meta.path().join("w/app");
+
+        fs::create_dir_all(worktree.join("gitdir")).unwrap();
+        fs::write(worktree.join(".git"), "gitdir: gitdir").unwrap();
+        fs::write(
+            worktree.join("gitdir/HEAD"),
+            std::iter::repeat_n(head, 40).collect::<String>(),
+        )
+        .unwrap();
+
+        assert_eq!(held(meta.path(), &json!({}), &[]).is_some(), held_back);
+    }
+
+    #[test]
+    fn the_switch_turns_the_hold_off() {
+        let meta = meta_of(&json!({"tasks": [task(1, "impl")]}));
+        let reply = take(&Stop {
+            meta: meta.path(),
+            root: meta.path(),
+            off: true,
+            ws: "w",
+            input: &json!({}),
+            now: 1000,
+            background: &Vec::new,
+        });
+
+        assert_eq!(reply, None);
     }
 
     #[rstest]
@@ -182,19 +244,7 @@ mod tests {
 
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text).unwrap();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis();
 
-        let reply = take(&Stop {
-            meta: meta.path(),
-            ws: "w",
-            input: &json!({}),
-            now: u64::try_from(now).unwrap(),
-            background: &Vec::new,
-        });
-
-        assert_eq!(reply, None);
+        assert_eq!(held(meta.path(), &json!({}), &[]), None);
     }
 }
