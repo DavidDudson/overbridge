@@ -4,7 +4,9 @@ pub(crate) mod button;
 pub(crate) mod checkbox;
 pub(crate) mod icon_button;
 pub(crate) mod segmented_control;
+pub(crate) mod select;
 pub(crate) mod switch;
+pub(crate) mod text_field;
 
 use gpui::{
     App, Div, ElementId, FocusHandle, Hsla, ParentElement as _, Styled as _, Window, div, px, rgb,

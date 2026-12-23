@@ -2,9 +2,10 @@
 //! one adds it to [`WIDGETS`].
 
 use gpui::{
-    AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    Styled as _, div, px,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    SharedString, Styled as _, Window, div, px,
 };
+use gpui_component::input::InputState;
 use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::Theme;
@@ -15,22 +16,27 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::checkbox::Checkbox;
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::select::Select;
 use crate::controls::switch::Switch;
+use crate::controls::text_field::TextField;
 use crate::lucide::Lucide;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
 const NAME_WIDTH: f32 = 130.0;
+const FIELD_WIDTH: f32 = 180.0;
 
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 8] = [
+const WIDGETS: [Widget; 10] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
     ("Switch", switches),
     ("SegmentedControl", segmented_controls),
+    ("TextField", text_fields),
+    ("Select", selects),
     ("Tag", tags),
     ("Icon", icons),
     ("AgentStatus", statuses),
@@ -136,6 +142,98 @@ fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
         .show_focus(true)
         .into_any_element(),
     ]
+}
+
+/// A sample text field, which keeps its own state for as long as the gallery draws it.
+#[derive(IntoElement)]
+struct FieldSample {
+    id: &'static str,
+    theme: Theme,
+}
+
+impl RenderOnce for FieldSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let state = window.use_keyed_state(id, cx, |window, cx| {
+            let input = InputState::new(window, cx).placeholder("Search branches");
+            match id {
+                "gallery-field-empty" => input,
+                _ => input.default_value("feat/gallery"),
+            }
+        });
+        let field = match id {
+            "gallery-field-empty" => {
+                TextField::new(&state, "Empty", &self.theme).icon(Lucide::Search)
+            }
+            "gallery-field-focused" => {
+                TextField::new(&state, "Focused", &self.theme).show_focus(true)
+            }
+            "gallery-field-error" => TextField::new(&state, "Error", &self.theme)
+                .code()
+                .error("A branch with this name exists"),
+            _ => TextField::new(&state, "Disabled", &self.theme).disabled(true),
+        };
+        div().w(px(FIELD_WIDTH)).child(field)
+    }
+}
+
+/// A sample select, which keeps its own state for as long as the gallery draws it.
+#[derive(IntoElement)]
+struct SelectSample {
+    id: &'static str,
+    theme: Theme,
+}
+
+impl RenderOnce for SelectSample {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let options: Vec<SharedString> = match id {
+            "gallery-select-long" => (1..=12)
+                .map(|number| format!("Workspace {number}").into())
+                .collect(),
+            _ => ["Haiku", "Sonnet", "Opus"].map(SharedString::from).to_vec(),
+        };
+        let state = window
+            .use_keyed_state(id, cx, |window, cx| Select::state(&options, 0, window, cx))
+            .read(cx)
+            .clone();
+        let select = |label| Select::new(&state, &options, label, &self.theme);
+        let select = match id {
+            "gallery-select-short" => select("Model"),
+            "gallery-select-long" => select("With filter"),
+            "gallery-select-focused" => select("Focused").show_focus(true),
+            _ => select("Disabled").disabled(true),
+        };
+        div().w(px(FIELD_WIDTH)).child(select)
+    }
+}
+
+fn text_fields(theme: &Theme) -> Vec<AnyElement> {
+    [
+        "gallery-field-empty",
+        "gallery-field-focused",
+        "gallery-field-error",
+        "gallery-field-disabled",
+    ]
+    .map(|id| {
+        let theme = theme.clone();
+        FieldSample { id, theme }.into_any_element()
+    })
+    .into()
+}
+
+fn selects(theme: &Theme) -> Vec<AnyElement> {
+    [
+        "gallery-select-short",
+        "gallery-select-long",
+        "gallery-select-focused",
+        "gallery-select-disabled",
+    ]
+    .map(|id| {
+        let theme = theme.clone();
+        SelectSample { id, theme }.into_any_element()
+    })
+    .into()
 }
 
 fn tags(_: &Theme) -> Vec<AnyElement> {
