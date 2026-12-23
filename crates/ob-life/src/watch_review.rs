@@ -91,12 +91,8 @@ impl World<'_, '_> {
             .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
         with_state(ctx, |_ctx, state| {
-            let mut review =
-                json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
+            let review = review_record(row, &since);
 
-            if let (Some(head), Some(fields)) = (&row.head, review.as_object_mut()) {
-                fields.insert("head".to_owned(), json!(head));
-            }
             workspace(state, ws)?.insert("review".to_owned(), review);
 
             Ok(())
@@ -124,6 +120,19 @@ impl World<'_, '_> {
             opened.error.as_deref().unwrap_or("no reason given")
         )))
     }
+}
+
+fn review_record(row: &ReviewRow, since: &str) -> Value {
+    let mut review =
+        json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
+
+    for (key, value) in [("head", &row.head), ("base", &row.base)] {
+        if let Some(value) = value {
+            review[key] = json!(value);
+        }
+    }
+
+    review
 }
 
 fn fault(failure: Failure) -> PortError {
@@ -243,4 +252,27 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
     ));
 
     serde_json::to_value(&report).map_err(|fault| Failure::say(fault.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_review_record_keeps_the_pr_head_and_base() {
+        let row = ReviewRow {
+            repo: "o/r".to_owned(),
+            number: 7,
+            url: "u".to_owned(),
+            draft: false,
+            head: Some("abc".to_owned()),
+            base: Some("feat/a".to_owned()),
+            group: None,
+        };
+
+        assert_eq!(
+            review_record(&row, "t"),
+            json!({"slug": "o/r", "pr": 7, "status": "preparing", "since": "t", "head": "abc", "base": "feat/a"})
+        );
+    }
 }

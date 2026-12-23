@@ -16,6 +16,9 @@ pub struct Env {
     /// The PR head the environment was last told to review.
     #[serde(default)]
     pub head: Option<String>,
+    /// The PR's base branch when the environment was opened.
+    #[serde(default)]
+    pub base: Option<String>,
     pub status: EnvStatus,
 }
 
@@ -191,6 +194,7 @@ mod tests {
             slug: "o/r".to_owned(),
             pr: 1,
             head: Some(told.to_owned()),
+            base: None,
             status: EnvStatus::Ready,
         };
         let held = HeldFindings {

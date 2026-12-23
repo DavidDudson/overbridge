@@ -616,11 +616,36 @@ fn a_review_workspace_reads_its_held_findings_and_the_listed_base() -> Res {
     let got = get(meta, "held/app-review-7").map_err(|err| err.to_string())?;
 
     assert_eq!(got, read_json(&fixture("gui").join("gui-held.full.json"))?);
+    let base = |ws| ob_view::read::review_base(meta, ws).map_err(|err| err.to_string());
+    assert_eq!(base("app-review-7")?, Some("feat/a".to_owned()));
+    assert_eq!(base("plain")?, None);
+
+    let mut env = field(&input, "env")?.clone();
+    env["base"] = json!("feat/stored");
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {
+            "app-review-7": {"repos": {}, "review": env},
+            "plain": {"repos": {}}
+        }}),
+    )?;
+    put(meta, "prlist-reviews.json", &json!({"at": 1, "rows": []}))?;
+    assert_eq!(base("app-review-7")?, Some("feat/stored".to_owned()));
     assert_eq!(
-        ob_view::read::review_base(meta, "app-review-7"),
-        Some("feat/a".to_owned())
+        get(meta, "held/app-review-7").map_err(|err| err.to_string())?["base"],
+        json!("feat/stored")
     );
-    assert_eq!(ob_view::read::review_base(meta, "plain"), None);
+
+    put(
+        meta,
+        "prlist-reviews.json",
+        &json!({"at": field(listed, "at")?, "error": "rate limited", "rows": [
+            {"repo": "acme/app", "number": 7, "head": "newer"}
+        ]}),
+    )?;
+    let stale = get(meta, "held/app-review-7").map_err(|err| err.to_string())?;
+    assert_eq!(stale.get("newCommits"), None);
     assert!(matches!(
         get(meta, "held/plain"),
         Err(ViewError::NoWorkspace(_))

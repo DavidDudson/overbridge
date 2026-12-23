@@ -77,7 +77,8 @@ impl DiffHandle {
 
     /// The branch diff; a review workspace compares with its PR's base, not the default branch.
     fn branch(&self, ws: &str) -> Result<DiffView, Failure> {
-        let base = ob_view::read::review_base(&crate::files::meta_dir(self.host.root()), ws);
+        let base = ob_view::read::review_base(&crate::files::meta_dir(self.host.root()), ws)
+            .map_err(|error| Failure::new(error.to_string()))?;
 
         self.host.branch_view(ws, base.as_deref())
     }

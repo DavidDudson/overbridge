@@ -94,7 +94,13 @@ pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
                 .is_some_and(|repo| repo.eq_ignore_ascii_case(slug))
     })?;
     let mut listed: Listed = serde_json::from_value(row.clone()).ok()?;
-    listed.at = raw.get("at").and_then(Value::as_u64).unwrap_or(0);
+    // a failed refresh keeps the old rows but moves `at`, so it says nothing about when they were read
+    let failed = raw.get("error").is_some_and(|error| !error.is_null());
+    listed.at = raw
+        .get("at")
+        .and_then(Value::as_u64)
+        .filter(|_| !failed)
+        .unwrap_or(0);
 
     Some(listed)
 }

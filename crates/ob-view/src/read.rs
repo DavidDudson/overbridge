@@ -416,7 +416,7 @@ fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let env = review_env(meta, &ws)?.ok_or_else(|| ViewError::NoWorkspace(ws.clone()))?;
     let file = json_file(&meta.join("review-held").join(format!("{ws}.json")))
         .and_then(|raw| serde_json::from_value(raw).ok());
-    let listed = caches::review_row(meta, &env.slug, env.pr);
+    let listed = listed_review(meta, &env);
 
     model(&held::held(held::Input {
         ws,
@@ -428,10 +428,27 @@ fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
 
 /// The base branch of the PR a review workspace is about, as the reviews list cache names it; none for any other workspace.
 #[must_use]
-pub fn review_base(meta: &Path, ws: &str) -> Option<String> {
-    let env = review_env(meta, ws).ok()??;
+pub fn review_base(meta: &Path, ws: &str) -> Result<Option<String>, ViewError> {
+    let Some(env) = review_env(meta, ws)? else {
+        return Ok(None);
+    };
 
-    caches::review_row(meta, &env.slug, env.pr)?.base
+    Ok(listed_review(meta, &env).and_then(|listed| listed.base))
+}
+
+/// The reviews list row, with the environment's own base when the PR has left the list.
+fn listed_review(meta: &Path, env: &held::Env) -> Option<held::Listed> {
+    let listed = caches::review_row(meta, &env.slug, env.pr);
+    if listed.as_ref().is_some_and(|row| row.base.is_some()) {
+        return listed;
+    }
+    let Some(base) = env.base.clone() else {
+        return listed;
+    };
+    let mut listed = listed.unwrap_or_default();
+    listed.base = Some(base);
+
+    Some(listed)
 }
 
 /// A task row that does not read is left out rather than failing the view.
