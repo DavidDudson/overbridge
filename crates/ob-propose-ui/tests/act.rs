@@ -176,3 +176,43 @@ fn a_decision_on_a_revision_the_agent_replaced_is_ignored() {
 
     assert_eq!(first.map(|proposal| proposal.status), Some(Status::Pending));
 }
+
+#[test]
+fn approving_a_change_already_in_the_file_settles_it_without_touching_it() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+
+    let asked = RefCell::new(Vec::new());
+    let apply = |_: &Path, _: &str, mode: ApplyMode| {
+        asked.borrow_mut().push(mode);
+
+        matches!(mode, ApplyMode::Apply).then(|| "patch does not apply".to_owned())
+    };
+    let edit = |_: &Path, _: u64| None;
+    let alive = |_: u32| false;
+    let type_text = |_: &str| true;
+    let deps = ActDeps {
+        meta: meta.path(),
+        ws: "work",
+        apply: &apply,
+        edit: &edit,
+        alive: &alive,
+        type_text: &type_text,
+    };
+
+    drop(act(&deps, 1, 0, &Action::Approve));
+
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(
+        asked.borrow().as_slice(),
+        [ApplyMode::Apply, ApplyMode::CheckRevert]
+    );
+    assert_eq!(
+        first.map(|proposal| (proposal.status, proposal.error)),
+        Some((Status::Approved, None))
+    );
+}

@@ -11,7 +11,7 @@ use crate::apply::ApplyMode;
 use crate::classify::{Kind, classify, code_refusal, parse_patch};
 use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
 use crate::review::{Clock, review};
-use crate::store::{UpdateError, read_batch, update_batch};
+use crate::store::{UpdateError, lock_decisions, read_batch, update_batch};
 
 /// The words `ob` runs in Rust.
 pub const ROUTES: &[&[&str]] = &[
@@ -20,11 +20,12 @@ pub const ROUTES: &[&[&str]] = &[
     &["propose", "update"],
     &["propose", "status"],
     &["propose", "clear"],
+    &["propose", "withdraw"],
     &["propose", "review"],
     &["propose", "open"],
 ];
 
-const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear";
+const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear\n       overbridge propose withdraw <id>";
 
 /// What the command prints and how it ends.
 #[derive(Debug, PartialEq, Eq)]
@@ -484,6 +485,46 @@ fn clear(env: &Env<'_>) -> Reply {
     }
 }
 
+/// Removes one open proposal and leaves every file alone, so it refuses a change that is already applied: only the user decides that.
+fn withdraw(env: &Env<'_>, args: &[String]) -> Reply {
+    let id = match args {
+        [word] => word.parse::<u64>().ok(),
+        _ => None,
+    };
+    let Some(id) = id else {
+        return Reply::thrown(USAGE);
+    };
+    let _one_at_a_time = match lock_decisions(env.meta, env.ws) {
+        Ok(lock) => lock,
+        Err(why) => return Reply::thrown(&why),
+    };
+    let withdrawn = update_batch::<String>(env.meta, env.ws, |mut batch| {
+        let Some(proposal) = batch.proposals.iter().find(|item| item.id == id) else {
+            return Err(format!("there is no proposal {id}"));
+        };
+
+        if !proposal.is_open() {
+            return Err(format!("proposal {id} is already decided"));
+        }
+
+        if proposal.applied {
+            return Err(format!(
+                "proposal {id} is already applied: only the user can decide it"
+            ));
+        }
+
+        batch.proposals.retain(|item| item.id != id);
+
+        Ok(batch)
+    });
+
+    match withdrawn {
+        Ok(_) => Reply::json(0, &json!({"ok": true})),
+        Err(UpdateError::Refused(why)) => Reply::refused(&why),
+        Err(error) => Reply::thrown(&error.to_string()),
+    }
+}
+
 fn open(env: &Env<'_>) -> Reply {
     (env.clock.open)().map_or_else(
         || Reply::json(0, &json!({"ok": true})),
@@ -524,6 +565,7 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
         "update" => Some(update(env, rest)),
         "status" => Some(status(env)),
         "clear" => Some(clear(env)),
+        "withdraw" => Some(withdraw(env, rest)),
         "open" => Some(open(env)),
         "review" => Some(review_command(env, rest)),
         _ => None,
