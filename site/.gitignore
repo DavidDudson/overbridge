@@ -1,8 +1,10 @@
 public/
+links.toml
 data/
 content/changelog.md
 content/docs/reference/cli.md
 content/docs/reference/tools.md
 content/docs/reference/configuration.md
 content/docs/reference/manual.md
+content/docs/reference/keys.md
 content/docs/guides/stats-export.md

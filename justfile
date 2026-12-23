@@ -29,6 +29,11 @@ docs-check: docs-meta
     zola --root site check --skip-external-links
     zola --root site build
 
+# External links, as errors. Nightly only: another site going down must not fail a pull request.
+docs-links: docs-meta
+    sed 's/^external_level = .*/external_level = "error"/' site/config.toml > site/links.toml
+    zola --root site --config links.toml check
+
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
 

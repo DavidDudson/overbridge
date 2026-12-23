@@ -20,7 +20,9 @@ while IFS= read -r p || [ -n "$p" ]; do
     # The config contract test reads the manual, and the docs site renders it and the other generated docs.
     docs/manual.md) rust=true site=true ;;
     docs/config-sections-reference.md|docs/stats-export.md) site=true ;;
-    # proto/ (fixtures, native-tools.json) and the config schemas are Rust input.
+    # Rust test data that generated docs pages are also built from.
+    proto/native-tools.json|crates/ob-cli/tests/golden/help.txt|crates/ob-life/tests/fixtures/key-owners.json) rust=true site=true ;;
+    # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
     # What the window builds from: its crates and the shared crates they link (a manifest there reaches nix too) and the deny policy.
     crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true nix=true gui=true ;;
