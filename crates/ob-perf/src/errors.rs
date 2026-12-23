@@ -24,9 +24,9 @@ pub struct ErrorRow {
     pub component: String,
     pub message: String,
     pub count: i64,
-    #[serde(rename = "firstAt")]
+    #[serde(rename = "firstAt", deserialize_with = "crate::whole::whole")]
     pub first_at: i64,
-    #[serde(rename = "lastAt")]
+    #[serde(rename = "lastAt", deserialize_with = "crate::whole::whole")]
     pub last_at: i64,
     pub workspaces: Vec<String>,
     pub stack: Option<String>,

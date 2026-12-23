@@ -24,14 +24,14 @@ pub struct Stat {
 pub struct UsageRow {
     pub ws: String,
     pub samples: i64,
-    #[serde(rename = "coveredMs")]
+    #[serde(rename = "coveredMs", deserialize_with = "crate::whole::whole")]
     pub covered_ms: i64,
     #[serde(rename = "memKb")]
     pub mem_kb: Stat,
     pub cpu: Stat,
     #[serde(rename = "procsMax")]
     pub procs_max: i64,
-    #[serde(rename = "lastAt")]
+    #[serde(rename = "lastAt", deserialize_with = "crate::whole::whole")]
     pub last_at: i64,
     #[serde(rename = "lastMemKb")]
     pub last_mem_kb: f64,

@@ -17,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ob-history = { path = "../ob-history" }
 pretty_assertions.workspace = true
 tempfile.workspace = true
 

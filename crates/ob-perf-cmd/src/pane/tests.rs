@@ -178,7 +178,7 @@ fn v_reaches_usage_machine_and_errors_and_an_empty_file_never_renders_blank() {
 
 #[test]
 fn v_reaches_procs_from_usage_json_and_without_one_says_no_sample() {
-    let usage = r#"{"at":1,"groups":[{"name":"alpha","kind":"workspace","cpuPercent":12.5,"rssKb":2048,"procs":2,"roots":[],"subagents":[]}]}"#;
+    let usage = r#"{"at":1.5,"groups":[{"name":"alpha","kind":"workspace","cpuPercent":12.5,"rssKb":2048,"procs":2,"roots":[],"subagents":[]}]}"#;
 
     for (sample, expect) in [(Some(usage), "alpha"), (None, "no sample yet")] {
         let dir = meta(PERF);
@@ -266,8 +266,14 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
 
     let shown = screen(&pane);
 
-    assert!(shown.contains("perf.json unreadable: showing the last views"));
+    assert!(shown.contains("perf.json unreadable: EOF while parsing an object at line 1 column 1"));
     assert!(shown.contains("Stats dashboard · 24h"));
+
+    // A later rebuild that succeeds must not clear it while there is nothing better to show.
+    std::fs::remove_file(dir.path().join("perf.json")).unwrap_or_else(|err| panic!("{err}"));
+    pane.tick();
+
+    assert!(screen(&pane).contains("perf.json unreadable"));
 }
 
 #[test]

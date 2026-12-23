@@ -19,6 +19,7 @@ mod sessions;
 mod text;
 mod timeouts;
 mod usage;
+mod whole;
 
 pub use commands::{
     COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, CommandRow, CommandSource, FilterNote,

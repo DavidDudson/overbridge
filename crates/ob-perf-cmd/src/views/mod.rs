@@ -38,7 +38,16 @@ pub(crate) struct Views {
     pub(crate) idle_days: Option<f64>,
 }
 
-/// The views in `file`, or none when it is missing or not a valid file.
-pub(crate) fn load(file: &Path) -> Option<Views> {
-    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+/// The views in `file`.
+///
+/// # Errors
+///
+/// Why the file could not be read or parsed.
+pub(crate) fn load(file: &Path) -> Result<Views, String> {
+    let text = std::fs::read_to_string(file).map_err(|err| err.to_string())?;
+
+    serde_json::from_str(&text).map_err(|err| err.to_string())
 }
+
+#[cfg(test)]
+mod tests;

@@ -38,12 +38,15 @@ pub struct CommandRow {
     pub label: String,
     pub cls: String,
     pub count: i64,
+    #[serde(deserialize_with = "crate::whole::whole")]
     pub ms: i64,
-    #[serde(rename = "maxMs")]
+    /// Absent on a Bash row whose tally has none, as is `failed`.
+    #[serde(rename = "maxMs", default, deserialize_with = "crate::whole::whole")]
     pub max_ms: i64,
+    #[serde(default)]
     pub failed: i64,
     /// Check queue wait; always 0 for Bash.
-    #[serde(rename = "queuedMs")]
+    #[serde(rename = "queuedMs", deserialize_with = "crate::whole::whole")]
     pub queued_ms: i64,
     /// Whole command lines, check runs only.
     pub fulls: Vec<String>,

@@ -21,9 +21,9 @@ pub struct DenialRow {
     pub tools: Vec<String>,
     #[serde(rename = "commandClasses")]
     pub command_classes: Vec<String>,
-    #[serde(rename = "firstAt")]
+    #[serde(rename = "firstAt", deserialize_with = "crate::whole::whole")]
     pub first_at: i64,
-    #[serde(rename = "lastAt")]
+    #[serde(rename = "lastAt", deserialize_with = "crate::whole::whole")]
     pub last_at: i64,
 }
 
