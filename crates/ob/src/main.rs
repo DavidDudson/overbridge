@@ -1171,7 +1171,14 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
             .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
     };
-    let type_text = |text: &str| ob_propose::type_into(&ws, &mux, text);
+    let type_text = |text: &str| {
+        if !ob_fs::inbox::hooked(&meta, &ws) {
+            return ob_propose::type_into(&ws, &mux, text);
+        }
+        let notice = ob_fs::inbox::Notice::Proposal;
+
+        ob_fs::inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
+    };
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
 
     let client = obd_client::Client::from_env(

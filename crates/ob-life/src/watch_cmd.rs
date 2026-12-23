@@ -5,12 +5,13 @@ use serde_json::{Value, json};
 
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
-use crate::send::type_into;
+use crate::send::tell;
 use crate::state::read_workspace;
 use crate::thaw::{thaw, thaw_in};
 use crate::watch_deliver::{deliver, deliver_to};
 use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
+use ob_fs::inbox::Notice;
 use ob_mux::TabFocus;
 use ob_proto::state::WatchEntry;
 
@@ -121,7 +122,7 @@ fn effect(
             Ok(Value::Bool(true))
         }
         "nudge" => {
-            type_into(ctx, ws, field(input, "prompt")?).map_err(said)?;
+            tell(ctx, ws, Notice::Info, field(input, "prompt")?).map_err(said)?;
 
             Ok(Value::Bool(true))
         }

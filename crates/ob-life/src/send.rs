@@ -2,6 +2,9 @@
 //!
 //! Any agent. The message waits behind a turn that is running, like anything typed there.
 
+use ob_fs::SystemPace;
+use ob_fs::inbox::{Notice, hooked, push};
+
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::hosted::SessionApi;
@@ -49,6 +52,25 @@ pub(crate) fn type_into(ctx: &Ctx<'_>, workspace: &str, text: &str) -> Result<()
     let api = ctx.obd.or(ctx.host).map(|api| -> &dyn SessionApi { api });
 
     type_through(api, workspace, text).map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// Tell `workspace`'s agent something overbridge has for it: in its inbox, which its hooks deliver, or typed for an agent with no such hook.
+pub(crate) fn tell(
+    ctx: &Ctx<'_>,
+    workspace: &str,
+    notice: Notice,
+    text: &str,
+) -> Result<(), Failure> {
+    let meta = ctx.env.meta();
+
+    if !hooked(&meta, workspace) {
+        return type_into(ctx, workspace, text);
+    }
+    if push(&meta, workspace, notice, text, &SystemPace) {
+        return Ok(());
+    }
+
+    Err(Failure::say(format!("could not write {workspace}'s inbox")))
 }
 
 /// Why a message could not be typed into a workspace's agent session.

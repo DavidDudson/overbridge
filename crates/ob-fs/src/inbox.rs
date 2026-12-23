@@ -1,4 +1,4 @@
-//! Reading the workspace inbox, `<meta>/inbox/<ws>.json`, under the `mkdir` lock its writers take.
+//! The workspace inbox, `<meta>/inbox/<ws>.json`, under the `mkdir` lock its writers take.
 
 use std::fs::{self, DirBuilder};
 use std::path::{Path, PathBuf};
@@ -123,10 +123,31 @@ pub fn take_unread(
     if !events(&file).iter().any(is_unread) {
         return Ok(None);
     }
+    let Some(_lock) = lock(&file, pace) else {
+        return Ok(None);
+    };
+    let mut held = events(&file);
+    let taken = take(&mut held, limit, now_ms);
+    let written = save(&file, &held);
+
+    Ok((written && !taken.is_empty()).then(|| taken.join("\n\n")))
+}
+
+/// The inbox lock, released when dropped.
+struct Lock(PathBuf);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        drop(fs::remove_dir(&self.0));
+    }
+}
+
+fn lock(file: &Path, pace: &impl Pace) -> Option<Lock> {
     let lock = PathBuf::from(format!("{}.lock", file.display()));
     let started = pace.now();
     let deadline = started.checked_add(LOCK_WAIT).unwrap_or(started);
 
+    fs::create_dir_all(file.parent()?).ok()?;
     while DirBuilder::new().create(&lock).is_err() {
         let stale = fs::metadata(&lock)
             .and_then(|found| found.modified())
@@ -138,18 +159,80 @@ pub fn take_unread(
             drop(fs::remove_dir(&lock));
         }
         if pace.now() >= deadline {
-            return Ok(None);
+            return None;
         }
         pace.pause(LOCK_POLL);
     }
+
+    Some(Lock(lock))
+}
+
+fn save(file: &Path, events: &[Value]) -> bool {
+    let text = format!("{}\n", json!({ "events": events }));
+
+    write_atomic_mode(file, text.as_bytes(), 0o600).is_ok()
+}
+
+/// What an automatic producer tells a workspace.
+#[derive(Debug, Clone, Copy)]
+pub enum Notice {
+    /// A task from the watch: CI, a conflict or a review comment.
+    Task,
+    /// The user asked for a proposal to change.
+    Proposal,
+    /// Something overbridge did to the workspace.
+    Info,
+}
+
+impl Notice {
+    const fn category(self) -> (&'static str, u8, &'static str) {
+        match self {
+            Self::Task => ("review-feedback", 2, "a task from the overbridge watch"),
+            Self::Proposal => ("review-feedback", 2, "a change to your proposal"),
+            Self::Info => ("info", 6, "a notice from overbridge"),
+        }
+    }
+}
+
+/// Whether `ws`'s agent reads its inbox through a hook. agy has no such hook, so it is still typed to.
+#[must_use]
+pub fn hooked(meta: &Path, ws: &str) -> bool {
+    let state = fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+
+    state.is_none_or(|root| {
+        root.get("workspaces")
+            .and_then(|all| all.get(ws))
+            .and_then(|record| record.get("agent"))
+            .and_then(Value::as_str)
+            != Some("agy")
+    })
+}
+
+/// Add a notice to `ws`'s inbox; false when it was not written.
+#[must_use]
+pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
+    let file = path(meta, ws);
+    let Some(_lock) = lock(&file, pace) else {
+        return false;
+    };
+    let now_ms = pace
+        .now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0);
+    let (category, priority, summary) = notice.category();
     let mut held = events(&file);
-    let taken = take(&mut held, limit, now_ms);
-    let text = format!("{}\n", json!({ "events": held }));
-    let written = write_atomic_mode(&file, text.as_bytes(), 0o600);
+    let id = format!("{category}-{now_ms}-{}", held.len());
 
-    drop(fs::remove_dir(&lock));
+    held.push(json!({
+        "id": id, "category": category, "priority": priority, "atMs": now_ms,
+        "summary": summary, "body": body,
+    }));
 
-    Ok((written.is_ok() && !taken.is_empty()).then(|| taken.join("\n\n")))
+    save(&file, &held)
 }
 
 #[cfg(test)]
@@ -195,6 +278,31 @@ mod tests {
             .unwrap();
 
         assert!(got.starts_with("[info] failed\nfull output: /r/1.log\n"));
+    }
+
+    #[test]
+    fn a_pushed_notice_is_taken_with_its_body() {
+        let meta = tempfile::tempdir().unwrap();
+
+        assert!(push(meta.path(), "w1", Notice::Task, "fix CI", &SystemPace));
+
+        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9).unwrap();
+        assert_eq!(
+            got.as_deref(),
+            Some("[review-feedback] a task from the overbridge watch\nfix CI")
+        );
+    }
+
+    #[test]
+    fn only_an_agy_workspace_takes_no_inbox() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::write(
+            meta.path().join("state.json"),
+            r#"{"workspaces":{"a":{"agent":"agy"},"c":{}}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(["a", "c"].map(|ws| hooked(meta.path(), ws)), [false, true]);
     }
 
     #[test]

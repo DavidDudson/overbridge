@@ -9,6 +9,7 @@ use ob_checkq::wake_tick::{
     self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Ice, Queued, REFUSED_RETRY_MAX_MS,
     Seat, Step,
 };
+use ob_proto::state::AgentKind;
 use ob_proto::state::{IceboxReason, State, Workspace};
 
 use crate::wake_inbox::{self as inbox, Event};
@@ -65,7 +66,7 @@ pub(crate) trait WakeWorld {
 pub(crate) trait WakeActs {
     /// Write the results out; the path of the file.
     fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, Refusal>;
-    /// Type `prompt` into the agent, opening its tab when it has none; a line saying what was sent.
+    /// Hand `prompt` to the agent, opening its tab when it has none; a line saying what was sent.
     fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal>;
     fn thaw(&mut self, ws: &str, prompt: &str) -> Result<(), Refusal>;
     fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal>;
@@ -188,6 +189,8 @@ struct Job<'a> {
     ws: &'a str,
     ready: &'a [Batch],
     id: String,
+    /// A Claude with a live pane: its hooks take the results from the inbox, so nothing is typed.
+    inbox_only: bool,
 }
 
 fn type_results(
@@ -200,6 +203,7 @@ fn type_results(
         ws,
         ready,
         id,
+        inbox_only,
     } = job;
     let path = acts.report(ws, ready);
     let stored = inbox::update(tick.meta, ws, &mut |events| {
@@ -214,6 +218,10 @@ fn type_results(
         return Err(Refusal::from("the inbox is locked".to_owned()));
     }
     let path = path?;
+
+    if *inbox_only {
+        return Ok(());
+    }
     let prompt = rules::prompt(ready, &path, tick.marker);
 
     logs.push(acts.deliver(ws, &prompt)?);
@@ -228,6 +236,7 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
         ws,
         ready,
         id,
+        ..
     } = job;
     let now = u64::try_from(tick.now_ms).unwrap_or_default();
     let attempts = known
@@ -266,6 +275,7 @@ fn deliver_ready(
         ws,
         ready,
         id,
+        inbox_only,
     } = job;
     let known = inbox::read(tick.meta, ws)
         .into_iter()
@@ -292,9 +302,11 @@ fn deliver_ready(
 
         return if attempts == 1 { Err(cause) } else { Ok(()) };
     }
-    quiet(patch(tick.meta, ws, id, |event| {
-        event.read_at_ms.get_or_insert(now);
-    }));
+    if !*inbox_only {
+        quiet(patch(tick.meta, ws, id, |event| {
+            event.read_at_ms.get_or_insert(now);
+        }));
+    }
     without(tick.meta, ws, ready);
     report.delivered.push((*ws).to_owned());
 
@@ -345,6 +357,7 @@ fn wake_one(
                 ws,
                 ready: &ready,
                 id: rules::event_id(&ready),
+                inbox_only: record.agent != Some(AgentKind::Agy) && world.pane_open(ws),
             };
 
             deliver_ready(&job, acts, report)

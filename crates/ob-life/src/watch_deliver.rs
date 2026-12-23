@@ -1,6 +1,7 @@
 //! `watch effect deliver`: hand a watch task to the workspace of a watched PR: type it into a running agent, reopen a closed
 //! agent pane or tab on the last conversation, or recreate a removed workspace on the PR's branch.
 
+use ob_fs::inbox::Notice;
 use ob_mux::TabFocus;
 use ob_proto::state::WatchEntry;
 use ob_ws::{Conversation, Reopen, ensure_agent_pane};
@@ -14,7 +15,7 @@ use crate::layout::{agent_dir, own_command};
 use crate::new::create_workspace;
 use crate::opening::{Opening, open_tab};
 use crate::rm::remove_workspace;
-use crate::send::type_into;
+use crate::send::tell;
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::{RemoveError, RemoveIo};
 
@@ -100,7 +101,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
     scaffold(ctx, ws)
 }
 
-/// Type `prompt` into the live agent of `ws`, or bring its tab or agent pane back; what was done.
+/// Tell the live agent of `ws` `prompt`, or bring its tab or agent pane back; what was done.
 pub(crate) fn deliver_to(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<String, Failure> {
     if !ctx.mux.in_session() {
         return Err(Failure::say(format!("no tmux session to open {ws} in")));
@@ -121,7 +122,7 @@ pub(crate) fn deliver_to(ctx: &mut Ctx<'_>, ws: &str, prompt: &str) -> Result<St
         .iter()
         .any(|pane| !pane.exited && pane.tab == ws && pane.title == title)
     {
-        type_into(ctx, ws, prompt)?;
+        tell(ctx, ws, Notice::Task, prompt)?;
 
         return Ok(format!("sent the task to {} in {ws}", agent_of(&record)?));
     }
