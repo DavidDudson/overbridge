@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use ob_cli::natural::{compare, judgeable};
 use ob_git::GitRead as _;
 use ob_proto::gui::{FindingsStats, IdleWorkspace, Review, ReviewRow, Risk, Stats};
+use ob_proto::state::review_approved;
 use ob_stacks::worktree_path;
 use serde::Deserialize;
 use serde_json::Value;
@@ -238,16 +239,11 @@ pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> 
         serde_json::from_str(&text).map_err(|err| Unreadable(format!("state.json: {err}")))?;
     let root = meta.parent().unwrap_or(meta);
     let git = ob_git::Git::default();
-    let approved = state
-        .get("reviewApproved")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
     let mut rows = review_rows(&state, epoch_ms(now), &pid_alive, &|ws, repo| {
         git.head_sha(&worktree_path(root, ws, repo))
     });
 
-    rows.retain(|row| approved.get(&row.ws).and_then(Value::as_str) != Some(row.since.as_str()));
+    rows.retain(|row| !review_approved(&state, &row.ws, Some(&row.since)));
 
     serde_json::to_value(Review { rows }).map_err(|err| Unreadable(err.to_string()))
 }

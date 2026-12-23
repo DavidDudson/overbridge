@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ob_gh::parse_utc;
-use ob_proto::state::State;
+use ob_proto::state::{State, review_approved};
 use ob_sidebar::Record;
 use ob_watch::watched_workspaces;
 use serde_json::Value;
@@ -104,7 +104,12 @@ impl<'a> Listing<'a> {
                 hidden: record.get("iceboxed").is_some_and(|iced| !iced.is_null())
                     || self.is_removing(record),
                 review: record.get("review").is_some_and(|review| !review.is_null()),
-                local_review: self.awaits_local_review(ws, record),
+                local_review: self.awaits_local_review(ws, record)
+                    && !review_approved(
+                        state,
+                        ws,
+                        record.pointer("/localReview/at").and_then(Value::as_str),
+                    ),
             })
             .collect()
     }

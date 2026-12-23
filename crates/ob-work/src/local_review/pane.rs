@@ -29,6 +29,8 @@ pub(super) trait Host {
 pub(super) enum Job {
     /// `thaw <ws>`.
     Thaw(String),
+    /// Record the approval, so every list drops the review.
+    Approved { ws: String, since: String },
     /// Take the workspace's local-review mark back.
     Clear(String),
     /// Type `text` into the workspace, or thaw it with `text` as the prompt when it is iceboxed.
@@ -308,7 +310,7 @@ impl<H: Host> Pane<H> {
         let result = self.host.run(&job);
 
         match job {
-            Job::Thaw(_) => self.notice = result,
+            Job::Thaw(_) | Job::Approved { .. } => self.notice = result,
             Job::Clear(_) => {
                 self.notice = result;
                 self.reload();
@@ -336,9 +338,18 @@ impl<H: Host> Pane<H> {
 
         match after {
             After::Approve { at } => {
-                self.approved
-                    .insert(ws.to_owned(), at.clone().unwrap_or_default());
-                self.notice = format!("approved: {ws} runs {SHIP_PROMPT}");
+                let since = at.clone().unwrap_or_default();
+                let unhidden = self.host.run(&Job::Approved {
+                    ws: ws.to_owned(),
+                    since: since.clone(),
+                });
+
+                self.approved.insert(ws.to_owned(), since);
+                self.notice = if unhidden.is_empty() {
+                    format!("approved: {ws} runs {SHIP_PROMPT}")
+                } else {
+                    format!("approved, but the review still shows: {unhidden}")
+                };
                 self.review = None;
             }
             After::Send { keys } => {

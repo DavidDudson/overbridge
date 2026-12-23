@@ -196,6 +196,7 @@ impl Host for Real<'_> {
     fn run(&self, job: &Job) -> String {
         match job {
             Job::Thaw(ws) => child(&["thaw", ws]),
+            Job::Approved { ws, since } => child(&["review", "approve", ws, since]),
             Job::Clear(ws) => {
                 let env = ob_localreview::Env {
                     root: &self.env.root,

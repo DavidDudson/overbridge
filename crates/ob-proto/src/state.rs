@@ -294,6 +294,27 @@ pub struct LocalReviewMark {
     pub extra: Extra,
 }
 
+/// Whether the user approved the local review of `ws` listed as dated `since`.
+///
+/// The approval names that time, or the `at` of the mark the workspace still holds (an iceboxed row is dated by its icebox). A newer
+/// mark is not approved.
+#[must_use]
+pub fn review_approved(state: &serde_json::Value, ws: &str, since: Option<&str>) -> bool {
+    let approved = state
+        .get("reviewApproved")
+        .and_then(|marks| marks.get(ws))
+        .and_then(serde_json::Value::as_str);
+
+    let marked = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .and_then(|record| record.get("localReview"))
+        .and_then(|mark| mark.get("at"))
+        .and_then(serde_json::Value::as_str);
+
+    approved.is_some() && (approved == since || approved == marked)
+}
+
 /// Env and args an agent starts with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentLaunch {

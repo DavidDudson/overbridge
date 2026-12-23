@@ -46,9 +46,9 @@ fn a_pr_missing_from_the_prs_list_is_refused() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
-    let server = Server::start("local-review");
+/// Runs the local-review tick over an idle, marked `w2` with `approved` as its approvals: the reply and the state after it.
+fn local_review_tick(name: &str, approved: serde_json::Value) -> Res<(String, serde_json::Value)> {
+    let server = Server::start(name);
     let world = world("send")?;
     let meta = world.root.join(".overbridge");
     let head = std::process::Command::new("git")
@@ -64,7 +64,17 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
     let mut state: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
 
-    state["workspaces"]["w2"]["localReview"] = serde_json::json!({"summary": "s", "at": "2026-01-01T00:00:00.000Z", "heads": {"app": sha}});
+    let mark = serde_json::json!({"summary": "s", "at": "2026-01-01T00:00:00.000Z", "heads": {"app": sha}});
+
+    state
+        .pointer_mut("/workspaces/w2")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or("no w2 record")?
+        .insert("localReview".to_owned(), mark);
+    state
+        .as_object_mut()
+        .ok_or("state is not a mapping")?
+        .insert("reviewApproved".to_owned(), approved);
     std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
     std::fs::create_dir_all(meta.join("agent"))?;
     let now = u64::try_from(
@@ -75,7 +85,10 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
 
     std::fs::write(
         meta.join("agent/w2.json"),
-        format!(r#"{{"state":"idle","at":{}}}"#, now - 7_200_000),
+        format!(
+            r#"{{"state":"idle","at":{}}}"#,
+            now.saturating_sub(7_200_000)
+        ),
     )?;
 
     let ran = drive_with(
@@ -91,15 +104,31 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
     )?;
     let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
 
-    assert_eq!(
-        ran.out.trim(),
-        r#"{"ok":true,"value":["w2"]}"#,
-        "{}",
-        ran.err
-    );
+    Ok((ran.out.trim().to_owned(), after))
+}
+
+#[test]
+fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
+    let (reply, after) = local_review_tick("local-review", serde_json::json!({}))?;
+
+    assert_eq!(reply, r#"{"ok":true,"value":["w2"]}"#);
     assert_eq!(
         after["workspaces"]["w2"]["iceboxed"]["reason"],
         "local review"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
+    let approved = serde_json::json!({ "w2": "2026-01-01T00:00:00.000Z" });
+    let (reply, after) = local_review_tick("local-review-approved", approved)?;
+
+    assert_eq!(reply, r#"{"ok":true,"value":[]}"#);
+    assert_eq!(
+        after["workspaces"]["w2"]["iceboxed"],
+        serde_json::Value::Null
     );
 
     Ok(())

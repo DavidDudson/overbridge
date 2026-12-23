@@ -211,6 +211,10 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             _ => Exit::Fallback,
         },
         ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),
+        // `review approve <ws> <since>` approves a local review, which `ob-life` owns; the flag forms approve a PR review.
+        ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
+            Exit::Fallback
+        }
         ["review", rest @ ..] => review::run(env, rest, io),
         ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
@@ -292,6 +296,28 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_local_review_approval_is_left_to_the_lifecycle_commands() {
+        let env = Env {
+            root: std::path::PathBuf::from("/nonexistent"),
+            cwd: std::path::PathBuf::from("/nonexistent"),
+            name: None,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let words = ["review", "approve", "w1", "2026-12-01T10:00:00Z"].map(str::to_owned);
+        let exit = run(
+            &env,
+            &words,
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert!(matches!(exit, Exit::Fallback));
+    }
 
     #[test]
     fn every_route_is_answered_or_falls_back_never_panics() {

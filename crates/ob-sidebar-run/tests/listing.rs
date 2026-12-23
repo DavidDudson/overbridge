@@ -79,6 +79,19 @@ mod cases {
     }
 
     #[test]
+    fn an_approved_local_review_stops_waiting_until_it_is_marked_again() {
+        let rev = |at: &str| {
+            json!({
+                "reviewApproved": { "rev": "t1" },
+                "workspaces": { "rev": { "localReview": { "at": at, "heads": { "app": "abc" } }, "repos": { "app": {} } } },
+            })
+        };
+
+        assert!(!flags(&listing(), &rev("t1"))[0].3);
+        assert!(flags(&listing(), &rev("t2"))[0].3);
+    }
+
+    #[test]
     fn a_workspace_is_watched_while_it_holds_the_watched_branch() {
         let state = json!({
             "version": 1,

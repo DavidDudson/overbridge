@@ -90,14 +90,20 @@ fn approving_ships_once_and_the_row_leaves() {
 
     assert_eq!(
         *world.ran.borrow(),
-        [Job::Deliver {
-            ws: "w1".to_owned(),
-            text: "/ship-pr".to_owned(),
-            iceboxed: false,
-            after: After::Approve {
-                at: Some("2026-12-11T09:00:00Z".to_owned())
+        [
+            Job::Deliver {
+                ws: "w1".to_owned(),
+                text: "/ship-pr".to_owned(),
+                iceboxed: false,
+                after: After::Approve {
+                    at: Some("2026-12-11T09:00:00Z".to_owned())
+                },
             },
-        }]
+            Job::Approved {
+                ws: "w1".to_owned(),
+                since: "2026-12-11T09:00:00Z".to_owned(),
+            },
+        ]
     );
     assert_eq!(
         pane.lines(10, 60)
@@ -206,7 +212,8 @@ fn a_key_while_a_job_runs_is_ignored() {
 
     pane.settle();
 
-    assert_eq!(world.ran.borrow().len(), 1);
+    // The one delivery and its recorded approval.
+    assert_eq!(world.ran.borrow().len(), 2);
 }
 
 #[test]
