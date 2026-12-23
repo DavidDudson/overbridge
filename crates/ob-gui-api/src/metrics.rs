@@ -114,6 +114,8 @@ values! {
     BLOCK_HEAD = 32,
     /// A folded block's badge for one state.
     BADGE = 20,
+    /// The column of the loading and no-workspaces screens.
+    VACANT = 560,
     /// The sidebar as it opens.
     SIDEBAR = 304,
     /// The narrowest the sidebar drags to.

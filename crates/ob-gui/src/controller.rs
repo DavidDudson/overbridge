@@ -30,7 +30,7 @@ pub(crate) enum Outcome {
     Notice(String),
 }
 
-const OPEN_PALETTE: &str = "ctrl-k";
+pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
 /// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
