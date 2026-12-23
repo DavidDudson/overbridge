@@ -455,7 +455,11 @@ fn obd_api() -> Option<ob_life::SocketApi> {
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
 
-    Some(ob_life::SocketApi::new(client.sock(), headers))
+    let api = ob_life::SocketApi::new(client.sock(), headers);
+
+    Some(api.reviving(std::sync::Arc::new(move || {
+        let _up = client.owns_sweep(std::time::Duration::from_secs(2));
+    })))
 }
 
 /// Asks the daemon to decide the request a person was shown, as the holder of its human token; Unreachable when it cannot, and the pane decides itself.

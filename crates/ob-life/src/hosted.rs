@@ -37,6 +37,12 @@ pub trait SessionApi {
     fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply>;
     /// The body of `GET /session/<ws>/attach`, read as it arrives; `None` unless the host answers 200.
     fn attach(&self, ws: &str) -> Option<Box<dyn Read>>;
+    /// Whether session `id` runs in a holder, whether or not the host answers.
+    fn held(&self, _id: &str) -> bool {
+        false
+    }
+    /// Start the host again if it does not run.
+    fn revive(&self) {}
 }
 
 /// The size of the terminal the agent is shown in.
@@ -52,6 +58,10 @@ pub trait Terminal {
     fn write(&mut self, bytes: &[u8]);
     /// The session is up and its output follows: take over the keyboard and watch for the terminal changing or closing.
     fn attached(&mut self) {}
+    /// Whether the terminal is closing, so nothing should be waited for.
+    fn closed(&self) -> bool {
+        false
+    }
 }
 
 /// What to host. `invoke` builds the agent's invocation for the arguments it is given.
@@ -210,23 +220,34 @@ fn await_restart(api: &dyn SessionApi, ws: &str, wait: &dyn Fn()) -> bool {
     }
 }
 
+/// The host is away while session `id` still runs in its holder: it will be taken over again.
+fn host_away(api: &dyn SessionApi, id: &str, term: &dyn Terminal) -> bool {
+    !term.closed() && api.held(id) && matches!(listed(api, id), Listing::Down)
+}
+
 /// Attach and pump output until the session ends for good; the last exit code.
 fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &dyn Fn()) -> i32 {
     let mut last = 1;
     loop {
         let Some(stream) = api.attach(ws) else {
+            if host_away(api, ws, term) {
+                wait();
+
+                continue;
+            }
+
             return last;
         };
         let Some(code) = pump(stream, term) else {
             // the stream dropped without an exit: reattach while the session still runs
             match listed(api, ws) {
-                Listing::Row { running: true, .. } => {
-                    wait();
-
-                    continue;
-                }
+                Listing::Row { running: true, .. } => {}
+                Listing::Down if !term.closed() && api.held(ws) => {}
                 Listing::Down | Listing::Row { .. } | Listing::Absent => return last,
             }
+            wait();
+
+            continue;
         };
         last = code;
         // the supervisor starts it again after a delay, or the session stays down
@@ -239,7 +260,8 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
 /// Run the workspace's agent in obd's session host and show it in `term` until it ends for good.
 ///
 /// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the server off):
-/// the caller then supervises it itself. `wait` pauses [`POLL`] between two looks at the session list.
+/// the caller then supervises it itself. An agent already running in a holder is never started again: the call revives the
+/// host and waits for it. `wait` pauses [`POLL`] between two looks.
 ///
 /// # Errors
 ///
@@ -251,17 +273,25 @@ pub fn run_hosted(
     term: &mut dyn Terminal,
     wait: &dyn Fn(),
 ) -> Result<Option<i32>, InvocationError> {
-    if !enabled(var) || !spawn_hosted(api, hosted, term)? {
+    if !enabled(var) {
         return Ok(None);
+    }
+    let id = ob_pty::agent_id(hosted.ws);
+    let mut told = false;
+    while !spawn_hosted(api, hosted, term)? {
+        if !api.held(&id) {
+            return Ok(None);
+        }
+        if !told {
+            told = true;
+            term.write(b"overbridge: this agent still runs; waiting for the server (overbridge server start)\r\n");
+        }
+        api.revive();
+        wait();
     }
     term.attached();
 
-    Ok(Some(attach_loop(
-        api,
-        &ob_pty::agent_id(hosted.ws),
-        term,
-        wait,
-    )))
+    Ok(Some(attach_loop(api, &id, term, wait)))
 }
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
@@ -524,6 +554,65 @@ mod tests {
         let code = run_hosted(&host_enabled_env, fake, &hosted, &mut screen, &|| {}).unwrap();
 
         (code, String::from_utf8(screen.out).unwrap())
+    }
+
+    #[derive(Default)]
+    struct Held {
+        inner: Fake,
+        revived: std::cell::Cell<u32>,
+    }
+
+    impl SessionApi for Held {
+        fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply> {
+            self.inner.call(method, path, body)
+        }
+
+        fn attach(&self, ws: &str) -> Option<Box<dyn Read>> {
+            self.inner.attach(ws)
+        }
+
+        fn held(&self, _id: &str) -> bool {
+            true
+        }
+
+        fn revive(&self) {
+            self.revived.set(self.revived.get().saturating_add(1));
+        }
+    }
+
+    #[test]
+    fn a_held_agent_waits_for_the_host_and_is_not_started_twice() {
+        let mut bytes = frame(0, "back");
+        bytes.extend(frame(1, r#"{"code":0,"signal":null}"#));
+        let mut fake = Fake::default();
+        fake.replies.borrow_mut().push_back(None);
+        fake = fake.reply(200, "{}").reply(200, LISTED_DOWN).stream(bytes);
+        let api = Held {
+            inner: fake,
+            ..Held::default()
+        };
+        let invoke = |args: &[String]| -> Result<AgentInvocation, InvocationError> {
+            Ok(AgentInvocation {
+                cmd: std::iter::once("claude".to_owned())
+                    .chain(args.iter().cloned())
+                    .collect(),
+                cwd: PathBuf::from("/work"),
+                env: Vars::new(),
+            })
+        };
+        let env = Vars::new();
+        let hosted = Hosted {
+            ws: "w",
+            meta: Path::new("/m"),
+            extra: &[],
+            invoke: &invoke,
+            env: &env,
+        };
+        let mut screen = Screen::default();
+        let code = run_hosted(&host_enabled_env, &api, &hosted, &mut screen, &|| {}).unwrap();
+
+        assert_eq!((code, api.revived.get()), (Some(0), 1));
+        assert!(String::from_utf8(screen.out).unwrap().ends_with("back"));
     }
 
     const LISTED_DOWN: &str =
