@@ -1164,15 +1164,11 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .or(tab)
         .unwrap_or_else(|| "adhoc".to_owned());
     let meta = env.meta();
-    let mux = ob_life::tmux(&|key: &str| std::env::var(key).ok(), None);
     let alive = |pid: u32| {
         rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
             .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
     };
     let type_text = |text: &str| {
-        if !ob_fs::inbox::hooked(&meta, &ws) {
-            return ob_propose::type_into(&ws, &mux, text);
-        }
         let notice = ob_fs::inbox::Notice::Proposal;
 
         ob_fs::inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)

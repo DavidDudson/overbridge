@@ -146,7 +146,7 @@ fn left(meta: &Path) -> usize {
 }
 
 #[test]
-fn finished_results_are_stored_typed_and_marked_read() {
+fn finished_results_are_stored_delivered_and_marked_read() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let mut acts = Acts::default();
@@ -162,7 +162,7 @@ fn finished_results_are_stored_typed_and_marked_read() {
 }
 
 #[test]
-fn a_live_claude_gets_the_results_in_its_inbox_and_nothing_typed() {
+fn a_live_claude_gets_the_results_in_its_inbox_only() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
     let mut acts = Acts::default();

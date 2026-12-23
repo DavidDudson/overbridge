@@ -197,22 +197,6 @@ impl Notice {
     }
 }
 
-/// Whether `ws`'s agent reads its inbox through a hook. agy has no such hook, so it is still typed to.
-#[must_use]
-pub fn hooked(meta: &Path, ws: &str) -> bool {
-    let state = fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-
-    state.is_none_or(|root| {
-        root.get("workspaces")
-            .and_then(|all| all.get(ws))
-            .and_then(|record| record.get("agent"))
-            .and_then(Value::as_str)
-            != Some("agy")
-    })
-}
-
 /// Add a notice to `ws`'s inbox; false when it was not written.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
@@ -250,7 +234,7 @@ const WAITER_GRACE_MS: u64 = 60_000;
 /// Whether an event waits for a session that no waiter will wake: one started with settings from before the waiter.
 #[must_use]
 pub fn stranded(meta: &Path, ws: &str, now_ms: u64) -> bool {
-    if !hooked(meta, ws) || waiter_path(meta, ws).exists() {
+    if waiter_path(meta, ws).exists() {
         return false;
     }
     let inbox: Option<Value> = fs::read_to_string(path(meta, ws))
@@ -336,18 +320,6 @@ mod tests {
             got.as_deref(),
             Some("[review-feedback] a task from the overbridge watch\nfix CI")
         );
-    }
-
-    #[test]
-    fn only_an_agy_workspace_takes_no_inbox() {
-        let meta = tempfile::tempdir().unwrap();
-        fs::write(
-            meta.path().join("state.json"),
-            r#"{"workspaces":{"a":{"agent":"agy"},"c":{}}}"#,
-        )
-        .unwrap();
-
-        assert_eq!(["a", "c"].map(|ws| hooked(meta.path(), ws)), [false, true]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! The check wake that runs before each watch tick: types the results of finished queued checks into
-//! the agent's pane, thaws a workspace iceboxed for them and iceboxes one that only waits. The rules are `ob_checkq::wake_tick`;
+//! The check wake that runs before each watch tick: delivers the results of finished queued checks to
+//! the agent, thaws a workspace iceboxed for them and iceboxes one that only waits. The rules are `ob_checkq::wake_tick`;
 //! this is the order of reads and writes around them, over injected ports.
 
 use std::path::Path;
@@ -81,7 +81,7 @@ pub(crate) struct WakeReport {
 }
 
 impl WakeReport {
-    /// The workspaces just typed into.
+    /// The workspaces just delivered to.
     pub(crate) fn woken(&self) -> Vec<String> {
         self.delivered.iter().chain(&self.thawed).cloned().collect()
     }
@@ -188,11 +188,11 @@ struct Job<'a> {
     ws: &'a str,
     ready: &'a [Batch],
     id: String,
-    /// A Claude with a live pane: its hooks take the results from the inbox, so nothing is typed.
-    inbox_only: bool,
+    /// The agent pane is open, so its hooks take the results from the inbox.
+    pane_open: bool,
 }
 
-fn type_results(
+fn deliver_results(
     job: &Job<'_>,
     acts: &mut dyn WakeActs,
     logs: &mut Vec<String>,
@@ -202,7 +202,7 @@ fn type_results(
         ws,
         ready,
         id,
-        inbox_only,
+        pane_open,
     } = job;
     let path = acts.report(ws, ready);
     let stored = inbox::update(tick.meta, ws, &mut |events| {
@@ -218,7 +218,7 @@ fn type_results(
     }
     let path = path?;
 
-    if *inbox_only {
+    if *pane_open {
         return Ok(());
     }
     let prompt = rules::prompt(ready, &path, tick.marker);
@@ -228,7 +228,7 @@ fn type_results(
     Ok(())
 }
 
-/// A refused delivery: back off on disk, or stop typing for good. The refusal count.
+/// A refused delivery: back off on disk, or stop delivering for good. The refusal count.
 fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Vec<String>) -> u64 {
     let Job {
         tick,
@@ -257,7 +257,7 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
     if gave_up && stored {
         without(tick.meta, ws, ready);
         logs.push(format!(
-            "check wake for {ws}: gave up typing the results after {attempts} refusals ({cause}); they wait in its inbox"
+            "check wake for {ws}: gave up delivering the results after {attempts} refusals ({cause}); they wait in its inbox"
         ));
     }
 
@@ -274,7 +274,7 @@ fn deliver_ready(
         ws,
         ready,
         id,
-        inbox_only,
+        pane_open,
     } = job;
     let known = inbox::read(tick.meta, ws)
         .into_iter()
@@ -296,12 +296,12 @@ fn deliver_ready(
     {
         return Ok(());
     }
-    if let Err(cause) = type_results(job, acts, &mut report.logs) {
+    if let Err(cause) = deliver_results(job, acts, &mut report.logs) {
         let attempts = note_refusal(job, known.as_ref(), cause.as_str(), &mut report.logs);
 
         return if attempts == 1 { Err(cause) } else { Ok(()) };
     }
-    if !*inbox_only {
+    if !*pane_open {
         quiet(patch(tick.meta, ws, id, |event| {
             event.read_at_ms.get_or_insert(now);
         }));
@@ -348,7 +348,7 @@ fn wake_one(
     }
 
     match step {
-        // no session to type into: keep the results, and count no refusal towards giving up
+        // no session to deliver to: keep the results, and count no refusal towards giving up
         Step::Deliver | Step::Thaw if !world.in_session() => Ok(()),
         Step::Deliver => {
             let job = Job {
@@ -356,7 +356,7 @@ fn wake_one(
                 ws,
                 ready: &ready,
                 id: rules::event_id(&ready),
-                inbox_only: world.pane_open(ws),
+                pane_open: world.pane_open(ws),
             };
 
             deliver_ready(&job, acts, report)

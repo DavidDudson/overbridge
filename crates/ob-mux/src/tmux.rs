@@ -108,8 +108,6 @@ pub trait Mux {
     fn respawn_pane(&self, id: &str, command: &[String]) -> bool;
     /// Record the content rows pane `id` wants.
     fn set_pane_rows(&self, id: &str, rows: u32) -> bool;
-    /// Type `text` into pane `id` as one paste, then press Enter, as if the user had sent it.
-    fn send_text(&self, id: &str, text: &str) -> bool;
     fn new_pane(&self, req: &NewPane) -> bool;
     fn session_exists(&self, name: &str) -> bool;
     /// Whether the CLI reaches session `name` and it is running.
@@ -143,9 +141,6 @@ pub const FIT_PAUSE_MS: u64 = 150;
 
 /// The most passes `fit_widths` makes.
 pub const FIT_MAX_PASSES: usize = 8;
-
-/// Pause between a paste and its Enter, so the agent's TUI has taken the paste in before it is submitted.
-pub const SEND_PAUSE_MS: u64 = 150;
 
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -215,12 +210,12 @@ impl<Runner: Exec> Client<Runner> {
         Self {
             exec,
             opts,
-            // the agent's TUI needs real time to take a paste in before Enter; tests inject a no-op
+            // tmux needs real time to apply a resize; tests inject a no-op
             pause: Box::new(|ms| std::thread::park_timeout(std::time::Duration::from_millis(ms))),
         }
     }
 
-    /// Replace the pause between a paste and its Enter; tests pass one that never sleeps.
+    /// Replace the pause between `fit_widths` passes; tests pass one that never sleeps.
     #[must_use]
     pub fn with_pause(mut self, pause: impl Fn(u64) + 'static) -> Self {
         self.pause = Box::new(pause);
@@ -586,15 +581,6 @@ impl<Runner: Exec> Mux for Client<Runner> {
             .ok
     }
 
-    fn send_text(&self, id: &str, text: &str) -> bool {
-        if !self.tmux(&["send-keys", "-t", id, "-l", "--", text]).ok {
-            return false;
-        }
-
-        (self.pause)(SEND_PAUSE_MS);
-        self.tmux(&["send-keys", "-t", id, "Enter"]).ok
-    }
-
     fn new_pane(&self, req: &NewPane) -> bool {
         if req.floating {
             return self
@@ -950,31 +936,6 @@ mod tests {
         assert_eq!(fake.calls().len(), 1);
         assert!(pauses.borrow().is_empty());
         assert!(!mux(&Fake::answering(vec![Outcome::success("")])).fit_heights());
-    }
-
-    #[test]
-    fn send_text_pastes_pauses_then_presses_enter() {
-        let fake = Fake::default();
-        let pauses = Rc::new(RefCell::new(Vec::new()));
-        let seen = Rc::clone(&pauses);
-        let subject = mux(&fake).with_pause(move |ms| seen.borrow_mut().push(ms));
-
-        assert!(subject.send_text("%3", "hello world"));
-        assert_eq!(
-            fake.calls(),
-            vec![
-                "tmux send-keys -t %3 -l -- hello world",
-                "tmux send-keys -t %3 Enter"
-            ]
-        );
-        assert_eq!(*pauses.borrow(), vec![150]);
-    }
-
-    #[test]
-    fn a_failed_paste_sends_no_enter() {
-        let fake = Fake::answering(vec![Outcome::failure("no pane")]);
-        assert!(!mux(&fake).send_text("%3", "x"));
-        assert_eq!(fake.calls().len(), 1);
     }
 
     #[test]
