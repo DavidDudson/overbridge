@@ -29,6 +29,7 @@ macro_rules! lucide {
 
 lucide! {
     ArrowUp => "arrow-up",
+    Asterisk => "asterisk",
     Check => "check",
     ChevronDown => "chevron-down",
     ChevronRight => "chevron-right",
@@ -57,6 +58,8 @@ lucide! {
     Square => "square",
     Terminal => "terminal",
     TriangleAlert => "triangle-alert",
+    Type => "type",
+    Undo2 => "undo-2",
     Close => "x",
 }
 

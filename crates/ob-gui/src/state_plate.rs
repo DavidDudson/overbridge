@@ -47,10 +47,10 @@ impl PlateState {
     const fn icon(self) -> Lucide {
         match self {
             Self::Comments => Lucide::MessageSquare,
-            Self::Input => Lucide::CircleQuestionMark,
+            Self::Input => Lucide::Type,
             Self::Plan => Lucide::ListChecks,
             Self::Request => Lucide::Terminal,
-            Self::Changes => Lucide::Pencil,
+            Self::Changes => Lucide::Undo2,
             Self::Stuck => Lucide::OctagonAlert,
             Self::CiFailing => Lucide::CircleX,
             Self::Conflict => Lucide::TriangleAlert,
@@ -58,7 +58,7 @@ impl PlateState {
             Self::Working => Lucide::Loader,
             Self::Waiting => Lucide::Clock,
             Self::Idle => Lucide::Minus,
-            Self::Iceboxed => Lucide::Snowflake,
+            Self::Iceboxed => Lucide::Asterisk,
         }
     }
 
@@ -155,10 +155,10 @@ mod tests {
         const QUIET: (Token, Token) = (Token::Edge, Token::InkMuted);
         let cases = [
             (State::Comments, Draw::MessageSquare, YOURS, false),
-            (State::Input, Draw::CircleQuestionMark, YOURS, false),
+            (State::Input, Draw::Type, YOURS, false),
             (State::Plan, Draw::ListChecks, YOURS, false),
             (State::Request, Draw::Terminal, YOURS, false),
-            (State::Changes, Draw::Pencil, YOURS, false),
+            (State::Changes, Draw::Undo2, YOURS, false),
             (State::Stuck, Draw::OctagonAlert, BROKEN, false),
             (State::CiFailing, Draw::CircleX, BROKEN, false),
             (State::Conflict, Draw::TriangleAlert, BROKEN, false),
@@ -167,7 +167,7 @@ mod tests {
             (State::Waiting, Draw::Clock, WAITING, false),
             (State::Idle, Draw::Minus, QUIET, false),
             (State::Done, Draw::Check, QUIET, false),
-            (State::Iceboxed, Draw::Snowflake, QUIET, true),
+            (State::Iceboxed, Draw::Asterisk, QUIET, true),
         ];
         let shown = PlateState::ALL.map(|state| {
             (
