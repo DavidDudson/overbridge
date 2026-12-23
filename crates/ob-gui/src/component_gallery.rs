@@ -50,7 +50,7 @@ const BANNER_HEIGHT: f32 = 44.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 26] = [
+const WIDGETS: [Widget; 28] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -77,6 +77,8 @@ const WIDGETS: [Widget; 26] = [
     ("CommandPalette", command_palettes),
     ("Message", samples::messages),
     ("ToolCall", samples::tool_calls),
+    ("PlanList", samples::plan_lists),
+    ("ApprovalPrompt", samples::approval_prompts),
 ];
 
 fn buttons(theme: &Theme) -> Vec<AnyElement> {
