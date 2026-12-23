@@ -35,6 +35,7 @@ paths:
 - Keep `item brief` and `start` branch-name decisions on the same rules (`start_branch.rs`). A workspace that already holds the item keeps its name.
 - Skip `isIceboxed` in any code that lists workspaces for tabs. `entries()` and `workspaceNames()` leave them out.
 - Refuse `icebox` on unsaved work, stop apps and checks, write the handoff, then close the tab last.
+- Start every agent through `ob agent-exec` (`ob_launch::locked`), so one workspace has one agent process. Never spawn `claude` for a workspace without it.
 - Keep launch settings root-only (`agent-launch.<kind>`) so `up`, `tab` and `thaw` keep them.
 - Let an agent relaunch only its own workspace with `only_shorthands`. Block `--env` and `--` args.
 - Stop the agent's whole process tree on relaunch.
