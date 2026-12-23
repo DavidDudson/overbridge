@@ -41,6 +41,7 @@ pub(crate) struct IconButton {
     on: Option<bool>,
     disabled: bool,
     show_focus: bool,
+    tipped: bool,
     on_click: Option<OnClick>,
 }
 
@@ -60,6 +61,7 @@ impl IconButton {
             on: None,
             disabled: false,
             show_focus: false,
+            tipped: true,
             on_click: None,
         }
     }
@@ -78,6 +80,13 @@ impl IconButton {
     /// Draws the focus ring without focus, for the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
+        self
+    }
+
+    /// Drops its own tooltip for a wrapping [`crate::overlays::tooltip::Tooltip`], which would otherwise never show
+    /// on hover. The name stays as the accessible label.
+    pub(crate) const fn untipped(mut self) -> Self {
+        self.tipped = false;
         self
     }
 
@@ -110,8 +119,6 @@ impl RenderOnce for IconButton {
             .track_focus(&focus)
             .focus_ring(false)
             .disabled(self.disabled)
-            // The library takes an unlabelled button's name from its tooltip, so a label too would say it twice.
-            .tooltip(self.name)
             .size(px(f32::from(size::CONTROL)))
             .p_0()
             .rounded(px(f32::from(radius::CONTROL)))
@@ -130,6 +137,12 @@ impl RenderOnce for IconButton {
                 .opacity(DISABLED_OPACITY)
         } else {
             button
+        };
+        // The library takes an unlabelled button's name from its tooltip, so a label too would say it twice.
+        let button = if self.tipped {
+            button.tooltip(self.name)
+        } else {
+            button.accessibility_label(self.name)
         };
         let button = match self.on_click {
             Some(handler) => button.on_click(handler),
