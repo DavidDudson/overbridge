@@ -16,16 +16,24 @@ pub enum ApplyMode {
     Revert,
     CheckApply,
     CheckRevert,
+    /// Applies only where every context line matches.
+    Exact,
+    /// Whether the tree already holds the change, every context line included.
+    Held,
 }
 
 impl ApplyMode {
     const fn flags(self) -> &'static [&'static str] {
         match self {
-            Self::Apply => &[],
+            Self::Apply | Self::Exact => &[],
             Self::Revert => &["-R"],
             Self::CheckApply => &["--check"],
-            Self::CheckRevert => &["-R", "--check"],
+            Self::CheckRevert | Self::Held => &["-R", "--check"],
         }
+    }
+
+    const fn is_strict(self) -> bool {
+        matches!(self, Self::Exact | Self::Held)
     }
 }
 
@@ -88,6 +96,7 @@ pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
 
     match attempt(dir, &patch, mode, &[]) {
         Ok(()) => None,
+        Err(first) if mode.is_strict() => Some(first.to_string()),
         Err(first) => attempt(dir, &patch, mode, &["-C1"])
             .err()
             .map(|_| first.to_string()),

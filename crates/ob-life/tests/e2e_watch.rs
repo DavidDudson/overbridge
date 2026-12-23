@@ -3,6 +3,8 @@
 mod common;
 mod tmux;
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use common::{Opts, Res, drive, drive_with, world};
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
@@ -388,6 +390,133 @@ fn a_wake_effect_without_its_workspace_answers_the_missing_field() -> Res<()> {
     assert_eq!(
         ran.out.trim(),
         r#"{"ok":false,"error":"the effect needs `ws`"}"#
+    );
+
+    Ok(())
+}
+
+fn pane_commands(server: &Server, tab: &str) -> Vec<String> {
+    let format = "#{pane_title}\t#{pane_start_command}";
+
+    server
+        .tmux(&["list-panes", "-t", &format!("ob:{tab}"), "-F", format])
+        .stdout
+        .lines()
+        .filter(|line| line.contains("claude w1"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_one_alone() -> Res<()>
+{
+    let server = Server::start("wake-role");
+    let made = server.tmux(&[
+        "new-session",
+        "-d",
+        "-s",
+        "ob",
+        "-n",
+        "@root",
+        "-x",
+        "200",
+        "-y",
+        "50",
+        "cat",
+    ]);
+    assert!(made.ok, "{}", made.stderr);
+    let world = world("go")?;
+    let own = world.root.join("fake-ob");
+    std::fs::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755))?;
+    let own = own.to_string_lossy().into_owned();
+    let home = world.root.join("home").to_string_lossy().into_owned();
+    let deliver = || {
+        drive_with(
+            &world,
+            None,
+            &args(&["watch", "effect", "wake-deliver"]),
+            &server.client("ob"),
+            Opts {
+                extra: &[
+                    ("OVERBRIDGE_SELF", own.as_str()),
+                    ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+                    ("HOME", home.as_str()),
+                    ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+                ],
+                stdin: r#"{"ws":"w1","prompt":"done"}"#,
+                ..Opts::default()
+            },
+        )
+    };
+    let on_the_role = "claude w1 --role check-wake -- --continue -- done";
+
+    let closed_tab = deliver()?;
+    let opened = pane_commands(&server, "w1");
+    let live = deliver()?;
+    let after_live = pane_commands(&server, "w1");
+
+    assert!(
+        closed_tab.out.contains("reopened w1's tab"),
+        "{}",
+        closed_tab.out
+    );
+    assert!(
+        opened.len() == 1 && opened[0].contains(on_the_role),
+        "{opened:?}"
+    );
+    assert!(live.out.contains("sent the task"), "{}", live.out);
+    assert_eq!(after_live, opened);
+
+    let agent_pane = server
+        .tmux(&[
+            "list-panes",
+            "-t",
+            "ob:w1",
+            "-F",
+            "#{pane_id} #{pane_start_command}",
+        ])
+        .stdout
+        .lines()
+        .find(|line| line.contains("claude w1"))
+        .and_then(|line| line.split(' ').next())
+        .map(str::to_owned)
+        .ok_or("no agent pane")?;
+    assert!(server.tmux(&["kill-pane", "-t", &agent_pane]).ok);
+
+    let closed_pane = deliver()?;
+    let reopened = pane_commands(&server, "w1");
+
+    assert!(
+        closed_pane.out.contains("reopened w1's agent"),
+        "{}",
+        closed_pane.out
+    );
+    assert!(
+        reopened.len() == 1 && reopened[0].contains(on_the_role),
+        "{reopened:?}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_unknown_launch_role_is_refused() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive(
+        &world,
+        None,
+        &args(&["claude", "w1", "--role", "wat"]),
+        &mux,
+        &[],
+    )?;
+
+    assert_eq!(
+        (ran.code, ran.err.contains("[--role check-wake]")),
+        (1, true),
+        "{}",
+        ran.err
     );
 
     Ok(())

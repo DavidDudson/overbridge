@@ -30,7 +30,11 @@ use crate::hatch::Hatch;
 use crate::lucide::Lucide;
 use crate::pane_frame::PaneFrame;
 use crate::state_plate::{PlateState, StatePlate};
+use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
+use crate::tab_strip::{Leading, TabItem, TabStrip};
 use crate::terminals;
+use crate::title_bar::TitleBar;
+use crate::workbench::{Side, Workbench};
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -38,6 +42,10 @@ const NAME_WIDTH: f32 = 130.0;
 const FIELD_WIDTH: f32 = 180.0;
 const SPECIMEN_WIDTH: f32 = 240.0;
 const PANE_HEIGHT: f32 = 90.0;
+const STRIP_WIDTH: f32 = 520.0;
+const WINDOW_WIDTH: f32 = 800.0;
+const FRAME_HEIGHT: f32 = 240.0;
+const BANNER_HEIGHT: f32 = 44.0;
 const CODE_WIDTH: u16 = 720;
 const DIFF_HEIGHT: u16 = 240;
 const TERMINAL_COLUMNS: usize = 80;
@@ -47,7 +55,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 16] = [
+const WIDGETS: [Widget; 20] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -62,6 +70,10 @@ const WIDGETS: [Widget; 16] = [
     ("Hatch", hatches),
     ("ContextGauge", gauges),
     ("StatePlate", plates),
+    ("TabStrip", tab_strips),
+    ("TitleBar", title_bars),
+    ("StatusBar", status_bars),
+    ("Workbench", workbenches),
     ("DiffView", diff_views),
     ("TerminalPane", terminal_panes),
 ];
@@ -330,6 +342,181 @@ fn plates(theme: &Theme) -> Vec<AnyElement> {
         .into_iter()
         .map(|state| StatePlate::new(theme, state).into_any_element())
         .collect()
+}
+
+fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
+    let threads = || {
+        vec![
+            TabItem::new("Fix retry backoff")
+                .leading(Leading::Status(AgentState::NeedsYou))
+                .closable(),
+            TabItem::new("Cache star charts")
+                .leading(Leading::Status(AgentState::Running))
+                .closable(),
+            TabItem::new("planner.rs")
+                .leading(Leading::Icon(Lucide::FileText))
+                .closable(),
+        ]
+    };
+    let screens = vec![
+        TabItem::new("Fleet").hint("F2"),
+        TabItem::new("Reviews").badge(4).hint("F3"),
+    ];
+    let strip = |width, strip: TabStrip| {
+        div()
+            .w(px(width))
+            .child(strip.on_select(|_, _, _| {}).on_close(|_, _, _| {}))
+            .into_any_element()
+    };
+    vec![
+        strip(
+            STRIP_WIDTH,
+            TabStrip::new("gallery-tabs-keyboard", threads(), 0, theme).keyboard(true),
+        ),
+        strip(
+            STRIP_WIDTH,
+            TabStrip::new("gallery-tabs-idle", threads(), 2, theme),
+        ),
+        strip(
+            SPECIMEN_WIDTH,
+            TabStrip::new("gallery-tabs-overflow", threads(), 2, theme),
+        ),
+        strip(
+            SPECIMEN_WIDTH,
+            TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
+        ),
+    ]
+}
+
+fn title_bars(theme: &Theme) -> Vec<AnyElement> {
+    let screens = |reviews: Option<u32>| {
+        let review = TabItem::new("Reviews").hint("F3");
+        vec![
+            TabItem::new("Fleet").hint("F2"),
+            match reviews {
+                Some(count) => review.badge(count),
+                None => review,
+            },
+        ]
+    };
+    let window = |id: &'static str, bar: TitleBar| {
+        div()
+            .id(id)
+            .w(px(WINDOW_WIDTH))
+            .child(
+                bar.on_screen(|_, _, _| {})
+                    .on_settings(|_, _, _| {})
+                    .on_help(|_, _, _| {})
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
+            .into_any_element()
+    };
+    vec![
+        window("gallery-title-1", TitleBar::new(screens(None), 0, theme)),
+        window("gallery-title-2", TitleBar::new(screens(Some(4)), 1, theme)),
+        window(
+            "gallery-title-3",
+            TitleBar::new(screens(None), 0, theme).trailing(Button::new(
+                "gallery-title-trailing",
+                "Exit full view",
+                theme,
+            )),
+        ),
+    ]
+}
+
+fn status_bars(theme: &Theme) -> Vec<AnyElement> {
+    let facts = |connected, apps, percents: [u8; 2]| StatusFacts {
+        connected,
+        mains: vec![
+            ("overbridge".into(), MainState::Passing),
+            ("nix-home".into(), MainState::Failing),
+            ("docs".into(), MainState::Running),
+        ],
+        apps,
+        limits: ["5 h", "Week"]
+            .into_iter()
+            .zip(percents)
+            .map(|(name, percent)| Limit {
+                name: name.into(),
+                percent,
+            })
+            .collect(),
+    };
+    [facts(true, 12, [62, 38]), facts(false, 0, [0, 100])]
+        .into_iter()
+        .map(|facts| {
+            div()
+                .w(px(WINDOW_WIDTH))
+                .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
+                .into_any_element()
+        })
+        .collect()
+}
+
+fn workbenches(theme: &Theme) -> Vec<AnyElement> {
+    let frame = |id: &'static str, width: f32, side, banner: bool| {
+        let pane = |name: &'static str| div().p(px(PAD)).child(name);
+        let plates = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(GAP))
+            .p(px(PAD))
+            .children(
+                PlateState::ALL
+                    .into_iter()
+                    .take(3)
+                    .map(|state| StatePlate::new(theme, state)),
+            );
+        let mut bench = Workbench::new(theme)
+            .at_width(width)
+            .title(
+                TitleBar::new(vec![TabItem::new("Fleet").hint("F2")], 0, theme)
+                    // A specimen's close button must not close the real window.
+                    .on_close_window(|_, _, _| {}),
+            )
+            .sidebar(size::SIDEBAR, pane("Sidebar"))
+            .rail(plates)
+            .thread(pane("Thread"))
+            .work("Changes", size::DIFF_PANEL, pane("Changes"))
+            .status(StatusBar::new(
+                StatusFacts {
+                    connected: !banner,
+                    mains: Vec::new(),
+                    apps: 0,
+                    limits: Vec::new(),
+                },
+                theme,
+            ))
+            .side(side)
+            .keyboard(side == Side::Work)
+            .on_side(|_, _, _| {});
+        if banner {
+            bench = bench.banner(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(BANNER_HEIGHT))
+                    .px(px(PAD))
+                    .child("Server disconnected"),
+            );
+        }
+        div()
+            .id(id)
+            .w(px(width))
+            .h(px(FRAME_HEIGHT))
+            .child(bench)
+            .into_any_element()
+    };
+    vec![
+        frame("gallery-bench-wide", 1200.0, Side::Thread, false),
+        frame("gallery-bench-tab", 1000.0, Side::Work, false),
+        frame("gallery-bench-rail", 700.0, Side::Thread, false),
+        frame("gallery-bench-banner", 1200.0, Side::Thread, true),
+    ]
 }
 
 /// A sample diff pane over the fixture patch, which keeps its cursor and mode for as long as the gallery draws it.

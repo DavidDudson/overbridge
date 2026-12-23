@@ -96,9 +96,12 @@ overbridge start app 12</code></pre>
   <p>You need <code>git</code>, <code>gh</code> and <code>tmux</code> on your PATH.</p>
   <div class="tabs">
     <input type="radio" name="i" id="i1" checked><label for="i1">Nix</label>
+    <input type="radio" name="i" id="i4"><label for="i4">Homebrew</label>
     <input type="radio" name="i" id="i2"><label for="i2">Binary</label>
     <input type="radio" name="i" id="i3"><label for="i3">Cargo</label>
     <div class="panel"><pre><code>nix profile install github:DavidDudson/overbridge</code></pre></div>
+    <div class="panel"><pre><code>brew install DavidDudson/tap/overbridge
+export OVERBRIDGE_SELF=overbridge   # in your shell profile</code></pre></div>
     <div class="panel"><p>Download <code>overbridge-vX.Y.Z-&lt;target&gt;.tar.gz</code> from the <a href="https://github.com/DavidDudson/overbridge/releases">releases page</a>, unpack it and put its folder on your PATH.</p></div>
     <div class="panel"><pre><code>git clone https://github.com/DavidDudson/overbridge
 cd overbridge

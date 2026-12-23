@@ -33,17 +33,21 @@ mod review_host;
 mod shell;
 mod sidebar;
 mod state_plate;
+mod status_bar;
 mod stderr_log;
 mod stub;
+mod tab_strip;
 mod tabs;
 mod terminals;
 #[cfg(test)]
 mod test_obd;
 mod theme_file;
+mod title_bar;
 mod top_host;
 mod top_state;
 mod top_view;
 mod turns_host;
+mod workbench;
 mod worker;
 mod workspace_list;
 
