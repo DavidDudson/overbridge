@@ -438,31 +438,33 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
                 tainted: waiting.iter().filter(|record| record.tainted).count(),
             })
         }),
-        reviews: Box::new(move || {
-            let state = read_state_file(&state);
-            let live = listing
-                .records(&state)
-                .iter()
-                .filter(|record| record.local_review && !record.hidden)
-                .count();
-            let iceboxed = state
-                .get("workspaces")
-                .and_then(Value::as_object)
-                .map_or(0, |all| {
-                    all.iter()
-                        .filter(|(ws, record)| {
-                            let since = record.pointer("/iceboxed/since").and_then(Value::as_str);
-
-                            record.pointer("/iceboxed/reason").and_then(Value::as_str)
-                                == Some("local review")
-                                && !review_approved(&state, ws, since)
-                        })
-                        .count()
-                });
-
-            Some(live.saturating_add(iceboxed))
-        }),
+        reviews: Box::new(move || Some(waiting_reviews(&read_state_file(&state), &listing))),
     })
+}
+
+/// How many local reviews the user has not approved: the listed marks and the iceboxes kept for one.
+fn waiting_reviews(state: &Value, listing: &Listing<'_>) -> usize {
+    let live = listing
+        .records(state)
+        .iter()
+        .filter(|record| record.local_review && !record.hidden)
+        .count();
+    let iceboxed = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .map_or(0, |all| {
+            all.iter()
+                .filter(|(ws, record)| {
+                    let since = record.pointer("/iceboxed/since").and_then(Value::as_str);
+
+                    record.pointer("/iceboxed/reason").and_then(Value::as_str)
+                        == Some("local review")
+                        && !review_approved(state, ws, since)
+                })
+                .count()
+        });
+
+    live.saturating_add(iceboxed)
 }
 
 fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
@@ -728,7 +730,29 @@ fn binding_facts<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::hidden_poll_ms;
+    use pretty_assertions::assert_eq;
+
+    use super::{Listing, ListingInputs, hidden_poll_ms, waiting_reviews};
+
+    #[test]
+    fn an_approved_icebox_leaves_the_review_count() {
+        let listing = Listing::new(
+            "/ws".into(),
+            ListingInputs {
+                now_ms: Box::new(|| 0),
+                alive: Box::new(|_| false),
+                head_of: Box::new(|_| None),
+                layers: Box::new(|_, _| Vec::new()),
+            },
+        );
+        let held = serde_json::json!({ "iceboxed": { "since": "t1", "reason": "local review" } });
+        let state = serde_json::json!({
+            "reviewApproved": { "done": "t1" },
+            "workspaces": { "done": held, "held": held },
+        });
+
+        assert_eq!(waiting_reviews(&state, &listing), 1);
+    }
 
     fn read(config: Option<&str>) -> i64 {
         let dir = tempfile::tempdir().expect("tempdir");
