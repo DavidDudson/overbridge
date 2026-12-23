@@ -358,6 +358,17 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_from_a_daemon_that_sends_no_notes_still_parses() {
+        let view: DiffView =
+            serde_json::from_str(r#"{"repos":[{"repo":"r","diff":""}]}"#).expect("parses");
+
+        assert_eq!(
+            view.repos.first().map(|repo| repo.notes.is_none()),
+            Some(true)
+        );
+    }
+
+    #[test]
     fn the_view_holds_the_diff_of_each_repo_and_a_staged_hunk_leaves_it_in_the_index() {
         let (_root, host, repo) = fixture();
         let view = host.view("w", Instant::now()).expect("view");
