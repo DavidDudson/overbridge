@@ -9,7 +9,8 @@ use ob_state::Group;
 
 use crate::lane::{Lane, lane_of};
 use crate::look::{
-    Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, receipt_text, status_icon, title_tone,
+    Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, group_tone, receipt_text,
+    status_icon, title_tone,
 };
 use crate::num::whole;
 use crate::text::{
@@ -366,24 +367,31 @@ fn paint_status(line: &str, status: &StatusLine) -> String {
     out
 }
 
-/// One title row painted by the card's tone: bold yellow waiting for you, green done, red problem, dim when idle.
+/// One title row painted by the card's group (`group_tone`); a card with no group takes its agent's tone, red with a problem.
 fn tone_row(row: &str, entry: &Entry) -> String {
-    let tone = if has_problem(entry) {
-        Some(Tone::Color(Color::Red))
-    } else {
-        title_tone(
-            entry.state.as_ref(),
-            non_empty(entry.task.as_ref()).is_some(),
-        )
+    let tone = match lane_of(entry) {
+        Some(Lane::Group(group)) => Some(group_tone(group)),
+        Some(Lane::Reviews) | None => {
+            let own = title_tone(
+                entry.state.as_ref(),
+                non_empty(entry.task.as_ref()).is_some(),
+            );
+
+            if !has_problem(entry) {
+                own
+            } else if entry.state == Some(AgentState::Waiting) {
+                Some(Tone::Bold(Color::Red))
+            } else {
+                Some(Tone::Color(Color::Red))
+            }
+        }
     };
 
     match tone {
         None => row.to_owned(),
         Some(Tone::Dim) => dim(row),
-        Some(Tone::Color(color)) if entry.state == Some(AgentState::Waiting) => {
-            bold(&colorize(row, color))
-        }
         Some(Tone::Color(color)) => colorize(row, color),
+        Some(Tone::Bold(color)) => bold(&colorize(row, color)),
     }
 }
 

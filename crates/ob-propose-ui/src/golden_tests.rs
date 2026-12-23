@@ -35,6 +35,7 @@ fn batch_of(value: &Value) -> Batch {
 
 fn state_of(value: &Value) -> UiState {
     UiState {
+        notice: None,
         current: value.get("cur").and_then(Value::as_u64),
         top: usize::try_from(value["top"].as_u64().expect("top")).expect("small"),
         mode: if value["mode"] == "note" {

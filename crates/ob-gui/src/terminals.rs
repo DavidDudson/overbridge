@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
-use ob_gui_api::Pane as _;
+use ob_gui_api::metrics::text;
+use ob_gui_api::{Pane as _, Theme};
 use ob_terminal::{
     ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
 };
-use ob_terminal_gpui::{PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id};
+use ob_terminal_gpui::{
+    Palette, PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id,
+};
 
 use crate::agent_attach;
 use crate::daemon::Daemon;
@@ -96,17 +99,25 @@ pub(crate) struct Terminals {
     agents: Option<Daemon>,
     /// The agent's own session id per workspace, as the server last said.
     resumes: BTreeMap<String, String>,
+    /// The theme a pane opened from now on draws with.
+    theme: Theme,
 }
 
 impl Terminals {
-    pub(crate) fn new(root: PathBuf) -> Self {
+    pub(crate) fn new(root: PathBuf, theme: Theme) -> Self {
         Self {
             client: PtydClient::new(socket(&root), ClientConfig::default()),
             root,
             slots: BTreeMap::new(),
             agents: None,
             resumes: BTreeMap::new(),
+            theme,
         }
+    }
+
+    /// Panes opened from now on draw with `theme`; an open one keeps its colours.
+    pub(crate) fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
     }
 
     /// From now on an agent pane attaches to the session the server owns (`daemon`), or starts its own `claude` again with none.
@@ -142,7 +153,7 @@ impl Terminals {
             self.client.clone(),
             (id, PaneKind::Claude),
             (COLUMNS, ROWS),
-            pane_config(),
+            pane_config(PaneKind::Claude, &self.theme),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -161,7 +172,7 @@ impl Terminals {
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
                 (COLUMNS, ROWS),
-                pane_config(),
+                pane_config(PaneKind::Claude, &self.theme),
                 cx,
             )
             .map_err(|error| error.to_string())?;
@@ -214,7 +225,7 @@ impl Terminals {
             self.client.clone(),
             (&id, kind),
             request,
-            pane_config(),
+            pane_config(kind, &self.theme),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -296,10 +307,14 @@ impl Terminals {
     }
 }
 
-/// The pane settings with the bundled monospace face, which resolves with no fontconfig.
-fn pane_config() -> PaneConfig {
+/// The pane settings in the code style and the colours of `theme`, with the bundled monospace face, which resolves with no fontconfig.
+fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
     let mut config = PaneConfig::default();
     config.view.font_family = crate::fonts::MONO.into();
+    config.view.font_size = f32::from(text::CODE.size);
+    config.view.line_height = f32::from(text::CODE.line_height);
+    config.view.ligatures = kind == PaneKind::Editor;
+    config.view.palette = Palette::from(theme);
 
     config
 }
@@ -309,6 +324,16 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn only_the_editor_pane_draws_ligatures() {
+        let kinds = [PaneKind::Claude, PaneKind::Shell, PaneKind::Editor];
+
+        assert_eq!(
+            kinds.map(|kind| pane_config(kind, &Theme::darcula()).view.ligatures),
+            [false, false, true]
+        );
+    }
 
     #[test]
     fn the_resume_line_needs_a_plain_session_id() {

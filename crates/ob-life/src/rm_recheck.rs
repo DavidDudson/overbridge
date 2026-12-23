@@ -49,6 +49,19 @@ pub(crate) struct Subject<'subject> {
     pub(crate) git_limit: Duration,
 }
 
+/// Why a workspace cannot be wiped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum Kept {
+    #[error("is an orchestration, admin or review workspace, or has proposals waiting on you")]
+    Excluded,
+    #[error(
+        "is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits)"
+    )]
+    Unfinished,
+    #[error("is no longer clean (uncommitted or unpushed work)")]
+    Unsaved,
+}
+
 /// Whether JavaScript reads a record field as true.
 pub(crate) fn field_truthy(record: &Record, key: &str) -> bool {
     match record.get(key) {
@@ -109,8 +122,8 @@ fn task_without_commits(subject: &Subject<'_>, git: &Git) -> bool {
 }
 
 /// Whether the workspace can be wiped (`cleanable`): every claimed PR has merged, its agent is empty, its session was closed on purpose,
-/// a claimed branch has an open PR, or it is a task workspace that made no commits; and no work would be lost.
-pub(crate) fn cleanable(subject: &Subject<'_>) -> bool {
+/// a claimed branch has an open PR, its cleanup mark is live, or it is a task workspace that made no commits; and no work would be lost.
+pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
     let (site, record) = (subject.site, subject.record);
     let meta = site.env.meta();
 
@@ -119,7 +132,7 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> bool {
         || record.get("admin").is_some()
         || count_proposals(&meta, site.ws, &["pending", "changed"]) > 0
     {
-        return false;
+        return Err(Kept::Excluded);
     }
     let git = Git::default();
     let cache = claimed_cache(read_top_cache(&meta, site.ws), site.claims);
@@ -127,9 +140,18 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> bool {
         || has_open_pr(&cache)
         || live_state(&meta, site.ws, i128::from(subject.now_ms)) == Some("empty")
         || ended_for_good(&meta, site.ws)
+        || ob_guard::rm_allow::marked(&site.env.root, site.ws, record)
         || task_without_commits(subject, &git);
 
-    finished && no_unsaved_work(site, &git)
+    if !finished {
+        return Err(Kept::Unfinished);
+    }
+
+    if no_unsaved_work(site, &git) {
+        Ok(())
+    } else {
+        Err(Kept::Unsaved)
+    }
 }
 
 /// Whether `ws` can be wiped now (`cleanable`), read from this machine's state and git; a workspace the state does not list, or
@@ -157,6 +179,7 @@ pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
         now_ms: now_ms(),
         git_limit,
     })
+    .is_ok()
 }
 
 /// The stage last recorded for the workspace, when it was recorded since `since_ms` (`recordedStage`).

@@ -4,6 +4,7 @@
 mod act;
 mod decide;
 mod editor;
+mod error;
 #[cfg(test)]
 mod golden_tests;
 mod input;
@@ -17,5 +18,6 @@ pub const ROUTES: &[&[&str]] = &[&["propose-ui"]];
 
 pub use act::{ActDeps, act};
 pub use decide::decide;
+pub use error::DecideError;
 pub use tty::{Pane, review_pane};
 pub use ui::Action;

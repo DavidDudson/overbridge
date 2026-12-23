@@ -8,6 +8,7 @@
 mod actions;
 mod agent_attach;
 mod chords;
+mod component_gallery;
 mod composer_host;
 mod controller;
 mod daemon;
@@ -16,6 +17,7 @@ mod fonts;
 mod frame_stats;
 mod gallery;
 mod icon;
+mod kit;
 mod lines_view;
 mod options;
 mod palette_view;
@@ -207,6 +209,7 @@ fn main() {
                 writeln!(std::io::stderr(), "ob-gui: {error}").unwrap_or_default();
                 std::process::exit(1);
             }
+            kit::init(&theme, cx);
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
             let opened = cx.open_window(
                 WindowOptions {
@@ -214,8 +217,8 @@ fn main() {
                     app_id: Some(icon::APP_ID.to_owned()),
                     ..WindowOptions::default()
                 },
-                move |_, cx| {
-                    cx.new(move |cx| {
+                move |window, cx| {
+                    let shell = cx.new(move |cx| {
                         let launch = Launch {
                             started,
                             options,
@@ -225,7 +228,8 @@ fn main() {
                             theme_changes,
                         };
                         Shell::new(launch, controller, cx.focus_handle(), cx)
-                    })
+                    });
+                    cx.new(|cx| gpui_component::Root::new(shell, window, cx))
                 },
             );
             opened.detach_and_log_err(cx);

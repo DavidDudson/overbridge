@@ -20,7 +20,9 @@ paths:
 
 - Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
-- Take colours from a `Theme` token, never a literal. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 body, diff and terminal text; 3:1 secondary text, syntax, word marks, ANSI) on its surface.
+- Take colours from a `Theme` token, never a literal: `repo_guards.rs` fails on one outside `theme.rs`. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 text, statuses, diffs and terminal text; 3:1 outlines, the prompt mark, syntax, ANSI) on its surface.
+- Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
+- Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph moves.
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`, coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.

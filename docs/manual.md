@@ -93,6 +93,9 @@ branch with no PR and no commits past the default branch, and nothing is uncommi
 That covers a workspace that only filed a ticket, or a spike that came to nothing. The merged-PR check never removes
 one by itself; `overbridge cleanup` reports it once its session is at rest.
 
+A workspace marked with `overbridge cleanup mark` needs no PR either. It shows the button, and can be removed, while the
+mark is live (no commit, push or PR since) and nothing is unsaved.
+
 **Ending a session.** When you exit a workspace's Claude on purpose (`/exit` or Ctrl-D), overbridge removes the
 workspace the way Cleanup does. Its tab closes, it leaves every sidebar, and a background process finishes the removal.
 It doesn't need an open PR. If a repo has uncommitted changes or unpushed commits, the workspace stays in the list,
@@ -1994,7 +1997,7 @@ stays the default interface:
 # repos.toml
 [gui]
 enabled = false           # true lets `overbridge gui` open the window
-theme = "~/gui-theme.json" # optional: token colours laid over Darcula, such as {"background": "#101010", "ansi_1": "#ff5555"}
+theme = "~/gui-theme.json" # optional: token colours laid over Darcula, such as {"deck": "#101010", "ansi_1": "#ff5555"}
 
 [keys]
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none

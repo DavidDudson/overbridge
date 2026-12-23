@@ -1,5 +1,5 @@
 exit 1
-overbridge: w1 is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed
+overbridge: w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits); not removed
 --- state
 {
   "version": 1,
@@ -11,7 +11,7 @@ overbridge: w1 is no longer clean (no open or merged PRs and not a task branch w
           "branch": "feat/x"
         }
       },
-      "removeError": "w1 is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed",
+      "removeError": "w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits); not removed",
       "removeErrorAt": "<at>",
       "removeFailures": 1
     },

@@ -149,6 +149,24 @@ impl ProcFs {
             .collect()
     }
 
+    /// An exiting process has no cwd to read and holds no files, unlike one whose cwd is merely not ours to read.
+    fn gone_or_exiting(&self, pid: u32) -> bool {
+        const PF_EXITING: u64 = 0x4;
+
+        let Some(stat) = self.stat(pid) else {
+            return true;
+        };
+        let Some((_, fields)) = stat_fields(&stat) else {
+            return false;
+        };
+        let flags: u64 = fields
+            .get(6)
+            .and_then(|flags| flags.parse().ok())
+            .unwrap_or_default();
+
+        matches!(fields.first(), Some(&("Z" | "X"))) || flags & PF_EXITING != 0
+    }
+
     #[must_use]
     pub fn list_proc_info(&self, names: &[&str], with_cwd: bool) -> Option<Vec<ProcInfo>> {
         let uptime: f64 = read_lossy(&self.root.join("uptime"))?
@@ -179,6 +197,7 @@ impl ProcFs {
                 }
                 Some(info)
             })
+            .filter(|info| !with_cwd || info.cwd.is_some() || !self.gone_or_exiting(info.pid))
             .collect();
         Some(infos)
     }

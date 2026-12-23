@@ -61,11 +61,8 @@ fn digest(text: &str) -> String {
 }
 
 /// The key of a decision, in the form the terminal frontend uses, so a repeat from any frontend is the first one's answer: a request is
-/// `<id>:<digest>:<once|workspace|deny>` and a proposal `<workspace>:<id>:<rev>:<verdict>`, with a change note's digest after it.
+/// `<id>:<digest>:<once|workspace|deny>`. A proposal decision has no such key: each press is its own request.
 fn decision_key(call: &ActionCall) -> String {
-    if call.action == "proposal-decide" {
-        return proposal_key(call);
-    }
     if call.action == "review-approve" {
         return format!(
             "review:{}:{}",
@@ -82,19 +79,6 @@ fn decision_key(call: &ActionCall) -> String {
     };
 
     format!("{}:{scope}", joined(call, &["id", "digest"]))
-}
-
-fn proposal_key(call: &ActionCall) -> String {
-    let note = call
-        .args
-        .get("note")
-        .and_then(Value::as_str)
-        .map_or_else(String::new, |text| format!(":{}", digest(text)));
-
-    format!(
-        "{}{note}",
-        joined(call, &["workspace", "id", "rev", "verdict"])
-    )
 }
 
 impl Actions {
@@ -135,7 +119,8 @@ impl Actions {
             None
         };
         self.sent = self.sent.saturating_add(1);
-        let key = if action.needs_human() {
+        // a proposal id can come round again, and the daemon would answer it from the earlier decision
+        let key = if action.needs_human() && action != Action::ProposalDecide {
             decision_key(call)
         } else {
             format!("gui-{}-{}", self.session, self.sent)
@@ -266,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn two_windows_deciding_one_proposal_send_one_key_and_the_token() {
+    fn each_proposal_decision_has_its_own_key_and_carries_the_token() {
         let dir = PathBuf::from("/tmp").join(format!("obg-act-human-{}", std::process::id()));
         let (daemon, posted) = fake_obd(&dir, OK);
         std::fs::create_dir_all(dir.join(META)).expect("meta");
@@ -274,42 +259,17 @@ mod tests {
         let call = proposal_decide_call("ws1", 3, 2, &Verdict::Approve);
 
         let (mut gui, mut other) = (window(&dir, &daemon), window(&dir, &daemon));
-        let results = [gui.post(&call), other.post(&call)];
+        let results = [gui.post(&call), gui.post(&call), other.post(&call)];
 
         let sent = posted.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
-        assert_eq!(results, [Ok(()), Ok(())]);
-        assert_eq!(
-            sent.iter()
-                .map(|body| (body["idempotencyKey"].clone(), body["humanToken"].clone()))
-                .collect::<Vec<_>>(),
-            vec![
-                (Value::from("ws1:3:2:approve"), Value::from("s3cret")),
-                (Value::from("ws1:3:2:approve"), Value::from("s3cret")),
-            ]
-        );
-        assert_ne!(sent[0]["clientId"], sent[1]["clientId"]);
-    }
-
-    #[test]
-    fn two_change_notes_on_one_proposal_are_two_decisions() {
-        let key = |note: &str| {
-            decision_key(&proposal_decide_call(
-                "ws1",
-                3,
-                2,
-                &Verdict::Change(note.to_owned()),
-            ))
-        };
-
-        assert_eq!(
-            [key("shorter"), key("shorter"), key("add tests")],
-            [
-                "ws1:3:2:change:25c9bd2b571bf806".to_owned(),
-                "ws1:3:2:change:25c9bd2b571bf806".to_owned(),
-                "ws1:3:2:change:c8bc4d74124fdd71".to_owned(),
-            ]
-        );
+        assert_eq!(results, [Ok(()), Ok(()), Ok(())]);
+        let keys: std::collections::BTreeSet<String> = sent
+            .iter()
+            .map(|body| body["idempotencyKey"].to_string())
+            .collect();
+        assert_eq!(keys.len(), 3);
+        assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
     }
 
     #[test]

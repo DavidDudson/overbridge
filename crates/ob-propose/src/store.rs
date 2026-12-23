@@ -88,6 +88,19 @@ pub enum UpdateError<E> {
     Refused(E),
 }
 
+/// Held while one decision reads the batch, applies its diff and records it, so two never apply the same proposal. It is not the
+/// batch's own lock: the agent can still write meanwhile.
+///
+/// # Errors
+///
+/// Another decision holds it past the wait.
+pub fn lock_decisions(meta: &Path, ws: &str) -> Result<StateLock, String> {
+    let lock_file = PathBuf::from(format!("{}.decide.lock", batch_path(meta, ws).display()));
+
+    StateLock::acquire(&lock_file, LockPolicy::default(), &SystemPace)
+        .map_err(|held| format!("another decision is running ({held})"))
+}
+
 /// Applies `change` to the stored batch and writes what it returns; hands back that batch. A refusal writes nothing.
 ///
 /// # Errors

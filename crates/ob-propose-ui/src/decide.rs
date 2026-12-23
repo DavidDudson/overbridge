@@ -5,7 +5,7 @@
 //! typed revise message happen here, once, whichever frontend asked. A proposal the agent revised meanwhile, or one already decided, is
 //! left alone and the command fails: that is what stops two approvers from applying a diff twice.
 
-use ob_propose::Status;
+use ob_propose::{Status, lock_decisions};
 
 use crate::act::{ActDeps, act};
 use crate::ui::Action;
@@ -40,6 +40,7 @@ fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
 /// When the words are not a decision, the proposal changed or was decided already, or the apply failed (its message).
 pub fn decide(deps: &ActDeps<'_>, words: &[String]) -> Result<String, String> {
     let (id, rev, action) = parse(words)?;
+    let _one_at_a_time = lock_decisions(deps.meta, deps.ws)?;
     let batch = act(deps, id, rev, &action)
         .ok_or_else(|| format!("proposal {id} changed or was already decided"))?;
     let proposal = batch
@@ -206,5 +207,33 @@ mod tests {
             );
         }
         assert_eq!(item.applies.borrow().len(), 0);
+    }
+
+    #[test]
+    fn a_second_decision_waits_while_one_is_applying() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = dir.path();
+        let held = RefCell::new(None);
+        let apply = |_: &Path, _: &str, _: ApplyMode| {
+            let lock = meta.join("propose").join(format!("{WS}.json.decide.lock"));
+            *held.borrow_mut() = Some(lock.exists());
+            None
+        };
+        let deps = ActDeps {
+            meta,
+            ws: WS,
+            apply: &apply,
+            edit: &|_, _| None,
+            alive: &|_| false,
+            type_text: &|_| true,
+        };
+
+        seeded(meta);
+
+        assert_eq!(
+            decide(&deps, &words("1 0 approve")),
+            Ok("approved".to_owned())
+        );
+        assert_eq!(*held.borrow(), Some(true));
     }
 }

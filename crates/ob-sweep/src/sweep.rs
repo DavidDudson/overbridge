@@ -289,7 +289,8 @@ fn check_one<F: SweepFacts, R: Refresh>(
     verdict_for(&input, alive, || facts.clean(ws))
 }
 
-/// A marked workspace goes once the mark is live (no commit, push or PR since) and git holds nothing unsaved; a failed removal's backoff applies.
+/// A marked workspace goes once the mark is live (no commit, push or PR since), git holds nothing unsaved and its agent is not building
+/// something; a failed removal's backoff applies.
 fn check_marked(
     ws: &str,
     state: &State,
@@ -302,7 +303,7 @@ fn check_marked(
     if error_holds(workspace, now) {
         return Ok(Verdict::Keep);
     }
-    Ok(if facts.rm_ok(ws)? {
+    Ok(if !facts.agent(ws)?.working && facts.rm_ok(ws)? {
         Verdict::Remove
     } else {
         Verdict::Keep
@@ -713,11 +714,12 @@ mod tests {
         merged: bool,
         clean: bool,
         rm_ok: bool,
+        agent: AgentFacts,
     }
 
     impl AgentSource for Fixed {
         fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
-            Ok(AgentFacts::default())
+            Ok(self.agent)
         }
     }
 
@@ -785,6 +787,7 @@ mod tests {
                 merged: true,
                 clean: true,
                 rm_ok: true,
+                agent: AgentFacts::default(),
             },
             &mut Refreshed::default(),
         );
@@ -814,12 +817,31 @@ mod tests {
                 merged: true,
                 clean: false,
                 rm_ok: false,
+                agent: AgentFacts::default(),
             },
             &mut Refreshed::default(),
         );
         assert_eq!(out.verdicts["plain"], Verdict::MergedUnsaved);
         assert_eq!(out.marked["task"], Verdict::Keep);
         assert_eq!(out.removals, vec![]);
+    }
+
+    #[test]
+    fn a_working_agent_keeps_its_marked_workspace() {
+        let snap = state(&workspaces());
+        let out = sweep_merged(
+            &snap,
+            NOW,
+            &|_| true,
+            &Fixed {
+                merged: true,
+                clean: true,
+                rm_ok: true,
+                agent: AgentFacts { working: true },
+            },
+            &mut Refreshed::default(),
+        );
+        assert_eq!(out.marked["task"], Verdict::Keep);
     }
 
     #[test]

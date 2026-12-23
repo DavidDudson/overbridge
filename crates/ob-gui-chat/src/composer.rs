@@ -448,13 +448,13 @@ fn cursor_cell(offset: usize, columns: usize, first: usize) -> (usize, usize) {
 
 fn row_line(first: bool, row: String) -> ViewLine {
     let (prefix, token) = if first {
-        ("> ", Token::Accent)
+        ("> ", Token::Signal)
     } else {
-        ("  ", Token::MutedForeground)
+        ("  ", Token::InkMuted)
     };
 
     ViewLine {
-        spans: vec![Span::new(prefix, token), Span::new(row, Token::Foreground)],
+        spans: vec![Span::new(prefix, token), Span::new(row, Token::Ink)],
         selected: false,
     }
 }

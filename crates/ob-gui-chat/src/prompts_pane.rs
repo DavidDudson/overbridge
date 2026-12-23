@@ -157,7 +157,7 @@ impl PromptPane {
         if self.queue.len() > 1 {
             out.push(ViewLine::plain(
                 format!("{} more waiting", self.queue.len().saturating_sub(1)),
-                Token::MutedForeground,
+                Token::InkMuted,
             ));
         }
 
@@ -179,8 +179,11 @@ impl PromptPane {
         };
         let mut out = vec![ViewLine {
             spans: vec![
-                Span::new(format!("? {}{progress}: ", question.header), Token::Accent),
-                Span::new(question.text.as_str(), Token::Foreground),
+                Span::new(
+                    format!("? {}{progress}: ", question.header),
+                    Token::InkBright,
+                ),
+                Span::new(question.text.as_str(), Token::Ink),
             ],
             selected: false,
         }];
@@ -191,11 +194,11 @@ impl PromptPane {
                 (false, true) => "(*)",
                 (false, false) => "( )",
             };
-            let mut line = ViewLine::plain(format!("  {mark} {}", option.label), Token::Foreground);
+            let mut line = ViewLine::plain(format!("  {mark} {}", option.label), Token::Ink);
             if !option.description.is_empty() {
                 line.spans.push(Span::new(
                     format!(" - {}", option.description),
-                    Token::MutedForeground,
+                    Token::InkMuted,
                 ));
             }
             line.selected = index == self.cursor;
@@ -206,7 +209,7 @@ impl PromptPane {
         } else {
             "enter picks"
         };
-        out.push(ViewLine::plain(hint, Token::MutedForeground));
+        out.push(ViewLine::plain(hint, Token::InkMuted));
 
         out
     }
@@ -215,9 +218,9 @@ impl PromptPane {
 fn permission_lines(tool: &str, target: &str, denial: Option<&str>) -> Vec<ViewLine> {
     let mut out = vec![ViewLine {
         spans: vec![
-            Span::new("Allow ", Token::Foreground),
-            Span::new(tool, Token::Accent),
-            Span::new(format!(" {target}?"), Token::Foreground),
+            Span::new("Allow ", Token::Ink),
+            Span::new(tool, Token::InkBright),
+            Span::new(format!(" {target}?"), Token::Ink),
         ],
         selected: false,
     }];
@@ -225,26 +228,23 @@ fn permission_lines(tool: &str, target: &str, denial: Option<&str>) -> Vec<ViewL
         out.extend(
             reason
                 .lines()
-                .map(|line| ViewLine::plain(format!("  {line}"), Token::Warning)),
+                .map(|line| ViewLine::plain(format!("  {line}"), Token::StatusAttention)),
         );
     }
-    out.push(ViewLine::plain(
-        "y allows, n denies",
-        Token::MutedForeground,
-    ));
+    out.push(ViewLine::plain("y allows, n denies", Token::InkMuted));
 
     out
 }
 
 fn plan_lines(plan: &str) -> Vec<ViewLine> {
-    let mut out = vec![ViewLine::plain("Plan", Token::Accent)];
+    let mut out = vec![ViewLine::plain("Plan", Token::InkBright)];
     out.extend(
         plan.lines()
-            .map(|line| ViewLine::plain(format!("  {line}"), Token::Foreground)),
+            .map(|line| ViewLine::plain(format!("  {line}"), Token::Ink)),
     );
     out.push(ViewLine::plain(
         "y or enter approves, n rejects",
-        Token::MutedForeground,
+        Token::InkMuted,
     ));
 
     out

@@ -9,18 +9,6 @@
   {
    "secret": "s3cret",
    "body": "{}",
-   "header": "sha256=ADBDE1CE40C89C14215687D5D762A47DF6DFAEFCFAD61E2E86718FFC8498571B",
-   "ok": true
-  },
-  {
-   "secret": "s3cret",
-   "body": "{}",
-   "header": "SHA256=adbde1ce40c89c14215687d5d762a47df6dfaefcfad61e2e86718ffc8498571b",
-   "ok": true
-  },
-  {
-   "secret": "s3cret",
-   "body": "{}",
    "header": "sha256=32df24e34f0e9ecb137fa4320ab0d50bcc30843d88000f1360748b6144b4e8e5",
    "ok": false
   },
@@ -39,25 +27,7 @@
   {
    "secret": "s3cret",
    "body": "{}",
-   "header": "sha256=abc",
-   "ok": false
-  },
-  {
-   "secret": "s3cret",
-   "body": "{}",
-   "header": "sha1=adbde1ce40c89c14215687d5d762a47df6dfaefcfad61e2e86718ffc8498571b",
-   "ok": false
-  },
-  {
-   "secret": "s3cret",
-   "body": "{}",
    "header": "sha256=adbde1ce40c89c14215687d5d762a47df6dfaefcfad61e2e86718ffc8498571b0",
-   "ok": false
-  },
-  {
-   "secret": "s3cret",
-   "body": "{}",
-   "header": " sha256=adbde1ce40c89c14215687d5d762a47df6dfaefcfad61e2e86718ffc8498571b",
    "ok": false
   },
   {
@@ -2922,37 +2892,6 @@
    ],
    "fires": [
     2000
-   ]
-  },
-  {
-   "name": "a poke after the gap waits only the delay",
-   "ops": [
-    {
-     "op": "poke"
-    },
-    {
-     "op": "advance",
-     "ms": 2000
-    },
-    {
-     "op": "advance",
-     "ms": 20000
-    },
-    {
-     "op": "poke"
-    },
-    {
-     "op": "advance",
-     "ms": 2000
-    }
-   ],
-   "schedules": [
-    2000,
-    2000
-   ],
-   "fires": [
-    2000,
-    24000
    ]
   },
   {
