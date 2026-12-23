@@ -24,12 +24,31 @@ pub(crate) struct Claim {
     pub(crate) pr: Option<u64>,
 }
 
+/// How a removal treats work that exists only on this machine.
+#[derive(Clone, Copy)]
+pub(crate) enum Guard<'guard> {
+    /// Refuse when there is any, and stop on a failed `pre-remove` hook.
+    Check,
+    /// `--force`: discard it, and remove past a failed hook.
+    Force,
+    /// It was pushed to a backup branch. Hooks still stop the removal, and the call runs once nothing of the workspace does,
+    /// just before the worktrees go.
+    Backed(&'guard dyn Fn() -> Result<(), RemoveError>),
+}
+
+impl Guard<'_> {
+    /// Whether a worktree goes with what it holds.
+    pub(crate) const fn discards(self) -> bool {
+        matches!(self, Self::Force | Self::Backed(_))
+    }
+}
+
 /// What every step of a removal needs.
 pub(crate) struct Plan<'plan> {
     pub(crate) env: &'plan Env,
     pub(crate) var: &'plan dyn Fn(&str) -> Option<String>,
     pub(crate) ws: &'plan str,
-    pub(crate) force: bool,
+    pub(crate) guard: Guard<'plan>,
     pub(crate) git_limit: Duration,
     pub(crate) grace: Duration,
 }

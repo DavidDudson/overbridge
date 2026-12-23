@@ -5,10 +5,11 @@ use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::rm::{RemoveIo, remove_workspace};
+use crate::rm_backup::{listed, remove_backed_up};
 use crate::rm_finish::finish_removal;
 use crate::rm_types::RemoveError;
 
-const USAGE: &str = "usage: overbridge rm <name> [--force]";
+const USAGE: &str = "usage: overbridge rm <name> [--force | --backup <digest> | --local]";
 
 /// `-f`, `-ff`, `-fff`: a short-flag cluster of only the boolean `f`.
 fn is_force_cluster(word: &str) -> bool {
@@ -38,7 +39,7 @@ fn long_force(words: &[&str]) -> Vec<String> {
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let long = long_force(words);
     let refs: Vec<&str> = long.iter().map(String::as_str).collect();
-    let parsed = parse(&refs, &[], &["force", "background-finish"])?;
+    let parsed = parse(&refs, &["backup"], &["force", "background-finish", "local"])?;
 
     let [name] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
@@ -54,8 +55,22 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
     };
 
-    remove_workspace(ctx.env, name, parsed.flag("force"), &mut io)
-        .map_err(|RemoveError::Failed(text)| Failure::say(text))
+    if parsed.flag("local") {
+        if parsed.flag("force") || parsed.value("backup").is_some() {
+            return Err(Failure::say(USAGE));
+        }
+        let list = listed(ctx.env, name).map_err(|RemoveError::Failed(text)| Failure::say(text))?;
+        drop(writeln!(ctx.out, "{list}"));
+
+        return Ok(());
+    }
+    let removed = match (parsed.value("backup"), parsed.flag("force")) {
+        (Some(_), true) => return Err(Failure::say(USAGE)),
+        (Some(seen), false) => remove_backed_up(ctx.env, name, seen, &mut io),
+        (None, force) => remove_workspace(ctx.env, name, force, &mut io),
+    };
+
+    removed.map_err(|RemoveError::Failed(text)| Failure::say(text))
 }
 
 #[cfg(test)]
