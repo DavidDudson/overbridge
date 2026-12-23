@@ -36,7 +36,6 @@ tempfile.workspace = true
 assert_cmd.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
-thiserror.workspace = true
 
 [lints]
 workspace = true

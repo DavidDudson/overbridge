@@ -563,7 +563,8 @@ in a workspace Claude. `ls` works from anywhere.
 ## Agent
 
 Each workspace runs Claude Code (`claude`), the only value of the `agent` key in the root `config.yml` and of
-`--agent` on `overbridge start` and `overbridge new`.
+`--agent` on `overbridge start` and `overbridge new`. `agent-rules` in the root `config.yml` picks a new workspace's
+agent from its work item (`priority`, `labels` or `parent`) when `start` has no `--agent`.
 
 ### Zero-comments mode
 
