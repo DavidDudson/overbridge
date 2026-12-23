@@ -36,6 +36,7 @@ paths:
 - Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. Comments anchor by path, side and line text, never by row.
 - Keep idle renders of the window at 30 or fewer.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
+- Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
 - Each signature shape has one meaning. Draw it only for that meaning and only with its component: `PaneFrame` brackets (typing goes here), `Hatch` (stop, approve or deny), `ContextGauge` segments (a measured, finite amount) and `StatePlate` (a workspace's state).
 - Add a text/surface pair that must stay readable to `Theme::contrast_checks`; the contrast test and the palette's `Gallery` view (`gallery.rs`, which also lists every token and the frame stats) both read it.

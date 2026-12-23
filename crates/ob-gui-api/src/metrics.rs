@@ -101,6 +101,7 @@ values! {
     TOOL_ROW = 24,
     /// The column of a tool call's verb.
     VERB_COLUMN = 48,
+    PICKER = 160,
     /// A button's side padding.
     BUTTON_PAD = 10,
     /// The title bar.
