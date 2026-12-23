@@ -20,6 +20,13 @@ pub(crate) enum Author {
     Agent(SharedString),
 }
 
+/// A link a browser takes, rather than a file or another program.
+fn web(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    })
+}
+
 #[derive(IntoElement)]
 pub(crate) struct Message {
     id: ElementId,
@@ -97,8 +104,37 @@ impl RenderOnce for Message {
                     .child(
                         TextView::markdown(self.id, self.markdown)
                             .selectable(true)
-                            .inline_code_style(code),
+                            .inline_code_style(code)
+                            // An agent's text names the link, so only the web may be opened from it.
+                            .on_link_click(|url, _, _, cx| {
+                                if web(url) {
+                                    cx.open_url(url);
+                                }
+                            }),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn only_web_links_open() {
+        let cases = [
+            ("https://example.com/a", true),
+            ("HTTP://example.com", true),
+            ("file:///etc/passwd", false),
+            ("vscode://open?x=1", false),
+            ("javascript:alert(1)", false),
+            ("docs/a.md", false),
+        ];
+
+        for (url, opens) in cases {
+            assert_eq!(web(url), opens, "{url}");
+        }
     }
 }

@@ -9,6 +9,7 @@ use gpui::{
     ParentElement as _, RenderOnce, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, div, px,
 };
+use gpui_component::collapsible::Collapsible;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -18,7 +19,10 @@ use crate::fonts::Typeset as _;
 
 /// The lines of output shown before "Show all".
 const OUTPUT_LINES: usize = 12;
+/// The characters of one line drawn before "Show all", so a huge line is not laid out on every render.
+const LINE_CHARS: usize = 2000;
 
+type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// How far the call got, with the words that say so.
@@ -28,6 +32,8 @@ pub(crate) enum Outcome {
     Live(SharedString),
     /// Finished, with what it found, if that is worth a word.
     Done(Option<SharedString>),
+    /// Held until the user answers a request or a plan.
+    Waiting(SharedString),
     Passed(SharedString),
     Failed(SharedString),
 }
@@ -42,6 +48,7 @@ impl Outcome {
         match self {
             Self::Live(_) => (Token::InkMuted, Token::StatusRunning),
             Self::Done(_) => (Token::InkMuted, Token::Line),
+            Self::Waiting(_) => (Token::StatusAttention, Token::StatusAttention),
             Self::Passed(_) => (Token::StatusDone, Token::Line),
             Self::Failed(_) => (Token::StatusFailed, Token::StatusFailed),
         }
@@ -49,7 +56,10 @@ impl Outcome {
 
     fn words(&self) -> Option<SharedString> {
         match self {
-            Self::Live(words) | Self::Passed(words) | Self::Failed(words) => Some(words.clone()),
+            Self::Live(words)
+            | Self::Waiting(words)
+            | Self::Passed(words)
+            | Self::Failed(words) => Some(words.clone()),
             Self::Done(words) => words.clone(),
         }
     }
@@ -59,7 +69,7 @@ impl Outcome {
         match (self, chosen) {
             (_, Some(open)) => open,
             (Self::Live(_) | Self::Failed(_), None) => true,
-            (Self::Done(_) | Self::Passed(_), None) => false,
+            (Self::Done(_) | Self::Waiting(_) | Self::Passed(_), None) => false,
         }
     }
 }
@@ -74,17 +84,29 @@ enum Keep {
     All,
 }
 
-/// The lines of `output` to draw and how many are left out.
-fn shown(output: &str, keep: Keep) -> (String, usize) {
+/// The lines of `output` to draw and, when some of it is left out, how many lines it has.
+fn shown(output: &str, keep: Keep) -> (String, Option<usize>) {
     let lines: Vec<&str> = output.lines().collect();
-    let over = lines.len().saturating_sub(OUTPUT_LINES);
-    let (skip, take, hidden) = match keep {
-        Keep::Head => (0, OUTPUT_LINES, over),
-        Keep::Tail => (over, OUTPUT_LINES, over),
-        Keep::All => (0, lines.len(), 0),
+    let total = lines.len();
+    let (skip, take, width) = match keep {
+        Keep::Head => (0, OUTPUT_LINES, LINE_CHARS),
+        Keep::Tail => (total.saturating_sub(OUTPUT_LINES), OUTPUT_LINES, LINE_CHARS),
+        Keep::All => (0, total, usize::MAX),
     };
-    let kept: Vec<&str> = lines.into_iter().skip(skip).take(take).collect();
-    (kept.join("\n"), hidden)
+    let mut cut = total > take;
+    let kept: Vec<String> = lines
+        .into_iter()
+        .skip(skip)
+        .take(take)
+        .map(|line| match line.char_indices().nth(width) {
+            Some((end, _)) => {
+                cut = true;
+                format!("{}\u{2026}", line.get(..end).unwrap_or(line))
+            }
+            None => line.to_owned(),
+        })
+        .collect();
+    (kept.join("\n"), cut.then_some(total))
 }
 
 #[derive(IntoElement)]
@@ -100,7 +122,7 @@ pub(crate) struct ToolCall {
     open: Option<bool>,
     all: bool,
     nested: Vec<Self>,
-    on_toggle: Option<OnClick>,
+    on_toggle: Option<OnToggle>,
     on_show_all: Option<OnClick>,
     on_stop: Option<OnClick>,
     on_diff: Option<OnClick>,
@@ -169,9 +191,10 @@ impl ToolCall {
         self
     }
 
+    /// Gets whether the call should now be open.
     pub(crate) fn on_toggle(
         mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        handler: impl Fn(bool, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_toggle = Some(Rc::new(handler));
         self
@@ -222,6 +245,7 @@ impl ToolCall {
                 .child(text)
         };
         let on_diff = self.on_diff.take();
+        let focus = paint(&self.theme, Some(Token::Focus));
         let counts = div()
             .id(self.child("diff"))
             .flex()
@@ -232,14 +256,17 @@ impl ToolCall {
             .border_1()
             .border_color(paint(&self.theme, Some(Token::Line)))
             .rounded(px(f32::from(radius::CONTROL)))
-            .hover(move |style| style.border_color(edge))
             .child(count(Token::StatusDone, format!("+{added}")))
             .child(count(Token::StatusFailed, format!("\u{2212}{removed}")))
             .when_some(on_diff, |button, handler| {
-                button.on_click(move |event, window, cx| {
-                    cx.stop_propagation();
-                    handler(event, window, cx);
-                })
+                button
+                    .tab_index(0)
+                    .hover(move |style| style.border_color(edge))
+                    .focus_visible(move |style| style.border_color(focus))
+                    .on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        handler(event, window, cx);
+                    })
             });
         Some(counts)
     }
@@ -280,6 +307,8 @@ impl ToolCall {
             );
         let hull = paint(&self.theme, Some(Token::Hull));
         let ink = paint(&self.theme, Some(self.outcome.look().0));
+        let focus = paint(&self.theme, Some(Token::Focus));
+        let open = self.outcome.open(self.open);
         div()
             .id(self.child("row"))
             .flex()
@@ -287,6 +316,8 @@ impl ToolCall {
             .gap(px(f32::from(space::S8)))
             .min_h(px(f32::from(size::TOOL_ROW)))
             .px(px(f32::from(space::S8)))
+            .border_1()
+            .border_color(paint(&self.theme, None))
             .hover(move |style| style.bg(hull))
             .child(
                 self.muted()
@@ -303,9 +334,18 @@ impl ToolCall {
                     .child(words)
             }))
             .children(changed)
-            .children(stop)
+            // The button is taller than the row: holding it in the row's height keeps the rows below still.
+            .children(stop.map(|stop| {
+                div()
+                    .flex()
+                    .items_center()
+                    .h(px(f32::from(size::TOOL_ROW)))
+                    .child(stop)
+            }))
             .when_some(self.on_toggle.take(), |row, handler| {
-                row.on_click(move |event, window, cx| handler(event, window, cx))
+                row.tab_index(0)
+                    .focus_visible(move |style| style.border_color(focus))
+                    .on_click(move |_, window, cx| handler(!open, window, cx))
             })
     }
 
@@ -318,21 +358,17 @@ impl ToolCall {
             (false, true) => Keep::Tail,
             (false, false) => Keep::Head,
         };
-        let (lines, hidden) = shown(&self.output, keep);
-        let more = self
-            .on_show_all
-            .take()
-            .filter(|_| hidden > 0)
-            .map(|handler| {
-                let total = hidden.saturating_add(OUTPUT_LINES);
-                Button::new(
-                    self.child("all"),
-                    format!("Show all {total} lines"),
-                    &self.theme,
-                )
+        let (lines, total) = shown(&self.output, keep);
+        let more = self.on_show_all.take().zip(total).map(|(handler, total)| {
+            let label = if total > OUTPUT_LINES {
+                format!("Show all {total} lines")
+            } else {
+                "Show all".to_owned()
+            };
+            Button::new(self.child("all"), label, &self.theme)
                 .variant(Variant::Ghost)
                 .on_click(move |event, window, cx| handler(event, window, cx))
-            });
+        });
         // Lines up under the reason.
         let indent = px(f32::from(size::VERB_COLUMN.saturating_add(space::S16)));
         let block = block(indent)
@@ -361,14 +397,12 @@ impl RenderOnce for ToolCall {
                 .border_color(line)
                 .children(self.nested)
         });
-        div()
-            .flex()
-            .flex_col()
+        Collapsible::new()
+            .open(open)
             .w_full()
             .max_w(px(f32::from(size::READING)))
             .child(row)
-            .children(output)
-            .children(nested)
+            .content(div().flex().flex_col().children(output).children(nested))
     }
 }
 
@@ -390,12 +424,18 @@ mod tests {
 
     #[test]
     fn an_outcome_sets_its_ink_its_bar_and_whether_it_opens_itself() {
-        use Token::{InkMuted, Line, StatusDone, StatusFailed, StatusRunning};
+        use Token::{InkMuted, Line, StatusAttention, StatusDone, StatusFailed, StatusRunning};
         let words = || SharedString::from("x");
         // (outcome, ink, bar, open unasked)
         let cases = [
             (Outcome::Live(words()), InkMuted, StatusRunning, true),
             (Outcome::Done(None), InkMuted, Line, false),
+            (
+                Outcome::Waiting(words()),
+                StatusAttention,
+                StatusAttention,
+                false,
+            ),
             (Outcome::Passed(words()), StatusDone, Line, false),
             (Outcome::Failed(words()), StatusFailed, StatusFailed, true),
         ];
@@ -413,19 +453,44 @@ mod tests {
             .map(|line| line.to_string())
             .collect::<Vec<_>>()
             .join("\n");
-        // (keep, lines, hidden)
+        // (keep, lines, total when cut)
         let cases = [
-            (Keep::Head, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12", 2),
-            (Keep::Tail, "3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14", 2),
+            (
+                Keep::Head,
+                "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12",
+                Some(14),
+            ),
+            (
+                Keep::Tail,
+                "3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14",
+                Some(14),
+            ),
             (
                 Keep::All,
                 "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14",
-                0,
+                None,
             ),
         ];
 
-        for (keep, lines, hidden) in cases {
-            assert_eq!(shown(&output, keep), (lines.to_owned(), hidden), "{keep:?}");
+        for (keep, lines, total) in cases {
+            assert_eq!(shown(&output, keep), (lines.to_owned(), total), "{keep:?}");
+        }
+    }
+
+    #[test]
+    fn a_huge_line_is_cut_until_all_is_asked_for() {
+        let output = "x".repeat(2001);
+        // (keep, characters drawn, total when cut)
+        let cases = [
+            (Keep::Head, 2001, Some(1)),
+            (Keep::Tail, 2001, Some(1)),
+            (Keep::All, 2001, None),
+        ];
+
+        for (keep, drawn, total) in cases {
+            let (lines, cut) = shown(&output, keep);
+            assert_eq!((lines.chars().count(), cut), (drawn, total), "{keep:?}");
+            assert_eq!(lines.ends_with('\u{2026}'), total.is_some(), "{keep:?}");
         }
     }
 }

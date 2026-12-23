@@ -57,6 +57,13 @@ pub(crate) fn tool_calls(theme: &Theme) -> Vec<AnyElement> {
 fn short_calls(theme: &Theme) -> Vec<AnyElement> {
     vec![
         wide(call(
+            "gallery-call-waiting",
+            "run",
+            ["Rotate the staging key", "./scripts/rotate-staging.sh"],
+            Outcome::Waiting("Waiting for you".into()),
+            theme,
+        )),
+        wide(call(
             "gallery-call-done",
             "read",
             ["See how rates load today", "3 files"],
