@@ -36,6 +36,7 @@ use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
 use crate::overlays::notification::{NoticeStack, card};
+use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::sidebar::Badge;
@@ -70,7 +71,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 34] = [
+const WIDGETS: [Widget; 35] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -88,6 +89,7 @@ const WIDGETS: [Widget; 34] = [
     ("BlockHead", block_heads),
     ("TabStrip", tab_strips),
     ("TitleBar", title_bars),
+    ("Shortcuts", shortcut_sheets),
     ("StatusBar", status_bars),
     ("Workbench", workbenches),
     ("KeyHint", key_hints),
@@ -450,6 +452,10 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
             TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
         ),
     ]
+}
+
+fn shortcut_sheets(theme: &Theme) -> Vec<AnyElement> {
+    vec![Shortcuts::card(theme).into_any_element()]
 }
 
 fn title_bars(theme: &Theme) -> Vec<AnyElement> {

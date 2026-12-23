@@ -21,8 +21,9 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
 use crate::chords::{
-    TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume, is_toggle_diff,
-    is_toggle_perf, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
+    CHORDS, TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume,
+    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
@@ -33,12 +34,16 @@ use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::overlays::shortcuts::Shortcuts;
 use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
+use crate::screens::{self, SCREENS};
+use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
+use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
@@ -126,6 +131,14 @@ enum Overlay {
     Tab(Tab),
 }
 
+/// What is drawn over the whole window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cover {
+    None,
+    Gallery,
+    Shortcuts,
+}
+
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
@@ -134,8 +147,8 @@ pub(crate) struct Shell {
     settings: Settings,
     /// The stub daemon the window runs against; dropping it removes its socket.
     stub: Option<ob_gui_fixture::Server>,
-    /// Whether the gallery is drawn over the window.
-    gallery: bool,
+    /// What is drawn over the window.
+    cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
@@ -240,7 +253,7 @@ impl Shell {
             _list: list,
             started: launch.started,
             stub: launch.stub,
-            gallery: false,
+            cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
@@ -708,6 +721,97 @@ impl Shell {
         }
     }
 
+    /// Goes to `screen`; going to the one already shown keeps it, unlike an Alt chord.
+    fn show_screen(
+        &mut self,
+        screen: &screens::Row,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.cover = Cover::None;
+        match screen.tab {
+            Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
+            Some(_) => window.focus(&self.focus, cx),
+            None => {
+                self.overlay = Overlay::None;
+                self.focus_tab(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Goes to the screen of the tab clicked at `index` in the bar.
+    fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(screen) = SCREENS.get(index) {
+            self.show_screen(screen, window, cx);
+        }
+    }
+
+    fn toggle_shortcuts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let closing = self.cover == Cover::Shortcuts;
+        self.cover = if closing {
+            Cover::None
+        } else {
+            Cover::Shortcuts
+        };
+        if closing && self.overlay == Overlay::None && self.diff_workspace().is_none() {
+            self.focus_tab(window, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// Takes a key while the shortcuts sheet is open: Escape closes it, a screen key or chord closes it and goes on to
+    /// act, and any other key is dropped.
+    fn on_shortcuts(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.cover != Cover::Shortcuts {
+            return false;
+        }
+        if screens::of_key(&event.keystroke).is_some()
+            || CHORDS.iter().any(|chord| (chord.matches)(event))
+        {
+            self.cover = Cover::None;
+            return false;
+        }
+        if event.keystroke.key == "escape" {
+            self.toggle_shortcuts(window, cx);
+        }
+        true
+    }
+
+    /// The window's top line: a tab for each screen, and the shortcuts button.
+    fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
+        let items = SCREENS
+            .iter()
+            .map(|row| TabItem::new(row.label).hint(screens::key_label(row.key)))
+            .collect();
+        let select = cx.entity().downgrade();
+        let help = select.clone();
+
+        TitleBar::new(items, screens::active(self.open_tab()), &self.theme)
+            .on_screen(move |index, window, cx| {
+                let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
+            })
+            .on_help(move |_, window, cx| {
+                let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
+            })
+    }
+
+    fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
+        (self.cover == Cover::Shortcuts).then(|| {
+            let shell = cx.entity().downgrade();
+            Shortcuts::new(&self.theme).on_close(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
+            })
+        })
+    }
+
     /// Shows or hides the pane `overlay` names over the tab.
     fn toggle_overlay(
         &mut self,
@@ -1032,7 +1136,7 @@ impl Shell {
 
     /// The gallery over the whole window while it is open.
     fn gallery_layer(&self) -> Option<Stateful<Div>> {
-        self.gallery.then(|| {
+        (self.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
                 &self.theme,
                 self.stub.is_some(),
@@ -1067,7 +1171,11 @@ impl Shell {
             return;
         }
         if button == gallery::TOGGLE {
-            self.gallery = !self.gallery;
+            self.cover = if self.cover == Cover::Gallery {
+                Cover::None
+            } else {
+                Cover::Gallery
+            };
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
@@ -1086,6 +1194,14 @@ impl Shell {
 
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<AnyElement> {
+        if let Some(tab) = self.open_tab() {
+            let rows = if tab == Tab::Requests {
+                self.requests.lines()
+            } else {
+                self.tabs.lines(tab)
+            };
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
         let workspace = self.controller.workspaces().focused()?.to_owned();
         if self.overlay == Overlay::Composer
             && let Some(host) = self.composers.get_mut(&workspace)
@@ -1099,14 +1215,6 @@ impl Shell {
         }
         if self.overlay == Overlay::Proposals {
             let rows = self.proposals.lines();
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
-        }
-        if let Some(tab) = self.open_tab() {
-            let rows = if tab == Tab::Requests {
-                self.requests.lines()
-            } else {
-                self.tabs.lines(tab)
-            };
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         if let Some(message) = &self.diff_error {
@@ -1146,7 +1254,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if is_leave(event) {
+        if let Some(screen) = screens::of_key(&event.keystroke) {
+            self.show_screen(screen, window, cx);
+        } else if is_leave(event) {
             self.focus_top(false);
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
@@ -1250,8 +1360,11 @@ impl Shell {
         }
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
-        if self.gallery && self.controller.palette().is_none() && key.name == "escape" {
-            self.gallery = false;
+        if self.cover == Cover::Gallery
+            && self.controller.palette().is_none()
+            && key.name == "escape"
+        {
+            self.cover = Cover::None;
             cx.notify();
             return;
         }
@@ -1382,9 +1495,8 @@ impl Shell {
         )
     }
 
-    /// The element tree of one frame.
-    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
-        self.prepare_frame(window, cx);
+    /// Everything under the title bar: the workspace list, then the top pane over the tab.
+    fn body(&mut self, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
@@ -1399,35 +1511,19 @@ impl Shell {
         } else {
             Token::Line
         };
-        let top = prepared
-            .as_ref()
-            .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
+        let top = prepared.as_ref().map(|(view, note, scroll)| {
+            top_view::top(view, note.as_deref(), scroll, &self.theme).into_any_element()
+        });
         let edge = if self.top_focused {
             Token::Focus
         } else {
             Token::Line
         };
         div()
-            .size_full()
-            .typeset(text::LABEL)
-            .font_features(FontFeatures::disable_ligatures())
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .flex()
-            .track_focus(&self.focus)
-            .key_context(kit::CONTEXT)
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_leader(event, cx)
-                    || this.on_pane_chord(event, window, cx)
-                    || this.on_tab_chord(event, window, cx)
-                {
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.on_key(event, window, cx);
-            }))
-            .bg(rgb(self.theme.color(Token::Deck).hex()))
-            .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(
                 div()
                     .w(px(f32::from(self.section.list_width)))
@@ -1481,7 +1577,38 @@ impl Shell {
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
+    }
+
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        self.prepare_frame(window, cx);
+        div()
+            .size_full()
+            .typeset(text::LABEL)
+            .font_features(FontFeatures::disable_ligatures())
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus)
+            .key_context(kit::CONTEXT)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.on_shortcuts(event, window, cx)
+                    || this.on_leader(event, cx)
+                    || this.on_pane_chord(event, window, cx)
+                    || this.on_tab_chord(event, window, cx)
+                {
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.on_key(event, window, cx);
+            }))
+            .bg(rgb(self.theme.color(Token::Deck).hex()))
+            .text_color(rgb(self.theme.color(Token::Ink).hex()))
+            .child(self.title_bar(cx))
+            .child(self.body(cx))
             .children(self.gallery_layer())
+            .children(self.shortcuts_layer(cx))
             .children(self.palette_layer())
             .into_any_element()
     }
@@ -1507,16 +1634,16 @@ fn key_of(keystroke: &gpui::Keystroke) -> Key {
 /// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
 /// proposals and R the requests that wait on the user.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
-    if !event.keystroke.modifiers.alt {
-        return None;
-    }
-
-    match event.keystroke.key.as_str() {
-        "i" => Some(Overlay::Composer),
-        "l" => Some(Overlay::Review),
-        "p" => Some(Overlay::Proposals),
-        "r" => Some(Overlay::Requests),
-        _ => None,
+    if is_toggle_composer(event) {
+        Some(Overlay::Composer)
+    } else if is_toggle_review(event) {
+        Some(Overlay::Review)
+    } else if is_toggle_proposals(event) {
+        Some(Overlay::Proposals)
+    } else if is_toggle_requests(event) {
+        Some(Overlay::Requests)
+    } else {
+        None
     }
 }
 
