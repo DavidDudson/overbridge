@@ -183,14 +183,8 @@ fn apply(
 #[error("{0}")]
 struct Why(String);
 
-/// What a change answered, and the new counts when it moved them.
-struct Changed {
-    id: Option<u64>,
-    counts: Option<TaskCounts>,
-}
-
 /// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped.
-fn record(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
+fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
     let line = HistoryRecord::Tasks(Box::new(TasksRecord {
         at,
         counts,
@@ -201,7 +195,9 @@ fn record(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
 }
 
 /// One locked read, change and write of the record of `ws`; a refusal writes nothing.
-fn update(meta: &Path, ws: &str, change: &Change, now: &str) -> Result<Changed, String> {
+/// Counts that moved are recorded under the same lock, so history keeps the order of the changes.
+fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>, String> {
+    let now = iso_text(at);
     let done = update_json(
         &meta.join("state.json"),
         (&meta.join("state.lock"), LockPolicy::default()),
@@ -215,14 +211,16 @@ fn update(meta: &Path, ws: &str, change: &Change, now: &str) -> Result<Changed, 
                 .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
             let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
             let before = ob_task::counts(&ob_task::status(ws, &tasks));
-            let id = apply(&mut tasks, change, now).map_err(|why| Why(why.to_string()))?;
+            let id = apply(&mut tasks, change, &now).map_err(|why| Why(why.to_string()))?;
             let after = ob_task::counts(&ob_task::status(ws, &tasks));
             let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
             record.insert("tasks".to_owned(), tasks);
 
-            let counts = (after != before).then_some(after);
+            if after != before {
+                keep_counts(meta, ws, after, at);
+            }
 
-            Ok::<_, Why>(Changed { id, counts })
+            Ok::<_, Why>(id)
         },
     );
 
@@ -279,16 +277,10 @@ fn status_text(status: &TaskStatus) -> String {
 
 fn answer(env: &Env, ws: &str, ask: &Ask, at: u64) -> Result<String, String> {
     let meta = env.meta();
-    let now = iso_text(at);
 
     match ask {
         Ask::Change(change) => {
-            let done = update(&meta, ws, change, &now)?;
-            if let Some(counts) = done.counts {
-                record(&meta, ws, counts, at);
-            }
-
-            Ok(done.id.map_or_else(String::new, |id| format!("{id}\n")))
+            Ok(update(&meta, ws, change, at)?.map_or_else(String::new, |id| format!("{id}\n")))
         }
         Ask::List { json } => {
             let tasks = read(&meta, ws)?;
