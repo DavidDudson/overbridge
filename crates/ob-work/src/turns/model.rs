@@ -1,8 +1,8 @@
-//! The turns panel's model, pure (`src/turns.ts`): the entries of `ob_turn::entries` as a tree of rows, the selection and its movement.
+//! The turns panel's model, pure (`src/turns.ts`): the entries of `ob_turn::timeline` as a tree of rows, the selection and its movement.
 
 use std::collections::BTreeSet;
 
-pub use ob_turn::entries::{
+pub use ob_turn::timeline::{
     Record, RecordKind, RingTurn, TurnEntry, TurnFile, dominant_repo, entries_of,
 };
 

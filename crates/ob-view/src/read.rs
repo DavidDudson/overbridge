@@ -253,7 +253,7 @@ fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
     let Some(since) = since else {
         return Vec::new();
     };
-    let Ok(text) = fs::read_to_string(ob_turn::entries::history_file(meta, ws)) else {
+    let Ok(text) = fs::read_to_string(ob_turn::timeline::history_file(meta, ws)) else {
         return Vec::new();
     };
 

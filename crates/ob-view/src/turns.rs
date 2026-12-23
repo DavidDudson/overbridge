@@ -1,8 +1,8 @@
-//! The turns view: the ring joined with the workspace's history by `ob_turn::entries`, as the TUI turns pane reads it.
+//! The turns view: the ring joined with the workspace's history by `ob_turn::timeline`, as the TUI turns pane reads it.
 
 use ob_proto::gui::{CategoryTotal, ToolCalls, Turn, TurnCategory, TurnChecks, TurnFile, Turns};
 use ob_turn::category::{Category, totals};
-use ob_turn::entries::{self, Record, RingTurn, TurnEntry, entries_of, record_of};
+use ob_turn::timeline::{self, Record, RingTurn, TurnEntry, entries_of, record_of};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -44,7 +44,7 @@ fn ring_turn(turn: &RingTurnIn) -> RingTurn {
             .files
             .iter()
             .flatten()
-            .map(|file| entries::TurnFile {
+            .map(|file| timeline::TurnFile {
                 repo: file.repo.clone(),
                 path: file.path.clone(),
                 added: file.added,

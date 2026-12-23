@@ -63,7 +63,7 @@ impl System<'_> {
     }
 
     fn history_file(&self) -> PathBuf {
-        ob_turn::entries::history_file(&self.meta(), self.ws)
+        ob_turn::timeline::history_file(&self.meta(), self.ws)
     }
 
     /// Where a terminal opens: the first claimed repo's worktree, else the workspace folder.
@@ -251,7 +251,7 @@ impl Host for System<'_> {
     }
 
     fn records(&self, since: u64) -> Vec<Record> {
-        ob_turn::entries::read_records(&self.meta(), self.ws, since)
+        ob_turn::timeline::read_records(&self.meta(), self.ws, since)
     }
 
     fn now_ms(&self) -> u64 {
