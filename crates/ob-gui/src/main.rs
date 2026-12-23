@@ -17,6 +17,7 @@ mod controller;
 mod controls;
 mod daemon;
 mod diffs;
+mod empty_state;
 mod fleet;
 mod fleet_tree;
 mod fonts;

@@ -30,7 +30,7 @@ pub(crate) enum Outcome {
     Notice(String),
 }
 
-const OPEN_PALETTE: &str = "ctrl-k";
+pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
 /// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,17 +194,19 @@ impl Controller {
     }
 
     /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
-    /// a sidebar leaves the list as it was and says why.
-    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(), String> {
+    /// a sidebar leaves the list as it was and says why. Returns whether any card changed.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<bool, String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
-        self.latest = sidebar::cards(&sidebar, None);
         self.workspaces.set_server(sidebar::server_facts(&sidebar));
+        let cards = sidebar::cards(&sidebar, None);
+        let changed = cards != self.latest;
+        self.latest = cards;
         let latest = &self.latest;
         self.held
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
         self.arrange();
 
-        Ok(())
+        Ok(changed)
     }
 
     /// Takes in a `GET /view/top/<ws>` body: its buttons become palette commands. A body that is not a top view leaves them as they were.
@@ -667,6 +669,16 @@ mod tests {
     }
 
     #[test]
+    fn a_sidebar_read_says_whether_the_cards_changed() {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let one = read(&[("a", "working")]);
+
+        assert_eq!(controller.apply_sidebar(&one), Ok(true));
+        assert_eq!(controller.apply_sidebar(&one), Ok(false));
+        assert_eq!(controller.apply_sidebar(&read(&[])), Ok(true));
+    }
+
+    #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         controller.apply_sidebar(&read(&[("a", "working")]))?;
@@ -773,7 +785,7 @@ mod tests {
         press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(()));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
 
         let names: Vec<_> = controller
             .workspaces()
@@ -789,7 +801,7 @@ mod tests {
     fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
         let mut controller = controller();
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(()));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
 
         let server = controller.workspaces().server();
         assert_eq!(server.version.as_deref(), Some("1.2.3"));
