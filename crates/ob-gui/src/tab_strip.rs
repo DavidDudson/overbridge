@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, ScrollHandle,
-    SharedString, Styled, Window, div, px, svg,
+    App, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
+    ScrollHandle, SharedString, Styled, Window, div, px, svg,
 };
 use gpui_component::tab::{Tab, TabBar};
 use gpui_component::{Icon, Sizable as _, Size};
@@ -151,7 +151,9 @@ impl TabStrip {
 
 impl RenderOnce for TabStrip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let scroll = scroll_to(&self.id, self.active, window, cx);
+        let title = self.items.get(self.active).map(|item| item.title.clone());
+        let shown = (self.active, title, window.viewport_size().width);
+        let scroll = scroll_to(&self.id, shown, window, cx);
         let tabs: Vec<Tab> = self
             .items
             .into_iter()
@@ -163,11 +165,7 @@ impl RenderOnce for TabStrip {
                     index,
                     active: self.active,
                     keyboard: self.keyboard,
-                    padding: if self.size == Size::Large {
-                        space::S16
-                    } else {
-                        space::S12
-                    },
+                    large: self.size == Size::Large,
                 };
                 draw.tab(item, self.on_close.clone())
             })
@@ -184,14 +182,17 @@ impl RenderOnce for TabStrip {
     }
 }
 
-/// The strip's scroll position, moved to show the active tab each time another becomes active.
-fn scroll_to(id: &SharedString, active: usize, window: &mut Window, cx: &mut App) -> ScrollHandle {
+/// What the active tab was last revealed for: its place, its title and the window's width.
+type Shown = (usize, Option<SharedString>, Pixels);
+
+/// The strip's scroll position, moved to show the active tab each time [`Shown`] changes.
+fn scroll_to(id: &SharedString, now: Shown, window: &mut Window, cx: &mut App) -> ScrollHandle {
     let key = SharedString::from(format!("{id}-scroll"));
-    let state = window.use_keyed_state(key, cx, |_, _| (ScrollHandle::new(), None::<usize>));
+    let state = window.use_keyed_state(key, cx, |_, _| (ScrollHandle::new(), None::<Shown>));
     let (scroll, shown) = state.read(cx).clone();
-    if shown != Some(active) {
-        scroll.scroll_to_item(active);
-        state.update(cx, |(_, shown), _| *shown = Some(active));
+    if shown.as_ref() != Some(&now) {
+        scroll.scroll_to_item(now.0);
+        state.update(cx, |(_, shown), _| *shown = Some(now));
     }
     scroll
 }
@@ -203,8 +204,8 @@ struct Draw<'a> {
     index: usize,
     active: usize,
     keyboard: bool,
-    /// The library's side padding around a tab's content, which the underline reaches across.
-    padding: u16,
+    /// The taller strip, whose content the library pads and sizes differently.
+    large: bool,
 }
 
 impl Draw<'_> {
@@ -252,7 +253,9 @@ impl Draw<'_> {
     }
 
     fn underline(&self) -> gpui::Div {
-        let reach = px(-f32::from(self.padding));
+        // The library pads the content at each side, and clips to it.
+        let padding = if self.large { space::S16 } else { space::S12 };
+        let reach = px(-f32::from(padding));
         div()
             .absolute()
             .left(reach)
