@@ -293,7 +293,7 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
     }
 }
 
-/// The title tone of a card with no group (a review environment or an orchestration tab), from its agent: none leaves a working card plain (`titleTone`). Red for a card with a problem is the caller's.
+/// The title tone of a card with no group (a review environment), from its agent: none leaves a working card plain (`titleTone`). Red for a card with a problem is the caller's.
 pub(crate) const fn title_tone(state: Option<&AgentState>, has_task: bool) -> Option<Tone> {
     match state {
         Some(AgentState::Waiting) => Some(Tone::Bold(Color::Yellow)),
