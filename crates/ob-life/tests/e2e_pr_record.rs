@@ -182,20 +182,21 @@ fn a_found_pr_runs_the_post_pr_hooks_with_the_claim() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn a_found_pr_has_the_gh_agent_hint_taken_out_of_its_body() -> Res<()> {
+/// Run `pr` on `state` with a `gh` whose PRs all hold the hint; what it printed and which PR bodies it wrote.
+fn cleaned(state: &str, catalog: &str) -> Res<(String, String)> {
     let world = world("")?;
     let sandbox = tempfile::tempdir()?;
     let bin = sandbox.path().join("bin");
-    let spec: Value = serde_json::from_str(
-        r#"{"state":{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"}}}}},"catalogJson":{},"heads":{"w1/app":"feat/x"},"prs":{}}"#,
-    )?;
+    let spec: Value = serde_json::from_str(&format!(
+        r#"{{"state":{state},"catalogJson":{catalog},"heads":{{"w1/app":"feat/x"}},"prs":{{}}}}"#
+    ))?;
     build(&world, &spec, &bin)?;
     let sent = sandbox.path().join("sent");
+    std::fs::write(&sent, "")?;
     std::fs::write(
         bin.join("gh"),
         format!(
-            "#!/bin/sh\ncase \"$*\" in\n  'pr view feat/x --json number') echo '{{\"number\":7}}';;\n  'api repos/{{owner}}/{{repo}}/pulls/7 --jq '*) printf 'hint: if you need to wait for review\\n  - Event subscriptions are in preview and may not be enabled for your account.\\nThe body\\n';;\n  'api -X PATCH '*) printf '%s' \"$6\" > '{}';;\n  *) exit 1;;\nesac\n",
+            "#!/bin/sh\ncase \"$*\" in\n  'pr view feat/x --json number') echo '{{\"number\":7}}';;\n  'api repos/{{owner}}/{{repo}}/pulls/'*' --jq '*) printf 'hint: if you need to wait for review\\n  - Event subscriptions are in preview and may not be enabled for your account.\\nThe body\\n';;\n  'api -X PATCH '*) echo \"$4 $6\" >> '{}';;\n  *) exit 1;;\nesac\n",
             sent.display()
         ),
     )?;
@@ -205,14 +206,48 @@ fn a_found_pr_has_the_gh_agent_hint_taken_out_of_its_body() -> Res<()> {
         std::env::var("PATH").unwrap_or_default()
     );
     let words = ["pr", "--ws", "w1"].map(str::to_owned);
-
     let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
 
-    assert_eq!(std::fs::read_to_string(sent)?, "body=The body");
+    Ok((ran.err, std::fs::read_to_string(sent)?))
+}
+
+#[test]
+fn a_found_pr_has_the_gh_agent_hint_taken_out_of_its_body() -> Res<()> {
+    let state = r#"{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"}}}}}"#;
+
+    let (err, sent) = cleaned(state, "{}")?;
+
+    assert_eq!(sent, "repos/{owner}/{repo}/pulls/7 body=The body\n");
     assert_eq!(
-        ran.err,
+        err,
         "w1/app feat/x: PR #7\nremoved gh's agent hint from the body of PR #7"
     );
+
+    Ok(())
+}
+
+#[test]
+fn every_layer_of_a_stack_is_cleaned() -> Res<()> {
+    let state = r#"{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"}}}}}"#;
+    let catalog = r#"{"app":"{\"stacks\":[{\"trunk\":{\"branch\":\"main\"},\"branches\":[{\"branch\":\"feat/low\",\"pullRequest\":{\"number\":6}},{\"branch\":\"feat/x\",\"pullRequest\":{\"number\":7}}]}]}"}"#;
+
+    let (_err, sent) = cleaned(state, catalog)?;
+
+    assert_eq!(
+        sent,
+        "repos/{owner}/{repo}/pulls/6 body=The body\nrepos/{owner}/{repo}/pulls/7 body=The body\n"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_review_workspace_writes_no_body() -> Res<()> {
+    let state = r#"{"version":1,"workspaces":{"w1":{"review":{"pr":7},"repos":{"app":{"branch":"feat/x"}}}}}"#;
+
+    let (_err, sent) = cleaned(state, "{}")?;
+
+    assert_eq!(sent, "");
 
     Ok(())
 }

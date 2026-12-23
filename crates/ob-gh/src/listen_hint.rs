@@ -34,15 +34,27 @@ fn hint_length(text: &str) -> Option<usize> {
 pub fn strip_listen_hint(body: &str) -> Option<String> {
     let mut kept = String::with_capacity(body.len());
     let mut rest = body;
+    let mut fence: Option<&str> = None;
 
     while !rest.is_empty() {
-        if let Some(length) = hint_length(rest) {
+        if fence.is_none()
+            && let Some(length) = hint_length(rest)
+        {
             rest = rest.split_at(length).1;
 
             continue;
         }
         let line = rest.split_inclusive('\n').next().unwrap_or(rest);
         let after = rest.split_at(line.len()).1;
+        let marker = ["```", "~~~"]
+            .into_iter()
+            .find(|marker| line.trim_start().starts_with(marker));
+
+        fence = match (fence, marker) {
+            (None, opened) => opened,
+            (Some(open), Some(closed)) if open == closed => None,
+            (open, _) => open,
+        };
 
         kept.push_str(line);
         rest = after;
@@ -66,6 +78,8 @@ mod tests {
     #[case::twice_with_blanks("{hint}\n{hint}body", Some("body"))]
     #[case::none("top\nhint: run it\n", None)]
     #[case::quoted("see `{hint}`", None)]
+    #[case::fenced("```\n{hint}```\n", None)]
+    #[case::after_a_fence("~~~\nx\n~~~\n{hint}end", Some("~~~\nx\n~~~\nend"))]
     #[case::unfinished("hint: if you need to wait for review\n\nbody", None)]
     fn strips_whole_hints_only(#[case] body: &str, #[case] want: Option<&str>) {
         let body = body.replace("{hint}", HINT);

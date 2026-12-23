@@ -4,6 +4,7 @@
 //! found PR clears the workspace's cleanup and local-review marks. The post-pr hooks run after the lock is released, so a
 //! hook may call overbridge itself.
 
+use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -372,20 +373,40 @@ fn gh_body(var: &dyn Fn(&str) -> Option<String>, tree: &Path, args: &[&str]) -> 
 fn clean_bodies(ctx: &mut Ctx<'_>, name: &str, found: &[Found]) {
     for item in found {
         let tree = worktree_path(&ctx.env.root, name, &item.repo);
-        let path = format!("repos/{{owner}}/{{repo}}/pulls/{}", item.pr);
-        let Some(clean) = gh_body(ctx.var, &tree, &[&path, "--jq", ".body // \"\""])
-            .and_then(|body| strip_listen_hint(&body))
-        else {
-            continue;
-        };
-        let field = format!("body={clean}");
-        let outcome = gh_body(ctx.var, &tree, &["-X", "PATCH", &path, "-f", &field]).map_or_else(
-            || "could not remove gh's agent hint from",
-            |_reply| "removed gh's agent hint from",
-        );
 
-        drop(writeln!(ctx.err, "{outcome} the body of PR #{}", item.pr));
+        for pr in stack_prs(&ctx.env.root, item) {
+            clean_body(ctx, &tree, pr);
+        }
     }
+}
+
+/// The PR of a claim and of every other layer of its stack.
+fn stack_prs(root: &Path, item: &Found) -> BTreeSet<u64> {
+    let stacks = local_stacks(root, &item.repo).unwrap_or_default();
+    let layers = containing(&stacks, &item.branch).map(|stack| stack.layers.iter());
+
+    layers
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| layer.pr)
+        .chain([item.pr])
+        .collect()
+}
+
+fn clean_body(ctx: &mut Ctx<'_>, tree: &Path, pr: u64) {
+    let path = format!("repos/{{owner}}/{{repo}}/pulls/{pr}");
+    let Some(clean) = gh_body(ctx.var, tree, &[&path, "--jq", ".body // \"\""])
+        .and_then(|body| strip_listen_hint(&body))
+    else {
+        return;
+    };
+    let field = format!("body={clean}");
+    let outcome = gh_body(ctx.var, tree, &["-X", "PATCH", &path, "-f", &field]).map_or_else(
+        || "could not remove gh's agent hint from",
+        |_reply| "removed gh's agent hint from",
+    );
+
+    drop(writeln!(ctx.err, "{outcome} the body of PR #{pr}"));
 }
 
 /// `overbridge pr [repo] [--ws name]`.
@@ -395,7 +416,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let only = parsed.repo;
     let (found, review) = with_state(ctx, |ctx, state| {
         let found = record(ctx, state, &name, only.as_deref())?;
-        let review = workspace(state, &name)?.get("review") == Some(&Value::Bool(true));
+        let review = workspace(state, &name)?
+            .get("review")
+            .is_some_and(|review| !review.is_null());
 
         Ok((found, review))
     })?;
