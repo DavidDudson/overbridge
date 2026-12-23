@@ -151,6 +151,61 @@ mod tests {
         assert_eq!(diff_of(path), want);
     }
 
+    #[test]
+    fn a_review_workspace_diffs_its_branch_against_the_listed_pr_base() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let repo = root.path().join("w").join("r");
+        let meta = crate::files::meta_dir(root.path());
+        std::fs::create_dir_all(&repo).expect("repo dir");
+        std::fs::create_dir_all(&meta).expect("meta dir");
+        let git = |args: &[&str]| {
+            let ran = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args([
+                    "-c",
+                    "user.email=t@example.com",
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .status()
+                .expect("git");
+            assert!(ran.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        for (file, base) in [("first", "main"), ("lower", "feat/a"), ("upper", "feat/b")] {
+            std::fs::write(repo.join(file), "x\n").expect("write");
+            git(&["add", file]);
+            git(&["commit", "-q", "-m", file]);
+            git(&["update-ref", &format!("refs/remotes/origin/{base}"), "HEAD"]);
+        }
+        let state = json!({"version": 1, "workspaces": {"w": {"repos": {},
+            "review": {"slug": "o/r", "pr": 3, "status": "ready", "since": "t"}}}});
+        let list = json!({"at": 1, "rows": [{"repo": "o/r", "number": 3, "base": "feat/a"}]});
+        std::fs::write(meta.join("state.json"), state.to_string()).expect("state");
+        std::fs::write(meta.join("prlist-reviews.json"), list.to_string()).expect("list");
+
+        let view = DiffHandle::new(root.path().to_path_buf())
+            .view("w", Scope::Branch)
+            .expect("view");
+        let diff: Diff = serde_json::from_value(view).expect("wire");
+
+        assert_eq!(
+            diff.repos
+                .iter()
+                .map(|part| (
+                    part.base.as_deref(),
+                    part.diff.contains("b/lower"),
+                    part.diff.contains("b/upper")
+                ))
+                .collect::<Vec<_>>(),
+            [(Some("origin/feat/a"), false, true)]
+        );
+    }
+
     #[rstest]
     #[case(None, Scope::Tree)]
     #[case(Some("scope=branch"), Scope::Branch)]
