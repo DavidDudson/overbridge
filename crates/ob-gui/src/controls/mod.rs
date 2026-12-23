@@ -1,0 +1,62 @@
+//! The form controls screens are composed from. Each is one module, drawn from [`Theme`] tokens and shown in the gallery.
+
+pub(crate) mod button;
+pub(crate) mod icon_button;
+
+use gpui::{Div, Hsla, ParentElement as _, Styled as _, div, px, rgb, transparent_black};
+use ob_gui_api::metrics::{radius, space};
+use ob_gui_api::{Theme, Token};
+
+/// The colour of `token` in `theme`; no token paints nothing.
+pub(crate) fn paint(theme: &Theme, token: Option<Token>) -> Hsla {
+    token.map_or_else(transparent_black, |token| {
+        rgb(theme.color(token).hex()).into()
+    })
+}
+
+/// The ring's colour. On a primary fill `Focus` can equal the fill, so the label's colour takes its place.
+pub(crate) const fn ring_token(fill: Option<Token>) -> Token {
+    match fill {
+        Some(Token::Primary) => Token::PrimaryInk,
+        _ => Token::Focus,
+    }
+}
+
+/// `control` under its 2px focus ring, drawn inside its edge so a scrolling parent cannot clip it.
+pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
+    let frame = div().relative().flex().flex_none().child(control);
+    match ring {
+        Some(colour) => frame.child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(px(f32::from(radius::CONTROL)))
+                .border(px(f32::from(space::S2)))
+                .border_color(colour),
+        ),
+        None => frame,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_ring_keeps_off_the_colour_of_a_primary_fill() {
+        let cases = [
+            (Some(Token::Primary), Token::PrimaryInk),
+            (Some(Token::Deck), Token::Focus),
+            (Some(Token::Selected), Token::Focus),
+            (None, Token::Focus),
+        ];
+
+        for (fill, ring) in cases {
+            assert_eq!(ring_token(fill), ring, "{fill:?}");
+        }
+    }
+}

@@ -12,6 +12,7 @@ mod chords;
 mod component_gallery;
 mod composer_host;
 mod controller;
+mod controls;
 mod daemon;
 mod diffs;
 mod fonts;

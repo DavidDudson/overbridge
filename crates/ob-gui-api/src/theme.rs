@@ -508,6 +508,7 @@ impl Theme {
             check("prompt mark", Token::Signal, Token::Deck, 3.0),
         ];
         for surface in [Token::Deck, Token::Hull, Token::Selected] {
+            checks.push(check("focus ring", Token::Focus, surface, 3.0));
             for text in [Token::Ink, Token::InkBright, Token::InkMuted] {
                 checks.push(check("text", text, surface, 4.5));
             }
@@ -656,7 +657,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (63, 9, 18, 5, 4, 8, 14)
+            (66, 9, 18, 5, 4, 8, 14)
         );
     }
 
