@@ -696,7 +696,7 @@ mod tests {
     #[test]
     fn a_sidebar_read_says_whether_the_cards_changed() {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let one = read(&[("a", "working")]);
+        let one = read(&[("a", "burning-tokens")]);
 
         assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
         assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
