@@ -28,7 +28,7 @@ Setup
                                                 comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change
                                                 with no marker or count; --stats prints files
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
-                                                --full renders everything via difftastic (else delta);
+                                                --full renders everything via delta (else git);
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
                                                 the header gives files changed and +/- lines; printed once (--toggle flips the view diff pane and diff viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)

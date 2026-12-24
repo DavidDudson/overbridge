@@ -20,13 +20,7 @@ impl DiffGit for Fake {
         }
     }
 
-    fn raw(
-        &self,
-        _dir: &Path,
-        args: &[String],
-        _env: &[(&str, &str)],
-        _limit: Duration,
-    ) -> Option<String> {
+    fn raw(&self, _dir: &Path, args: &[String], _limit: Duration) -> Option<String> {
         if args.iter().any(|arg| arg == "--numstat") {
             return Some(self.numstat.to_owned());
         }
@@ -35,10 +29,6 @@ impl DiffGit for Fake {
 
     fn tree(&self, _dir: &Path) -> Option<String> {
         Some("c".repeat(40))
-    }
-
-    fn difft(&self) -> bool {
-        false
     }
 }
 
@@ -114,13 +104,7 @@ impl DiffGit for Flaky {
         None
     }
 
-    fn raw(
-        &self,
-        _dir: &Path,
-        args: &[String],
-        _env: &[(&str, &str)],
-        _limit: Duration,
-    ) -> Option<String> {
+    fn raw(&self, _dir: &Path, args: &[String], _limit: Duration) -> Option<String> {
         args.iter()
             .any(|arg| arg == "--color=always")
             .then(|| "PLAIN\n".to_owned())
@@ -128,10 +112,6 @@ impl DiffGit for Flaky {
 
     fn tree(&self, _dir: &Path) -> Option<String> {
         None
-    }
-
-    fn difft(&self) -> bool {
-        false
     }
 }
 

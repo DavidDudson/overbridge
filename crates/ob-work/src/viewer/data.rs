@@ -292,7 +292,7 @@ pub(super) struct Doc {
 const MIN_SPLIT_WIDTH: usize = 5;
 
 /// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
-/// change. Full: difftastic for each file (delta or git when it is missing). The split layout shows both sides side by side, the
+/// change. Full: delta for each file (git when it is missing). The split layout shows both sides side by side, the
 /// inline one in a single column.
 pub(super) fn build_doc(
     deps: &Deps<'_>,

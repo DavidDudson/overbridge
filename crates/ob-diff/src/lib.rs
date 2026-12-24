@@ -3,6 +3,7 @@
 //! kinds that need to know what a word is read those.
 
 mod analyze;
+mod comments;
 mod error;
 mod facts;
 mod glob;
@@ -17,6 +18,7 @@ mod syntax;
 mod types;
 
 pub use analyze::analyze;
+pub use comments::without_comment_hunks;
 pub use error::DiffError;
 pub use parse::parse_diff;
 pub use render::{

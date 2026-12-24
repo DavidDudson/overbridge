@@ -1,7 +1,7 @@
 //! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats] [--ws name]`: each claimed
 //! repo's diff, printed once, as `diff` of `src/panes.ts` does. The branch scope compares the worktree with the merge base of HEAD and
 //! the default branch; the turn scope compares the tree recorded when the last prompt began with the tree now. The focused mode (the
-//! default) collapses noise; the full mode draws the whole diff with difftastic, else delta, else git (`diff_render`).
+//! default) collapses noise; the full mode draws the whole diff with delta, else git (`diff_render`).
 //!
 //! `--toggle scope|mode|context` flips one switch of the saved view instead, and `--overlay` opens the viewer overlay.
 //! The command is total: nothing here is left to TypeScript. A config that does not load gives the default settings, so a bad
@@ -330,7 +330,7 @@ pub(crate) fn read_raw(
         return Some(text);
     }
     let args = focused_diff_args(context, base, target);
-    let text = git.raw(dir, &args, &[], DIFF_LIMIT)?;
+    let text = git.raw(dir, &args, DIFF_LIMIT)?;
 
     if let Some(tree) = target {
         write_cached_diff(meta, base, tree, context, &text);
@@ -396,7 +396,7 @@ fn numstat(ctx: &Ctx<'_>, place: &Place<'_>) -> Numstat {
 
     Numstat::parse(
         &ctx.git
-            .raw(place.dir, &args, &[], DIFF_LIMIT)
+            .raw(place.dir, &args, DIFF_LIMIT)
             .unwrap_or_default(),
     )
 }

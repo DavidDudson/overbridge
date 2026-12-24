@@ -12,18 +12,10 @@ use rustix::termios::tcgetwinsize;
 pub(crate) trait DiffGit {
     /// Trimmed stdout of `git -C <dir> <args>`; None when git fails.
     fn trimmed(&self, dir: &Path, args: &[&str]) -> Option<String>;
-    /// Untrimmed stdout of `git -C <dir> <args>` with `env` added, within `limit`; None when git fails or is too slow.
-    fn raw(
-        &self,
-        dir: &Path,
-        args: &[String],
-        env: &[(&str, &str)],
-        limit: Duration,
-    ) -> Option<String>;
+    /// Untrimmed stdout of `git -C <dir> <args>`, within `limit`; None when git fails or is too slow.
+    fn raw(&self, dir: &Path, args: &[String], limit: Duration) -> Option<String>;
     /// The tree object of the worktree as it is now.
     fn tree(&self, dir: &Path) -> Option<String>;
-    /// Whether difftastic is on PATH.
-    fn difft(&self) -> bool;
     /// Whether delta is on PATH.
     fn has_delta(&self) -> bool {
         false
@@ -65,18 +57,11 @@ impl DiffGit for Proc {
         crate::git::run(dir, args)
     }
 
-    fn raw(
-        &self,
-        dir: &Path,
-        args: &[String],
-        env: &[(&str, &str)],
-        limit: Duration,
-    ) -> Option<String> {
+    fn raw(&self, dir: &Path, args: &[String], limit: Duration) -> Option<String> {
         let mut child = Command::new("git")
             .arg("-C")
             .arg(dir)
             .args(args)
-            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -107,10 +92,6 @@ impl DiffGit for Proc {
 
     fn tree(&self, dir: &Path) -> Option<String> {
         worktree_tree(dir, &Options::default())
-    }
-
-    fn difft(&self) -> bool {
-        on_path("difft")
     }
 
     fn columns(&self) -> usize {

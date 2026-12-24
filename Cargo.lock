@@ -5217,6 +5217,7 @@ dependencies = [
  "indexmap",
  "pretty_assertions",
  "regex",
+ "rstest",
  "serde_json",
  "thiserror 2.0.21",
 ]
