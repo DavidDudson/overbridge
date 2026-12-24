@@ -2190,6 +2190,49 @@
             }
           },
           {
+            "name": "inbox_ls",
+            "description": "Every inbox event of this workspace, read and unread, most urgent first. Marks nothing.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "unread": {
+                  "type": "boolean",
+                  "description": "Only the unread events [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "inbox_wait",
+            "description": "Wait in one call for this workspace's next inbox events: returns what is unread now, else the first that arrive, or nothing at the limit. Marks what it returns read.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "timeout": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Seconds to wait; default 300, at most 540 [number or numeric string, e.g. 300]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "logs_tail",
             "description": "The last lines of an engine log, one JSON object per line (ts, level, component, ws, pid, session, build, msg, err, op). Without component, every component, newest first.",
             "inputSchema": {

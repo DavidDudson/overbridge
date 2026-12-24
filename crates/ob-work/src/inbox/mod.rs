@@ -1,12 +1,17 @@
-//! `overbridge inbox read [--peek] [--json] | push --category <c> --summary <text> [--body <text>] [--id <id>]`: the workspace inbox.
+//! `overbridge inbox ls [--unread] [--json] | wait [--timeout <seconds>] [--json] | read [--peek] [--json] | push --category <c> --summary <text> [--body <text>] [--id <id>]`: the workspace inbox.
 //!
 //! The file is `ob_fs::inbox`'s.
 
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
 use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_fs::SystemPace;
 use ob_fs::inbox::{Event, holds, read as read_events, update};
+use ob_fs::{Pace, SystemPace};
 use ob_inbox::{Raise, kind_of, raise};
 use serde_json::json;
 
@@ -16,7 +21,12 @@ use crate::{Exit, Io};
 /// A read event stays in the file this long before a read prunes it.
 const READ_KEPT_MS: u64 = 24 * 60 * 60 * 1000;
 
-const USAGE: &str = "usage: overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]";
+const WAIT_DEFAULT_S: u64 = 300;
+/// Under the ten minutes a tool call may take.
+const WAIT_MAX_S: u64 = 540;
+const WAIT_POLL: Duration = Duration::from_millis(500);
+
+const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]";
 
 /// The unread events, most urgent first, then oldest first.
 fn unread(events: &[Event]) -> Vec<Event> {
@@ -26,9 +36,13 @@ fn unread(events: &[Event]) -> Vec<Event> {
         .cloned()
         .collect();
 
-    found.sort_by_key(|event| (event.priority(), event.at_ms));
+    by_urgency(&mut found);
 
     found
+}
+
+fn by_urgency(events: &mut [Event]) {
+    events.sort_by_key(|event| (event.priority(), event.at_ms));
 }
 
 fn render(events: &[Event]) -> String {
@@ -47,7 +61,17 @@ fn render(events: &[Event]) -> String {
                 .filter(|path| !path.is_empty())
                 .map_or_else(String::new, |path| format!("\nfull output: {path}"));
 
-            format!("[{}] {}{body}{report}", event.category(), event.summary)
+            let seen = if event.read_at_ms.is_some() {
+                " (read)"
+            } else {
+                ""
+            };
+
+            format!(
+                "[{}]{seen} {}{body}{report}",
+                event.category(),
+                event.summary
+            )
         })
         .collect::<Vec<_>>()
         .join("\n\n")
@@ -57,7 +81,9 @@ fn render(events: &[Event]) -> String {
 #[derive(Debug, Default)]
 struct Flags {
     peek: bool,
+    unread: bool,
     json: bool,
+    timeout: Option<String>,
     category: Option<String>,
     summary: Option<String>,
     body: Option<String>,
@@ -90,7 +116,9 @@ fn parse(words: &[&str]) -> Option<Flags> {
 
         match name {
             "peek" if inline.is_none() => flags.peek = true,
+            "unread" if inline.is_none() => flags.unread = true,
             "json" if inline.is_none() => flags.json = true,
+            "timeout" => flags.timeout = Some(value_of(inline, &mut rest)?),
             "category" => flags.category = Some(value_of(inline, &mut rest)?),
             "summary" => flags.summary = Some(value_of(inline, &mut rest)?),
             "body" => flags.body = Some(value_of(inline, &mut rest)?),
@@ -116,7 +144,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         .map_or((None, &[][..]), |(sub, rest)| (Some(*sub), rest));
     let flags = parse(rest);
 
-    let (Some(flags), Some(sub @ ("read" | "push"))) = (flags, sub) else {
+    let (Some(flags), Some(sub @ ("ls" | "wait" | "read" | "push"))) = (flags, sub) else {
         return refuse(io, USAGE);
     };
     let Some(ws) = flags.ws.clone().or_else(|| env.name.clone()) else {
@@ -129,11 +157,90 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if !in_state(env, &ws) {
         return refuse(io, &format!("overbridge: no workspace '{ws}'"));
     }
-    if sub == "read" {
-        return read(&env.meta(), &ws, &flags, io);
+    match sub {
+        "ls" => ls(&env.meta(), &ws, &flags, io),
+        "wait" => wait(&env.meta(), &ws, &flags, &SystemPace, io),
+        "read" => read(&env.meta(), &ws, &flags, io),
+        _ => push(&env.meta(), &ws, flags, io),
     }
+}
 
-    push(&env.meta(), &ws, flags, io)
+/// Every event, or the unread ones, most urgent first. Marks nothing.
+fn ls(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
+    let mut events = read_events(meta, ws);
+
+    if flags.unread {
+        events = unread(&events);
+    } else {
+        by_urgency(&mut events);
+    }
+    let line = if flags.json {
+        json!(events).to_string()
+    } else if events.is_empty() {
+        let kind = if flags.unread {
+            "nothing unread"
+        } else {
+            "empty"
+        };
+
+        format!("inbox: {kind}")
+    } else {
+        render(&events)
+    };
+
+    drop(writeln!(io.out, "{line}"));
+
+    Exit::Code(0)
+}
+
+/// What is unread now, else the first events stored from here on. An event another reader has already marked read
+/// still counts, since the hook's own waiter runs during a turn.
+fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>) -> Exit {
+    let limit = match flags.timeout.as_deref().map(str::parse::<u64>) {
+        None => WAIT_DEFAULT_S,
+        Some(Ok(seconds)) if seconds <= WAIT_MAX_S => seconds,
+        Some(_) => return refuse(io, USAGE),
+    };
+    let start = pace.now();
+    let at_start = read_events(meta, ws);
+    let known: HashSet<&str> = at_start.iter().map(|event| event.id.as_str()).collect();
+    let mut found = unread(&at_start);
+
+    while found.is_empty()
+        && pace
+            .now()
+            .duration_since(start)
+            .is_ok_and(|waited| waited < Duration::from_secs(limit))
+    {
+        pace.pause(WAIT_POLL);
+        found = read_events(meta, ws)
+            .into_iter()
+            .filter(|event| !known.contains(event.id.as_str()))
+            .collect();
+        by_urgency(&mut found);
+    }
+    if !found.is_empty() {
+        let now = pace
+            .now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|since| u64::try_from(since.as_millis()).ok())
+            .unwrap_or_default();
+        let ids: Vec<String> = found.iter().map(|event| event.id.clone()).collect();
+
+        let _marked = update(meta, ws, pace, |all| marked_read(all, &ids, now));
+    }
+    let line = if flags.json {
+        json!({ "timedOut": found.is_empty(), "events": found }).to_string()
+    } else if found.is_empty() {
+        format!("inbox: nothing new after {limit}s")
+    } else {
+        render(&found)
+    };
+
+    drop(writeln!(io.out, "{line}"));
+
+    Exit::Code(0)
 }
 
 /// `events` with `ids` marked read at `now`, and the ones read a day ago or more dropped.

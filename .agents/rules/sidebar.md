@@ -8,7 +8,7 @@ paths:
   - "crates/ob-view/src/progress.rs"
   - "crates/ob-work/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
-  - "crates/ob-work/src/inbox.rs"
+  - "crates/ob-work/src/inbox/**"
 ---
 
 - Replay each Rust rule from its golden in `crates/ob-sidebar/tests/golden/`. Re-record a golden only when the rule itself changes.
