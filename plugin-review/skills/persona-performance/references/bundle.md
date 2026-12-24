@@ -1,6 +1,6 @@
 # Bundle-size reference
 
-Read before reporting a section D finding. Grounded in the upstream docs for Vue 3.5, Vue Router and Vite 8 (fetched 2026-09-25); the same ideas apply to React.lazy, webpack and other bundlers. Re-verify after a framework or bundler major.
+Read before reporting a section D finding. Based on the upstream docs for Vue 3.5, Vue Router and Vite 8 (fetched 2026-09-25). The same ideas apply to React.lazy, webpack and other bundlers. Re-verify after a framework or bundler major.
 
 ## What the docs say
 
@@ -8,10 +8,10 @@ Read before reporting a section D finding. Grounded in the upstream docs for Vue
 - "Be cautious of size when introducing new dependencies! In real-world applications, bloated bundles are most often a result of introducing heavy dependencies without realizing it."
 - Prefer ES-module, tree-shaking-friendly deps (`lodash-es` over `lodash`). Size-check with <https://bundlejs.com/>, but "measure with your actual build setup for most accuracy".
 - "Lazy loading is best used on features that are not immediately needed after initial page load."
-- Pre-compiled templates keep the ~14 kB runtime compiler out of the bundle, so a runtime-template build (`vue/dist/vue.esm-bundler.js` alias, a string `template:` option) brings it back.
+- Pre-compiled templates keep the ~14 kB runtime compiler out of the bundle. A runtime-template build (`vue/dist/vue.esm-bundler.js` alias, a string `template:` option) brings it back.
 
 **Vue: Async components** (<https://vuejs.org/guide/components/async.html>)
-- `defineAsyncComponent(() => import('./X.vue'))` "only calls the loader function when it is actually rendered on the page" and passes props and slots through, so it drops in for the static import.
+- `defineAsyncComponent(() => import('./X.vue'))` "only calls the loader function when it is actually rendered on the page" and passes props and slots through, so it can replace the static import.
 - Options: `loadingComponent`, `delay` (default **200 ms**, so fast networks don't flicker), `errorComponent`, `timeout` (default **Infinity**). With no `errorComponent`, a failed chunk load renders nothing.
 - The `hydrate:` strategies are SSR-only.
 

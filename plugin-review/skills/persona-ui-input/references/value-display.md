@@ -2,13 +2,13 @@
 
 Case ids by file: `FM-` [forms.md](forms.md), `IN-` [text-input.md](text-input.md), `DS-` [value-display.md](value-display.md), `NV-` [url-state.md](url-state.md), `UP-` [file-upload.md](file-upload.md). Rule numbers are persona-ui-input's.
 
-The DS-A items (long text and truncation) are reviewed by persona-ui.
+persona-ui reviews the DS-A items (long text and truncation).
 
 Scope: Vue 3 + TypeScript SPA (Tailwind, Reka UI, vue-i18n). Tables of services, prices, bandwidth (Mbps), dates.
 
 Each item has a **Bug** (what the user sees), **Cause**, **Try** (test data), **Spot** (pattern in a Vue/Tailwind diff), and **Fix**. Items marked *(uncertain)* need checking before you rely on them.
 
-The JS outputs quoted below were checked locally in Node (`en-AU` machine in AEST), and those results are marked "verified in Node".
+"verified in Node" marks JS outputs checked locally in Node (`en-AU` machine in AEST).
 
 ## Key sources
 
@@ -40,7 +40,7 @@ The JS outputs quoted below were checked locally in Node (`en-AU` machine in AES
 ## A. Long text and truncation
 
 ### DS-A1. Unbroken string overflows its container
-- **Bug:** A long URL, email, UID, service name or AWS ARN with no spaces runs past a card or cell edge and overlaps the next column, or forces horizontal scroll.
+- **Bug:** A long URL, email, UID, service name or AWS ARN with no spaces runs past a card or cell edge and overlaps the next column. Or it forces horizontal scroll.
 - **Cause:** Browsers only wrap at break opportunities, and there are none in `a3f9c2e1-...`. Default `overflow-wrap: normal`.
 - **Try:** `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`; `averyveryverylongemailaddress.with.subdomains@customer-enterprise-networks.example.com`; a 36-char UUID; `arn:aws:iam::123456789012:role/some-really-long-role-name`; `https://example.com/?q=` + 200 chars.
 - **Spot:** New text binding `{{ x.name }}`, `{{ email }}`, or `{{ url }}` in a fixed-width or grid/flex child with no `break-words`, `break-all`, `truncate`, or `overflow-hidden`.
@@ -51,7 +51,7 @@ The JS outputs quoted below were checked locally in Node (`en-AU` machine in AES
 - **Bug:** The ellipsis never appears. The row widens and pushes action buttons off-screen.
 - **Cause:** Flex items default to `min-width: auto` (min-content), so they never shrink below their text. Grid `1fr` behaves the same (`minmax(auto, 1fr)`).
 - **Try:** A 120-char service name in a row with an icon and a kebab menu.
-- **Spot:** A `truncate` element whose parent (or any ancestor up to the flex container) is a flex child without `min-w-0`, or `flex-1` without `min-w-0`. Grid `grid-cols-[1fr_auto]` instead of `grid-cols-[minmax(0,1fr)_auto]`. In column flex, missing `min-h-0` for scroll areas.
+- **Spot:** A `truncate` element under a flex child without `min-w-0`, or `flex-1` without `min-w-0`. The child is the parent or any ancestor up to the flex container. Grid `grid-cols-[1fr_auto]` instead of `grid-cols-[minmax(0,1fr)_auto]`. In column flex, missing `min-h-0` for scroll areas.
 - **Fix:** Add `min-w-0` to the shrinking flex child (and each flex ancestor in the chain), and `shrink-0` on icons and buttons. Use `minmax(0,1fr)` in grids. See https://defensivecss.dev/tip/flexbox-min-content-size/ and https://defensivecss.dev/tip/grid-min-content-size/
 - **Sources:** https://defensivecss.dev/tip/flexbox-min-content-size/, https://defensivecss.dev/tip/grid-min-content-size/
 
@@ -72,7 +72,7 @@ The JS outputs quoted below were checked locally in Node (`en-AU` machine in AES
 - **Sources:** [PatternFly truncate guidelines](https://www.patternfly.org/components/truncate/design-guidelines), [Carbon overflow content](https://carbondesignsystem.com/patterns/overflow-content)
 
 ### DS-A5. Truncating text that must never be truncated
-- **Bug:** An error message, validation message, toast, page title, or form label is cut off, hiding the actionable part ("Port speed must be less than…").
+- **Bug:** An error message, validation message, toast, page title, or form label is cut off. This hides the actionable part ("Port speed must be less than…").
 - **Cause:** A generic `truncate` applied to a shared component.
 - **Try:** A 200-char API error message; a German label.
 - **Spot:** `truncate` on toast body, alert, `<label>`, `<h1>`, `FormMessage`, or dialog description.
@@ -104,7 +104,7 @@ The JS outputs quoted below were checked locally in Node (`en-AU` machine in AES
 - **Sources:** [Carbon overflow content (ellipsis stands for three or more characters)](https://carbondesignsystem.com/patterns/overflow-content)
 
 ### DS-A9. Multi-line clamp issues
-- **Bug:** A description clamps to 2 lines but the third line peeks through, the ellipsis is missing, or the "Show more" toggle shows when the text is short.
+- **Bug:** A description clamps to 2 lines but the third line peeks through. The ellipsis is missing, or the "Show more" toggle shows when the text is short.
 - **Cause:** `line-clamp` needs `overflow: hidden` and `display: -webkit-box` (Tailwind's `line-clamp-*` sets these). Padding-bottom on the element shows part of the next line. The toggle isn't based on measurement.
 - **Try:** Text of exactly 2 lines, 2.1 lines, and one long unbroken word.
 - **Spot:** `line-clamp-2` combined with `py-*` on the same element, a `flex` display override, or a "Show more" with `v-if="text.length > 100"`.
@@ -255,7 +255,7 @@ See NV-K1.
 - **Sources:** [TanStack Query Vue: Queries (isError state)](https://tanstack.com/query/latest/docs/framework/vue/guides/queries)
 
 ### DS-B9. Stale data during refetch, or blank-out on refetch
-- **Bug:** Changing a filter blanks the table to a spinner (jarring), or keeps showing old rows with no indicator, so they look like the new results.
+- **Bug:** A filter change blanks the table to a spinner (jarring). Or old rows stay with no indicator, so they look like the new results.
 - **Cause:** Using `isLoading` for refetches, or no `placeholderData`/fetching indicator.
 - **Spot:** `v-if="isFetching"` replacing the table; no subtle busy indicator.
 - **Fix:** Keep previous data with a dimmed or "Updating…" indicator, and only skeleton on first load.
@@ -289,7 +289,7 @@ See NV-K1.
 - **Cause:** Lookup maps (`statusLabel[status]`, `statusColor[status]`) have no default; the i18n key is missing.
 - **Try:** Mock an enum value not in the map; lowercase variants.
 - **Spot:** `const map: Record<Status, …>` indexed by an API string; `t(\`status.${s}\`)` without a fallback; `switch` with no `default`.
-- **Fix:** Fallback badge (neutral colour, humanised raw value), `te()` check before `t()`, an exhaustive switch with a `never` check, and log the unknown value.
+- **Fix:** Fallback badge (neutral colour, humanised raw value), `te()` check before `t()`, an exhaustive switch with a `never` check. Log the unknown value.
 - **Sources:** [TypeScript handbook: Exhaustiveness checking](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking), [vue-i18n Composition API (`te`)](https://vue-i18n.intlify.dev/api/composition.html)
 
 ### DS-B14. Enum case or format mismatch
@@ -303,7 +303,7 @@ See NV-K1.
 - **Bug:** The cell shows `true`/`false`, or a blank for `false`.
 - **Cause:** `{{ svc.locked }}`, or B2-style falsy hiding.
 - **Fix:** Translated Yes/No or an icon with a text alternative.
-- **Spot:** A boolean field interpolated straight into a template or cell, such as `{{ svc.locked }}` or `{{ x.isEnabled }}`, or a table column whose value is a `z.boolean()` field with no Yes/No formatter.
+- **Spot:** A boolean field interpolated straight into a template or cell, such as `{{ svc.locked }}` or `{{ x.isEnabled }}`. Or a table column whose value is a `z.boolean()` field with no Yes/No formatter.
 - **Sources:** [MDN String: string coercion (`true` becomes "true")](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String#string_coercion), [WCAG 2.2 Understanding Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)
 
 ---
@@ -336,7 +336,7 @@ See NV-K1.
 - **Bug:** "10000 services" while elsewhere it's "10,000".
 - **Cause:** `{n}` is interpolated raw.
 - **Fix:** Pass a pre-formatted named value (`{ count: n(10000) }`) while still selecting by the number.
-- **Spot:** `t('key', { count: n })` or `t('key', n)` where the message prints `{count}` or `{n}` and `n` can reach 1000 (services, logs, sessions), with no `n(...)` or `toLocaleString()` on the named value.
+- **Spot:** `t('key', { count: n })` or `t('key', n)` where the message prints `{count}` or `{n}`. `n` can reach 1000 (services, logs, sessions), with no `n(...)` or `toLocaleString()` on the named value.
 - **Sources:** [vue-i18n pluralisation (override `n`/`count` with a named value)](https://vue-i18n.intlify.dev/guide/essentials/pluralization), [vue-i18n number formatting](https://vue-i18n.intlify.dev/guide/essentials/number)
 
 ### DS-C5. Counts that disagree
@@ -356,7 +356,7 @@ See NV-J2.
 - **Cause:** No cap, or an off-by-one cap.
 - **Try:** 99, 100, 1000, 10000.
 - **Fix:** `n > 99 ? '99+' : n`, with the cap set in i18n.
-- **Spot:** A count binding such as `{{ items.length }}` or `{{ count }}` inside a badge component, a `#badge` slot, or a counter pill, with no cap, or a cap written as `n >= 99`.
+- **Spot:** A count binding such as `{{ items.length }}` or `{{ count }}` inside a badge component, a `#badge` slot, or a counter pill. It has no cap, or a cap written as `n >= 99`.
 - **Sources:** [Atlassian Design System: Badge (default `max` 99, shows 99+)](https://atlassian.design/components/badge/examples)
 
 ---
@@ -447,7 +447,7 @@ See NV-J2.
 - **Bug:** "10,000" on one line and "Mbps" on the next; "$" orphaned from the amount.
 - **Cause:** Normal space between number and unit.
 - **Spot:** `{{ n }} Mbps` in narrow cells.
-- **Fix:** `whitespace-nowrap` on the value span, or a non-breaking space. Intl output uses NBSP only in some cases: verified in Node, `de-DE` EUR puts U+00A0 before `€`, but `en-US` unit formatting (`10 Mb/s`) uses a plain U+0020 space, so it can still wrap.
+- **Fix:** `whitespace-nowrap` on the value span, or a non-breaking space. Intl output uses NBSP only in some cases. Verified in Node: `de-DE` EUR puts U+00A0 before `€`, but `en-US` unit formatting (`10 Mb/s`) uses a plain U+0020 space, so it can still wrap.
 - **Sources:** [MDN white-space](https://developer.mozilla.org/en-US/docs/Web/CSS/white-space)
 
 ### DS-D12. Percent of zero total (divide by zero)
@@ -469,7 +469,7 @@ See NV-J2.
 - **Bug:** 1,250 shows as "1.3K" (verified in Node) in a billing context; "1K" versus "1.0K" inconsistency.
 - **Cause:** `notation: 'compact'` defaults to 2 significant digits.
 - **Fix:** Don't use compact for money or exact quantities; give a tooltip with the exact value.
-- **Spot:** `Intl.NumberFormat` or `toLocaleString` with `notation: 'compact'`, or a hand-rolled `k`/`m` suffix, applied to money, a billed quantity, or a count the user acts on.
+- **Spot:** `Intl.NumberFormat` or `toLocaleString` with `notation: 'compact'`, or a hand-rolled `k`/`m` suffix. It applies to money, a billed quantity, or a count the user acts on.
 - **Sources:** [MDN Intl.NumberFormat() options (compact defaults to 2 significant digits)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat)
 
 ### DS-D15. Parsing localised numbers
@@ -616,7 +616,7 @@ See FM-J8.
 - **Cause:** `writeText` promise not awaited or caught. It rejects outside a secure context, when the document isn't focused, or (in Safari) when the call isn't inside a user gesture.
 - **Try:** Click copy on an `http://` dev host, from a button that awaits a fetch before copying (Safari), and with DevTools focused.
 - **Spot:** `navigator.clipboard.writeText(x)` without `await`/`catch`.
-- **Fix:** Await it, catch `NotAllowedError`, show transient feedback (and announce it through `aria-live`), show an error on failure, and fall back to selecting the text so the user can copy it by hand.
+- **Fix:** Await it and catch `NotAllowedError`. Show transient feedback, and announce it through `aria-live`. On failure, show an error and select the text so the user can copy it by hand.
 - **Sources:** [MDN Clipboard.writeText() (promise, secure context, NotAllowedError)](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText), [MDN aria-live](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-live), [WebKit: Async Clipboard API](https://webkit.org/blog/10855/async-clipboard-api/)
 
 ### DS-F4. Text not selectable, or a selectable row triggers navigation
@@ -786,7 +786,7 @@ See IN-C10.
 - **Sources:** https://defensivecss.dev/tip/scroll-chain/
 
 ### DS-H9. Short viewport (vertical) issues
-- **Bug:** On a laptop at 125% scaling or in landscape mobile, modal action buttons are below the fold and unreachable; a sticky footer covers content. At 1280 px wide and 400% zoom (about 320 by 256 CSS px), the sticky header, footer, and banner cover most of the viewport and the focused field.
+- **Bug:** On a laptop at 125% scaling or in landscape mobile, modal action buttons are below the fold and unreachable. A sticky footer covers content. At 1280 px wide and 400% zoom (about 320 by 256 CSS px), the sticky header, footer, and banner cover most of the viewport and the focused field.
 - **Cause:** `h-screen` modals without internal scroll; no `max-h` on the dialog body; sticky bars that stay sticky at any viewport height.
 - **Try:** A 1366×600 viewport; 1280 px at 400% browser zoom, then Tab through a long form.
 - **Spot:** Dialog content without `max-h-[…] overflow-y-auto`; `h-screen` (prefer `h-dvh`/`min-h-dvh`); `sticky`/`fixed` bars with no height media query.
@@ -832,7 +832,7 @@ See IN-C10.
 - **Bug:** A title collides with an icon or button when the title gets long, because spacing was only on one side.
 - **Cause:** Missing margins/gaps on the elements that grow.
 - **Fix:** https://defensivecss.dev/tip/spacing/
-- **Spot:** A `tw:flex` row with `tw:justify-between` or `tw:ml-auto` and no `tw:gap-*`, where one child renders a dynamic `{{ }}` title and the other is an icon or button.
+- **Spot:** A `tw:flex` row with `tw:justify-between` or `tw:ml-auto` and no `tw:gap-*`. One child renders a dynamic `{{ }}` title and the other is an icon or button.
 - **Sources:** https://defensivecss.dev/tip/spacing/
 
 ---
@@ -913,7 +913,7 @@ See IN-C10.
 ### DS-J4. Row actions disappear with long content
 - **Bug:** The kebab menu is pushed off-screen by a long name (see DS-A2/A10).
 - **Fix:** A sticky right action column, or `shrink-0` with truncation in the name cell.
-- **Spot:** An `id: 'actions'` column without `stickyRight: true`, or a kebab or action button in a flex row beside a name binding with no `tw:shrink-0`.
+- **Spot:** An `id: 'actions'` column without `stickyRight: true`. Or a kebab or action button in a flex row beside a name binding with no `tw:shrink-0`.
 - **Sources:** [PatternFly v5 table design guidelines (actions in the rightmost column)](https://v5-archive.patternfly.org/components/table/design-guidelines), [PatternFly v5 table demos (sticky header and last column)](https://v5-archive.patternfly.org/components/table/html-demos)
 
 ### DS-J5. Inconsistent display of the same field across screens
@@ -932,7 +932,7 @@ See NV-M2.
 - **Cause:** The filter runs on the raw value, the display shows the formatted one; no normalisation.
 - **Try:** Accents, case, surrounding whitespace.
 - **Fix:** Normalise (`trim`, `toLocaleLowerCase`, `normalize('NFD')`, and strip diacritics) and search the displayed form where it makes sense.
-- **Spot:** A client-side search such as `x.name.toLowerCase().includes(q)` where `q` has no `trim()` and no `normalize('NFD')` (see `searchFilter.ts` in widgets), or a filter run on the raw value (`10000`) of a column shown formatted (`10 Gbps`).
+- **Spot:** A client-side search such as `x.name.toLowerCase().includes(q)` where `q` has no `trim()` and no `normalize('NFD')` (see `searchFilter.ts` in widgets). Or a filter run on the raw value (`10000`) of a column shown formatted (`10 Gbps`).
 - **Sources:** [MDN String.prototype.normalize()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize)
 
 ---
@@ -956,7 +956,7 @@ See NV-M2.
 - **Sources:** [Reka UI: Toast (type)](https://reka-ui.com/docs/components/toast)
 
 ### DS-K3. A toast disappears before it can be read, or holds information found nowhere else
-- **Bug:** An error toast with the reason ("VLAN 100 already in use on this port") or a success toast with the new order ID disappears after 3 to 5 seconds, before it can be read or copied. An Undo action vanishes before a keyboard user can reach it. The timer doesn't pause on hover or focus.
+- **Bug:** An error toast with the reason ("VLAN 100 already in use on this port") or a success toast with the new order ID disappears after 3 to 5 seconds. The user cannot read or copy it in time. An Undo action vanishes before a keyboard user can reach it. The timer doesn't pause on hover or focus.
 - **Cause:** One global toast duration for every severity; key details shown only in the toast.
 - **Try:** Trigger each error and success toast and time them. Hover and focus them, and switch window. Check whether the information is also on the page or on the record.
 - **Spot:** `toast({ duration: 3000 })` for errors; order IDs or error reasons only in toasts; time-critical actions (Undo) inside toasts.
@@ -964,7 +964,7 @@ See NV-M2.
 - **Sources:** [Reka UI: Toast](https://reka-ui.com/docs/components/toast), [WCAG 2.2 Understanding 2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html), [Kaner et al., Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
 ### DS-K4. A toast is lost on navigation, or outlives its context
-- **Bug:** A redirect after success unmounts the component, so the toast never shows. Or "Service renamed" or "Failed to load port X" stays visible after the user moves to a different service or switches company, so it now seems to describe the current screen.
+- **Bug:** A redirect after success unmounts the component, so the toast never shows. Or "Service renamed" or "Failed to load port X" stays visible after the user moves to another service or company. It then seems to describe the current screen.
 - **Cause:** Toasts rendered inside the page component; or global toast and banner stores that are not keyed to a route, record, or company, with nothing clearing them on navigation. NV-P5 covers a late response from an in-flight request; NV-K5 covers error state that filters should clear.
 - **Try:** Save a form that redirects on success. Trigger an error on record A, then open record B, switch company, and press Back.
 - **Spot:** A toast provider or viewport inside a route component; a global alert store with no `router.afterEach` clearing and no context key on messages; messages that don't name the object.
@@ -1017,7 +1017,7 @@ See NV-M2.
 
 ### DS-L3. Sentinel or placeholder values render as real data
 - **Bug:** "Max Mbps: 9007199254740991", "Preferred VLAN -1" for an untagged connection, or "Speed change from Unknown".
-- **Cause:** An internal sentinel stands in for "no value" (`Number.MAX_SAFE_INTEGER` for unlimited, `-1` for untagged, the string "Unknown" for a missing old value) and is never mapped back for display. Related to DS-D8 and DS-B13, and to IN-K4 for VLAN input.
+- **Cause:** An internal sentinel stands in for "no value" (`Number.MAX_SAFE_INTEGER` for unlimited, `-1` for untagged, the string "Unknown" for a missing old value). It is never mapped back for display. Related to DS-D8 and DS-B13, and to IN-K4 for VLAN input.
 - **Try:** Records with no upper limit, an untagged VLAN, and a change history with no previous value. Refresh mid-load.
 - **Spot:** `?? Number.MAX_SAFE_INTEGER`, `?? -1`, `|| 'Unknown'` in data mappers whose output also feeds the template.
 - **Fix:** Model "none" explicitly (`null` or a tagged union), and map it to a display label ("Unlimited", "Untagged", "Not set") in one place.
@@ -1040,7 +1040,7 @@ See NV-M2.
 - **Sources:** [Kaner et al., Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
 ### DS-L6. Range scaling breaks when every value is equal
-- **Bug:** A utilisation sparkline, bar scale, or heat colour scale with one data point, or with all points equal (often all 0), renders NaN widths, an invisible line, a full-height bar, or a "NaN%" label. DS-D12 covers percent of a zero total; this covers `(v - min) / (max - min)` scaling. Chart axes are out of this lane.
+- **Bug:** With one data point, or all points equal (often all 0), a utilisation sparkline, bar scale, or heat colour scale renders NaN widths, an invisible line, a full-height bar, or a "NaN%" label. DS-D12 covers percent of a zero total; this covers `(v - min) / (max - min)` scaling. Chart axes are out of this lane.
 - **Cause:** Division by `max - min` with no zero-range guard; `Math.max(...arr)` on an empty array gives `-Infinity`.
 - **Try:** Data sets `[]`, `[5]`, `[0,0,0]`, `[7,7,7]`, `[0, 1e-9]`.
 - **Spot:** `/ (max - min)`; `Math.max(...values)` or `Math.min(...values)` on a possibly empty array.
@@ -1053,7 +1053,7 @@ See NV-M2.
 
 ### DS-M1. A pending or scheduled change is shown as if it were already in effect
 - **Bug:** After a speed upgrade order, the detail page shows the new speed while provisioning is still pending. "Terminate" says "Deleted", yet the service runs and bills until the end of the term, with no "terminating on 30 Nov" badge. A price change for the next billing cycle shows as the current price.
-- **Cause:** The UI writes the requested value into the displayed field (optimistic `setQueryData`), or the copy uses an immediate verb for a deferred action. FM-C6 and NV-O2 cover optimistic updates that hide failures; here the request succeeded, but its effect is deferred.
+- **Cause:** The UI writes the requested value into the displayed field (optimistic `setQueryData`), or the copy uses an immediate verb for a deferred action. FM-C6 and NV-O2 cover optimistic updates that hide failures. Here the request succeeded, but its effect is deferred.
 - **Try:** For each change type, check what the detail, list, and invoice views show between "requested" and "effective", and what the success copy claims.
 - **Spot:** `setQueryData` writing requested values into "current" fields; success copy such as "updated" or "deleted" for actions the API marks as pending or scheduled.
 - **Fix:** Show current and pending side by side ("1 Gbps → 10 Gbps, pending") with the effective date, and use deferred verbs ("Scheduled to terminate on …").
@@ -1196,7 +1196,7 @@ See NV-M2.
 - **Sources:** [MDN: paste event](https://developer.mozilla.org/en-US/docs/Web/API/Element/paste_event)
 
 ### DS-O5. Print or PDF view is broken or includes transient UI
-- **Bug:** An invoice, order, or quote printout includes the nav, the "Quote saved" toast or status text, splits rows across pages, drops coloured status badges, prints link text only, and shows stale chart sizes.
+- **Bug:** An invoice, order, or quote printout includes the nav and the "Quote saved" toast or status text. It splits rows across pages, drops coloured status badges, prints link text only, and shows stale chart sizes.
 - **Cause:** No `@media print` rules; browsers drop background colours by default; charts are not resized for the print page.
 - **Try:** Print preview (and Save as PDF) every printable page straight after saving, with a toast visible.
 - **Spot:** Printable views with no `print:` variants; toasts and banners without `print:hidden`; badges coloured only by background.

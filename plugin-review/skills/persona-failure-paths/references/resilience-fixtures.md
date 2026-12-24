@@ -4,8 +4,8 @@ Recipes for putting the app under the conditions this lane's catalogue describes
 
 ## 1. Expire or revoke the session (RS-A1, RS-A3, RS-A4, RS-A7)
 
-- **Delete the token:** DevTools > Application > Storage. Delete the access token from Local Storage, Session Storage, or Cookies (whichever the app uses), then act in the page. This gives the "next request is a 401" case without waiting.
-- **Expire it in place:** if the token is a JWT the client reads, decode it, note `exp`, and set the system clock past that time (or use a fake clock in a test with `vi.setSystemTime`). Check both the client-side expiry check and the server 401 path.
+- **Delete the token:** DevTools > Application > Storage. Delete the access token from Local Storage, Session Storage, or Cookies (whichever the app uses). Then act in the page. This gives the "next request is a 401" case without waiting.
+- **Expire it in place:** if the token is a JWT the client reads, decode it and note `exp`. Set the system clock past that time (or use a fake clock in a test with `vi.setSystemTime`). Check both the client-side expiry check and the server 401 path.
 - **Short session:** if the auth server or a dev config allows a short access-token lifetime (for example 60 seconds), use it for RS-A2 and RS-A7. Don't change shared environments to do this.
 - **Refresh fails:** DevTools > Network > right-click the token or refresh request > Block request URL. Then expire the access token. The app must fall back to re-login without losing work (RS-A1).
 - **Revoke server-side:** sign out from another browser, or revoke the session from the admin side, then act in the original tab.
@@ -21,11 +21,11 @@ Recipes for putting the app under the conditions this lane's catalogue describes
 - **Presets:** DevTools > Network > throttling menu > Slow 4G or 3G.
 - **Custom latency:** throttling menu > Add > a profile with 2,000 ms latency, and another with 300 to 800 ms for race testing (RS-D8, RS-E2).
 - **Block one request:** right-click a request > Block request URL (or the Network request blocking drawer with a pattern such as `*telemetry*`). Use this for one failed widget (RS-D5) and for a request that never settles (RS-D2).
-- **Never-ending response:** a mock (MSW handler that awaits a promise that never resolves, or `await delay('infinite')`) for overlays and spinners with no escape (RS-D2).
+- **Never-ending response:** use a mock for overlays and spinners with no escape (RS-D2): an MSW handler that awaits a promise that never resolves, or `await delay('infinite')`.
 
 ## 4. Offline and flaky network (RS-D1, RS-D9)
 
-- DevTools > Network > throttling menu > Offline. Load a page, save a form, then trigger a refetch. Restore the network and watch what fires and when.
+- DevTools > Network > throttling menu > Offline. Load a page, save a form, then trigger a refetch. Restore the network. Watch what fires and when.
 - Flaky: toggle Offline on and off every few seconds while saving, or use an MSW handler that fails one request in three with `HttpResponse.error()`.
 - Check that the UI says "offline" or "paused", and never shows "TypeError: Failed to fetch".
 
@@ -34,9 +34,9 @@ Recipes for putting the app under the conditions this lane's catalogue describes
 - **Two tabs, same user:** open the same page in two tabs (Cmd/Ctrl-click a link, or duplicate the tab).
 - **Logout elsewhere:** log out in tab A, then act in tab B without reloading (RS-B1).
 - **Account switch elsewhere:** switch account in tab A, then edit and save in tab B, and check which account the change landed in (RS-B2).
-- **Another user:** log out in tab A and log in as a second test user, then act in tab B (RS-B2, RS-C3).
-- **Two users on one record:** use a normal window and a private window (separate storage) as two users. Edit different fields of the same record, save A, then save B, then reload (RS-B3, RS-B4).
-- **Basket and checkout:** add an item in A, check out in B (RS-B5); reach the last step, duplicate the tab, submit in both (RS-B7).
+- **Another user:** log out in tab A and log in as a second test user. Then act in tab B (RS-B2, RS-C3).
+- **Two users on one record:** use a normal window and a private window (separate storage) as two users. Edit different fields of the same record. Save A, save B, then reload (RS-B3, RS-B4).
+- **Basket and checkout:** add an item in A and check out in B (RS-B5). Reach the last step, duplicate the tab, and submit in both (RS-B7).
 - **Writing tab:** change a stored preference and check the same tab as well as the other one (RS-B6).
 
 ## 6. Private windows and blocked site data (RS-C1)

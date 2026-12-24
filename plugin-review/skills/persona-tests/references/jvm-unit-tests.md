@@ -3,7 +3,7 @@
 Detail for persona-tests' unit-test lane on `*Test.kt`/`*Test.java`. Integration tests (`*IT.kt`, `@SpringBootTest`, `MockMvc`, `WebTestClient`, Testcontainers) are out of scope. Rule numbers refer to [../SKILL.md](../SKILL.md).
 
 - **Nondeterminism (rule 10):** `Instant.now()`, `LocalDateTime.now()`, `Random()`, or `HashMap`/`HashSet` iteration order used directly in an assertion. Inject a fixed `Clock` or seed.
-- **Shared test data (rule 12, Change Requested):** an entity, DTO or other test-data object held as a class-level `val`/`var`, a `private static` field, a `companion object` member, or built in `@BeforeAll`, then shared across test methods. A mutation leaks into the next test. Build it inside the test, or get a fresh instance from a builder.
+- **Shared test data (rule 12, Change Requested):** an entity, DTO or other test-data object shared across test methods through a class-level `val`/`var`, a `private static` field, a `companion object` member or `@BeforeAll`. A mutation leaks into the next test. Build it inside the test, or get a fresh instance from a builder.
 - **Isolation (rule 12, Nit):** unstubbed statics (`mockkStatic`/`mockkObject` with no `unmockk`), or a `@BeforeEach` that doesn't reset mocks (`clearAllMocks()`, `MockKAnnotations.init`) when mocks are fields.
 - **"It didn't throw" (rule 15):** `assertDoesNotThrow { … }` on its own, or a test body with no `assert*`, `verify` or `shouldBe`. Check the response or the operations that should have happened.
 - **Message strings (rule 16):** asserting a localised message such as `"Invalid or expired reset code. Please try again."`. Assert the HTTP status and a stable error code or enum.

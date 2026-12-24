@@ -1,6 +1,6 @@
 # persona-security diff signals
 
-One line per case this persona owns that can be seen in a diff. After applying your numbered rules, check every changed hunk against these lines. Report a match only when you can name the changed line, the input or steps that break it, and the wrong result; otherwise drop it. Lines marked `(rule N)` are already covered by that rule.
+One line per diff-visible case this persona owns. After applying your numbered rules, check every changed hunk against these lines. Report a match only when you can name the changed line, the input or steps that break it, and the wrong result. Otherwise, drop it. Lines marked `(rule N)` are already covered by that rule.
 
 ## HTML and URL injection
 

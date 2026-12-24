@@ -24,4 +24,4 @@ Rules 6, 10, 17, 21 and 22 have no external source of their own: they are review
 
 ## Not here on purpose
 
-Mechanically enforceable guidance (`unwrap_used`, `undocumented_unsafe_blocks`, `await_holding_lock`, `min_ident_chars`, `wildcard_imports`, `missing_errors_doc`, rustfmt options, `cargo deny` bans) belongs to the lint, format and CI gates. This persona only holds what those cannot check.
+Mechanically enforceable guidance (`unwrap_used`, `undocumented_unsafe_blocks`, `await_holding_lock`, `min_ident_chars`, `wildcard_imports`, `missing_errors_doc`, rustfmt options, `cargo deny` bans) belongs to the lint, format and CI gates. This persona holds only what those cannot check.

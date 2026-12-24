@@ -6,7 +6,7 @@ Scope: file pickers, drop zones, uploads (documents, images, attachments), and C
 
 Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and steps), **Spot** (what to look for in a diff), **Fix**, and **Sources**. The test files live in `fixtures.md`.
 
-`[uncertain]` marks a claim the cited source doesn't fully back. Check it before you rely on it.
+`[uncertain]` marks a claim the cited source doesn't fully back. Check such a claim before you rely on it.
 
 ---
 
@@ -21,7 +21,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Sources:** [GOV.UK Design System: File upload](https://design-system.service.gov.uk/components/file-upload/)
 
 ### UP-A2. Size limit checked only on the server, or with a mismatched unit
-- **Bug:** The user waits for a 200 MB upload, then gets a 413 with a generic error. Or the help text says "10 MB", the code checks `10 * 1000 * 1000`, and the proxy limit is smaller again.
+- **Bug:** The user waits for a 200 MB upload, then gets a 413 with a generic error. Or the help text says "10 MB", the code checks `10 * 1000 * 1000`, and the proxy limit is even smaller.
 - **Cause:** No client pre-check; MB versus MiB; the proxy's body limit differs from the app's; the 413 body is HTML or empty, so `response.json()` throws.
 - **Test:** Files exactly at the limit, at the limit plus 1 byte, and above the proxy limit.
 - **Spot:** Magic size numbers in two places; an error handler that assumes a JSON body.
@@ -29,7 +29,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Sources:** [GOV.UK: File upload](https://design-system.service.gov.uk/components/file-upload/), [MDN: 413 Content Too Large](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/413), [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
 
 ### UP-A3. Type check trusts `file.type` or the extension
-- **Bug:** A PNG renamed `invoice.pdf` passes, then preview or processing fails. A valid file is rejected because `file.type` is `""` (an uncommon or missing extension), or because Windows maps `.csv` to an unexpected MIME type.
+- **Bug:** A PNG renamed `invoice.pdf` passes, then preview or processing fails. A valid file is rejected: `file.type` is `""` (uncommon or missing extension), or Windows maps `.csv` to an unexpected MIME type.
 - **Cause:** `file.type` comes from the extension, not from the bytes.
 - **Test:** Rename a `.png` to `.pdf`; a file with no extension; a CSV picked on Windows.
 - **Spot:** `file.type === 'text/csv'` as the only check.
@@ -61,11 +61,11 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Sources:** [Can I use: HEIF/HEIC](https://caniuse.com/heif)
 
 ### UP-A7. SVG accepted where a raster image is meant
-- **Bug:** A logo, avatar, or branding field takes an SVG. The SVG carries a `<script>` or an external reference, and when the app later serves it from its own origin or puts the markup inline, the script runs for every user who sees it.
-- **Cause:** A shared image-upload component that accepts `image/svg+xml` by default means a new picker with no `accept` prop takes SVG. An SVG is a document, not a picture: browsers turn off its script and external loads only while it's shown through `<img>` or a CSS background. Opened directly, or through `<object>`, `<iframe>`, `<embed>`, or inline markup, it runs.
+- **Bug:** A logo, avatar, or branding field takes an SVG that carries a `<script>` or an external reference. When the app later serves it from its own origin or inlines the markup, the script runs for every user who sees it.
+- **Cause:** A shared image-upload component accepts `image/svg+xml` by default, so a new picker with no `accept` prop takes SVG. An SVG is a document: browsers turn off its script and external loads only while it's shown through `<img>` or a CSS background. Opened directly, or through `<object>`, `<iframe>`, `<embed>`, or inline markup, it runs.
 - **Test:** Upload an SVG that contains `<script>alert(document.domain)</script>` and an `<image href="https://example.com/x.png">`. Open the stored file's URL directly, and check every place the image is shown.
 - **Spot:** A new image-upload component with no `accept` prop, or an `accept` list that includes `image/svg+xml` or `.svg`, for an image other users see.
-- **Fix:** Drop SVG from `accept` for raster uses. If SVG is needed, sanitise it or convert it to a raster image on the server, and serve uploads from a separate origin. Rendering the markup through `v-html` is a separate sink (persona-security).
+- **Fix:** Drop SVG from `accept` for raster uses. If SVG is needed, sanitise it or rasterise it on the server, and serve uploads from a separate origin. Rendering the markup through `v-html` is a separate sink (persona-security).
 - **Sources:** [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html), [MDN: SVG as an image](https://developer.mozilla.org/en-US/docs/Web/SVG/Guides/SVG_as_an_image)
 
 ---
@@ -81,7 +81,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Sources:** [MDN: HTMLInputElement cancel event](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/cancel_event), [MDN: change event](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/change_event)
 
 ### UP-B2. Cancelling the picker is not handled
-- **Bug:** The user reopens the picker and presses Esc or Cancel. Depending on the browser, the existing selection is cleared, or the UI stays in a "choosing" state (a spinner or an open overlay) that never ends. [uncertain: per-browser clearing behaviour]
+- **Bug:** The user reopens the picker and presses Esc or Cancel. Depending on the browser, the selection is cleared, or the UI stays in a "choosing" state (spinner or open overlay) forever. [uncertain: per-browser clearing behaviour]
 - **Cause:** Only `change` is handled; `cancel` is ignored.
 - **Test:** Pick a file, reopen the dialog, and Cancel, in Chrome, Firefox, and Safari.
 - **Spot:** `selected.value = e.target.files[0]` with no empty guard; no `@cancel`.
@@ -93,12 +93,12 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Cause:** No window-level `dragover` and `drop` handler calling `preventDefault`.
 - **Test:** Drag a PDF onto the page header instead of the zone.
 - **Spot:** `@drop.prevent` only on the zone.
-- **Fix:** While the upload view is mounted, add window listeners that cancel file drops (only when `item.kind === 'file'`, so link drags still work), and set `dropEffect = 'none'` outside the zone.
+- **Fix:** While the upload view is mounted, add window listeners that cancel file drops only when `item.kind === 'file'`, so link drags still work. Set `dropEffect = 'none'` outside the zone.
 - **Sources:** [MDN: File drag and drop](https://developer.mozilla.org/en-US/docs/Web/API/HTML_Drag_and_Drop_API/File_drag_and_drop)
 
 ### UP-B4. Drop zone highlight flickers or sticks
-- **Bug:** The highlight flickers when dragging over child elements, and stays on after dragging back out of the window.
-- **Cause:** `dragenter` and `dragleave` fire for each child element, and `dragstart` and `dragend` don't fire for files dragged in from the OS, so a boolean toggle drifts.
+- **Bug:** The highlight flickers over child elements, and stays on after a drag leaves the window.
+- **Cause:** `dragenter` and `dragleave` fire for each child element. `dragstart` and `dragend` don't fire for files dragged from the OS. So a boolean toggle drifts.
 - **Test:** Drag slowly across the zone's icon and text; drag in, then out of the browser window.
 - **Spot:** `@dragleave="isOver = false"`.
 - **Fix:** An enter and leave counter, or a `relatedTarget` and `contains` check. Reset on `drop`.
@@ -113,8 +113,8 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Sources:** [GOV.UK: File upload](https://design-system.service.gov.uk/components/file-upload/), [MDN: webkitGetAsEntry](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/webkitGetAsEntry)
 
 ### UP-B6. File input not reachable or not announced
-- **Bug:** A styled `<div>` "Upload" can't be reached with Tab, the real input is `display:none`, the chosen filename and errors aren't announced, and voice users can't activate it.
-- **Cause:** The native input is hidden completely and replaced by a non-interactive element with a click handler.
+- **Bug:** Tab can't reach a styled `<div>` "Upload", and voice users can't activate it. The real input is `display:none`. The chosen filename and errors aren't announced.
+- **Cause:** A non-interactive element with a click handler replaces the fully hidden native input.
 - **Test:** Keyboard only; VoiceOver after choosing a file; voice control ("click Upload").
 - **Spot:** `<input type=file class="hidden">` with `@click="input.click()"` on a non-button.
 - **Fix:** A visually hidden but focusable input, or a real `<button>`. Announce the filename and errors, and keep the button text short.
@@ -125,7 +125,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 ## C. Upload progress, state and file names
 
 ### UP-C1. No progress or cancel on large uploads
-- **Bug:** A 20 MB upload shows an endless spinner with no cancel. Or "Cancel" hides the UI while the request keeps going and later attaches the file anyway.
+- **Bug:** A 20 MB upload shows an endless spinner with no cancel. Or "Cancel" hides the UI, but the request continues and later attaches the file.
 - **Cause:** `fetch` gives no upload progress, and no `AbortController` is wired to Cancel.
 - **Test:** Slow 3G, a 20 MB file, press Cancel, then check the network tab and the server record.
 - **Spot:** `await api.upload(file)` with no `signal` and no progress handler.
@@ -134,7 +134,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 
 ### UP-C2. `File` object stored in serialised state
 - **Bug:** After a reload or a step change, the form says a file is attached, but the payload holds `{}`.
-- **Cause:** `File` has no enumerable own properties, so `JSON.stringify` gives `{}`. This happens with localStorage-backed state, query keys, and JSON-cloned form state.
+- **Cause:** `File` has no enumerable own properties, so `JSON.stringify` gives `{}`. This affects localStorage-backed state, query keys, and JSON-cloned form state.
 - **Test:** Attach a file, move between wizard steps, reload, and inspect the request.
 - **Spot:** A `File` inside `useStorage`, a query key, or `JSON.parse(JSON.stringify(values))`.
 - **Fix:** Keep the `File` in a `shallowRef` outside persisted state, and persist only the uploaded ID.
@@ -149,7 +149,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Sources:** [TanStack Query: Invalidations from mutations](https://tanstack.com/query/latest/docs/framework/vue/guides/invalidations-from-mutations)
 
 ### UP-C4. Long, unusual or unicode filename breaks the file chip or the server
-- **Bug:** A 200-character name pushes "Remove" off the card. `报价单 (最终版).pdf`, a name with `:`, or a name starting with `.` or `-` is rejected or mangled by the server. Long text in general is DS-A1 and DS-A6, and filenames built from user text are IN-H4; this item covers the upload chip and the round trip.
+- **Bug:** A 200-character name pushes "Remove" off the card. `报价单 (最终版).pdf`, a name with `:`, or a name starting with `.` or `-` is rejected or mangled by the server. DS-A1 and DS-A6 cover long text in general. IN-H4 covers filenames built from user text. This item covers the upload chip and the round trip.
 - **Cause:** No truncation on the chip, and the server sanitises names differently from how the client displays them.
 - **Test:** A 255-byte name, emoji, RTL text, `a:b.pdf`, `-x.pdf`, `..pdf`.
 - **Spot:** A file chip with no `min-w-0 truncate`; the server's file list matched to the local `file.name`.
@@ -165,7 +165,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Cause:** A hand-written `split('\n').map(l => l.split(','))`.
 - **Test:** CSV UTF-8 from Excel (with BOM), de-DE Excel (`;`), Windows CRLF, a trailing newline, and quoted fields that hold commas and newlines.
 - **Spot:** `split('\n')`, `split(',')`, or a regex-based CSV parser in import code.
-- **Fix:** A real parser with delimiter auto-detection and `skipEmptyLines`. Strip the BOM explicitly (Papa Parse exposes `BYTE_ORDER_MARK` but its docs don't say it strips it, so verify).
+- **Fix:** Use a real parser with delimiter auto-detection and `skipEmptyLines`. Strip the BOM explicitly (Papa Parse exposes `BYTE_ORDER_MARK` but its docs don't say it strips it, so verify).
 - **Sources:** [Papa Parse docs](https://www.papaparse.com/docs)
 
 ### UP-D2. Import errors don't say which row
@@ -173,5 +173,5 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 - **Cause:** Errors are reported without a location, or with the array index as the row number.
 - **Test:** Put a bad value on file line 37 and check that the message says line 37.
 - **Spot:** `errors.map((e, i) => ...)` using the array index as the row number.
-- **Fix:** Report the 1-based file line, the column, and the value, and keep the user's file so they can fix it and retry.
+- **Fix:** Report the 1-based file line, column, and value. Keep the user's file so they can fix it and retry.
 - **Sources:** [NN/g: Error-message guidelines](https://www.nngroup.com/articles/error-message-guidelines/)
