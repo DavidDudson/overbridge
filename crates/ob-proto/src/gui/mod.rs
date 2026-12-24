@@ -591,9 +591,96 @@ pub struct WorkRow {
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub kind: Option<String>,
     pub updated_at: String,
+    /// Who holds the item: a GitHub login or a Jira display name. Absent when no one does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// The item's pull request, an open one over a merged one; absent when none is linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<WorkPr>,
+    /// The unfinished items waiting on this one; only served, and absent when none are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frees: Option<Frees>,
     /// Where the row sits in the served list; absent from the cache file and from a server that predates it.
     #[serde(flatten)]
     pub ranking: Option<Ranking>,
+}
+
+open_enum! {
+    /// Where a work item's pull request stands.
+    WorkPrState {
+        Open => "open",
+        Draft => "draft",
+        Merged => "merged",
+    }
+}
+
+open_enum! {
+    /// The CI of a pull request's head, `CodeRabbit` left out.
+    WorkChecks {
+        Success => "success",
+        Failure => "failure",
+        Pending => "pending",
+    }
+}
+
+open_enum! {
+    /// Where one reviewer stands.
+    ReviewerState {
+        Requested => "requested",
+        Approved => "approved",
+        Changes => "changes",
+        Commented => "commented",
+        // the approval was dismissed, or they were asked again after approving
+        Reapprove => "reapprove",
+    }
+}
+
+/// The pull request of a work item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkPr {
+    pub number: u64,
+    pub url: String,
+    pub state: WorkPrState,
+    /// Absent when the head has no checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<WorkChecks>,
+    /// The branch cannot be merged as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conflict: bool,
+    /// People and teams; bots are left out.
+    pub reviewers: Vec<WorkReviewer>,
+    /// The first comment of each unresolved review thread.
+    pub unresolved: Vec<WorkComment>,
+}
+
+/// One reviewer of a work item's pull request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkReviewer {
+    pub login: String,
+    pub state: ReviewerState,
+    /// When they last reviewed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+/// An unresolved review comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkComment {
+    pub author: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    /// Cut to its first 300 characters.
+    pub body: String,
+}
+
+/// How much work waits on an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Frees {
+    /// Items it blocks itself.
+    pub direct: usize,
+    /// Items it blocks itself or through others.
+    pub total: usize,
 }
 
 /// A served row's place in pick-up order, and why.
@@ -1093,6 +1180,9 @@ pub struct RepoDiff {
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// Why this repo could not be read; `diff` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /view/diff/<ws>`.

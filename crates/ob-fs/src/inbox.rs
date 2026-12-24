@@ -4,7 +4,8 @@ use std::fs::{self, DirBuilder};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 
 use crate::{LockError, Pace, write_atomic_mode};
 
@@ -16,6 +17,191 @@ const LOCK_POLL: Duration = Duration::from_millis(10);
 #[must_use]
 pub fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("inbox").join(format!("{ws}.json"))
+}
+
+/// Each category with its priority (lower acts first) and what it can wake a workspace for.
+const CHECK_RESULT: (&str, u8) = ("check-result", 3);
+const CATEGORIES: [(&str, u8, Option<WakeClass>); 7] = [
+    ("conflict", 0, Some(WakeClass::Task)),
+    ("ci-failure", 1, Some(WakeClass::Task)),
+    ("message", 1, None),
+    ("review-feedback", 2, Some(WakeClass::Task)),
+    (CHECK_RESULT.0, CHECK_RESULT.1, Some(WakeClass::Check)),
+    ("next-stack", 5, Some(WakeClass::Task)),
+    ("info", 6, None),
+];
+
+/// The priority of `category`; none for a category this build does not know.
+#[must_use]
+pub fn priority_of(category: &str) -> Option<u8> {
+    CATEGORIES
+        .iter()
+        .find_map(|(name, priority, _)| (*name == category).then_some(*priority))
+}
+
+/// One inbox event, in the key order the inbox file keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "category and priority come from CATEGORIES, so only constructors set them"
+)]
+pub struct Event {
+    pub id: String,
+    category: String,
+    priority: u8,
+    pub at_ms: u64,
+    pub summary: String,
+    pub body: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempts: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gave_up_at_ms: Option<u64>,
+    /// Fields another writer added.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Event {
+    #[must_use]
+    pub fn category(&self) -> &str {
+        &self.category
+    }
+
+    /// Lower acts first.
+    #[must_use]
+    pub const fn priority(&self) -> u8 {
+        self.priority
+    }
+
+    /// An unread event; none for a category this build does not know.
+    #[must_use]
+    pub fn new(
+        id: String,
+        category: &str,
+        at_ms: u64,
+        summary: String,
+        body: String,
+    ) -> Option<Self> {
+        Some(Self {
+            id,
+            category: category.to_owned(),
+            priority: priority_of(category)?,
+            at_ms,
+            summary,
+            body,
+            report_path: None,
+            read_at_ms: None,
+            attempts: None,
+            retry_at_ms: None,
+            gave_up_at_ms: None,
+            extra: Map::new(),
+        })
+    }
+
+    /// The result of a queued check.
+    #[must_use]
+    pub fn check_result(
+        id: String,
+        at_ms: u64,
+        summary: String,
+        body: String,
+        report_path: Option<String>,
+    ) -> Self {
+        Self {
+            id,
+            category: CHECK_RESULT.0.to_owned(),
+            priority: CHECK_RESULT.1,
+            at_ms,
+            summary,
+            body,
+            report_path,
+            read_at_ms: None,
+            attempts: None,
+            retry_at_ms: None,
+            gave_up_at_ms: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+/// The event in `value`: none when its category is unknown or a required field is missing or of the wrong type. A number
+/// that is not a whole non-negative one is read as absent.
+fn parse_event(value: &Value) -> Option<Event> {
+    let mut extra = value.as_object()?.clone();
+    let mut take = |key: &str| extra.shift_remove(key);
+    let text = |found: Option<Value>| found.and_then(|value| value.as_str().map(str::to_owned));
+    let number = |found: Option<Value>| found.and_then(|value| value.as_u64());
+    let category = text(take("category"))?;
+    let priority = priority_of(&category)?;
+    let _stored = take("priority");
+
+    Some(Event {
+        id: text(take("id"))?,
+        category,
+        priority,
+        at_ms: number(take("atMs"))?,
+        summary: text(take("summary"))?,
+        body: text(take("body")).unwrap_or_default(),
+        report_path: text(take("reportPath")),
+        read_at_ms: number(take("readAtMs")),
+        attempts: number(take("attempts")),
+        retry_at_ms: number(take("retryAtMs")),
+        gave_up_at_ms: number(take("gaveUpAtMs")),
+        extra,
+    })
+}
+
+/// The events of `ws` that this build understands.
+#[must_use]
+pub fn read(meta: &Path, ws: &str) -> Vec<Event> {
+    events(&path(meta, ws))
+        .iter()
+        .filter_map(parse_event)
+        .collect()
+}
+
+/// Apply `change` to the events of `ws` under the lock.
+///
+/// An event this build does not understand is kept as it is, and a file left with no event is removed. False when the lock
+/// was not got or the file was not written.
+#[must_use]
+pub fn update(
+    meta: &Path,
+    ws: &str,
+    pace: &impl Pace,
+    change: impl FnOnce(Vec<Event>) -> Vec<Event>,
+) -> bool {
+    let file = path(meta, ws);
+    let Some(_lock) = lock(&file, pace) else {
+        return false;
+    };
+    let mut known = Vec::new();
+    let mut unknown = Vec::new();
+
+    for value in events(&file) {
+        match parse_event(&value) {
+            Some(event) => known.push(event),
+            None => unknown.push(value),
+        }
+    }
+    let next: Result<Vec<Value>, _> = change(known).iter().map(serde_json::to_value).collect();
+    let Ok(mut next) = next else {
+        return false;
+    };
+    next.append(&mut unknown);
+
+    if next.is_empty() {
+        fs::remove_file(&file).is_ok() || !file.exists()
+    } else {
+        save(&file, &next)
+    }
 }
 
 fn is_unread(event: &Value) -> bool {
@@ -121,11 +307,10 @@ pub enum WakeClass {
 /// The class of an event of `category`; none for one that wakes nothing.
 #[must_use]
 pub fn wake_class(category: &str) -> Option<WakeClass> {
-    match category {
-        "check-result" => Some(WakeClass::Check),
-        "conflict" | "ci-failure" | "review-feedback" | "next-stack" => Some(WakeClass::Task),
-        _ => None,
-    }
+    CATEGORIES
+        .iter()
+        .find(|(name, ..)| *name == category)
+        .and_then(|(.., class)| *class)
 }
 
 /// An unread event that can wake its workspace.
@@ -271,8 +456,12 @@ fn save(file: &Path, events: &[Value]) -> bool {
 /// What an automatic producer tells a workspace.
 #[derive(Debug, Clone, Copy)]
 pub enum Notice {
-    /// A task from the watch: CI, a conflict or a review comment.
+    /// A task from the watch, such as review comments.
     Task,
+    /// The watch found a merge conflict.
+    Conflict,
+    /// The watch found red CI.
+    Ci,
     /// The user asked for a proposal to change.
     Proposal,
     /// Something overbridge did to the workspace.
@@ -282,12 +471,14 @@ pub enum Notice {
 }
 
 impl Notice {
-    const fn category(self) -> (&'static str, u8, &'static str) {
+    const fn category(self) -> (&'static str, &'static str) {
         match self {
-            Self::Task => ("review-feedback", 2, "a task from the overbridge watch"),
-            Self::Proposal => ("review-feedback", 2, "a change to your proposal"),
-            Self::Info => ("info", 6, "a notice from overbridge"),
-            Self::Message => ("message", 1, "a message sent with overbridge send"),
+            Self::Task => ("review-feedback", "a task from the overbridge watch"),
+            Self::Conflict => ("conflict", "a task from the overbridge watch"),
+            Self::Ci => ("ci-failure", "a task from the overbridge watch"),
+            Self::Proposal => ("review-feedback", "a change to your proposal"),
+            Self::Info => ("info", "a notice from overbridge"),
+            Self::Message => ("message", "a message sent with overbridge send"),
         }
     }
 }
@@ -330,20 +521,26 @@ fn epoch_ms(pace: &impl Pace) -> u64 {
         .unwrap_or(0)
 }
 
-/// Add a notice to `ws`'s inbox; false when it was not written.
+/// Whether the inbox of `ws` holds an event with this `id`.
 #[must_use]
-pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
+pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
+    events(&path(meta, ws))
+        .iter()
+        .any(|event| text_of(event, "id") == id)
+}
+
+/// Add a notice to `ws`'s inbox and answer its id; none when it was not written.
+#[must_use]
+pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> Option<String> {
     let file = path(meta, ws);
-    let Some(_lock) = lock(&file, pace) else {
-        return false;
-    };
+    let _lock = lock(&file, pace)?;
     let now_ms = epoch_ms(pace);
-    let (category, priority, summary) = notice.category();
+    let (category, summary) = notice.category();
     let mut held = events(&file);
     let id = format!("{category}-{now_ms}-{}", held.len());
 
     let mut event = json!({
-        "id": id, "category": category, "priority": priority, "atMs": now_ms,
+        "id": id, "category": category, "priority": priority_of(category), "atMs": now_ms,
         "summary": summary, "body": body,
     });
     // a delivery may cut a long message, so keep a whole copy the workspace can read
@@ -354,7 +551,7 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
             .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
             && fs::write(&report, body).is_ok();
         if !kept {
-            return false;
+            return None;
         }
         if let Some(fields) = event.as_object_mut() {
             fields.insert("reportPath".to_owned(), json!(report));
@@ -362,7 +559,7 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     }
     held.push(event);
 
-    save(&file, &held)
+    save(&file, &held).then_some(id)
 }
 
 /// A message longer than this is also written to a file, named in the event.
@@ -445,7 +642,7 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
         let body = "y".repeat(2000);
 
-        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace));
+        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace).is_some());
         let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
             .unwrap()
             .unwrap();
@@ -475,7 +672,7 @@ mod tests {
     fn a_pushed_notice_is_taken_with_its_body() {
         let meta = tempfile::tempdir().unwrap();
 
-        assert!(push(meta.path(), "w1", Notice::Task, "fix CI", &SystemPace));
+        assert!(push(meta.path(), "w1", Notice::Task, "fix CI", &SystemPace).is_some());
 
         let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9).unwrap();
         assert_eq!(
@@ -550,6 +747,56 @@ mod tests {
                 .as_deref(),
             Some("[info] late")
         );
+    }
+
+    #[test]
+    fn a_rewrite_keeps_messages_and_events_it_does_not_understand() {
+        let meta = tempfile::tempdir().unwrap();
+        let held = |id: &str, category: &str| json!({"id": id, "category": category, "priority": 1, "atMs": 1, "summary": "s", "body": "", "new": 1});
+        seed(
+            meta.path(),
+            &json!([held("a", "later-kind"), held("b", "message")]),
+        );
+
+        assert!(update(meta.path(), "w1", &SystemPace, |all| all));
+
+        assert_eq!(
+            events(&path(meta.path(), "w1")),
+            [held("b", "message"), held("a", "later-kind")]
+        );
+    }
+
+    #[test]
+    fn an_event_is_written_in_the_typescript_key_order() {
+        let meta = tempfile::tempdir().unwrap();
+        let mut event = Event::check_result(
+            "check-result:b:x".into(),
+            5,
+            "sum".into(),
+            "body".into(),
+            Some("/r.txt".into()),
+        );
+        event.attempts = Some(1);
+
+        assert!(update(meta.path(), "w1", &SystemPace, |_| vec![
+            event.clone()
+        ]));
+
+        assert_eq!(
+            fs::read_to_string(path(meta.path(), "w1")).unwrap(),
+            "{\"events\":[{\"id\":\"check-result:b:x\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5,\"summary\":\"sum\",\"body\":\"body\",\"reportPath\":\"/r.txt\",\"attempts\":1}]}\n"
+        );
+        assert_eq!(read(meta.path(), "w1"), [event]);
+    }
+
+    #[test]
+    fn an_emptied_inbox_removes_its_file() {
+        let meta = tempfile::tempdir().unwrap();
+        seed(meta.path(), &json!([event("a", 6, "s")]));
+
+        assert!(update(meta.path(), "w1", &SystemPace, |_| Vec::new()));
+
+        assert!(!path(meta.path(), "w1").exists());
     }
 
     #[test]

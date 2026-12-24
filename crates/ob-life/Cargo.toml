@@ -23,6 +23,7 @@ ob-gh = { path = "../ob-gh" }
 ob-guard = { path = "../ob-guard" }
 ob-git = { path = "../ob-git" }
 ob-history-native = { path = "../ob-history-native" }
+ob-inbox = { path = "../ob-inbox" }
 ob-launch = { path = "../ob-launch" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }

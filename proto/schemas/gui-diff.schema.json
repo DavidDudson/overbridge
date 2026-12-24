@@ -224,6 +224,13 @@
           "description": "The text of `git diff`.",
           "type": "string"
         },
+        "error": {
+          "description": "Why this repo could not be read; `diff` is then empty.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "notes": {
           "anyOf": [
             {

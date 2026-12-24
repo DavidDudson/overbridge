@@ -2055,6 +2055,43 @@
       "description": "Push an event to this workspace's inbox."
     },
     {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "unread",
+          "description": "Only the unread events",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "inbox_ls",
+      "cli": [
+        "inbox",
+        "ls"
+      ],
+      "description": "Every inbox event of this workspace, read and unread, most urgent first. Marks nothing."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "timeout",
+          "description": "Seconds to wait; default 300, at most 540",
+          "type": "number",
+          "example": 300
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "inbox_wait",
+      "cli": [
+        "inbox",
+        "wait"
+      ],
+      "description": "Wait in one call for this workspace's next inbox events: returns what is unread now, else the first that arrive, or nothing at the limit. Marks what it returns read."
+    },
+    {
       "positionals": [
         {
           "name": "component",

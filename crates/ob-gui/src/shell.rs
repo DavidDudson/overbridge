@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
-    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, Stateful,
-    Subscription, Task, WeakEntity, Window, div, px, rgb,
+    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
+    Stateful, Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
@@ -15,9 +15,11 @@ use gpui::{
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
+use ob_gui_api::{
+    Activity, Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name,
+};
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::{DiffPane, Effect, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -30,7 +32,7 @@ use crate::chords::{
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, Outcome};
+use crate::controller::{Controller, OPEN_PALETTE, Outcome};
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
@@ -41,9 +43,10 @@ use crate::frame_stats::FrameStats;
 use crate::key_groups::Place;
 use crate::lines_view;
 use crate::options::Options;
+use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
-use crate::palette_view::{self, PAD};
+use crate::palette_model::{self, Choice};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
@@ -63,6 +66,10 @@ use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
+/// The space around the shell's own messages.
+const PAD: f32 = 8.0;
+/// How many palette choices show under "Recent".
+const RECENTS: usize = 5;
 /// The palette command that shows the shortcuts sheet.
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 /// How far one move key scrolls the shortcuts sheet.
@@ -155,6 +162,12 @@ enum Overlay {
     Tab(Tab),
 }
 
+/// An opened command palette.
+struct PaletteState {
+    choices: BTreeMap<String, Choice>,
+    _picked: Subscription,
+}
+
 /// What is drawn over the whole window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cover {
@@ -191,6 +204,10 @@ pub(crate) struct Shell {
     notices: Entity<NoticeStack>,
     /// Runs a notice's Go there.
     _chosen: Subscription,
+    /// The command palette last opened, and what each of its entries does.
+    palette: Option<PaletteState>,
+    /// The ids of the palette entries chosen since the window opened, newest first.
+    recents: Vec<SharedString>,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -287,6 +304,8 @@ impl Shell {
         Self {
             notices,
             _chosen: chosen,
+            palette: None,
+            recents: Vec::new(),
             list_state: launch.settings.sock.as_ref().map_or_else(
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
@@ -732,7 +751,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if !self.turns_focused() || self.controller.palette().is_some() {
+        if !self.turns_focused() {
             return false;
         }
         let Some(top) = self.top.as_mut() else {
@@ -824,9 +843,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.controller.palette().is_some() {
-            return;
-        }
         self.cover = Cover::None;
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
@@ -868,7 +884,7 @@ impl Shell {
     /// Whether a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
-        let popup = self.controller.palette().is_some() || self.controller.prompt().is_some();
+        let popup = self.controller.prompt().is_some();
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
@@ -1314,19 +1330,176 @@ impl Shell {
     /// Whether the top pane used `key`: the pane's keys go to it while it has the keyboard.
     fn route_to_top(&mut self, key: &Key) -> bool {
         self.top_focused
-            && self.controller.palette().is_none()
             && self
                 .top
                 .as_mut()
                 .is_some_and(|top| top.host.key(key) == KeyOutcome::Consumed)
     }
 
-    /// A palette choice of a button goes to the pane that is open; with none it is only logged.
-    /// The command palette while it is open.
-    fn palette_layer(&self) -> Option<impl IntoElement + use<'_>> {
-        self.controller
-            .palette()
-            .map(|palette| palette_view::view(palette, &self.theme))
+    /// Ctrl-K, taken before any pane so a focused terminal never sees it.
+    fn on_palette_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let key = key_of(&event.keystroke);
+        if key_name(&key) != OPEN_PALETTE {
+            return false;
+        }
+        self.open_palette(window, cx);
+        true
+    }
+
+    fn open_palette(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.controller.disarm();
+        if self.cover == Cover::Shortcuts {
+            self.cover = Cover::None;
+        }
+        let leader = self.controller.leader_name();
+        let workspaces = self.controller.workspaces();
+        let listed: Vec<_> = workspaces
+            .cards()
+            .iter()
+            .map(|card| (card.ws.as_str(), card.iceboxed))
+            .collect();
+        let (commands, buttons) = self.controller.commands();
+        let model = palette_model::model(&palette_model::State {
+            here: self.place(),
+            leader: leader.as_deref(),
+            workspaces: &listed,
+            focused: workspaces.focused().is_some(),
+            cursor: if workspaces.on_fold() {
+                palette_model::Cursor::Fold
+            } else if workspaces.selected().is_some() {
+                palette_model::Cursor::Card
+            } else {
+                palette_model::Cursor::Nowhere
+            },
+            typing: self.typing(),
+            tabs: workspaces.tabs().len(),
+            waiting: workspaces
+                .cards()
+                .iter()
+                .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
+                .count(),
+            covered: self.overlay != Overlay::None,
+            setup: palette_model::Setup {
+                chat: self.chat.enabled,
+                editor: std::env::var_os("OB_GUI_EDIT").is_some_and(|file| !file.is_empty()),
+            },
+            commands,
+            buttons,
+        });
+        let palette = cx.new(|cx| {
+            CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
+                .without_new_thread()
+        });
+        let picked = cx.subscribe_in(&palette, window, |_, _, chosen, window, cx| {
+            let command_palette::Chosen::Entry(id) = chosen else {
+                return;
+            };
+            let id = id.clone();
+            let shell = cx.entity();
+            // the dialog gives the keyboard back as it closes, so the choice runs after that
+            window.defer(cx, move |window, cx| {
+                shell.update(cx, |shell, cx| shell.run_entry(&id, window, cx));
+            });
+        });
+        self.palette = Some(PaletteState {
+            choices: model.choices,
+            _picked: picked,
+        });
+        CommandPalette::open(&palette, window, cx);
+    }
+
+    /// Does what the palette entry `id` stands for.
+    fn run_entry(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(choice) = self
+            .palette
+            .take()
+            .and_then(|mut palette| palette.choices.remove(id.as_ref()))
+        else {
+            return;
+        };
+        self.recents.retain(|recent| recent != id);
+        self.recents.insert(0, id.clone());
+        self.recents.truncate(RECENTS);
+        self.notice = None;
+        if matches!(choice, Choice::Command(Target::Tab(_))) || id.starts_with("ws:") {
+            self.cover = Cover::None;
+        }
+        match choice {
+            Choice::Key(key) => self.replay(&key, window, cx),
+            Choice::List(key) => self.press_in_list(&key, window, cx),
+            Choice::Command(Target::Tab(name)) => {
+                if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab))
+                {
+                    self.toggle_tab(tab, window, cx);
+                }
+            }
+            Choice::Command(target) => {
+                let outcome = self.controller.choose(target);
+                self.carry_out(outcome, cx);
+            }
+            // its number as the list is now, which may not be the one the entry showed
+            Choice::Workspace(ws) => match self.number_of(&ws) {
+                Some(number) => self.replay(&format!("alt-{number}"), window, cx),
+                None => self.go_to(&ws, window, cx),
+            },
+        }
+        cx.notify();
+    }
+
+    /// The Alt chord's number for `ws`, when it has one.
+    fn number_of(&self, ws: &str) -> Option<usize> {
+        (1..=9)
+            .zip(
+                self.controller
+                    .workspaces()
+                    .cards()
+                    .iter()
+                    .filter(|card| !card.iceboxed),
+            )
+            .find_map(|(number, card)| (card.ws == ws).then_some(number))
+    }
+
+    /// Presses `key` as if it were typed with the keyboard on the window.
+    fn replay(&mut self, key: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(keystroke) = palette_model::keystroke(key) else {
+            return;
+        };
+        let event = KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        };
+        // the button key that follows is taken wherever the keyboard is, so the leader leaves it there
+        if self.on_leader(&event, cx) {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        if !(self.on_pane_chord(&event, window, cx) || self.on_tab_chord(&event, window, cx)) {
+            self.on_key(&event, window, cx);
+        }
+    }
+
+    /// Presses a workspace list key, whatever pane has the keyboard.
+    fn press_in_list(&mut self, key: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(keystroke) = palette_model::keystroke(key) else {
+            return;
+        };
+        self.cover = Cover::None;
+        self.overlay = Overlay::None;
+        self.focus_top(false);
+        self.focus_turns(false);
+        window.focus(&self.focus, cx);
+        self.press_list(
+            &key_of(&keystroke),
+            keystroke.key_char.as_deref(),
+            window,
+            cx,
+        );
     }
 
     /// The line under the workspace list.
@@ -1451,6 +1624,25 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.switch_scope(workspace, scope);
+        self.focus_top(false);
+        self.focus_turns(false);
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// A click on the diff's bar or file list.
+    fn pick_in_diff(
+        &mut self,
+        workspace: &str,
+        pick: Pick,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(pane) = self.diffs.get(workspace) {
+            pane.pick(pick);
+        }
+        self.focus_top(false);
+        self.focus_turns(false);
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -1532,7 +1724,16 @@ impl Shell {
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
             *last = format!("Turn {}", turn.clock);
         }
-        let body = pane.view();
+        let picker = cx.weak_entity();
+        let diff_of = workspace.to_owned();
+        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
+            picker
+                .update(cx, |shell, cx| {
+                    shell.pick_in_diff(&diff_of, pick, window, cx);
+                })
+                .unwrap_or_default();
+        });
+        let body = pane.view_picking(&on_pick);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
@@ -1727,7 +1928,7 @@ impl Shell {
     /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
     /// when the key was part of the chord.
     fn on_leader(&mut self, event: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
-        if self.overlay != Overlay::None || self.controller.palette().is_some() {
+        if self.overlay != Overlay::None {
             return false;
         }
         let key = key_of(&event.keystroke);
@@ -1752,37 +1953,34 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.cover == Cover::Gallery
-            && self.controller.palette().is_none()
-            && key.name == "escape"
-        {
+        if self.cover == Cover::Gallery && key.name == "escape" {
             self.cover = Cover::None;
             cx.notify();
             return;
         }
+        if self.controller.prompt().is_some() {
+            self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+            return;
+        }
         if self.overlay == Overlay::Composer
-            && self.controller.palette().is_none()
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
         {
             cx.notify();
             return;
         }
         if self.overlay == Overlay::Review
-            && self.controller.palette().is_none()
             && self.review_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
         }
         if self.overlay == Overlay::Proposals
-            && self.controller.palette().is_none()
             && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
         }
         if let Some(tab) = self.open_tab()
-            && self.controller.palette().is_none()
             && self.tab_key(tab, &key, window, cx)
         {
             cx.notify();
@@ -1796,8 +1994,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.controller.palette().is_none()
-            && self.open_tab().is_none()
+        if self.open_tab().is_none()
             && let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
@@ -1805,10 +2002,21 @@ impl Shell {
             cx.notify();
             return;
         }
+        self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+    }
+
+    /// Gives `key` to the workspace list, and the keyboard to the tab it leaves open.
+    fn press_list(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.notice = None;
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
-        let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
+        let outcome = self.controller.press(key, text);
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
@@ -1821,6 +2029,7 @@ impl Shell {
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()
+            && self.controller.prompt().is_none()
         {
             self.focus_tab(window, cx);
         }
@@ -1865,13 +2074,20 @@ impl Shell {
             window.set_window_title(&title);
             self.title = title;
         }
+        let above = if self.top.is_some() {
+            self.section.top_height
+        } else {
+            0
+        };
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
             pane.resized(Size {
                 width: u32::from(window.viewport_size().width),
                 height: u32::from(window.viewport_size().height)
-                    .saturating_sub(u32::from(DIFF_HEADER)),
+                    .saturating_sub(u32::from(size::TITLE_BAR))
+                    .saturating_sub(u32::from(DIFF_HEADER))
+                    .saturating_sub(u32::from(above)),
             });
         }
     }
@@ -1900,7 +2116,6 @@ impl Shell {
             && !self.turns_focused()
             && self.overlay == Overlay::None
             && self.cover == Cover::None
-            && self.controller.palette().is_none()
     }
 
     /// The workspace list; it shows its cursor only while it has the keyboard.
@@ -2003,7 +2218,12 @@ impl Shell {
             .track_focus(&self.focus)
             .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_shortcuts(event, window, cx)
+                // an open prompt takes every key, so no chord can carry the keyboard away from it
+                if this.controller.prompt().is_some() {
+                    return;
+                }
+                if this.on_palette_key(event, window, cx)
+                    || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, cx)
                     || this.on_pane_chord(event, window, cx)
                     || this.on_tab_chord(event, window, cx)
@@ -2022,7 +2242,6 @@ impl Shell {
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
-            .children(self.palette_layer())
             .into_any_element()
     }
 }
@@ -2030,7 +2249,7 @@ impl Shell {
 /// A text field that can be open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
-    /// The palette or the new-workspace prompt.
+    /// The new-workspace prompt.
     Popup,
     /// A note on a review chunk.
     Note,
@@ -2051,7 +2270,7 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
 }
 
 /// The key a keystroke names, with the modifiers held.
-fn key_of(keystroke: &gpui::Keystroke) -> Key {
+pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
         (keystroke.modifiers.shift, Modifiers::SHIFT),
@@ -2148,9 +2367,72 @@ impl Render for Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
+    use ob_gui_api::Workspaces;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[gpui::test]
+    fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let reborrowed = &*window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("ctrl-k");
+        cx.run_until_parked();
+        assert!(shell.read_with(cx, |shell, _| shell.palette.is_some()));
+
+        cx.simulate_input("keyboard shortcuts");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.cover),
+            Cover::Shortcuts
+        );
+
+        // over the shortcuts sheet
+        cx.simulate_keystrokes("ctrl-k");
+        cx.run_until_parked();
+        cx.simulate_input("new");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_input("ab");
+        cx.simulate_keystrokes("alt-s ctrl-k");
+        cx.simulate_input("c");
+
+        assert_eq!(
+            shell.read_with(cx, |shell, _| (
+                shell.cover,
+                shell.controller.prompt().map(str::to_owned)
+            )),
+            (Cover::None, Some("abc".to_owned()))
+        );
+    }
 
     #[test]
     fn what_focus_leaves_out_is_counted_in_files_and_lines() {

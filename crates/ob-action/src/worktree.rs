@@ -109,6 +109,9 @@ pub struct RepoDiff {
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// Why this repo could not be read; `diff` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /view/diff/<ws>`.
@@ -232,6 +235,7 @@ fn fingerprint(view: &DiffView) -> u64 {
     for repo in &view.repos {
         repo.repo.hash(&mut hasher);
         repo.diff.hash(&mut hasher);
+        repo.error.hash(&mut hasher);
     }
     view.held.hash(&mut hasher);
     hasher.finish()
@@ -325,6 +329,7 @@ impl<G: Git> DiffHost<G> {
                         diff: String::new(),
                         base: None,
                         notes: None,
+                        error: None,
                     });
                     continue;
                 }
@@ -332,12 +337,16 @@ impl<G: Git> DiffHost<G> {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };
-            let diff = self.diff_of(&dir, &revs)?;
+            let (diff, error) = match self.diff_of(&dir, &revs) {
+                Ok(diff) => (diff, None),
+                Err(failure) => (String::new(), Some(failure.to_string())),
+            };
             repos.push(RepoDiff {
                 repo: name,
                 diff,
                 base,
                 notes: None,
+                error,
             });
         }
         Ok(DiffView {
@@ -350,7 +359,8 @@ impl<G: Git> DiffHost<G> {
     /// is no object id, are left out.
     ///
     /// # Errors
-    /// The workspace name is not plain, its folder cannot be read, or git failed, as it does for a pruned tree.
+    /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare, as for a pruned tree, says
+    /// why in its own `error`.
     pub fn between(&self, ws: &str, trees: &[RepoTrees]) -> Result<Vec<RepoDiff>, Failure> {
         let object = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit());
         let dirs = self.repos(ws)?;
@@ -362,11 +372,16 @@ impl<G: Git> DiffHost<G> {
             if !object(&pair.base) || !object(&pair.against) {
                 continue;
             }
+            let (diff, error) = match self.diff_of(dir, &[&pair.base, &pair.against]) {
+                Ok(diff) => (diff, None),
+                Err(failure) => (String::new(), Some(failure.to_string())),
+            };
             repos.push(RepoDiff {
                 repo: name.clone(),
-                diff: self.diff_of(dir, &[&pair.base, &pair.against])?,
+                diff,
                 base: None,
                 notes: None,
+                error,
             });
         }
         Ok(repos)
@@ -827,6 +842,30 @@ mod tests {
         assert_eq!(
             small.patch(&stage("w", "r")),
             Err(Failure::new("the patch is larger than 8 bytes"))
+        );
+    }
+
+    #[test]
+    fn a_repo_git_cannot_read_reports_why_and_the_others_still_diff() {
+        let (root, host, _repo) = fixture();
+        let broken = root.path().join("w").join("broken");
+        std::fs::create_dir_all(&broken).expect("repo dir");
+        std::fs::write(broken.join(".git"), "gitdir: /nowhere\n").expect("write");
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert_eq!(
+            view.repos
+                .iter()
+                .map(|part| (
+                    part.repo.as_str(),
+                    part.diff.contains("+three"),
+                    part.error.is_some()
+                ))
+                .collect::<Vec<_>>(),
+            [("broken", false, true), ("r", true, false)]
         );
     }
 

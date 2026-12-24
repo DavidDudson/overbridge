@@ -4976,6 +4976,7 @@ dependencies = [
  "ob-gui-chat",
  "ob-gui-views",
  "ob-history-native",
+ "ob-inbox",
  "ob-job",
  "ob-life",
  "ob-lsp",
@@ -5147,6 +5148,7 @@ dependencies = [
  "ob-git",
  "ob-meter",
  "ob-prlist",
+ "ob-proto",
  "ob-spawn",
  "ob-stacks",
  "pretty_assertions",
@@ -5533,6 +5535,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-inbox"
+version = "5.1.0"
+dependencies = [
+ "ob-fs",
+ "ob-gh",
+ "ob-history",
+ "ob-proto",
+ "ob-task",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-job"
 version = "5.1.0"
 dependencies = [
@@ -5579,6 +5597,7 @@ dependencies = [
  "ob-git",
  "ob-guard",
  "ob-history-native",
+ "ob-inbox",
  "ob-launch",
  "ob-mux",
  "ob-proc",
@@ -5828,6 +5847,7 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-fs",
+ "ob-inbox",
  "ob-mux",
  "ob-pane",
  "ob-proc",
@@ -5984,6 +6004,7 @@ dependencies = [
  "ob-gh",
  "ob-git",
  "ob-history",
+ "ob-inbox",
  "ob-mux",
  "ob-pane",
  "ob-proc",
@@ -6256,6 +6277,7 @@ dependencies = [
  "ob-gui-diff",
  "ob-history",
  "ob-history-native",
+ "ob-inbox",
  "ob-localreview",
  "ob-mux",
  "ob-proc",
@@ -6320,6 +6342,7 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-fs",
+ "ob-inbox",
  "ob-pane",
  "ob-proc",
  "ob-proto",
@@ -6382,6 +6405,7 @@ dependencies = [
  "ob-gui-views",
  "ob-history",
  "ob-history-native",
+ "ob-inbox",
  "ob-job",
  "ob-launch",
  "ob-lsp",

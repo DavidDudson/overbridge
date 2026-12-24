@@ -64,7 +64,6 @@ pub mod version;
 mod view_apps;
 mod view_extra;
 mod view_run;
-mod wake_inbox;
 mod wake_live;
 mod wake_run;
 mod watch_facts;
