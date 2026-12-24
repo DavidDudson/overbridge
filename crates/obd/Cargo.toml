@@ -57,6 +57,7 @@ ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-watch = { path = "../ob-watch" }
+ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 sha1.workspace = true
 sha2.workspace = true

@@ -11,7 +11,15 @@
         "bug"
       ],
       "blockedBy": [],
-      "updatedAt": "2026-01-04T00:00:00Z"
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "rank": 1,
+      "ready": true,
+      "stream": 1,
+      "reasons": [
+        "ready",
+        "unblocks 1"
+      ],
+      "silenced": false
     },
     {
       "repo": "app",
@@ -32,7 +40,15 @@
       "epicTitle": "epic",
       "priority": 0,
       "type": "Story",
-      "updatedAt": "2026-01-05T00:00:00Z"
+      "updatedAt": "2026-01-05T00:00:00Z",
+      "rank": 2,
+      "ready": false,
+      "stream": 1,
+      "reasons": [
+        "in progress",
+        "priority p0"
+      ],
+      "silenced": false
     }
   ],
   "notes": [

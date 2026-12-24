@@ -519,6 +519,24 @@ pub struct WorkRow {
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub kind: Option<String>,
     pub updated_at: String,
+    /// Where the row sits in the served list; absent from the cache file and from a server that predates it.
+    #[serde(flatten)]
+    pub ranking: Option<Ranking>,
+}
+
+/// A served row's place in pick-up order, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Ranking {
+    /// 1 for the ticket to pick up next.
+    pub rank: usize,
+    /// To do, with every blocker done.
+    pub ready: bool,
+    /// Rows joined by blocker or parent links share a number.
+    pub stream: usize,
+    /// Why the row sits where it does, the deciding one first.
+    pub reasons: Vec<String>,
+    /// Muted by the user, with no mention since.
+    pub silenced: bool,
 }
 
 /// `GET /gui/worklist`.

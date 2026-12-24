@@ -494,7 +494,9 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
 /// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
 /// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Registry::default())
+    view_with(meta, path, probe, &Registry::default(), &|_| {
+        worklist::Facts::default()
+    })
 }
 
 /// The card rows the root config (the parsed `config.yml`, or null without one) describes.
@@ -514,6 +516,7 @@ pub fn view_with(
     path: &str,
     probe: Probe<'_>,
     look: &Registry,
+    facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
@@ -596,7 +599,12 @@ pub fn view_with(
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));
             model(&top::top(input))
         }
-        ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
+        ("worklist", None) => {
+            let mut input = caches::worklist(meta);
+
+            input.facts = facts(&input.cache.rows);
+            model(&worklist::worklist(input))
+        }
         ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),
         _ => Err(no_view()),
     }

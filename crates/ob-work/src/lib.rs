@@ -69,6 +69,7 @@ mod viewer;
 mod whip_plan;
 mod whoami;
 mod widths;
+mod worklist_facts;
 
 pub use decorators_list::decorate_list;
 pub use inbox::{CheckResultEvent, Delivery, delivery_of, mark_delivery, store_check_result};
@@ -76,6 +77,7 @@ pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
+pub use worklist_facts::worklist_facts;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
