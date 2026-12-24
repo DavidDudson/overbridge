@@ -84,3 +84,26 @@ fn what_the_writer_makes_of_fractional_times_loads() {
 
     assert_eq!(load(&file).err(), None);
 }
+
+#[test]
+fn the_task_rows_of_a_window_load() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let file = dir.path().join("perf.json");
+    std::fs::write(
+        &file,
+        r#"{"windows":{"1h":{"tasks":[{"ws":"a","left":2,"blocked":0,"acsMet":1,"acsSkipped":0,"acsOpen":3,"removed":true}]}}}"#,
+    )
+    .unwrap_or_else(|err| panic!("{err}"));
+
+    let views = load(&file).unwrap_or_else(|err| panic!("{err}"));
+    let row = views
+        .windows
+        .get("1h")
+        .and_then(|window| window.tasks.first())
+        .unwrap_or_else(|| panic!("no task row"));
+
+    assert_eq!(
+        (row.ws.as_str(), row.acs_met, row.removed),
+        ("a", 1.0, true)
+    );
+}

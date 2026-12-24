@@ -1,0 +1,45 @@
+exit 1
+overbridge: branch 5-fix-the-thing already exists; branch.unique is never, so a stack cannot use it
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      }
+    }
+  }
+}

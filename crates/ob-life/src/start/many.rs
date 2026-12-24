@@ -1,5 +1,4 @@
-//! `overbridge start <repo> <id>... --many [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude]
-//! [--zero-comments]`: one `overbridge start` child per item (see [`crate::start_many`] for the scheduling), one table of outcomes, exit 1 unless
+//! `overbridge start <repo> <id>... --many [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude]`: one `overbridge start` child per item (see [`crate::start_many`] for the scheduling), one table of outcomes, exit 1 unless
 //! every item started. The children are this program run again, so the state lock and git do the serialising.
 
 use std::collections::BTreeSet;
@@ -37,7 +36,6 @@ use crate::state::read_state_value;
 pub(super) struct ManyFlags<'flags> {
     pub(super) prompt: Option<&'flags str>,
     pub(super) agent: Option<&'flags str>,
-    pub(super) zero_comments: Option<bool>,
     pub(super) jobs: Option<&'flags str>,
     pub(super) wait_seconds: Option<&'flags str>,
     pub(super) stagger_seconds: Option<&'flags str>,
@@ -200,6 +198,8 @@ impl Program {
 struct Children<'run, 'ctx> {
     ctx: &'run mut Ctx<'ctx>,
     repo: &'run str,
+    /// The workspaces there were before the batch.
+    before: BTreeSet<String>,
     own: Vec<String>,
     extra: Vec<String>,
     limits: StartMany,
@@ -278,7 +278,21 @@ impl Roster for Children<'_, '_> {
         let names = ItemNames::new(block, &bare, path.as_deref()).ok()?;
         let name = names.workspace_name(id, self.repo).ok()?;
 
-        valid_name(&name).then_some(name)
+        // a child may have had to take a suffixed name: the one it made carries the item's topic
+        let topic = super::item_topic(self.repo, id);
+        let made = read_state_value(self.ctx).ok().flatten().and_then(|state| {
+            state
+                .get("workspaces")?
+                .as_object()?
+                .iter()
+                .find(|(ws, record)| {
+                    !self.before.contains(*ws)
+                        && record.get("topic").and_then(Value::as_str) == Some(topic.as_str())
+                })
+                .map(|(ws, _record)| ws.clone())
+        });
+
+        made.or_else(|| valid_name(&name).then_some(name))
     }
 
     fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault> {
@@ -348,16 +362,6 @@ pub(super) fn start_many(
         extra.extend(["--agent".to_owned(), agent.to_owned()]);
     }
 
-    if let Some(asked_for) = flags.zero_comments {
-        extra.push(
-            if asked_for {
-                "--zero-comments"
-            } else {
-                "--no-zero-comments"
-            }
-            .to_owned(),
-        );
-    }
     let options = Options {
         max: asked.jobs.unwrap_or_else(|| default_jobs(section.max_jobs)),
         wait_ms: asked
@@ -376,6 +380,7 @@ pub(super) fn start_many(
         let mut children = Children {
             ctx: &mut *ctx,
             repo,
+            before: before.clone(),
             own,
             extra,
             limits: section,
@@ -418,7 +423,6 @@ mod tests {
         let flags = ManyFlags {
             prompt: None,
             agent: None,
-            zero_comments: None,
             jobs: Some(text),
             wait_seconds: None,
             stagger_seconds: None,
@@ -439,7 +443,6 @@ mod tests {
         let flags = ManyFlags {
             prompt: None,
             agent: None,
-            zero_comments: None,
             jobs: None,
             wait_seconds: Some(text),
             stagger_seconds: Some(text),

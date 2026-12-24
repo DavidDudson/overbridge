@@ -243,7 +243,6 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
         name: ws,
         repos: &repos,
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
-        zero_comments: record.get("zeroComments").and_then(Value::as_bool),
     };
     let scaffolded = ob_ws::scaffold(&at, &facts, &warn);
 

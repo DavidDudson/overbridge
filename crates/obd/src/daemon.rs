@@ -695,7 +695,7 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
     let diff = core.diffs().zip(crate::diff_run::diff_of(path));
     let local = core.diffs().zip(crate::local_run::local_of(path));
     let answered = if let Some((handle, ws)) = diff {
-        crate::diff_run::answer(handle, ws, crate::diff_run::scope_of(query)).await
+        crate::diff_run::answer(handle, ws, query).await
     } else if let Some((handle, ws)) = local {
         local_view(handle, ws).await
     } else {
@@ -818,6 +818,9 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
 async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
+    if crate::perf_view::claims(rest) {
+        return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
+    }
     crate::view_run::answer(core.view()?, rest.to_owned()).await
 }
 

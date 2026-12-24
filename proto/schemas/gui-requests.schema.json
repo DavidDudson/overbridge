@@ -47,6 +47,15 @@
         "tainted": {
           "type": "boolean"
         },
+        "timeoutMs": {
+          "description": "How long an approved command may run. Absent from an older server.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "why": {
           "type": "string"
         },

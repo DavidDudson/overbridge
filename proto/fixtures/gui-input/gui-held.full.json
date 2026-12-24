@@ -1,0 +1,56 @@
+{
+  "ws": "app-review-7",
+  "env": {
+    "slug": "acme/app",
+    "pr": 7,
+    "head": "aaa111",
+    "status": "ready"
+  },
+  "held": {
+    "slug": "acme/app",
+    "pr": 7,
+    "head": "aaa111",
+    "at": "2026-01-04T00:00:00.000Z",
+    "summary": "one blocker",
+    "findings": [
+      {
+        "id": 0,
+        "severity": "change-requested",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 3,
+        "summary": "off by one",
+        "detail": "the loop skips the last row",
+        "suggestion": "use <=",
+        "keep": true
+      },
+      {
+        "id": 1,
+        "severity": "nit",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 9,
+        "summary": "name",
+        "detail": "",
+        "suggestion": "",
+        "keep": false
+      },
+      {
+        "id": 2,
+        "severity": "whim",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 3,
+        "summary": "off by one",
+        "detail": "the loop skips the last row",
+        "suggestion": "use <=",
+        "keep": true
+      }
+    ]
+  },
+  "listed": {
+    "head": "bbb222",
+    "base": "feat/a",
+    "at": 1767571200000
+  }
+}

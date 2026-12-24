@@ -10,6 +10,7 @@ use ob_gui_api::{
 use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
 
+use crate::changes::{Change, States};
 use crate::sidebar;
 
 /// What the window must do after a key press.
@@ -30,7 +31,7 @@ pub(crate) enum Outcome {
     Notice(String),
 }
 
-const OPEN_PALETTE: &str = "ctrl-k";
+pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
 /// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +41,17 @@ pub(crate) struct Leader {
 }
 
 impl Leader {
+    /// The chord as the keymap writes it, such as `ctrl-space`.
+    pub(crate) fn name(&self) -> String {
+        let modifier = if self.modifier == Modifiers::CTRL {
+            "ctrl"
+        } else {
+            "alt"
+        };
+
+        format!("{modifier}-{}", self.key)
+    }
+
     /// The chord `text` names; none for `off`, an empty value or anything else that is not a modifier and a key.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let (modifier, key) = text.trim().split_once('-')?;
@@ -67,6 +79,8 @@ pub(crate) struct Controller {
     workspaces: Workspaces,
     /// The cards as the server last told them.
     latest: Vec<Card>,
+    /// What each workspace was last seen in, so a notice tells only a change.
+    states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
     commands: Vec<Command>,
@@ -95,6 +109,7 @@ impl Controller {
         Self {
             workspaces: workspaces.with_open(sidebar::first_open()),
             latest: Vec::new(),
+            states: States::default(),
             held: None,
             commands,
             buttons: Vec::new(),
@@ -112,6 +127,10 @@ impl Controller {
     pub(crate) fn with_leader(mut self, leader: Option<Leader>) -> Self {
         self.leader = leader;
         self
+    }
+
+    pub(crate) fn leader_name(&self) -> Option<String> {
+        self.leader.as_ref().map(Leader::name)
     }
 
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
@@ -194,16 +213,30 @@ impl Controller {
     }
 
     /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
-    /// a sidebar leaves the list as it was and says why.
-    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(), String> {
+    /// a sidebar leaves the list as it was and says why. Returns whether any card changed, and what changed since the last
+    /// body as notices.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
-        self.latest = sidebar::cards(&sidebar, None);
+        self.workspaces.set_server(sidebar::server_facts(&sidebar));
+        let cards = sidebar::cards(&sidebar, None);
+        let changed = cards != self.latest;
+        self.latest = cards;
         let latest = &self.latest;
         self.held
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
         self.arrange();
 
-        Ok(())
+        Ok((changed, self.states.take_in(&sidebar)))
+    }
+
+    /// Drops what was seen, for a switch to another server: its first read posts nothing.
+    pub(crate) fn forget_states(&mut self) {
+        self.states = States::default();
+    }
+
+    /// Open and focus the workspace `ws`; false when it is gone.
+    pub(crate) fn open_workspace(&mut self, ws: &str) -> bool {
+        self.workspaces.open(ws).is_some()
     }
 
     /// Takes in a `GET /view/top/<ws>` body: its buttons become palette commands. A body that is not a top view leaves them as they were.
@@ -229,9 +262,14 @@ impl Controller {
         self.workspaces.open_next_waiting();
     }
 
-    /// Focus the tab at `index` (0-based).
-    pub(crate) fn goto_tab(&mut self, index: usize) {
-        self.workspaces.focus_tab(index);
+    /// Open the workspace numbered `index` (0-based).
+    pub(crate) fn goto_workspace(&mut self, index: usize) {
+        self.workspaces.open_at(index);
+    }
+
+    /// Open the next or the previous workspace.
+    pub(crate) fn step_workspace(&mut self, forward: bool) {
+        self.workspaces.open_step(forward);
     }
 
     pub(crate) const fn palette(&self) -> Option<&Palette> {
@@ -350,8 +388,6 @@ impl Controller {
             self.workspaces.open_selected();
         } else if action == Action::New {
             self.prompt = Some(String::new());
-        } else if action == Action::Expand {
-            self.workspaces.toggle_expand();
         } else if action == Action::Quit {
             return Outcome::Quit;
         } else if action == Action::Freeze {
@@ -431,6 +467,7 @@ mod tests {
                 waiting_since: None,
                 face: ob_gui_api::Face::default(),
                 block: None,
+                tasks: None,
             })
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
@@ -557,19 +594,6 @@ mod tests {
     }
 
     #[test]
-    fn space_expands_the_selected_card() {
-        let mut controller = controller();
-        press(&mut controller, "space", Modifiers::NONE, Some(" "));
-        let open = controller.workspaces().is_expanded("a");
-        press(&mut controller, "space", Modifiers::NONE, Some(" "));
-
-        assert_eq!(
-            (open, controller.workspaces().is_expanded("a")),
-            (true, false)
-        );
-    }
-
-    #[test]
     fn the_leader_chord_then_a_key_presses_that_button_of_the_open_tab() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
         controller.press(&key("j", Modifiers::NONE), None);
@@ -650,10 +674,20 @@ mod tests {
     }
 
     #[test]
+    fn neither_the_first_read_nor_an_unchanged_one_after_a_bad_read_tells_anything() {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let waiting = read(&[("a", "waiting-for-input")]);
+
+        assert_eq!(controller.apply_sidebar(&waiting), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar("not json").is_err(), true);
+        assert_eq!(controller.apply_sidebar(&waiting), Ok((false, Vec::new())));
+    }
+
+    #[test]
     fn a_card_under_the_pointer_changes_group_only_after_it_leaves() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let before = [("a", "working"), ("b", "working")];
-        let after = [("a", "working"), ("b", "waiting-for-input")];
+        let before = [("a", "burning-tokens"), ("b", "burning-tokens")];
+        let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
 
         assert_eq!(controller.hover("b", true), false);
@@ -666,9 +700,19 @@ mod tests {
     }
 
     #[test]
+    fn a_sidebar_read_says_whether_the_cards_changed() {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let one = read(&[("a", "burning-tokens")]);
+
+        assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&read(&[])), Ok((true, Vec::new())));
+    }
+
+    #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        controller.apply_sidebar(&read(&[("a", "working")]))?;
+        controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
 
         assert_eq!(controller.workspaces().selected().is_none(), true);
         press(&mut controller, "enter", Modifiers::NONE, None);
@@ -697,6 +741,7 @@ mod tests {
                 waiting_since: None,
                 face: ob_gui_api::Face::default(),
                 block: None,
+                tasks: None,
             }]),
             Vec::new(),
             true,
@@ -772,7 +817,7 @@ mod tests {
         press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(()));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
 
         let names: Vec<_> = controller
             .workspaces()
@@ -782,6 +827,21 @@ mod tests {
             .collect();
         assert_eq!(names, ["ws1", "ws2"]);
         assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
+        let mut controller = controller();
+
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+
+        let server = controller.workspaces().server();
+        assert_eq!(server.version.as_deref(), Some("1.2.3"));
+        assert_eq!(server.five_hour.map(|window| window.pct), Some(43));
+        assert_eq!(
+            server.weekly.map(|window| window.resets_at),
+            Some(1_760_300_000_000)
+        );
     }
 
     #[test]

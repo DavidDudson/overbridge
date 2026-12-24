@@ -11,6 +11,7 @@ mod event;
 mod gauge;
 mod group;
 mod label;
+mod limits;
 mod model;
 mod progress;
 mod registry;
@@ -26,16 +27,19 @@ pub use event::{
     WatchEvent,
 };
 pub use gauge::{Gauge, gauge_of};
-pub use group::{Block, Group, GroupFacts, Rank, group_of, order, rank_of};
+pub use group::{
+    Block, Group, GroupFacts, Rank, busy_headline, check_name, group_of, order, rank_of,
+};
 pub use label::{Headline, card_id, sidebar_label};
+pub use limits::{Limit, Limits};
 pub use model::{
     Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
     Watch,
 };
 pub use progress::{
     BarCell, Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus,
-    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Stage,
-    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells,
+    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState,
+    Segment, Stage, StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells, segments,
 };
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};

@@ -1,0 +1,538 @@
+{
+  "window": "24h",
+  "views": {
+    "at": 1000,
+    "idleDays": 3,
+    "idle": [
+      {
+        "ws": "old",
+        "idleDays": 4
+      },
+      {
+        "ws": "older",
+        "idleDays": 9,
+        "lastTurnAt": 50
+      }
+    ],
+    "windows": {
+      "24h": {
+        "dashboard": {
+          "sessions": 2,
+          "turns": 4,
+          "turnMs": 100,
+          "modelMs": 10,
+          "toolMs": 20,
+          "permissionMs": 3,
+          "permissions": 1,
+          "questionMs": 2,
+          "questions": 1,
+          "blockedMs": 30,
+          "idleMs": 40,
+          "awayMs": 7,
+          "toolCalls": 6,
+          "maxCallsPerTurn": 3,
+          "human": {
+            "prompts": 3,
+            "auto": 1,
+            "measured": 3,
+            "chars": 100,
+            "maxChars": 60,
+            "buckets": [
+              1,
+              2,
+              0,
+              0,
+              0
+            ],
+            "questionsAsked": 1,
+            "questionsAnswered": 1,
+            "questionsDeclined": 0,
+            "permissionsAsked": 1,
+            "permissionsAnswered": 0,
+            "permissionsDeclined": 1
+          },
+          "tools": {
+            "Read": {
+              "count": 4,
+              "ms": 20
+            },
+            "Bash": {
+              "count": 2,
+              "ms": 50
+            }
+          },
+          "bash": {
+            "git": {
+              "count": 1,
+              "ms": 5
+            },
+            "test": {
+              "count": 2,
+              "ms": 8
+            }
+          },
+          "checks": {
+            "lint": {
+              "count": 2,
+              "ms": 30
+            },
+            "test": {
+              "count": 1,
+              "ms": 70
+            }
+          },
+          "groups": {
+            "clippy": {
+              "count": 2,
+              "ms": 30,
+              "failed": 0,
+              "queuedMs": 4
+            },
+            "suite": {
+              "count": 1,
+              "ms": 70,
+              "failed": 1,
+              "queuedMs": 6
+            }
+          },
+          "skills": {
+            "rare": {
+              "count": 1,
+              "ms": 90
+            },
+            "often": {
+              "count": 5,
+              "ms": 10
+            }
+          },
+          "skillTokens": {
+            "a": {
+              "turns": 1,
+              "tokens": 10,
+              "usd": 0,
+              "priced": 0
+            },
+            "b": {
+              "turns": 2,
+              "tokens": 500,
+              "usd": 0.25,
+              "priced": 2
+            }
+          },
+          "tokens": {
+            "input": 100,
+            "output": 50,
+            "cacheCreate": 100,
+            "cacheRead": 800,
+            "thinking": 10,
+            "calls": 5,
+            "turns": 4,
+            "peakContext": 900,
+            "contextSum": 2000,
+            "sidechainCalls": 1
+          },
+          "cost": {
+            "usd": 3,
+            "priced": 2,
+            "unpriced": 1
+          },
+          "compaction": {
+            "count": 2,
+            "auto": 1,
+            "manual": 1,
+            "beforeSum": 600,
+            "afterSum": 100,
+            "measured": 2,
+            "gapTurns": 9,
+            "gaps": 2
+          },
+          "subagents": {
+            "count": 1,
+            "ms": 10,
+            "measured": 1,
+            "tokens": {
+              "input": 10,
+              "output": 5,
+              "cacheCreate": 20,
+              "cacheRead": 30
+            },
+            "cost": {
+              "usd": 0,
+              "priced": 0,
+              "unpriced": 1
+            }
+          }
+        },
+        "stages": [
+          {
+            "stage": "plan",
+            "entries": 1,
+            "wallMs": 5
+          },
+          {
+            "stage": "implement",
+            "entries": 1,
+            "wallMs": 9
+          }
+        ],
+        "reclaims": [
+          {
+            "ws": "alpha",
+            "count": 1,
+            "cpu": 1,
+            "sleptMs": 10,
+            "lastAt": 100,
+            "last": "vitest"
+          },
+          {
+            "ws": "beta",
+            "count": 2,
+            "memory": 2,
+            "slept": 2,
+            "sleptMs": 60,
+            "lastAt": 200,
+            "last": "tsc"
+          }
+        ],
+        "prs": [
+          {
+            "ws": "alpha",
+            "repo": "o/r",
+            "number": 1,
+            "state": "OPEN",
+            "turns": 2,
+            "unpricedTurns": 2,
+            "checkReruns": 0
+          },
+          {
+            "ws": "beta",
+            "repo": "o/r",
+            "number": 2,
+            "state": "MERGED",
+            "turns": 3,
+            "costUsd": 1.5,
+            "checkReruns": 1,
+            "commitsAfterOpen": 2,
+            "openToGreenMs": 10,
+            "greenToMergeMs": 20,
+            "openToMergeMs": 30,
+            "reviewWaitMs": 5,
+            "reviewResolveMs": 6
+          }
+        ],
+        "cycles": [
+          {
+            "ws": "alpha",
+            "items": [
+              "#1"
+            ],
+            "totalMs": 10
+          },
+          {
+            "ws": "beta",
+            "items": [],
+            "toFirstCommitMs": 1,
+            "toPrMs": 2,
+            "toMergeMs": 3,
+            "totalMs": 80
+          }
+        ],
+        "pressure": {
+          "maxParallel": 3,
+          "runs": 4,
+          "waited": 2,
+          "queuedMs": 100,
+          "maxDepth": 5,
+          "capMs": 40,
+          "gateMs": 60,
+          "waitsMs": {
+            "queue": 70,
+            "headOfLine": 30
+          },
+          "unattributedMs": 8,
+          "untrackedMs": 9,
+          "hours": [
+            {
+              "hour": 13,
+              "runs": 1,
+              "waited": 1,
+              "queuedMs": 20,
+              "depthSum": 2,
+              "maxDepth": 2,
+              "waitsMs": {
+                "cpu": 20
+              }
+            }
+          ]
+        },
+        "workspaces": [
+          {
+            "ws": "quiet",
+            "summary": {
+              "turnMs": 5
+            }
+          },
+          {
+            "ws": "busy",
+            "summary": {
+              "turnMs": 50
+            },
+            "stages": [
+              {
+                "stage": "plan",
+                "entries": 1,
+                "wallMs": 5
+              },
+              {
+                "stage": "implement",
+                "entries": 1,
+                "wallMs": 9
+              }
+            ]
+          }
+        ],
+        "repos": [
+          {
+            "repo": "small",
+            "count": 1,
+            "ms": 10
+          },
+          {
+            "repo": "big",
+            "count": 3,
+            "ms": 90,
+            "queuedMs": 4,
+            "failed": 1,
+            "groups": {
+              "b": {
+                "count": 1,
+                "ms": 20,
+                "failed": 0,
+                "queuedMs": 0,
+                "fulls": [
+                  "b"
+                ]
+              },
+              "a": {
+                "count": 1,
+                "ms": 20,
+                "failed": 0,
+                "queuedMs": 0,
+                "fulls": [
+                  "a"
+                ]
+              },
+              "z": {
+                "count": 1,
+                "ms": 50,
+                "failed": 1,
+                "queuedMs": 4,
+                "fulls": [
+                  "z"
+                ]
+              }
+            }
+          }
+        ],
+        "commands": [
+          {
+            "source": "check",
+            "label": "long total",
+            "cls": "test",
+            "count": 2,
+            "ms": 100,
+            "maxMs": 10,
+            "failed": 1,
+            "queuedMs": 5,
+            "fulls": [
+              "long total --quiet"
+            ],
+            "ctx": 0,
+            "ctxN": 0
+          },
+          {
+            "source": "check",
+            "label": "slow run",
+            "cls": "test",
+            "count": 2,
+            "ms": 50,
+            "maxMs": 40,
+            "failed": 1,
+            "queuedMs": 5,
+            "fulls": [
+              "slow run --quiet"
+            ],
+            "ctx": 900,
+            "ctxN": 3
+          }
+        ],
+        "denials": [
+          {
+            "source": "guard",
+            "rule": "once",
+            "reason": "refused",
+            "count": 1,
+            "workspaces": [
+              "alpha"
+            ],
+            "tools": [
+              "Bash"
+            ],
+            "commandClasses": [
+              "git"
+            ],
+            "firstAt": 100,
+            "lastAt": 200
+          },
+          {
+            "source": "guard",
+            "rule": "often",
+            "reason": "refused",
+            "count": 7,
+            "workspaces": [
+              "alpha"
+            ],
+            "tools": [
+              "Bash"
+            ],
+            "commandClasses": [
+              "git"
+            ],
+            "firstAt": 100,
+            "lastAt": 200
+          }
+        ],
+        "usage": [
+          {
+            "ws": "light",
+            "samples": 2,
+            "coveredMs": 1000,
+            "memKb": {
+              "avg": 10,
+              "p95": 20,
+              "max": 30
+            },
+            "cpu": {
+              "avg": 1,
+              "p95": 2,
+              "max": 3
+            },
+            "procsMax": 4,
+            "lastAt": 500,
+            "lastMemKb": 100,
+            "lastCpu": 1.5,
+            "lastProcs": 2
+          },
+          {
+            "ws": "heavy",
+            "samples": 2,
+            "coveredMs": 1000,
+            "memKb": {
+              "avg": 10,
+              "p95": 20,
+              "max": 30
+            },
+            "cpu": {
+              "avg": 1,
+              "p95": 2,
+              "max": 3
+            },
+            "procsMax": 4,
+            "lastAt": 500,
+            "lastMemKb": 900,
+            "lastCpu": 1.5,
+            "lastProcs": 2
+          }
+        ],
+        "limits": {
+          "fiveHour": {
+            "pct": {
+              "avg": 50,
+              "p95": 90,
+              "max": 100
+            },
+            "last": {
+              "pct": 48
+            },
+            "burnPerHour": 16
+          },
+          "weekly": null
+        },
+        "machine": {
+          "stats": {
+            "samples": 2,
+            "coveredMs": 1000,
+            "pressureMs": 10,
+            "cpu": {
+              "avg": 1,
+              "p95": 2,
+              "max": 3
+            },
+            "load1": null,
+            "memUsedPercent": {
+              "avg": 40,
+              "p95": 50,
+              "max": 60
+            },
+            "swapUsedPercent": {
+              "avg": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "memAvailMinKb": 100,
+            "last": {
+              "memTotalKb": 16000,
+              "at": 900
+            }
+          },
+          "cpu": [
+            1.5,
+            null
+          ],
+          "mem": [
+            2,
+            3
+          ],
+          "load": [
+            null,
+            null
+          ],
+          "stall": [
+            0,
+            null
+          ]
+        },
+        "errors": [
+          {
+            "component": "server",
+            "message": "rare",
+            "count": 1,
+            "firstAt": 100,
+            "lastAt": 200,
+            "workspaces": [
+              "alpha"
+            ]
+          },
+          {
+            "component": "server",
+            "message": "boom",
+            "count": 8,
+            "firstAt": 100,
+            "lastAt": 200,
+            "workspaces": [
+              "alpha"
+            ],
+            "fatal": true,
+            "stack": "at x",
+            "frame": "x",
+            "build": "abc",
+            "op": {
+              "cmd": "gh",
+              "exit": 1
+            }
+          }
+        ]
+      }
+    }
+  }
+}

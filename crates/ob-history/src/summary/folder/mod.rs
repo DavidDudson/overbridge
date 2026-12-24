@@ -529,6 +529,7 @@ pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded 
             | Record::Review(_)
             | Record::ReviewOutcome(_)
             | Record::Stage(_)
+            | Record::Tasks(_)
             | Record::Reclaim(_)
             | Record::Denial(_)
             | Record::Audit(_)

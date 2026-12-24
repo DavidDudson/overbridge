@@ -168,6 +168,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             )
         },
     );
+    let sessions = sessions.with_rebuild(obd::rebuilder(&cfg.root));
     let taken = sessions.adopt_held();
     if taken > 0 {
         tracing::info!(taken, "took over agents a previous obd left running");

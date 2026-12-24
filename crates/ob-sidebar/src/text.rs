@@ -3,6 +3,7 @@
 
 use ob_proto::agent::AgentState;
 use ob_proto::gui::StateCard;
+use ob_state::check_name;
 use ob_termtext::{Color, fit, plural, strip_control, text_width};
 
 use crate::entry::{Badge, BarCell, Entry, Finish, Progress, Section};
@@ -133,7 +134,7 @@ const fn base_text(state: &AgentState) -> (&'static str, Color) {
         AgentState::Empty => ("empty", Color::Grey),
         AgentState::Done => ("finished", Color::Green),
         AgentState::Bg => ("background tasks", Color::Cyan),
-        AgentState::Busy => ("working", Color::Blue),
+        AgentState::Busy => ("burning tokens", Color::Blue),
         AgentState::Idle => ("idle", Color::Grey),
         AgentState::End => ("ended", Color::Red),
         AgentState::Unrecognized(_) => ("", Color::Grey),
@@ -173,12 +174,16 @@ fn stage_of(progress: &Progress) -> Option<(&'static str, &'static str)> {
 
 /// What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one.
 fn busy_text(entry: &Entry) -> String {
+    if let Some(name) = check_name(entry.action.as_deref()) {
+        return join_filled(["waiting on checks", name], " · ");
+    }
+
     let stage = entry.progress.as_ref().and_then(stage_of);
     let action = non_empty(entry.action.as_ref());
     let fallback = if entry.tooling && action.is_none() {
         "tooling"
     } else {
-        "working"
+        "burning tokens"
     };
     let lead = entry
         .goal
@@ -316,17 +321,27 @@ fn card_text(card: &StateCard, entry: &Entry, now: f64) -> StatusLine {
     line
 }
 
-/// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`.
+/// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. Task
+/// counts follow the words as `words · counts - task`, ahead of the title so that a narrow card trims the title first.
 fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
     let task = non_empty(entry.task.as_ref()).unwrap_or("");
+    let counts = non_empty(entry.tasks.as_ref());
 
     if let Some(progress) = &entry.progress {
         let bar = bar_text(&progress.bar);
+        let counted = counts.map(|counts| {
+            if task.is_empty() {
+                format!("· {counts}")
+            } else {
+                format!("· {counts} -")
+            }
+        });
         let text = join_filled(
             [
                 bar.as_str(),
                 line.time.as_deref().unwrap_or(""),
                 line.text.as_str(),
+                counted.as_deref().unwrap_or(""),
                 task,
             ],
             " ",
@@ -339,7 +354,10 @@ fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
         };
     }
 
-    let plain = line.plain_text();
+    let mut plain = line.plain_text();
+    if let Some(counts) = counts {
+        plain = format!("{plain} · {counts}");
+    }
     let text = if task.is_empty() {
         plain
     } else {
@@ -444,7 +462,8 @@ pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
     // an orchestration tab has no task, so no suffix
     let claude = if entry.state.is_some() {
         state_text(entry, now)
-    } else if non_empty(entry.task.as_ref()).is_some() {
+    } else if non_empty(entry.task.as_ref()).is_some() || non_empty(entry.tasks.as_ref()).is_some()
+    {
         StatusLine::plain("no session", Color::Grey)
     } else {
         return None;

@@ -1,0 +1,217 @@
+//! `GET /view/held/<ws>`: what is held for a review workspace, and whether its PR moved since.
+
+use std::time::Duration;
+
+use ob_history::time::parse_iso;
+use ob_proto::gui::{FindingSeverity, HeldFinding, HeldFindings, HeldReview};
+use ob_proto::state::EnvStatus;
+use serde::Deserialize;
+use serde_json::Value;
+
+/// The `review` record of the workspace in `state.json`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Env {
+    pub slug: String,
+    pub pr: u64,
+    /// The PR head the environment was last told to review.
+    #[serde(default)]
+    pub head: Option<String>,
+    /// The PR's base branch when the environment was opened.
+    #[serde(default)]
+    pub base: Option<String>,
+    pub status: EnvStatus,
+}
+
+/// `<meta>/review-held/<ws>.json`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct File {
+    pub slug: String,
+    pub pr: u64,
+    pub head: String,
+    pub at: String,
+    pub summary: String,
+    pub findings: Vec<Value>,
+}
+
+/// The PR's row in the reviews list cache.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Listed {
+    #[serde(default)]
+    pub head: Option<String>,
+    #[serde(default)]
+    pub base: Option<String>,
+    /// Epoch ms the list was read.
+    #[serde(default)]
+    pub at: u64,
+}
+
+/// What the view is built from.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Input {
+    pub ws: String,
+    pub env: Env,
+    #[serde(default)]
+    pub held: Option<File>,
+    #[serde(default)]
+    pub listed: Option<Listed>,
+}
+
+#[derive(Deserialize)]
+struct FindingIn {
+    id: u64,
+    severity: FindingSeverity,
+    persona: String,
+    file: String,
+    line: u64,
+    summary: String,
+    detail: String,
+    suggestion: String,
+    #[serde(default)]
+    keep: bool,
+}
+
+/// A finding that does not read, or is of an unknown tier, is left out, as posting leaves it out.
+fn finding(row: Value) -> Option<HeldFinding> {
+    let found: FindingIn = serde_json::from_value(row).ok()?;
+
+    if matches!(found.severity, FindingSeverity::Unrecognized(_)) {
+        return None;
+    }
+
+    Some(HeldFinding {
+        id: found.id,
+        severity: found.severity,
+        persona: found.persona,
+        file: found.file,
+        line: found.line,
+        summary: found.summary,
+        detail: found.detail,
+        suggestion: found.suggestion,
+        send: found.keep,
+    })
+}
+
+fn named(head: Option<&String>) -> Option<&str> {
+    head.map(String::as_str).filter(|head| !head.is_empty())
+}
+
+/// Whether the list was read after the findings were held.
+fn read_after(listed: &Listed, held_at: &str) -> bool {
+    let read_ms = Duration::from_millis(listed.at).as_secs_f64() * 1000.0;
+
+    parse_iso(held_at).is_some_and(|held_ms| read_ms > held_ms)
+}
+
+/// The newest head known and whether it is past the held one. The list wins unless it is older than the hold.
+fn moved(
+    env: &Env,
+    held: &HeldFindings,
+    listed: Option<&Listed>,
+) -> (Option<String>, Option<bool>) {
+    let told = named(env.head.as_ref());
+    let seen = listed.and_then(|row| Some((row, named(row.head.as_ref())?)));
+
+    if let Some((row, head)) = seen {
+        if head == held.head {
+            return (Some(head.to_owned()), Some(false));
+        }
+        if read_after(row, &held.at) {
+            return (Some(head.to_owned()), Some(true));
+        }
+    }
+
+    let new_commits = told.filter(|head| *head != held.head).map(|_| true);
+
+    (told.map(str::to_owned), new_commits)
+}
+
+/// The `held` model.
+#[must_use]
+pub fn held(input: Input) -> HeldReview {
+    let Input {
+        ws,
+        env,
+        held,
+        listed,
+    } = input;
+    let held = held
+        .filter(|file| file.pr == env.pr && file.slug.eq_ignore_ascii_case(&env.slug))
+        .map(|file| HeldFindings {
+            head: file.head,
+            at: file.at,
+            summary: file.summary,
+            findings: file.findings.into_iter().filter_map(finding).collect(),
+        });
+    let (current_head, new_commits) = held.as_ref().map_or_else(
+        || {
+            let newest = listed
+                .as_ref()
+                .and_then(|row| named(row.head.as_ref()))
+                .or_else(|| named(env.head.as_ref()));
+
+            (newest.map(str::to_owned), None)
+        },
+        |held| moved(&env, held, listed.as_ref()),
+    );
+
+    HeldReview {
+        ws,
+        slug: env.slug,
+        pr: env.pr,
+        status: env.status,
+        base: listed.and_then(|row| row.base),
+        current_head,
+        held,
+        new_commits,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    // 2026-01-04T00:00:00.000Z is 1_767_484_800_000
+    const BEFORE: u64 = 1_767_484_799_000;
+    const AFTER: u64 = 1_767_484_801_000;
+
+    #[rstest]
+    #[case::list_agrees("aaa", Some(("aaa", BEFORE)), Some("aaa"), Some(false))]
+    #[case::list_moved_since("aaa", Some(("bbb", AFTER)), Some("bbb"), Some(true))]
+    #[case::env_moved("ccc", None, Some("ccc"), Some(true))]
+    #[case::env_moved_past_a_stale_list("ccc", Some(("bbb", BEFORE)), Some("ccc"), Some(true))]
+    #[case::stale_list_only("aaa", Some(("bbb", BEFORE)), Some("aaa"), None)]
+    #[case::no_row("aaa", None, Some("aaa"), None)]
+    fn new_commits_are_claimed_only_when_known(
+        #[case] told: &str,
+        #[case] listed: Option<(&str, u64)>,
+        #[case] current: Option<&str>,
+        #[case] want: Option<bool>,
+    ) {
+        let env = Env {
+            slug: "o/r".to_owned(),
+            pr: 1,
+            head: Some(told.to_owned()),
+            base: None,
+            status: EnvStatus::Ready,
+        };
+        let held = HeldFindings {
+            head: "aaa".to_owned(),
+            at: "2026-01-04T00:00:00.000Z".to_owned(),
+            summary: String::new(),
+            findings: Vec::new(),
+        };
+        let listed = listed.map(|(head, at)| Listed {
+            head: Some(head.to_owned()),
+            base: None,
+            at,
+        });
+
+        assert_eq!(
+            moved(&env, &held, listed.as_ref()),
+            (current.map(str::to_owned), want)
+        );
+    }
+}

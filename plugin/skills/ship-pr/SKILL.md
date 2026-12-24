@@ -31,7 +31,7 @@ Invoking this skill approves committing, pushing, opening the PR as a draft and 
 overbridge ship prepare
 ```
 
-One JSON blob for steps 1 and 2: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `zeroComments` (the workspace is in zero-comments mode: the diff and PR add no comments or README/docs edits), `closeFully` (`{on, reason}`: when `on`, the PR closes its item and each gap becomes a follow-up ticket; read "Close fully" below), `watch` (steps 10-11), `preCommit` (step 5a; absent when commits run the repo's pre-commit hook) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
+One JSON blob for steps 1 and 2: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `approvals` (which of `agent-files`, `readmes`, `docs`, `comments` the user must approve, through `propose-changes`), `closeFully` (`{on, reason}`: when `on`, the PR closes its item and each gap becomes a follow-up ticket; read "Close fully" below), `watch` (steps 10-11), `preCommit` (step 5a; absent when commits run the repo's pre-commit hook) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
 
 Confirm `claimed` is true (a branch, not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR that must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
@@ -72,10 +72,10 @@ All changes already committed: skip.
 
 ## 4a. Propose changes
 
-Rules, docs, markdown and comment changes reach the branch only through the user's approval, via the `propose-changes` skill (`propose_review` shows each in the workspace's diff pane: `y` approve, `n` deny, `c` change, `e` edit). Run it after the checks and the commit and **before** the review panel.
+Changes of a kind `agent.approvals` marks reach the branch only through the user's approval, via the `propose-changes` skill (`propose_review` shows each in the workspace's diff pane: `y` approve, `n` deny, `c` change, `e` edit). Run it after the checks and the commit and **before** the review panel.
 
-- When `zeroComments` is `true` (step 1's `overbridge ship prepare`), run `propose-changes` in comments mode first (`comments.md`): it submits the comments worth keeping with `propose_add_comments`.
-- Submit with `propose_add` any other rules, docs, markdown or comment change this PR still needs (a README line, a `CLAUDE.md` rule, a skill edit). Code is not proposed.
+- When `approvals.comments` is `true` (step 1's `overbridge ship prepare`), run `propose-changes` in comments mode first (`comments.md`): it submits the comments worth keeping with `propose_add_comments`.
+- Submit with `propose_add` any other change of a marked kind this PR still needs. Make a change of an unmarked kind (by default a README line, a `CLAUDE.md` rule, a skill edit) directly and commit it before the panel. Code is not proposed.
 - With open proposals (`propose_status`), call `propose_review` and carry on as `propose-changes` says until `done`. With none, skip the step with no change.
 - When `propose_review` comes back `closed` or `timedOut` (no one at the pane: a watch-started or unattended run), do not wait again and do not apply the changes: leave them proposed, push the rest, and say in the summary which proposals are still open.
 
@@ -146,7 +146,7 @@ Read `stacked.md` for a stacked PR (or when step 1 finds a stack), and `split.md
 
 The steps above own the rest (panel before push, drafts, template, gaps in chat only, no waiting on CI, no `/ship`, no ask on a repo you own, stack and split checks). Also:
 
-- Zero-comments mode (`zeroComments` true in step 1, or a "Zero-comments mode" section in the workspace's `CLAUDE.md`): add no comments, commented-out code or README/docs edits, not even to satisfy a reviewer. Leave existing comments unless the code they describe is deleted.
+- Approvals (`approvals` in step 1, or the "Approvals" section in the workspace's `CLAUDE.md`): add no comments or commented-out code while `approvals.comments` is `true`, and leave a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) that is `true` to `propose-changes`. Not even to satisfy a reviewer. Leave existing comments unless the code they describe is deleted.
 - End commits and PR bodies with the session's attribution lines only; never invent one. Commit with the user's git identity.
 - Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
 - Write the body for the reviewer, about the change, not the process: what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one, and after review feedback or a red build rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).

@@ -42,12 +42,12 @@ gh-app-5
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "gh-app-5": {
       "created": "<at>",
-      "repos": {}
+      "repos": {},
+      "topic": "item:app:5"
     }
   }
 }

@@ -22,7 +22,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__task_resolve` | `overbridge task resolve` | `id`, `resolution`, `?note` | workspace |
 | `mcp__overbridge__task_ls` | `overbridge task ls` | none | workspace |
 | `mcp__overbridge__task_status` | `overbridge task status` | none | workspace |
-| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent`, `?zero-comments`, `?no-zero-comments` | any |
+| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |

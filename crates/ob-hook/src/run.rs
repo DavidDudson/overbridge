@@ -6,6 +6,7 @@ use std::path::Path;
 use ob_fs::SystemPace;
 use serde_json::Value;
 
+use crate::approvals::approvals_advice;
 use crate::classify::is_check_command;
 use crate::denial::failure_denial;
 use crate::env::{Env, Nudge};
@@ -35,7 +36,6 @@ use crate::stop::{
 };
 use crate::timing::{self, Timer};
 use crate::util::str_field;
-use crate::zero_comments::zero_comments_advice;
 use crate::{edits, hold, inbox, origin, tooling, turn};
 use ob_shellview::{output_size, shell_view};
 
@@ -357,7 +357,7 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
 
     if event == "PostToolUse"
         && named
-        && let Some(text) = zero_comments_advice(&env.root, meta, ws, input)
+        && let Some(text) = approvals_advice(&env.root, meta, ws, input)
     {
         reply = Some(Reply::append(reply, &text));
     }
@@ -476,7 +476,7 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
     }
 }
 
-/// What a prompt starts: the turn's start trees, the zero-comments memory, the watch marker and the typed text.
+/// What a prompt starts: the turn's start trees, the approval-nudge memory, the watch marker and the typed text.
 fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     let Hook {
         env,

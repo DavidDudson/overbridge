@@ -45,6 +45,23 @@
             "null"
           ]
         },
+        "rank": {
+          "description": "1 for the ticket to pick up next.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ready": {
+          "description": "To do, with every blocker done.",
+          "type": "boolean"
+        },
+        "reasons": {
+          "description": "Why the row sits where it does, the deciding one first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "repo": {
           "type": "string"
         },
@@ -57,8 +74,18 @@
             "null"
           ]
         },
+        "silenced": {
+          "description": "Muted by the user, with no mention since.",
+          "type": "boolean"
+        },
         "status": {
           "$ref": "#/$defs/WorkStatus"
+        },
+        "stream": {
+          "description": "Rows joined by blocker or parent links share a number.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
         },
         "title": {
           "type": "string"

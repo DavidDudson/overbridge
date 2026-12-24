@@ -9,12 +9,13 @@ use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ob_cache::{Cache, GetOptions, Options, Served};
+use ob_cache::{Cache, CacheError, GetOptions, Got, Options, Served};
 use serde_json::{Map, Value, json};
 
 use crate::events::Events;
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::perf_view::PerfViews;
 
 /// The path of the route.
 pub(crate) const ROUTE: &str = "/refresh/perf";
@@ -27,6 +28,7 @@ struct Inner {
     cache: Cache<i64>,
     /// Why the last rebuild failed, so an `async=1` caller hears of it on its next call.
     last_error: Mutex<Option<String>>,
+    views: PerfViews,
 }
 
 /// The perf refresher.
@@ -53,6 +55,7 @@ impl PerfHandle {
                     ..Options::default()
                 }),
                 last_error: Mutex::new(None),
+                views: PerfViews::default(),
             }),
         }
     }
@@ -65,6 +68,43 @@ impl PerfHandle {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub(crate) fn meta(&self) -> &std::path::Path {
+        &self.inner.meta
+    }
+
+    pub(crate) fn views(&self) -> &PerfViews {
+        &self.inner.views
+    }
+
+    /// Rebuild unless one ran within the window, and wait for it; a failure shows in [`Self::last_error`].
+    pub(crate) async fn refresh(&self, events: &Events) {
+        let got = self.get(GetOptions::new(TTL_MS, STALE_MS)).await;
+
+        if let Ok(found) = got.inspect_err(log_rebuild) {
+            publish_fresh(events, found.served);
+        }
+    }
+
+    async fn get(&self, opts: GetOptions) -> Result<Got<i64>, CacheError> {
+        let inner = Arc::clone(&self.inner);
+        let fetch = move || -> Pin<Box<dyn Future<Output = Result<i64, String>> + Send>> {
+            Box::pin(inner.rebuild())
+        };
+
+        self.inner.cache.get("perf", fetch, opts).await
+    }
+}
+
+fn log_rebuild(err: &CacheError) {
+    tracing::debug!(error = %err.0, "perf views not rebuilt");
+}
+
+fn publish_fresh(events: &Events, served: Served) {
+    if served == Served::Fresh {
+        events.publish("perf");
+        events.publish("stats");
     }
 }
 
@@ -79,9 +119,11 @@ fn now_ms() -> i64 {
 impl Inner {
     async fn rebuild(self: Arc<Self>) -> Result<i64, String> {
         let meta = self.meta.clone();
-        let built = tokio::task::spawn_blocking(move || ob_history_native::refresh_perf(&meta))
-            .await
-            .map_err(|err| err.to_string())?;
+        let built = tokio::task::spawn_blocking(move || {
+            ob_history_native::refresh_perf(&meta, ob_task::counts_of)
+        })
+        .await
+        .map_err(|err| err.to_string())?;
 
         let failed = built.as_ref().err().map(|why| why.0.clone());
         if let Some(error) = &failed {
@@ -122,10 +164,6 @@ pub(crate) fn is_async(query: Option<&str>) -> bool {
 
 /// Answer one `POST /refresh/perf`; 502 `{error}` when the rebuild failed and there is nothing to serve.
 pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&str>) -> Reply {
-    let inner = Arc::clone(&handle.inner);
-    let fetch = move || -> Pin<Box<dyn Future<Output = Result<i64, String>> + Send>> {
-        Box::pin(inner.rebuild())
-    };
     let opts = GetOptions::new(TTL_MS, STALE_MS).swr();
     let opts = if flag(query, "force") {
         opts.force()
@@ -133,12 +171,9 @@ pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&
         opts
     };
 
-    match handle.inner.cache.get("perf", fetch, opts).await {
+    match handle.get(opts).await {
         Ok(got) => {
-            if got.served == Served::Fresh {
-                events.publish("perf");
-                events.publish("stats");
-            }
+            publish_fresh(events, got.served);
             let mut out = Map::new();
 
             out.insert("served".to_owned(), Value::from(served_name(got.served)));

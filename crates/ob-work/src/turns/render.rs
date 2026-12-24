@@ -16,6 +16,7 @@ const GAP: usize = 2;
 const TIME: usize = 5;
 const CATEGORY: usize = 12;
 const TOOK: usize = 7;
+const CONTEXT: usize = 9;
 const CALLS: usize = 5;
 const CHECKS: usize = 6;
 const SIZE: usize = 12;
@@ -75,14 +76,26 @@ fn size_text(turn: &TurnEntry) -> String {
     }
 }
 
+fn context_text(added: Option<i64>) -> String {
+    added.map_or_else(
+        || "—".to_owned(),
+        |count| {
+            let sign = if count < 0 { "−" } else { "+" };
+
+            format!("{sign}{}", compact(count.unsigned_abs()))
+        },
+    )
+}
+
 fn header(width: usize, description: usize) -> String {
     let gap = " ".repeat(GAP);
     let head = format!(
-        "  {}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}",
+        "  {}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}{gap}{}",
         cell("time", TIME),
         cell("turn", description),
         cell("category", CATEGORY),
         cell("took", TOOK),
+        cell("ctx added", CONTEXT),
         cell("tools", CALLS),
         cell("chk", CHECKS),
         cell("diff", SIZE),
@@ -127,6 +140,7 @@ fn turn_line(
         cell(&fit(&prompt, description), description),
         cell(turn.category.name(), CATEGORY),
         cell(&duration(turn.duration_ms), TOOK),
+        cell(&context_text(turn.context_added), CONTEXT),
         cell(&turn.calls.to_string(), CALLS),
         cell(&checks, CHECKS),
         cell(&size_text(turn), SIZE),
@@ -148,7 +162,7 @@ pub fn turns(
         top,
         note,
     } = *view;
-    let fixed = (TIME + CATEGORY + TOOK + CALLS + CHECKS + SIZE + FILES) + 7 * GAP + 2;
+    let fixed = (TIME + CATEGORY + TOOK + CONTEXT + CALLS + CHECKS + SIZE + FILES) + 8 * GAP + 2;
     let description = DESCRIPTION_MIN.max(width.saturating_sub(fixed));
     let mut out = vec![header(width, description)];
     let selected = selected_index(rows, state.sel.as_ref());

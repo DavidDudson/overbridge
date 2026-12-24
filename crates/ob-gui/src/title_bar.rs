@@ -97,12 +97,14 @@ impl RenderOnce for TitleBar {
                 None => button,
             }
         };
-        let settings = button(
-            "title-settings",
-            Lucide::SlidersHorizontal,
-            "Settings",
-            self.on_settings,
-        );
+        let settings = self.on_settings.map(|on_settings| {
+            button(
+                "title-settings",
+                Lucide::SlidersHorizontal,
+                "Settings",
+                Some(on_settings),
+            )
+        });
         let help = button(
             "title-help",
             Lucide::CircleQuestionMark,
@@ -146,7 +148,7 @@ impl RenderOnce for TitleBar {
                     )
                     .child(div().flex_1().min_w_0().child(screens))
                     .children(self.trailing)
-                    .child(settings)
+                    .children(settings)
                     .child(help),
             )
     }

@@ -3,9 +3,12 @@
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
+use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json_then};
 use ob_gh::iso_text;
-use ob_proto::gui::TaskStatus;
+use ob_history::store::file_for;
+use ob_proto::Extra;
+use ob_proto::gui::{TaskCounts, TaskStatus};
+use ob_proto::history::{HistoryRecord, TasksRecord};
 use ob_proto::state::{Task, TaskKind, TaskResult};
 use ob_task::New;
 use serde::de::DeserializeOwned;
@@ -180,29 +183,55 @@ fn apply(
 #[error("{0}")]
 struct Why(String);
 
+/// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped. A plain append:
+/// cutting a full file here could drop a line another writer adds at the same time.
+fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
+    let line = HistoryRecord::Tasks(Box::new(TasksRecord {
+        at,
+        counts,
+        extra: Extra::new(),
+    }));
+
+    drop(ob_fs::append(
+        &file_for(&meta.join("history"), ws),
+        &[&line],
+    ));
+}
+
 /// One locked read, change and write of the record of `ws`; a refusal writes nothing.
-fn update(meta: &Path, ws: &str, change: &Change, now: &str) -> Result<Option<u64>, String> {
-    let done = update_json(
+/// Counts that moved are recorded under the same lock, so history keeps the order of the changes.
+fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>, String> {
+    let now = iso_text(at);
+    let done = update_json_then(
         &meta.join("state.json"),
         (&meta.join("state.lock"), LockPolicy::default()),
         &SystemPace,
         || json!({"version": 1, "workspaces": {}}),
-        |state| {
-            let record = state
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
-                .and_then(Value::as_object_mut)
-                .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
-            let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
-            let out = apply(&mut tasks, change, now).map_err(|why| Why(why.to_string()))?;
-            let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
-            record.insert("tasks".to_owned(), tasks);
+        (
+            |state: &mut Value| {
+                let record = state
+                    .get_mut("workspaces")
+                    .and_then(|all| all.get_mut(ws))
+                    .and_then(Value::as_object_mut)
+                    .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
+                let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
+                let before = ob_task::counts(&ob_task::status(ws, &tasks));
+                let id = apply(&mut tasks, change, &now).map_err(|why| Why(why.to_string()))?;
+                let after = ob_task::counts(&ob_task::status(ws, &tasks));
+                let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
+                record.insert("tasks".to_owned(), tasks);
 
-            Ok::<_, Why>(out)
-        },
+                Ok::<_, Why>((id, (after != before).then_some(after)))
+            },
+            |(_, moved): &(Option<u64>, Option<TaskCounts>)| {
+                if let Some(counts) = moved {
+                    keep_counts(meta, ws, *counts, at);
+                }
+            },
+        ),
     );
 
-    done.map_err(|err| match err {
+    done.map(|(id, _)| id).map_err(|err| match err {
         UpdateError::Aborted(Why(why)) => why,
         UpdateError::Fs(fault) => format!("state.json: {fault}"),
     })
@@ -253,12 +282,12 @@ fn status_text(status: &TaskStatus) -> String {
     )
 }
 
-fn answer(env: &Env, ws: &str, ask: &Ask, now: &str) -> Result<String, String> {
+fn answer(env: &Env, ws: &str, ask: &Ask, at: u64) -> Result<String, String> {
     let meta = env.meta();
 
     match ask {
         Ask::Change(change) => {
-            Ok(update(&meta, ws, change, now)?.map_or_else(String::new, |id| format!("{id}\n")))
+            Ok(update(&meta, ws, change, at)?.map_or_else(String::new, |id| format!("{id}\n")))
         }
         Ask::List { json } => {
             let tasks = read(&meta, ws)?;
@@ -289,9 +318,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = env.name.as_deref() else {
         return refuse(io, "not inside a workspace; cd into one");
     };
-    let now = iso_text(io.now_ms);
-
-    match answer(env, ws, &ask, &now) {
+    match answer(env, ws, &ask, io.now_ms) {
         Ok(text) => {
             drop(io.out.write_all(text.as_bytes()));
 

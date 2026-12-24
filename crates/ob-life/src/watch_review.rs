@@ -18,7 +18,8 @@ use crate::add::scaffold;
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::hosted::SessionApi as _;
-use crate::new::create_workspace;
+use crate::names::{self, free_name};
+use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::order::pid_alive;
 use crate::rm::remove_workspace;
@@ -73,11 +74,10 @@ struct World<'run, 'ctx> {
 }
 
 impl World<'_, '_> {
-    /// Create the environment on the PR's branch and start its agent; the caller undoes it on failure.
+    /// Put the new environment on the PR's branch and start its agent; the caller undoes it on failure.
     fn build(ctx: &mut Ctx<'_>, open: &ReviewOpen, prompt: &str) -> Result<(), Failure> {
         let ReviewOpen { row, repo, ws } = open;
 
-        create_workspace(ctx, ws, std::slice::from_ref(repo), None, None)?;
         // creating the workspace just fetched the repo
         let options = Options {
             fetch: false,
@@ -91,12 +91,8 @@ impl World<'_, '_> {
             .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
         with_state(ctx, |_ctx, state| {
-            let mut review =
-                json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
+            let review = review_record(row, &since);
 
-            if let (Some(head), Some(fields)) = (&row.head, review.as_object_mut()) {
-                fields.insert("head".to_owned(), json!(head));
-            }
             workspace(state, ws)?.insert("review".to_owned(), review);
 
             Ok(())
@@ -126,11 +122,28 @@ impl World<'_, '_> {
     }
 }
 
+fn review_record(row: &ReviewRow, since: &str) -> Value {
+    let mut review =
+        json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
+
+    for (key, value) in [("head", &row.head), ("base", &row.base)] {
+        if let (Some(value), Some(fields)) = (value, review.as_object_mut()) {
+            fields.insert(key.to_owned(), json!(value));
+        }
+    }
+
+    review
+}
+
 fn fault(failure: Failure) -> PortError {
     PortError::new(said(failure).to_string())
 }
 
 impl ReviewPort for World<'_, '_> {
+    fn name(&self, wanted: &str) -> Result<String, PortError> {
+        free_name(&self.ctx.borrow(), wanted).map_err(fault)
+    }
+
     fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
         let mut held = self.ctx.borrow_mut();
         let ctx: &mut Ctx<'_> = &mut held;
@@ -140,6 +153,16 @@ impl ReviewPort for World<'_, '_> {
                 "no multiplexer session to open the review in",
             ));
         }
+
+        // a failed create undoes itself, and the name it lost may be another's
+        create_workspace(
+            ctx,
+            &open.ws,
+            std::slice::from_ref(&open.repo),
+            None,
+            Origin::Fresh(None),
+        )
+        .map_err(fault)?;
 
         Self::build(ctx, open, prompt).map_err(|failure| {
             // a half-opened environment would hold its name and a slot, and no tick would retry it: undo all of it
@@ -151,7 +174,9 @@ impl ReviewPort for World<'_, '_> {
             };
 
             match remove_workspace(ctx.env, &open.ws, true, &mut io) {
-                Ok(()) | Err(RemoveError::Failed(_)) => {}
+                // nothing is left of it, so the next tick may ask for the name again
+                Ok(()) => drop(names::forget(&ctx.env.meta(), &open.ws)),
+                Err(RemoveError::Failed(_)) => {}
             }
 
             fault(failure)
@@ -243,4 +268,27 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
     ));
 
     serde_json::to_value(&report).map_err(|fault| Failure::say(fault.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_review_record_keeps_the_pr_head_and_base() {
+        let row = ReviewRow {
+            repo: "o/r".to_owned(),
+            number: 7,
+            url: "u".to_owned(),
+            draft: false,
+            head: Some("abc".to_owned()),
+            base: Some("feat/a".to_owned()),
+            group: None,
+        };
+
+        assert_eq!(
+            review_record(&row, "t"),
+            json!({"slug": "o/r", "pr": 7, "status": "preparing", "since": "t", "head": "abc", "base": "feat/a"})
+        );
+    }
 }

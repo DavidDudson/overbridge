@@ -1,0 +1,53 @@
+exit 0
+gh-app-5 already exists
+gh-app-5 has no tab outside tmux; run `overbridge up` to open it
+--- out
+gh-app-5
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      }
+    },
+    "gh-app-5": {
+      "created": "<at>",
+      "repos": {},
+      "topic": "task:app:gh-app-5"
+    }
+  }
+}

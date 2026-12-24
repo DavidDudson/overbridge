@@ -28,6 +28,7 @@ ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
 ob-stacks = { path = "../ob-stacks" }
+ob-task = { path = "../ob-task" }
 ob-units = { path = "../ob-units" }
 ob-watch = { path = "../ob-watch" }
 ob-view = { path = "../ob-view" }

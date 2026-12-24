@@ -19,7 +19,7 @@ use serde_json::Value;
 use crate::files::pid_alive;
 
 /// A pane trusts `perf.json` this young (`PERF_CACHE_MAX_AGE_MS`).
-const PERF_MAX_AGE_MS: u64 = 30_000;
+pub(crate) const PERF_MAX_AGE_MS: u64 = 30_000;
 /// `REMOVING_GRACE_MS`: a removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;
 /// The days the stats cover: all of them, as `findingsView(0)` reads.
@@ -55,7 +55,7 @@ fn perf_at(meta: &Path, now_ms: u64) -> Option<PerfIn> {
 pub(crate) fn stats(meta: &Path, now_ms: u64) -> Result<Value, Unreadable> {
     let perf = perf_at(meta, now_ms).or_else(|| {
         // a rebuild the port declines leaves what is there, as an unreadable cache leaves `loadPerf` computing nothing here
-        ob_history_native::refresh_perf(meta)
+        ob_history_native::refresh_perf(meta, ob_task::counts_of)
             .inspect_err(|why| tracing::warn!(error = %why, "could not rebuild perf.json"))
             .ok()?;
         perf_at(meta, u64::MAX / 2)

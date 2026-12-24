@@ -58,6 +58,10 @@ impl TopHost {
         self.note = self.send(Command::Press(button.to_owned()));
     }
 
+    pub(crate) const fn editing(&self) -> bool {
+        self.pane.editing()
+    }
+
     pub(crate) fn focus_changed(&mut self, focused: bool) {
         ob_gui_api::Pane::focus_changed(&mut self.pane, focused);
     }

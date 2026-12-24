@@ -26,6 +26,8 @@ pub struct Notice {
     pub detail: String,
     /// The label of its button, such as "Go there".
     pub action: Option<String>,
+    /// What it is about, such as a workspace; a newer notice about the same one replaces it.
+    pub target: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +70,9 @@ impl Notices {
             NoticeKind::NeedsYou => Clock::Stays,
             NoticeKind::Done | NoticeKind::Failed => Clock::Leaves(now.saturating_add(stays())),
         };
+        if let Some(target) = &notice.target {
+            self.clear(target);
+        }
         self.posted.push(Posted {
             id: self.last_id,
             notice,
@@ -85,6 +90,12 @@ impl Notices {
 
     pub fn dismiss(&mut self, id: u64) {
         self.posted.retain(|posted| posted.id != id);
+    }
+
+    /// Drops the notice about `target`.
+    pub fn clear(&mut self, target: &str) {
+        self.posted
+            .retain(|posted| posted.notice.target.as_deref() != Some(target));
     }
 
     /// Holds a notice while the pointer is on it, then gives it the time it had left.
@@ -144,6 +155,7 @@ mod tests {
             title: title.to_owned(),
             detail: String::new(),
             action: None,
+            target: None,
         }
     }
 
@@ -173,6 +185,22 @@ mod tests {
         assert!(notices.expire(secs(10)));
         assert_eq!(titles(&notices), ["input"]);
         assert_eq!(notices.next_expiry(), None);
+    }
+
+    #[test]
+    fn a_notice_replaces_the_one_about_the_same_target_and_clear_drops_it() {
+        let about = |title: &str, target: &str| Notice {
+            target: Some(target.to_owned()),
+            ..notice(NoticeKind::NeedsYou, title)
+        };
+        let mut notices = Notices::default();
+        notices.post(secs(0), about("a asks", "a"));
+        notices.post(secs(0), about("b asks", "b"));
+        notices.post(secs(1), about("a finished", "a"));
+        assert_eq!(titles(&notices), ["b asks", "a finished"]);
+
+        notices.clear("a");
+        assert_eq!(titles(&notices), ["b asks"]);
     }
 
     #[test]

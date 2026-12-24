@@ -1,7 +1,6 @@
 //! `overbridge item brief <id>`: one read of an item, its PRs, claim and branch.
 //!
-//! Pure over [`Facts`], what the process reads (GitHub through the server or a store of its own, local branches, claims,
-//! commits ahead). A failed step ends with `{ok:false, step, error, done, next}` and exit 1.
+//! Pure over [`Facts`], what the process reads (GitHub through the server or a store of its own, local branches, claims). A failed step ends with `{ok:false, step, error, done, next}` and exit 1.
 
 use ob_gh::{GhItem, GhReply, GhRequest, ItemKind, Need, search_text};
 use serde_json::{Value, json};
@@ -36,8 +35,6 @@ pub(crate) trait Facts {
     fn branches(&self) -> Vec<String>;
     /// Every claim in this overbridge root.
     fn claims(&self) -> Vec<Claim>;
-    /// Commits a branch holds that the default branch lacks, none when git cannot tell.
-    fn ahead(&self, branch: &str) -> Option<u64>;
 }
 
 /// `branch.unique`: stamp a proposed branch name only on a collision, on every proposal, or never.
@@ -64,6 +61,8 @@ pub(crate) struct Inputs {
     pub slug: Option<String>,
     /// This workspace, when there is one.
     pub own: Option<String>,
+    /// The overbridge name of the folder's repo, when the folder is a workspace's worktree.
+    pub repo: Option<String>,
     pub fresh: bool,
     pub unique: Unique,
     pub now_ms: u64,
@@ -141,31 +140,17 @@ pub(super) fn branch_stamp(now_ms: u64) -> String {
 }
 
 /// What is known about the deterministic branch name of an item.
-struct BranchFacts<'read> {
+struct BranchFacts {
     exists: bool,
-    prs: &'read PrRead,
     claimed: bool,
-    ahead: Option<u64>,
 }
 
-impl BranchFacts<'_> {
-    /// An open PR, a claim, or commits ahead of the default branch that no merged PR already took.
-    fn is_live(&self) -> bool {
-        if self.prs.open_on_base || self.claimed {
-            return true;
-        }
-
-        if !self.exists || self.prs.merged {
-            return false;
-        }
-
-        self.ahead.is_none_or(|count| count > 0)
-    }
-
-    fn needs_stamp(&self, mode: Unique) -> bool {
+impl BranchFacts {
+    /// A branch no workspace claims is never reused.
+    const fn needs_stamp(&self, mode: Unique) -> bool {
         match mode {
             Unique::Always => true,
-            Unique::Collision => self.exists && !self.is_live(),
+            Unique::Collision => self.exists && !self.claimed,
             Unique::Never => false,
         }
     }
@@ -181,8 +166,6 @@ struct Ctx<'run> {
 
 struct PrRead {
     found: Vec<GhItem>,
-    merged: bool,
-    open_on_base: bool,
 }
 
 fn pr_json(item: &GhItem) -> Value {
@@ -339,18 +322,14 @@ fn read_prs(
         put(&mut found, item);
     }
 
-    Ok(PrRead {
-        found,
-        merged: on_base.iter().any(|item| item.state == "MERGED"),
-        open_on_base: on_base.iter().any(|item| item.state == "OPEN"),
-    })
+    Ok(PrRead { found })
 }
 
 fn strip_origin(branch: &str) -> &str {
     branch.strip_prefix("origin/").unwrap_or(branch)
 }
 
-fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str, prs: &PrRead) -> Result<String, Refusal> {
+fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refusal> {
     let exists = ctx
         .facts
         .branches()
@@ -358,9 +337,14 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str, prs: &PrRead) -> Resul
         .any(|branch| strip_origin(branch) == base);
     let known = BranchFacts {
         exists,
-        prs,
-        claimed: ctx.facts.claims().iter().any(|claim| claim.branch == base),
-        ahead: if exists { ctx.facts.ahead(base) } else { None },
+        claimed: ctx.facts.claims().iter().any(|claim| {
+            claim.branch == base
+                && ctx
+                    .inputs
+                    .repo
+                    .as_ref()
+                    .is_none_or(|repo| *repo == claim.repo)
+        }),
     };
     let for_item = ctx
         .facts
@@ -374,12 +358,31 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str, prs: &PrRead) -> Resul
         return Ok(claim.branch);
     }
 
+    if ctx.inputs.unique == Unique::Never && known.exists && !known.claimed {
+        return Err(Refusal(format!(
+            "branch {base} already exists and no workspace holds it; branch.unique is never"
+        )));
+    }
+
     if known.needs_stamp(ctx.inputs.unique) {
         let stamp = branch_stamp(ctx.inputs.now_ms);
 
-        return ctx
+        let stamped = ctx
             .provider
-            .branch_name_stamped(ctx.id, title, Some(&stamp));
+            .branch_name_stamped(ctx.id, title, Some(&stamp))?;
+
+        if ctx
+            .facts
+            .branches()
+            .iter()
+            .any(|branch| strip_origin(branch) == stamped)
+        {
+            return Err(Refusal(format!(
+                "branch {stamped} already exists; try again in a minute"
+            )));
+        }
+
+        return Ok(stamped);
     }
 
     Ok(base.to_owned())
@@ -561,11 +564,7 @@ pub(crate) fn build(
             &done,
             read_prs(&ctx, slug, &base, issue.as_ref()),
         )?,
-        None => PrRead {
-            found: Vec::new(),
-            merged: false,
-            open_on_base: false,
-        },
+        None => PrRead { found: Vec::new() },
     };
 
     done.push("prs");
@@ -573,7 +572,7 @@ pub(crate) fn build(
         "branch",
         &branch_next,
         &done,
-        propose_branch(&ctx, &title, &base, &prs),
+        propose_branch(&ctx, &title, &base),
     )?;
     let (named, held) = branches_and_claims(&ctx, &proposed, &prs);
 

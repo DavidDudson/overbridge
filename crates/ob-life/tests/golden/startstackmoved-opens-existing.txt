@@ -1,0 +1,57 @@
+exit 0
+5 is in gh-app-5-stack-2
+gh-app-5-stack-2 has no tab outside tmux; run `overbridge up` to open it
+--- out
+gh-app-5-stack-2
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      }
+    },
+    "gh-app-5-stack-2": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "6-add-more-things"
+        }
+      },
+      "topic": "stack:app:5,6"
+    }
+  }
+}

@@ -39,8 +39,7 @@ overbridge: @ROOT@/w1/docs already exists
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

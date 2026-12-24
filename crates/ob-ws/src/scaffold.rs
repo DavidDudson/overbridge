@@ -1,5 +1,5 @@
 //! The files that bind an agent to a workspace (`scaffold` in `src/scaffold.ts`): the `.claude/settings.json` and its copy in the meta
-//! folder, the brief, the zero-comments marker.
+//! folder, the brief, the approvals marker.
 //!
 //! The builders live in the sibling modules; this one reads what they are built from (the root config, each repo's
 //! `overbridge.yml`, the package and the user's mods) and writes the results. The generated files must never block a launch, so a
@@ -9,15 +9,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_config::{Json, RootLayers, load_config_file, load_root_layers, registry, resolve_config};
+use ob_config::{
+    Approvals, Json, RootLayers, load_config_file, load_root_layers, registry, resolve_config,
+};
 
 use crate::agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     orchestration_settings, plugins_settings_file, workspace_settings,
 };
 use crate::brief::{
-    Brief, dev_shell_section, orchestrator_prompt, parse_gh_repos, render_brief, wording_from_root,
-    zero_comments_section,
+    Brief, approvals_section, dev_shell_section, orchestrator_prompt, parse_gh_repos, render_brief,
+    wording_from_root,
 };
 use crate::file_links::{Ide, file_link_section};
 use crate::plugins::{
@@ -59,8 +61,6 @@ pub struct ScaffoldWorkspace<'ws> {
     /// The repos it holds, in claim order.
     pub repos: &'ws [String],
     pub admin: bool,
-    /// Its own zero-comments setting; none follows each repo's config.
-    pub zero_comments: Option<bool>,
 }
 
 const fn hook_warning() -> &'static str {
@@ -350,6 +350,13 @@ pub fn scaffold(
     };
 
     write_claude_settings(site, ws, &layers, &owner_of, warn)?;
+    // A broken repo file must not lift what the root config asks approval for.
+    let root_only = |repo: &str| {
+        let loaded = layers.as_ref().ok()?;
+        let owner = owner_of(repo);
+
+        resolve_config(None, Some(repo), loaded.file(), loaded, owner.as_deref()).ok()
+    };
     let configs: Vec<(String, Result<Json, String>)> = ws
         .repos
         .iter()
@@ -370,9 +377,7 @@ pub fn scaffold(
             (repo.clone(), loaded)
         })
         .collect();
-    let zero_comments = ws
-        .zero_comments
-        .unwrap_or_else(|| repos_zero_comments(&configs, warn));
+    let approvals = repo_approvals(&configs, &root_only, warn);
     let with_shell: Vec<&str> = configs
         .iter()
         .filter(|(_repo, config)| {
@@ -387,7 +392,7 @@ pub fn scaffold(
         "{}{}{}",
         dev_shell_section(ws.repos.len(), &with_shell),
         file_link_section(ide.as_ref()),
-        zero_comments_section(zero_comments)
+        approvals_section(approvals)
     );
     let cache = repos_cache(site);
     let listed = fs::read_to_string(&cache)
@@ -407,7 +412,7 @@ pub fn scaffold(
     });
 
     write(&dir.join("CLAUDE.md"), &brief)?;
-    zero_comments_marker(&meta, ws.name, zero_comments)?;
+    write(&Approvals::marker(&meta, ws.name), &approvals.marker_text())?;
 
     Ok(())
 }
@@ -430,36 +435,23 @@ fn write(path: &Path, text: &str) -> Result<(), ScaffoldError> {
     fs::write(path, text).map_err(ScaffoldError::of)
 }
 
-/// The marker the agent hook reads for the mode: present while it is on, gone while it is off.
-fn zero_comments_marker(meta: &Path, ws: &str, on: bool) -> Result<(), ScaffoldError> {
-    let file = meta.join("agent").join(format!("{ws}.zero-comments"));
+/// What any of the repos needs approval for; a repo whose config does not load takes the root config's answer.
+fn repo_approvals(
+    configs: &[(String, Result<Json, String>)],
+    root_only: &dyn Fn(&str) -> Option<Json>,
+    warn: &dyn Fn(&str),
+) -> Approvals {
+    Approvals::any(configs.iter().map(|(repo, config)| match config {
+        Ok(json) => Approvals::from_config(json),
+        Err(fault) => {
+            warn(&format!(
+                "{repo}: cannot read overbridge.yml for agent.approvals ({fault}); its repo file is left out of the approvals"
+            ));
 
-    if on {
-        return write(&file, "");
-    }
-
-    match fs::remove_file(&file) {
-        Err(fault) if fault.kind() != std::io::ErrorKind::NotFound => Err(ScaffoldError::of(fault)),
-        Ok(()) | Err(_) => Ok(()),
-    }
-}
-
-/// Any repo's `agent.zero-comments`; a repo whose config does not load counts as off.
-fn repos_zero_comments(configs: &[(String, Result<Json, String>)], warn: &dyn Fn(&str)) -> bool {
-    let mut any = false;
-
-    for (repo, config) in configs {
-        match config {
-            Ok(json) => {
-                any |= json.pointer("/agent/zeroComments").and_then(Json::as_bool) == Some(true);
-            }
-            Err(fault) => warn(&format!(
-                "{repo}: cannot read overbridge.yml for agent.zero-comments ({fault}); zero-comments mode is off for it"
-            )),
+            root_only(repo)
+                .map_or_else(Approvals::default, |json| Approvals::from_config(&json))
         }
-    }
-
-    any
+    }))
 }
 
 /// The root config's MCP servers of the repo the agent starts in, which Claude enables without asking.
@@ -517,4 +509,20 @@ fn prompt_seconds(json: &Json) -> Option<u64> {
                 .and_then(Json::as_u64)
         })
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::repo_approvals;
+
+    #[test]
+    fn a_broken_repo_file_keeps_the_root_approvals() {
+        let configs = [("app".to_owned(), Err("shell: bad".to_owned()))];
+        let root = |_: &str| Some(json!({"agent": {"approvals": {"docs": true}}}));
+        let approvals = repo_approvals(&configs, &root, &|_| {});
+
+        assert_eq!(approvals.kinds(), ["docs", "comments"]);
+    }
 }

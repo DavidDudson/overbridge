@@ -25,7 +25,7 @@ fn lit(used: u64, total: u64, segments: u8) -> u8 {
     u8::try_from(filled).map_or(segments, |filled| filled.min(segments))
 }
 
-fn hot(used: u64, total: u64) -> bool {
+pub(crate) fn hot(used: u64, total: u64) -> bool {
     total != 0
         && u128::from(used).saturating_mul(100)
             > u128::from(total).saturating_mul(u128::from(HOT_ABOVE_PERCENT))

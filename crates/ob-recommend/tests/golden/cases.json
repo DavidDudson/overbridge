@@ -5,7 +5,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"b.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":4,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"b.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\"}]"
     },
@@ -21,7 +21,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":7,\"text\":\"keeps the order | stable\",\"why\":\"a reader | cannot see it\"}]"
     },
@@ -37,7 +37,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[]"
     },
@@ -53,7 +53,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":2.0,\"text\":\"t\",\"why\":\"w\"}]"
     },
@@ -70,7 +70,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]"
     },
@@ -86,13 +86,13 @@
       "table",
       "p.json"
     ],
-    "zero": false,
+    "gated": false,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]"
     },
     "links": {},
     "code": 1,
-    "stdout": "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n",
+    "stdout": "{\"ok\":false,\"error\":\"comments need no approval in this workspace (agent.approvals), so this step does not run\"}\n",
     "error": null,
     "after": {}
   },
@@ -103,7 +103,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":3,\"text\":\"the one place a is read\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"first\",\"why\":\"because\"},{\"file\":\"b.py\",\"line\":1,\"text\":\"n\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n",
@@ -125,7 +125,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":2,\"text\":\"first\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"second\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"third\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -146,7 +146,7 @@
       "--pick",
       "3,1"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"two\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"three\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -167,7 +167,7 @@
       "--pick",
       " 2 , 1 ,"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"two\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -187,7 +187,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.html\",\"line\":1,\"text\":\"h\",\"why\":\"because\"},{\"file\":\"a.sql\",\"line\":1,\"text\":\"s\",\"why\":\"because\"},{\"file\":\"a.css\",\"line\":1,\"text\":\"c\",\"why\":\"because\"},{\"file\":\"a.nix\",\"line\":1,\"text\":\"x\",\"why\":\"because\"}]",
       "a.html": "<p>x</p>\n",
@@ -213,7 +213,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":2,\"text\":\"c\",\"why\":\"because\"}]",
       "a.ts": "a\r\nb\r\n"
@@ -233,7 +233,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":2,\"text\":\"c\",\"why\":\"because\"}]",
       "a.ts": "a\n  b"
@@ -254,7 +254,7 @@
       "--pick",
       "1,9"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -275,7 +275,7 @@
       "--pick",
       "x"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -294,7 +294,7 @@
       "apply",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -316,7 +316,7 @@
       "--pick",
       "1"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -336,7 +336,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":9,\"text\":\"why\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -356,7 +356,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.sh\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
       "a.sh": "#!/bin/sh\necho\n"
@@ -376,7 +376,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]"
     },
@@ -393,7 +393,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"l.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
       "real.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -415,7 +415,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"b.ts\",\"line\":50,\"text\":\"why\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n",
@@ -436,13 +436,13 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"../x.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"/abs.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"README.md\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"docs/a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"x.bin\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.vue\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":0,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":1.5,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":1,\"text\":\"two\\nlines\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":1,\"text\":\"  \",\"why\":\"because\"},{\"file\":\"a.html\",\"line\":1,\"text\":\"a --> b\",\"why\":\"because\"},{\"file\":\"a.css\",\"line\":1,\"text\":\"a */ b\",\"why\":\"because\"}]"
     },
     "links": {},
     "code": 1,
-    "stdout": "{\"ok\":false,\"error\":\"unusable proposals\",\"problems\":[\"../x.ts: the path must be relative to the repo\",\"/abs.ts: the path must be relative to the repo\",\"(no file): the path must be relative to the repo\",\"README.md: a README or docs file takes no comment in this mode\",\"docs/a.ts: a README or docs file takes no comment in this mode\",\"x.bin: no comment syntax known for this file type\",\"a.vue: no comment syntax known for this file type\",\"a.ts: line must be a whole number of at least 1\",\"a.ts: line must be a whole number of at least 1\",\"a.ts:1: the comment must be one non-empty line\",\"a.html:1: the comment cannot contain -->\",\"a.css:1: the comment cannot contain */\"]}\n",
+    "stdout": "{\"ok\":false,\"error\":\"unusable proposals\",\"problems\":[\"../x.ts: the path must be relative to the repo\",\"/abs.ts: the path must be relative to the repo\",\"(no file): the path must be relative to the repo\",\"README.md: a README or docs file takes no comment in this mode\",\"x.bin: no comment syntax known for this file type\",\"a.vue: no comment syntax known for this file type\",\"a.ts: line must be a whole number of at least 1\",\"a.ts: line must be a whole number of at least 1\",\"a.ts:1: the comment must be one non-empty line\",\"a.html:1: the comment cannot contain -->\",\"a.css:1: the comment cannot contain */\"]}\n",
     "error": null,
     "after": {}
   },
@@ -454,7 +454,7 @@
       "--pick",
       ""
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -475,7 +475,7 @@
       "--pick",
       "1.5"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -494,7 +494,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":0,\"text\":\"why\",\"why\":\"because\"}]"
     },
@@ -511,14 +511,14 @@
       "p.json",
       "--all"
     ],
-    "zero": false,
+    "gated": false,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
     },
     "links": {},
     "code": 1,
-    "stdout": "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n",
+    "stdout": "{\"ok\":false,\"error\":\"comments need no approval in this workspace (agent.approvals), so this step does not run\"}\n",
     "error": null,
     "after": {
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -531,7 +531,7 @@
       "p.json",
       "--all"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"  padded  \",\"why\":\"because\"}]",
       "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
@@ -547,7 +547,7 @@
   {
     "name": "usage-no-verb",
     "args": [],
-    "zero": true,
+    "gated": true,
     "files": {},
     "links": {},
     "code": 1,
@@ -561,7 +561,7 @@
       "list",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[]"
     },
@@ -578,7 +578,7 @@
       "p.json",
       "q.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[]"
     },
@@ -594,7 +594,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "{\"a\":1}"
     },
@@ -610,7 +610,7 @@
       "table",
       "p.json"
     ],
-    "zero": true,
+    "gated": true,
     "files": {
       "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"t\",\"why\":\"w\"},{\"file\":\"a.ts\",\"line\":\"1\",\"text\":\"t\",\"why\":\"w\"}]"
     },

@@ -54,6 +54,7 @@ mod layout_fit;
 mod layout_pane;
 mod lsp_optin;
 mod model;
+mod names;
 mod new;
 mod next;
 mod opening;

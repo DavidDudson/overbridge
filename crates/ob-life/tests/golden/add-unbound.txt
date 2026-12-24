@@ -39,8 +39,7 @@ overbridge: not inside a workspace; cd into one or pass --ws <name>
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

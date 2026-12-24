@@ -3,6 +3,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use ob_comments::prose_kind;
+use ob_config::Approvals;
 use ob_recommend::{PatchError as CommentError, comment_patches};
 use serde::Serialize;
 use serde_json::json;
@@ -150,6 +152,20 @@ fn check(
     } else {
         kinded
     };
+    let gated = match kind {
+        Kind::Rules | Kind::Docs | Kind::Markdown => prose_kind(&file),
+        Kind::Comments => Some("comments"),
+        Kind::Code | Kind::Other => None,
+    };
+
+    if let Some(name) = gated.filter(|_| in_workspace)
+        && Approvals::read_marker(env.meta, env.ws).is_some_and(|set| !set.needs(name))
+    {
+        return Err(Refusal::new(format!(
+            "{file}: {name} changes need no approval in this workspace (agent.approvals), so this is not a proposal: make the edit directly."
+        )));
+    }
+
     let mode = if applied {
         ApplyMode::CheckRevert
     } else {

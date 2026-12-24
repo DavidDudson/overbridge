@@ -1,13 +1,17 @@
 //! `sidebarModel` and `agentModel` of `src/gui-model.ts`.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{
-    Agent, BrowserCard, ContextUse, Priority, RepoClaim, Sidebar, SidebarRow, StateCard,
+    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, Sidebar,
+    SidebarRow, StateCard, UsageLimits,
 };
-use ob_state::{Gauge, GroupFacts, Headline, card_id, rank_of, sidebar_label};
+use ob_state::{
+    Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -37,6 +41,8 @@ pub struct WorkspaceIn {
     pub repos: Ordered<ClaimIn>,
     #[serde(default)]
     pub iceboxed: Option<IceboxIn>,
+    #[serde(default)]
+    pub tasks: Value,
 }
 
 /// What the state card reads of a watched PR.
@@ -117,6 +123,14 @@ pub struct Input {
     /// The readings still fresh, by workspace.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
+    /// `limits.json` as parsed, stale or not.
+    #[serde(default)]
+    pub limits: Option<Value>,
+    /// Epoch ms the limits are judged at.
+    #[serde(default)]
+    pub now: u64,
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 /// The inputs of `GET /view/agent/<ws>`.
@@ -131,6 +145,9 @@ pub struct AgentInput {
     pub state: Option<StateCard>,
     #[serde(default)]
     pub browser: Option<BrowserCard>,
+    /// Filled by the daemon, which reads the config this crate does not.
+    #[serde(default)]
+    pub settings: Option<AgentSettings>,
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
@@ -168,7 +185,7 @@ fn grouping(
     // A server with no card for the workspace: read the agent file alone.
     let headline = match (card, &agent.state) {
         (Some(card), _) => card.headline.key.as_str(),
-        (None, AgentState::Busy) => "run.working",
+        (None, AgentState::Busy) => busy_headline(agent.action.as_deref()),
         (None, AgentState::Waiting) => {
             pending.push(("question", agent.since.unwrap_or(u64::MAX)));
             ""
@@ -203,10 +220,28 @@ fn priority(top: &TopIn) -> Option<Priority> {
     })
 }
 
+/// The windows of `raw` that hold at `now`; none when neither does.
+fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
+    let now = Duration::from_millis(now).as_secs_f64() * 1000.0;
+    let current = Limits::from_value(raw?)?.current(now);
+    let window = |limit: Limit| LimitWindow {
+        pct: limit.percent(),
+        resets_at: limit.resets_at_ms(),
+    };
+    let limits = UsageLimits {
+        five_hour: current.five_hour.map(window),
+        weekly: current.weekly.map(window),
+    };
+
+    (limits.five_hour.is_some() || limits.weekly.is_some()).then_some(limits)
+}
+
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
+        limits: usage(input.limits.as_ref(), input.now),
+        server_version: input.version.clone(),
         workspaces: input
             .state
             .workspaces
@@ -247,6 +282,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     state: card.cloned(),
                     group: Some(group),
                     waiting_since,
+                    tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                 }
             })
             .collect(),
@@ -262,5 +298,6 @@ pub fn agent(input: AgentInput) -> Agent {
         turn: input.turn,
         state: input.state,
         browser: input.browser,
+        settings: input.settings,
     }
 }
