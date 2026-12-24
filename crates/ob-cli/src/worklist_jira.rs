@@ -475,6 +475,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         Some(part) => opt_str(part.get("name"))?.and_then(|count| priority_of(&count)),
         None => None,
     };
+    let owner = match opt_obj(field("assignee"))? {
+        Some(part) => opt_str(part.get("displayName"))?,
+        None => None,
+    };
     let mut row = vec![
         ("repo", json!(project)),
         ("repos", json!(repos)),
@@ -512,6 +516,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
 
     if !body.trim().is_empty() {
         row.push(("text", json!(body.trim())));
+    }
+
+    if let Some(owner) = owner {
+        row.push(("owner", json!(owner)));
     }
 
     Ok(row_json(row))
@@ -567,7 +575,7 @@ mod tests {
                 (
                     "issue list",
                     ok(
-                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
+                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"assignee":{"displayName":"Dee"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
                     ),
                 ),
                 (
@@ -608,7 +616,7 @@ mod tests {
                 "repo":"ENG","repos":["app"],"id":"ENG-2","title":"Sub",
                 "url":"https://j.example/browse/ENG-2","status":"in-progress","labels":["x"],
                 "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","level":"subtask","epic":"ENG-0",
-                "epicTitle":"The epic","priority":1,"type":"Sub-task"
+                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee"
             })]
         );
         assert_eq!(

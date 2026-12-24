@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::error::DiffError;
+use crate::facts::{Facts, facts_of};
 use crate::js::trim;
 use crate::lexer::{self, Lang, is_directive};
 use crate::patterns::{Patterns, patterns};
@@ -11,9 +12,10 @@ use crate::rules::{
     changes_instructions, is_docs_file, is_mirror_file, mirror_keys_in, modifiers_only,
     normalize_key, rename_pairs, threaded_key, touches_instructions,
 };
+use crate::syntax::{Syntax, syntax_of};
 use crate::types::{
-    AnalyzedFile, AnalyzedHunk, Change, DiffLine, FileDiff, FileFacts, FileStatus, FocusOptions,
-    Hunk, LineKind, Noise, Part, Token, TokenSet, changes,
+    AnalyzedFile, AnalyzedHunk, Change, DiffLine, FileDiff, FileStatus, FocusOptions, Hunk,
+    LineKind, Noise, Part, Token, TokenSet, changes,
 };
 
 /// A line must be at least this long, normalised, to count as moved: `}` and `return;` appear everywhere.
@@ -63,6 +65,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                     removed_pool: &empty,
                     added_pool: &empty,
                     keep,
+                    syntax: None,
                     facts: None,
                     hide_imports: false,
                 })
@@ -79,6 +82,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                         removed_pool: &empty,
                         added_pool: &empty,
                         keep: &every_kind,
+                        syntax: None,
                         facts: None,
                         hide_imports: false,
                     }),
@@ -136,7 +140,8 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                     removed_pool: &removed_pool,
                     added_pool: &added_pool,
                     keep,
-                    facts: options.facts.get(&file.path),
+                    syntax: syntax_of(&file.path),
+                    facts: None,
                     hide_imports: options.hide_imports,
                 }),
             )
@@ -159,7 +164,8 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
     }
 }
 
-/// What a hunk is analyzed against: its file, the language, the pools of line keys and the facts of the syntax-aware differ.
+/// What a hunk is analyzed against: its file, the language, the pools of line keys and the hunk's token facts.
+#[derive(Clone, Copy)]
 struct Scope<'a> {
     pred: &'a Patterns,
     file: &'a FileDiff,
@@ -167,7 +173,9 @@ struct Scope<'a> {
     removed_pool: &'a Pool,
     added_pool: &'a Pool,
     keep: &'a HashSet<Noise>,
-    facts: Option<&'a FileFacts>,
+    /// The grammar to lex with, when the file's noise is to be judged and its language is known.
+    syntax: Option<Syntax>,
+    facts: Option<&'a Facts>,
     hide_imports: bool,
 }
 
@@ -183,7 +191,15 @@ fn analyze_hunks(scope: &Scope<'_>) -> Vec<AnalyzedHunk> {
         .file
         .hunks
         .iter()
-        .map(|handle| analyze_hunk(scope, handle))
+        .map(|handle| {
+            let facts = scope.syntax.and_then(|syntax| facts_of(syntax, handle));
+            let scope = Scope {
+                facts: facts.as_ref(),
+                ..*scope
+            };
+
+            analyze_hunk(&scope, handle)
+        })
         .collect()
 }
 
@@ -191,16 +207,11 @@ fn texts(lines: &[&DiffLine]) -> Vec<String> {
     lines.iter().map(|line| line.text.clone()).collect()
 }
 
-fn tokens_for(facts: &FileFacts, gone: &[&DiffLine], came: &[&DiffLine], paired: bool) -> TokenSet {
-    let pick = |lines: &[&DiffLine], map: &Option<HashMap<usize, Vec<Token>>>| -> Vec<Token> {
+fn tokens_for(facts: &Facts, gone: &[&DiffLine], came: &[&DiffLine], paired: bool) -> TokenSet {
+    let pick = |lines: &[&DiffLine], map: &HashMap<usize, Vec<Token>>| -> Vec<Token> {
         lines
             .iter()
-            .flat_map(|line| {
-                map.as_ref()
-                    .and_then(|msg| msg.get(&line.no))
-                    .cloned()
-                    .unwrap_or_default()
-            })
+            .flat_map(|line| map.get(&line.no).cloned().unwrap_or_default())
             .collect()
     };
 
@@ -284,7 +295,7 @@ fn analyze_hunk(scope: &Scope<'_>, hunk: &Hunk) -> AnalyzedHunk {
     }
 }
 
-/// The noise verdict of one block, first from the syntax-aware facts, then from the line patterns.
+/// The noise verdict of one block, first from the token facts, then from the line patterns.
 fn block_noise(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Option<Noise> {
     scope
         .facts
@@ -299,9 +310,7 @@ fn attach_tokens(
     change: &mut Change,
     noise: Option<Noise>,
 ) -> Option<Noise> {
-    let Some(func) = scope.facts.filter(|func| {
-        func.old_tokens.is_some() && func.new_tokens.is_some() && !scope.whole_file()
-    }) else {
+    let Some(func) = scope.facts.filter(|_| !scope.whole_file()) else {
         return noise;
     };
     let set = tokens_for(
@@ -422,8 +431,8 @@ fn drop_imports(
     true
 }
 
-/// Drops from a signal block the lines the syntax-aware differ did not report: they only changed in layout.
-fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], facts: &FileFacts) {
+/// Drops from a signal block the lines the facts do not report: they only changed in layout.
+fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], facts: &Facts) {
     let keep_removed: Vec<&DiffLine> = removed
         .iter()
         .filter(|line| facts.old_changed.contains(&line.no))
@@ -447,25 +456,25 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
     change.layout = dropped;
 }
 
-/// The syntax-aware differ's verdict on a block: no line of it reported as changed means only layout moved,
-/// and changed lines that are all comments (and not tool directives) are a comment edit. Else `None`.
+/// The token facts' verdict on a block: changed lines that all differ only in comments (and are not tool directives)
+/// are a comment edit. Else `None`. Layout is left to [`lexer::format_only`], which knows where a join changes meaning.
 fn facts_verdict(
     pred: &Patterns,
-    facts: &FileFacts,
+    facts: &Facts,
     removed: &[&DiffLine],
     added: &[&DiffLine],
 ) -> Option<Noise> {
     let changed_removed: Vec<&&DiffLine> = removed
         .iter()
-        .filter(|line| facts.old_changed.contains(&line.no))
+        .filter(|line| facts.old_changed.contains(&line.no) && !trim(&line.text).is_empty())
         .collect();
     let changed_added: Vec<&&DiffLine> = added
         .iter()
-        .filter(|line| facts.new_changed.contains(&line.no))
+        .filter(|line| facts.new_changed.contains(&line.no) && !trim(&line.text).is_empty())
         .collect();
 
     if changed_removed.is_empty() && changed_added.is_empty() {
-        return Some(Noise::Format);
+        return None;
     }
     let comments = changed_removed
         .iter()
@@ -486,7 +495,7 @@ fn facts_verdict(
     None
 }
 
-/// With no syntax-aware facts the lexer's guess at comments stands; with them the differ owns the comment call.
+/// With no token facts the line patterns' guess at comments stands; with them the facts own the comment call.
 fn classify(scope: &Scope<'_>, block: &Block<'_>, next: &str, before: &[String]) -> Option<Noise> {
     let (pred, lang) = (scope.pred, scope.lang);
 
@@ -562,7 +571,7 @@ fn hide_block(ch: &mut Change, kind: Noise, note: String, keep: &HashSet<Noise>)
     ch.note = Some(note);
 }
 
-/// Where every signal block that carries difftastic tokens sits.
+/// Where every signal block that carries changed tokens sits.
 fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
     let mut at = Vec::new();
 
@@ -582,7 +591,7 @@ fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
     at
 }
 
-/// Marks the kinds that need the whole diff to be proven, from difftastic's changed tokens.
+/// Marks the kinds that need the whole diff to be proven, from the changed tokens.
 fn cross_block(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     let blocks = token_blocks(files);
 

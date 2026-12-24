@@ -187,6 +187,54 @@ fn record_over(
 }
 
 #[test]
+fn an_open_question_stays_waiting_until_its_own_call_ends() {
+    let seed = format!(
+        r#"{{"state":"waiting","at":{},"tool":"AskUserQuestion"}}"#,
+        now_ms()
+    );
+    let cases = [
+        ("PostToolUse", "REPL", "waiting"),
+        ("PostToolUseFailure", "Bash", "waiting"),
+        ("Notification", "", "waiting"),
+        ("PostToolUse", "AskUserQuestion", "busy"),
+        ("UserPromptSubmit", "", "busy"),
+    ];
+
+    for (event, tool, want) in cases {
+        let input = serde_json::json!({
+            "hook_event_name": event,
+            "tool_name": tool,
+            "notification_type": "permission_prompt",
+        });
+        let (files, _) = record_over(&input, &[("agent/ws1.json", &seed)]).unwrap();
+        let card = &files["agent/ws1.json"];
+
+        assert!(
+            card.contains(&format!(r#""state":"{want}""#)),
+            "{event} {tool}: {card}"
+        );
+        assert_eq!(
+            card.contains(r#""tool":"AskUserQuestion""#),
+            want == "waiting",
+            "{event} {tool}: {card}"
+        );
+    }
+}
+
+#[test]
+fn a_plan_prompt_clears_on_the_next_finished_call() {
+    let seed = format!(
+        r#"{{"state":"waiting","at":{},"tool":"ExitPlanMode"}}"#,
+        now_ms()
+    );
+    let input = serde_json::json!({"hook_event_name": "PostToolUse", "tool_name": "Read"});
+    let (files, _) = record_over(&input, &[("agent/ws1.json", &seed)]).unwrap();
+    let card = &files["agent/ws1.json"];
+
+    assert!(card.contains(r#""state":"busy""#), "{card}");
+}
+
+#[test]
 fn handled_events_write_what_typescript_wrote() {
     let mut checked = Vec::new();
 

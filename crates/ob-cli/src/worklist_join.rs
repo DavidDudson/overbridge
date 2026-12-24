@@ -188,6 +188,19 @@ fn extend(row: &mut Map<String, Value>, key: &str, more: Vec<Value>) {
     }
 }
 
+/// The fields of a row a ticket takes over only where it has none.
+fn facts_of(row: &Value) -> impl Iterator<Item = (&'static str, Value)> {
+    ["owner", "pr"]
+        .into_iter()
+        .filter_map(|name| Some((name, row.get(name)?.clone())))
+}
+
+fn fill(row: &mut Map<String, Value>, facts: impl IntoIterator<Item = (&'static str, Value)>) {
+    for (name, value) in facts {
+        row.entry(name).or_insert(value);
+    }
+}
+
 /// What a ticket takes over from the rows and PRs that are it.
 #[derive(Default)]
 struct Joined {
@@ -195,6 +208,8 @@ struct Joined {
     links: Vec<Value>,
     repos: Vec<Value>,
     blocked_by: Vec<Value>,
+    /// The owner and PR read for the GitHub issue.
+    facts: Vec<(&'static str, Value)>,
 }
 
 /// The blockers a description names, among the rows in `keys`.
@@ -299,6 +314,7 @@ pub(crate) fn carry_joined(
             extend(fields, "blockedBy", list(held, "blockedBy").to_vec());
             extend(fields, "labels", list(held, "labels").to_vec());
             extend(fields, "repos", list(held, "repos").to_vec());
+            fill(fields, facts_of(held));
         }
         extend(fields, "links", links);
     }
@@ -338,6 +354,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
         into.labels.extend(list(&row, "labels").iter().cloned());
         into.blocked_by
             .extend(list(&row, "blockedBy").iter().cloned());
+        into.facts.extend(facts_of(&row));
         aliases.insert(key, ticket.to_owned());
     }
 
@@ -385,6 +402,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
                 extend(fields, "repos", into.repos);
                 extend(fields, "links", own_pulls);
                 extend(fields, "links", into.links);
+                fill(fields, into.facts);
             }
 
             if row.get("text").is_some() {
@@ -436,6 +454,25 @@ mod tests {
         ];
 
         assert_eq!(join_rows(rows, &[]).len(), if same { 1 } else { 2 });
+    }
+
+    #[test]
+    fn a_joined_ticket_takes_an_owner_and_pr_it_has_none_of() {
+        let rows = join_rows(
+            vec![
+                json!({ "repo": "app", "id": "ENG-1", "title": "t", "url": "j", "owner": "Dee", "blockedBy": [] }),
+                issue(
+                    "7",
+                    &json!({ "title": "ENG-1", "owner": "sam", "pr": { "number": 9 } }),
+                ),
+            ],
+            &[],
+        );
+
+        assert_eq!(
+            (&rows[0]["owner"], &rows[0]["pr"]["number"]),
+            (&json!("Dee"), &json!(9))
+        );
     }
 
     #[test]

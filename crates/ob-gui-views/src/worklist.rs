@@ -214,6 +214,9 @@ mod tests {
             priority: None,
             kind: None,
             updated_at: String::new(),
+            owner: None,
+            pr: None,
+            frees: None,
             ranking: None,
         }
     }

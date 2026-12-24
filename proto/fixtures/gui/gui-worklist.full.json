@@ -12,6 +12,10 @@
       ],
       "blockedBy": [],
       "updatedAt": "2026-01-04T00:00:00Z",
+      "frees": {
+        "direct": 1,
+        "total": 1
+      },
       "rank": 1,
       "ready": true,
       "stream": 1,
@@ -57,6 +61,29 @@
       "priority": 0,
       "type": "Story",
       "updatedAt": "2026-01-05T00:00:00Z",
+      "owner": "dee",
+      "pr": {
+        "number": 12,
+        "url": "https://example.test/pull/12",
+        "state": "open",
+        "checks": "failure",
+        "conflict": true,
+        "reviewers": [
+          {
+            "login": "sam",
+            "state": "reapprove",
+            "at": "2026-01-05T00:00:00Z"
+          }
+        ],
+        "unresolved": [
+          {
+            "author": "sam",
+            "path": "src/lib.rs",
+            "line": 31,
+            "body": "Should timeouts have their own label?"
+          }
+        ]
+      },
       "rank": 2,
       "ready": false,
       "stream": 1,

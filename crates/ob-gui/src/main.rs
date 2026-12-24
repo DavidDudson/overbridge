@@ -32,7 +32,7 @@ mod lines_view;
 mod lucide;
 mod options;
 mod overlays;
-mod palette_view;
+mod palette_model;
 mod pane_frame;
 mod proposals_host;
 mod requests_host;
@@ -67,7 +67,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use ob_browser::{Session, TOGGLE_COMMAND, detect};
-use ob_gui_api::{Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, action_commands};
+use ob_gui_api::{Command, Target, Workspaces};
 
 use gpui::{
     App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowDecorations, WindowOptions, px,
@@ -76,6 +76,7 @@ use gpui::{
 use gpui_component::TitleBar;
 
 use controller::{Controller, Leader};
+use key_groups::Place;
 use options::Options;
 use shell::{Launch, Shell};
 use worker::Settings;
@@ -85,22 +86,18 @@ const WINDOW_HEIGHT: f32 = 700.0;
 /// How often the theme watch looks at the file.
 const THEME_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// The window's key state: an empty list and the palette commands for the list keys. The server fills the list and the buttons in.
+/// The window's key state: an empty list and the window's own palette commands. The server fills the list and the buttons in.
 fn controller(stubbed: bool) -> Controller {
-    let mut commands = action_commands(&WORKSPACE_LIST);
-    commands.push(Command {
-        title: "Browser: show or hide in the diff pane".to_owned(),
-        target: Target::Button(TOGGLE_COMMAND.to_owned()),
-    });
-    commands.extend(tabs::commands());
-    commands.push(Command {
-        title: "Keyboard shortcuts".to_owned(),
-        target: Target::Button(shell::SHORTCUTS.to_owned()),
-    });
-    commands.push(Command {
-        title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
-        target: Target::Button(gallery::TOGGLE.to_owned()),
-    });
+    let mut commands = vec![
+        Command {
+            title: "Browser: show or hide in the diff pane".to_owned(),
+            target: Target::Button(TOGGLE_COMMAND.to_owned()),
+        },
+        Command {
+            title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
+            target: Target::Button(gallery::TOGGLE.to_owned()),
+        },
+    ];
     commands.extend(gallery::theme_commands());
     if stubbed {
         commands.extend(stub::commands());
@@ -114,27 +111,25 @@ fn controller(stubbed: bool) -> Controller {
     Controller::new(Workspaces::new(Vec::new()), commands, window_available).with_leader(leader)
 }
 
-/// Print how long opening the palette and typing a two-letter query takes, then close it again.
-fn report_palette_open(controller: &mut Controller) {
-    let keys = [
-        ("k", Modifiers::CTRL, None),
-        ("r", Modifiers::NONE, Some("r")),
-        ("e", Modifiers::NONE, Some("e")),
-    ];
+/// Print how long listing the palette's entries takes.
+fn report_palette_open(controller: &Controller) {
+    let (commands, buttons) = controller.commands();
     let started = Instant::now();
-    for (name, modifiers, text) in keys {
-        let key = Key {
-            name: name.to_owned(),
-            modifiers,
-        };
-        controller.press(&key, text);
-    }
+    palette_model::model(&palette_model::State {
+        here: Place::List,
+        leader: controller.leader_name().as_deref(),
+        workspaces: &[],
+        focused: false,
+        cursor: palette_model::Cursor::Nowhere,
+        typing: false,
+        tabs: 0,
+        waiting: 0,
+        covered: false,
+        setup: palette_model::Setup::default(),
+        commands,
+        buttons,
+    });
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
-    let escape = Key {
-        name: "escape".to_owned(),
-        modifiers: Modifiers::NONE,
-    };
-    controller.press(&escape, None);
     writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
 }
 
@@ -216,7 +211,7 @@ fn main() {
             })
             .ok()
     });
-    let mut controller = controller(stub.is_some());
+    let controller = controller(stub.is_some());
     let mut settings = Settings::from_lookup(lookup);
     if let Some(server) = stub.as_ref() {
         settings.sock = Some(server.sock().to_path_buf());
@@ -230,7 +225,7 @@ fn main() {
         .unwrap_or_default();
     }
     if options.report_first_frame {
-        report_palette_open(&mut controller);
+        report_palette_open(&controller);
     }
     gpui_platform::application()
         .with_assets(icon::Assets)

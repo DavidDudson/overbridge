@@ -15,7 +15,6 @@ pub(crate) mod facts;
 mod glob;
 #[cfg(test)]
 mod glob_tests;
-pub(crate) mod held;
 mod hold;
 #[cfg(test)]
 mod hold_tests;
@@ -51,8 +50,8 @@ mod writers_tests;
 use ob_cli::Env;
 use serde_json::Value;
 
-use self::held::{Held, Read, Which, kept, read_held, toggled, write_held};
 use crate::{Exit, Io};
+use ob_findings::held::{Held, Read, Which, kept, read_held, toggled, write_held};
 
 const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]

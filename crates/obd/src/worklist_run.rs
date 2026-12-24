@@ -113,14 +113,11 @@ impl Inner {
         {
             return Err(why);
         }
-        let (board, skipped) = if paused.is_some() {
-            board.without_pulls()
-        } else {
-            (board, Vec::new())
-        };
+        // a Jira board reads pull requests from GitHub too, so a pause stops that part
+        let facts = paused.is_none();
         let env = self.env.clone();
         let github = board.is_github();
-        let mut read = tokio::task::spawn_blocking(move || {
+        let read = tokio::task::spawn_blocking(move || {
             let values = Values::new(&env.meta());
             let ctx = Ctx {
                 runner: &CommandRunner,
@@ -129,23 +126,17 @@ impl Inner {
                 now: &now_ms,
             };
 
-            read_board(&ctx, &board)
+            read_board(&ctx, &board, facts)
         })
         .await
         .map_err(|err| err.to_string())?;
-
-        read.notes.extend(
-            skipped
-                .iter()
-                .map(|repo| format!("{repo}: GitHub is paused, PRs not read")),
-        );
-        read.unread.extend(skipped);
 
         for why in &read.partial {
             let _seen = self.gate.observe(why, RateBudget::Core);
         }
 
         if read.failed.is_empty() {
+            self.observe_unread(&read);
             return Ok(read);
         }
         let why = read
@@ -158,6 +149,18 @@ impl Inner {
         }
 
         Err(why)
+    }
+
+    /// Feeds the gate the notes of a read whose pull requests failed, so a rate limit there pauses too.
+    fn observe_unread(&self, read: &Read) {
+        let unread = read
+            .notes
+            .iter()
+            .filter(|note| !read.stale_facts.is_empty() && !read.partial.contains(note));
+
+        for note in unread {
+            let _seen = self.gate.observe(note, RateBudget::Core);
+        }
     }
 
     /// One board through its cache entry; a failure with nothing to serve is a note and no rows.
@@ -196,9 +199,7 @@ impl Inner {
                     rows: Vec::new(),
                     notes: vec![note],
                     failed: repos,
-                    pulls: Vec::new(),
-                    partial: Vec::new(),
-                    unread: Vec::new(),
+                    ..Read::default()
                 }
             }
         }

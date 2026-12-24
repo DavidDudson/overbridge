@@ -100,6 +100,9 @@ mod tests {
             priority: None,
             kind: None,
             updated_at: "2026-01-01".to_owned(),
+            owner: None,
+            pr: None,
+            frees: None,
             ranking: None,
         };
         let meta = root.join(".overbridge");

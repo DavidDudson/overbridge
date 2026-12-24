@@ -20,8 +20,8 @@ use ob_gh::{
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{
-    MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch, read_main_red,
-    release_watch, take_single_flight,
+    Cause, MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch,
+    read_main_red, release_watch, take_single_flight,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -471,18 +471,24 @@ impl WatchActs for Port<'_> {
             Err(err) => Some(err.to_string()),
         }
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure> {
+    fn deliver(
+        &mut self,
+        entry: &WatchEntry,
+        prompt: &str,
+        causes: &[Cause],
+    ) -> Result<String, pass::Failure> {
         let entry = serde_json::to_value(entry).map_err(|err| err.to_string())?;
         self.effect(
             "deliver",
-            &json!({ "entry": entry, "prompt": prompt }),
+            &json!({ "entry": entry, "prompt": prompt, "causes": causes }),
             DELIVER_MS,
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure> {
-        self.effect("nudge", &json!({ "ws": ws, "prompt": prompt }), DELIVER_MS)
-            .map(|_| ())
+    fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure> {
+        let input = json!({ "ws": ws, "prompt": prompt, "causes": causes });
+
+        self.effect("nudge", &input, DELIVER_MS).map(|_| ())
     }
 }
 
