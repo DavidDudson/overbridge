@@ -83,6 +83,8 @@ pub struct Cell {
 /// A row ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
+    /// Lines the focused view left out.
+    Gap { lines: usize },
     /// A file header.
     File {
         /// The folder of the path with its slash, led by the old path for a rename; empty at the top of the repo.
@@ -318,6 +320,7 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
         } => on(cell),
         RowView::Split { right: None, .. }
         | RowView::Hunk { .. }
+        | RowView::Gap { .. }
         | RowView::Note { .. }
         | RowView::Outside => {}
     }
@@ -375,6 +378,7 @@ pub fn row_view(
         | Row::Context { id, .. }
         | Row::Removed { id, .. }
         | Row::Added { id, .. }
+        | Row::Gap { id, .. }
         | Row::Pair { id, .. } => id.file,
     };
     let path = files.get(file)?.path.as_str();
@@ -385,6 +389,7 @@ pub fn row_view(
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
             folded,
         },
+        Row::Gap { lines, .. } => RowView::Gap { lines },
         Row::Context { id, line, old } => {
             let new = whole(files, id, line, syntax)?;
             match mode {
@@ -434,6 +439,7 @@ pub fn row_view(
 #[cfg(test)]
 mod tests {
     use ob_diff::parse_diff;
+    use ob_diffview::Extras;
     use ob_diffview::{Folds, Layout};
     use pretty_assertions::assert_eq;
 
@@ -514,6 +520,7 @@ mod tests {
             .filter_map(|row| match row {
                 RowView::Line { old, new, .. } => Some((*old, *new)),
                 RowView::File { .. }
+                | RowView::Gap { .. }
                 | RowView::Hunk { .. }
                 | RowView::Note { .. }
                 | RowView::Outside
@@ -595,8 +602,11 @@ mod tests {
             &files,
             Mode::Split,
             &Folds::new(),
-            &findings.notes(&files),
-            &findings.loose(&files),
+            Extras {
+                notes: &findings.notes(&files),
+                loose: &findings.loose(&files),
+                ..Extras::default()
+            },
         );
         let (mut cache, mut syntax) = (SpanCache::new(16), Syntax::new(0));
         let rows: Vec<RowView> = layout
@@ -618,6 +628,7 @@ mod tests {
             | RowView::Outside
             | RowView::Hunk { .. }
             | RowView::Line { .. }
+            | RowView::Gap { .. }
             | RowView::Split { .. } => None,
         });
         let notes: Vec<&str> = rows
@@ -628,6 +639,7 @@ mod tests {
                 | RowView::Outside
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
+                | RowView::Gap { .. }
                 | RowView::Split { .. } => None,
             })
             .collect();
@@ -642,7 +654,8 @@ mod tests {
                 | RowView::Note { .. }
                 | RowView::Outside
                 | RowView::Hunk { .. }
-                | RowView::Line { .. } => None,
+                | RowView::Line { .. }
+                | RowView::Gap { .. } => None,
             })
             .collect();
         let flag = |tier, keep| Flag { tier, keep };

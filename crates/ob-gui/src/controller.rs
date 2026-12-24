@@ -230,13 +230,15 @@ impl Controller {
     }
 
     /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
-    /// a sidebar leaves the list as it was and says why. Returns whether any card changed, and what changed since the last
+    /// a sidebar leaves the list as it was and says why. Returns whether any card or server fact changed, and what changed since the last
     /// body as notices.
     pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
-        self.workspaces.set_server(sidebar::server_facts(&sidebar));
+        let server = sidebar::server_facts(&sidebar);
+        let moved = server != *self.workspaces.server();
+        self.workspaces.set_server(server);
         let cards = sidebar::cards(&sidebar, None);
-        let changed = cards != self.latest;
+        let changed = moved || cards != self.latest;
         self.latest = cards;
         let latest = &self.latest;
         self.held
@@ -885,7 +887,21 @@ mod tests {
         assert_eq!(server.five_hour.map(|window| window.pct), Some(43));
         assert_eq!(
             server.weekly.map(|window| window.resets_at),
-            Some(1_760_300_000_000)
+            Some(4_000_300_000_000)
+        );
+    }
+
+    #[test]
+    fn a_read_that_moves_only_the_usage_limits_still_redraws() {
+        let mut controller = controller();
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((false, Vec::new())));
+
+        let spent_more = SIDEBAR.replace("4000300000000", "4000300000001");
+
+        assert_eq!(
+            controller.apply_sidebar(&spent_more),
+            Ok((true, Vec::new()))
         );
     }
 

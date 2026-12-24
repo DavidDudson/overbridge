@@ -34,7 +34,8 @@ pub const fn gutter(row: &Row) -> Mark {
         | Row::Note { .. }
         | Row::Loose { .. }
         | Row::Hunk { .. }
-        | Row::Context { .. } => Mark::None,
+        | Row::Context { .. }
+        | Row::Gap { .. } => Mark::None,
         Row::Added { .. } => Mark::Added,
         Row::Removed { .. } => Mark::Removed,
         Row::Pair { removed, added, .. } => match (removed.is_some(), added.is_some()) {

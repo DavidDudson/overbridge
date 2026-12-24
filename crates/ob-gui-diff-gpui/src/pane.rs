@@ -12,7 +12,9 @@ use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
-use ob_gui_diff::{DiffState, Findings, ListRow, Mark, RepoSection, list_rows, repo_of};
+use ob_gui_diff::{
+    DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, list_rows, repo_of,
+};
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{Cell, Flag, RowView, Tone, row_view};
@@ -184,8 +186,8 @@ pub struct DiffPane {
     effects: Vec<Effect>,
     follow: bool,
     scope: Scope,
-    /// A stage, unstage or revert key was pressed where the scope allows none.
-    refused: bool,
+    /// Why the last stage, unstage or revert key did nothing.
+    refused: Option<&'static str>,
     turn: Option<TurnSpan>,
     note: Option<String>,
 }
@@ -209,7 +211,7 @@ impl DiffPane {
             effects: Vec::new(),
             follow: false,
             scope: Scope::Branch,
-            refused: false,
+            refused: None,
             turn: None,
             note: None,
         }
@@ -220,13 +222,45 @@ impl DiffPane {
         self.theme = theme;
     }
 
-    /// Shows a new diff in the current mode, from the top.
-    pub fn set_files(&mut self, files: Vec<FileDiff>) {
+    /// Shows a new diff as the last one was laid out, from the top.
+    pub fn set_files(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.syntax.clear();
         self.listing = None;
-        let findings = self.state.findings().clone();
-        self.state = DiffState::new(files, self.state.mode());
-        self.state.set_findings(findings, self.rows);
+        self.state = self.state.replaced(files, focus);
+    }
+
+    /// The files and changed lines the focused view leaves out.
+    #[must_use]
+    pub fn hidden(&self) -> (usize, u64) {
+        self.state.hidden()
+    }
+
+    /// Switches between the focused view and everything.
+    pub fn toggle_everything(&mut self) {
+        self.refused = None;
+        self.state.toggle_everything(self.rows);
+    }
+
+    /// Switches the focused view between context and relaxed context.
+    pub fn toggle_relaxed(&mut self) {
+        self.refused = None;
+        self.state.toggle_relaxed(self.rows);
+    }
+
+    /// The lines of context the focused view keeps in the file under the cursor.
+    #[must_use]
+    pub fn context_lines(&self) -> Option<u32> {
+        let focus = self.state.focus();
+        let file = self.state.current_file().unwrap_or(0);
+        let found = focus
+            .get(file)
+            .and_then(Option::as_ref)
+            .or_else(|| focus.iter().flatten().next())?;
+        Some(if self.state.relaxed() {
+            found.relaxed_context
+        } else {
+            found.context
+        })
     }
 
     /// Shows the held review findings of the diff, which stay over later reloads. True when they differ from those shown.
@@ -366,22 +400,40 @@ impl DiffPane {
         changed
     }
 
-    /// Puts the cursor on file number `file` of the diff.
-    pub fn goto_file(&mut self, file: usize) {
-        self.state.goto_file(file, self.rows);
+    /// Why the command may not patch here, if it may not.
+    fn refusal(&self, command: Command) -> Option<&'static str> {
+        let Command::Patch(action) = command else {
+            return None;
+        };
+        if !self.scope.patchable() {
+            return Some("switch to uncommitted to stage or revert");
+        }
+        (action == PatchAction::Revert && self.state.cursor_hunk_hides_changes())
+            .then_some("this hunk has hidden lines: press a to see them before reverting")
     }
 
-    /// Whether the last key asked to patch a hunk of a scope that cannot be patched.
+    /// Puts the cursor on file number `file` of the diff, showing everything when the focused view hides it.
+    pub fn goto_file(&mut self, file: usize) {
+        if !self.state.goto_file(file, self.rows)
+            && !self.state.everything()
+            && file < self.state.files().len()
+        {
+            self.state.toggle_everything(self.rows);
+            self.state.goto_file(file, self.rows);
+        }
+    }
+
+    /// Why the last patch key did nothing.
     #[must_use]
-    pub const fn refused(&self) -> bool {
+    pub const fn refused(&self) -> Option<&'static str> {
         self.refused
     }
 
     /// Shows the diff read for `scope`. The cursor stays on its file when the new diff has it.
-    pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>) {
+    pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.scope = scope;
-        self.refused = false;
-        self.refresh_in_place(files);
+        self.refused = None;
+        self.refresh_in_place(files, focus);
     }
 
     /// Whether follow mode is on.
@@ -399,18 +451,29 @@ impl DiffPane {
     /// Shows a new diff after a change to the files. The cursor stays on the file it was on when that file is
     /// still in the diff; in follow mode it moves to the first file that changed, when one did.
     /// True when the diff differs from the one shown.
-    pub fn refresh(&mut self, files: Vec<FileDiff>) -> bool {
-        self.refresh_with(files, self.follow)
+    pub fn refresh(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> bool {
+        self.refresh_with(files, focus, self.follow)
     }
 
     /// Like [`Self::refresh`] but the cursor never follows a change: for a reload the user's own action caused.
-    pub fn refresh_in_place(&mut self, files: Vec<FileDiff>) -> bool {
-        self.refresh_with(files, false)
+    pub fn refresh_in_place(
+        &mut self,
+        files: Vec<FileDiff>,
+        focus: Vec<Option<FileFocus>>,
+    ) -> bool {
+        self.refresh_with(files, focus, false)
     }
 
-    fn refresh_with(&mut self, files: Vec<FileDiff>, follow: bool) -> bool {
+    fn refresh_with(
+        &mut self,
+        files: Vec<FileDiff>,
+        focus: Vec<Option<FileFocus>>,
+        follow: bool,
+    ) -> bool {
         if files.as_slice() == self.state.files() {
-            return false;
+            let before = self.state.focus() != focus.as_slice();
+            self.state.set_focus(focus, self.rows);
+            return before;
         }
         self.listing = None;
         let changed = first_changed(self.state.files(), &files).filter(|_| follow);
@@ -424,9 +487,9 @@ impl DiffPane {
             let stays = current.filter(|at| files.get(*at).is_some_and(|file| file.path == path));
             stays.or_else(|| files.iter().position(|file| file.path == path))
         });
-        let index = changed.or(kept);
-        self.set_files(files);
-        if let Some(index) = index {
+        self.set_files(files, focus);
+        let moved = changed.is_some_and(|index| self.state.goto_file(index, self.rows));
+        if let Some(index) = kept.filter(|_| !moved) {
             self.state.goto_file(index, self.rows);
         }
         true
@@ -581,6 +644,13 @@ impl DiffPane {
                     "{} {header}",
                     if *folded { "+" } else { "-" }
                 ))),
+            RowView::Gap { lines } => {
+                wide.text_color(self.colour(Token::InkMuted))
+                    .child(display(&format!(
+                        "\u{22ef} {lines} hidden line{}",
+                        if *lines == 1 { "" } else { "s" }
+                    )))
+            }
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell.number, cell.tone, marked, cell.finding))
                 .child(self.text(cell)),
@@ -769,6 +839,17 @@ impl DiffPane {
             .enumerate()
             .map(|(offset, (view, mark))| self.row(view, *mark, top.saturating_add(offset)))
             .collect();
+        let all_hidden = self.state.layout().is_empty() && !self.state.files().is_empty();
+        let rows = if all_hidden {
+            vec![
+                div()
+                    .px(px(f32::from(space::S8)))
+                    .text_color(self.colour(Token::InkMuted))
+                    .child("every change is hidden: press a to see everything"),
+            ]
+        } else {
+            rows
+        };
         div()
             .flex()
             .flex_row()
@@ -829,8 +910,8 @@ impl Pane<AnyElement> for DiffPane {
             self.open_list();
             return KeyOutcome::Consumed;
         }
-        self.refused = matches!(command, Command::Patch(_)) && !self.scope.patchable();
-        if self.refused {
+        self.refused = self.refusal(command);
+        if self.refused.is_some() {
             return KeyOutcome::Consumed;
         }
         let turn = self.turn.as_ref().filter(|_| self.scope == Scope::Turn);
@@ -869,6 +950,7 @@ impl Pane<AnyElement> for DiffPane {
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::{BlockNote, FileNote, HideReason, HunkNote};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -889,7 +971,7 @@ mod tests {
         press(&mut pane, "n", none);
         let on_branch = (press(&mut pane, "s", none), pane.refused());
         let switched = press(&mut pane, "t", none);
-        pane.show(Scope::Uncommitted, files);
+        pane.show(Scope::Uncommitted, files, Vec::new());
         let staged = press(&mut pane, "s", none);
 
         assert_eq!(
@@ -899,13 +981,13 @@ mod tests {
                 matches!(
                     staged.as_slice(),
                     [Effect::Patch {
-                        action: ob_gui_diff::PatchAction::Stage,
+                        action: PatchAction::Stage,
                         ..
                     }]
                 )
             ),
             (
-                (Vec::new(), true),
+                (Vec::new(), Some("switch to uncommitted to stage or revert")),
                 vec![Effect::Scope(Scope::Uncommitted)],
                 true
             )
@@ -913,9 +995,38 @@ mod tests {
     }
 
     #[test]
+    fn a_hunk_with_hidden_lines_is_not_reverted() {
+        let files = ob_diff::parse_diff(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,3 +1,3 @@\n-use a;\n+use b;\n one\n-two\n+three\n",
+        )
+        .unwrap_or_default();
+        let block = |reason| BlockNote { reason, note: None };
+        let focus = vec![Some(FileFocus {
+            note: FileNote {
+                path: "a.rs".to_owned(),
+                hidden: false,
+                reason: None,
+                same_as: None,
+                hunks: vec![HunkNote {
+                    blocks: vec![block(Some(HideReason::Imports)), block(None)],
+                }],
+            },
+            context: 1,
+            relaxed_context: 3,
+        })];
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.show(Scope::Uncommitted, files, Vec::new());
+        pane.refresh(pane.state().files().to_vec(), focus);
+        press(&mut pane, "n", ob_gui_api::Modifiers::NONE);
+        let effects = press(&mut pane, "r", ob_gui_api::Modifiers::SHIFT);
+
+        assert_eq!((effects, pane.refused().is_some()), (Vec::new(), true));
+    }
+
+    #[test]
     fn shifted_brackets_ask_for_the_turns_beside_the_one_shown() {
         let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
-        pane.show(Scope::Turn, Vec::new());
+        pane.show(Scope::Turn, Vec::new(), Vec::new());
         pane.describe(
             Some(TurnSpan {
                 at: 2,
@@ -980,7 +1091,7 @@ mod tests {
                 pane.state().current_file(),
                 pane.refused()
             ),
-            (Some(1), KeyOutcome::Consumed, None, Some(1), false)
+            (Some(1), KeyOutcome::Consumed, None, Some(1), None)
         );
     }
 
@@ -993,10 +1104,10 @@ mod tests {
         );
         pane.pick(Pick::List);
 
-        pane.set_files(vec![file("0.rs", "x"), file("a.rs", "x")]);
+        pane.set_files(vec![file("0.rs", "x"), file("a.rs", "x")], Vec::new());
         let replaced = pane.listing();
         pane.pick(Pick::List);
-        pane.refresh(vec![file("1.rs", "x"), file("a.rs", "x")]);
+        pane.refresh(vec![file("1.rs", "x"), file("a.rs", "x")], Vec::new());
 
         assert_eq!((replaced, pane.listing()), (None, None));
     }
@@ -1071,11 +1182,11 @@ mod tests {
         let before = vec![file("a.rs", "x"), file("b.rs", "y")];
         let after = vec![file("a.rs", "x"), file("b.rs", "z")];
         let mut pane = DiffPane::new(before.clone(), Theme::darcula(), DiffConfig::default());
-        pane.refresh(after.clone());
+        pane.refresh(after.clone(), Vec::new());
         let stayed = pane.state().current_file();
-        pane.set_files(before);
+        pane.set_files(before, Vec::new());
         pane.key(&key);
-        pane.refresh(after);
+        pane.refresh(after, Vec::new());
         assert_eq!(
             (stayed, pane.following(), pane.state().current_file()),
             (Some(0), true, Some(1))

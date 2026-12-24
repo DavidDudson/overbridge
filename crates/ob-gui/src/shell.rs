@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
@@ -19,7 +20,7 @@ use ob_gui_api::{
     Activity, Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::{Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -34,7 +35,7 @@ use crate::chords::{
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, OPEN_PALETTE, Outcome};
-use crate::controls::button::Button;
+use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
@@ -52,6 +53,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
+use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
@@ -60,7 +62,7 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::worker::{self, Event, Link, Settings};
+use crate::worker::{self, Event, Link, Settings, Signal};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
@@ -84,6 +86,13 @@ const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+
+/// What the focused view of a diff leaves out.
+fn hidden_label(files: usize, lines: u64) -> String {
+    let file = if files == 1 { "file" } else { "files" };
+    let line = if lines == 1 { "line" } else { "lines" };
+    format!("{files} {file}, {lines} {line} hidden")
+}
 
 /// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
@@ -211,6 +220,9 @@ pub(crate) struct Shell {
     /// The thread that follows the workspace list on the server; dropping it stops it.
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
+    /// How the list's change stream stands, and when it last sent a frame.
+    server: Server,
+    heard: Rc<Cell<Option<Instant>>>,
     _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -304,6 +316,12 @@ impl Shell {
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
             ),
+            server: if launch.settings.sock.is_some() {
+                Server::Connecting
+            } else {
+                Server::Disconnected
+            },
+            heard: Rc::default(),
             _list: list,
             started: launch.started,
             stub: launch.stub,
@@ -1217,7 +1235,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
+            other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
             cx.notify();
@@ -1231,6 +1249,10 @@ impl Shell {
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
         };
+        if let Event::Stream(signal) = event {
+            self.on_stream(signal, cx);
+            return;
+        }
         if let Event::Read(ViewKey::Turns(ws), body) = event {
             let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
@@ -1262,6 +1284,41 @@ impl Shell {
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
+    }
+
+    /// Takes in what the change stream did; a frame alone redraws nothing, since only a tooltip shows its time.
+    fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
+        let server = match signal {
+            Signal::Frame => {
+                self.heard.set(Some(Instant::now()));
+                return;
+            }
+            Signal::Opened => Server::Connected,
+            Signal::Closed => Server::Disconnected,
+        };
+        if self.server != server {
+            self.server = server;
+            cx.notify();
+        }
+    }
+
+    /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
+    fn status_bar(&self) -> StatusBar {
+        let limits = status_bar::limits(
+            self.controller.workspaces().server(),
+            status_bar::epoch_ms(),
+        );
+
+        StatusBar::new(
+            StatusFacts {
+                server: self.server,
+                heard: Rc::clone(&self.heard),
+                mains: Vec::new(),
+                apps: None,
+                limits,
+            },
+            &self.theme,
+        )
     }
 
     /// Posts and drops the notices `changes` ask for.
@@ -1511,7 +1568,7 @@ impl Shell {
         div()
             .absolute()
             .right(px(NOTICES_RIGHT))
-            .bottom(px(NOTICES_BOTTOM))
+            .bottom(px(NOTICES_BOTTOM + f32::from(size::STATUS_BAR)))
             .child(self.notices.clone())
     }
 
@@ -1641,6 +1698,50 @@ impl Shell {
         cx.notify();
     }
 
+    /// Changes how the diff of `workspace` is drawn and hands the keyboard back to the shell.
+    fn change_diff(
+        &mut self,
+        workspace: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut DiffPane),
+    ) {
+        if let Some(pane) = self.diffs.get(workspace) {
+            change(pane);
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn show_everything(
+        &mut self,
+        workspace: &str,
+        everything: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.change_diff(workspace, window, cx, |pane| {
+            if pane.state().everything() != everything {
+                pane.toggle_everything();
+            }
+        });
+    }
+
+    /// The button that widens the context of the focused diff of `workspace`, and narrows it again.
+    fn context_button(&self, workspace: &str, label: String, cx: &Context<'_, Self>) -> Button {
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        Button::new("diff-context", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(move |_, window, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.change_diff(&name, window, cx, DiffPane::toggle_relaxed);
+                    })
+                    .unwrap_or_default();
+            })
+    }
+
     /// The diff of `workspace` under the switch of what it compares.
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let pane = self.diffs.get(workspace)?;
@@ -1648,16 +1749,27 @@ impl Shell {
             .iter()
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
-        let hint = pane
-            .refused()
-            .then_some("switch to uncommitted to stage or revert")
-            .or_else(|| pane.note());
+        let hint = pane.refused().or_else(|| pane.note());
         let hint = self
             .switch_error
             .as_ref()
             .filter(|(failed, _)| failed == workspace)
             .map(|(_, message)| message.clone())
             .or_else(|| hint.map(str::to_owned));
+        let everything = pane.state().everything();
+        let (hidden_files, hidden_lines) = pane.hidden();
+        let total = pane.state().files().len();
+        let views = [
+            format!("Focused {}", total.saturating_sub(hidden_files)),
+            format!("Everything {total}"),
+        ];
+        let context = pane
+            .context_lines()
+            .filter(|_| !everything)
+            .map(|lines| format!("Context {lines}"));
+        let hidden = (!everything && (hidden_files > 0 || hidden_lines > 0))
+            .then(|| hidden_label(hidden_files, hidden_lines));
+        let hint = hint.or(hidden);
         let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
         let pinned = pane.turn().filter(|turn| !turn.latest);
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
@@ -1685,6 +1797,18 @@ impl Shell {
                     .unwrap_or_default();
             },
         );
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let view_switch =
+            SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
+                .on_select(move |index, window, cx| {
+                    shell
+                        .update(cx, |shell, cx| {
+                            shell.show_everything(&name, index == 1, window, cx);
+                        })
+                        .unwrap_or_default();
+                });
+        let context = context.map(|label| self.context_button(workspace, label, cx));
         let header = div()
             .flex()
             .flex_row()
@@ -1694,6 +1818,8 @@ impl Shell {
             .h(px(f32::from(DIFF_HEADER)))
             .px(px(f32::from(space::S8)))
             .child(switch)
+            .child(view_switch)
+            .children(context)
             .children(hint.map(|hint| {
                 div()
                     .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
@@ -2235,6 +2361,7 @@ impl Shell {
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(self.title_bar(cx))
             .child(self.body(window, cx))
+            .child(self.status_bar())
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
@@ -2440,6 +2567,14 @@ mod tests {
                 shell.controller.prompt().map(str::to_owned)
             )),
             (Cover::None, Some("abc".to_owned()))
+        );
+    }
+
+    #[test]
+    fn what_focus_leaves_out_is_counted_in_files_and_lines() {
+        assert_eq!(
+            [hidden_label(1, 1), hidden_label(0, 4)],
+            ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
         );
     }
 

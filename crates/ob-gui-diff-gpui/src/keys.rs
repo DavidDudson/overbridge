@@ -36,6 +36,10 @@ pub enum Command {
     ExpandAll,
     /// Switch between split and inline.
     ToggleMode,
+    /// Switch between the focused view and everything.
+    ToggleEverything,
+    /// Switch the focused view between context and relaxed context.
+    ToggleRelaxed,
     /// Start or end a selection.
     Select,
     /// Copy the selection.
@@ -132,6 +136,8 @@ pub fn command(key: &Key) -> Option<Command> {
         ("z", false, true) => Command::FoldAll,
         ("e", false, false) => Command::ExpandAll,
         ("m", false, false) => Command::ToggleMode,
+        ("a", false, false) => Command::ToggleEverything,
+        ("c", false, false) => Command::ToggleRelaxed,
         ("v", false, false) => Command::Select,
         ("y", false, false) => Command::Copy,
         ("o", false, false) => Command::Edit,
@@ -179,6 +185,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             };
             state.set_mode(other, height);
         }
+        Command::ToggleEverything => state.toggle_everything(height),
+        Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, the turn and the file list, so it answers these itself
         Command::SwitchScope | Command::OlderTurn | Command::NewerTurn | Command::Files => {}

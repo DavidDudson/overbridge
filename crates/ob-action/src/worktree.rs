@@ -202,11 +202,18 @@ struct Watch {
     base: Option<String>,
 }
 
+/// The lines of context a repo folder's diff needs.
+type ContextLines = Box<dyn Fn(&Path) -> u32 + Send + Sync>;
+
+/// git's own default, which a diff never goes below.
+const GIT_CONTEXT: u32 = 3;
+
 /// The diffs of the workspaces under one root, and the lock of each worktree.
 pub struct DiffHost<G: Git> {
     root: PathBuf,
     git: G,
     max_patch: usize,
+    context: ContextLines,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     watched: Mutex<HashMap<(String, Scope), Watch>>,
     held: HeldReader,
@@ -250,10 +257,18 @@ impl<G: Git> DiffHost<G> {
             root,
             git,
             max_patch,
+            context: Box::new(|_dir| GIT_CONTEXT),
             locks: Mutex::new(HashMap::new()),
             watched: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
         }
+    }
+
+    /// Takes at least the lines of context `context` names for a repo folder, never fewer than git's own.
+    #[must_use]
+    pub fn with_context(mut self, context: impl Fn(&Path) -> u32 + Send + Sync + 'static) -> Self {
+        self.context = Box::new(context);
+        self
     }
 
     /// Puts the findings `held` reads for a workspace on each view of its diff, so a change to them moves it.
@@ -374,10 +389,12 @@ impl<G: Git> DiffHost<G> {
 
     /// `git diff` with every user setting that changes a path or the text overridden, so it parses.
     fn diff_of(&self, dir: &Path, revs: &[&str]) -> Result<String, Failure> {
+        let unified = format!("--unified={}", (self.context)(dir).max(GIT_CONTEXT));
         let mut args = vec![
             "-c",
             "core.quotepath=off",
             "diff",
+            &unified,
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
@@ -608,6 +625,21 @@ mod tests {
     }
 
     #[test]
+    fn notes_from_a_daemon_that_sends_no_context_take_the_default() {
+        let view: DiffView = serde_json::from_str(
+            r#"{"repos":[{"repo":"r","diff":"","notes":{"files":[],"counts":{"files":0,"filesToRead":0,"lines":0,"linesToRead":0,"hidden":[]}}}]}"#,
+        )
+        .expect("parses");
+
+        let notes = view.repos.first().and_then(|repo| repo.notes.as_ref());
+
+        assert_eq!(
+            notes.map(|notes| (notes.context, notes.relaxed_context)),
+            Some((1, 3))
+        );
+    }
+
+    #[test]
     fn a_reply_from_a_daemon_that_sends_no_notes_still_parses() {
         let view: DiffView =
             serde_json::from_str(r#"{"repos":[{"repo":"r","diff":""}]}"#).expect("parses");
@@ -647,6 +679,26 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(repo.join("a.txt")).unwrap_or_default(),
             "one\ntwo\n"
+        );
+    }
+
+    #[rstest]
+    #[case::below_git_s_own(1, "@@ -3,7 +3,7 @@")]
+    #[case::above_it(5, "@@ -1,11 +1,11 @@")]
+    fn a_diff_holds_the_context_its_repo_asks_for(#[case] context: u32, #[case] header: &str) {
+        let (_root, host, repo) = fixture();
+        let host = host.with_context(move |_dir| context);
+        commit(&repo, "n.txt", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n");
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").expect("undo");
+        std::fs::write(repo.join("n.txt"), "a\nb\nc\nd\ne\nF\ng\nh\ni\nj\nk\n").expect("edit");
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert_eq!(
+            view.repos.first().map(|part| part.diff.contains(header)),
+            Some(true)
         );
     }
 

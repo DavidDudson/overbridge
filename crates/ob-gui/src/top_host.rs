@@ -106,6 +106,8 @@ impl TopHost {
 
                 moved
             }
+            // The list's worker alone tells these, and the shell takes them.
+            Event::Stream(_) => false,
         }
     }
 
