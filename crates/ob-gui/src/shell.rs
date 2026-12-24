@@ -2146,6 +2146,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_focus_leaves_out_is_counted_in_files_and_lines() {
+        assert_eq!(
+            [hidden_label(1, 1), hidden_label(0, 4)],
+            ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
+        );
+    }
+
+    #[test]
     fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
         let cases: [(Overlay, &[Field], bool); 9] = [
             (Overlay::None, &[], false),
