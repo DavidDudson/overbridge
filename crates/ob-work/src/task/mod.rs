@@ -5,7 +5,7 @@ use std::path::Path;
 use ob_cli::Env;
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json_then};
 use ob_gh::iso_text;
-use ob_history::store::{append_record, file_for};
+use ob_history::store::file_for;
 use ob_proto::Extra;
 use ob_proto::gui::{TaskCounts, TaskStatus};
 use ob_proto::history::{HistoryRecord, TasksRecord};
@@ -183,7 +183,8 @@ fn apply(
 #[error("{0}")]
 struct Why(String);
 
-/// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped.
+/// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped. A plain append:
+/// cutting a full file here could drop a line another writer adds at the same time.
 fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
     let line = HistoryRecord::Tasks(Box::new(TasksRecord {
         at,
@@ -191,7 +192,10 @@ fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
         extra: Extra::new(),
     }));
 
-    drop(append_record(&file_for(&meta.join("history"), ws), &line));
+    drop(ob_fs::append(
+        &file_for(&meta.join("history"), ws),
+        &[&line],
+    ));
 }
 
 /// One locked read, change and write of the record of `ws`; a refusal writes nothing.

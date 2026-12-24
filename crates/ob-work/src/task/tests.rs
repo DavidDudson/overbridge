@@ -95,6 +95,23 @@ fn every_repeat_of_after_is_a_dependency() {
 }
 
 #[test]
+fn a_task_change_never_cuts_a_full_history_file() {
+    let (dir, env) = root();
+    let file = dir.path().join(".overbridge/history/w.jsonl");
+    let old = "x".repeat(5 * 1024 * 1024) + "\nlast\n";
+    std::fs::create_dir_all(dir.path().join(".overbridge/history")).expect("folder");
+    std::fs::write(&file, &old).expect("seed");
+
+    go(&env, &["add", "one"]);
+
+    assert!(
+        std::fs::read_to_string(&file)
+            .expect("history")
+            .starts_with(&old)
+    );
+}
+
+#[test]
 fn history_gets_the_counts_only_when_they_change() {
     let (dir, env) = root();
 
