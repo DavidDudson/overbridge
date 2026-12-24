@@ -132,7 +132,13 @@ Keep a blank line after `<summary>` and before `</details>`. Per dependency:
 **Risk:** <bus factor, maintenance, transitive deps, CVEs, licence compatibility>
 ```
 
-Sources: the registry (`npm view <pkg> license time versions repository --json`, `cargo info`, `pip index versions`), `gh api repos/<owner>/<repo> --jq '{stars:.stargazers_count, pushed:.pushed_at, issues:.open_issues_count, archived:.archived, license:.license.spdx_id}'`, the ecosystem's audit command, and bundle size for front-end packages. Flag copyleft licences (GPL/AGPL/LGPL), archived repos, no release in 12 months, or a single maintainer.
+Sources:
+- The registry: `npm view <pkg> license time versions repository --json`, `cargo info`, `pip index versions`.
+- `gh api repos/<owner>/<repo> --jq '{stars:.stargazers_count, pushed:.pushed_at, issues:.open_issues_count, archived:.archived, license:.license.spdx_id}'`.
+- The ecosystem's audit command.
+- Bundle size for front-end packages.
+
+Flag copyleft licences (GPL/AGPL/LGPL), archived repos, no release in 12 months, or a single maintainer.
 
 **Upgrade**: from → to, then:
 
