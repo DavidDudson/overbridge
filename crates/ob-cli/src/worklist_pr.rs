@@ -349,6 +349,56 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::worklist_board::{Out, Runner};
+    use crate::worklist_values::Values;
+
+    /// Answers for the repo `acme/app` only.
+    struct OneRepo(&'static str);
+
+    impl Runner for OneRepo {
+        fn run(&self, cmd: &[String]) -> Out {
+            let ok = cmd.iter().any(|arg| arg == "name=app");
+
+            Out {
+                ok,
+                stdout: if ok { self.0.to_owned() } else { String::new() },
+                stderr: if ok {
+                    String::new()
+                } else {
+                    "HTTP 502\nmore".to_owned()
+                },
+            }
+        }
+    }
+
+    #[test]
+    fn a_ticket_takes_the_pr_naming_it_and_an_unread_repo_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let runner = OneRepo(
+            r#"{"data":{"repository":{"pullRequests":{"nodes":[{"number":7,"url":"u","state":"OPEN","headRefName":"ENG-2-fix"}]}}}}"#,
+        );
+        let vars = |_: &str| None;
+        let now = || 1_000;
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &vars,
+            now: &now,
+        };
+        let mut rows = [json!({ "id": "ENG-2" }), json!({ "id": "ENG-3" })];
+        let slugs = ["acme/gone".to_owned(), "acme/app".to_owned()];
+        let found = add_key_facts(&ctx, &slugs, &mut rows);
+
+        assert_eq!(
+            found,
+            Err("reading the pull requests of acme/gone failed: HTTP 502".to_owned())
+        );
+        assert_eq!(
+            rows.map(|row| row.pointer("/pr/number").and_then(Value::as_u64)),
+            [Some(7), None]
+        );
+    }
 
     fn pr(state: &str, updated: &str, number: u64) -> Value {
         json!({ "number": number, "url": "u", "state": state, "updatedAt": updated })

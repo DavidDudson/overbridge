@@ -466,7 +466,7 @@ mod tests {
                 (
                     "issue list",
                     ok(
-                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
+                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"assignee":{"displayName":"Dee"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
                     ),
                 ),
                 (
@@ -507,7 +507,7 @@ mod tests {
                 "repo":"ENG","repos":["app"],"id":"ENG-2","title":"Sub",
                 "url":"https://j.example/browse/ENG-2","status":"in-progress","labels":["x"],
                 "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","epic":"ENG-0",
-                "epicTitle":"The epic","priority":1,"type":"Sub-task"
+                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee"
             })]
         );
         assert_eq!(
