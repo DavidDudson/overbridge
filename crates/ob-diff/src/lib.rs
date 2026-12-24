@@ -1,9 +1,10 @@
 //! Focused diff: unified diff text in, analysis, mini diff out. Pure, deterministic and conservative (a block that cannot be proven noise is shown).
-//! The lexer is language-agnostic, so parsing never fails. The syntax-aware differ (`difft --display json`)
-//! stays an external call: its findings arrive here as [`FileFacts`].
+//! Parsing never fails. Where the language is known, each hunk is also lexed into tokens (`syntax`, `facts`), and the
+//! kinds that need to know what a word is read those.
 
 mod analyze;
 mod error;
+mod facts;
 mod glob;
 mod js;
 mod lexer;
@@ -12,6 +13,7 @@ mod patterns;
 mod render;
 mod rules;
 mod stats;
+mod syntax;
 mod types;
 
 pub use analyze::analyze;
@@ -27,6 +29,6 @@ pub use rules::{
 };
 pub use stats::{HiddenStats, Stats, focused_stats, render_stats, stats_of};
 pub use types::{
-    AnalyzedFile, AnalyzedHunk, Change, DiffLine, FileDiff, FileFacts, FileStatus, FocusOptions,
-    Hunk, LineKind, Noise, Part, Token, TokenSet, changes, count_changed_lines,
+    AnalyzedFile, AnalyzedHunk, Change, DiffLine, FileDiff, FileStatus, FocusOptions, Hunk,
+    LineKind, Noise, Part, Token, TokenKind, TokenSet, changes, count_changed_lines,
 };

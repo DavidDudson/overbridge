@@ -1,11 +1,11 @@
 //! Pure rules behind the focused diff's cross-block noise kinds (renames, threaded edits, modifiers, mirrors, docs).
-//! They read the changed tokens difftastic reports (text plus grammar class), so no lexer or pattern guesses what
-//! a word is. Each rule answers one question and never guesses: `None` or `false` means "show it".
+//! They read the changed tokens (text plus grammar class), so no line pattern guesses what a word
+//! is. Each rule answers one question and never guesses: `None` or `false` means "show it".
 
 use crate::js::trim;
 use crate::lexer::is_word_char;
 use crate::patterns::Patterns;
-use crate::types::{AnalyzedFile, Token};
+use crate::types::{AnalyzedFile, Token, TokenKind};
 
 /// A name: word characters only, not starting with a digit.
 pub fn is_ident(state: &str) -> bool {
@@ -28,10 +28,6 @@ const RESERVED: [&str; 10] = [
     "False",
 ];
 
-fn is_name_kind(kind: &str) -> bool {
-    kind == "normal" || kind == "type"
-}
-
 /// The identifier pairs (old → new) by which a block's tokens differ, in order; `None` unless that is all that differs.
 #[must_use]
 pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, String)>> {
@@ -41,8 +37,8 @@ pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, S
     let mut pairs: Vec<(String, String)> = Vec::new();
 
     for (from, to) in removed.iter().zip(added) {
-        if !is_name_kind(&from.kind)
-            || !is_name_kind(&to.kind)
+        if from.kind != TokenKind::Normal
+            || to.kind != TokenKind::Normal
             || !is_ident(&from.text)
             || !is_ident(&to.text)
             || RESERVED.contains(&from.text.as_str())
@@ -72,9 +68,9 @@ pub fn modifiers_only(removed: &[Token], added: &[Token]) -> bool {
 
     (removed.is_empty() || added.is_empty())
         && !run.is_empty()
-        && run
-            .iter()
-            .all(|ticket| ticket.kind == "keyword" && MODIFIERS.contains(&ticket.text.as_str()))
+        && run.iter().all(|ticket| {
+            ticket.kind == TokenKind::Keyword && MODIFIERS.contains(&ticket.text.as_str())
+        })
 }
 
 /// A pure insertion or deletion within lines that otherwise stay (a new argument at a call site): `+, target`.
@@ -88,7 +84,7 @@ pub fn threaded_key(removed: &[Token], added: &[Token], paired: bool) -> Option<
 
     if !run
         .iter()
-        .any(|ticket| matches!(ticket.kind.as_str(), "normal" | "string" | "type"))
+        .any(|ticket| matches!(ticket.kind, TokenKind::Normal | TokenKind::String))
     {
         return None;
     }
@@ -154,7 +150,7 @@ pub(crate) fn mirror_keys_in(pred: &Patterns, tokens: &[Token]) -> Option<Vec<St
     let mut keys = Vec::new();
 
     for ticket in tokens {
-        if ticket.kind == "delimiter" {
+        if ticket.kind == TokenKind::Delimiter {
             continue;
         }
         let quoted = ticket.text.chars().count() > 1 && ticket.text.starts_with(['"', '\'']);

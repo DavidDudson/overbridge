@@ -1,10 +1,8 @@
 //! Agent instruction files are exempt from every noise rule.
 
-use std::collections::{HashMap, HashSet};
-
 use ob_diff::{
-    AnalyzedFile, DiffError, FileDiff, FileFacts, FocusOptions, LineKind, Noise, Token, analyze,
-    changes, focused_diff, is_instruction_file, parse_diff, side_rows,
+    AnalyzedFile, DiffError, FocusOptions, Noise, analyze, changes, focused_diff,
+    is_instruction_file, parse_diff, side_rows,
 };
 
 /// One run of changed lines, between a line of context either side.
@@ -35,61 +33,10 @@ fn renamed(from: &str, to: &str) -> String {
     )
 }
 
-/// Difft facts reporting every changed line, with a token for each word of `words` on it.
-fn facts(files: &[FileDiff], words: &[(&str, &str)]) -> HashMap<String, FileFacts> {
-    files
-        .iter()
-        .map(|file| {
-            let mut found = FileFacts {
-                old_changed: HashSet::new(),
-                new_changed: HashSet::new(),
-                old_comment: HashSet::new(),
-                new_comment: HashSet::new(),
-                old_tokens: Some(HashMap::new()),
-                new_tokens: Some(HashMap::new()),
-            };
-
-            for line in file.hunks.iter().flat_map(|hunk| &hunk.lines) {
-                let (changed, tokens) = match line.kind {
-                    LineKind::Context => continue,
-                    LineKind::Removed => (&mut found.old_changed, &mut found.old_tokens),
-                    LineKind::Added => (&mut found.new_changed, &mut found.new_tokens),
-                };
-                let on_line = line
-                    .text
-                    .split_whitespace()
-                    .filter_map(|word| words.iter().find(|(text, _)| *text == word))
-                    .map(|(text, kind)| Token {
-                        text: (*text).to_owned(),
-                        kind: (*kind).to_owned(),
-                    })
-                    .collect();
-
-                changed.insert(line.no);
-
-                if line
-                    .text
-                    .split_whitespace()
-                    .any(|word| words.contains(&(word, "comment")))
-                {
-                    match line.kind {
-                        LineKind::Removed => found.old_comment.insert(line.no),
-                        LineKind::Context | LineKind::Added => found.new_comment.insert(line.no),
-                    };
-                }
-                tokens.get_or_insert_default().insert(line.no, on_line);
-            }
-
-            (file.path.clone(), found)
-        })
-        .collect()
-}
-
 struct Case {
     kind: Noise,
     /// The diff with `{}` paths filled by the directory under test.
     diff: fn(&str) -> String,
-    words: &'static [(&'static str, &'static str)],
     globs: &'static [&'static str],
 }
 
@@ -97,7 +44,6 @@ fn case(kind: Noise, diff: fn(&str) -> String) -> Case {
     Case {
         kind,
         diff,
-        words: &[],
         globs: &[],
     }
 }
@@ -105,11 +51,6 @@ fn case(kind: Noise, diff: fn(&str) -> String) -> Case {
 fn analyzed(case: &Case, diff: &str) -> Result<Vec<AnalyzedFile>, DiffError> {
     let files = parse_diff(diff)?;
     let options = FocusOptions {
-        facts: if case.words.is_empty() {
-            HashMap::new()
-        } else {
-            facts(&files, case.words)
-        },
         generated: case.globs.iter().map(|glob| (*glob).to_owned()).collect(),
         ..FocusOptions::default()
     };
@@ -136,10 +77,10 @@ const MOVED: [&str; 3] = [
     "const third = loadTheSessions();",
 ];
 
-/// `{dir}` is `.claude/rules/` for the instruction run and empty for the control, whose files are plain text.
+/// `{dir}` is `.claude/rules/` for the instruction run and empty for the control, whose files are TypeScript.
 fn name(dir: &str, stem: &str) -> String {
     if dir.is_empty() {
-        format!("{stem}.txt")
+        format!("{stem}.ts")
     } else {
         format!("{dir}{stem}.md")
     }
@@ -184,63 +125,45 @@ fn cases() -> Vec<Case> {
             )
         }),
         // no imports row: only a language with an import pattern has one, and no instruction file is in one
-        Case {
-            words: &[("aside", "comment")],
-            ..case(Noise::Comments, |dir| {
-                modified(&name(dir, "a"), &[(&["aside one"], &["aside two"])])
-            })
-        },
+        case(Noise::Comments, |dir| {
+            modified(&name(dir, "a"), &[(&["// aside one"], &["// aside two"])])
+        }),
         case(Noise::Moved, |dir| {
             modified(&name(dir, "a"), &[(&MOVED, &[]), (&[], &MOVED)])
         }),
         case(Noise::Repeated, |dir| {
             ["a", "b", "c"]
-                .map(|stem| modified(&name(dir, stem), &[(&["use npm"], &["use pnpm"])]))
+                .map(|stem| modified(&name(dir, stem), &[(&["limit 1"], &["limit 2"])]))
                 .concat()
         }),
-        Case {
-            words: &[("oldName", "normal"), ("newName", "normal")],
-            ..case(Noise::Identifiers, |dir| {
-                modified(
-                    &name(dir, "a"),
-                    &[
-                        (&["call oldName first"], &["call newName first"]),
-                        (&["then oldName again"], &["then newName again"]),
-                        (&["last oldName wins"], &["last newName wins"]),
-                    ],
-                )
-            })
-        },
-        Case {
-            words: &[("target", "normal")],
-            ..case(Noise::Threaded, |dir| {
-                modified(
-                    &name(dir, "a"),
-                    &[
-                        (&["call one"], &["call one target"]),
-                        (&["call two"], &["call two target"]),
-                        (&["call three"], &["call three target"]),
-                    ],
-                )
-            })
-        },
-        Case {
-            words: &[("export", "keyword")],
-            ..case(Noise::Modifiers, |dir| {
-                modified(&name(dir, "a"), &[(&["const a"], &["export const a"])])
-            })
-        },
-        Case {
-            words: &[("maxRetries", "normal")],
-            ..case(Noise::Mirrors, |dir| {
-                let mirror = modified(
-                    &name(dir, "config.example"),
-                    &[(&["maxRetries 1"], &["maxRetries 2"])],
-                );
+        case(Noise::Identifiers, |dir| {
+            modified(
+                &name(dir, "a"),
+                &[
+                    (&["call oldName first"], &["call newName first"]),
+                    (&["then oldName again"], &["then newName again"]),
+                    (&["last oldName wins"], &["last newName wins"]),
+                ],
+            )
+        }),
+        case(Noise::Threaded, |dir| {
+            modified(
+                &name(dir, "a"),
+                &[
+                    (&["call one"], &["call one target"]),
+                    (&["call two"], &["call two target"]),
+                    (&["call three"], &["call three target"]),
+                ],
+            )
+        }),
+        case(Noise::Modifiers, |dir| {
+            modified(&name(dir, "a"), &[(&["const a"], &["export const a"])])
+        }),
+        case(Noise::Mirrors, |dir| {
+            let mirror = modified(&name(dir, "config.example"), &[(&[], &["maxRetries 2"])]);
 
-                mirror + &modified("src/config.txt", &[(&["maxRetries 3"], &["maxRetries 4"])])
-            })
-        },
+            mirror + &modified("src/config.ts", &[(&[], &["maxRetries 4"])])
+        }),
     ]
 }
 
