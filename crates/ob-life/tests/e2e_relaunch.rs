@@ -198,6 +198,34 @@ fn a_user_only_setting_or_a_bad_pair_is_refused_before_anything_is_written() -> 
 }
 
 #[test]
+fn keep_launch_restarts_on_the_stored_settings() -> Res<()> {
+    let server = Server::start("keeplaunch");
+    session(&server)?;
+    let world = world("go")?;
+    let first = run(&server, &world, &["relaunch", "w1", "--chrome"])?;
+    assert_eq!((first.code, first.err.as_str()), (0, ""));
+
+    let kept = run(&server, &world, &["relaunch", "w1", "--keep-launch"])?;
+
+    assert_eq!((kept.code, kept.err.as_str()), (0, ""));
+    assert_eq!(
+        state(&world)?["workspaces"]["w1"]["launch"]["args"],
+        json!(["--chrome"])
+    );
+    let mixed = run(
+        &server,
+        &world,
+        &["relaunch", "w1", "--keep-launch", "--no-code-mode"],
+    )?;
+    assert_eq!(
+        (mixed.code, mixed.err.as_str()),
+        (1, "overbridge: --keep-launch takes no launch settings")
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_bad_sidebar_width_is_refused_before_the_launch_is_stored() -> Res<()> {
     let server = Server::start("badwidth");
     session(&server)?;
