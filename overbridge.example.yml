@@ -159,7 +159,7 @@ icebox:
 # agent:
 #   approvals: { agent-files: false, readmes: false, docs: false, comments: true }
 #
-# Close-fully rule: a PR always closes its item, and each gap it leaves becomes a new follow-up ticket.
+# Close-fully rule: a PR always closes its item, and each unmet criterion becomes a new follow-up ticket.
 # Unset: on when you are the repo's ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.
 # agent:
 #   close-fully: true

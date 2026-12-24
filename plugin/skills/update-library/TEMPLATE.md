@@ -20,7 +20,7 @@
 
 ## `<library>`: `<from>` → `<to>`
 
-<!-- If the gap crosses multiple majors, say so and cover every major below. -->
+<!-- If the upgrade crosses multiple majors, say so and cover every major below. -->
 
 ### Changelog
 
