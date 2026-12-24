@@ -82,7 +82,13 @@ pub(crate) struct Link {
 /// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
-        || vec![ViewKey::Sidebar],
+        || {
+            vec![
+                ViewKey::Sidebar,
+                ViewKey::Prs(PrKind::Prs),
+                ViewKey::Prs(PrKind::Reviews),
+            ]
+        },
         |ws| {
             vec![
                 ViewKey::Top(ws.to_owned()),
@@ -100,12 +106,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
-        keys.extend([
-            ViewKey::Stats,
-            ViewKey::Worklist,
-            ViewKey::Prs(PrKind::Prs),
-            ViewKey::Prs(PrKind::Reviews),
-        ]);
+        keys.extend([ViewKey::Stats, ViewKey::Worklist]);
     }
 
     keys
@@ -423,7 +424,7 @@ mod tests {
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
-        } else if path == "/view/config/gui-views" {
+        } else if path == "/view/config/gui-views" || path.starts_with("/view/prs") {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
         } else {
             let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -467,6 +468,7 @@ mod tests {
         let mut signals = Vec::new();
         while reads.len() < 2 {
             match link.events.recv_blocking().expect("an event") {
+                Event::Read(ViewKey::Prs(_), _) => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),

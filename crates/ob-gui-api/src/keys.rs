@@ -35,10 +35,12 @@ pub enum Action {
     Post,
     Approve,
     Dismiss,
+    Edit,
+    Restart,
 }
 
 /// Every binding, in table order; the first key of an action is the one a legend shows.
-const KEYS: [(Action, &[&str]); 29] = [
+const KEYS: [(Action, &[&str]); 31] = [
     (Action::Down, &["j", "down"]),
     (Action::Up, &["k", "up"]),
     (Action::Top, &["g"]),
@@ -68,16 +70,21 @@ const KEYS: [(Action, &[&str]); 29] = [
     (Action::Post, &["P"]),
     (Action::Approve, &["A"]),
     (Action::Dismiss, &["X"]),
+    (Action::Edit, &["e"]),
+    (Action::Restart, &["R"]),
 ];
 
 /// What the workspace list supports, in legend order.
-pub const WORKSPACE_LIST: [Action; 15] = [
+pub const WORKSPACE_LIST: [Action; 18] = [
     Action::Down,
     Action::Up,
     Action::Top,
     Action::Bottom,
     Action::Enter,
     Action::New,
+    Action::Edit,
+    Action::Open,
+    Action::Restart,
     Action::Delete,
     Action::Freeze,
     Action::Expand,
@@ -132,7 +139,9 @@ impl Action {
             | Self::Quit
             | Self::Post
             | Self::Approve
-            | Self::Dismiss => None,
+            | Self::Dismiss
+            | Self::Edit
+            | Self::Restart => None,
         }
     }
 }
@@ -206,7 +215,8 @@ mod tests {
             ("f", Some(Action::Source)),
             ("v", Some(Action::View)),
             ("b", Some(Action::Group)),
-            ("o", None),
+            ("o", Some(Action::Open)),
+            ("R", Some(Action::Restart)),
             ("zz", None),
         ];
         for (key, expect) in cases {

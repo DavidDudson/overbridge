@@ -168,7 +168,7 @@ In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the clai
 Set no further phase, and go to the report. End the turn there: the branch is committed and reviewed, so say so and name `ship-pr` as the next step. Opening the PR later is `ship-pr`, run by the user or by a later `/loop-item <id> --pr`.
 
 Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. With `closeFully.on` (`overbridge ship prepare`), put `Closes <id>` in the PR body and follow `ship-pr` "Close fully" for the gaps. Otherwise put `Closes <id>` in the PR body when
-this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer pass over the PR body.
+this PR finishes the item, and `Refs <id>` when it does not. Write the PR body by the `writing` skill (`../writing/SKILL.md`).
 
 ## 9. Leave CI to the watch
 
@@ -189,7 +189,7 @@ spun off follow-up items, name them and say where each should run, per the table
 
 ## Rules
 
-- With `--tech-debt`, always file through `overbridge item create --tech-debt`, never a stray item; the step 1a investigation is a measurement, not a guess; do not ask before filing or before coding (the only stops are the scope gate and plan approval); commit messages and code comments are exempt from the humanizer pass.
+- With `--tech-debt`, always file through `overbridge item create --tech-debt`, never a stray item; the step 1a investigation is a measurement, not a guess; do not ask before filing or before coding (the only stops are the scope gate and plan approval).
 - Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those, do not stop to ask: not for the PR, or for
   the build.
 - Never push or open the PR before the self-review, and never in stop-before-PR mode.
