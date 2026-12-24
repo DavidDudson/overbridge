@@ -375,7 +375,8 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
-                "expiresAt": record.expires_at, "status": record.status.word(), "digest": record.digest,
+                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
+                "digest": record.digest,
             });
 
             if let (Some(Kind::Permission), Some(fields)) = (record.kind, row.as_object_mut()) {

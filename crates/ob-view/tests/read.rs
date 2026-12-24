@@ -412,13 +412,14 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
 
     let got = get(meta, "requests").map_err(|err| err.to_string())?;
     let rows = got["rows"].as_array().ok_or("rows")?;
-    let seen: Vec<(&str, &str, &str)> = rows
+    let seen: Vec<(&str, &str, &str, Option<u64>)> = rows
         .iter()
         .map(|row| {
             (
                 row["id"].as_str().unwrap_or_default(),
                 row["status"].as_str().unwrap_or_default(),
                 row["digest"].as_str().unwrap_or_default(),
+                row["timeoutMs"].as_u64(),
             )
         })
         .collect();
@@ -429,12 +430,14 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
             (
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "manual",
-                older.digest.as_str()
+                older.digest.as_str(),
+                Some(1000)
             ),
             (
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "pending",
-                newer.digest.as_str()
+                newer.digest.as_str(),
+                Some(1000)
             ),
         ]
     );

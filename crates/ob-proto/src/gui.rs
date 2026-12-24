@@ -777,6 +777,9 @@ pub struct RequestRow {
     pub taint: Vec<String>,
     pub created_at: u64,
     pub expires_at: u64,
+    /// How long an approved command may run. Absent from an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
     pub status: RequestStatus,
     /// Decisions name the digest they were read against.
     pub digest: String,
@@ -797,6 +800,9 @@ pub struct ProposalRow {
     pub id: u64,
     /// The revision the decision is bound to.
     pub rev: u64,
+    /// The folder an approval applies the diff in. Absent from an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
     pub file: String,
     pub kind: String,
     pub why: String,
