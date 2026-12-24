@@ -151,7 +151,10 @@ fn next_step(
 ) -> Step {
     let meta = ctx.env.meta();
 
-    if let Some(request) = take_relaunch_request(&meta, ws, now_ms()) {
+    // only obd can hold a waiting change for rest; a leftover one must not restart an agent here
+    let request = take_relaunch_request(&meta, ws, now_ms()).filter(|found| !found.when_idle);
+
+    if let Some(request) = request {
         say(ctx, &format!("{ws}: relaunching the agent"));
         *role = LaunchRole::Implementer;
 
@@ -407,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn a_relaunch_request_drops_the_launch_role() {
+    fn a_relaunch_request_drops_the_launch_role_and_a_waiting_one_is_ignored() {
         let root = tempfile::tempdir().expect("temp dir");
         let env = Env {
             root: root.path().to_path_buf(),
@@ -418,6 +421,7 @@ mod tests {
             session: SessionMode::Fresh,
             prompt: "go".to_owned(),
             requested_at_ms: now_ms(),
+            when_idle: false,
         };
         std::fs::create_dir_all(env.meta()).expect("meta dir");
         write_relaunch_request(&env.meta(), "w1", &request).expect("request written");
@@ -448,5 +452,21 @@ mod tests {
         );
 
         assert_eq!(role, LaunchRole::Implementer);
+
+        let waiting = RelaunchRequest {
+            when_idle: true,
+            ..request
+        };
+        write_relaunch_request(&env.meta(), "w1", &waiting).expect("request written");
+        role = LaunchRole::CheckWake;
+        next_step(
+            &mut ctx_of(&env, &mut io),
+            "w1",
+            &ran,
+            Duration::ZERO,
+            (0, &mut role),
+        );
+
+        assert_eq!(role, LaunchRole::CheckWake);
     }
 }

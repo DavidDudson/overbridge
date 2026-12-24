@@ -734,11 +734,35 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let armed = self.rearm(&firing);
         let triggers = triggers_for(&armed, row, &self.config.bots, &pass.gates.of_row(row));
         let now = self.port.now();
+        // nothing is left to send, so the failed task is moot; an UNKNOWN merge state may still be a conflict
+        if triggers.is_empty()
+            && entry.failure.is_some()
+            && row.mergeable.as_deref() != Some("UNKNOWN")
+        {
+            self.settle(key, &|elem| WatchEntry {
+                failure: None,
+                failed_at: None,
+                ..elem.clone()
+            });
+        }
         if self.held_back(&firing, &triggers, &run.messaged, now) {
             return;
         }
         if let Some(ws) = self.deliver(&firing, &triggers, now, &mut run.respawns) {
             run.messaged.insert(ws);
+        }
+    }
+
+    /// Report each entry whose last task never arrived: the list holds it, but nobody is working on it.
+    fn report_undelivered(&mut self) {
+        let state = self.port.state();
+        for (key, entry) in state.watching.iter().flatten() {
+            if let Some(failure) = entry.failure.as_deref().filter(|_| !is_paused(entry)) {
+                self.report.not_watched.push((
+                    key.clone(),
+                    format!("its task was not delivered: {failure}"),
+                ));
+            }
         }
     }
 
@@ -985,6 +1009,7 @@ pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
     let gates = Gates::of(&*tick.port, read.as_ref(), &tick.config);
     tick.reap(read.as_ref(), &gates);
     let messaged = tick.fire(read.as_ref(), &gates);
+    tick.report_undelivered();
     if let Some(reply) = &read {
         let input = NudgeInput {
             rows: reply,

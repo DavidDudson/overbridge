@@ -34,6 +34,7 @@ ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-diff = { path = "../ob-diff" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true
@@ -56,6 +57,7 @@ ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-watch = { path = "../ob-watch" }
+ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 sha1.workspace = true
 sha2.workspace = true

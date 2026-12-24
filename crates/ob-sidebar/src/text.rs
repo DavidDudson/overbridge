@@ -3,6 +3,7 @@
 
 use ob_proto::agent::AgentState;
 use ob_proto::gui::StateCard;
+use ob_state::check_name;
 use ob_termtext::{Color, fit, plural, strip_control, text_width};
 
 use crate::entry::{Badge, BarCell, Entry, Finish, Progress, Section};
@@ -133,7 +134,7 @@ const fn base_text(state: &AgentState) -> (&'static str, Color) {
         AgentState::Empty => ("empty", Color::Grey),
         AgentState::Done => ("finished", Color::Green),
         AgentState::Bg => ("background tasks", Color::Cyan),
-        AgentState::Busy => ("working", Color::Blue),
+        AgentState::Busy => ("burning tokens", Color::Blue),
         AgentState::Idle => ("idle", Color::Grey),
         AgentState::End => ("ended", Color::Red),
         AgentState::Unrecognized(_) => ("", Color::Grey),
@@ -173,12 +174,16 @@ fn stage_of(progress: &Progress) -> Option<(&'static str, &'static str)> {
 
 /// What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one.
 fn busy_text(entry: &Entry) -> String {
+    if let Some(name) = check_name(entry.action.as_deref()) {
+        return join_filled(["waiting on checks", name], " · ");
+    }
+
     let stage = entry.progress.as_ref().and_then(stage_of);
     let action = non_empty(entry.action.as_ref());
     let fallback = if entry.tooling && action.is_none() {
         "tooling"
     } else {
-        "working"
+        "burning tokens"
     };
     let lead = entry
         .goal

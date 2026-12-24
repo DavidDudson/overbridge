@@ -193,14 +193,27 @@ mod tests {
                         file("a", "y.rs", 2, 0),
                         file("b", "z.rs", 1, 1),
                     ],
+                    running: false,
+                    category: None,
+                    tools: vec![],
+                    checks: None,
+                    context_added: None,
+                    context_after: None,
                 },
                 Turn {
                     at: 9000,
                     ended_at: None,
                     prompt: None,
                     files: vec![],
+                    running: true,
+                    category: None,
+                    tools: vec![],
+                    checks: None,
+                    context_added: None,
+                    context_after: None,
                 },
             ],
+            categories: vec![],
         }
     }
 

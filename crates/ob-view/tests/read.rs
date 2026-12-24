@@ -7,6 +7,7 @@ use std::path::Path;
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
 use ob_view::read::{Probe, ViewError, look, view, view_with};
+use ob_view::worklist::{Facts, RowClass};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -79,6 +80,7 @@ fn sidebar_world(meta: &Path) -> Res {
             .insert("at".to_owned(), serde_json::json!(1_760_000_000_000_u64));
         put(meta, &format!("context/{ws}.json"), &file)?;
     }
+    put(meta, "limits.json", field(&input, "limits")?)?;
 
     Ok(())
 }
@@ -89,10 +91,13 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
 
     sidebar_world(dir.path())?;
 
-    assert_eq!(
-        plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?),
-        read_json(&fixture("gui").join("gui-sidebar.full.json"))?
-    );
+    let mut view = plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?);
+    let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
+    let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
+
+    assert_eq!(version(&mut view), Some(json!(env!("CARGO_PKG_VERSION"))));
+    version(&mut want);
+    assert_eq!(view, want);
     Ok(())
 }
 
@@ -201,10 +206,14 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
     )?;
 
-    let drawn =
-        view_with(meta, "agent/ws1", probe, &look(&config)).map_err(|err| err.to_string())?;
-    let plain =
-        view_with(meta, "agent/ws1", probe, &look(&Value::Null)).map_err(|err| err.to_string())?;
+    let drawn = view_with(meta, "agent/ws1", probe, &look(&config), &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
+    let plain = view_with(meta, "agent/ws1", probe, &look(&Value::Null), &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
     let headline = |view: &Value| -> Result<(String, String), String> {
         let line = field(field(view, "state")?, "headline")?;
 
@@ -234,8 +243,30 @@ fn turns_come_from_the_ring_file() -> Res {
     )?;
     put(dir.path(), "turn/ws1.ring.json", field(&input, "ring")?)?;
 
+    let now_ms = field(&input, "now")?.as_u64().ok_or("now")?;
+    let read = || {
+        view(
+            dir.path(),
+            "turns/ws1",
+            Probe {
+                now_ms,
+                alive: &|_| false,
+            },
+        )
+        .map_err(|err| err.to_string())
+    };
+
+    assert_eq!(read()?["turns"][0]["tools"], json!([]), "no history file");
+
+    let records = field(&input, "history")?.as_array().ok_or("history")?;
+    let lines: Vec<String> = records.iter().map(Value::to_string).collect();
+    let history = format!("not json\n{}\n", lines.join("\n"));
+
+    fs::create_dir_all(dir.path().join("history")).map_err(|err| err.to_string())?;
+    fs::write(dir.path().join("history/ws1.jsonl"), history).map_err(|err| err.to_string())?;
+
     assert_eq!(
-        get(dir.path(), "turns/ws1").map_err(|err| err.to_string())?,
+        read()?,
         read_json(&fixture("gui").join("gui-turns.full.json"))?
     );
     Ok(())
@@ -283,7 +314,7 @@ fn a_missing_state_file_is_no_workspaces() -> Res {
 
     assert_eq!(
         get(dir.path(), "sidebar").map_err(|err| err.to_string())?,
-        json!({"workspaces": []})
+        json!({"workspaces": [], "serverVersion": env!("CARGO_PKG_VERSION")})
     );
     Ok(())
 }
@@ -346,6 +377,44 @@ fn an_agent_file_is_dropped_when_stale_and_a_malformed_field_is_read_past() -> R
 }
 
 #[test]
+fn a_done_agent_reads_busy_while_its_subagents_run() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let now = u64::try_from(
+        std::time::UNIX_EPOCH
+            .elapsed()
+            .map_err(|err| err.to_string())?
+            .as_millis(),
+    )
+    .map_err(|err| err.to_string())?;
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"a": {"repos": {}}}}),
+    )?;
+    put(meta, "agent/a.json", &json!({"state": "done", "at": now}))?;
+    put(meta, "agent/a.sub/one", &json!({}))?;
+
+    let got = view(
+        meta,
+        "sidebar",
+        Probe {
+            now_ms: now,
+            alive: &|_| false,
+        },
+    )
+    .map_err(|err| err.to_string())?;
+    let row = &got["workspaces"][0];
+
+    assert_eq!(
+        (&row["agent"]["state"], &row["group"]),
+        (&json!("busy"), &json!("burning-tokens"))
+    );
+    Ok(())
+}
+
+#[test]
 fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
@@ -386,13 +455,14 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
 
     let got = get(meta, "requests").map_err(|err| err.to_string())?;
     let rows = got["rows"].as_array().ok_or("rows")?;
-    let seen: Vec<(&str, &str, &str)> = rows
+    let seen: Vec<(&str, &str, &str, Option<u64>)> = rows
         .iter()
         .map(|row| {
             (
                 row["id"].as_str().unwrap_or_default(),
                 row["status"].as_str().unwrap_or_default(),
                 row["digest"].as_str().unwrap_or_default(),
+                row["timeoutMs"].as_u64(),
             )
         })
         .collect();
@@ -403,12 +473,14 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
             (
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "manual",
-                older.digest.as_str()
+                older.digest.as_str(),
+                Some(1000)
             ),
             (
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "pending",
-                newer.digest.as_str()
+                newer.digest.as_str(),
+                Some(1000)
             ),
         ]
     );
@@ -498,6 +570,14 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         "worklist.json",
         &json!({"at": 7, "rows": [row, {"id": 3}], "notes": ["n", 4]}),
     )?;
+    let mut ranked = row;
+    ranked.as_object_mut().ok_or("row")?.extend([
+        ("rank".to_owned(), json!(1)),
+        ("ready".to_owned(), json!(true)),
+        ("stream".to_owned(), json!(1)),
+        ("reasons".to_owned(), json!(["ready"])),
+        ("silenced".to_owned(), json!(false)),
+    ]);
 
     assert_eq!(
         (
@@ -508,7 +588,7 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         ),
         (
             json!({"ws": "ws1", "at": 0, "links": [], "buttons": []}),
-            json!({"at": 7, "rows": [row], "notes": ["n"]}),
+            json!({"at": 7, "rows": [ranked], "notes": ["n"]}),
             json!({"kind": "reviews", "at": 0, "rows": []}),
             Err("no view prs/other".to_owned()),
         )
@@ -627,5 +707,76 @@ fn a_review_row_joins_its_environment_and_silence_from_the_meta_files() -> Res {
     );
     assert_eq!(rows.pointer("/0/silenced"), None);
     assert_eq!(rows.pointer("/1/silenced"), Some(&json!(true)));
+    Ok(())
+}
+
+#[test]
+fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = |id: &str| json!({"repo": "app", "id": id, "title": "t", "url": id, "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row("1"), row("2")], "notes": []}),
+    )?;
+
+    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|rows| {
+        Facts {
+            silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
+            ..Facts::default()
+        }
+    })
+    .map_err(|err| err.to_string())?;
+    let silenced: Vec<&Value> = field(&view, "rows")?
+        .as_array()
+        .ok_or("rows")?
+        .iter()
+        .map(|row| &row["silenced"])
+        .collect();
+
+    assert_eq!(silenced, [&json!(false), &json!(true)]);
+    Ok(())
+}
+
+#[test]
+fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = |repo: &str| json!({"repo": repo, "id": "AB-1", "title": "t", "url": repo, "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row("web"), row("app")], "notes": []}),
+    )?;
+
+    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|_| Facts {
+        classes: vec![
+            Some(RowClass {
+                name: "urgent".to_owned(),
+                rank: 0,
+            }),
+            Some(RowClass {
+                name: "later".to_owned(),
+                rank: 1,
+            }),
+        ],
+        ..Facts::default()
+    })
+    .map_err(|err| err.to_string())?;
+    let first = &field(&view, "rows")?[0];
+
+    assert_eq!(first["repo"], json!("web"));
+    assert!(first["reasons"].to_string().contains("class urgent"));
     Ok(())
 }

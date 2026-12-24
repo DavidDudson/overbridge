@@ -193,7 +193,10 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
         return None;
     }
 
-    let state = if *known == "done" && (subagents > 0 || live_bg > 0) {
+    // running subagents are Claude working; a background shell alone is not
+    let state = if *known == "done" && subagents > 0 {
+        "busy"
+    } else if *known == "done" && live_bg > 0 {
         "bg"
     } else {
         known
@@ -246,6 +249,21 @@ fn fields(
     }
 
     out
+}
+
+/// The history records of `ws` from the oldest turn's start on; none without turns or a file, a line that is not JSON skipped.
+fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
+    let Some(since) = since else {
+        return Vec::new();
+    };
+    let Ok(text) = fs::read_to_string(ob_turn::timeline::history_file(meta, ws)) else {
+        return Vec::new();
+    };
+
+    text.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|record| record["at"].as_u64().is_some_and(|at| at >= since))
+        .collect()
 }
 
 /// `readTurn`: the last turn's receipt, the numeric keys it names.
@@ -360,7 +378,8 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
-                "expiresAt": record.expires_at, "status": record.status.word(), "digest": record.digest,
+                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
+                "digest": record.digest,
             });
 
             if let (Some(Kind::Permission), Some(fields)) = (record.kind, row.as_object_mut()) {
@@ -462,6 +481,12 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         agents,
         turns,
         cards,
+        limits: fs::read_to_string(meta.join("limits.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
+        now: probe.now_ms,
+        // the build reading the files: obd, or the CLI for `ob view`; all crates share the workspace version
+        version: Some(env!("CARGO_PKG_VERSION").to_owned()),
     }))
 }
 
@@ -472,7 +497,9 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
 /// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
 /// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Registry::default())
+    view_with(meta, path, probe, &Registry::default(), &|_| {
+        worklist::Facts::default()
+    })
 }
 
 /// The card rows the root config (the parsed `config.yml`, or null without one) describes.
@@ -492,6 +519,7 @@ pub fn view_with(
     path: &str,
     probe: Probe<'_>,
     look: &Registry,
+    facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
@@ -535,6 +563,7 @@ pub fn view_with(
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
             model(&sidebar::agent(AgentInput {
+                settings: None,
                 browser: browser_card(meta, &ws, probe.alive),
                 agent,
                 turn: turn_summary(meta, &ws),
@@ -544,10 +573,17 @@ pub fn view_with(
         }
         ("turns", _) => {
             let ws = for_ws()?;
-            let ring = serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
-                .map_err(|err| ViewError::State(err.to_string()))?;
+            let ring: Vec<turns::RingTurnIn> =
+                serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
+                    .map_err(|err| ViewError::State(err.to_string()))?;
+            let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
 
-            model(&turns::turns(turns::Input { ws, ring }))
+            model(&turns::turns(turns::Input {
+                ws,
+                ring,
+                history,
+                now: probe.now_ms,
+            }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("requests", None) => requests_view(meta, probe.now_ms),
@@ -567,7 +603,12 @@ pub fn view_with(
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));
             model(&top::top(input))
         }
-        ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
+        ("worklist", None) => {
+            let mut input = caches::worklist(meta);
+
+            input.facts = facts(&input.cache.rows);
+            model(&worklist::worklist(input))
+        }
         ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),
         _ => Err(no_view()),
     }

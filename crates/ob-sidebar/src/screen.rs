@@ -8,10 +8,11 @@ use crate::footer::{Footer, footer_rows};
 use crate::frame::{Frame, render_sidebar};
 use crate::help::{HelpGroup, help_lines, panel_rows, render_help};
 use crate::input::ListLayout;
-use crate::limits::{Hours, Limits};
+use crate::limits::Hours;
 use crate::pane::Pane;
 use crate::scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
 use crate::sort::SidebarSort;
+use ob_state::Limits;
 
 /// The faults a draw may show in an idle footer, first one wins.
 #[derive(Debug, Clone, Copy, Default)]

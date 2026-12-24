@@ -1,0 +1,138 @@
+//! What this machine knows about the cached worklist rows: each one's priority class from its repos' check-queue rules,
+//! and whether the user silenced it. The Tickets pane and `GET /view/worklist` rank over the same answer.
+
+use ob_cli::Env;
+use ob_cli::git::Git;
+use ob_cli::worklist::{Row, classes};
+use ob_proto::gui::WorkRow;
+use ob_view::worklist::{Facts, RowClass};
+
+fn row_of(row: &WorkRow) -> Row {
+    Row {
+        repo: row.repo.clone(),
+        repos: row.repos.clone(),
+        id: row.id.clone(),
+        title: row.title.clone(),
+        status: serde_json::to_value(&row.status)
+            .ok()
+            .and_then(|status| status.as_str().map(str::to_owned))
+            .unwrap_or_default(),
+        labels: row.labels.clone(),
+        blocked_by: row.blocked_by.clone(),
+        parent: row.parent.clone(),
+        priority: row.priority.map(f64::from),
+        kind: row.kind.clone(),
+        updated_at: row.updated_at.clone(),
+    }
+}
+
+/// The facts of `rows`, classes in the order of the rows.
+#[must_use]
+pub fn worklist_facts(env: &Env, git: &dyn Git, rows: &[WorkRow]) -> Facts {
+    let urls: Vec<String> = rows.iter().map(|row| row.url.clone()).collect();
+    let loaded: Vec<Row> = rows.iter().map(row_of).collect();
+
+    Facts {
+        classes: classes(env, git, &loaded)
+            .into_iter()
+            .map(|class| {
+                class.map(|found| RowClass {
+                    name: found.name,
+                    rank: found.rank,
+                })
+            })
+            .collect(),
+        silenced: crate::silenced_among(&env.meta(), &urls),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use ob_proto::gui::WorkStatus;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    struct Committed;
+
+    impl Git for Committed {
+        fn head(&self, _: &Path) -> String {
+            String::new()
+        }
+
+        fn changed(&self, _: &Path) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn toplevel(&self, _: &Path) -> Option<PathBuf> {
+            None
+        }
+
+        fn show(&self, _: &Path, _: &str) -> Option<String> {
+            Some("version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n".to_owned())
+        }
+    }
+
+    #[test]
+    fn a_row_takes_its_repos_class_and_the_users_silence() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let root = dir.path().to_path_buf();
+        let url = "https://github.com/o/app/issues/1";
+        let row = WorkRow {
+            repo: "app".to_owned(),
+            repos: None,
+            id: "1".to_owned(),
+            title: "slow one".to_owned(),
+            url: url.to_owned(),
+            status: WorkStatus::Todo,
+            labels: vec!["slow".to_owned()],
+            blocked_by: Vec::new(),
+            parent: None,
+            epic: None,
+            epic_title: None,
+            priority: None,
+            kind: None,
+            updated_at: "2026-01-01".to_owned(),
+            ranking: None,
+        };
+        let meta = root.join(".overbridge");
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(
+            meta.join("worklist.json"),
+            serde_json::json!({"at": 1, "rows": [&row], "notes": []}).to_string(),
+        )
+        .expect("cache");
+        std::fs::write(
+            meta.join("silenced.json"),
+            serde_json::json!({"items": {url: {"state": "silenced", "at": "2026-01-02T00:00:00Z"}}})
+                .to_string(),
+        )
+        .expect("silenced");
+        std::fs::write(
+            root.join("repos.toml"),
+            "[repos.app]\nurl = \"u\"\ndefault_branch = \"main\"\n",
+        )
+        .expect("repos");
+        let env = Env {
+            cwd: root.clone(),
+            root,
+            name: None,
+        };
+
+        let facts = worklist_facts(&env, &Committed, &[row]);
+
+        assert_eq!(
+            (
+                facts
+                    .classes
+                    .into_iter()
+                    .map(|class| class.map(|found| found.name))
+                    .collect::<Vec<_>>(),
+                facts.silenced.into_iter().collect::<Vec<_>>(),
+            ),
+            (vec![Some("low".to_owned())], vec![url.to_owned()])
+        );
+    }
+}

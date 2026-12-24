@@ -79,7 +79,10 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
             },
         );
 
-    worklist::Input { cache }
+    worklist::Input {
+        cache,
+        facts: worklist::Facts::default(),
+    }
 }
 
 /// `<meta>/prlist-<kind>.json`; no rows when it does not read.

@@ -53,9 +53,12 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             "review".to_owned(),
             "prs:reviews".to_owned(),
         ],
-        "" if name == "silenced.json" || name == "mentions.json" => {
-            vec!["prs:prs".to_owned(), "prs:reviews".to_owned()]
-        }
+        "" if matches!(name, "silenced.json" | "mentions.json") => vec![
+            "worklist".to_owned(),
+            "prs:prs".to_owned(),
+            "prs:reviews".to_owned(),
+        ],
+        "" if name == "limits.json" => vec!["sidebar".to_owned()],
         "review-held" if Path::new(name).extension().is_some_and(|ext| ext == "json") => {
             vec!["prs:reviews".to_owned()]
         }
@@ -364,8 +367,9 @@ mod tests {
 
     #[rstest]
     #[case("", "state.json", &["sidebar", "review", "prs:reviews"])]
-    #[case("", "silenced.json", &["prs:prs", "prs:reviews"])]
-    #[case("", "mentions.json", &["prs:prs", "prs:reviews"])]
+    #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("", "limits.json", &["sidebar"])]
     #[case("review-held", "ws1.json", &["prs:reviews"])]
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]

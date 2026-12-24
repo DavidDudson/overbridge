@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use ob_config::load_root_layers;
 use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System, invocation};
+use ob_proto::gui::AgentSettings;
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
 use ob_ws::{
     CODE_MODE_ENV, GitSite, LaunchRole, PreCommit, admin_prompt, agent_git_env, claude_trust,
     code_mode_default, is_empty_launch, layer_launch, layer_role, mcp_config, repo_config,
-    role_launch, scaffold_plugins, scratch_env,
+    resolve_settings, role_launch, scaffold_plugins, scratch_env,
 };
 use serde_json::{Value, json};
 
@@ -37,6 +38,8 @@ pub struct AgentInvocation {
     pub cmd: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vars,
+    /// The names in `env` that the launch settings set, so a restart can drop the ones they no longer do.
+    pub launch_env: Vec<String>,
 }
 
 impl AgentInvocation {
@@ -130,6 +133,28 @@ fn launch_of_workspace(
         .flatten();
 
     Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
+}
+
+/// What `ws`'s agent starts on and where each setting comes from; none for an agent that takes no model or effort.
+///
+/// # Errors
+/// An unreadable config, state or workspace.
+pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSettings>, Failure> {
+    let record = read_workspace(env, ws)?;
+
+    if agent_of(&record)? != "claude" {
+        return Ok(None);
+    }
+    let parsed = load_root_layers(&env.root.join("config.yml"))
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+    let layers = parsed.to_json();
+    let root: Option<AgentLaunch> = layers
+        .pointer("/agentLaunch/claude")
+        .and_then(|found| serde_json::from_value(found.clone()).ok());
+    let own = current_launch(&record)?;
+    let role = workspace_role(layers, LaunchRole::Implementer);
+
+    Ok(Some(resolve_settings(&own, root.as_ref(), role.as_ref())))
 }
 
 /// The `--mcp-config` JSON: the tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
@@ -387,6 +412,7 @@ pub fn invoke(
     let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
     env.insert(name, value);
     env.extend(run.env);
+    let launch_env = launch.env.keys().cloned().collect();
     env.extend(launch.env);
     let seen: Vars = process_env
         .iter()
@@ -421,6 +447,7 @@ pub fn invoke(
         cmd: run.cmd,
         cwd: run.cwd,
         env,
+        launch_env,
     })
 }
 
