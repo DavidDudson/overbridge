@@ -284,8 +284,9 @@ impl Controller {
     }
 
     /// Forgets a first kill key, as opening the palette does.
-    pub(crate) fn disarm_kill(&mut self) {
+    pub(crate) fn disarm(&mut self) {
         self.armed_kill = None;
+        self.awaiting_button = false;
     }
 
     /// The window's own commands, then the focused workspace's top buttons.
@@ -600,6 +601,16 @@ mod tests {
     }
 
     #[test]
+    fn disarming_forgets_a_leader_chord_waiting_for_its_button() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.leader_press(&key("space", Modifiers::CTRL));
+
+        controller.disarm();
+
+        assert_eq!(controller.leader_press(&key("d", Modifiers::NONE)), None);
+    }
+
+    #[test]
     fn the_leader_chord_then_a_key_presses_that_button_of_the_open_tab() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
         controller.press(&key("j", Modifiers::NONE), None);
@@ -887,7 +898,7 @@ mod tests {
     fn a_palette_key_disarms_the_kill_and_extra_modifiers_miss_the_leader() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
         press(&mut controller, "d", Modifiers::NONE, None);
-        controller.disarm_kill();
+        controller.disarm();
         let again = press(&mut controller, "d", Modifiers::NONE, None);
         let wider = controller.leader_press(&key("space", Modifiers::CTRL.with(Modifiers::SHIFT)));
 

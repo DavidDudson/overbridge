@@ -34,6 +34,14 @@ pub(crate) struct Setup {
     pub(crate) editor: bool,
 }
 
+/// What the workspace list's cursor is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cursor {
+    Nowhere,
+    Card,
+    Fold,
+}
+
 /// The window's state, as far as it decides what can run.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct State<'a> {
@@ -42,7 +50,9 @@ pub(crate) struct State<'a> {
     /// Every workspace in list order, with whether it is iceboxed.
     pub(crate) workspaces: &'a [(&'a str, bool)],
     pub(crate) focused: bool,
-    pub(crate) selected: bool,
+    pub(crate) cursor: Cursor,
+    /// Whether a field takes what is typed.
+    pub(crate) typing: bool,
     /// How many tabs are open, and how many workspaces wait and are not iceboxed.
     pub(crate) tabs: usize,
     pub(crate) waiting: usize,
@@ -83,7 +93,10 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
             (state.focused, NO_WORKSPACE)
         }
         NUMBERED => (false, "no workspaces"),
-        "alt-." | "alt-," => (!state.workspaces.is_empty(), "no workspaces"),
+        "alt-." | "alt-," => (
+            state.workspaces.iter().any(|(_, iceboxed)| !iceboxed),
+            "no workspaces",
+        ),
         "alt-]" | "alt-[" => (state.tabs > 0, "no tab is open"),
         "alt-w" => (state.waiting > 0, "no workspace is waiting"),
         leader if state.leader == Some(leader) && state.covered => {
@@ -117,17 +130,28 @@ impl Builder {
 
     fn list_row(&mut self, row: &Binding, state: &State<'_>) {
         let id = format!("list:{}", row.key);
-        let needs_row = ["enter", "d", "z", " "].contains(&row.key.as_str());
-        let reason = (needs_row && !state.selected).then(|| "no row is selected".to_owned());
+        let (runs, why) = match row.key.as_str() {
+            "enter" | "c" => (state.cursor != Cursor::Nowhere, "no row is selected"),
+            "d" | "z" => (state.cursor == Cursor::Card, "no row is selected"),
+            " " => (state.cursor == Cursor::Fold, "no folded block is selected"),
+            _ => (true, ""),
+        };
+        let reason = (!runs).then(|| why.to_owned());
         let mut listed = entry(&id, &row.does, Some(row.keys.clone()), reason);
         listed.lead = Some("List".into());
         self.actions.push(listed);
         self.choices.insert(id, Choice::List(row.key.clone()));
     }
 
-    fn pane_row(&mut self, title: &str, row: &Binding, here: bool) {
+    fn pane_row(&mut self, group: Place, title: &str, row: &Binding, state: &State<'_>) {
         let id = format!("pane:{title}:{}", row.key);
-        let reason = (!here).then(|| format!("only in {title}"));
+        // a field would take a key that types, the composer's own being what it reads
+        let typed = state.typing && group != Place::Composer && row.key.chars().count() == 1;
+        let reason = if group == state.here {
+            typed.then(|| "a field has the keyboard".to_owned())
+        } else {
+            Some(format!("only in {title}"))
+        };
         let mut listed = entry(&id, &row.does, Some(row.keys.clone()), reason);
         listed.lead = Some(title.to_owned().into());
         self.actions.push(listed);
@@ -140,20 +164,11 @@ impl Builder {
     }
 
     fn workspaces(&mut self, state: &State<'_>) {
-        let mut number = 0_usize;
-        for (ws, iceboxed) in state.workspaces {
-            if !iceboxed {
-                number = number.saturating_add(1);
-            }
-            let key = (!iceboxed && number <= 9).then(|| key_label(&format!("alt-{number}")));
+        let open = state.workspaces.iter().filter(|(_, iceboxed)| !iceboxed);
+        for (number, (ws, _)) in (1_usize..).zip(open) {
+            let key = (number <= 9).then(|| key_label(&format!("alt-{number}")));
             let id = format!("ws:{ws}");
-            // a numbered one presses its chord, so the entry and the key it shows do the same
-            let choice = if !iceboxed && number <= 9 {
-                Choice::Key(format!("alt-{number}"))
-            } else {
-                Choice::Workspace((*ws).to_owned())
-            };
-            self.go_to(id, ws, key, choice);
+            self.go_to(id, ws, key, Choice::Workspace((*ws).to_owned()));
         }
     }
 
@@ -199,7 +214,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
             } else if group.place == Place::List {
                 builder.list_row(row, state);
             } else {
-                builder.pane_row(group.title, row, group.place == state.here);
+                builder.pane_row(group.place, group.title, row, state);
             }
         }
     }
@@ -283,7 +298,8 @@ mod tests {
             leader: Some(LEADER),
             workspaces,
             focused: false,
-            selected: false,
+            cursor: Cursor::Nowhere,
+            typing: false,
             tabs: 0,
             waiting: 0,
             covered: false,
@@ -373,16 +389,35 @@ mod tests {
         let key = |id| found(&model, id).key.map(|key| key.to_string());
 
         assert_eq!(
-            [key("ws:a"), key("ws:b"), key("ws:c")],
-            [Some("Alt-1".to_owned()), None, Some("Alt-2".to_owned())]
+            [key("ws:a"), key("ws:c")],
+            [Some("Alt-1".to_owned()), Some("Alt-2".to_owned())]
         );
+        assert!(!model.choices.contains_key("ws:b"), "iceboxed");
+    }
+
+    #[test]
+    fn the_cursor_and_a_field_decide_what_runs() {
+        let folded = State {
+            cursor: Cursor::Fold,
+            typing: true,
+            ..state(Place::Diff, &[("a", true)])
+        };
+        let model = model(&folded);
+        let reason = |id| found(&model, id).reason.map(|why| why.to_string());
+
         assert_eq!(
-            [&model.choices["ws:b"], &model.choices["ws:c"]],
             [
-                &Choice::Workspace("b".to_owned()),
-                &Choice::Key("alt-2".to_owned())
+                reason("list:enter"),
+                reason("list:d"),
+                reason("pane:Diff:s")
+            ],
+            [
+                None,
+                Some("no row is selected".to_owned()),
+                Some("a field has the keyboard".to_owned()),
             ]
         );
+        assert_eq!(reason("key:alt-."), Some("no workspaces".to_owned()));
     }
 
     #[test]

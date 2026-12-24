@@ -185,13 +185,14 @@ fn content(row: &Row, query: &str, theme: &Theme) -> Div {
                     .text_color(muted)
                     .child(reason)
             }))
-            .children(
-                entry
-                    .key
-                    .as_ref()
-                    .filter(|_| entry.reason.is_none())
-                    .map(|key| div().ml_auto().child(KeyHint::new(key, theme))),
-            ),
+            .children(entry.key.as_ref().map(|key| {
+                let hint = div().child(KeyHint::new(key, theme));
+                if entry.reason.is_none() {
+                    hint.ml_auto()
+                } else {
+                    hint
+                }
+            })),
     }
 }
 

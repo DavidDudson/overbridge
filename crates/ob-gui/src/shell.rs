@@ -1337,7 +1337,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = key_of(&event.keystroke);
-        if key_name(&key) != OPEN_PALETTE || self.controller.prompt().is_some() {
+        if key_name(&key) != OPEN_PALETTE {
             return false;
         }
         self.open_palette(window, cx);
@@ -1345,7 +1345,10 @@ impl Shell {
     }
 
     fn open_palette(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.controller.disarm_kill();
+        self.controller.disarm();
+        if self.cover == Cover::Shortcuts {
+            self.cover = Cover::None;
+        }
         let leader = self.controller.leader_name();
         let workspaces = self.controller.workspaces();
         let listed: Vec<_> = workspaces
@@ -1359,7 +1362,14 @@ impl Shell {
             leader: leader.as_deref(),
             workspaces: &listed,
             focused: workspaces.focused().is_some(),
-            selected: workspaces.selected().is_some(),
+            cursor: if workspaces.on_fold() {
+                palette_model::Cursor::Fold
+            } else if workspaces.selected().is_some() {
+                palette_model::Cursor::Card
+            } else {
+                palette_model::Cursor::Nowhere
+            },
+            typing: self.typing(),
             tabs: workspaces.tabs().len(),
             waiting: workspaces
                 .cards()
@@ -1425,9 +1435,26 @@ impl Shell {
                 let outcome = self.controller.choose(target);
                 self.carry_out(outcome, cx);
             }
-            Choice::Workspace(ws) => self.go_to(&ws, window, cx),
+            // its number as the list is now, which may not be the one the entry showed
+            Choice::Workspace(ws) => match self.number_of(&ws) {
+                Some(number) => self.replay(&format!("alt-{number}"), window, cx),
+                None => self.go_to(&ws, window, cx),
+            },
         }
         cx.notify();
+    }
+
+    /// The Alt chord's number for `ws`, when it has one.
+    fn number_of(&self, ws: &str) -> Option<usize> {
+        (1..=9)
+            .zip(
+                self.controller
+                    .workspaces()
+                    .cards()
+                    .iter()
+                    .filter(|card| !card.iceboxed),
+            )
+            .find_map(|(number, card)| (card.ws == ws).then_some(number))
     }
 
     /// Presses `key` as if it were typed with the keyboard on the window.
@@ -2080,8 +2107,12 @@ impl Shell {
             .track_focus(&self.focus)
             .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_shortcuts(event, window, cx)
-                    || this.on_palette_key(event, window, cx)
+                // an open prompt takes every key, so no chord can carry the keyboard away from it
+                if this.controller.prompt().is_some() {
+                    return;
+                }
+                if this.on_palette_key(event, window, cx)
+                    || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, cx)
                     || this.on_pane_chord(event, window, cx)
                     || this.on_tab_chord(event, window, cx)
@@ -2273,21 +2304,22 @@ mod tests {
             Cover::Shortcuts
         );
 
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
+        // over the shortcuts sheet
         cx.simulate_keystrokes("ctrl-k");
         cx.run_until_parked();
         cx.simulate_input("new");
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         cx.simulate_input("ab");
+        cx.simulate_keystrokes("alt-s ctrl-k");
+        cx.simulate_input("c");
 
         assert_eq!(
             shell.read_with(cx, |shell, _| (
                 shell.cover,
                 shell.controller.prompt().map(str::to_owned)
             )),
-            (Cover::None, Some("ab".to_owned()))
+            (Cover::None, Some("abc".to_owned()))
         );
     }
 
