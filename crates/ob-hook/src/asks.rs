@@ -180,6 +180,7 @@ mod tests {
         r#"{"at":5,"event":"answered","id":"t1","answers":[{"answer":"password=***"}]}"#
     )]
     #[case::no_wording("PreToolUse", false, r#"{"at":5,"event":"asked","id":"t1","count":1}"#)]
+    #[case::declined("PostToolUseFailure", true, r#"{"at":5,"event":"declined","id":"t1"}"#)]
     #[case::refused("Refused", true, r#"{"at":5,"event":"refused","id":"t1"}"#)]
     fn a_row_is_private_and_redacted(#[case] event: &str, #[case] keep: bool, #[case] want: &str) {
         let meta = tempfile::tempdir().unwrap();
