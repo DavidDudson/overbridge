@@ -117,6 +117,10 @@ pub struct Card {
     pub block: Option<String>,
     /// The task counts, ready to draw; none with nothing to say.
     pub tasks: Option<String>,
+    /// Epoch ms the agent entered its state.
+    pub since: Option<u64>,
+    /// Working or waiting on others, so the focused view leaves it out.
+    pub background: bool,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -180,6 +184,8 @@ pub struct Workspaces {
     history: History,
     focus: Option<String>,
     server: ServerFacts,
+    /// Only the cards that are not `background` are listed, and the focused one.
+    focus_only: bool,
 }
 
 impl Workspaces {
@@ -194,6 +200,7 @@ impl Workspaces {
             history: History::default(),
             focus: None,
             server: ServerFacts::default(),
+            focus_only: false,
         };
         list.selected = list.stops().into_iter().next();
         list
@@ -222,13 +229,32 @@ impl Workspaces {
         self.server = server;
     }
 
+    fn shows(&self, card: &Card) -> bool {
+        !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
+    }
+
+    /// Switches between every card and only those that are not `background`.
+    pub fn toggle_focus_only(&mut self) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.focus_only = !self.focus_only;
+        self.settle(at);
+    }
+
+    /// How many cards the focused view leaves out; none while it is off.
+    #[must_use]
+    pub fn hidden(&self) -> Option<usize> {
+        self.focus_only
+            .then(|| self.cards.iter().filter(|card| !self.shows(card)).count())
+    }
+
     /// The list top to bottom: a head before each block, then its cards while the block is open.
     #[must_use]
     pub fn rows(&self) -> Vec<Row<'_>> {
         let mut rows = Vec::with_capacity(self.cards.len());
         let mut last: Option<&str> = None;
 
-        for card in &self.cards {
+        for card in self.cards.iter().filter(|card| self.shows(card)) {
             let block = card.block.as_deref();
             let open = block.is_none_or(|block| self.open.contains(block));
 
@@ -345,7 +371,10 @@ impl Workspaces {
     fn settle(&mut self, at: usize) {
         let mut stops = self.stops();
         let kept = match &self.selected {
-            Some(Stop::Card(ws)) => self.card(ws).map(|card| self.stop_for(card)),
+            Some(Stop::Card(ws)) => self
+                .card(ws)
+                .filter(|card| self.shows(card))
+                .map(|card| self.stop_for(card)),
             Some(stop) => stops.contains(stop).then(|| stop.clone()),
             None => None,
         };
@@ -362,13 +391,13 @@ impl Workspaces {
     fn first_of(&self, block: &str) -> Option<&Card> {
         self.cards
             .iter()
-            .find(|card| card.block.as_deref() == Some(block))
+            .find(|card| card.block.as_deref() == Some(block) && self.shows(card))
     }
 
     fn count(&self, block: &str) -> usize {
         self.cards
             .iter()
-            .filter(|card| card.block.as_deref() == Some(block))
+            .filter(|card| card.block.as_deref() == Some(block) && self.shows(card))
             .count()
     }
 
@@ -382,7 +411,12 @@ impl Workspaces {
 
     /// The rows the selection stops on, top to bottom.
     fn stops(&self) -> Vec<Stop> {
-        let mut stops: Vec<Stop> = self.cards.iter().map(|card| self.stop_for(card)).collect();
+        let mut stops: Vec<Stop> = self
+            .cards
+            .iter()
+            .filter(|card| self.shows(card))
+            .map(|card| self.stop_for(card))
+            .collect();
 
         stops.dedup();
         stops
@@ -406,9 +440,12 @@ impl Workspaces {
         let Some(at) = self.tabs.iter().position(|tab| tab == name) else {
             return;
         };
+        let row = self.position(&self.stops()).unwrap_or(0);
+
         self.tabs.remove(at);
         if self.focus.as_deref() == Some(name) {
             self.focus = self.tabs.get(at).or_else(|| self.tabs.last()).cloned();
+            self.settle(row);
         }
     }
 
@@ -560,9 +597,12 @@ impl Workspaces {
         } else {
             at.saturating_sub(1)
         };
+        let at = self.position(&self.stops()).unwrap_or(0);
+
         if let Some(name) = self.tabs.get(to).cloned() {
             self.visit(name);
         }
+        self.settle(at);
     }
 }
 
@@ -584,6 +624,8 @@ mod tests {
             face: Face::default(),
             block: None,
             tasks: None,
+            since: None,
+            background: false,
         }
     }
 
@@ -693,6 +735,36 @@ mod tests {
         }
         assert_eq!(drawn(&list), "[+you 1] a *[on 2]");
         assert_eq!(list.title(), "overbridge (3 waiting)");
+    }
+
+    #[test]
+    fn the_focused_view_leaves_out_background_cards_but_keeps_the_focused_one() {
+        let background = |ws| Card {
+            background: true,
+            ..in_block(ws, "active")
+        };
+        let mut list =
+            Workspaces::new(vec![in_block("a", "you"), background("b"), background("c")])
+                .with_open("you")
+                .with_open("active");
+
+        list.open("c");
+        list.open("b");
+        list.toggle_focus_only();
+        assert_eq!(drawn(&list), "[+you 1] a [+active 1] *b");
+        assert_eq!(list.hidden(), Some(1));
+
+        list.cycle_tab(false);
+        assert_eq!(drawn(&list), "[+you 1] a [+active 1] *c");
+
+        list.close("c");
+        list.close("b");
+        assert_eq!(drawn(&list), "[+you 1] *a");
+        assert_eq!(list.hidden(), Some(2));
+
+        list.toggle_focus_only();
+        assert_eq!(drawn(&list), "[+you 1] *a [+active 2] b c");
+        assert_eq!(list.hidden(), None);
     }
 
     #[test]

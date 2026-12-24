@@ -10,7 +10,7 @@ use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_
 use ob_proto::gui::{Sidebar, Top};
 
 use crate::changes::{Change, States};
-use crate::sidebar;
+use crate::sidebar::{self, ListSort};
 
 /// What the window must do after a key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +88,8 @@ pub(crate) struct Controller {
     states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
+    sort: ListSort,
+    compact: bool,
     commands: Vec<Command>,
     /// The focused workspace's top-panel buttons, as the server last told them.
     buttons: Vec<Command>,
@@ -117,6 +119,8 @@ impl Controller {
             latest: Vec::new(),
             states: States::default(),
             held: None,
+            sort: ListSort::default(),
+            compact: false,
             commands,
             buttons: Vec::new(),
             slot: DiffSlot::new(window_available),
@@ -181,8 +185,17 @@ impl Controller {
         &self.workspaces
     }
 
+    pub(crate) const fn sort(&self) -> ListSort {
+        self.sort
+    }
+
+    /// Whether the cards draw on one row each.
+    pub(crate) const fn compact(&self) -> bool {
+        self.compact
+    }
+
     fn arrange(&mut self) {
-        let cards = sidebar::arranged(self.latest.clone(), self.held.as_ref());
+        let cards = sidebar::arranged(self.latest.clone(), self.held.as_ref(), self.sort);
 
         self.workspaces.replace(cards);
     }
@@ -381,6 +394,15 @@ impl Controller {
             return self.freeze();
         } else if action == Action::Delete {
             return self.kill();
+        } else if action == Action::Sort {
+            self.sort = self.sort.next();
+            self.held = None;
+            self.arrange();
+        } else if action == Action::Source {
+            self.release();
+            self.workspaces.toggle_focus_only();
+        } else if action == Action::View {
+            self.compact = !self.compact;
         }
         Outcome::Idle
     }
@@ -455,6 +477,8 @@ mod tests {
                 face: ob_gui_api::Face::default(),
                 block: None,
                 tasks: None,
+                since: None,
+                background: false,
             })
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
@@ -729,6 +753,56 @@ mod tests {
     }
 
     #[test]
+    fn the_view_keys_cycle_the_sort_hide_the_working_cards_and_toggle_compact_cards()
+    -> Result<(), String> {
+        let row = |ws: &str, group: &str, since: u64| {
+            serde_json::json!({
+                "ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                "blocked": false, "group": group, "waitingSince": since,
+            })
+        };
+        let body = serde_json::json!({"workspaces": [
+            row("b", "waiting-for-input", 1),
+            row("a", "waiting-for-input", 2),
+            row("w", "burning-tokens", 3),
+        ]});
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        controller.apply_sidebar(&body.to_string())?;
+        let order = |controller: &Controller| -> Vec<String> {
+            controller
+                .workspaces()
+                .cards()
+                .iter()
+                .map(|card| card.ws.clone())
+                .collect()
+        };
+        let press = |controller: &mut Controller, name: &str| {
+            controller.press(
+                &Key {
+                    name: name.to_owned(),
+                    modifiers: Modifiers::NONE,
+                },
+                None,
+            )
+        };
+
+        assert_eq!(order(&controller), ["b", "a", "w"]);
+        press(&mut controller, "s");
+        assert_eq!(order(&controller), ["a", "b", "w"]);
+
+        press(&mut controller, "f");
+        assert_eq!(controller.workspaces().hidden(), Some(1));
+        press(&mut controller, "f");
+        assert_eq!(controller.workspaces().hidden(), None);
+
+        press(&mut controller, "v");
+        assert!(controller.compact());
+        press(&mut controller, "v");
+        assert!(!controller.compact());
+        Ok(())
+    }
+
+    #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
@@ -761,6 +835,8 @@ mod tests {
                 face: ob_gui_api::Face::default(),
                 block: None,
                 tasks: None,
+                since: None,
+                background: false,
             }]),
             Vec::new(),
             true,
