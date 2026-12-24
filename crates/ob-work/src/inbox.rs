@@ -25,7 +25,7 @@ fn unread(events: &[Event]) -> Vec<Event> {
         .cloned()
         .collect();
 
-    found.sort_by_key(|event| (event.priority, event.at_ms));
+    found.sort_by_key(|event| (event.priority(), event.at_ms));
 
     found
 }
@@ -46,7 +46,7 @@ fn render(events: &[Event]) -> String {
                 .filter(|path| !path.is_empty())
                 .map_or_else(String::new, |path| format!("\nfull output: {path}"));
 
-            format!("[{}] {}{body}{report}", event.category, event.summary)
+            format!("[{}] {}{body}{report}", event.category(), event.summary)
         })
         .collect::<Vec<_>>()
         .join("\n\n")
@@ -183,6 +183,10 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     ) else {
         return refuse(io, USAGE);
     };
+    // messages arrive through `send` alone
+    if category == "message" {
+        return refuse(io, USAGE);
+    }
     let id = flags
         .id
         .unwrap_or_else(|| format!("{category}:{}", io.now_ms));
@@ -190,7 +194,7 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     let Some(event) = Event::new(id, &category, io.now_ms, summary, body) else {
         return refuse(io, USAGE);
     };
-    let priority = event.priority;
+    let priority = event.priority();
     let stored = update(meta, ws, &SystemPace, |mut all| {
         if all.iter().all(|known| known.id != event.id) {
             all.push(event);

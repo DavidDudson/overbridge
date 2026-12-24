@@ -94,7 +94,3 @@
 {"kind":"call","at":1798022351707,"ms":3,"surface":"cli","caller":"script","cmd":["history"],"flags":["--ws"],"argc":2,"route":"rust","exit":1,"outcome":"error"}
 {"kind":"call","at":1798022351709,"ms":11,"surface":"cli","caller":"script","cmd":["stats"],"flags":["--offline","--out"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
 {"kind":"call","at":1798022351711,"ms":16,"surface":"cli","caller":"script","cmd":["history"],"flags":["--by"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
-{"kind":"call","at":1798029861281,"ms":0,"surface":"cli","caller":"script","cmd":["stats"],"flags":["--ws","--out"],"argc":3,"route":"rust","exit":1,"outcome":"error"}
-{"kind":"call","at":1798029861281,"ms":0,"surface":"cli","caller":"script","cmd":["history"],"flags":["--ws"],"argc":2,"route":"rust","exit":1,"outcome":"error"}
-{"kind":"call","at":1798029861281,"ms":9,"surface":"cli","caller":"script","cmd":["stats"],"flags":["--offline","--out"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}
-{"kind":"call","at":1798029861297,"ms":19,"surface":"cli","caller":"script","cmd":["history"],"flags":["--by"],"argc":2,"route":"rust","exit":0,"outcome":"ok"}

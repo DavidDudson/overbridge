@@ -20,12 +20,13 @@ pub fn path(meta: &Path, ws: &str) -> PathBuf {
 }
 
 /// Each category with its priority (lower acts first) and what it can wake a workspace for.
+const CHECK_RESULT: (&str, u8) = ("check-result", 3);
 const CATEGORIES: [(&str, u8, Option<WakeClass>); 7] = [
     ("conflict", 0, Some(WakeClass::Task)),
     ("ci-failure", 1, Some(WakeClass::Task)),
     ("message", 1, None),
     ("review-feedback", 2, Some(WakeClass::Task)),
-    ("check-result", 3, Some(WakeClass::Check)),
+    (CHECK_RESULT.0, CHECK_RESULT.1, Some(WakeClass::Check)),
     ("next-stack", 5, Some(WakeClass::Task)),
     ("info", 6, None),
 ];
@@ -41,10 +42,14 @@ pub fn priority_of(category: &str) -> Option<u8> {
 /// One inbox event, in the key order the inbox file keeps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "category and priority come from CATEGORIES, so only constructors set them"
+)]
 pub struct Event {
     pub id: String,
-    pub category: String,
-    pub priority: u8,
+    category: String,
+    priority: u8,
     pub at_ms: u64,
     pub summary: String,
     pub body: String,
@@ -64,6 +69,17 @@ pub struct Event {
 }
 
 impl Event {
+    #[must_use]
+    pub fn category(&self) -> &str {
+        &self.category
+    }
+
+    /// Lower acts first.
+    #[must_use]
+    pub const fn priority(&self) -> u8 {
+        self.priority
+    }
+
     /// An unread event; none for a category this build does not know.
     #[must_use]
     pub fn new(
@@ -100,8 +116,8 @@ impl Event {
     ) -> Self {
         Self {
             id,
-            category: "check-result".to_owned(),
-            priority: 3,
+            category: CHECK_RESULT.0.to_owned(),
+            priority: CHECK_RESULT.1,
             at_ms,
             summary,
             body,
@@ -119,7 +135,7 @@ impl Event {
 /// that is not a whole non-negative one is read as absent.
 fn parse_event(value: &Value) -> Option<Event> {
     let mut extra = value.as_object()?.clone();
-    let mut take = |key: &str| extra.remove(key);
+    let mut take = |key: &str| extra.shift_remove(key);
     let text = |found: Option<Value>| found.and_then(|value| value.as_str().map(str::to_owned));
     let number = |found: Option<Value>| found.and_then(|value| value.as_u64());
     let category = text(take("category"))?;
