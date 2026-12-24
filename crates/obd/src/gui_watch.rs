@@ -59,9 +59,6 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
         ],
         "" if name == "limits.json" => vec!["sidebar".to_owned()],
-        "review-held" if Path::new(name).extension().is_some_and(|ext| ext == "json") => {
-            vec!["prs:reviews".to_owned()]
-        }
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
@@ -69,10 +66,12 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         // a review workspace is named after its repo, which may hold a dot
-        "review-held" => name
-            .strip_suffix(".json")
-            .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
-            .map_or_else(Vec::new, |ws| vec![format!("held:{ws}")]),
+        "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, |ws| {
+            let held = (!ws.is_empty() && !ws.starts_with('.')).then(|| format!("held:{ws}"));
+            std::iter::once("prs:reviews".to_owned())
+                .chain(held)
+                .collect()
+        }),
         "turn" => name
             .strip_suffix(".ring.json")
             .filter(|ws| !ws.is_empty())
@@ -375,7 +374,7 @@ mod tests {
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
-    #[case("review-held", "ws1.json", &["prs:reviews"])]
+    #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
@@ -388,8 +387,11 @@ mod tests {
     #[case("requests", "r1.tmp", &[])]
     #[case("top", "ws1.json", &["sidebar"])]
     #[case("top", "ws1.json.tmp", &[])]
-    #[case("review-held", "app.js-review-3.json", &["held:app.js-review-3"])]
-    #[case("review-held", "ws1.json.tmp", &[])]
+    #[case(
+        "review-held",
+        "app.js-review-3.json",
+        &["prs:reviews", "held:app.js-review-3"]
+    )]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
     #[case("elsewhere", "state.json", &[])]
