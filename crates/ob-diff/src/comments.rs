@@ -26,13 +26,14 @@ fn comments_only(hunk: &AnalyzedHunk) -> bool {
     noise.next() == Some(Some(Noise::Comments)) && noise.all(|kind| kind == Some(Noise::Comments))
 }
 
-/// `patch` (coloured or not) without the hunks that only edit comments, and without a file that then has nothing to show
-/// (a rename or a mode change still does). Every other line comes back as it was.
+/// `patch` (coloured or not) without its comment-only hunks, and the paths of the files that lost one.
+///
+/// A file that then has nothing to show goes too (a rename or a mode change stays). Every other line comes back as it was.
 ///
 /// # Errors
 ///
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
-pub fn without_comment_hunks(patch: &str) -> Result<String, DiffError> {
+pub fn without_comment_hunks(patch: &str) -> Result<(String, Vec<String>), DiffError> {
     let text: String = patch.split_inclusive('\n').map(plain).collect();
     let files = analyze(&parse_diff(&text)?, &FocusOptions::default())?;
     let mut files = files.iter();
@@ -41,6 +42,7 @@ pub fn without_comment_hunks(patch: &str) -> Result<String, DiffError> {
     let (mut header, mut body) = (String::new(), String::new());
     let mut kept = String::with_capacity(patch.len());
     let (mut in_header, mut keep) = (true, true);
+    let mut hidden: Vec<String> = Vec::new();
 
     for line in patch.split_inclusive('\n') {
         let bare = plain(line);
@@ -59,6 +61,10 @@ pub fn without_comment_hunks(patch: &str) -> Result<String, DiffError> {
 
             if keep {
                 body.push_str(line);
+            } else if let Some(file) = file
+                && hidden.last() != Some(&file.path)
+            {
+                hidden.push(file.path.clone());
             }
         } else if in_header {
             header.push_str(line);
@@ -68,7 +74,7 @@ pub fn without_comment_hunks(patch: &str) -> Result<String, DiffError> {
     }
     push_file(&mut kept, file, &header, &body);
 
-    Ok(kept)
+    Ok((kept, hidden))
 }
 
 /// Adds one file's lines to `kept`, unless its every hunk was dropped and its header alone says nothing.
@@ -96,17 +102,25 @@ mod tests {
     const CODE: &str = "@@ -9 +9 @@\n-let b = 1;\n+let b = 2;\n";
 
     #[rstest]
-    #[case::comment_hunk_goes(&[HEAD, COMMENT, CODE], &[HEAD, CODE])]
-    #[case::emptied_file_goes(&[HEAD, COMMENT], &[])]
-    #[case::code_stays(&[HEAD, CODE], &[HEAD, CODE])]
+    #[case::comment_hunk_goes(&[HEAD, COMMENT, CODE], &[HEAD, CODE], &["a.rs"])]
+    #[case::emptied_file_goes(&[HEAD, COMMENT], &[], &["a.rs"])]
+    #[case::code_stays(&[HEAD, CODE], &[HEAD, CODE], &[])]
     #[case::coloured(
         &[HEAD, "\x1b[36m@@ -1 +1 @@\x1b[m\n\x1b[31m-// old\x1b[m\n\x1b[32m+\x1b[m\x1b[32m// new\x1b[m\n", CODE],
-        &[HEAD, CODE]
+        &[HEAD, CODE],
+        &["a.rs"]
     )]
-    fn drops_hunks_that_only_edit_comments(#[case] patch: &[&str], #[case] want: &[&str]) {
+    fn drops_hunks_that_only_edit_comments(
+        #[case] patch: &[&str],
+        #[case] want: &[&str],
+        #[case] hidden: &[&str],
+    ) {
         assert_eq!(
             without_comment_hunks(&patch.concat()).expect("patterns"),
-            want.concat()
+            (
+                want.concat(),
+                hidden.iter().map(|path| (*path).to_owned()).collect()
+            )
         );
     }
 }

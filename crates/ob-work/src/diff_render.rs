@@ -75,7 +75,7 @@ pub(crate) fn render_repo(
         "--no-ext-diff",
         "--src-prefix=a/",
         "--dst-prefix=b/",
-        "-w",
+        "--ignore-space-at-eol",
         "--color=always",
     ];
 
@@ -83,18 +83,28 @@ pub(crate) fn render_repo(
     let args = diff_args(&head, at, render.paths);
     let mut raw = git.raw(at.dir, &args, RENDER_LIMIT).unwrap_or_default();
 
+    let mut hidden = Vec::new();
+
     if render.ignore_comments {
         // the built-in patterns always compile; were one not to, showing the comments loses nothing
-        raw = without_comment_hunks(&raw).unwrap_or(raw);
+        (raw, hidden) = without_comment_hunks(&raw).unwrap_or((raw, hidden));
     }
 
-    if raw.is_empty() || tool == Tool::Git {
-        return raw;
+    if !raw.is_empty() && tool == Tool::Delta {
+        // delta rejecting a flag (its options differ between versions) must not read as no changes
+        raw = git
+            .pipe_delta(at.dir, &raw, render.columns, render.side_by_side)
+            .unwrap_or(raw);
     }
 
-    // delta rejecting a flag (its options differ between versions) must not read as no changes
-    git.pipe_delta(at.dir, &raw, render.columns, render.side_by_side)
-        .unwrap_or(raw)
+    if !hidden.is_empty() {
+        // a verdict read from hunks can be wrong (a string that opens above one), so what was left out is named
+        raw.push_str("⋯ comment-only changes hidden: ");
+        raw.push_str(&hidden.join(", "));
+        raw.push('\n');
+    }
+
+    raw
 }
 
 /// Whether a comment proposal is waiting for the user: the review shows comments, so the diff must too.
@@ -161,7 +171,7 @@ mod tests {
 
     #[rstest]
     #[case(None, false, "", &[HEAD, CHANGE])]
-    #[case(Some(5), true, " -U5", &[])]
+    #[case(Some(5), true, " -U5", &["⋯ comment-only changes hidden: a.rs\n"])]
     fn the_full_diff_takes_its_context_and_can_leave_comments_out(
         #[case] context: Option<u32>,
         #[case] ignore_comments: bool,
@@ -186,7 +196,7 @@ mod tests {
         assert_eq!(
             *git.0.borrow(),
             format!(
-                "diff --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -w --color=always{flag} main"
+                "diff --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --ignore-space-at-eol --color=always{flag} main"
             )
         );
     }

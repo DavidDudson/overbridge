@@ -383,12 +383,12 @@ fn focused(ctx: &Ctx<'_>, place: &Place<'_>, settings: &Settings) -> String {
     text.unwrap_or_else(|_why| plain())
 }
 
-/// The files and lines a diff changed; the full mode hides whitespace changes.
+/// The files and lines a diff changed; the full mode hides trailing-whitespace changes.
 fn numstat(ctx: &Ctx<'_>, place: &Place<'_>) -> Numstat {
     let mut args: Vec<String> = ["diff", "--numstat", "-M"].map(str::to_owned).to_vec();
 
     if ctx.flags.full() {
-        args.push("-w".to_owned());
+        args.push("--ignore-space-at-eol".to_owned());
     }
     args.push(place.base.to_owned());
     args.extend(place.target.map(str::to_owned));
