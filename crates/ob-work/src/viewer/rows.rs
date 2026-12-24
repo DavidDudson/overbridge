@@ -23,8 +23,32 @@ fn colour_cell(text: &str, width: usize, color: &str) -> String {
     format!("{color}{}{tail}", pad(&text.replace('\t', "  "), width))
 }
 
+/// A side's text in the colour when it changed, its tabs drawn as `gap`.
+fn gap_cell(side: &SideText, gap: &str, width: usize, color: &str) -> String {
+    let color = if side.changed { color } else { "" };
+
+    colour_cell(&side.text.replace('\t', gap), width, color)
+}
+
 fn is_changed(side: Option<&SideText>) -> bool {
     side.is_some_and(|text| text.changed)
+}
+
+/// Tabs as two spaces; as an arrow when that would draw two different lines alike.
+const fn tab(marked: bool) -> &'static str {
+    if marked { "\u{2192} " } else { "  " }
+}
+
+/// Whether a removed line and the added line beside it differ only in what a tab is drawn as.
+fn alike(left: Option<&SideText>, right: Option<&SideText>) -> bool {
+    let (Some(left), Some(right)) = (left, right) else {
+        return false;
+    };
+
+    left.changed
+        && right.changed
+        && left.text != right.text
+        && left.text.replace('\t', tab(false)) == right.text.replace('\t', tab(false))
 }
 
 /// The words a removed line and the added line beside it share and change.
@@ -36,7 +60,8 @@ fn words_of(left: Option<&SideText>, right: Option<&SideText>) -> Option<WordPai
     if !left.changed || !right.changed {
         return None;
     }
-    let plain = |text: &str| strip_control(&text.replace('\t', "  "));
+    let marked = alike(Some(left), Some(right));
+    let plain = |text: &str| strip_control(&text.replace('\t', tab(marked)));
 
     word_segments(&plain(&left.text), &plain(&right.text))
 }
@@ -79,11 +104,9 @@ pub(crate) fn pair_rows(rows: &[SideRow], width: usize) -> Vec<String> {
                 };
             };
             let words = words_of(left.as_ref(), right.as_ref());
+            let gap = tab(alike(left.as_ref(), right.as_ref()));
             let cell = |side: Option<&SideText>, color: &str| {
-                side.map_or_else(
-                    || " ".repeat(half),
-                    |text| colour_cell(&text.text, half, if text.changed { color } else { "" }),
-                )
+                side.map_or_else(|| " ".repeat(half), |text| gap_cell(text, gap, half, color))
             };
             let (old, new) = words.map_or_else(
                 || (cell(left.as_ref(), RED), cell(right.as_ref(), GREEN)),
@@ -110,25 +133,25 @@ fn run_lines(run: &[(Option<&SideText>, Option<&SideText>)], width: usize) -> Ve
         .iter()
         .map(|(left, right)| words_of(*left, *right))
         .collect();
-    let line = |sign: &str, text: &SideText, color: &str| {
+    let line = |sign: &str, text: &SideText, color: &str, gap: &str| {
         colour_cell(
-            &format!("{sign}{}", text.text),
+            &format!("{sign}{}", text.text.replace('\t', gap)),
             width,
             if text.changed { color } else { "" },
         )
     };
-    let removed = run.iter().zip(&words).filter_map(|((left, _), pair)| {
+    let removed = run.iter().zip(&words).filter_map(|((left, right), pair)| {
         left.map(|text| {
             pair.as_ref().map_or_else(
-                || line("-", text, RED),
+                || line("-", text, RED, tab(alike(*left, *right))),
                 |found| seg_cell("-", &found.old, width, RED),
             )
         })
     });
-    let added = run.iter().zip(&words).filter_map(|((_, right), pair)| {
+    let added = run.iter().zip(&words).filter_map(|((left, right), pair)| {
         right.map(|text| {
             pair.as_ref().map_or_else(
-                || line("+", text, GREEN),
+                || line("+", text, GREEN, tab(alike(*left, *right))),
                 |found| seg_cell("+", &found.new, width, GREEN),
             )
         })

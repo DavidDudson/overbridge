@@ -127,6 +127,8 @@ pub struct FileDiff {
     pub status: FileStatus,
     pub similarity: Option<i64>,
     pub mode_change: bool,
+    /// What the line rows cannot show: unusual or changed file modes and a missing final newline.
+    pub notes: Vec<String>,
     pub binary: bool,
     pub hunks: Vec<Hunk>,
 }
@@ -193,6 +195,8 @@ pub struct AnalyzedFile {
     pub status: FileStatus,
     pub similarity: Option<i64>,
     pub mode_change: bool,
+    /// What the line rows cannot show: unusual or changed file modes and a missing final newline.
+    pub notes: Vec<String>,
     pub binary: bool,
     /// Set when the whole file is noise.
     pub noise: Option<Noise>,

@@ -92,6 +92,7 @@ pub(crate) fn added_file(path: &str, text: &str) -> FileDiff {
         status: FileStatus::Added,
         similarity: None,
         mode_change: false,
+        notes: Vec::new(),
         binary: false,
         hunks: vec![Hunk {
             header: String::new(),

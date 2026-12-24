@@ -156,6 +156,7 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
         status: file.status,
         similarity: file.similarity,
         mode_change: file.mode_change,
+        notes: file.notes.clone(),
         binary: file.binary,
         noise,
         same_as: None,

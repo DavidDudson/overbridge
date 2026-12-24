@@ -221,6 +221,33 @@ mod tests {
         assert_eq!(plain(&render_repo(&Fake, &at, &render)), want);
     }
 
+    #[rstest]
+    #[case::mode_newline_and_tab(
+        "diff --git a/x b/x\nold mode 100644\nnew mode 100755\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-\tfoo\n-end\n\\ No newline at end of file\n+  foo\n+end\n",
+        "old mode 100644\nnew mode 100755\nno newline at end of old file\n@@ -1,2 +1,2 @@\n-\u{2192} foo\n-end\n+  foo\n+end"
+    )]
+    #[case::new_symlink(
+        "diff --git a/l b/l\nnew file mode 120000\n--- /dev/null\n+++ b/l\n@@ -0,0 +1 @@\n+target\n\\ No newline at end of file\n",
+        "new file mode 120000\nno newline at end of new file\n@@ -0,0 +1 @@\n+target"
+    )]
+    fn the_full_diff_says_what_its_lines_cannot(#[case] diff: &str, #[case] want: &str) {
+        let render = Render {
+            columns: UNCUT,
+            side_by_side: false,
+            paths: &[],
+            context: None,
+            ignore_comments: false,
+            headers: false,
+        };
+        let lines: Vec<String> = read(diff, false)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|file| draw(file, &render))
+            .collect();
+
+        assert_eq!(plain(&lines.join("\n")), want);
+    }
+
     #[test]
     fn a_binary_file_still_says_its_mode_changed() {
         let diff = "diff --git a/x b/x\nold mode 100644\nnew mode 100755\nindex 111..222\nBinary files a/x and b/x differ\n";
@@ -233,7 +260,8 @@ mod tests {
         assert_eq!(
             rows,
             [
-                SideRow::Note("mode changed".to_owned()),
+                SideRow::Note("old mode 100644".to_owned()),
+                SideRow::Note("new mode 100755".to_owned()),
                 SideRow::Note("binary file differs".to_owned())
             ]
         );
