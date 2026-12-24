@@ -28,7 +28,8 @@ use crate::session::{
     clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
 };
 use crate::state::{
-    Activity, Goal, State, activity_action, next_state, read_state, record_state, waiting_tool,
+    Activity, Goal, State, activity_action, next_state, open_question, read_state, record_state,
+    waiting_tool,
 };
 use crate::stop::{
     ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
@@ -540,8 +541,23 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     let Some(next) = next_state(event, input, current) else {
         return;
     };
+    let asked = if matches!(event, "Notification" | "PostToolUse" | "PostToolUseFailure") {
+        open_question(meta, ws, now)
+    } else {
+        None
+    };
+
+    // another call ending (the script that asked, a subagent's) does not answer the question
+    if event != "Notification"
+        && asked
+            .as_deref()
+            .is_some_and(|tool| input.get("tool_name").and_then(Value::as_str) != Some(tool))
+    {
+        return;
+    }
+
     let tool = if next == State::Waiting {
-        waiting_tool(input)
+        waiting_tool(input).or(asked)
     } else {
         None
     };

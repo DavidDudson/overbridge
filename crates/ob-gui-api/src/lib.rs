@@ -7,6 +7,7 @@
 
 mod geometry;
 mod header;
+mod history;
 mod keys;
 mod layout;
 pub mod metrics;
