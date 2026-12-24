@@ -81,6 +81,11 @@
           pname = "ob";
           cargoExtraArgs = "-p ob";
           doCheck = false;
+          # beside the binary, so it finds its own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
+          postInstall = ''
+            mkdir -p $out/share
+            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+          '';
           meta.mainProgram = "ob";
         });
         # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it runs `ob` (or OVERBRIDGE_SELF) for its own commands.
@@ -97,6 +102,11 @@
           pname = "obd";
           cargoExtraArgs = "-p obd";
           doCheck = false;
+          # beside the binary, so it finds its own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
+          postInstall = ''
+            mkdir -p $out/share
+            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+          '';
           meta.mainProgram = "obd";
         });
         # The plugins, schemas and mods the binaries load from share/overbridge.
@@ -118,9 +128,6 @@
             --set OVERBRIDGE_VERSION v${version} \
             --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
             --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
-          # the binary finds its own package here, ahead of an OVERBRIDGE_PACKAGE left over from an older install
-          mkdir -p $out/share
-          ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
         '';
         # What `overbridge`, `ob`, `obd` and `ob-hook` install together, so each finds the others on `PATH`.
         default = pkgs.symlinkJoin {
