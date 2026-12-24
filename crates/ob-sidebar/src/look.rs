@@ -2,6 +2,7 @@
 //! (`card-look.ts`, `pr-look.ts`, `tab-badge.ts`, `gauge.ts` and the duration of `history-report.ts`).
 
 use ob_proto::agent::AgentState;
+use ob_state::Gauge;
 use ob_state::Group;
 use ob_termtext::{Color, text_width};
 use serde::Deserialize;
@@ -184,15 +185,6 @@ pub fn badge_text(badge: &TabBadge, width: usize, now: f64, animated: bool) -> S
     out
 }
 
-/// What a busy card shows about the context window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct Gauge {
-    pub pct: u64,
-    /// It was compacted not long ago.
-    #[serde(default)]
-    pub compacted: bool,
-}
-
 /// `▕███░░▏62%`, with a trailing ` ↻` after a compaction (`gaugeText`).
 #[must_use]
 pub fn gauge_text(gauge: Gauge) -> String {
@@ -278,7 +270,7 @@ pub(crate) enum Tone {
 }
 
 /// The title tone of a card in `group`, so one colour means one thing: bold red a failure and bold yellow anything else
-/// that waits on you, blue an agent working, dim the rest.
+/// that waits on you, blue an agent burning tokens, dim the rest.
 pub(crate) const fn group_tone(group: Group) -> Tone {
     match group {
         Group::Stuck | Group::CiFailing | Group::Conflict => Tone::Bold(Color::Red),
@@ -288,7 +280,7 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
         | Group::Requests
         | Group::ReviewReady
         | Group::ChangesRequested => Tone::Bold(Color::Yellow),
-        Group::Working => Tone::Color(Color::Blue),
+        Group::BurningTokens => Tone::Color(Color::Blue),
         Group::WaitingOnChecks
         | Group::WaitingOnOthers
         | Group::Idle

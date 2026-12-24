@@ -46,7 +46,8 @@ gh-app-5
     },
     "gh-app-5": {
       "created": "<at>",
-      "repos": {}
+      "repos": {},
+      "topic": "task:app:gh-app-5"
     }
   }
 }

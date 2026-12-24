@@ -48,9 +48,7 @@ mod views;
 
 pub use agent::{AgentDetail, AgentWorld, CardInputs, entry_for, glyph_for, parse_agent_detail};
 pub use assemble::{CardFacts, CardSource, TopCache, guarded_entry, review_note, workspace_entry};
-pub use cache::{
-    Headline, STALE_CACHE_MS, cache_is_stale, card_id, card_label, fault_entry, sidebar_label,
-};
+pub use cache::{STALE_CACHE_MS, cache_is_stale, card_label, fault_entry};
 pub use card::{
     CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_at, header_for,
     starts_lane,
@@ -84,11 +82,13 @@ pub use input::{
     hits_help_hint, step_for, target_for,
 };
 pub use lane::{Lane, group_key, lane_of, wants_you};
-pub use limits::{Hours, Limit, Limits, limit_rows};
+pub use limits::{Hours, limit_rows};
 pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
-pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
-pub use meters::{gauge_of, receipt_of, tooling_running};
+pub use look::{BadgeIcon, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
+pub use meters::{receipt_of, tooling_running};
 pub use motion::{Motion, Pace, animate};
+pub use ob_state::{Gauge, Headline, card_id, gauge_of, sidebar_label};
+pub use ob_state::{Limit, Limits};
 pub use order::{Record, workspace_order};
 pub use pane::{ActionHost, BindingHost, Chunk, Pane, PaneHost, Scene, TabHost, ViewHost};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};

@@ -34,6 +34,7 @@ ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-diff = { path = "../ob-diff" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true
@@ -49,12 +50,16 @@ ob-meter = { path = "../ob-meter" }
 ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
+ob-turn = { path = "../ob-turn" }
+jiff.workspace = true
 ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
+ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-watch = { path = "../ob-watch" }
+ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 sha1.workspace = true
 sha2.workspace = true

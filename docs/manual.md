@@ -1707,7 +1707,7 @@ documented in [docs/stats-export.md](stats-export.md); within a version it only 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with
 an agent state emoji (󰎔 empty: just started or cleared, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done but background shells or subagents still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown)
 and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace. Each tab runs its own copy and marks its own tab.
-Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `working`, `needs input`,
+Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `burning tokens`, `waiting on checks`, `needs input`,
 `finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`crates/ob-state/src/progress.rs`), one cell per stage in four groups:
 local (plan, implement, local check, check fixes, mob review, review fixes), remote (PR, CI, CI fixes), people (AI review, AI fixes, human review,
 human fixes) and land (sync main, mergeable, merged). Each gate that can find problems is followed by a fix cell. A green `■` is done, a green `▪` is a fix
@@ -1791,7 +1791,7 @@ workspace holds the branch does it run `overbridge start ... --prompt '/pickup #
 messages every workspace whose work is still outstanding to continue, `/whip --revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
 that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Up, down, clicks, and `overbridge next` treat both frames as one list. Digits count
 the workspaces only, so `1` goes to the first workspace.
-`s` cycles how the workspaces are ordered: a-z (the default), by status (faults, then agents that want you, then busy,
+`s` cycles how the workspaces are ordered: a-z (the default), by status (faults, then agents that want you, then Burning Tokens,
 then the rest) or by age (longest in its state first). The mode shows in the Workspaces title, every mode ends in the
 workspace name so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the
 sidebar follow the order shown; the multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order
@@ -1799,7 +1799,7 @@ when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles 
 When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also steps through one order per such decorator,
 and `b` switches the Workspaces frame between its state groups and each decorator's groups; with no decorator giving groups, `b` does nothing.
 
-**State groups.** The Workspaces frame heads its cards by the workspace's lifecycle state, each header with its count, in four blocks. Needs you: comment proposals, waiting for input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested. Active: working (a turn, a check, CI or mob review running, or an agent fixing a failure), waiting on others (a queued check or CI, a reviewer, the merge queue, a draft). Quiet: idle (an agent at rest, a watched PR), done (merged, closed, marked for cleanup). The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`; the GUI lists iceboxed workspaces last under Iceboxed. A workspace in two states sits in the first group listed here, so open comment proposals put it under Comment proposals even while its agent works. Inside a group the workspace waiting longest on you comes first, then the name. Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block. `c` folds the selected workspace's group to its first card (its header then reads `Working (3) ▸`) or opens it again; the choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session. The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
+**State groups.** The Workspaces frame heads its cards by the workspace's lifecycle state, each header with its count, in four blocks. Needs you: comment proposals, waiting for input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested. Active: Burning Tokens (Claude or one of its subagents is working, or fixing a failure), waiting on checks (a queued or running check or CI, including a turn blocked on `overbridge check`), waiting on others (a reviewer, the merge queue, a draft, a background shell, a mob review with no one working). Quiet: idle (an agent at rest, a watched PR), done (merged, closed, marked for cleanup). The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`; the GUI lists iceboxed workspaces last under Iceboxed. A workspace in two states sits in the first group listed here, so open comment proposals put it under Comment proposals even while its agent works. Inside a group the workspace waiting longest on you comes first, then the name. Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block. `c` folds the selected workspace's group to its first card (its header then reads `Burning Tokens (3) ▸`) or opens it again; the choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session. The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state
 and sidebar files never share a name with a workspace's.
 
@@ -1824,7 +1824,7 @@ and its footer legend is built from the same table.
 | `s` | cycle sort | `q` | quit |
 | `<` / `>`, `[` / `]` | sort column left / right (Stats tables, Tickets) | `S` | flip ascending / descending (Stats tables, Tickets) |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
-| `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
+| `f` | cycle source filter (sidebar: focus, hiding Burning Tokens, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
 **Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator, so a new column is one row in its view's list.
 The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item,
@@ -1948,7 +1948,7 @@ layout = "auto"           # auto, compact or wide
 ```
 
 With `motion = "while-active"` (the default) a card's 󰓦 becomes a clock hand turning a quarter each second, only
-while its agent is working; a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash, and a PR chip with a merge conflict pulses. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
+while its agent is burning tokens; a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash, and a PR chip with a merge conflict pulses. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
 sidebar's existing redraw rate (once a second on the focused tab, slower on hidden ones), and the sidebar still writes only
 frames that changed. `frame-ms` sets how long each clock frame shows. `off` keeps every glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
@@ -1993,7 +1993,7 @@ while it lasts. Claude's statusline script writes them to
 `<meta>/limits.json` as `{"at": <ms>, "fiveHour": {"pct", "resetsAt"}, "weekly": {...}}` (`resetsAt` in epoch
 seconds); unknown or over six hours old shows `–`.
 
-A busy card also shows a context gauge, `working ▕███░░▏62%`, with `↻` for 30 minutes after a compaction. Claude's
+A busy card also shows a context gauge, `burning tokens ▕███░░▏62%`, with `↻` for 30 minutes after a compaction. Claude's
 statusline writes the percent to `<meta>/context/<ws>.json` as `{"at": <ms>, "pct": 62}` (read only while under ten
 minutes old). The selected card shows a last-turn receipt (`last turn 2m14s · 3 edits · 1 error`) from
 `<meta>/agent/<ws>.turn.json`, which the agent hook updates only on a prompt, an edit tool, a failure, a stop or a

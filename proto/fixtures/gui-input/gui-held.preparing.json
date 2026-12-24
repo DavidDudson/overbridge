@@ -1,0 +1,8 @@
+{
+  "ws": "app-review-7",
+  "env": {
+    "slug": "acme/app",
+    "pr": 7,
+    "status": "preparing"
+  }
+}

@@ -45,7 +45,6 @@ use crate::queue::QueueRead;
 use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
 use crate::settings::pace_of;
-use crate::silence::Silence;
 use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
@@ -55,6 +54,7 @@ use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
 use crate::wake;
 use crate::world::{Parts, Sidebar};
+use ob_view::Silence;
 
 /// The commands this module answers.
 pub const ROUTES: &[&[&str]] = &[&["sidebar"]];

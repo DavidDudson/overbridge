@@ -51,7 +51,8 @@ gh-app-5-stack
         "app": {
           "branch": "5-fix-the-thing"
         }
-      }
+      },
+      "topic": "stack:app:5,6"
     }
   }
 }

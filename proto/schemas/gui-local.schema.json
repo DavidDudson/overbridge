@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "LocalCommit": {
+      "description": "A commit no remote branch holds.",
+      "properties": {
+        "sha": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha",
+        "subject"
+      ],
+      "type": "object"
+    },
+    "LocalFile": {
+      "description": "A file that differs from `HEAD`, or that git does not track yet. A binary file has no line counts.",
+      "properties": {
+        "added": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "removed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "RepoLocalWork": {
+      "description": "What of one repo exists only on this machine.",
+      "properties": {
+        "blocked": {
+          "description": "Why a backup cannot hold this repo's work; the lists may be incomplete then.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "description": "The checked-out branch; absent when detached.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commits": {
+          "items": {
+            "$ref": "#/$defs/LocalCommit"
+          },
+          "type": "array"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "safe": {
+          "$ref": "#/$defs/SafeWork"
+        },
+        "uncommitted": {
+          "items": {
+            "$ref": "#/$defs/LocalFile"
+          },
+          "type": "array"
+        },
+        "untracked": {
+          "items": {
+            "$ref": "#/$defs/LocalFile"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repo",
+        "commits",
+        "uncommitted",
+        "untracked",
+        "safe"
+      ],
+      "type": "object"
+    },
+    "SafeWork": {
+      "description": "What of a repo's branch GitHub already holds.",
+      "properties": {
+        "commits": {
+          "description": "The branch's commits past the default branch that a remote has; absent when git cannot tell.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pr": {
+          "description": "The pull request the workspace claims.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/local/<ws>`: the work of a workspace that removing it would lose.",
+  "properties": {
+    "digest": {
+      "description": "Names each repo's commit and files as listed here; a removal that backs them up takes it back.",
+      "type": "string"
+    },
+    "repos": {
+      "items": {
+        "$ref": "#/$defs/RepoLocalWork"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "digest",
+    "repos"
+  ],
+  "title": "LocalWork",
+  "type": "object"
+}

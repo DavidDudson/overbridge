@@ -75,6 +75,7 @@ overbridge: a pre-remove hook for w1/app failed; nothing was removed (use --forc
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./config.yml

@@ -65,6 +65,19 @@ pub fn key_of(row: &WorkRow) -> String {
     }
 }
 
+/// What a row's class depends on: rows sharing a key still differ in repos, labels or type.
+pub type ClassKey = (String, Vec<String>, Vec<String>, Option<String>);
+
+#[must_use]
+pub fn class_key(row: &WorkRow) -> ClassKey {
+    (
+        key_of(row),
+        row_repos(row).into_iter().map(str::to_owned).collect(),
+        row.labels.clone(),
+        row.kind.clone(),
+    )
+}
+
 /// JavaScript's string order: by UTF-16 code unit.
 fn utf16_cmp(first: &str, second: &str) -> Ordering {
     first.encode_utf16().cmp(second.encode_utf16())

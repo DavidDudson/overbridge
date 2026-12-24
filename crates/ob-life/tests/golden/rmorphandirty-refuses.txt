@@ -72,6 +72,7 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

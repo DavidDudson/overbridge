@@ -1,0 +1,252 @@
+{
+  "$defs": {
+    "BlockNote": {
+      "description": "One change block.",
+      "properties": {
+        "note": {
+          "description": "A short detail of the reason, such as `count→total`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HideReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it is hidden; absent when it is shown."
+        }
+      },
+      "type": "object"
+    },
+    "DiffCounts": {
+      "description": "How much of a repo's diff there is, and how much is left to read.",
+      "properties": {
+        "files": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filesToRead": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hidden": {
+          "description": "What hid the rest, per reason.",
+          "items": {
+            "$ref": "#/$defs/HiddenCount"
+          },
+          "type": "array"
+        },
+        "lines": {
+          "description": "Added plus removed lines.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "linesToRead": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "filesToRead",
+        "lines",
+        "linesToRead",
+        "hidden"
+      ],
+      "type": "object"
+    },
+    "DiffNotes": {
+      "description": "What the noise analysis says about one repo's diff, sent with its text.",
+      "properties": {
+        "counts": {
+          "$ref": "#/$defs/DiffCounts"
+        },
+        "files": {
+          "description": "The files of the diff, in the order of its text.",
+          "items": {
+            "$ref": "#/$defs/FileNote"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "files",
+        "counts"
+      ],
+      "type": "object"
+    },
+    "FileNote": {
+      "description": "One file of a diff.",
+      "properties": {
+        "hidden": {
+          "description": "Nothing in it is left to read.",
+          "type": "boolean"
+        },
+        "hunks": {
+          "description": "The file's hunks, in the order of the text.",
+          "items": {
+            "$ref": "#/$defs/HunkNote"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "The new path.",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HideReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when the whole file is noise. A hidden file without one has a reason on every block."
+        },
+        "sameAs": {
+          "description": "On a `repeated` file: the file that shows the same change.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "hidden",
+        "hunks"
+      ],
+      "type": "object"
+    },
+    "HiddenCount": {
+      "description": "What one reason hid.",
+      "properties": {
+        "blocks": {
+          "description": "Change blocks hidden inside other files.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files": {
+          "description": "Files hidden whole.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lines": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/HideReason"
+        }
+      },
+      "required": [
+        "reason",
+        "files",
+        "blocks",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "HideReason": {
+      "examples": [
+        "format",
+        "imports",
+        "moved",
+        "comments",
+        "generated",
+        "renamed",
+        "mode",
+        "tests",
+        "repeated",
+        "docs",
+        "identifiers",
+        "threaded",
+        "modifiers",
+        "mirrors"
+      ],
+      "type": "string"
+    },
+    "HunkNote": {
+      "description": "One hunk of a file.",
+      "properties": {
+        "blocks": {
+          "description": "One per change block: each run of added and removed lines between context lines, in order.",
+          "items": {
+            "$ref": "#/$defs/BlockNote"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "blocks"
+      ],
+      "type": "object"
+    },
+    "RepoDiff": {
+      "description": "One repo's part of a workspace diff.",
+      "properties": {
+        "base": {
+          "description": "The ref a branch diff was taken against; absent for a working tree diff and when no base was found.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "diff": {
+          "description": "The text of `git diff`.",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiffNotes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The noise analysis of `diff`; absent when it failed, and then everything is shown."
+        },
+        "repo": {
+          "description": "The repo folder, relative to the workspace.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "diff"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/diff/<ws>`.",
+  "properties": {
+    "repos": {
+      "description": "Each repo of the workspace, in name order.",
+      "items": {
+        "$ref": "#/$defs/RepoDiff"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "repos"
+  ],
+  "title": "Diff",
+  "type": "object"
+}

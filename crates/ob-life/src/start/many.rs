@@ -198,6 +198,8 @@ impl Program {
 struct Children<'run, 'ctx> {
     ctx: &'run mut Ctx<'ctx>,
     repo: &'run str,
+    /// The workspaces there were before the batch.
+    before: BTreeSet<String>,
     own: Vec<String>,
     extra: Vec<String>,
     limits: StartMany,
@@ -276,7 +278,21 @@ impl Roster for Children<'_, '_> {
         let names = ItemNames::new(block, &bare, path.as_deref()).ok()?;
         let name = names.workspace_name(id, self.repo).ok()?;
 
-        valid_name(&name).then_some(name)
+        // a child may have had to take a suffixed name: the one it made carries the item's topic
+        let topic = super::item_topic(self.repo, id);
+        let made = read_state_value(self.ctx).ok().flatten().and_then(|state| {
+            state
+                .get("workspaces")?
+                .as_object()?
+                .iter()
+                .find(|(ws, record)| {
+                    !self.before.contains(*ws)
+                        && record.get("topic").and_then(Value::as_str) == Some(topic.as_str())
+                })
+                .map(|(ws, _record)| ws.clone())
+        });
+
+        made.or_else(|| valid_name(&name).then_some(name))
     }
 
     fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault> {
@@ -364,6 +380,7 @@ pub(super) fn start_many(
         let mut children = Children {
             ctx: &mut *ctx,
             repo,
+            before: before.clone(),
             own,
             extra,
             limits: section,

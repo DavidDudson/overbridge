@@ -5,51 +5,68 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, Div, FocusHandle, FontFeatures, IntoElement,
-    KeyDownEvent, Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px, rgb,
+    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
+    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, Stateful,
+    Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::metrics::text;
+use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::Effect;
-use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
+use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
+use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
+use crate::changes::Change;
 use crate::chords::{
-    TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume, is_toggle_diff,
-    is_toggle_perf, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
+    CHORDS, TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume,
+    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
+use crate::controls::button::Button;
+use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
+use crate::empty_state;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::overlays::notification::{Chosen, NoticeStack};
+use crate::overlays::shortcuts::Shortcuts;
 use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
+use crate::screens::{self, SCREENS};
+use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
+use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings};
-use crate::workspace_list;
+use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
+/// Where the notices sit, from the window's right and bottom edges, so they clear the composer.
+const NOTICES_RIGHT: f32 = 12.0;
+const NOTICES_BOTTOM: f32 = 68.0;
+/// The height of the strip over a diff that switches its scope.
+const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 /// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -126,6 +143,14 @@ enum Overlay {
     Tab(Tab),
 }
 
+/// What is drawn over the whole window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cover {
+    None,
+    Gallery,
+    Shortcuts,
+}
+
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
@@ -134,8 +159,8 @@ pub(crate) struct Shell {
     settings: Settings,
     /// The stub daemon the window runs against; dropping it removes its socket.
     stub: Option<ob_gui_fixture::Server>,
-    /// Whether the gallery is drawn over the window.
-    gallery: bool,
+    /// What is drawn over the window.
+    cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
@@ -146,6 +171,10 @@ pub(crate) struct Shell {
     actions: Actions,
     /// A line under the workspace list: a prompt for the next key, or why an action failed.
     notice: Option<String>,
+    /// The notices of workspaces that changed, over the window.
+    notices: Entity<NoticeStack>,
+    /// Runs a notice's Go there.
+    _chosen: Subscription,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -154,7 +183,7 @@ pub(crate) struct Shell {
     top: Option<TopState>,
     /// The thread that follows the workspace list on the server; dropping it stops it.
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
-    link_error: Option<String>,
+    list_state: ListState,
     _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -186,6 +215,8 @@ pub(crate) struct Shell {
     edit_request: Option<(usize, Option<usize>)>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
+    /// Why the last scope switch of a workspace's diff failed; the diff it showed stays up.
+    switch_error: Option<(String, String)>,
     /// The title last given to the window, so the platform is told only when it changes.
     title: String,
     /// The reload loop of each workspace whose diff is in follow mode. Dropping a task stops its loop.
@@ -197,7 +228,8 @@ impl Shell {
         launch: Launch,
         controller: Controller,
         focus: FocusHandle,
-        cx: &Context<'_, Self>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
@@ -232,15 +264,21 @@ impl Shell {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
+        let notices = cx.new(|cx| NoticeStack::new(&launch.theme, cx));
+        let chosen = cx.subscribe_in(&notices, window, |shell, _, Chosen(ws), window, cx| {
+            shell.go_to(ws, window, cx);
+        });
         Self {
-            link_error: Some(launch.settings.sock.as_ref().map_or_else(
-                || "no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned(),
-                |sock| format!("connecting to {}", sock.display()),
-            )),
+            notices,
+            _chosen: chosen,
+            list_state: launch.settings.sock.as_ref().map_or_else(
+                || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
+                |_| ListState::Loading,
+            ),
             _list: list,
             started: launch.started,
             stub: launch.stub,
-            gallery: false,
+            cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
@@ -257,6 +295,7 @@ impl Shell {
             diff_return: HashSet::new(),
             edit_request: None,
             diff_error: None,
+            switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
             options: launch.options,
@@ -389,6 +428,7 @@ impl Shell {
     /// Show the diff of `workspace` again, reloaded so it holds what the editor saved.
     fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.diff_error = None;
+        self.switch_error = None;
         match self.diffs.open(workspace) {
             Ok(_) => {
                 self.diff_open.insert(workspace.to_owned());
@@ -448,6 +488,7 @@ impl Shell {
             return;
         };
         self.diff_error = None;
+        self.switch_error = None;
         if self.diff_open.remove(&workspace) {
             return;
         }
@@ -479,13 +520,31 @@ impl Shell {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
+                    self.switch_error = None;
                     self.diff_error = self.diffs.apply(workspace, action, &patch).err();
+                }
+                Effect::Scope(scope) => self.switch_scope(workspace, scope),
+                Effect::Turn(at) => {
+                    self.switch_error = self
+                        .diffs
+                        .switch(workspace, Scope::Turn, Some(at))
+                        .err()
+                        .map(|message| (workspace.to_owned(), message));
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::None => {}
             }
         }
         used
+    }
+
+    /// Compare `scope` in the diff of `workspace`.
+    fn switch_scope(&mut self, workspace: &str, scope: Scope) {
+        self.switch_error = self
+            .diffs
+            .switch(workspace, scope, None)
+            .err()
+            .map(|message| (workspace.to_owned(), message));
     }
 
     /// Show the diff that a follow tick loaded for `workspace`, and redraw only when it changed.
@@ -501,7 +560,11 @@ impl Shell {
         let changed = match loaded {
             Ok(loaded) => {
                 self.diff_error = None;
-                self.diffs.install(workspace, loaded)
+                let cleared = self
+                    .switch_error
+                    .take_if(|(failed, _)| failed == workspace)
+                    .is_some();
+                self.diffs.install(workspace, loaded) || cleared
             }
             Err(message) => {
                 self.diff_error = Some(message);
@@ -557,9 +620,24 @@ impl Shell {
         }
     }
 
+    /// Gives the keyboard back to what is on screen: the tab's terminal only when no overlay, diff or side pane has it.
+    fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.overlay == Overlay::None
+            && self.diff_workspace().is_none()
+            && !self.top_focused
+            && !self.turns_focused()
+        {
+            self.focus_tab(window, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+    }
+
     /// Opens the top pane for the workspace the list just focused, unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            self.top = None;
+            self.top_focused = false;
             return;
         };
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
@@ -643,15 +721,28 @@ impl Shell {
             return false;
         };
         let (outcome, target) = top.turns.key(key);
-        if target.is_some() {
+        if let Some(target) = target {
             top.turns_focused = false;
-            if self.diff_workspace().is_none() {
-                self.flip_diff();
-            }
+            self.show_turn_diff(&target);
             window.focus(&self.focus, cx);
         }
 
         outcome == KeyOutcome::Consumed
+    }
+
+    /// The diff of the turn the turns panel picked, on its file, when the focused tab is that workspace's.
+    fn show_turn_diff(&mut self, target: &DiffTarget) {
+        if self.diff_workspace().is_none() {
+            self.flip_diff();
+        }
+        if self.diff_workspace().as_deref() == Some(target.ws.as_str()) {
+            let file = (target.repo.as_str(), target.path.as_str());
+            self.switch_error = self
+                .diffs
+                .show_turn(&target.ws, target.turn_at, file)
+                .err()
+                .map(|message| (target.ws.clone(), message));
+        }
     }
 
     /// An orchestration tab over the pane, or back to the pane. Opening reads its view.
@@ -706,6 +797,100 @@ impl Shell {
         if self.tabs.apply(key, body) {
             cx.notify();
         }
+    }
+
+    /// Goes to `screen`; going to the one already shown keeps it, unlike an Alt chord.
+    fn show_screen(
+        &mut self,
+        screen: &screens::Row,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.controller.palette().is_some() {
+            return;
+        }
+        self.cover = Cover::None;
+        match screen.tab {
+            Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
+            Some(_) => window.focus(&self.focus, cx),
+            None => {
+                self.overlay = Overlay::None;
+                self.focus_pane(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Goes to the screen of the tab clicked at `index` in the bar.
+    fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(screen) = SCREENS.get(index) {
+            self.show_screen(screen, window, cx);
+        }
+    }
+
+    fn toggle_shortcuts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let closing = self.cover == Cover::Shortcuts;
+        self.cover = if closing {
+            Cover::None
+        } else {
+            Cover::Shortcuts
+        };
+        if closing {
+            self.focus_pane(window, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// Takes a key while the shortcuts sheet is open: Escape closes it, a screen key or chord closes it and goes on to
+    /// act, and any other key is dropped.
+    fn on_shortcuts(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.cover != Cover::Shortcuts {
+            return false;
+        }
+        if screens::of_key(&event.keystroke).is_some()
+            || CHORDS.iter().any(|chord| (chord.matches)(event))
+        {
+            self.cover = Cover::None;
+            return false;
+        }
+        if event.keystroke.key == "escape" {
+            self.toggle_shortcuts(window, cx);
+        }
+        true
+    }
+
+    /// The window's top line: a tab for each screen, and the shortcuts button.
+    fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
+        let items = SCREENS
+            .iter()
+            .map(|row| TabItem::new(row.label).hint(screens::key_label(row.key)))
+            .collect();
+        let select = cx.entity().downgrade();
+        let help = select.clone();
+
+        TitleBar::new(items, screens::active(self.open_tab()), &self.theme)
+            .on_screen(move |index, window, cx| {
+                let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
+            })
+            .on_help(move |_, window, cx| {
+                let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
+            })
+    }
+
+    fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
+        (self.cover == Cover::Shortcuts).then(|| {
+            let shell = cx.entity().downgrade();
+            Shortcuts::new(&self.theme).on_close(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
+            })
+        })
     }
 
     /// Shows or hides the pane `overlay` names over the tab.
@@ -972,23 +1157,19 @@ impl Shell {
         }
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             let failure = match body {
-                Ok(text) => self
-                    .controller
-                    .apply_sidebar(text)
-                    .err()
-                    .map(|error| format!("bad workspace list: {error}")),
+                Ok(text) => self.take_sidebar(text, cx).err(),
                 Err(error) => Some(format!("server: {error}")),
             };
             if failure.is_none() {
                 self.sync_top(cx);
             }
-            self.set_link_error(failure, cx);
+            self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             return;
         }
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
             && self.top.is_none()
         {
-            self.set_link_error(Some(format!("server: {error}")), cx);
+            self.set_list_state(ListState::Failed(format!("server: {error}")), cx);
         }
         if let Event::Read(ViewKey::Top(ws), Ok(text)) = &event
             && self.controller.workspaces().focused() == Some(ws.as_str())
@@ -1000,15 +1181,60 @@ impl Shell {
         }
     }
 
-    /// Shows why the workspace list is empty (or clears it), and logs a new reason on stderr.
-    fn set_link_error(&mut self, error: Option<String>, cx: &mut Context<'_, Self>) {
-        if self.link_error == error {
+    /// Posts and drops the notices `changes` ask for.
+    fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
+        if changes.is_empty() {
             return;
         }
-        if let Some(text) = &error {
+        self.notices.update(cx, |notices, cx| {
+            for change in changes {
+                match change {
+                    Change::Post(notice) => notices.post(notice, cx),
+                    Change::Clear(ws) => notices.clear(&ws, cx),
+                }
+            }
+        });
+    }
+
+    /// Opens the tab of `ws` and hands it the keyboard, as the next-waiting chord does.
+    fn go_to(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.controller.open_workspace(ws) {
+            return;
+        }
+        // Whatever covers the tab would hide the pane the keyboard goes to.
+        self.overlay = Overlay::None;
+        self.diff_open.remove(ws);
+        self.diff_error = None;
+        self.focus_top(false);
+        self.focus_turns(false);
+        self.sync_top(cx);
+        self.focus_tab(window, cx);
+        cx.notify();
+    }
+
+    /// Takes in a sidebar body, and redraws when a card changed.
+    fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
+        let (changed, notices) = self
+            .controller
+            .apply_sidebar(body)
+            .map_err(|error| format!("bad workspace list: {error}"))?;
+        self.tell(notices, cx);
+        if changed {
+            cx.notify();
+        }
+
+        Ok(())
+    }
+
+    /// Takes in how the list stands, and logs a new failure on stderr.
+    fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
+        if self.list_state == state {
+            return;
+        }
+        if let ListState::Failed(text) = &state {
             writeln!(std::io::stderr(), "ob-gui: {text}").unwrap_or_default();
         }
-        self.link_error = error;
+        self.list_state = state;
         cx.notify();
     }
 
@@ -1030,9 +1256,28 @@ impl Shell {
             .map(|palette| palette_view::view(palette, &self.theme))
     }
 
+    /// The line under the workspace list.
+    fn list_note(&self) -> Option<Div> {
+        self.notice.as_ref().map(|message| {
+            div()
+                .px(px(PAD))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .child(message.clone())
+        })
+    }
+
+    /// The notices, over the panes and under the gallery and the palette.
+    fn notices_layer(&self) -> Div {
+        div()
+            .absolute()
+            .right(px(NOTICES_RIGHT))
+            .bottom(px(NOTICES_BOTTOM))
+            .child(self.notices.clone())
+    }
+
     /// The gallery over the whole window while it is open.
     fn gallery_layer(&self) -> Option<Stateful<Div>> {
-        self.gallery.then(|| {
+        (self.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
                 &self.theme,
                 self.stub.is_some(),
@@ -1057,6 +1302,8 @@ impl Shell {
         self.diffs.set_theme(theme.clone());
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
+        self.notices
+            .update(cx, |notices, _| notices.set_theme(theme.clone()));
         self.theme = theme;
         cx.notify();
     }
@@ -1067,10 +1314,15 @@ impl Shell {
             return;
         }
         if button == gallery::TOGGLE {
-            self.gallery = !self.gallery;
+            self.cover = if self.cover == Cover::Gallery {
+                Cover::None
+            } else {
+                Cover::Gallery
+            };
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
+            self.controller.forget_states();
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
                 format!("scenario: {}", scenario.name())
@@ -1084,29 +1336,119 @@ impl Shell {
         }
     }
 
+    /// The overlay drawn over the pane whether or not a workspace is focused.
+    fn overlay_area(&mut self) -> Option<AnyElement> {
+        let rows = match self.overlay {
+            Overlay::Review => self.review.lines(),
+            Overlay::Proposals => self.proposals.lines(),
+            Overlay::Requests => self.requests.lines(),
+            Overlay::Tab(tab) => self.tabs.lines(tab),
+            Overlay::None | Overlay::Composer => return None,
+        };
+        Some(lines_view::lines(&rows, &self.theme).into_any_element())
+    }
+
+    /// The pane while there is no workspace to show: loading, or how to start one.
+    fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let empty = self.controller.workspaces().cards().is_empty();
+        match workspace_list::shown(&self.list_state, empty)? {
+            Shown::Loading => Some(empty_state::loading(&self.theme).into_any_element()),
+            Shown::NoWorkspaces => {
+                let open = Button::new("open-work-list", "Open the work list", &self.theme)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.toggle_tab(Tab::Work, window, cx);
+                    }));
+                Some(empty_state::no_workspaces(&self.theme, open).into_any_element())
+            }
+            Shown::Failed(_) => None,
+        }
+    }
+
+    /// A click on the scope switch: compare `scope`, and give the keyboard back to the diff.
+    fn pick_scope(
+        &mut self,
+        workspace: &str,
+        scope: Scope,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.switch_scope(workspace, scope);
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// The diff of `workspace` under the switch of what it compares.
+    fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let pane = self.diffs.get(workspace)?;
+        let selected = SCOPES
+            .iter()
+            .position(|listed| *listed == pane.scope())
+            .unwrap_or(0);
+        let hint = pane
+            .refused()
+            .then_some("switch to uncommitted to stage or revert")
+            .or_else(|| pane.note());
+        let hint = self
+            .switch_error
+            .as_ref()
+            .filter(|(failed, _)| failed == workspace)
+            .map(|(_, message)| message.clone())
+            .or_else(|| hint.map(str::to_owned));
+        let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
+        let pinned = pane.turn().filter(|turn| !turn.latest);
+        if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
+            *last = format!("Turn {}", turn.clock);
+        }
+        let body = pane.view();
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
+            move |index, window, cx| {
+                let Some(scope) = SCOPES.get(index) else {
+                    return;
+                };
+                shell
+                    .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
+                    .unwrap_or_default();
+            },
+        );
+        let header = div()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .h(px(f32::from(DIFF_HEADER)))
+            .px(px(f32::from(space::S8)))
+            .child(switch)
+            .children(hint.map(|hint| {
+                div()
+                    .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
+                    .child(hint)
+            }));
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(header)
+                .child(div().flex_1().min_h(px(0.0)).child(body))
+                .into_any_element(),
+        )
+    }
+
     /// The pane of the focused tab, or a line saying why there is none.
-    fn pane_area(&mut self) -> Option<AnyElement> {
-        let workspace = self.controller.workspaces().focused()?.to_owned();
+    fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(rows) = self.overlay_area() {
+            return Some(rows);
+        }
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return self.vacant_area(cx);
+        };
         if self.overlay == Overlay::Composer
             && let Some(host) = self.composers.get_mut(&workspace)
         {
             let rows = host.lines();
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
-        }
-        if self.overlay == Overlay::Review {
-            let rows = self.review.lines();
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
-        }
-        if self.overlay == Overlay::Proposals {
-            let rows = self.proposals.lines();
-            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
-        }
-        if let Some(tab) = self.open_tab() {
-            let rows = if tab == Tab::Requests {
-                self.requests.lines()
-            } else {
-                self.tabs.lines(tab)
-            };
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         if let Some(message) = &self.diff_error {
@@ -1119,9 +1461,9 @@ impl Shell {
             );
         }
         if self.diff_open.contains(&workspace)
-            && let Some(pane) = self.diffs.get(&workspace)
+            && let Some(area) = self.diff_area(&workspace, cx)
         {
-            return Some(pane.view());
+            return Some(area);
         }
         let id = self
             .editors
@@ -1146,7 +1488,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if is_leave(event) {
+        if let Some(screen) = screens::of_key(&event.keystroke) {
+            self.show_screen(screen, window, cx);
+        } else if is_leave(event) {
             self.focus_top(false);
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
@@ -1198,14 +1542,19 @@ impl Shell {
             self.controller.close_tab();
         } else if let Some(tab) = tab_move(plain_alt(event), &event.keystroke.key) {
             match tab {
-                TabMove::Step(forward) => self.controller.cycle_tab(forward),
-                TabMove::Goto(index) => self.controller.goto_tab(index),
+                TabMove::Cycle(forward) => self.controller.cycle_tab(forward),
+                TabMove::Step(forward) => self.controller.step_workspace(forward),
+                TabMove::Goto(index) => self.controller.goto_workspace(index),
             }
         } else {
             return false;
         }
         self.sync_top(cx);
-        self.focus_tab(window, cx);
+        if self.diff_workspace().is_some() {
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
         true
     }
 
@@ -1250,8 +1599,11 @@ impl Shell {
         }
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
-        if self.gallery && self.controller.palette().is_none() && key.name == "escape" {
-            self.gallery = false;
+        if self.cover == Cover::Gallery
+            && self.controller.palette().is_none()
+            && key.name == "escape"
+        {
+            self.cover = Cover::None;
             cx.notify();
             return;
         }
@@ -1292,6 +1644,7 @@ impl Shell {
             return;
         }
         if self.controller.palette().is_none()
+            && self.open_tab().is_none()
             && let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
@@ -1362,30 +1715,50 @@ impl Shell {
         {
             pane.resized(Size {
                 width: u32::from(window.viewport_size().width),
-                height: u32::from(window.viewport_size().height),
+                height: u32::from(window.viewport_size().height)
+                    .saturating_sub(u32::from(DIFF_HEADER)),
             });
         }
     }
 
-    /// The line above the workspace list that says why it is empty: connecting, the server's error, or no workspaces.
+    /// The line above the workspace list: the server's error, or what an empty list is for.
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
-        let text = workspace_list::status(
-            self.link_error.as_deref(),
-            self.controller.workspaces().cards().is_empty(),
-        )?;
+        let empty = self.controller.workspaces().cards().is_empty();
+        let (token, text) = match workspace_list::shown(&self.list_state, empty)? {
+            Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
+            Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
+            Shown::Loading => return None,
+        };
 
         Some(
             div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .text_color(rgb(self.theme.color(token).hex()))
                 .child(text),
         )
     }
 
-    /// The element tree of one frame.
-    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
-        self.prepare_frame(window, cx);
-        let pane = self.pane_area();
+    /// The workspace list; it shows its cursor only while no pane, overlay or palette has the keyboard.
+    fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let keyboard = self.focus.is_focused(window)
+            && !self.top_focused
+            && !self.turns_focused()
+            && self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && self.controller.palette().is_none();
+
+        workspace_list::list(
+            self.controller.workspaces(),
+            keyboard,
+            &self.theme,
+            &list_pointer(cx),
+        )
+        .into_any_element()
+    }
+
+    /// Everything under the title bar: the workspace list, then the top pane over the tab.
+    fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
+        let pane = self.pane_area(cx);
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
             let rows = top.turns.lines();
@@ -1399,35 +1772,19 @@ impl Shell {
         } else {
             Token::Line
         };
-        let top = prepared
-            .as_ref()
-            .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
+        let top = prepared.as_ref().map(|(view, note, scroll)| {
+            top_view::top(view, note.as_deref(), scroll, &self.theme).into_any_element()
+        });
         let edge = if self.top_focused {
             Token::Focus
         } else {
             Token::Line
         };
         div()
-            .size_full()
-            .typeset(text::LABEL)
-            .font_features(FontFeatures::disable_ligatures())
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .flex()
-            .track_focus(&self.focus)
-            .key_context(kit::CONTEXT)
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_leader(event, cx)
-                    || this.on_pane_chord(event, window, cx)
-                    || this.on_tab_chord(event, window, cx)
-                {
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.on_key(event, window, cx);
-            }))
-            .bg(rgb(self.theme.color(Token::Deck).hex()))
-            .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(
                 div()
                     .w(px(f32::from(self.section.list_width)))
@@ -1441,11 +1798,7 @@ impl Shell {
                             .flex_1()
                             .min_h_0()
                             .overflow_hidden()
-                            .child(workspace_list::list(
-                                self.controller.workspaces(),
-                                &self.theme,
-                                &list_pointer(cx),
-                            )),
+                            .child(self.workspace_list(window, cx)),
                     )
                     .children(self.controller.prompt().map(|line| {
                         div()
@@ -1453,12 +1806,7 @@ impl Shell {
                             .text_color(rgb(self.theme.color(Token::InkBright).hex()))
                             .child(format!("new workspace <repo> <id>: {line}_"))
                     }))
-                    .children(self.notice.as_ref().map(|message| {
-                        div()
-                            .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                            .child(message.clone())
-                    })),
+                    .children(self.list_note()),
             )
             .child(
                 div()
@@ -1481,7 +1829,39 @@ impl Shell {
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
+    }
+
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        self.prepare_frame(window, cx);
+        div()
+            .size_full()
+            .typeset(text::LABEL)
+            .font_features(FontFeatures::disable_ligatures())
+            .flex()
+            .flex_col()
+            .track_focus(&self.focus)
+            .key_context(kit::CONTEXT)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.on_shortcuts(event, window, cx)
+                    || this.on_leader(event, cx)
+                    || this.on_pane_chord(event, window, cx)
+                    || this.on_tab_chord(event, window, cx)
+                {
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.on_key(event, window, cx);
+            }))
+            .bg(rgb(self.theme.color(Token::Deck).hex()))
+            .text_color(rgb(self.theme.color(Token::Ink).hex()))
+            .child(self.title_bar(cx))
+            .child(self.body(window, cx))
+            .child(self.notices_layer())
             .children(self.gallery_layer())
+            .children(self.shortcuts_layer(cx))
             .children(self.palette_layer())
             .into_any_element()
     }
@@ -1507,16 +1887,16 @@ fn key_of(keystroke: &gpui::Keystroke) -> Key {
 /// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
 /// proposals and R the requests that wait on the user.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
-    if !event.keystroke.modifiers.alt {
-        return None;
-    }
-
-    match event.keystroke.key.as_str() {
-        "i" => Some(Overlay::Composer),
-        "l" => Some(Overlay::Review),
-        "p" => Some(Overlay::Proposals),
-        "r" => Some(Overlay::Requests),
-        _ => None,
+    if is_toggle_composer(event) {
+        Some(Overlay::Composer)
+    } else if is_toggle_review(event) {
+        Some(Overlay::Review)
+    } else if is_toggle_proposals(event) {
+        Some(Overlay::Proposals)
+    } else if is_toggle_requests(event) {
+        Some(Overlay::Requests)
+    } else {
+        None
     }
 }
 

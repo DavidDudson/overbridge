@@ -26,7 +26,8 @@ pub(crate) fn read_repos(root: &Path) -> Result<Vec<RepoSpec>, Failure> {
         Ok(text) => text.parse().map_err(|fault: toml::de::Error| {
             Failure::say(format!("repos.toml: {}", fault.message()))
         })?,
-        Err(_missing) => toml::Table::new(),
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => toml::Table::new(),
+        Err(fault) => return Err(Failure::say(format!("repos.toml: {fault}"))),
     };
     let mut found = Vec::new();
 

@@ -370,6 +370,24 @@ fn write_private(file: &Path, bytes: &[u8]) -> io::Result<()> {
     out.write_all(bytes)
 }
 
+/// Whether a holder in `dir` still answers for session `id`: its program runs even when no host is up to ask.
+#[must_use]
+pub fn held(dir: &Path, id: &str) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        path.extension().and_then(|ext| ext.to_str()) == Some("id")
+            && fs::read_to_string(&path).is_ok_and(|found| found == id)
+            && path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .is_some_and(|stem| UnixStream::connect(sock_path(dir, stem)).is_ok())
+    })
+}
+
 /// The holders still running in `dir`, each as the session it holds. A holder nobody answers for is a crashed one: its files are removed.
 #[must_use]
 pub fn adopt_all(dir: &Path) -> Vec<(String, Spawned)> {

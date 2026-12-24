@@ -73,6 +73,7 @@ overbridge: w1 has unpushed or unmerged commits (use --force to discard)
 ./.overbridge/top/w1.json
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

@@ -450,6 +450,17 @@
           "name": "force",
           "description": "Remove despite unsaved work",
           "type": "boolean"
+        },
+        {
+          "name": "backup",
+          "description": "Push local-only work to backup branches first; the digest rm <ws> --local printed",
+          "type": "string",
+          "example": "9f2c4e1a"
+        },
+        {
+          "name": "local",
+          "description": "Print the local-only work and its digest; removes nothing",
+          "type": "boolean"
         }
       ],
       "readOnly": false,

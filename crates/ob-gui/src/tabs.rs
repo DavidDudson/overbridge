@@ -120,6 +120,7 @@ impl Tabs {
             | ViewKey::Turns(_)
             | ViewKey::Requests
             | ViewKey::Review
+            | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_) => false,
         }

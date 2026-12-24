@@ -10,6 +10,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
+use ob_launch::{EXTRA_MARKER as MARKER, split_marker};
 use ob_pty::frame::{Frame, FrameDecoder};
 use serde_json::{Value, json};
 
@@ -18,8 +19,6 @@ use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
 /// How long `await_restart` waits between two looks at the session list.
 pub const POLL: Duration = Duration::from_millis(250);
 
-/// Stands where the supervisor changes the argv, to find it again in an invocation built around it.
-const MARKER: &str = "__overbridge_extra_marker__";
 /// What the host's 409 on a spawn says when the session is already up (`session_route.rs`).
 const ALREADY_RUNNING: &str = "already running";
 const READ_CHUNK: usize = 8192;
@@ -37,6 +36,12 @@ pub trait SessionApi {
     fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply>;
     /// The body of `GET /session/<ws>/attach`, read as it arrives; `None` unless the host answers 200.
     fn attach(&self, ws: &str) -> Option<Box<dyn Read>>;
+    /// Whether session `id` runs in a holder, whether or not the host answers.
+    fn held(&self, _id: &str) -> bool {
+        false
+    }
+    /// Start the host again if it does not run.
+    fn revive(&self) {}
 }
 
 /// The size of the terminal the agent is shown in.
@@ -52,6 +57,10 @@ pub trait Terminal {
     fn write(&mut self, bytes: &[u8]);
     /// The session is up and its output follows: take over the keyboard and watch for the terminal changing or closing.
     fn attached(&mut self) {}
+    /// Whether the terminal is closing, so nothing should be waited for.
+    fn closed(&self) -> bool {
+        false
+    }
 }
 
 /// What to host. `invoke` builds the agent's invocation for the arguments it is given.
@@ -79,16 +88,6 @@ impl std::fmt::Debug for Hosted<'_> {
 #[must_use]
 pub fn enabled(var: &dyn Fn(&str) -> Option<String>) -> bool {
     var("OVERBRIDGE_NO_SERVER").is_none_or(|value| value.is_empty())
-}
-
-/// What comes before and after the part of an argv a restart changes, found by the marker; none when a wrapper hid it.
-fn split_at(probe: &[String]) -> Option<(Vec<String>, Vec<String>)> {
-    let at = probe.iter().position(|item| item == MARKER)?;
-
-    Some((
-        probe.get(..at)?.to_vec(),
-        probe.get(at.saturating_add(1)..)?.to_vec(),
-    ))
 }
 
 /// The exit code of an exit frame's `{code, signal}`; 1 for a signal or text that is not that.
@@ -155,19 +154,32 @@ fn listed(api: &dyn SessionApi, ws: &str) -> Listing {
     })
 }
 
-/// Ask the host to start the agent: true when it runs (started or already running), false when it is not hosted.
+/// What asking the host to start the agent came to.
+enum Spawn {
+    /// It runs: started now or already running.
+    Up,
+    /// No host answered.
+    Silent,
+    /// It cannot be hosted, and why.
+    Refused(String),
+}
+
+/// Ask the host to start the agent.
 fn spawn_hosted(
     api: &dyn SessionApi,
     hosted: &Hosted<'_>,
     term: &dyn Terminal,
-) -> Result<bool, InvocationError> {
+) -> Result<Spawn, InvocationError> {
     let probe = (hosted.invoke)(&[MARKER.to_owned()])?;
-    let Some((head, tail)) = split_at(&probe.cmd) else {
-        return Ok(false);
+    let Some((head, tail)) = split_marker(&probe.cmd) else {
+        return Ok(Spawn::Refused(
+            "the launch command hides the agent's arguments".to_owned(),
+        ));
     };
     let invocation = (hosted.invoke)(hosted.extra)?;
     let mut env = hosted.env.clone();
     env.extend(invocation.env);
+    let launch_env = invocation.launch_env;
     let size = term.size();
     let body = json!({
         "id": ob_pty::agent_id(hosted.ws),
@@ -181,13 +193,76 @@ fn spawn_hosted(
             "head": head,
             "extra": hosted.extra,
             "tail": tail,
+            "launchEnv": launch_env,
         },
     });
     let started = api.call("POST", "/session/spawn", Some(body.to_string().as_bytes()));
 
-    Ok(started.is_some_and(|reply| {
-        reply.status == 200 || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING))
-    }))
+    Ok(match started {
+        None => Spawn::Silent,
+        Some(reply)
+            if reply.status == 200
+                || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING)) =>
+        {
+            Spawn::Up
+        }
+        Some(reply) => Spawn::Refused(format!("{} {}", reply.status, reply.body.trim())),
+    })
+}
+
+/// Start the host again if it is gone, then pause before the next look.
+fn revive_and_wait(api: &dyn SessionApi, wait: &dyn Fn()) {
+    api.revive();
+    wait();
+}
+
+/// How asking the host for the agent ended.
+enum Claimed {
+    Hosted,
+    /// Nothing runs the agent yet: the caller supervises it itself.
+    Unhosted,
+    /// It runs in a holder but cannot be shown.
+    Unreachable,
+}
+
+/// Ask the host for the agent. While a holder runs it and no host answers, revive the host and wait: it is never started twice.
+fn claim(
+    api: &dyn SessionApi,
+    hosted: &Hosted<'_>,
+    term: &mut dyn Terminal,
+    wait: &dyn Fn(),
+) -> Result<Claimed, InvocationError> {
+    let id = ob_pty::agent_id(hosted.ws);
+    let mut told = false;
+    loop {
+        match spawn_hosted(api, hosted, term)? {
+            Spawn::Up => return Ok(Claimed::Hosted),
+            _ if !api.held(&id) => return Ok(Claimed::Unhosted),
+            Spawn::Refused(why) => {
+                let line = format!(
+                    "overbridge: this agent still runs, but the server refused to attach it: {why}\r\n"
+                );
+                term.write(line.as_bytes());
+
+                return Ok(Claimed::Unreachable);
+            }
+            Spawn::Silent => {}
+        }
+        if !told {
+            told = true;
+            term.write(b"overbridge: this agent still runs; waiting for the server (overbridge server start)\r\n");
+        }
+        // building the launch writes workspace files, so ask again only once something answers
+        loop {
+            revive_and_wait(api, wait);
+            if term.closed() {
+                return Ok(Claimed::Unreachable);
+            }
+            if !api.held(&id) || api.call("GET", "/session", None).is_some() {
+                break;
+            }
+        }
+    }
 }
 
 /// After the agent exits: wait until the supervisor runs it again (true) or the session is over (false).
@@ -210,23 +285,33 @@ fn await_restart(api: &dyn SessionApi, ws: &str, wait: &dyn Fn()) -> bool {
     }
 }
 
+/// The host is away while session `id` still runs in its holder: it will be taken over again.
+fn host_away(api: &dyn SessionApi, id: &str, term: &dyn Terminal) -> bool {
+    !term.closed() && api.held(id) && matches!(listed(api, id), Listing::Down)
+}
+
 /// Attach and pump output until the session ends for good; the last exit code.
 fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &dyn Fn()) -> i32 {
     let mut last = 1;
     loop {
         let Some(stream) = api.attach(ws) else {
+            if host_away(api, ws, term) {
+                revive_and_wait(api, wait);
+
+                continue;
+            }
+
             return last;
         };
         let Some(code) = pump(stream, term) else {
             // the stream dropped without an exit: reattach while the session still runs
             match listed(api, ws) {
-                Listing::Row { running: true, .. } => {
-                    wait();
-
-                    continue;
-                }
+                Listing::Row { running: true, .. } => wait(),
+                Listing::Down if !term.closed() && api.held(ws) => revive_and_wait(api, wait),
                 Listing::Down | Listing::Row { .. } | Listing::Absent => return last,
             }
+
+            continue;
         };
         last = code;
         // the supervisor starts it again after a delay, or the session stays down
@@ -239,7 +324,8 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
 /// Run the workspace's agent in obd's session host and show it in `term` until it ends for good.
 ///
 /// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the server off):
-/// the caller then supervises it itself. `wait` pauses [`POLL`] between two looks at the session list.
+/// the caller then supervises it itself. An agent already running in a holder is never started again: the call revives the
+/// host and waits for it. `wait` pauses [`POLL`] between two looks.
 ///
 /// # Errors
 ///
@@ -251,17 +337,18 @@ pub fn run_hosted(
     term: &mut dyn Terminal,
     wait: &dyn Fn(),
 ) -> Result<Option<i32>, InvocationError> {
-    if !enabled(var) || !spawn_hosted(api, hosted, term)? {
+    if !enabled(var) {
         return Ok(None);
     }
+    match claim(api, hosted, term, wait)? {
+        Claimed::Unhosted => return Ok(None),
+        Claimed::Unreachable => return Ok(Some(1)),
+        Claimed::Hosted => {}
+    }
     term.attached();
+    let id = ob_pty::agent_id(hosted.ws);
 
-    Ok(Some(attach_loop(
-        api,
-        &ob_pty::agent_id(hosted.ws),
-        term,
-        wait,
-    )))
+    Ok(Some(attach_loop(api, &id, term, wait)))
 }
 
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
@@ -398,7 +485,7 @@ mod tests {
         assert_eq!(golden["marker"], MARKER);
         for case in golden["splits"].as_array().unwrap() {
             let argv: Vec<String> = serde_json::from_value(case["argv"].clone()).unwrap();
-            let got = split_at(&argv).map_or(
+            let got = split_marker(&argv).map_or(
                 Value::Null,
                 |(head, tail)| json!({ "head": head, "tail": tail }),
             );
@@ -511,6 +598,7 @@ mod tests {
                 cmd,
                 cwd: PathBuf::from("/work"),
                 env: [("A".to_owned(), "new".to_owned())].into(),
+                launch_env: vec!["A".to_owned()],
             })
         };
         let hosted = Hosted {
@@ -524,6 +612,126 @@ mod tests {
         let code = run_hosted(&host_enabled_env, fake, &hosted, &mut screen, &|| {}).unwrap();
 
         (code, String::from_utf8(screen.out).unwrap())
+    }
+
+    #[derive(Default)]
+    struct Held {
+        inner: Fake,
+        revived: std::cell::Cell<u32>,
+    }
+
+    impl SessionApi for Held {
+        fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply> {
+            self.inner.call(method, path, body)
+        }
+
+        fn attach(&self, ws: &str) -> Option<Box<dyn Read>> {
+            self.inner.attach(ws)
+        }
+
+        fn held(&self, _id: &str) -> bool {
+            true
+        }
+
+        fn revive(&self) {
+            self.revived.set(self.revived.get().saturating_add(1));
+        }
+    }
+
+    #[test]
+    fn a_held_agent_waits_for_the_host_and_is_not_started_twice() {
+        let mut bytes = frame(0, "back");
+        bytes.extend(frame(1, r#"{"code":0,"signal":null}"#));
+        let mut fake = Fake::default();
+        fake.replies.borrow_mut().push_back(None);
+        fake = fake
+            .reply(200, "{}")
+            .reply(200, "{}")
+            .reply(200, LISTED_DOWN)
+            .stream(bytes);
+        let api = Held {
+            inner: fake,
+            ..Held::default()
+        };
+        let invoke = |args: &[String]| -> Result<AgentInvocation, InvocationError> {
+            Ok(AgentInvocation {
+                cmd: std::iter::once("claude".to_owned())
+                    .chain(args.iter().cloned())
+                    .collect(),
+                cwd: PathBuf::from("/work"),
+                env: Vars::new(),
+                launch_env: Vec::new(),
+            })
+        };
+        let env = Vars::new();
+        let hosted = Hosted {
+            ws: "w",
+            meta: Path::new("/m"),
+            extra: &[],
+            invoke: &invoke,
+            env: &env,
+        };
+        let mut screen = Screen::default();
+        let code = run_hosted(&host_enabled_env, &api, &hosted, &mut screen, &|| {}).unwrap();
+
+        assert_eq!((code, api.revived.get()), (Some(0), 1));
+        assert!(String::from_utf8(screen.out).unwrap().ends_with("back"));
+    }
+
+    #[test]
+    fn a_held_agent_the_host_refuses_says_why_and_is_not_started() {
+        let api = Held {
+            inner: Fake::default().reply(409, "old build"),
+            ..Held::default()
+        };
+        let invoke = |args: &[String]| -> Result<AgentInvocation, InvocationError> {
+            Ok(AgentInvocation {
+                cmd: args.to_vec(),
+                cwd: PathBuf::from("/work"),
+                env: Vars::new(),
+                launch_env: Vec::new(),
+            })
+        };
+        let env = Vars::new();
+        let hosted = Hosted {
+            ws: "w",
+            meta: Path::new("/m"),
+            extra: &[],
+            invoke: &invoke,
+            env: &env,
+        };
+        let mut screen = Screen::default();
+        let code = run_hosted(&host_enabled_env, &api, &hosted, &mut screen, &|| {}).unwrap();
+
+        assert_eq!(code, Some(1));
+        assert!(
+            String::from_utf8(screen.out)
+                .unwrap()
+                .contains("409 old build")
+        );
+    }
+
+    #[test]
+    fn a_dropped_stream_revives_a_host_that_went_away() {
+        let mut fake = Fake::default();
+        fake.replies.borrow_mut().push_back(None);
+        fake = fake
+            .reply(200, LISTED_DOWN)
+            .stream(frame(0, "a"))
+            .stream(frame(1, r#"{"code":0,"signal":null}"#));
+        let api = Held {
+            inner: fake,
+            ..Held::default()
+        };
+        let mut screen = Screen::default();
+
+        assert_eq!(
+            (
+                attach_loop(&api, "agent-w", &mut screen, &|| {}),
+                api.revived.get()
+            ),
+            (0, 1)
+        );
     }
 
     const LISTED_DOWN: &str =
@@ -558,6 +766,7 @@ mod tests {
                     "head": ["claude"],
                     "extra": ["--continue"],
                     "tail": ["--name", "w"],
+                    "launchEnv": ["A"],
                 },
             })
         );

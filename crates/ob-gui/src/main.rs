@@ -9,6 +9,7 @@ mod actions;
 mod agent_attach;
 mod agent_card;
 mod agent_status;
+mod changes;
 mod chords;
 mod component_gallery;
 mod composer_host;
@@ -17,6 +18,7 @@ mod controller;
 mod controls;
 mod daemon;
 mod diffs;
+mod empty_state;
 mod fleet;
 mod fleet_tree;
 mod fonts;
@@ -34,6 +36,7 @@ mod pane_frame;
 mod proposals_host;
 mod requests_host;
 mod review_host;
+mod screens;
 mod shell;
 mod sidebar;
 mod state_plate;
@@ -54,6 +57,7 @@ mod top_view;
 mod turns_host;
 mod workbench;
 mod worker;
+mod workspace_card;
 mod workspace_list;
 
 use std::io::Write as _;
@@ -64,7 +68,11 @@ use std::time::Instant;
 use ob_browser::{Session, TOGGLE_COMMAND, detect};
 use ob_gui_api::{Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, action_commands};
 
-use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptions, px, size};
+use gpui::{
+    App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowDecorations, WindowOptions, px,
+    size,
+};
+use gpui_component::TitleBar;
 
 use controller::{Controller, Leader};
 use options::Options;
@@ -232,9 +240,11 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: Some(icon::APP_ID.to_owned()),
-                    ..WindowOptions::default()
+                    window_decorations: Some(WindowDecorations::Client),
+                    ..TitleBar::window_options()
                 },
                 move |window, cx| {
+                    let reborrowed = &*window;
                     let shell = cx.new(move |cx| {
                         let launch = Launch {
                             started,
@@ -244,7 +254,7 @@ fn main() {
                             stub,
                             theme_changes,
                         };
-                        Shell::new(launch, controller, cx.focus_handle(), cx)
+                        Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx)
                     });
                     cx.new(|cx| gpui_component::Root::new(shell, window, cx))
                 },

@@ -1,11 +1,17 @@
 //! `sidebarModel` and `agentModel` of `src/gui-model.ts`.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
-use ob_proto::gui::{Agent, BrowserCard, RepoClaim, Sidebar, SidebarRow, StateCard};
-use ob_state::{GroupFacts, rank_of};
+use ob_proto::gui::{
+    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, Sidebar,
+    SidebarRow, StateCard, UsageLimits,
+};
+use ob_state::{
+    Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -86,7 +92,20 @@ pub struct AgentIn {
     pub action_since: Option<u64>,
 }
 
-/// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file and last turn receipt.
+/// What the sidebar reads of a workspace's top cache.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopIn {
+    #[serde(flatten)]
+    pub head: Headline,
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub priority_icon: Option<String>,
+}
+
+/// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
+/// context reading.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub state: StateIn,
@@ -97,6 +116,19 @@ pub struct Input {
     /// Each workspace's state card, built by the caller from the files (see `facts`).
     #[serde(default)]
     pub cards: BTreeMap<String, StateCard>,
+    #[serde(default)]
+    pub tops: BTreeMap<String, TopIn>,
+    /// The readings still fresh, by workspace.
+    #[serde(default)]
+    pub contexts: BTreeMap<String, Gauge>,
+    /// `limits.json` as parsed, stale or not.
+    #[serde(default)]
+    pub limits: Option<Value>,
+    /// Epoch ms the limits are judged at.
+    #[serde(default)]
+    pub now: u64,
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 /// The inputs of `GET /view/agent/<ws>`.
@@ -111,6 +143,9 @@ pub struct AgentInput {
     pub state: Option<StateCard>,
     #[serde(default)]
     pub browser: Option<BrowserCard>,
+    /// Filled by the daemon, which reads the config this crate does not.
+    #[serde(default)]
+    pub settings: Option<AgentSettings>,
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
@@ -148,7 +183,7 @@ fn grouping(
     // A server with no card for the workspace: read the agent file alone.
     let headline = match (card, &agent.state) {
         (Some(card), _) => card.headline.key.as_str(),
-        (None, AgentState::Busy) => "run.working",
+        (None, AgentState::Busy) => busy_headline(agent.action.as_deref()),
         (None, AgentState::Waiting) => {
             pending.push(("question", agent.since.unwrap_or(u64::MAX)));
             ""
@@ -169,10 +204,42 @@ fn grouping(
     )
 }
 
+/// The title and item id a top cache names; the workspace name is no title.
+fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
+    let label = sidebar_label(ws, head);
+
+    ((label != ws).then_some(label), card_id(head))
+}
+
+fn priority(top: &TopIn) -> Option<Priority> {
+    Some(Priority {
+        name: top.priority.clone()?,
+        icon: top.priority_icon.clone()?,
+    })
+}
+
+/// The windows of `raw` that hold at `now`; none when neither does.
+fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
+    let now = Duration::from_millis(now).as_secs_f64() * 1000.0;
+    let current = Limits::from_value(raw?)?.current(now);
+    let window = |limit: Limit| LimitWindow {
+        pct: limit.percent(),
+        resets_at: limit.resets_at_ms(),
+    };
+    let limits = UsageLimits {
+        five_hour: current.five_hour.map(window),
+        weekly: current.weekly.map(window),
+    };
+
+    (limits.five_hour.is_some() || limits.weekly.is_some()).then_some(limits)
+}
+
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
+        limits: usage(input.limits.as_ref(), input.now),
+        server_version: input.version.clone(),
         workspaces: input
             .state
             .workspaces
@@ -182,7 +249,17 @@ pub fn sidebar(input: &Input) -> Sidebar {
                 let card = input.cards.get(ws);
                 let (group, waiting_since) = grouping(card, &agent, work.iceboxed.is_some());
 
+                let top = input.tops.get(ws);
+                let (title, item) = top.map_or((None, None), |top| named(ws, &top.head));
+
                 SidebarRow {
+                    title,
+                    item,
+                    priority: top.and_then(priority),
+                    context: input.contexts.get(ws).map(|read| ContextUse {
+                        pct: read.pct,
+                        compacted: read.compacted,
+                    }),
                     ws: ws.to_owned(),
                     agent,
                     turn: input.turns.get(ws).cloned(),
@@ -218,5 +295,6 @@ pub fn agent(input: AgentInput) -> Agent {
         turn: input.turn,
         state: input.state,
         browser: input.browser,
+        settings: input.settings,
     }
 }

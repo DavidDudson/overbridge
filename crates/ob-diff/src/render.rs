@@ -4,11 +4,12 @@ use crate::error::DiffError;
 use crate::js::{OrdMap, bump, indent_of, strip_cr, trim};
 use crate::lexer::{self, Lang, is_star_line};
 use crate::patterns::{Patterns, patterns};
+use crate::rules::changes_instructions;
 use crate::types::{
     AnalyzedFile, AnalyzedHunk, Change, FileStatus, FocusOptions, Noise, Part, changes,
     count_changed_lines,
 };
-use crate::{analyze, parse_diff};
+use crate::{INSTRUCTIONS_NOTE, analyze, parse_diff};
 
 pub const MAX_WHOLE_FILE_LINES: usize = 20;
 
@@ -291,6 +292,20 @@ fn file_tag(file: &AnalyzedFile) -> String {
     }
 }
 
+/// An instruction file is read whole: an outline would hide most of it.
+fn whole_cap(file: &AnalyzedFile, max_whole: usize) -> usize {
+    if changes_instructions(file) {
+        usize::MAX
+    } else {
+        max_whole
+    }
+}
+
+/// Said when the header alone would not show that a file's mode changed.
+fn mode_changed(file: &AnalyzedFile) -> bool {
+    file.mode_change && (file.hunks.is_empty() || changes_instructions(file))
+}
+
 /// A new or deleted file: its outline down one side, and how much of it was left out.
 fn whole_file_rows(
     pred: &Patterns,
@@ -310,6 +325,7 @@ fn whole_file_rows(
             }
         })
         .collect();
+    let max_whole = whole_cap(file, max_whole);
     let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
     let mut rows: Vec<String> = outlined
         .iter()
@@ -350,6 +366,10 @@ fn render_file(
         body.push(format!("{DIM} binary file differs{RESET}"));
     }
 
+    if mode_changed(file) {
+        body.push(format!("{DIM} mode changed{RESET}"));
+    }
+
     if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
         body.extend(whole_file_rows(pred, file, cs, max_whole));
         body.push(String::new());
@@ -375,6 +395,26 @@ fn render_file(
     body.push(String::new());
 
     body
+}
+
+/// What follows the shown files: the collapsed ones, then the note on instruction files.
+fn tail_of(files: &[AnalyzedFile], collapsed: &[String], any_hidden: bool) -> Vec<String> {
+    let mut tail: Vec<String> = Vec::new();
+
+    if !collapsed.is_empty() {
+        tail.push(format!("{DIM}collapsed{RESET}"));
+        tail.extend(collapsed.iter().map(|label| format!("{DIM}{label}{RESET}")));
+    }
+
+    if any_hidden && files.iter().any(changes_instructions) {
+        tail.push(format!("{DIM}{INSTRUCTIONS_NOTE}{RESET}"));
+    }
+
+    if !tail.is_empty() {
+        tail.push(String::new());
+    }
+
+    tail
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
@@ -437,14 +477,7 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         plural(files.len()),
         plural(shown_changes)
     );
-    let tail: Vec<String> = if collapsed.is_empty() {
-        Vec::new()
-    } else {
-        std::iter::once(format!("{DIM}collapsed{RESET}"))
-            .chain(collapsed.iter().map(|label| format!("{DIM}{label}{RESET}")))
-            .chain(std::iter::once(String::new()))
-            .collect()
-    };
+    let tail = tail_of(files, &collapsed, !hidden.is_empty());
 
     std::iter::once(summary)
         .chain(std::iter::once(String::new()))
@@ -558,6 +591,7 @@ fn whole_file_side_rows(
             }
         })
         .collect();
+    let max_whole = whole_cap(file, max_whole);
     let shown = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
     let mut rows: Vec<SideRow> = shown
         .iter()
@@ -665,6 +699,10 @@ fn side_rows_in(
     }
     let mut rows = Vec::new();
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
+
+    if mode_changed(file) {
+        rows.push(SideRow::Note("mode changed".to_owned()));
+    }
 
     for handle in &file.hunks {
         if has_signal(handle) {

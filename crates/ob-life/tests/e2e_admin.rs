@@ -17,8 +17,10 @@ const REFUSED: &str = "overbridge: overbridge admin: an admin workspace is start
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
 fn fake_self(world: &World) -> Res<String> {
     let path = world.root.join("fake-ob");
-    std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    if !path.exists() {
+        std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    }
 
     Ok(path.to_string_lossy().into_owned())
 }

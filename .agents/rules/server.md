@@ -53,9 +53,11 @@ paths:
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.
-- Only read agent state files. A relaunch request file wins over the restart policy.
+- Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
+- Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::adopt_held`). A restart of obd must leave the agents running.
+- Never start a second agent while a holder runs one: the pane revives obd and waits.
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
 - Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.
 - The tmux pane is a thin client of `agent-<ws>` whenever the server is on (`OVERBRIDGE_NO_SERVER` unset); there is no opt-in variable.

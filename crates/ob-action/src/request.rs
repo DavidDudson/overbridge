@@ -13,6 +13,8 @@ use crate::{BODY_MAX, SCHEMA_VERSION};
 pub enum Action {
     Start,
     Rm,
+    /// Push a workspace's local-only work to backup branches, then remove it.
+    RmBackup,
     Icebox,
     Thaw,
     Send,
@@ -48,6 +50,8 @@ pub enum Action {
     LayoutChoose,
     /// Press the claude, terminal or diff button of a workspace's tab.
     LayoutPane,
+    /// Set the model or effort one workspace's agent starts on, from its next turn.
+    Model,
     /// Stage, unstage or revert one hunk of a workspace repo's diff.
     DiffPatch,
     /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
@@ -61,9 +65,10 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 26] = [
+const ALL: [Action; 28] = [
     Action::Start,
     Action::Rm,
+    Action::RmBackup,
     Action::Icebox,
     Action::Thaw,
     Action::Send,
@@ -83,6 +88,7 @@ const ALL: [Action; 26] = [
     Action::CiRerun,
     Action::LayoutChoose,
     Action::LayoutPane,
+    Action::Model,
     Action::DiffPatch,
     Action::ReviewApprove,
     Action::FitHeights,
@@ -103,6 +109,7 @@ impl Action {
         match self {
             Self::Start => "start",
             Self::Rm => "rm",
+            Self::RmBackup => "rm-backup",
             Self::Icebox => "icebox",
             Self::Thaw => "thaw",
             Self::Send => "send",
@@ -122,6 +129,7 @@ impl Action {
             Self::CiRerun => "ci-rerun",
             Self::LayoutChoose => "layout-choose",
             Self::LayoutPane => "layout-pane",
+            Self::Model => "model",
             Self::DiffPatch => "diff-patch",
             Self::ReviewApprove => "review-approve",
             Self::FitHeights => "fit-heights",
@@ -455,6 +463,7 @@ fn top_args(
         }
         Action::Start
         | Action::Rm
+        | Action::RmBackup
         | Action::Icebox
         | Action::Thaw
         | Action::Send
@@ -465,6 +474,7 @@ fn top_args(
         | Action::CiRerun
         | Action::LayoutChoose
         | Action::LayoutPane
+        | Action::Model
         | Action::ReviewApprove
         | Action::FitHeights
         | Action::FitWidths
@@ -515,6 +525,26 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
             "args.layout must be auto, compact, wide or clear",
         )),
     }
+}
+
+/// `model <ws> [<model>] [--effort <level>] --when-idle`; `default` clears a setting.
+fn model_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "model", "effort"])?;
+
+    if !(args.contains_key("model") || args.contains_key("effort")) {
+        return Err(refused(400, "args.model or args.effort is needed"));
+    }
+    line.push(word(args, "workspace")?.to_owned());
+
+    if args.contains_key("model") {
+        line.push(word(args, "model")?.to_owned());
+    }
+    if args.contains_key("effort") {
+        line.extend(["--effort".to_owned(), word(args, "effort")?.to_owned()]);
+    }
+    line.push("--when-idle".to_owned());
+
+    Ok(())
 }
 
 /// `layout pane <workspace> <claude|terminal|diff> [--open] [--anchor <pane id>]`.
@@ -577,6 +607,15 @@ fn fit_heights_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result
 /// The causes a frontend may credit a begun removal to.
 const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
+/// `rm <workspace> --backup <digest>`.
+fn backup_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "digest"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.extend(["--backup".to_owned(), word(args, "digest")?.to_owned()]);
+
+    Ok(())
+}
+
 /// `rm <workspace> [--force]`, or `rm <workspace> --begin [--cause <cause>]`: mark and start the worker, the caller moves the user.
 fn rm_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "force", "begin", "cause"])?;
@@ -626,9 +665,11 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::Icebox
         | Action::Thaw
         | Action::Send
+        | Action::Model
         | Action::Next => {
             vec![action.name().to_owned()]
         }
+        Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
@@ -655,6 +696,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Next | Action::FitWidths => only(args, &[])?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
+        Action::Model => model_args(args, &mut line)?,
         Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::ReviewApprove => {
@@ -681,6 +723,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             }
         }
         Action::Rm => rm_args(args, &mut line)?,
+        Action::RmBackup => backup_args(args, &mut line)?,
         Action::Send => {
             only(args, &["workspace", "text"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -717,7 +760,9 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         return Some(found);
     }
     let (name, rest) = words.split_first()?;
-    let action = Action::parse(name).filter(|found| !found.needs_human())?;
+    // the daemon cannot tell an agent's `model` from the user's, so the CLI always runs it itself
+    let action =
+        Action::parse(name).filter(|found| !found.needs_human() && *found != Action::Model)?;
     if action == Action::Next {
         return rest.is_empty().then(|| (action, Map::new()));
     }
@@ -740,6 +785,11 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         }
         (Action::Thaw, flags) => prompt_flag(&mut args, flags)?,
         (Action::Rm, []) => {}
+        (Action::Rm, ["--backup", digest]) => {
+            args.insert("digest".to_owned(), Value::String((*digest).to_owned()));
+
+            return Some((Action::RmBackup, args));
+        }
         (Action::Rm, ["--force"]) => {
             args.insert("force".to_owned(), Value::Bool(true));
         }
@@ -910,6 +960,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
+    #[case("rm-backup", json!({"workspace": "w1", "digest": "9f2c"}), &["rm", "w1", "--backup", "9f2c"])]
     #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
@@ -925,6 +976,9 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
+    #[case("model", json!({"workspace": "w1", "model": "opus"}), &["model", "w1", "opus", "--when-idle"])]
+    #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
+    #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
@@ -962,6 +1016,8 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true, "force": true}), 400)]
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "merged"}), 400)]
     #[case("rm", json!({"workspace": "w1", "cause": "kill"}), 400)]
+    #[case("rm-backup", json!({"workspace": "w1"}), 400)]
+    #[case("rm-backup", json!({"workspace": "w1", "digest": "--force"}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "  "}), 400)]
     #[case("approve", json!({}), 400)]
@@ -984,6 +1040,8 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "main"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "anchor": "%"}), 400)]
     #[case("layout-pane", json!({"workspace": "w1"}), 400)]
+    #[case("model", json!({"workspace": "w1"}), 400)]
+    #[case("model", json!({"workspace": "w1", "model": "--force"}), 400)]
     #[case("fit-heights", json!({"pane": "top", "rows": 3}), 400)]
     #[case("fit-heights", json!({"pane": "%7", "rows": "3"}), 400)]
     #[case("fit-widths", json!({"rows": 3}), 400)]
@@ -1006,6 +1064,7 @@ mod tests {
     #[case(&["icebox", "w1", "--prune", "--drop-worktree"], true)]
     #[case(&["thaw", "w1", "--prompt", "go on"], true)]
     #[case(&["rm", "w1", "--force"], true)]
+    #[case(&["rm", "w1", "--backup", "9f2c"], true)]
     #[case(&["rm", "w1", "--begin"], true)]
     #[case(&["rm", "w1", "--begin", "--cause", "kill"], true)]
     #[case(&["rm", "w1", "--cause", "kill", "--begin"], true)]

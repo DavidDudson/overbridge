@@ -202,7 +202,6 @@ startnamed-prompt-not-sent | - | start app 5 --prompt hello
 startnamed-agent-ignored | - | start app 5 --agent claude
 startheld-existing-by-claim | - | start app 5
 startheld-here-keeps-claim | w9 | start app 5 --here
-startconflict-rolls-back | - | start app 5
 startrebind-task-branch | w9 | start app 5
 startrebind-task-prompt | w9 | start app 5 --prompt hi
 startclean-here | w9 | start app 5 --here
@@ -218,9 +217,9 @@ start-task-unknown-repo | - | start nope --task spike --prompt x
 start-task-plain | - | start app --task spike --prompt 'file the ticket'
 start-task-name-misuse | - | start app --task spike --prompt x --name y
 startnoskill-task-skill-missing | - | start app --task spike --prompt x
-startnamed-task-exists | - | start app --task gh-app-5 --prompt hello
-startnamed-task-agent-ignored | - | start app --task gh-app-5 --prompt hello --agent claude
-startrebind-task-claimed-rolls-back | - | start app --task spike --prompt x
+startnamedtask-exists | - | start app --task gh-app-5 --prompt hello
+startnamedtask-agent-ignored | - | start app --task gh-app-5 --prompt hello --agent claude
+startclaimed-task-rolls-back | - | start app --task spike --prompt x
 # start --stack: the fake gh also answers `gh stack init` and `unstack`; w9 and gh-app-5-stack are what a variant adds
 start-stack-no-ids | - | start app --stack
 start-stack-one-id | - | start app --stack 5
@@ -241,6 +240,8 @@ startstacknoskill-skill-missing | - | start app --stack 5 6
 startstackexists-opens-existing | - | start app --stack 5 6
 startstackexists-prompt-not-sent | - | start app --stack 5 6 --prompt hello
 startstackexists-flags-ignored | - | start app --stack 5 6 --agent claude
+startstacknever-branch-exists | - | start app --stack 5 6
+startstackmoved-opens-existing | - | start app --stack 5 6
 startstackremote-layer-on-origin | - | start app --stack 5 6
 startstackheld-bottom-claimed | - | start app --stack 5 6
 startstackheldtop-top-claimed | - | start app --stack 5 6

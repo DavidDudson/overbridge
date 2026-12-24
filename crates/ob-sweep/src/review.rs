@@ -31,6 +31,9 @@ pub struct ReviewRow {
     pub draft: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// The PR's base branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     /// `direct` for a request to you, `team` for one to your team.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -151,7 +154,14 @@ pub fn review_plan(
         let team_only = row.group.as_deref() == Some("team") && !config.include_teams;
         if row.draft
             || dismissed.contains(&key)
-            || state.workspaces.contains_key(&ws)
+            // one with no review identity may be this PR's, from before it was recorded
+            || state.workspaces.get(&ws).is_some_and(|held| held.review.is_none())
+            // an iceboxed or leaving environment of this PR may carry a suffixed name
+            || state.workspaces.values().any(|held| {
+                held.review
+                    .as_ref()
+                    .is_some_and(|review| review_key(&review.slug, review.pr) == key)
+            })
             || team_only
             || room == 0
         {
@@ -198,13 +208,21 @@ pub fn review_prompt(url: &str) -> String {
 pub fn refresh_prompt(head: &str, pr: u64) -> String {
     let short: String = head.chars().take(8).collect();
     format!(
-        "The PR head moved to {short}. Run `git fetch origin pull/{pr}/head` then `git reset --hard {head}` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), \
+        "The PR head moved to {short}. Run `git fetch origin` and `git fetch origin pull/{pr}/head`, then `git reset --hard {head}` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), \
          then run /overbridge-review:mob-review in hold mode again and hold the new feedback with `overbridge review hold <SCRATCH>`. Post nothing."
     )
 }
 
 /// What one review tick does in the world.
 pub trait ReviewPort {
+    /// The name a new environment asking for `wanted` gets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when no name can be picked.
+    fn name(&self, wanted: &str) -> Result<String, PortError> {
+        Ok(wanted.to_owned())
+    }
     /// Create the workspace on the PR's branch and start its agent with `prompt`.
     ///
     /// # Errors
@@ -275,14 +293,25 @@ pub fn review_tick(
     let plan = review_plan(read, tick, repo_of, alive);
 
     for open in &plan.open {
-        match port.open(open, &review_prompt(&open.row.url)) {
-            Ok(()) => report.opened.push(open.ws.clone()),
+        let mut ws = open.ws.clone();
+        let opened = port.name(&open.ws).and_then(|name| {
+            ws.clone_from(&name);
+            let named = ReviewOpen {
+                ws: name,
+                ..open.clone()
+            };
+
+            port.open(&named, &review_prompt(&open.row.url))
+        });
+
+        match opened {
+            Ok(()) => report.opened.push(ws),
             Err(err) => {
                 report
                     .log
-                    .push(format!("review: could not open {}: {err}", open.ws));
+                    .push(format!("review: could not open {ws}: {err}"));
                 report.failed.push(ReviewFailure {
-                    ws: open.ws.clone(),
+                    ws,
                     error: err.to_string(),
                 });
             }
@@ -363,6 +392,7 @@ mod tests {
             url: format!("https://github.com/acme/app/pull/{number}"),
             draft: false,
             head: Some(format!("h{number}")),
+            base: None,
             group: Some("direct".into()),
         }
     }
@@ -401,6 +431,20 @@ mod tests {
             repo_of,
             &|_| true,
         )
+    }
+
+    #[rstest]
+    #[case::iceboxed("iceboxed", json!({"since": "x"}))]
+    #[case::removing("removing", json!({"since": "2100-01-01T00:00:00Z"}))]
+    fn a_suffixed_environment_that_is_not_live_still_holds_its_pr(
+        #[case] mark: &str,
+        #[case] value: Value,
+    ) {
+        let mut held = env("ready", 7, "h7");
+        held[mark] = value;
+        let snapshot = state(json!({"review-app-7-2": held}), json!({}));
+
+        assert_eq!(plan(vec![row(7)], &snapshot, &config(), true).open, []);
     }
 
     fn opened(plan: &ReviewPlan) -> Vec<u64> {
@@ -592,7 +636,7 @@ mod tests {
     fn prompts_name_the_pr_and_use_its_ref() {
         assert!(review_prompt("https://x/pull/1").starts_with("Review environment for https://x/pull/1. This is someone else's PR: run /overbridge-review:mob-review in hold mode. Edit, push and post nothing."));
         let refresh = refresh_prompt("abcdef123456", 7);
-        assert!(refresh.starts_with("The PR head moved to abcdef12. Run `git fetch origin pull/7/head` then `git reset --hard abcdef123456`"));
+        assert!(refresh.starts_with("The PR head moved to abcdef12. Run `git fetch origin` and `git fetch origin pull/7/head`, then `git reset --hard abcdef123456`"));
     }
 
     #[rstest]

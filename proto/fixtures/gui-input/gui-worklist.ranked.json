@@ -1,0 +1,66 @@
+{
+  "cache": {
+    "at": 1760000000000,
+    "rows": [
+      {
+        "repo": "app",
+        "id": "10",
+        "title": "ticket 10",
+        "url": "https://example.test/10",
+        "status": "done",
+        "labels": [],
+        "blockedBy": [],
+        "updatedAt": "2026-01-01T00:00:00Z"
+      },
+      {
+        "repo": "app",
+        "id": "13",
+        "title": "ticket 13",
+        "url": "https://example.test/13",
+        "status": "blocked",
+        "labels": [],
+        "blockedBy": [
+          "app#11"
+        ],
+        "updatedAt": "2026-01-02T00:00:00Z"
+      },
+      {
+        "repo": "app",
+        "id": "11",
+        "title": "ticket 11",
+        "url": "https://example.test/11",
+        "status": "todo",
+        "labels": [],
+        "blockedBy": [
+          "app#10"
+        ],
+        "updatedAt": "2026-01-03T00:00:00Z"
+      },
+      {
+        "repo": "app",
+        "id": "12",
+        "title": "ticket 12",
+        "url": "https://example.test/12",
+        "status": "todo",
+        "labels": [],
+        "blockedBy": [],
+        "updatedAt": "2026-01-05T00:00:00Z"
+      }
+    ],
+    "notes": []
+  },
+  "facts": {
+    "classes": [
+      null,
+      null,
+      null,
+      {
+        "name": "urgent",
+        "rank": 0
+      }
+    ],
+    "silenced": [
+      "https://example.test/11"
+    ]
+  }
+}

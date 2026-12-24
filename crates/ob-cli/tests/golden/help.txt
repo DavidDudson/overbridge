@@ -165,7 +165,7 @@ Workspaces
                                         flags replace its launch settings and stick for up and thaw; none
                                         resets them to config.yml's agent-launch. Refuses a mid-turn agent
                                         unless --force; an agent can relaunch only its own workspace
-  overbridge model <name> [<model>|default] [--fresh] [--force]
+  overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                         print the model the workspace's agent starts on, or relaunch it on
                                         <model> (default: drop it), keeping its other launch settings; the
                                         model sticks for up and thaw. Agents may run it; same refusals as relaunch

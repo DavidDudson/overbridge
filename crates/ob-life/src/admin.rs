@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use crate::Ctx;
 use crate::caller::current_caller;
 use crate::failure::Failure;
-use crate::new::create_workspace;
+use crate::names::free_name;
+use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, require_tab};
 use crate::state::{read_workspace, with_state};
 
@@ -88,13 +89,16 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     };
     let (name, repos) = parse(rest)?;
-    let ws = admin_name(name.as_deref().unwrap_or(DEFAULT_NAME));
+    let ws = match name.as_deref() {
+        Some(chosen) => admin_name(chosen),
+        None => free_name(ctx, &admin_name(DEFAULT_NAME))?,
+    };
     let since = i64::try_from(ctx.now_ms)
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or(Failure::Fallback)?;
 
-    create_workspace(ctx, &ws, &repos, Some("claude"))?;
+    create_workspace(ctx, &ws, &repos, Some("claude"), Origin::Fresh(None))?;
     let rm_hint = format!("remove it with `overbridge rm {ws}`");
 
     // the workspace exists now, so a state that cannot be read is said, never handed to a CLI that has no `admin`

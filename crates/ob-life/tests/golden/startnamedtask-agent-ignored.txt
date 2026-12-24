@@ -1,7 +1,8 @@
-exit 1
-adding app to gh-app-5
-removed gh-app-5
-overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace w9
+exit 0
+gh-app-5 already exists
+gh-app-5 has no tab outside tmux; run `overbridge up` to open it
+--- out
+gh-app-5
 --- state
 {
   "version": 1,
@@ -43,15 +44,10 @@ overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace 
         "at": "<at>"
       }
     },
-    "w9": {
+    "gh-app-5": {
       "created": "<at>",
-      "repos": {
-        "app": {}
-      }
+      "repos": {},
+      "topic": "task:app:gh-app-5"
     }
   }
-}
---- file claude-config/.claude.json
-{
-  "projects": {}
 }

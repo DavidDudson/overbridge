@@ -72,6 +72,7 @@ overbridge: orphan w9 holds files outside its worktrees: notes.txt; nothing was 
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

@@ -144,6 +144,10 @@ impl Terminal for Screen {
         drop(out.flush());
     }
 
+    fn closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst) != 0
+    }
+
     fn attached(&mut self) {
         self.raw_mode();
         self.forward_keys();
@@ -173,6 +177,7 @@ pub(crate) fn attempt(
 ) -> Result<Option<i32>, Failure> {
     let var = ctx.var;
     let meta = ctx.env.meta();
+    let api = &api.clone().holding(obd::holder_run::holders_dir(&meta));
     let shared = RefCell::new(ctx);
     let invoke_for = |args: &[String]| {
         let mut guard = shared.borrow_mut();

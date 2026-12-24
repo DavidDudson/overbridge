@@ -10,7 +10,10 @@ use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
 use ob_diff::parse_diff;
 use ob_gui_api::metrics::size;
-use ob_gui_api::{Action, Key, Modifiers, Notice, NoticeKind, Pane as _, Size, Theme};
+use ob_gui_api::{
+    Action, Activity, Card, ContextUse, Face, Key, Modifiers, Notice, NoticeKind, Pane as _,
+    Priority, Progress, Size, Theme,
+};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
@@ -36,6 +39,7 @@ use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
 use crate::overlays::notification::{NoticeStack, card};
+use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::sidebar::Badge;
@@ -46,6 +50,7 @@ use crate::terminals;
 use crate::thread::samples;
 use crate::title_bar::TitleBar;
 use crate::workbench::{Side, Workbench};
+use crate::workspace_card::{self, CardLook, Marks};
 use crate::workspace_list::{self, Head};
 use ob_state::Group as SidebarGroup;
 
@@ -70,7 +75,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 34] = [
+const WIDGETS: [Widget; 36] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -86,8 +91,10 @@ const WIDGETS: [Widget; 34] = [
     ("ContextGauge", gauges),
     ("StatePlate", plates),
     ("BlockHead", block_heads),
+    ("WorkspaceCard", workspace_cards),
     ("TabStrip", tab_strips),
     ("TitleBar", title_bars),
+    ("Shortcuts", shortcut_sheets),
     ("StatusBar", status_bars),
     ("Workbench", workbenches),
     ("KeyHint", key_hints),
@@ -367,24 +374,28 @@ fn gauges(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn block_heads(theme: &Theme) -> Vec<AnyElement> {
-    let shown = |block, open, selected, badges| {
+    let shown = |block, open, ringed, badges| {
         let head = Head {
             block,
             open,
             count: 2,
-            selected,
+            ringed,
             badges,
         };
 
         div()
             .w(px(f32::from(size::SIDEBAR)))
-            .child(workspace_list::head(&head, theme))
+            .child(workspace_list::ring(
+                workspace_list::head(&head, theme),
+                ringed,
+                theme,
+            ))
             .into_any_element()
     };
     let badges = || {
         vec![
             Badge {
-                group: SidebarGroup::Working,
+                group: SidebarGroup::BurningTokens,
                 names: vec!["ws1".to_owned(), "ws2".to_owned()],
             },
             Badge {
@@ -405,6 +416,75 @@ fn plates(theme: &Theme) -> Vec<AnyElement> {
     PlateState::ALL
         .into_iter()
         .map(|state| StatePlate::new(theme, state).into_any_element())
+        .collect()
+}
+
+/// One card per sidebar state, then one working card in each of the other conditions.
+fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
+    let cell = |stage: usize| match stage {
+        0..=2 => "done",
+        4 => "running",
+        _ => "pending",
+    };
+    let sample = |group: SidebarGroup, errors, pct| Card {
+        ws: format!("sample-{}", group.key()),
+        activity: Activity::Busy,
+        claims: Vec::new(),
+        iceboxed: false,
+        blocked: false,
+        group: Some(group.key().to_owned()),
+        waiting_since: None,
+        face: Face {
+            title: Some("Retry webhook deliveries with exponential backoff".to_owned()),
+            item: Some("#4127".to_owned()),
+            priority: Some(Priority {
+                name: "high".to_owned(),
+                icon: String::new(),
+            }),
+            context: Some(ContextUse {
+                pct,
+                compacted: false,
+            }),
+            detail: Some(group.label().to_owned()),
+            ask: Some("Allow the lint, or merge the two branches?".to_owned()),
+            progress: Some(Progress {
+                cells: (0..16).map(|stage| cell(stage).to_owned()).collect(),
+                current: "mob-review".to_owned(),
+                mergeable: false,
+                closed: false,
+            }),
+            errors,
+        },
+        block: Some(group.block().label().to_owned()),
+    };
+    let shown = |name: String, card: Card, marks: Marks| {
+        let id = format!("{name}-{}", card.ws);
+
+        div()
+            .w(px(f32::from(size::SIDEBAR)))
+            .child(workspace_card::card(&id, CardLook::of(&card), marks, theme))
+            .into_any_element()
+    };
+    let at_rest = Marks::default();
+    let selected = Marks {
+        selected: true,
+        ringed: false,
+    };
+    let ringed = Marks {
+        selected: false,
+        ringed: true,
+    };
+    let working = SidebarGroup::BurningTokens;
+
+    SidebarGroup::ALL
+        .into_iter()
+        .map(|group| shown("state".to_owned(), sample(group, 0, 40), at_rest))
+        .chain([
+            shown("selected".to_owned(), sample(working, 0, 40), selected),
+            shown("keyboard".to_owned(), sample(working, 0, 40), ringed),
+            shown("context".to_owned(), sample(working, 0, 74), at_rest),
+            shown("errors".to_owned(), sample(working, 1, 40), at_rest),
+        ])
         .collect()
 }
 
@@ -450,6 +530,10 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
             TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
         ),
     ]
+}
+
+fn shortcut_sheets(theme: &Theme) -> Vec<AnyElement> {
+    vec![Shortcuts::card(theme).into_any_element()]
 }
 
 fn title_bars(theme: &Theme) -> Vec<AnyElement> {
@@ -714,6 +798,7 @@ fn sample_notices() -> [Notice; 3] {
         title: title.to_owned(),
         detail: detail.to_owned(),
         action: action.map(str::to_owned),
+        target: None,
     };
     [
         notice(

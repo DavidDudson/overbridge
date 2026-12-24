@@ -50,7 +50,7 @@ pub enum WatchMark {
     Watching,
     /// The user paused it.
     Paused,
-    /// Nudged as often as allowed and flagged.
+    /// Nudged as often as allowed and flagged, or the last task was not delivered.
     Stuck,
 }
 
@@ -77,7 +77,7 @@ pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMar
             });
             let mark = if is_paused(entry) {
                 WatchMark::Paused
-            } else if stuck {
+            } else if stuck || entry.failure.is_some() {
                 WatchMark::Stuck
             } else {
                 WatchMark::Watching
@@ -417,6 +417,22 @@ mod tests {
             Some("Owner/R#7")
         );
         assert_eq!(find_watch_key(state.watching.as_ref(), "owner/r", 8), None);
+    }
+
+    #[test]
+    fn a_failed_delivery_marks_its_row_stuck() {
+        let failed = WatchEntry {
+            failure: Some("no tab".into()),
+            ..entry("w", 7)
+        };
+        let row: PrFacts = serde_json::from_value(serde_json::json!({
+            "repo": "Owner/R", "number": 7, "title": "t", "url": "u"
+        }))
+        .unwrap();
+        assert_eq!(
+            watch_marks(&state(&[failed]), &[row]),
+            BTreeMap::from([("u".to_owned(), WatchMark::Stuck)])
+        );
     }
 
     #[test]

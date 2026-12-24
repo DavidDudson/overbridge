@@ -89,6 +89,65 @@
       ],
       "type": "string"
     },
+    "ContextUse": {
+      "description": "How full the agent's context window is.",
+      "properties": {
+        "compacted": {
+          "description": "It was compacted not long ago.",
+          "type": "boolean"
+        },
+        "pct": {
+          "description": "0 through 100.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pct",
+        "compacted"
+      ],
+      "type": "object"
+    },
+    "LimitWindow": {
+      "description": "One usage-limit window.",
+      "properties": {
+        "pct": {
+          "description": "The share used, 0 through 100.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resetsAt": {
+          "description": "Epoch ms the window resets.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pct",
+        "resetsAt"
+      ],
+      "type": "object"
+    },
+    "Priority": {
+      "description": "The check-queue class of a workspace's claims.",
+      "properties": {
+        "icon": {
+          "description": "A Nerd Font glyph.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "icon"
+      ],
+      "type": "object"
+    },
     "RepoClaim": {
       "description": "One repo a workspace has claimed.",
       "properties": {
@@ -124,8 +183,19 @@
         "blocked": {
           "type": "boolean"
         },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextUse"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent without a fresh reading."
+        },
         "group": {
-          "description": "The sidebar group's key (`comment-proposals`, `working`, ...); absent from a server that predates it.",
+          "description": "The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.",
           "type": [
             "string",
             "null"
@@ -133,6 +203,23 @@
         },
         "iceboxed": {
           "type": "boolean"
+        },
+        "item": {
+          "description": "The work item's id, such as `#12` or `ENG-12`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Priority"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "repos": {
           "items": {
@@ -150,6 +237,13 @@
             }
           ],
           "description": "The workspace's state machine card; absent from a server that predates it."
+        },
+        "title": {
+          "description": "The work item's title with no id or conventional prefix; absent when none is known.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "turn": {
           "anyOf": [
@@ -391,11 +485,55 @@
         }
       },
       "type": "object"
+    },
+    "UsageLimits": {
+      "description": "Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.",
+      "properties": {
+        "fiveHour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /gui/sidebar`: every workspace the sidebar lists, in its order.",
   "properties": {
+    "limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UsageLimits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent when neither window is known."
+    },
+    "serverVersion": {
+      "description": "The server's version; absent from a server that predates it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "workspaces": {
       "items": {
         "$ref": "#/$defs/SidebarRow"
