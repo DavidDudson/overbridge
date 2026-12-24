@@ -10,10 +10,7 @@
   Write "`copy` now takes `string | (() => Promise<string>)`, so the `Selection`
   at Foo.vue:33 was replaced with `selection.toString()`". A fact and its
   consequence.
-  Never narrate your own investigation or revise a verdict in place. No "I first
-  read this as types-only and was wrong", no "found by typecheck rather than the
-  release notes", no "turned out to be", no "worth flagging", no "I expected X
-  but Y". If an early verdict was wrong, publish the correct one and delete the
+  Never narrate your own investigation or revise a verdict in place. Write none of these: "I first read this as types-only and was wrong", "found by typecheck rather than the release notes", "turned out to be". Nor "worth flagging" or "I expected X but Y". If an early verdict was wrong, publish the correct one and delete the
   wrong one; the draft's history is not content. Same rule as code comments: no
   archeology.
 -->
