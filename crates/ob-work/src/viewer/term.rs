@@ -3,11 +3,11 @@
 //! Those may hold OSC 52 clipboard writes, title changes and cursor movement that must not reach the terminal.
 
 pub(super) const ESC: char = '\u{1b}';
-pub(super) const RESET: &str = "\u{1b}[0m";
+pub(crate) const RESET: &str = "\u{1b}[0m";
 pub(super) const RED: &str = "\u{1b}[31m";
 pub(super) const GREEN: &str = "\u{1b}[32m";
-pub(super) const BOLD: &str = "\u{1b}[1m";
-pub(super) const DIM: &str = "\u{1b}[2m";
+pub(crate) const BOLD: &str = "\u{1b}[1m";
+pub(crate) const DIM: &str = "\u{1b}[2m";
 
 /// Starts a frame that replaces the whole screen: colours reset, no autowrap, every cell blank.
 pub(super) const FRAME_START: &str = "\u{1b}[0m\u{1b}[?7l\u{1b}[2J";
@@ -190,7 +190,7 @@ pub(super) fn sgr_len(text: &str) -> Option<usize> {
 }
 
 /// The text with every escape or control character but the colour sequences removed.
-pub(super) fn sgr_only(text: &str) -> String {
+pub(crate) fn sgr_only(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
 

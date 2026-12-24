@@ -7,7 +7,7 @@ mod data;
 mod input;
 mod marks;
 mod panel_data;
-mod rows;
+pub(crate) mod rows;
 mod select;
 mod session;
 mod step;
@@ -168,22 +168,12 @@ mod tests {
             None
         }
 
-        fn raw(
-            &self,
-            _dir: &Path,
-            _args: &[String],
-            _env: &[(&str, &str)],
-            _limit: Duration,
-        ) -> Option<String> {
+        fn raw(&self, _dir: &Path, _args: &[String], _limit: Duration) -> Option<String> {
             None
         }
 
         fn tree(&self, _dir: &Path) -> Option<String> {
             None
-        }
-
-        fn difft(&self) -> bool {
-            false
         }
     }
 
