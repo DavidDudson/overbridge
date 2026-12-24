@@ -266,6 +266,12 @@ mod tests {
         .unwrap();
 
         assert_eq!(stopped.recv_timeout(LIMIT), Ok(true));
+        drop(input);
+        // the sender goes with the server, after every reply is written
+        assert_eq!(
+            stopped.recv_timeout(LIMIT),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
         assert_eq!(
             String::from_utf8(sink.0.lock().unwrap().clone()).unwrap(),
             ""
