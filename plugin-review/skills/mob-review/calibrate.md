@@ -10,7 +10,7 @@ After reporting, scan **this run** for persona-quality signals and draft fixes t
 - **Confident** (the evidence from this run clearly shows the persona got it wrong, and there is one obvious edit) → **draft the edit**, then list it in the summary with the persona, the evidence, and the line changed.
 - **50/50** (a reasonable reviewer could side with the persona, or the fix could go more than one way) → **don't edit**. Propose the change and let the user decide.
 
-Limit edits to adding an exception, tightening a guard or "Out of lane" entry, or adjusting a severity; don't rewrite a persona's structure. Write the rule as it stands, with no item ids, run history or `(Observed: …)` notes; the evidence goes in this run's summary.
+Keep edits surgical (add an exception, tighten a guard or "Out of lane" entry, adjust a severity); don't rewrite a persona's structure. Write the rule as it stands, with no item ids, run history or `(Observed: …)` notes; the evidence goes in this run's summary.
 
 Signals to look for:
 

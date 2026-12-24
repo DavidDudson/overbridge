@@ -6,4 +6,4 @@ Reviewing needs the diff, the item and the repo, not the conversation that produ
 - **Already in a fresh or short thread** (a review by handle, a session opened to review) → straight to Step 1 (`scope.md`).
 - **User declines** → run anyway. Say once that it will cost several times more, then drop it.
 
-Step 6.3's re-review round costs most, running at the deepest context.
+Step 6.4's re-review round costs most, running at the deepest context.

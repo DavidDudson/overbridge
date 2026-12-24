@@ -1,6 +1,6 @@
 ## Step 3: Spawn the in-scope personas in parallel
 
-Launch **one subagent per in-scope persona, all in a single message** (multiple `Agent` calls), using the `general-purpose` agent type. The plan's `waves` lists the reviewers to start together (`review.max-parallel`, else the root `agent-gate`'s `max-running`, at most the harness's 20): launch the first wave in one message and each next wave as the previous wave's reports come back. 
+Launch **one subagent per in-scope persona, all in a single message** (multiple `Agent` calls), using the `general-purpose` agent type. The plan's `waves` lists the reviewers to start together (`review.max-parallel`, else the root `agent-gate`'s `max-running`, at most the harness's 20): launch the first wave in one message and each next wave as the previous wave's reports come back.
 
 **Agent gate.** overbridge paces subagents across every workspace (root `agent-gate`): an `Agent` call waits while the machine runs its share of subagents or the CPU is busy, so some personas start minutes late. Don't cancel or re-send them. Never skip a persona: a call refused with `overbridge agent gate: waited …` did not run, so spawn it again once the first reports come back.
 
