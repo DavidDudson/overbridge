@@ -55,6 +55,7 @@ paths:
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
 - Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
+- Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
 - Each signature shape has one meaning. Draw it only for that meaning and only with its component: `PaneFrame` brackets (typing goes here), `Hatch` (stop, approve or deny), `ContextGauge` segments (a measured, finite amount) and `StatePlate` (a workspace's state).
 - Add a text/surface pair that must stay readable to `Theme::contrast_checks`; the contrast test and the palette's `Gallery` view (`gallery.rs`, which also lists every token and the frame stats) both read it.
