@@ -13,11 +13,11 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::refresh::Exit;
 use crate::worklist_board::{
-    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, github_rows, is_word_char,
-    key_of, parse_project, project_rows, pull_rows,
+    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_rows,
+    is_word_char, key_of, parse_project, project_rows, pull_rows,
 };
 use crate::worklist_jira::jira_rows;
-use crate::worklist_join::join_rows;
+use crate::worklist_join::{carry_joined, join_rows};
 use crate::worklist_values::Values;
 
 /// A repo's `project-management` block, as the resolved config holds it.
@@ -50,6 +50,8 @@ enum Source {
         columns: Columns,
         scope: Option<Scope>,
         project: Option<Project>,
+        /// Whether to list its PRs, as a ticket system's rows may claim them.
+        list_pulls: bool,
     },
     Jira {
         project: String,
@@ -165,7 +167,16 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             columns: result.columns.clone(),
             scope: pm.scope,
             project,
+            list_pulls: false,
         });
+    }
+
+    if !groups.is_empty() {
+        for source in &mut sources {
+            if let Source::Github { list_pulls, .. } = source {
+                *list_pulls = true;
+            }
+        }
     }
 
     for ((project, filter, site), group) in groups {
@@ -219,6 +230,8 @@ pub struct Read {
     pub failed: Vec<String>,
     /// The open PRs read beside a ticket system's rows.
     pub pulls: Vec<Value>,
+    /// Why a PR or hierarchy read beside the rows failed; each is in `notes` too.
+    pub partial: Vec<String>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -252,6 +265,16 @@ impl Board {
     #[must_use]
     pub const fn is_github(&self) -> bool {
         matches!(self.0, Source::Github { .. })
+    }
+
+    /// The same read with no GitHub call beside a ticket system's, for while GitHub is paused.
+    #[must_use]
+    pub fn without_pulls(mut self) -> Self {
+        if let Source::Jira { slugs, .. } = &mut self.0 {
+            slugs.clear();
+        }
+
+        self
     }
 
     /// The repos whose rows this read supplies.
@@ -313,10 +336,10 @@ pub fn finish_reads(
     }
     let meta = env.meta();
     let previous = previous_rows(&meta.join("worklist.json"));
-    let rows = join_rows(
-        keep_last_good(previous, read.rows, &read.failed),
-        &read.pulls,
-    );
+    let mut fresh = read.rows;
+
+    carry_joined(&mut fresh, &previous, &read.failed);
+    let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
 
@@ -337,6 +360,7 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
             columns,
             scope,
             project,
+            ..
         } => project.as_ref().map_or_else(
             || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
             |pred| project_rows(ctx, pred, slug, repo, columns),
@@ -351,33 +375,58 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
     };
 
     match rows {
-        Ok(rows) => {
-            let mut read = Read {
-                rows,
-                ..Read::default()
-            };
-
-            if let Source::Jira { slugs, .. } = state {
-                for (repo, slug) in slugs {
-                    match pull_rows(ctx, slug, repo) {
-                        Ok(pulls) => read.pulls.extend(pulls),
-                        Err(fail) => read.notes.push(format!("{repo}: {}", why(&fail))),
-                    }
-                }
-            }
-
-            read
-        }
+        Ok(rows) => read_beside(ctx, state, rows),
         Err(fail) => Read {
-            rows: Vec::new(),
             notes: vec![format!("{}: {}", state.name(), why(&fail))],
             failed: match state {
                 Source::Github { repo, .. } => vec![repo.clone()],
                 Source::Jira { repos, .. } => repos.clone(),
             },
-            pulls: Vec::new(),
+            ..Read::default()
         },
     }
+}
+
+/// The rows with what is read beside them; a failure there keeps the rows and adds a note.
+fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>) -> Read {
+    let mut read = Read::default();
+    let mut slugs: Vec<(&str, &str)> = Vec::new();
+
+    match state {
+        Source::Github {
+            repo,
+            slug,
+            project,
+            list_pulls,
+            ..
+        } => {
+            if project.is_some()
+                && let Err(fail) = add_hierarchy(ctx, slug, repo, &mut rows)
+            {
+                read.partial.push(format!("{repo}: {}", why(&fail)));
+            }
+
+            if *list_pulls {
+                slugs.push((repo, slug));
+            }
+        }
+        Source::Jira { slugs: named, .. } => slugs.extend(
+            named
+                .iter()
+                .map(|(repo, slug)| (repo.as_str(), slug.as_str())),
+        ),
+    }
+
+    for (repo, slug) in slugs {
+        match pull_rows(ctx, slug, repo) {
+            Ok(pulls) => read.pulls.extend(pulls),
+            Err(fail) => read.partial.push(format!("{repo}: {}", why(&fail))),
+        }
+    }
+    read.notes.clone_from(&read.partial);
+    read.rows = rows;
+
+    read
 }
 
 /// The line a note gives for a failed read.
@@ -817,6 +866,7 @@ mod tests {
             columns: Columns::new(),
             scope: None,
             project: None,
+            list_pulls: false,
         };
         let jira = Source::Jira {
             slugs: Vec::new(),
@@ -880,6 +930,7 @@ mod tests {
             columns: Columns::new(),
             scope: Some(Scope::All),
             project: None,
+            list_pulls: false,
         };
         let read = read_source(&ctx, &source);
 

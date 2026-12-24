@@ -34,17 +34,77 @@ fn word_before(text: &str, at: usize) -> bool {
         .is_some_and(char::is_alphanumeric)
 }
 
-/// Whether the words just before `at` make what follows a blocker.
-fn after_cue(lower: &str, at: usize) -> bool {
-    let head = lower
-        .get(..at)
-        .unwrap_or("")
-        .trim_end_matches(|ch: char| ch.is_whitespace() || ch == ':');
+/// What may stand between a cue and a key, or between the keys of a list.
+fn punct(ch: char) -> bool {
+    ch.is_whitespace() || ":-*_[](<>\"'`,&".contains(ch)
+}
 
+/// Whether `word` only links the keys of a list, or is one of them.
+fn lists(word: &str) -> bool {
+    matches!(word, "and" | "or")
+        || word.starts_with('#')
+        || word.contains("://")
+        || is_jira_key(&word.to_ascii_uppercase())
+}
+
+fn ends_in_cue(head: &str) -> bool {
     CUES.iter().any(|cue| {
         head.strip_suffix(cue)
             .is_some_and(|rest| !word_before(rest, rest.len()))
     })
+}
+
+/// Whether the words before `at` make what follows a blocker, alone or as one of a list.
+fn after_cue(lower: &str, at: usize) -> bool {
+    let mut head = lower.get(..at).unwrap_or("");
+
+    loop {
+        head = head.trim_end_matches(punct);
+
+        if ends_in_cue(head) {
+            return true;
+        }
+        let split = |ch: char| ch.is_whitespace() || "[](<>,&*".contains(ch);
+        let start = head
+            .char_indices()
+            .rfind(|&(_, ch)| split(ch))
+            .map_or(0, |(found, ch)| found.saturating_add(ch.len_utf8()));
+        let (before, word) = head.split_at(start);
+
+        if !lists(word) {
+            return false;
+        }
+        head = before;
+    }
+}
+
+/// The tickets named right after a cue, each with the bytes of `rest` it ends at.
+fn targets(rest: &str) -> Vec<(usize, &str)> {
+    let mut found = Vec::new();
+    let mut tail = rest.trim_start_matches(punct);
+
+    if tail.len() == rest.len() {
+        return found;
+    }
+
+    loop {
+        let end = tail
+            .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '#' | '-' | '_')))
+            .unwrap_or(tail.len());
+        let (token, after) = tail.split_at(end);
+        let token = token.trim_end_matches(['-', '_']);
+
+        if !(token.starts_with('#') || is_jira_key(&token.to_ascii_uppercase())) {
+            return found;
+        }
+        found.push((rest.len().saturating_sub(after.len()), token));
+        let next = after.trim_start_matches(punct);
+
+        tail = next
+            .strip_prefix("and ")
+            .unwrap_or(next)
+            .trim_start_matches(punct);
+    }
 }
 
 /// Where `text` first names `key` as itself rather than as a blocker.
@@ -120,6 +180,7 @@ fn extend(row: &mut Map<String, Value>, key: &str, more: Vec<Value>) {
 /// What a ticket takes over from the rows and PRs that are it.
 #[derive(Default)]
 struct Joined {
+    labels: Vec<Value>,
     links: Vec<Value>,
     repos: Vec<Value>,
     blocked_by: Vec<Value>,
@@ -142,45 +203,91 @@ fn guesses_of(
     let mut seen = HashSet::new();
     let mut found: Vec<(usize, Value)> = Vec::new();
 
+    let mut blocker = |token: &str| {
+        let key = token
+            .strip_prefix('#')
+            .map_or_else(|| token.to_ascii_uppercase(), |number| key_of(repo, number));
+        let key = aliases.get(&key).cloned().unwrap_or(key);
+        let listed = keys.contains(&key) && !known.contains(&key.as_str());
+
+        (key != own && listed && seen.insert(key.clone())).then_some(key)
+    };
+
     for cue in CUES {
         for (at, _) in lower.match_indices(cue) {
             if word_before(&lower, at) {
                 continue;
             }
-            let rest = body.get(at.saturating_add(cue.len())..).unwrap_or("");
-            let target = rest.trim_start_matches(|ch: char| ch.is_whitespace() || ch == ':');
+            let start = at.saturating_add(cue.len());
 
-            if target.len() == rest.len() {
-                continue;
+            for (end, token) in targets(body.get(start..).unwrap_or("")) {
+                let quote = body.get(at..start.saturating_add(end)).unwrap_or("");
+
+                found.extend(blocker(token).map(|key| (at, json!({ "id": key, "quote": quote }))));
             }
-            let token: String = target
-                .chars()
-                .take_while(|&ch| ch.is_ascii_alphanumeric() || matches!(ch, '#' | '-' | '_'))
-                .collect();
-            let key = token
-                .strip_prefix('#')
-                .map_or_else(|| token.to_ascii_uppercase(), |number| key_of(repo, number));
-            let key = aliases.get(&key).cloned().unwrap_or(key);
-
-            if key == own
-                || !keys.contains(&key)
-                || known.contains(&key.as_str())
-                || !seen.insert(key.clone())
-            {
-                continue;
-            }
-            let end = body
-                .len()
-                .saturating_sub(target.len())
-                .saturating_add(token.len());
-            let quote = body.get(at..end).unwrap_or("");
-
-            found.push((at, json!({ "id": key, "quote": quote })));
         }
     }
     found.sort_by_key(|(at, _)| *at);
 
     found.into_iter().map(|(_, guess)| guess).collect()
+}
+
+/// Points `parent` and `epic` at the ticket an absorbed issue became.
+fn realias(row: &mut Map<String, Value>, own: &str, aliases: &HashMap<String, String>) {
+    for key in ["parent", "epic"] {
+        let Some(ticket) = row
+            .get(key)
+            .and_then(Value::as_str)
+            .and_then(|held| aliases.get(held))
+        else {
+            continue;
+        };
+
+        if ticket == own {
+            row.shift_remove(key);
+        } else {
+            row.insert(key.to_owned(), json!(ticket));
+        }
+    }
+}
+
+/// Gives a fresh ticket what it had from the repos whose read failed, as their rows were never cached apart.
+pub(crate) fn carry_joined(rows: &mut [Value], previous: &[Value], failed: &[String]) {
+    let of_failed = |key: &str| {
+        key.split_once('#')
+            .is_some_and(|(repo, _)| failed.iter().any(|func| func == repo))
+    };
+
+    for row in rows {
+        let Some(held) = previous
+            .iter()
+            .find(|held| is_jira_key(text(held, "id")) && text(held, "id") == text(row, "id"))
+        else {
+            continue;
+        };
+        let links: Vec<Value> = list(held, "links")
+            .iter()
+            .filter(|link| of_failed(text(link, "id")))
+            .cloned()
+            .collect();
+        let Value::Object(fields) = row else {
+            continue;
+        };
+
+        if links.is_empty() {
+            continue;
+        }
+        let blockers = list(held, "blockedBy")
+            .iter()
+            .filter(|key| key.as_str().is_some_and(of_failed))
+            .cloned()
+            .collect();
+
+        extend(fields, "blockedBy", blockers);
+        extend(fields, "labels", list(held, "labels").to_vec());
+        extend(fields, "repos", list(held, "repos").to_vec());
+        extend(fields, "links", links);
+    }
 }
 
 /// The rows with each ticket once. `pulls` are the open PRs read beside the rows of a ticket system.
@@ -214,6 +321,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
         into.links
             .extend(list(&row, "pulls").iter().map(|pull| pull_link(repo, pull)));
         into.repos.push(json!(repo));
+        into.labels.extend(list(&row, "labels").iter().cloned());
         into.blocked_by
             .extend(list(&row, "blockedBy").iter().cloned());
         aliases.insert(key, ticket.to_owned());
@@ -258,6 +366,8 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
                         .map(|key| json!(key))
                         .collect();
                 }
+                realias(fields, &own, &aliases);
+                extend(fields, "labels", into.labels);
                 extend(fields, "repos", into.repos);
                 extend(fields, "links", own_pulls);
                 extend(fields, "links", into.links);
@@ -356,5 +466,59 @@ mod tests {
         assert_eq!(out[2]["guesses"], want);
         assert_eq!(out[2].get("text"), None);
         assert_eq!(out[2]["blockedBy"], json!([]));
+    }
+
+    #[test]
+    fn a_blocker_in_a_list_keeps_its_row() {
+        for body in [
+            "Blocked by:\n- ENG-1",
+            "Blocked by [ENG-1]",
+            "**Blocked by:** ENG-1",
+            "Blocked by https://x.test/browse/ENG-1",
+            "Blocked by ENG-2 and ENG-1",
+        ] {
+            let tickets = ["ENG-1", "ENG-2"];
+
+            assert_eq!(ticket_of(&[body], &tickets), None, "{body}");
+        }
+    }
+
+    #[test]
+    fn a_listed_blocker_is_a_guess_each() {
+        let found: Vec<&str> = targets(": ENG-1, ENG-2 and #3 too")
+            .into_iter()
+            .map(|(_, token)| token)
+            .collect();
+
+        assert_eq!(found, ["ENG-1", "ENG-2", "#3"]);
+    }
+
+    #[test]
+    fn children_of_a_joined_issue_follow_it_and_its_labels_move() {
+        let rows = vec![
+            json!({"repo":"ENG","id":"ENG-1","labels":[]}),
+            json!({"repo":"app","id":"5","title":"ENG-1 fix","labels":["urgent"]}),
+            json!({"repo":"app","id":"6","title":"child","parent":"app#5","labels":[]}),
+        ];
+
+        let joined = join_rows(rows, &[]);
+
+        assert_eq!(
+            (&joined[0]["labels"], &joined[1]["parent"]),
+            (&json!(["urgent"]), &json!("ENG-1"))
+        );
+    }
+
+    #[test]
+    fn a_failed_repo_keeps_what_it_gave_the_ticket() {
+        let held = json!({"id":"ENG-1","links":[{"kind":"issue","id":"app#5","url":"u"}],"blockedBy":["app#4"]});
+        let mut rows = vec![json!({"id":"ENG-1","blockedBy":[]})];
+
+        carry_joined(&mut rows, &[held], &["app".to_owned()]);
+
+        assert_eq!(
+            (&rows[0]["links"][0]["id"], &rows[0]["blockedBy"]),
+            (&json!("app#5"), &json!(["app#4"]))
+        );
     }
 }

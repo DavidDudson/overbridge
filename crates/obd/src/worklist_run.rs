@@ -106,12 +106,18 @@ impl WorklistHandle {
 impl Inner {
     /// One board read on a blocking thread; a failed one is an error, so the cache serves the earlier read.
     async fn read(self: Arc<Self>, board: Board, force: bool) -> Result<Read, String> {
+        let paused = self.gate.message().filter(|_| !force);
+
         if board.is_github()
-            && !force
-            && let Some(why) = self.gate.message()
+            && let Some(why) = paused
         {
             return Err(why);
         }
+        let board = if paused.is_some() {
+            board.without_pulls()
+        } else {
+            board
+        };
         let env = self.env.clone();
         let github = board.is_github();
         let read = tokio::task::spawn_blocking(move || {
@@ -127,6 +133,10 @@ impl Inner {
         })
         .await
         .map_err(|err| err.to_string())?;
+
+        for why in &read.partial {
+            let _seen = self.gate.observe(why, RateBudget::Core);
+        }
 
         if read.failed.is_empty() {
             return Ok(read);
@@ -180,6 +190,7 @@ impl Inner {
                     notes: vec![note],
                     failed: repos,
                     pulls: Vec::new(),
+                    partial: Vec::new(),
                 }
             }
         }

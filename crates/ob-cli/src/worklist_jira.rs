@@ -39,14 +39,19 @@ struct Info {
     kind: Option<String>,
     parent: Option<String>,
     subtask: bool,
+    /// The type's `hierarchyLevel`: -1 subtask, 0 task, 1 epic, above that an initiative.
+    tier: Option<i64>,
 }
 
 impl Info {
-    /// The level from the issue type and its `subtask` flag.
+    /// The level from the type's place in the hierarchy, else its name and `subtask` flag.
     fn level(&self) -> &'static str {
         let kind = self.kind.as_deref().unwrap_or("").to_lowercase();
 
         match kind.as_str() {
+            _ if self.tier.is_some_and(|tier| tier >= 2) => "initiative",
+            _ if self.tier == Some(1) => "epic",
+            _ if self.tier == Some(-1) => "subtask",
             "initiative" => "initiative",
             "epic" => "epic",
             "sub-task" | "subtask" => "subtask",
@@ -56,9 +61,7 @@ impl Info {
     }
 
     fn is_epic(&self) -> bool {
-        self.kind
-            .as_deref()
-            .is_some_and(|key_k| key_k.eq_ignore_ascii_case("epic"))
+        self.level() == "epic"
     }
 
     fn parent_key(&self) -> Option<&str> {
@@ -87,6 +90,9 @@ fn info_of(issue: &Value) -> Result<Info, Fail> {
             .and_then(|obj| obj.get("subtask"))
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        tier: kind_obj
+            .and_then(|obj| obj.get("hierarchyLevel"))
+            .and_then(Value::as_i64),
     })
 }
 
@@ -123,9 +129,17 @@ fn parse_ticket(text: &str) -> Option<Info> {
             .unwrap_or(false)
     });
 
+    let tier = ["issuetype", "issueType"].iter().find_map(|key| {
+        fields
+            .get(*key)
+            .and_then(|kind| kind.get("hierarchyLevel"))
+            .and_then(Value::as_i64)
+    });
+
     Some(Info {
         key,
         subtask,
+        tier,
         summary: Some(
             fields
                 .get("summary")
@@ -147,6 +161,10 @@ fn ticket_json(info: &Info) -> String {
 
     if info.subtask {
         kind.insert("subtask".to_owned(), json!(true));
+    }
+
+    if let Some(tier) = info.tier {
+        kind.insert("hierarchyLevel".to_owned(), json!(tier));
     }
 
     json!({
@@ -434,7 +452,12 @@ fn plain_text(node: &Value, out: &mut String) {
                 plain_text(content, out);
             }
 
-            if obj.get("type").and_then(Value::as_str) == Some("paragraph") {
+            let kind = obj.get("type").and_then(Value::as_str);
+
+            if matches!(
+                kind,
+                Some("paragraph" | "heading" | "codeBlock" | "hardBreak")
+            ) {
                 out.push('\n');
             }
         }

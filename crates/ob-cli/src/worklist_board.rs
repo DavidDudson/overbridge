@@ -309,7 +309,7 @@ impl Scope {
 const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} blockedBy(first:20){nodes{number state}}";
 
 /// What an issue's place in the hierarchy, its PRs and its description are read from.
-const HIERARCHY_FIELDS: &str = "body issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body}}";
+const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
 
 /// `boardQuery`.
 fn board_query(scope: Scope) -> String {
@@ -451,11 +451,29 @@ fn has_grandchildren(issue: &Value) -> bool {
 }
 
 fn is_epic(issue: &Value) -> Result<bool, Fail> {
-    Ok(type_of(issue)?.as_deref() == Some("epic") || has_grandchildren(issue))
+    Ok(match type_of(issue)?.as_deref() {
+        Some("epic") => true,
+        Some("initiative") => false,
+        _ => has_grandchildren(issue),
+    })
+}
+
+fn is_initiative(issue: &Value) -> Result<bool, Fail> {
+    Ok(type_of(issue)?.as_deref() == Some("initiative"))
+}
+
+fn repo_of(node: &Value) -> Option<&str> {
+    node.pointer("/repository/nameWithOwner")
+        .and_then(Value::as_str)
+}
+
+/// Whether `node` is in another repo than `issue`, so this repo's name cannot key it.
+fn elsewhere(issue: &Value, node: &Value) -> bool {
+    matches!((repo_of(issue), repo_of(node)), (Some(own), Some(other)) if own != other)
 }
 
 fn level_of(issue: &Value, under_task: bool) -> Result<&'static str, Fail> {
-    Ok(if type_of(issue)?.as_deref() == Some("initiative") {
+    Ok(if is_initiative(issue)? {
         "initiative"
     } else if is_epic(issue)? {
         "epic"
@@ -488,14 +506,20 @@ fn initiative_of(issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
 fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
     let parent = member(Some(issue), "parent")?;
     let parent_is_epic = parent.map(is_epic).transpose()?.unwrap_or(false);
-    let level = level_of(issue, parent.is_some() && !parent_is_epic)?;
+    let parent_is_initiative = parent.map(is_initiative).transpose()?.unwrap_or(false);
+    let under_task = parent.is_some() && !parent_is_epic && !parent_is_initiative;
+    let level = level_of(issue, under_task)?;
     let mut fields = vec![("level", json!(level))];
-    // a grandparent has sub-issues with their own, so it is an epic
+    // a grandparent has sub-issues with their own, so it is an epic unless its type says initiative
     let epic = match parent {
-        _ if level == "epic" || level == "initiative" => None,
+        _ if level == "epic" || level == "initiative" || parent_is_initiative => None,
         Some(parent) if parent_is_epic => Some(parent),
-        _ => member(parent, "parent")?,
-    };
+        _ => match member(parent, "parent")? {
+            Some(above) if !is_initiative(above)? => Some(above),
+            _ => None,
+        },
+    }
+    .filter(|epic| !elsewhere(issue, epic));
 
     if let Some(epic) = epic {
         fields.push(("epic", json!(key_of(repo, &id_of(epic.get("number"))?))));
@@ -517,7 +541,13 @@ fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fa
     if !pulls.is_empty() {
         let pulls = pulls
             .iter()
-            .map(|pull| pull_json(repo, pull))
+            .map(|pull| {
+                let other = repo_of(pull)
+                    .filter(|_| elsewhere(issue, pull))
+                    .and_then(|slug| slug.rsplit('/').next());
+
+                pull_json(other.unwrap_or(repo), pull)
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         fields.push(("pulls", Value::Array(pulls)));
@@ -579,7 +609,12 @@ pub fn pull_rows(ctx: &Ctx<'_>, slug: &str, repo: &str) -> Rows {
 }
 
 /// Reads the hierarchy of a project board's issues, which `gh project item-list` does not give.
-fn add_hierarchy(ctx: &Ctx<'_>, slug: &str, repo: &str, rows: &mut [Value]) -> Result<(), Fail> {
+pub(crate) fn add_hierarchy(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    repo: &str,
+    rows: &mut [Value],
+) -> Result<(), Fail> {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
 
     for chunk in rows.chunks_mut(50) {
@@ -619,6 +654,7 @@ fn add_hierarchy(ctx: &Ctx<'_>, slug: &str, repo: &str, rows: &mut [Value]) -> R
                 continue;
             };
             let parent = member(Some(issue), "parent")?
+                .filter(|parent| !elsewhere(issue, parent))
                 .map(|parent| id_of(parent.get("number")))
                 .transpose()?;
             let fields = hierarchy(repo, issue)?;
@@ -693,7 +729,9 @@ fn rows_from_graphql(
             ("updatedAt", json!(required_str(count.get("updatedAt"))?)),
         ];
 
-        if let Some(parent) = member(Some(count), "parent")? {
+        if let Some(parent) =
+            member(Some(count), "parent")?.filter(|parent| !elsewhere(count, parent))
+        {
             fields.push(("parent", json!(key_of(repo, &id_of(parent.get("number"))?))));
         }
         fields.extend(hierarchy(repo, count)?);
@@ -893,17 +931,13 @@ pub fn project_rows(
         )));
     }
 
-    let mut rows = rows_from_project(
+    rows_from_project(
         &parse(&row.stdout)?,
         slug,
         repo,
         board.statuses.as_deref(),
         columns,
-    )?;
-
-    add_hierarchy(ctx, slug, repo, &mut rows)?;
-
-    Ok(rows)
+    )
 }
 
 /// `rowsFromProject`.
@@ -1066,12 +1100,28 @@ mod tests {
         let board = parse_project("acme/3", None, None).unwrap();
 
         let rows = with_gh(&gh, |ctx| {
-            project_rows(ctx, &board, "acme/app", "app", &Columns::new()).unwrap()
+            let mut rows = project_rows(ctx, &board, "acme/app", "app", &Columns::new()).unwrap();
+
+            add_hierarchy(ctx, "acme/app", "app", &mut rows).unwrap();
+            rows
         });
         let read = ["level", "parent", "epic", "epicTitle"]
             .map(|key| rows[0].get(key).and_then(Value::as_str));
 
         assert_eq!(read, ["task", "app#2", "app#2", "E"].map(Some));
+    }
+
+    #[test]
+    fn a_parent_in_another_repo_or_an_initiative_is_not_the_epic() {
+        for parent in [
+            json!({"number":2,"issueType":{"name":"Epic"},"repository":{"nameWithOwner":"acme/lib"}}),
+            json!({"number":2,"issueType":{"name":"Initiative"},"subIssues":{"nodes":[{"subIssuesSummary":{"total":1}}]}}),
+        ] {
+            let issue = json!({"repository":{"nameWithOwner":"acme/app"},"parent":parent});
+            let fields = hierarchy("app", &issue).unwrap();
+
+            assert!(fields.iter().all(|(key, _)| *key != "epic"), "{parent}");
+        }
     }
 
     #[test]
