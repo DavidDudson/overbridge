@@ -223,6 +223,7 @@ impl DiffPane {
     /// Shows a new diff in the current mode, from the top.
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
         self.syntax.clear();
+        self.listing = None;
         self.state = DiffState::new(files, self.state.mode());
     }
 
@@ -949,6 +950,20 @@ mod tests {
             ),
             (Some(1), KeyOutcome::Consumed, None, Some(1), false)
         );
+    }
+
+    #[test]
+    fn new_files_close_the_list_so_its_cursor_cannot_land_on_another_file() {
+        let mut pane = DiffPane::new(
+            vec![file("a.rs", "x")],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.pick(Pick::List);
+
+        pane.set_files(vec![file("0.rs", "x"), file("a.rs", "x")]);
+
+        assert_eq!(pane.listing(), None);
     }
 
     #[test]

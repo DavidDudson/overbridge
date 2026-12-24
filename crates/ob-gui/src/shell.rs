@@ -1444,6 +1444,8 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.switch_scope(workspace, scope);
+        self.focus_top(false);
+        self.focus_turns(false);
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -1459,6 +1461,8 @@ impl Shell {
         if let Some(pane) = self.diffs.get(workspace) {
             pane.pick(pick);
         }
+        self.focus_top(false);
+        self.focus_turns(false);
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -1822,6 +1826,7 @@ impl Shell {
             pane.resized(Size {
                 width: u32::from(window.viewport_size().width),
                 height: u32::from(window.viewport_size().height)
+                    .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(DIFF_HEADER))
                     .saturating_sub(u32::from(above)),
             });
