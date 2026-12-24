@@ -20,6 +20,8 @@ use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
 
 mod changed_run;
 mod pre_commit;
+#[cfg(test)]
+mod tests;
 
 use changed_run::Runner;
 
