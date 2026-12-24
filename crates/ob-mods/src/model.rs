@@ -116,7 +116,7 @@ pub(crate) fn marketplace_entries(dir: &Path, fix: &str) -> Res<Vec<Entry>> {
     };
     let parsed: Value = serde_json::from_str(&text).map_err(|err| {
         Fail::new(format!(
-            "{} is not valid JSON ({err}); {fix}",
+            "{} is not valid JSON ({err}). {fix}",
             file.display()
         ))
     })?;

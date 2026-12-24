@@ -5,7 +5,7 @@ Claude will ask before starting app's .mcp.json servers
 warning: could not load the Claude Code mods: @ROOT@/config.yml:
   agent: expected one of claude (got "nope")
 app: cannot read overbridge.yml for agent.approvals (@ROOT@/config.yml:
-  agent: expected one of claude (got "nope")); its repo file is left out of the approvals
+  agent: expected one of claude (got "nope")). Its repo file is left out of the approvals
 warning: @ROOT@/config.yml:
   agent: expected one of claude (got "nope")
 app's ide is left out of the file links in CLAUDE.md
@@ -18,7 +18,7 @@ Claude will ask before starting app's .mcp.json servers
 warning: could not load the Claude Code mods: @ROOT@/config.yml:
   agent: expected one of claude (got "nope")
 app: cannot read overbridge.yml for agent.approvals (@ROOT@/config.yml:
-  agent: expected one of claude (got "nope")); its repo file is left out of the approvals
+  agent: expected one of claude (got "nope")). Its repo file is left out of the approvals
 warning: @ROOT@/config.yml:
   agent: expected one of claude (got "nope")
 app's ide is left out of the file links in CLAUDE.md
@@ -31,7 +31,7 @@ Claude will ask before starting app's .mcp.json servers
 warning: could not load the Claude Code mods: @ROOT@/config.yml:
   agent: expected one of claude (got "nope")
 app: cannot read overbridge.yml for agent.approvals (@ROOT@/config.yml:
-  agent: expected one of claude (got "nope")); its repo file is left out of the approvals
+  agent: expected one of claude (got "nope")). Its repo file is left out of the approvals
 warning: @ROOT@/config.yml:
   agent: expected one of claude (got "nope")
 app's ide is left out of the file links in CLAUDE.md

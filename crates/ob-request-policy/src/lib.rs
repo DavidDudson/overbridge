@@ -97,11 +97,11 @@ const PROGRAMS: [(&str, &str); 10] = [
     ),
     (
         "make gmake just npm npx pnpm pnpx yarn corepack cargo go gradle gradlew mvn mvnw nx turbo vitest jest tsc pytest rake bundle bundler cmake ninja meson task mise bazel buck2 pip pip3 poetry uv uvx pipx gem composer dotnet nix-shell",
-        "a build or task runner runs code the repository defines: use overbridge check",
+        "a build or task runner runs code the repository defines. Use overbridge check",
     ),
     (
         "sed vi vim nvim view emacs nano ed ex less more man pico micro hx",
-        "it can run a command from inside (sed e, an editor or pager escape): use the Edit tool",
+        "it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool",
     ),
     (
         "ssh scp sftp ssh-add ssh-agent ssh-keygen sshpass rsync nc ncat netcat socat telnet docker podman nerdctl lxc machinectl",
@@ -109,7 +109,7 @@ const PROGRAMS: [(&str, &str); 10] = [
     ),
     (
         "nix-build nix-env nix-instantiate nix-store home-manager nixos-rebuild darwin-rebuild tmux screen zellij byobu systemctl xdg-open gio open",
-        "it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it",
+        "it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it",
     ),
     (
         "sqlite sqlite3 cpio",
@@ -275,7 +275,7 @@ fn git_verdict(args: &[String]) -> Verdict {
     while let Some(arg) = args.get(at).filter(|arg| arg.starts_with('-')) {
         if !GIT_GLOBAL_OK.contains(&arg.as_str()) {
             return deny(format!(
-                "git option {arg} changes configuration, the repository or helper programs: set the request's cwd instead"
+                "git option {arg} changes configuration, the repository or helper programs. Set the request's cwd instead"
             ));
         }
         at = at.saturating_add(1);
@@ -474,7 +474,7 @@ pub fn program_verdict(argv: &[String]) -> Verdict {
             .any(|name| PRIVILEGE.contains(&name.as_str()))
     }) {
         return Verdict::Manual(
-            "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+            "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
                 .to_owned(),
         );
     }

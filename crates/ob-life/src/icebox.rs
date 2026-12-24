@@ -88,7 +88,7 @@ fn refuse(
 
     if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Err(Failure::say(format!(
-            "{ws} is an orchestration tab; it cannot be iceboxed"
+            "{ws} is an orchestration tab. It cannot be iceboxed"
         )));
     }
     if is_removing(record, ctx.now_ms) {
@@ -107,12 +107,12 @@ fn refuse(
         Ok(())
     } else if keeps_commits {
         Err(Failure::say(format!(
-            "{ws} has uncommitted changes in {}; commit first",
+            "{ws} has uncommitted changes in {}. Commit first",
             unsaved.join(", ")
         )))
     } else {
         Err(Failure::say(format!(
-            "{ws} has uncommitted changes or unpushed commits in {}; commit and push first",
+            "{ws} has uncommitted changes or unpushed commits in {}. Commit and push first",
             unsaved.join(", ")
         )))
     }
@@ -373,7 +373,7 @@ fn refuse_ignored_loss(
         .map_or_default(|rest| format!(" and {rest} more"));
 
     Err(Failure::say(format!(
-        "{ws}: --drop-worktree would delete ignored files git does not track: {shown}{more}; move them out, or list them in icebox.prune and pass --prune"
+        "{ws}: --drop-worktree would delete ignored files git does not track: {shown}{more}. Move them out, or list them in icebox.prune and pass --prune"
     )))
 }
 
@@ -588,7 +588,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ""
     };
     let next = format!(
-        "`overbridge thaw {ws}` was run{recreated}; check each PR and branch, then carry on"
+        "`overbridge thaw {ws}` was run{recreated}. Check each PR and branch, then continue"
     );
     let path = freeze(
         ctx,
@@ -607,7 +607,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         },
     )?;
 
-    drop(writeln!(ctx.out, "iceboxed {ws}; handoff at {path}"));
+    drop(writeln!(ctx.out, "iceboxed {ws}. The handoff is at {path}"));
 
     Ok(())
 }

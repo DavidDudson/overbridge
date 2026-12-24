@@ -434,7 +434,7 @@ impl Pane {
 
         if host.is_orchestration(scene.own) {
             self.footer = error(format!(
-                "{} is an orchestration tab; only a workspace can be frozen",
+                "{} is an orchestration tab. Only a workspace can be frozen",
                 scene.own
             ));
 

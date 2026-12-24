@@ -469,8 +469,8 @@ fn outcome(env: &Env, args: &[&str]) -> (Exit, String, String) {
 }
 
 #[rstest]
-#[case::no_workspace(&["web"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
-#[case::empty_workspace(&["--ws", "", "web"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
+#[case::no_workspace(&["web"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
+#[case::empty_workspace(&["--ws", "", "web"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
 #[case::unknown_workspace(&["--ws", "nope"], "overbridge: no workspace 'nope'\n")]
 #[case::unknown_flag(&["--ws", "ws1", "--bogus"], "overbridge: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\n")]
 #[case::missing_value(&["--ws"], "overbridge: Option '--ws <value>' argument missing\n")]

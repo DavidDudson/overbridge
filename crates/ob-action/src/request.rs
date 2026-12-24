@@ -19,6 +19,8 @@ pub enum Action {
     /// Restarts on the handoff, resuming the session.
     Relaunch,
     Send,
+    /// Puts a signed ship request in a workspace's inbox; its agent runs it without asking (a human decision). obd does it itself: no command does.
+    ShipRequest,
     /// A human decision, on a pending request the user was shown.
     RequestApprove,
     /// A human decision, on a pending request the user was shown.
@@ -57,7 +59,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 29] = [
+const ALL: [Action; 30] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -65,6 +67,7 @@ const ALL: [Action; 29] = [
     Action::Thaw,
     Action::Relaunch,
     Action::Send,
+    Action::ShipRequest,
     Action::RequestApprove,
     Action::RequestDeny,
     Action::ProposalApply,
@@ -106,6 +109,7 @@ impl Action {
             Self::Thaw => "thaw",
             Self::Relaunch => "relaunch",
             Self::Send => "send",
+            Self::ShipRequest => "ship-request",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
             Self::ProposalApply => "proposal-apply",
@@ -136,7 +140,8 @@ impl Action {
     pub const fn needs_human(self) -> bool {
         matches!(
             self,
-            Self::RequestApprove
+            Self::ShipRequest
+                | Self::RequestApprove
                 | Self::RequestDeny
                 | Self::ProposalApply
                 | Self::ProposalReject
@@ -449,6 +454,7 @@ fn top_args(
         | Action::Thaw
         | Action::Relaunch
         | Action::Send
+        | Action::ShipRequest
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -643,6 +649,7 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::Thaw
         | Action::Relaunch
         | Action::Send
+        | Action::ShipRequest
         | Action::Model
         | Action::Next => {
             vec![action.name().to_owned()]
@@ -685,6 +692,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Model => model_args(args, &mut line)?,
         Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
+        Action::ShipRequest => {
+            only(args, &["workspace"])?;
+            line.push(word(args, "workspace")?.to_owned());
+        }
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -968,6 +979,7 @@ mod tests {
     #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
+    #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
@@ -1136,6 +1148,7 @@ mod tests {
     fn a_human_action_is_never_forwarded_from_words() {
         let words = ["request-deny", "ab12", "d1"].map(str::to_owned);
         assert_eq!(from_words(&words), None);
+        assert_eq!(from_words(&["ship-request", "w1"].map(str::to_owned)), None);
     }
 
     #[rstest]

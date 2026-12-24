@@ -277,7 +277,7 @@
  "empty": [
   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Frozen \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    age  claims                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
-  "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing frozen; press z in a workspace's sidebar to freeze it               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing frozen. Press z in a workspace's sidebar to freeze it               \u001b[0m \u001b[38;5;245m│\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",

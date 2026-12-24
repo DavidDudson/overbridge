@@ -126,7 +126,7 @@ fn refusal(ctx: &Ctx<'_>, state: &Value, ws: &str, on: &str) -> Result<Option<St
     {
         if name.as_str() == Some(ws) {
             return Ok(Some(format!(
-                "{on} is itself waiting on {ws}: a cycle would never thaw"
+                "{on} is itself waiting on {ws}. A cycle would never thaw"
             )));
         }
         at = waits_on(all.get(&js_text(&name)))?;
@@ -219,7 +219,7 @@ fn on_workspace(ctx: &mut Ctx<'_>, ws: &str, on: &str) -> Result<(), Failure> {
     }
     let (blocker, label) = blocker_of(&read_workspace(ctx, &on)?, &on)?;
     let next = format!(
-        "You are blocked on {label}; overbridge thaws you when it merges. If you were thawed by hand, check whether it has, then carry on"
+        "You are blocked on {label}. overbridge thaws you when it merges. If you were thawed by hand, check if it has merged. Then continue"
     );
     let path = freeze(
         ctx,
@@ -236,7 +236,7 @@ fn on_workspace(ctx: &mut Ctx<'_>, ws: &str, on: &str) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "blocked {ws} on {on}; handoff at {path}; it thaws when {on} merges"
+        "blocked {ws} on {on}. The handoff is at {path}. It thaws when {on} merges"
     ));
 
     Ok(())
@@ -332,12 +332,12 @@ fn open_pr(ctx: &Ctx<'_>, on: &PrBlocker) -> Result<GhItem, Failure> {
         Read::Item(item) => *item,
         Read::Missing => {
             return Err(Failure::say(format!(
-                "{name} does not exist; check the reference and try again"
+                "{name} does not exist. Check the reference and try again"
             )));
         }
         Read::Unread => {
             return Err(Failure::say(format!(
-                "{name} could not be read from GitHub; check the reference and try again"
+                "{name} could not be read from GitHub. Check the reference and try again"
             )));
         }
     };
@@ -356,13 +356,13 @@ fn open_pr(ctx: &Ctx<'_>, on: &PrBlocker) -> Result<GhItem, Failure> {
 fn on_pr(ctx: &mut Ctx<'_>, ws: &str, reference: &str) -> Result<(), Failure> {
     let Some(on) = parse_pr_blocker(reference) else {
         return Err(Failure::say(format!(
-            "not a PR: '{reference}'; pass owner/name#number or a GitHub PR URL"
+            "not a PR: '{reference}'. Pass owner/name#number or a GitHub PR URL"
         )));
     };
 
     if !watch_enabled(ctx)? {
         return Err(Failure::say(
-            "the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace; turn it on, or wait on the PR by hand",
+            "the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace. Turn it on, or wait on the PR by hand",
         ));
     }
     let state = state_of(ctx)?;
@@ -391,7 +391,7 @@ fn on_pr(ctx: &mut Ctx<'_>, ws: &str, reference: &str) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "blocked {ws} on {reference}; handoff at {path}; the watch thaws it when that PR merges, or its CI fails or it conflicts"
+        "blocked {ws} on {reference}. The handoff is at {path}. The watch thaws it when that PR merges, its CI fails or it conflicts"
     ));
 
     Ok(())

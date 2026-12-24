@@ -255,7 +255,7 @@ pub fn categories(entries: &[TurnEntry], width: usize, height: usize) -> Vec<Str
     }
 
     out.push(dim(&fit(
-        "t back to turns · tokens are context plus output; running turns have none yet",
+        "t back to turns · tokens are context plus output. Running turns have none yet",
         width,
     )));
     out.truncate(height);

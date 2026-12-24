@@ -144,7 +144,7 @@ fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
             // the count tells a rewrite that kept every patch (drops 0) from one that lost work
             layer.drops = drop_count(git, branch).unwrap_or(0);
             layer.stop = Some(format!(
-                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally): ask which side is right",
+                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally). Ask which side is right",
                 layer.drops
             ));
         }
@@ -156,7 +156,7 @@ fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
                 "behind origin"
             };
 
-            layer.stop = Some(format!("{} is {what}: run with --fix", layer.branch));
+            layer.stop = Some(format!("{} is {what}. Run with --fix", layer.branch));
         }
         Action::NotPushed | Action::Keep => {}
     }
@@ -511,7 +511,7 @@ mod tests {
             dry.first().map(word_and_stop),
             Some((
                 "fast-forward",
-                Some("lower is behind origin: run with --fix")
+                Some("lower is behind origin. Run with --fix")
             ))
         );
         assert!(judged(&ws, true).iter().all(|line| line.stop.is_none()));
@@ -525,7 +525,7 @@ mod tests {
 
         assert_eq!(
             dry.first().and_then(|line| line.stop.as_deref()),
-            Some("lower is behind origin: run with --fix")
+            Some("lower is behind origin. Run with --fix")
         );
         assert_eq!(
             fixed
@@ -557,7 +557,7 @@ mod tests {
             judged(&ws, false)
                 .first()
                 .and_then(|line| line.stop.clone()),
-            Some("lower is missing locally: run with --fix".to_owned())
+            Some("lower is missing locally. Run with --fix".to_owned())
         );
         assert_eq!(
             judged(&ws, true)
@@ -580,7 +580,7 @@ mod tests {
         assert_eq!(
             layer.stop.as_deref(),
             Some(
-                "lower and origin/lower have diverged (1 origin commits have no equal patch locally): ask which side is right"
+                "lower and origin/lower have diverged (1 origin commits have no equal patch locally). Ask which side is right"
             )
         );
     }

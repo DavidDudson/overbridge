@@ -8,15 +8,15 @@ use serde_json::Value as Json;
 const BRIEF: &str = include_str!("brief.md");
 const ORCHESTRATOR: &str = include_str!("orchestrator.md");
 
-const FINISH_LOCAL_REVIEW: &str = "- When the work is done, committed and not yet shipped, mark it with the `local_review_ready` tool and a one-line\n  summary, mark its riskiest chunks with `local_review_risk`, then end the turn: the user reviews it from the sidebar.\n  Do not ask whether to ship it.\n- When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask";
+const FINISH_LOCAL_REVIEW: &str = "- When the work is done, committed and not yet shipped, mark it with the `local_review_ready` tool and a one-line\n  summary, mark its riskiest chunks with `local_review_risk`, then end the turn. The user reviews it from the sidebar.\n  Do not ask whether to ship it.\n- When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask";
 
-const FINISH_ASK_ONLY: &str = "- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask";
+const FINISH_ASK_ONLY: &str = "- When you need the user, such as for a choice, a plan to approve, a decision to ship a PR, or how to continue, ask";
 
-const CHECK_WAKE_ON: &str = "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends:\n  end your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).";
+const CHECK_WAKE_ON: &str = "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends.\n  End your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).";
 
 const CHECK_WAKE_OFF: &str = "If it cannot start in time, it gives up with exit 75.";
 
-pub const ORCHESTRATOR_LAUNCH_PROMPT: &str = "Run `overbridge prs triage` and show me its table. If it has `pickup` rows, ask me with AskUserQuestion (multiSelect) which to pick up, then start a workspace for each one I choose, as your brief says for a PR. Silenced, claimed, watched and waiting rows need nothing; an `unregistered` row names a repo to register first. Then stop.";
+pub const ORCHESTRATOR_LAUNCH_PROMPT: &str = "Run `overbridge prs triage` and show me its table. If it has `pickup` rows, ask me with AskUserQuestion (multiSelect) which to pick up, then start a workspace for each one I choose, as your brief says for a PR. Silenced, claimed, watched and waiting rows need nothing. An `unregistered` row names a repo to register first. Then stop.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GhRepo {
@@ -126,17 +126,17 @@ pub fn approvals_section(set: Approvals) -> String {
         (
             "agent-files",
             "agent files",
-            "Agent files (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`): propose each change with `propose_add`; never apply it yourself.",
+            "Agent files (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`): propose each change with `propose_add`. Never apply it yourself.",
         ),
         (
             "readmes",
             "READMEs and changelogs",
-            "READMEs and changelogs: propose each change with `propose_add`; never apply it yourself.",
+            "READMEs and changelogs: propose each change with `propose_add`. Never apply it yourself.",
         ),
         (
             "docs",
             "docs",
-            "Docs (`docs/`, doc-site pages, other markdown): propose each change with `propose_add`; never apply it yourself.",
+            "Docs (`docs/`, doc-site pages, other markdown): propose each change with `propose_add`. Never apply it yourself.",
         ),
         (
             "comments",

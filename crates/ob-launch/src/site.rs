@@ -179,7 +179,7 @@ impl SiteFiles {
     pub const fn package_warning(&self) -> Option<&'static str> {
         if self.package.is_none() {
             Some(
-                "warning: cannot find the overbridge package (set OVERBRIDGE_PACKAGE); this workspace loads no overbridge plugins",
+                "warning: cannot find the overbridge package, so this workspace loads no overbridge plugins. Set OVERBRIDGE_PACKAGE.",
             )
         } else {
             None

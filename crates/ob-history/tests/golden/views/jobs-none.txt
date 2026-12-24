@@ -1,1 +1,1 @@
-no job runs recorded yet: the server records each periodic pass
+no job runs recorded yet. The server records each periodic pass

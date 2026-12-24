@@ -103,5 +103,5 @@ fn tools_that_change_files_are_told_to_commit_them() {
     let res = file.check(&["--pre-commit", "--base", "HEAD"]);
 
     assert_eq!(res.exit, Exit::Code(0));
-    assert!(res.said("the tools changed files; commit them"));
+    assert!(res.said("the tools changed files. Commit them"));
 }

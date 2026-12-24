@@ -129,7 +129,7 @@ pub(super) fn run(
         return fail(
             io,
             &format!(
-                "{dir}/aggregate.json cannot be read: run overbridge review aggregate {dir} first"
+                "{dir}/aggregate.json cannot be read. Run overbridge review aggregate {dir} first"
             ),
         );
     };
@@ -153,6 +153,6 @@ pub(super) fn run(
 
     print(
         io,
-        &format!("held {count} finding(s) for {slug}#{pr}; nothing was posted"),
+        &format!("held {count} finding(s) for {slug}#{pr}. Nothing was posted"),
     )
 }

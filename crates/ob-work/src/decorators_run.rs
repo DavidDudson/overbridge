@@ -677,7 +677,7 @@ fn go(
         say(
             io,
             &format!(
-                "no input for '{name}' yet; the pane showing the {list} writes it when the decorator is due"
+                "no input for '{name}' yet. The pane that shows the {list} writes it when the decorator is due"
             ),
         );
 

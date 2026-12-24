@@ -188,7 +188,7 @@ fn inside_tmux_up_refuses_and_writes_nothing() -> Res<()> {
         (ran.code, ran.err.as_str()),
         (
             1,
-            "overbridge: already inside tmux; detach first, or open one workspace's tab with `overbridge up <name>`"
+            "overbridge: already inside tmux. Detach first, or open one workspace's tab with `overbridge up <name>`"
         )
     );
     assert_eq!(windows(&server), ["old"]);

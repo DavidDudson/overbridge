@@ -280,11 +280,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -305,11 +305,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -330,11 +330,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -355,11 +355,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -380,11 +380,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -405,11 +405,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -430,11 +430,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -455,11 +455,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -480,11 +480,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -505,11 +505,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -530,11 +530,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {
@@ -906,11 +906,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "make: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "make: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "make: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "make: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -931,11 +931,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "npm: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "npm: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "npm: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "npm: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -956,11 +956,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "cargo: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "cargo: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "cargo: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "cargo: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -981,11 +981,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "nx: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "nx: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "nx: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "nx: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -1005,11 +1005,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "vitest: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "vitest: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "vitest: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "vitest: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -1029,11 +1029,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "tsc: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "tsc: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "tsc: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "tsc: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -1053,11 +1053,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "pytest: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "pytest: a build or task runner runs code the repository defines. Use overbridge check"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "pytest: a build or task runner runs code the repository defines: use overbridge check"
+   "reason": "pytest: a build or task runner runs code the repository defines. Use overbridge check"
   }
  },
  {
@@ -1080,11 +1080,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "sed: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+   "reason": "sed: it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "sed: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+   "reason": "sed: it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool"
   }
  },
  {
@@ -1105,11 +1105,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "vim: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+   "reason": "vim: it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "vim: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+   "reason": "vim: it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool"
   }
  },
  {
@@ -1130,11 +1130,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "less: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+   "reason": "less: it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "less: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+   "reason": "less: it can run a command from inside (sed e, an editor or pager escape). Use the Edit tool"
   }
  },
  {
@@ -1230,11 +1230,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "nix-build: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+   "reason": "nix-build: it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "nix-build: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+   "reason": "nix-build: it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it"
   }
  },
  {
@@ -1255,11 +1255,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "tmux: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+   "reason": "tmux: it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "tmux: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+   "reason": "tmux: it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it"
   }
  },
  {
@@ -1280,11 +1280,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "systemctl: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+   "reason": "systemctl: it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "systemctl: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+   "reason": "systemctl: it builds or activates what a flake or unit defines, or drives the user's terminal session. The user runs it"
   }
  },
  {
@@ -1679,11 +1679,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "git option -c changes configuration, the repository or helper programs: set the request's cwd instead"
+   "reason": "git option -c changes configuration, the repository or helper programs. Set the request's cwd instead"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "git option -c changes configuration, the repository or helper programs: set the request's cwd instead"
+   "reason": "git option -c changes configuration, the repository or helper programs. Set the request's cwd instead"
   }
  },
  {
@@ -1706,11 +1706,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "git option -C changes configuration, the repository or helper programs: set the request's cwd instead"
+   "reason": "git option -C changes configuration, the repository or helper programs. Set the request's cwd instead"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "git option -C changes configuration, the repository or helper programs: set the request's cwd instead"
+   "reason": "git option -C changes configuration, the repository or helper programs. Set the request's cwd instead"
   }
  },
  {
@@ -1756,11 +1756,11 @@
   "problem": null,
   "program": {
    "kind": "deny",
-   "reason": "git option --git-dir=/x changes configuration, the repository or helper programs: set the request's cwd instead"
+   "reason": "git option --git-dir=/x changes configuration, the repository or helper programs. Set the request's cwd instead"
   },
   "verdict": {
    "kind": "deny",
-   "reason": "git option --git-dir=/x changes configuration, the repository or helper programs: set the request's cwd instead"
+   "reason": "git option --git-dir=/x changes configuration, the repository or helper programs. Set the request's cwd instead"
   }
  },
  {
@@ -7382,11 +7382,11 @@
   "problem": null,
   "program": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   },
   "verdict": {
    "kind": "manual",
-   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+   "reason": "a command with sudo never runs from a request. It is shown to the user, who runs it themselves"
   }
  },
  {

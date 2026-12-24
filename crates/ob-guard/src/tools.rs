@@ -103,7 +103,7 @@ const PATH_KEYS: [&str; 3] = ["file_path", "path", "notebook_path"];
 const ASK_TOOL: &str = "AskUserQuestion";
 const BASH_TOOL: &str = "Bash";
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
-const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off: the root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool; the user applies it.";
+const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it.";
 const GLOB_TOOL: &str = "Glob";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
@@ -314,7 +314,7 @@ fn read_refusal(
 ) -> Option<String> {
     (scope.foreign(abs) && readable_root != Some(abs)).then(|| {
         format!(
-            "{} is outside workspace {}; only {} is accessible",
+            "{} is outside workspace {}. Only {} is accessible",
             named.display(),
             scope.ctx.ws,
             scope.ws_path.display()
@@ -408,7 +408,7 @@ mod tests {
 
         ch.read_root_config = Some(false);
         let blocked = Verdict::Block(
-            "/w/config.yml is outside workspace ws1; only /w/ws1 is accessible".into(),
+            "/w/config.yml is outside workspace ws1. Only /w/ws1 is accessible".into(),
         );
         assert_eq!(check(&read, &ch), blocked);
 
@@ -471,7 +471,7 @@ mod tests {
     fn every_path_a_call_names_counts() {
         let ch = ctx(Path::new("/w"));
         let outside =
-            Verdict::Block("/w/ws2/a is outside workspace ws1; only /w/ws1 is accessible".into());
+            Verdict::Block("/w/ws2/a is outside workspace ws1. Only /w/ws1 is accessible".into());
 
         assert_eq!(
             check(

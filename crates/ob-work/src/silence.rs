@@ -240,12 +240,12 @@ fn read_store_for_write(path: &Path) -> Result<Store, SilenceError> {
     };
     let shown = path.display();
     let raw: Value = serde_json::from_str(&body).ok().ok_or_else(|| {
-        format!("{shown} is not valid JSON; fix or delete it to silence items again")
+        format!("{shown} is not valid JSON. To silence items again, fix or delete it")
     })?;
 
     if !raw.get("items").is_some_and(Value::is_object) {
         return Err(SilenceError(format!(
-            "{shown} has no \"items\" mapping; fix or delete it to silence items again"
+            "{shown} has no \"items\" mapping. To silence items again, fix or delete it"
         )));
     }
 

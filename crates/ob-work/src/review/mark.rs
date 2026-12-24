@@ -90,7 +90,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, repo: &Repo<'_>) ->
     let (Some(shown), Some(marked)) = (dir.to_str(), marked_tree(&dir, repo)) else {
         return fail(
             io,
-            "could not snapshot the working tree (git failed or timed out); rerun review mark",
+            "could not snapshot the working tree (git failed or timed out). Rerun review mark",
         );
     };
     let ws = env.name.as_deref().filter(|name| !name.is_empty());

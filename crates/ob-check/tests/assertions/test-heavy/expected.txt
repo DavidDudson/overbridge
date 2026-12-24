@@ -1,3 +1,3 @@
 overbridge check --assertions: 1 finding (check-assertions.mode: warn, not failing)
-  warn  (diff)  70 test lines added against 1 source lines (over 2x): drop tests that restate the code, or fold them into a table
+  warn  (diff)  70 test lines added against 1 source lines (over 2x). Drop tests that restate the code, or fold them into a table
 exit 0

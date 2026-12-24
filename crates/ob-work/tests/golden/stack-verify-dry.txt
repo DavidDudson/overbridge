@@ -1,1 +1,1 @@
-{"ok":false,"layers":[{"branch":"l1","action":"keep","applied":false,"drops":0},{"branch":"l2","action":"fast-forward","applied":false,"drops":0,"stop":"l2 is behind origin: run with --fix"}]}
+{"ok":false,"layers":[{"branch":"l1","action":"keep","applied":false,"drops":0},{"branch":"l2","action":"fast-forward","applied":false,"drops":0,"stop":"l2 is behind origin. Run with --fix"}]}

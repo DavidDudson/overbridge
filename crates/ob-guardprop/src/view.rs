@@ -92,7 +92,7 @@ pub(crate) fn describe(found: &Proposal, shown: Option<&str>, now_ms: i64) -> Ve
     );
     match shown {
         None => rows.push(
-            "no patch yet: an admin workspace drafts it with `overbridge guard draft`".to_owned(),
+            "no patch yet. An admin workspace drafts it with `overbridge guard draft`".to_owned(),
         ),
         Some(diff) => {
             rows.push("diff of the root config.yml this makes:".to_owned());

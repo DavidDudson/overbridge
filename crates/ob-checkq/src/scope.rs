@@ -405,11 +405,11 @@ pub fn refusal_message(headline: &str, refusal: &Refusal) -> String {
     [
         headline.to_owned(),
         format!("  {}.", refusal.reason),
-        "CI runs the full suite, so scope the check to what the branch changed, such as:".to_owned(),
+        "CI runs the full suite. Scope the check to the branch's changes, such as:".to_owned(),
         format!("  nx affected -t {target} --base=origin/<base>"),
         "  vitest run --changed origin/<base>".to_owned(),
         "  the same test command with --changed origin/<base> (after -- for a package script), --related <file>, --include <spec glob> or spec file paths".to_owned(),
-        "where origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch); for a layer below that is not pushed yet, use its local branch name.".to_owned(),
+        "origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch). If the layer below is not pushed, use its local branch name.".to_owned(),
     ]
     .join("\n")
 }
@@ -961,11 +961,11 @@ mod tests {
         let expected = [
             "overbridge check refused: nx run-many -t typecheck",
             "  nx run-many with no -p/--projects runs every project.",
-            "CI runs the full suite, so scope the check to what the branch changed, such as:",
+            "CI runs the full suite. Scope the check to the branch's changes, such as:",
             "  nx affected -t typecheck --base=origin/<base>",
             "  vitest run --changed origin/<base>",
             "  the same test command with --changed origin/<base> (after -- for a package script), --related <file>, --include <spec glob> or spec file paths",
-            "where origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch); for a layer below that is not pushed yet, use its local branch name.",
+            "origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch). If the layer below is not pushed, use its local branch name.",
         ]
         .join("\n");
 

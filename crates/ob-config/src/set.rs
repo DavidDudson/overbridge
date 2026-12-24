@@ -353,7 +353,7 @@ impl Edit<'_> {
             && is_list_item(line_at(lines, first))
         {
             return Err(format!(
-                "{owner} is a list, not a block mapping (line {}); edit it by hand",
+                "{owner} is a list, not a block mapping (line {}). Edit it by hand",
                 next(first)
             )
             .into());
@@ -368,7 +368,7 @@ impl Edit<'_> {
         {
             let line = key_line(line_at(lines, at)).ok_or_else(|| {
                 format!(
-                    "{owner} is not a block mapping (line {}); edit it by hand",
+                    "{owner} is not a block mapping (line {}). Edit it by hand",
                     next(at)
                 )
             })?;
@@ -409,7 +409,7 @@ impl Edit<'_> {
 
         if !EMPTY_VALUES.contains(&line.rest.value.as_str()) {
             return Err(format!(
-                "{key_path} is written inline as '{}', not as a block mapping; edit it by hand",
+                "{key_path} is written inline as '{}', not as a block mapping. Edit it by hand",
                 line.rest.value
             )
             .into());
@@ -483,7 +483,7 @@ pub fn set_yaml_value(text: &str, path: &[&str], value: &Value) -> Result<String
     }
 
     if text.contains('\r') {
-        return Err("the file has CRLF line endings; convert it to LF or edit it by hand".into());
+        return Err("the file has CRLF line endings. Convert it to LF or edit it by hand".into());
     }
 
     let body = text.strip_suffix('\n').unwrap_or(text);
@@ -500,7 +500,7 @@ pub fn set_yaml_value(text: &str, path: &[&str], value: &Value) -> Result<String
     if markers.len() > 1
         || first_marker.is_some_and(|marker| lines.iter().take(marker).any(|line| is_content(line)))
     {
-        return Err("the file holds more than one YAML document; edit it by hand".into());
+        return Err("the file holds more than one YAML document. Edit it by hand".into());
     }
 
     let edit = Edit {
@@ -529,7 +529,7 @@ pub fn set_yaml_value(text: &str, path: &[&str], value: &Value) -> Result<String
 
     if !parses_to(&result, &set_in(original.as_ref(), path, value)) {
         return Err(format!(
-            "could not set {} without changing other keys; edit the file by hand",
+            "could not set {} without changing other keys. Edit the file by hand",
             path.join(".")
         )
         .into());

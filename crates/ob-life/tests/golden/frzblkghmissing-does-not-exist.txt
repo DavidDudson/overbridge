@@ -1,5 +1,5 @@
 exit 1
-overbridge: acme/app#4 does not exist; check the reference and try again
+overbridge: acme/app#4 does not exist. Check the reference and try again
 --- state
 {
   "version": 1,
@@ -45,3 +45,4 @@ overbridge: acme/app#4 does not exist; check the reference and try again
   }
 }
 --- files
+

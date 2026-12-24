@@ -1,5 +1,5 @@
 exit 1
 layout: generated tmux script
-overbridge: no workspaces yet; create one with `overbridge new`
+overbridge: no workspaces yet. Create one with `overbridge new`
 --- state
 {"version": 1, "workspaces": {}}

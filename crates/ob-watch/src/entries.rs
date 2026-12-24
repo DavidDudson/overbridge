@@ -109,7 +109,7 @@ pub fn toggle_watch(state: &mut State, slug: &str, pr: u64, now_iso: &str) -> St
         return format!("{key} is watched again once its workspace finishes");
     }
     format!(
-        "{} is not watched: the watch takes a PR once its workspace finishes with it open",
+        "{} is not watched. The watch takes a PR once its workspace finishes with it open",
         watch_key(slug, pr)
     )
 }
@@ -442,7 +442,7 @@ mod tests {
         );
         assert_eq!(
             toggle_watch(&mut state, "owner/r", 9, "T"),
-            "owner/r#9 is not watched: the watch takes a PR once its workspace finishes with it open"
+            "owner/r#9 is not watched. The watch takes a PR once its workspace finishes with it open"
         );
         state.unwatched = Some(vec!["Owner/R#9".into(), "o/x#1".into()]);
         assert_eq!(

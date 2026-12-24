@@ -1178,7 +1178,7 @@ fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
             if !key.is_empty() && present(env.as_ref()).is_none() {
                 pred.add(
                     "shell.key",
-                    "needs shell.env: the key only invalidates a cached env",
+                    "needs shell.env. The key only invalidates a cached env",
                 );
             }
 
@@ -1358,7 +1358,7 @@ fn parse_priority_rules(pred: &mut Problems, queue: &Obj) -> Option<Vec<Value>> 
             .collect();
 
         if found.iter().all(|(_, val)| val.is_none()) {
-            pred.add(&here, "needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)");
+            pred.add(&here, "needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)");
         }
 
         let Some(priority) = priority.filter(|sval| !sval.is_empty()) else {

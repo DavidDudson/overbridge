@@ -101,7 +101,7 @@ fn reason_of(tasks: &[Task]) -> String {
     }
 
     format!(
-        "You stopped with open tasks:\n{}\nCarry on with them. Resolve what is finished, and resolve what cannot go on as `blocked` or `skipped` with a note. If you are waiting on the user, ask with the AskUserQuestion tool.",
+        "You stopped with open tasks:\n{}\nContinue them. Resolve finished tasks. Resolve a task that cannot continue as `blocked` or `skipped`, with a note. If you are waiting on the user, ask with the AskUserQuestion tool.",
         lines.join("\n")
     )
 }
@@ -170,7 +170,7 @@ mod tests {
         let reason = held(meta.path(), &json!({}), &[]).unwrap();
 
         assert!(reason.starts_with("You stopped with open tasks:\n#1 ac step 1\n"));
-        assert!(reason.contains("#10 ac step 10\nand 2 more\nCarry on"));
+        assert!(reason.contains("#10 ac step 10\nand 2 more\nContinue them"));
     }
 
     #[rstest]

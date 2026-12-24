@@ -65,7 +65,7 @@ pub(crate) fn lookup_repo(root: &Path, name: &str) -> Result<RepoSpec, Failure> 
         .find(|spec| spec.name == name)
         .ok_or_else(|| {
             Failure::say(format!(
-                "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
+                "unknown repo '{name}'. Register it with `overbridge repo add {name} <url>`"
             ))
         })
 }
@@ -79,7 +79,7 @@ fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
 
     (!inside.is_empty() && inside != added).then(|| {
         format!(
-            "warning: the agent in {ws} runs inside {inside}'s dev shell, so that env leaks into work on {added}. Use `overbridge shell {added} -- <cmd>` for {added}'s own tools."
+            "warning: the agent in {ws} runs inside {inside}'s dev shell. That env leaks into work on {added}. Use `overbridge shell {added} -- <cmd>` for {added}'s own tools."
         )
     })
 }

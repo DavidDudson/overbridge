@@ -56,7 +56,7 @@ pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec
             let digits = ticket.strip_prefix('#').unwrap_or(ticket);
 
             if !digits.is_empty() && digits.bytes().all(|second| second.is_ascii_digit()) {
-                pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo; write a GitHub issue as owner/repo#{digits}, since the rules apply to every repo"));
+                pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#{digits}"));
             }
         }
 
@@ -64,7 +64,7 @@ pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec
             pred.add(
                 &at,
                 &format!(
-                    "set at least one of {}; the top-level agent is the default for every item",
+                    "set at least one of {}. The top-level agent is the default for every item",
                     RULE_CRITERIA.join(", ")
                 ),
             );

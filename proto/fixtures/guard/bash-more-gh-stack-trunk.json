@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "the trunk is shared across workspaces; stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`"
+    "reason": "the trunk is shared across workspaces. Stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`"
   }
 }

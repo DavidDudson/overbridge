@@ -50,7 +50,7 @@ const MEANINGS: [(&str, bool, &str); 16] = [
     (
         "out-of-scope",
         true,
-        "pre-existing or untouched code, or another item's work; not this change's to fix",
+        "pre-existing or untouched code, or another item's work. Not this change's to fix",
     ),
     (
         "stale-knowledge",
@@ -90,17 +90,17 @@ const MEANINGS: [(&str, bool, &str); 16] = [
     (
         "deferred-followup",
         false,
-        "right, but postponed on purpose with a tracked follow-up; name the item in the note",
+        "right, but postponed on purpose with a tracked follow-up. Name the item in the note",
     ),
     (
         "needs-human",
         false,
-        "a judgement call left to the user; the finding stays undecided",
+        "a judgement call left to the user. The finding stays undecided",
     ),
     (
         "ignored",
         true,
-        "last resort: none of the above fits; the note must say why",
+        "last resort, when none of the above fits. The note must say why",
     ),
 ];
 
@@ -120,7 +120,7 @@ pub(crate) fn is_noise(id: &str) -> bool {
 pub(crate) fn taxonomy() -> String {
     let mut lines = vec![
         "Actioned: fix as-suggested or different (fix).".to_owned(),
-        "Not actioned needs one reason and a one-line note. Pick the most specific; ignored is the last resort.".to_owned(),
+        "Not actioned needs one reason and a one-line note. Pick the most specific. ignored is the last resort.".to_owned(),
         String::new(),
     ];
 

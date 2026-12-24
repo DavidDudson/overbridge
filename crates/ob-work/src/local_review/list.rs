@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const EMPTY: &str =
-    "nothing awaits local review; a workspace lands here once its agent marks the work ready";
+    "nothing awaits local review. A workspace lands here once its agent marks the work ready";
 const LEGEND: &str = "j/k move   g/G ends   ⏎ review chunk by chunk   z thaw   d drop from this list   r refresh   q quit";
 /// A removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;

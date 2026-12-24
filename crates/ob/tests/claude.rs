@@ -246,7 +246,7 @@ fn the_supervisor_starts_the_agent_again_until_the_user_closes_the_session() -> 
     assert_eq!(code, 4, "{said}");
     assert_eq!(world.runs().len(), 2, "{said}");
     assert!(
-        said.contains("the agent exited (0); starting it again"),
+        said.contains("the agent exited (0). Starting it again"),
         "{said}"
     );
     assert!(
@@ -327,7 +327,7 @@ fn the_orchestrator_triages_once_then_starts_fresh_sessions_until_it_is_closed()
             .is_some_and(|args| !args.trim_end().ends_with("Then stop."))
     );
     assert!(
-        said.contains("@root: claude exited; starting a fresh session"),
+        said.contains("@root: claude exited. Starting a fresh session"),
         "{said}"
     );
 

@@ -385,21 +385,21 @@ pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> Verdict {
     }
 
     let how = format!(
-        "call the native tool, not the CLI through Bash: {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq.",
+        "call the native tool, not the CLI through Bash: {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq.",
         calls.join("; ")
     );
 
     match (policy.mode, policy.loaded) {
         (NativeMode::Ban, true) => Verdict {
             block: Some(format!(
-                "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+                "{how} (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
             )),
             advice: None,
         },
         (NativeMode::Ban, false) => Verdict {
             block: None,
             advice: Some(format!(
-                "{how} This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+                "{how} This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
             )),
         },
         _ => Verdict {
@@ -451,7 +451,7 @@ mod tests {
         assert_eq!(
             got.advice,
             Some(format!(
-                "call the native tool, not the CLI through Bash: {call}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+                "call the native tool, not the CLI through Bash: {call}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
             ))
         );
         assert_eq!(got.block, None);
@@ -460,13 +460,13 @@ mod tests {
     #[test]
     fn a_ban_with_the_server_loaded_blocks_and_one_without_only_advises() {
         let calls = [words("status")];
-        let how = "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq.";
+        let how = "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq.";
 
         assert_eq!(
             verdict(&calls, &policy(NativeMode::Ban, true, &[])),
             Verdict {
                 block: Some(format!(
-                    "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+                    "{how} (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
                 )),
                 advice: None,
             }
@@ -476,7 +476,7 @@ mod tests {
             Verdict {
                 block: None,
                 advice: Some(format!(
-                    "{how} This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+                    "{how} This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
                 )),
             }
         );

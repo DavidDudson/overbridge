@@ -168,7 +168,7 @@ fn start_branch(
     if !stamped {
         if held.is_none() && probe.exists(&plain) {
             return Err(Failure::say(format!(
-                "branch {plain} already exists and no workspace holds {}; branch.unique is never, so pass --unique for a new branch",
+                "branch {plain} already exists and no workspace holds {}. branch.unique is never, so pass --unique for a new branch",
                 item.id
             )));
         }
@@ -184,7 +184,7 @@ fn start_branch(
     // a holder is joined, not given a new branch
     if held.is_none() && probe.exists(&stamped) {
         return Err(Failure::say(format!(
-            "branch {stamped} already exists; try again in a minute"
+            "branch {stamped} already exists. Try again in a minute"
         )));
     }
 
@@ -192,7 +192,7 @@ fn start_branch(
         log(
             ctx,
             &format!(
-                "branch {plain} exists and no workspace holds it, so starting {stamped}; to carry it on: overbridge checkout {} {plain}",
+                "branch {plain} exists and no workspace holds it, so starting {stamped}. To continue it, run: overbridge checkout {} {plain}",
                 spec.name
             ),
         );
@@ -227,7 +227,7 @@ fn rebind(
             let on = old.map_or_else(String::new, |name| format!(" on {name}"));
 
             return Err(Failure::say(format!(
-                "{ws}/{repo} has uncommitted changes or unpushed commits{on}; commit and push them, or run without --here"
+                "{ws}/{repo} has uncommitted changes or unpushed commits{on}. Commit and push them, or run without --here"
             )));
         }
     }
@@ -248,7 +248,10 @@ fn rebind(
         if git_ok(ctx, &tree, &["branch", "-d", name]) {
             log(ctx, &format!("deleted {name}"));
         } else {
-            log(ctx, &format!("kept {name}: it has commits not on {branch}"));
+            log(
+                ctx,
+                &format!("kept {name} because it has commits not on {branch}"),
+            );
         }
     }
     log(ctx, &format!("{ws}/{repo} now on {id}"));
@@ -395,7 +398,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         if let Some(asked) = agent.filter(|asked| *asked != runs) {
             log(
                 ctx,
-                &format!("{name} runs {runs}; --agent {asked} applies only to a new workspace"),
+                &format!("{name} runs {runs}. --agent {asked} applies only to a new workspace"),
             );
         }
 
@@ -507,7 +510,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             rebind(ctx, (ws, repo), (id, &branch), claim)?;
 
             if flags.prompt.is_some_and(|text| !text.is_empty()) {
-                log(ctx, &format!("{ws} already has its agent; prompt not sent"));
+                log(ctx, &format!("{ws} already has its agent. Prompt not sent"));
             }
             drop(writeln!(ctx.out, "{ws}"));
 
@@ -582,7 +585,7 @@ fn start_task(
 
     if prompt.trim().is_empty() {
         return Err(Failure::say(
-            "a task needs --prompt: say what the workspace's Claude should do",
+            "a task needs --prompt. Say what the workspace's Claude should do",
         ));
     }
     let runs = agent_for(ctx, slug, flags.agent)?;

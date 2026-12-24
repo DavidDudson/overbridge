@@ -1,5 +1,5 @@
 exit 0
-w2 marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)
+w2 marked ready for cleanup. It goes once it holds nothing unsaved (a commit, push or PR clears the mark)
 --- state
 {
   "version": 1,

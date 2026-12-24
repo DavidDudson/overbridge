@@ -178,7 +178,7 @@ fn mcp_json_with(site: &mut Site<'_>, browser: bool) -> String {
     if bin.is_none() {
         drop(writeln!(
             site.err,
-            "WARNING: no overbridge tool server: ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools."
+            "WARNING: ob is not installed, so this agent has no mcp__overbridge__* tools. Set OVERBRIDGE_OB or put ob on PATH."
         ));
     }
 
@@ -352,7 +352,7 @@ pub fn invoke(
     let agent = agent_of(&record)?;
     if agent == "agy" {
         return Err(Failure::say(format!(
-            "{ws} was made for agy, which overbridge no longer runs; remove it with `overbridge rm {ws}`"
+            "{ws} was made for agy, which overbridge no longer runs. Remove it with `overbridge rm {ws}`"
         )));
     }
     let launch = launch_of_workspace(site, &record, &agent, role)?;

@@ -14,9 +14,8 @@ use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, require_tab};
 use crate::state::{read_workspace, with_state};
 
-const USAGE: &str = "usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>; run it yourself, outside any agent)";
-const REFUSED: &str =
-    "overbridge admin: an admin workspace is started by the user, from a terminal outside Claude";
+const USAGE: &str = "usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>. Run it yourself, outside any agent)";
+const REFUSED: &str = "overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
 /// The name `admin start` gives a workspace when it is given none.
 const DEFAULT_NAME: &str = "home";
 
@@ -69,7 +68,7 @@ fn mark(ctx: &mut Ctx<'_>, ws: &str, since: &str) -> Result<(), Failure> {
             .and_then(Value::as_object_mut)
             .ok_or_else(|| {
                 Failure::say(format!(
-                    "workspace {ws} is not in state: it was not marked, so no tab was opened"
+                    "workspace {ws} is not in state. It was not marked, so no tab was opened"
                 ))
             })?;
 
@@ -99,19 +98,19 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .ok_or(Failure::Fallback)?;
 
     create_workspace(ctx, &ws, &repos, Some("claude"), Origin::Fresh(None))?;
-    let rm_hint = format!("remove it with `overbridge rm {ws}`");
+    let rm_hint = format!("Remove it with `overbridge rm {ws}`");
 
     // the workspace exists now, so a state that cannot be read is said, never handed to a CLI that has no `admin`
     mark(ctx, &ws, &since).map_err(|fault| match fault {
-        Failure::Message(text) => Failure::say(format!("{text}; {rm_hint}")),
+        Failure::Message(text) => Failure::say(format!("{text}. {rm_hint}")),
         Failure::Reported => Failure::Reported,
         Failure::Fallback => {
-            Failure::say(format!("could not write the admin mark on {ws}; {rm_hint}"))
+            Failure::say(format!("could not write the admin mark on {ws}. {rm_hint}"))
         }
     })?;
     let record = read_workspace(ctx, &ws).map_err(|_unreadable| {
         Failure::say(format!(
-            "could not read {ws} back to open its tab; {rm_hint}"
+            "could not read {ws} back to open its tab. {rm_hint}"
         ))
     })?;
 
@@ -129,7 +128,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     .map_err(|fault| match fault {
         Failure::Message(text) => Failure::say(text),
         Failure::Reported => Failure::Reported,
-        Failure::Fallback => Failure::say(format!("could not open the tab of {ws}; {rm_hint}")),
+        Failure::Fallback => Failure::say(format!("could not open the tab of {ws}. {rm_hint}")),
     })?;
     drop(writeln!(ctx.out, "{ws}"));
 

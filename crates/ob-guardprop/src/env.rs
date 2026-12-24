@@ -74,7 +74,7 @@ pub(crate) fn find(env: &Env<'_>, prefix: Option<&str>) -> Result<Proposal, Fail
         0 => Err(Failure::new(format!("no proposal starts with {prefix}"))),
         1 => hits.pop().ok_or_else(|| Failure::new(USAGE)),
         count => Err(Failure::new(format!(
-            "{prefix} matches {count} proposals: give more of the id"
+            "{prefix} matches {count} proposals. Give more of the id"
         ))),
     }
 }

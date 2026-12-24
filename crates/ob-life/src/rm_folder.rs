@@ -41,7 +41,7 @@ fn kept_files(ws: &str) -> Vec<String> {
 fn remove_any(path: &Path) -> Result<(), RemoveError> {
     let stuck = |fault: std::io::Error| {
         failed(format!(
-            "could not remove {}: {fault}; the workspace is partly removed",
+            "could not remove {}: {fault}. The workspace is partly removed",
             path.display()
         ))
     };
@@ -113,7 +113,7 @@ fn drop_scratch(folder: &Folder<'_>, err: &mut dyn Write) {
     if !stuck.is_empty() {
         drop(writeln!(
             err,
-            "warning: could not unregister {} from the shared clone; run git worktree prune there",
+            "warning: could not unregister {} from the shared clone. Run git worktree prune there",
             stuck.join(", ")
         ));
     }

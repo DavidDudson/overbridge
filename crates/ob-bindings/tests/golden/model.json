@@ -268,7 +268,7 @@
    ],
    "step": {
     "kind": "note",
-    "message": "note: that ticket left the list; not done",
+    "message": "note: that ticket left the list. Nothing was done",
     "error": true
    },
    "prompt": null,

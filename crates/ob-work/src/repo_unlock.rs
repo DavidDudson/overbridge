@@ -128,23 +128,23 @@ fn holders_of<'procs>(
 fn unlock_refusal(facts: &LockFacts<'_>) -> Option<String> {
     let place = facts.gitdir.join(LOCK_NAME).display().to_string();
     let Some((regular, mtime_ms)) = facts.lock else {
-        return Some(format!("there is no {place}; nothing to clear"));
+        return Some(format!("there is no {place}. Nothing to clear"));
     };
 
     if !regular {
-        return Some(format!("{place} is not a plain file; clear it by hand"));
+        return Some(format!("{place} is not a plain file. Clear it by hand"));
     }
     let age = facts.now_ms.saturating_sub(mtime_ms);
 
     if age < LOCK_MIN_AGE_MS {
         return Some(format!(
-            "{place} is only {}s old; a git may still be running. Wait until it is 60s old",
+            "{place} is only {}s old. A git may still be running. Wait until it is 60s old",
             (age.saturating_add(500).div_euclid(1000)).max(0)
         ));
     }
     let Some(procs) = facts.procs else {
         return Some(
-            "could not read the process list, so cannot tell whether git is running; nothing was removed"
+            "could not read the process list to check for a running git. Nothing was removed"
                 .to_owned(),
         );
     };
@@ -163,7 +163,7 @@ fn unlock_refusal(facts: &LockFacts<'_>) -> Option<String> {
         .collect();
 
     Some(format!(
-        "git is running in this worktree ({}); wait for it",
+        "git is running in this worktree ({}). Wait for it",
         shown.join("; ")
     ))
 }
@@ -190,7 +190,7 @@ fn worktree_gitdir(bare: &Path, worktree: &Path) -> Result<PathBuf, Failed> {
         (Some(dir), Some(real)) if dir.parent() == Some(&real.join("worktrees")) => dir.clone(),
         _ => {
             return Err(Failed(format!(
-                "{}/.git does not point into {}/worktrees; refusing",
+                "{}/.git does not point into {}/worktrees. Refusing",
                 worktree.display(),
                 bare.display()
             )));
@@ -204,7 +204,7 @@ fn worktree_gitdir(bare: &Path, worktree: &Path) -> Result<PathBuf, Failed> {
 
     if back_real.is_none() || back_real != real_path(&dotgit) {
         return Err(Failed(format!(
-            "{} does not belong to {}; refusing",
+            "{} does not belong to {}. Refusing",
             pointed.display(),
             worktree.display()
         )));
@@ -253,13 +253,13 @@ fn remove_if_unchanged(
 
     if !same {
         return Err(Failed(format!(
-            "{} changed while it was checked; nothing was removed",
+            "{} changed while it was checked. Nothing was removed",
             lock.display()
         )));
     }
     if list_procs().is_none_or(|list| !holders_of(&list, gitdir, tree).is_empty()) {
         return Err(Failed(
-            "git started in this worktree while the lock was checked; nothing was removed"
+            "git started in this worktree while the lock was checked. Nothing was removed"
                 .to_owned(),
         ));
     }
@@ -422,23 +422,26 @@ mod tests {
 
         assert_eq!(
             refusal(None, Some(&[])),
-            Some(format!("there is no {GITDIR}/index.lock; nothing to clear"))
+            Some(format!("there is no {GITDIR}/index.lock. Nothing to clear"))
         );
         assert_eq!(
             refusal(Some((false, 0)), Some(&[])),
             Some(format!(
-                "{GITDIR}/index.lock is not a plain file; clear it by hand"
+                "{GITDIR}/index.lock is not a plain file. Clear it by hand"
             ))
         );
         assert_eq!(
             refusal(Some((true, NOW - LOCK_MIN_AGE_MS + 1000)), Some(&[])),
             Some(format!(
-                "{GITDIR}/index.lock is only 59s old; a git may still be running. Wait until it is 60s old"
+                "{GITDIR}/index.lock is only 59s old. A git may still be running. Wait until it is 60s old"
             ))
         );
         assert_eq!(
             refusal(Some((true, old)), None),
-            Some("could not read the process list, so cannot tell whether git is running; nothing was removed".to_owned())
+            Some(
+                "could not read the process list to check for a running git. Nothing was removed"
+                    .to_owned()
+            )
         );
     }
 
@@ -448,7 +451,7 @@ mod tests {
 
         assert_eq!(
             refusal(Some((true, 0)), Some(&procs)),
-            Some("git is running in this worktree (pid 42 git status); wait for it".to_owned())
+            Some("git is running in this worktree (pid 42 git status). Wait for it".to_owned())
         );
     }
 

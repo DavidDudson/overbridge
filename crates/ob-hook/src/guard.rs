@@ -125,10 +125,10 @@ pub fn timed_out(tool: Option<&str>) -> Outcome {
     match tool {
         Some(tool) if READ_ONLY.contains(&tool) => Outcome {
             code: 0,
-            stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}; it ran unchecked because {tool} only reads.") } }).to_string()),
+            stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}. It ran unchecked because {tool} only reads.") } }).to_string()),
             stderr: None,
         },
-        _ => blocked(&format!("{note}; blocking to be safe. Retry the call.")),
+        _ => blocked(&format!("{note}. The call is blocked to be safe. Retry the call.")),
     }
 }
 
@@ -178,7 +178,7 @@ pub fn execute(
     let Call { raw, record } = *call;
     let Some(mut value) = payload(raw) else {
         return blocked(
-            "overbridge guard: internal error, blocking to be safe: the payload is not a JSON object",
+            "overbridge guard: internal error, the payload is not a JSON object. Blocking to be safe",
         );
     };
 
@@ -196,7 +196,7 @@ pub fn execute(
 
     let Ok(input) = serde_json::from_value::<hook::Input>(typed) else {
         return blocked(
-            "overbridge guard: internal error, blocking to be safe: the payload is not a hook input",
+            "overbridge guard: internal error, the payload is not a hook input. Blocking to be safe",
         );
     };
     let now = (ports.now)();
@@ -294,8 +294,8 @@ mod tests {
     #[rstest]
     #[case("overbridge guard: nope", "nope")]
     #[case(
-        "cat /w/ws1/a.ts is outside workspace ws1; only /w/ws1 is accessible",
-        "cat <path> is outside workspace ws1; only <path> is accessible"
+        "cat /w/ws1/a.ts is outside workspace ws1. Only /w/ws1 is accessible",
+        "cat <path> is outside workspace ws1. Only <path> is accessible"
     )]
     #[case(
         "run exactly: `overbridge check app -- ls`",

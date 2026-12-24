@@ -278,7 +278,7 @@ pub fn render_commands(
     let total: i64 = list.iter().map(|row| row.ms).sum();
     let empty_note = list.is_empty().then(|| {
         if filter.note.is_empty() {
-            "no commands yet: they fill as Claude runs Bash and `overbridge check` runs".to_owned()
+            "no commands yet. They fill as Claude runs Bash and `overbridge check` runs".to_owned()
         } else {
             format!("no commands match {}", filter.note)
         }

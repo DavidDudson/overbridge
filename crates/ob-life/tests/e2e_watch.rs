@@ -26,7 +26,7 @@ fn a_reference_that_is_not_a_pr_is_refused() -> Res<()> {
         (
             1,
             String::new(),
-            "overbridge: not a PR reference: nonsense; pass owner/repo#number".to_owned()
+            "overbridge: not a PR reference: nonsense. Pass owner/repo#number".to_owned()
         )
     );
 
@@ -40,7 +40,7 @@ fn a_pr_missing_from_the_prs_list_is_refused() -> Res<()> {
         (
             1,
             String::new(),
-            "overbridge: o/r#7 is not open on the @prs list; refresh it with r first".to_owned()
+            "overbridge: o/r#7 is not open on the @prs list. Refresh it with r first".to_owned()
         )
     );
 
@@ -177,7 +177,7 @@ fn a_blocker_pr_that_does_not_exist_is_marked_gone() -> Res<()> {
     assert_eq!(ran.out, r#"{"ok":true,"value":true}"#, "{}", ran.err);
     assert_eq!(
         ran.err,
-        "w2 stays frozen: o/r#7 does not exist; `overbridge thaw w2` or block it on something else"
+        "w2 stays frozen: o/r#7 does not exist. Run `overbridge thaw w2` or block it on something else"
     );
     assert_eq!(
         after["workspaces"]["w2"]["iceboxed"]["blocked"]["gone"]["why"],
@@ -367,7 +367,7 @@ fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Re
 
     assert_eq!(
         value["value"]["log"],
-        serde_json::json!(["w2 has uncommitted changes or unpushed commits; not removing"]),
+        serde_json::json!(["w2 has uncommitted changes or unpushed commits. Not removing"]),
         "{}",
         ran.err
     );

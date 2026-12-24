@@ -7,7 +7,7 @@ use crate::report::{duration, field, pad_end, text};
 
 /// What the text says with no PR row.
 pub(crate) const NO_PRS: &str =
-    "no PRs linked yet: they appear after `ob stats export` or a workspace removal reads them";
+    "no PRs linked yet. They appear after `ob stats export` or a workspace removal reads them";
 
 /// `n/a` or the duration.
 fn span(row: &Value, key: &str) -> String {

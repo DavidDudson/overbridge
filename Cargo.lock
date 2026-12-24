@@ -5282,10 +5282,12 @@ dependencies = [
 name = "ob-fs"
 version = "6.0.0"
 dependencies = [
+ "hmac",
  "pretty_assertions",
  "rstest",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -5543,6 +5545,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-history",
+ "ob-proc",
  "ob-proto",
  "ob-task",
  "pretty_assertions",

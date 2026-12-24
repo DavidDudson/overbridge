@@ -1138,7 +1138,7 @@ fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, 
 
 /// What a refresh that could not run says: the cache is untouched.
 const STOPPED: &str =
-    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+    "refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written";
 
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
 ///

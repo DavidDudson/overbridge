@@ -197,7 +197,7 @@ pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
 pub enum ModelError {
     #[error("no proposal {id} (have {have})")]
     NoProposal { id: u64, have: String },
-    #[error("proposal {id} is {status}: only a pending or changed proposal can be revised")]
+    #[error("proposal {id} is {status}. Only a pending or changed proposal can be revised")]
     NotRevisable { id: u64, status: &'static str },
 }
 

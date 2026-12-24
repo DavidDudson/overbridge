@@ -324,7 +324,7 @@ fn add(ctx: &Ctx<'_>, source: Option<&str>, flags: &Flags, io: &mut Io<'_>) -> R
     };
     let Some(ws) = flags.ws.clone().or_else(|| ctx.env.name.clone()) else {
         return Err(Failure::new(
-            "not inside a workspace; cd into one or pass --ws <name>".to_owned(),
+            "not inside a workspace. Either cd into one or pass --ws <name>".to_owned(),
         ));
     };
     if !has_workspace(ctx, &ws) {

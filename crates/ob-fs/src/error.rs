@@ -5,7 +5,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum LockError {
-    #[error("state is locked ({}); delete it if no ws command is running", path.display())]
+    #[error("state is locked ({}). If no ws command runs, delete it", path.display())]
     Held { path: PathBuf },
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },

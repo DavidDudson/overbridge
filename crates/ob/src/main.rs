@@ -417,7 +417,7 @@ fn forward(words: &[String]) -> Option<i32> {
         obd_client::Sent::Indeterminate(why) => {
             writeln!(
                 std::io::stderr(),
-                "overbridge: {why}; the command may have run, check before repeating it"
+                "overbridge: {why}. The command may have run. Check before you repeat it"
             )
             .unwrap_or_default();
 
@@ -638,7 +638,7 @@ impl ob_perf_cmd::Host for PerfHost {
 
         match self.client.call("POST", path, &opts) {
             Some(reply) => ob_perf_cmd::refresh_outcome(reply.status, &reply.body),
-            None => Err("server unavailable: showing the last views".to_owned()),
+            None => Err("server unavailable. Showing the last views".to_owned()),
         }
     }
 
@@ -927,7 +927,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let open = || {
         if api.is_none() {
             return Some(
-                "the review pane needs the daemon: start it with `overbridge serve`".to_owned(),
+                "the review pane needs the daemon. Start it with `overbridge serve`".to_owned(),
             );
         }
 
@@ -999,7 +999,7 @@ fn decided(sent: obd_client::Sent) -> Result<(), ob_propose_ui::DecideError> {
             [done.error.trim(), done.output.trim()]
                 .into_iter()
                 .find(|why| !why.is_empty())
-                .unwrap_or("the decision did not go through")
+                .unwrap_or("the decision failed")
                 .to_owned(),
         )),
         obd_client::Sent::Refused(refusal) => Err(DecideError::Refused(refusal.error)),
@@ -1114,7 +1114,7 @@ fn host_review(env: &Env, ws: &str) -> bool {
     if hosted.is_none() {
         writeln!(
             std::io::stderr(),
-            "overbridge: the review pane needs the daemon: start it with `overbridge serve`"
+            "overbridge: the review pane needs the daemon. Start it with `overbridge serve`"
         )
         .unwrap_or_default();
     }
@@ -1616,9 +1616,7 @@ mod proposal_decision_tests {
             [
                 Err(DecideError::Failed("boom".to_owned())),
                 Err(DecideError::Failed("already decided".to_owned())),
-                Err(DecideError::Failed(
-                    "the decision did not go through".to_owned()
-                )),
+                Err(DecideError::Failed("the decision failed".to_owned())),
                 Err(DecideError::Unreachable),
             ]
         );

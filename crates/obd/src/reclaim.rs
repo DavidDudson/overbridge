@@ -345,7 +345,7 @@ pub fn message(headers: &Hog, samples: u32, pass_seconds: u32) -> String {
         .join("; ");
     let procs: usize = headers.roots.iter().map(|reply| reply.procs).sum();
     format!(
-        "overbridge reclaimed this machine: this workspace alone held {what} for {}s, so overbridge force-stopped its build/test processes ({procs} processes: {killed}). Do not rerun it locally. Push and use CI for the result (overbridge pr checks), or ask the user with AskUserQuestion for permission to rerun it.",
+        "overbridge reclaimed this machine. This workspace alone held {what} for {}s, so overbridge force-stopped its build/test processes ({procs} processes: {killed}). Do not rerun it locally. Push and use CI for the result (overbridge pr checks), or use AskUserQuestion to ask permission for a rerun.",
         samples.saturating_mul(pass_seconds)
     )
 }

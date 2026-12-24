@@ -91,7 +91,7 @@ fn a_blocked_workspace_records_what_it_waits_on_and_the_handoff_says_so() -> Res
     assert_eq!(ran.code, 0);
     assert_eq!(
         ran.out,
-        format!("blocked w2 on w1; handoff at {handoff}; it thaws when w1 merges")
+        format!("blocked w2 on w1. The handoff is at {handoff}. It thaws when w1 merges")
     );
     assert_eq!(mark["reason"], "blocked");
     assert_eq!(
@@ -99,7 +99,7 @@ fn a_blocked_workspace_records_what_it_waits_on_and_the_handoff_says_so() -> Res
         serde_json::json!({"on": {"ws": "w1", "repo": "app", "branch": "feat/x"}})
     );
     assert!(
-        text.contains("You are blocked on w1 (app:feat/x); overbridge thaws you when it merges."),
+        text.contains("You are blocked on w1 (app:feat/x). overbridge thaws you when it merges."),
         "{text}"
     );
     assert_eq!(windows(&server), ["@root"]);
@@ -136,7 +136,7 @@ fn a_block_that_would_never_thaw_is_refused() -> Res<()> {
         said(cycle),
         (
             1,
-            "overbridge: w1 is itself waiting on w3: a cycle would never thaw".to_owned()
+            "overbridge: w1 is itself waiting on w3. A cycle would never thaw".to_owned()
         )
     );
     assert_eq!(
@@ -227,7 +227,7 @@ fn a_pr_block_records_the_pr_and_what_already_fails_on_it_and_closes_the_tab() -
     assert_eq!(
         ran.out,
         format!(
-            "blocked w2 on https://github.com/acme/app/pull/4; handoff at {handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts"
+            "blocked w2 on https://github.com/acme/app/pull/4. The handoff is at {handoff}. The watch thaws it when that PR merges, its CI fails or it conflicts"
         )
     );
     assert_eq!(mark["reason"], "blocked");
@@ -236,7 +236,7 @@ fn a_pr_block_records_the_pr_and_what_already_fails_on_it_and_closes_the_tab() -
         json!({"onPr": {"slug": "acme/app", "pr": 4}, "seen": {"ci": "abc123"}})
     );
     assert!(
-        text.contains("You are blocked on acme/app#4; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts."),
+        text.contains("You are blocked on acme/app#4. overbridge's watch thaws you when it merges, fails CI or conflicts."),
         "{text}"
     );
     assert!(
@@ -290,7 +290,7 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
         (off.code, off.err.as_str()),
         (
             1,
-            "overbridge: the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace; turn it on, or wait on the PR by hand"
+            "overbridge: the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace. Turn it on, or wait on the PR by hand"
         )
     );
     assert_eq!(
@@ -304,7 +304,7 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
         (named.code, named.err.as_str()),
         (
             1,
-            "overbridge: not a PR: 'acme/app'; pass owner/name#number or a GitHub PR URL"
+            "overbridge: not a PR: 'acme/app'. Pass owner/name#number or a GitHub PR URL"
         )
     );
     assert_eq!(state(&world)?, before);

@@ -9,7 +9,7 @@ use ob_shellview::js::{is_match, re};
 use regress::Regex;
 use serde_json::{Map, Value};
 
-pub const SHIP_ASK_REASON: &str = "Do not ask whether to ship, push or open the PR: mark the work for the user's local review with the `local_review_ready` tool (`overbridge local-review ready --summary \"<one line>\"`) and end the turn. The sidebar lists it with your summary, and the user reviews it there. Ask with AskUserQuestion only about something else.";
+pub const SHIP_ASK_REASON: &str = "Do not ask whether to ship, push or open the PR. Mark the work for the user's local review with the `local_review_ready` tool (`overbridge local-review ready --summary \"<one line>\"`) and end the turn. The user reviews it in the sidebar, which lists your summary. Use AskUserQuestion only for something else.";
 
 static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     re(

@@ -192,7 +192,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
         return;
     }
     // best effort, so the recorded removal error is not masked; nobody reads this detached worker's log, so the card gets the recovery command
-    let hint = format!("{ws} has no tab; open it with: {}", tab_command(ws, None));
+    let hint = format!("{ws} has no tab. Open it with: {}", tab_command(ws, None));
 
     log(ctx, &hint);
     let noted = update_state(&meta, |state| {

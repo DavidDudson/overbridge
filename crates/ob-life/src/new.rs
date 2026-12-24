@@ -203,7 +203,7 @@ fn finish_claimed(
 pub(crate) fn check_agent(agent: Option<&str>) -> Result<(), Failure> {
     if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
         return Err(Failure::say(format!(
-            "--agent: unknown agent {kind:?}; use one of {}",
+            "--agent: unknown agent {kind:?}. Use one of {}",
             AGENTS.join(", ")
         )));
     }

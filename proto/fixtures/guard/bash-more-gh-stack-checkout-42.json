@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "use `overbridge checkout <repo> #<pr>`; it claims the whole stack and runs `gh stack checkout` for stacked PRs"
+    "reason": "use `overbridge checkout <repo> #<pr>`. It claims the whole stack and runs `gh stack checkout` for stacked PRs"
   }
 }

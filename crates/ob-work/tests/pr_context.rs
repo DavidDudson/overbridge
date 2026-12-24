@@ -180,7 +180,7 @@ fn a_claim_problem_is_worded_like_the_other_pr_commands() {
         (
             Exit::Code(1),
             String::new(),
-            "overbridge: w/app has no PR recorded; run overbridge pr app, or pass --pr <number>\n"
+            "overbridge: w/app has no PR recorded. Run overbridge pr app, or pass --pr <number>\n"
                 .to_owned()
         )
     );

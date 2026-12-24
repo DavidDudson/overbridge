@@ -7,9 +7,9 @@ Setup
   overbridge repo unlock [repo]                 clear a stale index.lock (60 s old, no git running) of this workspace's worktree; audited
   overbridge scratch-tree <repo> <rev>          a detached worktree in this workspace's scratch folder (also: ls, rm <path>); removed with the workspace
   overbridge upgrade [version]                  pnpm add -g the latest release (or version), point the overbridge
-                                        plugin marketplace at it, reinstall its plugins, move aside user mods
-                                        that shadow a bundled mod and are dead or stale (not under Claude),
-                                        then mods ls and check the root config.yml with the new CLI
+                                        plugin marketplace at it, reinstall its plugins, move aside dead or stale
+                                        user mods that shadow a bundled mod (not under Claude),
+                                        then run mods ls and check the root config.yml with the new CLI
   overbridge config check|show [path]           validate / print a repo's overbridge.yml
   overbridge config get <key> [path]            print one value, e.g. commands.test
   overbridge config set <key> <value> [--repo name]
@@ -19,52 +19,52 @@ Setup
                                         that starts with -
   overbridge app [id [action]]                  list or start|stop|restart|status|log repo apps
   overbridge widths                             refit tmux tab widths: sidebar 25%, Claude and diff split the rest evenly
-  overbridge next                               go to the next tab needing you: waiting for input, then finished,
+  overbridge next                               go to the next tab that needs you: waiting for input, then finished,
                                         then finished with background tasks (tmux binds it to a key)
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
                                         works outside tmux too, so a window-manager key can call it
   overbridge diff [--ws name] [--turn] [--toggle scope|mode|context] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
-                                                changes since the default branch, focused by default: noise hidden (format, imports, moved,
-                                                comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change
+                                                changes since the default branch. Default is focused: noise hidden (format, imports, moved,
+                                                comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change,
                                                 with no marker or count; --stats prints files
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
                                                 --full renders everything via difftastic (else delta);
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
-                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff pane and diff viewer keep)
-                                                (--focused is accepted and does nothing: it is the default)
+                                                the header gives files changed and +/- lines; printed once (--toggle flips the view the diff pane and viewer keep)
+                                                (--focused does nothing: it is the default)
   overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
-  overbridge diff pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff viewer; t flips between them
+  overbridge diff pane [--ws name]              the tab's diff column: branch scope in less (q refreshes), turn scope in the live diff viewer; t switches
   overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
   overbridge diff panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
-  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
-                                                through the recent ones
+  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
+                                                through recent files
   overbridge diff viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
-  overbridge serve                              the one long-running process that owns network refreshes and the shared
-                                        cache; panels and hooks start it on demand, it exits when idle, and each
-                                        refresh falls back to a child process when it is down
-  overbridge server status [--json]             what the server is doing: uptime, per-key hits, misses, in flight, last error
-  overbridge server stop [--force]              stop it (it finishes what runs first; --force kills it)
+  overbridge serve                              the one long-running process for network refreshes and the shared cache.
+                                        Panels and hooks start it on demand; it exits when idle. When it is
+                                        down, each refresh uses a child process
+  overbridge server status [--json]             server uptime, and per key: hits, misses, in flight, last error
+  overbridge server stop [--force]              stop it after running work finishes (--force kills it)
   overbridge server restart                     stop it and start a fresh one
   overbridge top [refresh] [--ws name]          top panel (links, editor, app toggles); refresh updates its cache (--force reruns button status)
   overbridge keys                               the shared key table and the leader chord
   overbridge top press <key>                    press a top panel button from outside it (the leader chord runs this)
-  overbridge top sweep                         remove every workspace whose PRs have all merged (sidebars run it every minute)
-  overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
-                                        triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
+  overbridge top sweep                         remove every workspace whose PRs all merged (sidebars run it every minute)
+  overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces. tick enrolls, removes idle ones, fires
+                                        triggers (sidebars run it every minute). rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
-  overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh reads every board into its cache; show prints it
-  overbridge prs [refresh]                      PRs you opened and, below them, PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
+  overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh caches every board; show prints the cache
+  overbridge prs [refresh]                      your PRs, then PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
-                                        terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
-  overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
+                                        terminal on a default-branch checkout; sync fast-forwards that checkout when clean
+  overbridge artifacts ls|view|add|viewer       what a workspace wrote for you: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces awaiting review (enter reviews chunk by chunk, z thaws, d drops)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
-                                                the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
-                                                'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
-  ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items (served by ob, not the TS CLI)
+                                                the last eight read the calls: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
+                                                'calls' lists the calls (--tool); --slower-than/--larger-than/--failed/--retried keep problem ones ('commands' takes --slower-than and --failed)
+  ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items (served by ob)
 
 Work items (the repo's project-management provider)
   overbridge item view|brief|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
@@ -76,27 +76,27 @@ Skill extensions
 
 Workspaces
   overbridge start <repo> <id> [--prompt text]  workspace named for a work item (ENG-123, gh-app-12), on its
-                                        branch, in a new tab running /loop-item; focuses an existing one's
-                                        tab, or opens it when it has none. Inside a workspace on a task/
+                                        branch, in a new tab running /loop-item. For an existing one, focuses
+                                        its tab, or opens it when it has none. Inside a workspace on a task/
                                         branch with no PR, re-binds that workspace to the item instead
-                                        (the item's branch is claimed in place, carrying the task's work)
+                                        (claims the item's branch in place, with the task's work)
   overbridge start <repo> <id> --here           re-bind the current workspace to the item from any clean claim
   overbridge start <repo> --task <slug> --prompt <text>
                                         work with no item yet (a ticket to file, a spike): workspace <slug>
                                         on branch task/<slug>, in a new tab whose Claude starts with <text>
   overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text]
                                         items in dependency order, bottom first: one workspace (<slug>, else
-                                        the first item's name plus -stack) holding a gh stack with one layer
+                                        the first item's name plus -stack) with a gh stack of one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /loop-item
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
-                                        The cap follows the machine-pressure state: one at a time while the
-                                        machine is hot, none while a workspace is stopped or killed (waits
-                                        --wait-seconds, 120 by default, then skips the rest). Launches are
-                                        --stagger-seconds apart (10 by default, 0 for none) so the new agents'
-                                        first checks do not all queue at once. One table of
-                                        outcomes; a failure names the claim that refused and removes any
-                                        half-made workspace. Exit 1 if any item did not start
+                                        The cap follows machine pressure: one at a time while the machine is
+                                        hot, none while a workspace is stopped or killed (waits --wait-seconds,
+                                        default 120, then skips the rest). Launches are --stagger-seconds apart
+                                        (default 10, 0 for none) so the new agents' first checks do not all
+                                        queue at once. Prints one table of outcomes. A failure names the claim
+                                        that refused and removes any half-made workspace.
+                                        Exit 1 if any item did not start
   overbridge start ... --agent claude           the new workspace's agent: Claude Code;
                                         default: the first config.yml agent-rules entry matching the item,
                                         else the agent key, else claude. A workspace keeps its agent; --agent
@@ -108,100 +108,101 @@ Workspaces
   overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
                                         propose a rule change, or draft its patch to config.yml
   overbridge guard apply <id> | reject <id>
-                                        show the diff and apply or reject a proposal; user only, confirms first
+                                        show the diff, confirm, then apply or reject a proposal; user only
   overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
   overbridge send <name> <text>                 put <text> in a workspace's inbox for its agent to read
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] [--dir path] -- <cmd>
                                         run a command in the repo's dev shell (its shell key in
-                                        overbridge.yml); as it is when the repo has none
+                                        overbridge.yml); with no key, run it as is
   overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
-                                        --dir path: run in this folder of the repo (relative to its worktree), no cd needed;
+                                        --dir path: run in this folder (relative to the repo's worktree), no cd needed;
                                         --quiet: one line on a pass, the last 40 lines on a failure; --tail n: only the last n lines;
                                         --grep re: only matching lines. The exit code is always the command's: never pipe a check
+                                        Runs a heavy command (lint, typecheck, test, build) in the repo's
+                                        dev shell. Checks queue across workspaces; several run at once while load
+                                        allows. Killed on timeout or when it stops using CPU (check-queue in
+                                        overbridge.yml)
   overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
                                         one nx run <project>:<target> per project as its own check, in project-graph
                                         order (dependencies first), stopping at the first failure
-                                        run a heavy command (lint, typecheck, test, build) in the repo's
-                                        dev shell, queued across workspaces, several at once while the load allows;
-                                        killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
   overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]
-                                        run lint, typecheck and test for what the branch changed (one nx run-many,
+                                        run lint, typecheck and test for the branch's changes (one nx run-many,
                                         else each repo command as its own check), every target to the end, then one
-                                        summary: result table, failures by file, the command that reruns only what failed
+                                        summary: result table, failures by file, the command that reruns only failures
   overbridge check [repo] --assertions [--base ref]
-                                        fail a test with no assertion or a lowered coverage threshold in what the branch
-                                        changed, warn on skipped or weakened tests (check-assertions in the root config.yml)
+                                        fail a test with no assertion or a lowered coverage threshold in the branch's
+                                        changes, warn on skipped or weakened tests (check-assertions in the root config.yml)
   overbridge check [repo] --pre-commit [--base ref] [--force]
                                         run the repo's pre-commit tools over every file the branch changed (pre-commit
-                                        in overbridge.yml); agent commits skip that hook, so ship-pr runs this once
+                                        in overbridge.yml). Agent commits skip that hook, so ship-pr runs this once
   overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
-                                        Cleanup button does this once the PR is open and nothing is unpushed);
-                                        also removes an orphan: a workspace folder that status does not list
+                                        Cleanup button does this once the PR is open and nothing is unpushed).
+                                        Also removes an orphan: a workspace folder that status does not list
   overbridge cleanup [--json] [--no-fetch]      report what each workspace and orphan folder is fit for: remove,
                                         review (unsaved work), rebind, ask or keep. Removes nothing; --dry-run
-                                        is accepted and changes nothing (the cleanup skill acts on the report)
+                                        changes nothing (the cleanup skill acts on the report)
   overbridge cleanup mark --reason <why> [--items a,b]
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
-                                        with the reason. A commit, push or PR clears it. cleanup unmark takes it back
+                                        with the reason. A commit, push or PR clears it; so does cleanup unmark
   overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
-                                        its tab; keeps claims; refuses with unsaved work. --prune deletes the
+                                        its tab. Keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
-                                        the worktrees, keeping the branches. Nothing is reclaimed without a flag
+                                        the worktrees, keeping the branches. Without a flag, reclaims nothing
   overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
-                                        note that the blocker merged (the merged-PR sweep does it). A blocker
-                                        removed without merging is shown, not thawed: thaw <name> by hand
+                                        note that the blocker merged (the merged-PR sweep does this). A blocker
+                                        removed unmerged is shown, not thawed: thaw <name> by hand
   overbridge block <name> --on-pr <owner/name#n|PR url>
                                         freeze <name> until that PR (anyone's) merges, or its CI fails or it
                                         conflicts; the watch reads it each tick and thaws <name> with what changed
-  overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab, its agent resuming,
-                                        reading the handoff, then doing --prompt (else the handoff's Next);
-                                        recreates dropped worktrees on their branches
+  overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab. Its agent resumes, reads the
+                                        handoff, then does --prompt (else the handoff's Next).
+                                        Recreates dropped worktrees on their branches
   overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- args]
                                         write a handoff and restart the workspace's agent in its tab on
-                                        /read-handoff, resuming its conversation (--fresh: a new one). The
-                                        flags replace its launch settings and stick for up and thaw; none
-                                        resets them to config.yml's agent-launch. Refuses a mid-turn agent
-                                        unless --force; an agent can relaunch only its own workspace
+                                        /read-handoff, resuming its conversation (--fresh: a new one). Flags
+                                        replace its launch settings and persist for up and thaw; no flags reset
+                                        them to config.yml's agent-launch. Refuses a mid-turn agent unless
+                                        --force. An agent can relaunch only its own workspace
   overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                         print the model the workspace's agent starts on, or relaunch it on
-                                        <model> (default: drop it), keeping its other launch settings; the
-                                        model sticks for up and thaw. Agents may run it; same refusals as relaunch
+                                        <model> (default: drop it), keeping its other launch settings. The
+                                        model persists for up and thaw. Agents may run it; same refusals as relaunch
   overbridge status [--all] [--json]            claims, heads, gh-stack position, dirty and iceboxed state
-  overbridge ahead [--json]                     workspaces whose branch holds commits main lacks (count, how far main
-                                        moved, subjects, the Claude session name to message); the whip --revisit mode reads it
+  overbridge ahead [--json]                     workspaces whose branch has commits main lacks (count, how far main
+                                        moved, subjects, the Claude session name to message); whip --revisit reads it
   overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear
-                                        record where this workspace's work is, for the sidebar's task status
+                                        record this workspace's progress for the sidebar's task status
   overbridge task add <title> [--kind <kind>] [--after <ids>] | dep <id> <on> | start <id>
                                         this workspace's task list; kinds impl, commit, ack, ci, conflict and ac
   overbridge task resolve <id> <resolution> [--note <text>]
                                         done, obsolete, skipped, blocked or failed; all but done need a note
   overbridge task ls [--json] | status [--json]
-                                        every task; or what is left, blocked, and the ACs met, skipped and open
-  overbridge decorators [ls | refresh [id]]     the root config's decorators: last run, rows, error; refresh asks for
-                                        a run on the next sidebar poll (your own overbridge-<name> command
-                                        calls it after it changes what its decorator prints)
+                                        every task; or what is left or blocked, and ACs met, skipped and open
+  overbridge decorators [ls | refresh [id]]     the root config's decorators: last run, rows, error. refresh requests
+                                        a run on the next sidebar poll (call it from your overbridge-<name>
+                                        command after it changes what its decorator prints)
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
-                                        processes still at an old nice); apply runs a pass now (the server
+                                        processes still at an old nice). apply runs a pass now (the server
                                         runs one every 20 s)
   overbridge reclaim [apply [--dry-run] | resume] [--json]
                                         passes in a row each workspace has been over reclaim.cpu-percent or
-                                        memory-percent; apply runs a pass now, which force-stops the build and test
-                                        processes of a workspace that held most of the machine (the server runs
-                                        one every 20 s) and tells its agent to use CI instead. The same pass
-                                        keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
-                                        then kill); resume continues everything it stopped
+                                        memory-percent. apply runs a pass now (the server runs one every 20 s):
+                                        it force-stops the build and test processes of a workspace that held most
+                                        of the machine, and tells its agent to use CI instead. The same pass
+                                        keeps the machine under reclaim.machine's limits (renice, SIGSTOP, then
+                                        kill). resume continues everything it stopped
   overbridge whoami                             workspace for the current dir/session
   overbridge skill begin <skill> [--phase a,b] [--config k,..]
                                         a skill's preamble in one call: prereqs, workspace, claims, the
                                         non-empty ext phases and config, as one JSON line
-  overbridge prereqs                            exit 1 unless the skills overbridge's skills depend on (gh-stack)
+  overbridge prereqs                            exit 1 unless the skills that overbridge's skills need (gh-stack)
                                         are installed
 
 Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
-  overbridge checkout [repo] <branch|#pr|url>   claim + switch (adds repo if missing);
+  overbridge checkout [repo] <branch|#pr|url>   claim + switch (adds a missing repo);
                                         a stacked PR pulls its whole stack via gh stack
   overbridge release [repo] [--cleanup --reason <why> [--items a,b]]
                                         drop claim, detach worktree in place; --cleanup also marks the workspace
@@ -221,23 +222,23 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ci rerun [repo] --check <name>     rerun one failed check, at most 2 reruns per check and commit
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run): last --tail lines (40) per step,
         [--failed] [--tail n]                   no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
-  overbridge request --why <text> -- <argv...>  ask the user to run one command you may not run (no shell, scrubbed env); waits for the decision
+  overbridge request --why <text> -- <argv...>  ask the user to run a command you may not run (no shell, scrubbed env); waits for the decision
         [--cwd d] [--timeout s] [--no-wait]     exit: the command's own, 75 pending, 76 expired, 77 refused or denied; request wait <id> resumes
   overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
   overbridge review coderabbit <dir>            run the CodeRabbit CLI over the planned diff, write <dir>/coderabbit-cli.json for aggregate
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
-  overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
+  overbridge review stats [--days n]            each reviewer's runs, hit rate and findings across all workspaces' panels (default 30 days)
   overbridge findings taxonomy|ingest|dispose|add|link|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
                                         (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
-  overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
-  overbridge propose-ui [--ws name] [--pane]    the review pane itself (opened by propose review; not for typing)
-  overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
+  overbridge propose add|add-comments|update|status|review|clear   human approval for rules, docs, markdown and comment changes: submit each as a diff; the user steps through them (y approve, n deny, c change, e edit) in the diff pane; review returns what to commit
+  overbridge propose-ui [--ws name] [--pane]    the review pane (opened by propose review; do not type it)
+  overbridge stack verify [--fix] [--below a,b] align lower stack branches with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
-  overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
+  overbridge review mark                        record this tree as reviewed to skip a repeat panel run on it
 
 Session (tmux)
   overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
@@ -246,20 +247,20 @@ Session (tmux)
   overbridge claude <name|@tab> [-- args]       run Claude bound to a workspace, or an orchestration tab's Claude
 
 Claude Code mods (every workspace Claude loads each one; mods-dir in config.yml, default mods in $CLAUDE_CONFIG_DIR
-or ~/.claude; install, update and rm refuse to run under Claude, so run them from a terminal)
+or ~/.claude; install, update and rm refuse to run under Claude: run them from a terminal)
   overbridge mods install <git-url|path> [--name x]
                                         clone a git URL, or link a local folder, into the mods folder, then
-                                        run claude plugin validate; a mod that fails is removed again
-  overbridge mods update [name]                 git pull --ff-only each cloned mod and validate it again (a pull
-                                        that fails is reset); linked mods are skipped (edit them in place,
-                                        then /reload-plugins); also adds folders placed by hand
+                                        run claude plugin validate; remove a mod that fails
+  overbridge mods update [name]                 git pull --ff-only each cloned mod and validate it again (reset a failed
+                                        pull); skip linked mods (edit them in place, then /reload-plugins);
+                                        also adds folders placed by hand
   overbridge mods ls                            name, version, source (git remote or link target), valid or not
   overbridge mods rm <name>                     remove a mod (a linked one's target is never deleted)
 
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
-  overbridge mcp                                run the tool server (the Rust ob mcp)
-  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table), and how much of the Bash history of overbridge calls they cover
+  overbridge mcp                                run the tool server (ob mcp)
+  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table) and their coverage of the Bash history of overbridge calls
 
 Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;

@@ -40,7 +40,7 @@ macro_rules! gh_reads {
     };
 }
 
-pub(crate) const REVIEW_BLOCK: &str = "this is a review environment: nothing is posted, pushed or changed on GitHub. Hold the feedback with `overbridge review hold`; the user posts it";
+pub(crate) const REVIEW_BLOCK: &str = "this is a review environment. Do not post, push or change anything on GitHub. Hold the feedback with `overbridge review hold`. The user posts it";
 
 /// Checked in order.
 pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
@@ -49,30 +49,30 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         (
             // `--ours`/`--theirs` take a side of a conflicted file: no branch change
             concat!(git!(), r"checkout\b(?![^;&|\n]*\s--(?:ours|theirs)\b)", end!()).to_owned(),
-            "branch changes go through `overbridge checkout <repo> <branch|#pr>`; to discard file changes use `git restore <path>` or `git checkout -- <path>`".to_owned(),
+            "branch changes go through `overbridge checkout <repo> <branch|#pr>`. To discard file changes use `git restore <path>` or `git checkout -- <path>`".to_owned(),
         ),
         (r"\bgh\s+pr\s+checkout\b".to_owned(), "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace".to_owned()),
         (
             // a poll: a loop keyword in command position, a `do` and a `sleep`, then a gh read or run
             concat!(cmd!(), r"(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b").to_owned(),
-            "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr checks` reads the checks once".to_owned(),
+            "do not poll GitHub in a shell loop. Push, make sure the PR is open and everything is pushed, then stop: overbridge's watch takes the PR. `overbridge pr checks` reads the checks once".to_owned(),
         ),
         (
             concat!(gh_stack!(), r"checkout\b").to_owned(),
-            "use `overbridge checkout <repo> #<pr>`; it claims the whole stack and runs `gh stack checkout` for stacked PRs".to_owned(),
+            "use `overbridge checkout <repo> #<pr>`. It claims the whole stack and runs `gh stack checkout` for stacked PRs".to_owned(),
         ),
         (
             concat!(gh_stack!(), r"trunk\b").to_owned(),
-            "the trunk is shared across workspaces; stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`".to_owned(),
+            "the trunk is shared across workspaces. Stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`".to_owned(),
         ),
         (
             // allow list: every other subcommand rewrites or deletes stacks across workspaces, or is interactive
             concat!(gh_stack!(), r"(?:-\S*\s+)*(?!(?:init|add|up|down|top|bottom|push|submit|rebase|sync|view)\b)[^\s-]").to_owned(),
-            "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands".to_owned(),
+            "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here. Ask the user to run other stack commands".to_owned(),
         ),
         (
             concat!(git!(), r"worktree\b(?!\s+list\b)").to_owned(),
-            "worktrees are managed by overbridge; `git worktree list` reads them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's".to_owned(),
+            "overbridge manages worktrees. `git worktree list` reads them, and `overbridge scratch-tree <repo> <rev>` makes a throwaway one. Anything else is the user's".to_owned(),
         ),
         (r"\b(?:overbridge|ob|ws)\s+watch\s+(?:wake|toggle)\b".to_owned(), "waking or pausing a watched PR is the user's, from the @prs tab".to_owned()),
         (

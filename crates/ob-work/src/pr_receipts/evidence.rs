@@ -32,7 +32,7 @@ impl Folder {
 
         if !self.roots.iter().any(|root| file.starts_with(root)) {
             return Err(Refusal(format!(
-                "receipts must be inside this workspace's folder or its scratch folder; {path} is not"
+                "receipts must be inside this workspace's folder or its scratch folder. {path} is not"
             )));
         }
         let size = std::fs::metadata(&file).map_err(|_why| unreadable())?.len();
@@ -136,7 +136,7 @@ impl Folder {
             .map(|receipt| {
                 if receipt.title.contains(['|', '[', ']', '<', '>', '"', '\n']) {
                     return Err(Refusal(format!(
-                        "'{}' is not a title: plain text with no | [ ] < > \"",
+                        "'{}' is not a title. Use plain text with no | [ ] < > \"",
                         receipt.title
                     )));
                 }

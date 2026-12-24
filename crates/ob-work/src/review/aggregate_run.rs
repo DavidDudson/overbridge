@@ -239,14 +239,14 @@ impl Recording<'_> {
         if !append_history(&meta, self.ws, &self.record) {
             drop(writeln!(
                 io.err,
-                "overbridge review: could not record the panel in {}'s history; review stats will not count it",
+                "overbridge review: could not record the panel in {}'s history. Review stats will not count it",
                 self.ws
             ));
         }
         if !append_findings(&meta, self.ws, self.stored) {
             drop(writeln!(
                 io.err,
-                "overbridge review: could not record the findings; findings stats will not count this panel"
+                "overbridge review: could not record the findings. Findings stats will not count this panel"
             ));
         }
     }

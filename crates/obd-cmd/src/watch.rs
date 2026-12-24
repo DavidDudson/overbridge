@@ -53,7 +53,7 @@ fn parse_ref(text: &str) -> Option<(&str, u64)> {
 fn ref_of(text: &str) -> Result<(&str, u64), Refusal> {
     parse_ref(text).ok_or_else(|| {
         say(format!(
-            "not a PR reference: {text}; pass owner/repo#number"
+            "not a PR reference: {text}. Pass owner/repo#number"
         ))
     })
 }
@@ -144,7 +144,7 @@ fn list(state: &Value, gaps: &Value) -> String {
 
     lines.extend(entries(state.get("nudges")).filter(|(_, nudge)| truthy(nudge.get("flagged"))).map(|(key, nudge)| {
         format!(
-            "STUCK  {key}: the same needs after {} nudges (since {}); the watch stopped nudging it",
+            "STUCK  {key}: the same needs after {} nudges (since {}). The watch stopped nudging it",
             shown(nudge.get("count")),
             shown(nudge.get("flagged"))
         )
@@ -236,7 +236,7 @@ fn rm(env: &Env, key: &str) -> Result<String, Refusal> {
 
         if !was {
             return Err(say(format!(
-                "{key} is not watched; `overbridge watch ls` lists the watched PRs"
+                "{key} is not watched. `overbridge watch ls` lists the watched PRs"
             )));
         }
 
@@ -311,7 +311,7 @@ fn toggle(env: &Env, text: &str, now_ms: u64) -> Result<String, Refusal> {
         }
 
         Ok(format!(
-            "{want} is not watched: the watch takes a PR once its workspace finishes with it open"
+            "{want} is not watched. The watch takes a PR once its workspace finishes with it open"
         ))
     })
 }

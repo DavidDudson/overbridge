@@ -95,7 +95,7 @@ fn items(text: Option<&str>, example: &str) -> Result<Vec<Value>, Failure> {
         Ok(Value::Array(list)) => Ok(list),
         Ok(other) => Ok(vec![other]),
         Err(err) => Err(format!(
-            "--items is not valid JSON ({err}); got {}; expected e.g. {example}",
+            "--items is not valid JSON ({err}). Got {}. Expected e.g. {example}",
             js::utf16_prefix(text, 80)
         )
         .into()),

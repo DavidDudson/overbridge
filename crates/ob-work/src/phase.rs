@@ -117,7 +117,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = env.name.as_deref() else {
         return refuse(
             io,
-            "not inside a workspace; cd into one or pass --ws <name>",
+            "not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
 
@@ -269,7 +269,8 @@ mod tests {
             go(&env, &["implement"], 1),
             (
                 Exit::Code(1),
-                "overbridge: not inside a workspace; cd into one or pass --ws <name>\n".to_owned()
+                "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n"
+                    .to_owned()
             )
         );
     }

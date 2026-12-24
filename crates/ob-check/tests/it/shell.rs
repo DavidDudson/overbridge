@@ -75,7 +75,7 @@ const USAGE: &str =
 #[case::unknown_repo(&["web", "--", "true"], "overbridge: web is not in cq")]
 #[case::dir_outside(
     &["app", "--dir", "..", "--", "true"],
-    "overbridge: --dir .. resolves to {root}/cq, outside app: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
+    "overbridge: --dir .. resolves to {root}/cq, outside app. Give a folder inside the repo, relative to its worktree (--dir libs/ui)"
 )]
 fn refusals_exit_1_with_the_text_typescript_fails_with(#[case] args: &[&str], #[case] said: &str) {
     let file = Fixture::new("");

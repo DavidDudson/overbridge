@@ -2205,7 +2205,7 @@
      "overbridge check --graph-build: 4 build runs, one at a time, dependencies first: util -> core -> ui -> app",
      "overbridge check --graph-build: [1/4] nx run util:build",
      "overbridge check --graph-build: [2/4] nx run core:build",
-     "overbridge check --graph-build: stopped at core:build (exit 3); 2 later projects not run"
+     "overbridge check --graph-build: stopped at core:build (exit 3). Did not run 2 later projects"
     ]
    }
   },
@@ -2367,7 +2367,7 @@
      }
     ],
     "logs": [
-     "overbridge check --graph-build: no project has a test target; nothing to run"
+     "overbridge check --graph-build: no project has a test target. Nothing to run"
     ]
    }
   },
@@ -2524,7 +2524,7 @@
      }
     ],
     "logs": [
-     "overbridge check --graph-build: no project has a build target among the affected ones; nothing to run"
+     "overbridge check --graph-build: no project has a build target among the affected ones. Nothing to run"
     ]
    }
   },

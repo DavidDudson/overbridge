@@ -1,5 +1,5 @@
 overbridge check --assertions: 3 findings
-  FAIL  __snapshots__/c.test.ts.snap  new snapshot file: assert the observable values with literals instead
-  FAIL  c.test.ts:2  a snapshot assertion was added: assert the observable values with literals instead
-  warn  c.test.ts:3  an inline snapshot was added: keep it small (under 10 lines) or assert literals
+  FAIL  __snapshots__/c.test.ts.snap  new snapshot file. Assert the observable values with literals instead
+  FAIL  c.test.ts:2  a snapshot assertion was added. Assert the observable values with literals instead
+  warn  c.test.ts:3  an inline snapshot was added. Keep it small (under 10 lines) or assert literals
 exit 1

@@ -516,15 +516,15 @@ fn next_steps(
     next.push("triage for merge, not polish, then report once with ReportFindings".to_owned());
 
     if own && !apply.is_empty() {
-        next.push(format!("apply the small clear-cut fixes among `apply` only (apply.md; a nit with no change request at its spot is never applied), then: review outcome {dir} --fixed <ids of the findings you fixed> --skipped <ids you left>"));
+        next.push(format!("apply only the small clear-cut fixes in `apply` (apply.md). Never apply a nit with no change request at its spot. Then run: review outcome {dir} --fixed <ids of the findings you fixed> --skipped <ids you left>"));
         next.push("run review mark once the fixes are committed".to_owned());
     } else if !own {
-        next.push("report only: this is someone else's branch, edit and push nothing".to_owned());
+        next.push("report only. This is someone else's branch. Edit and push nothing".to_owned());
     } else if found.kept.is_empty() {
         next.push("no findings: run review mark".to_owned());
     } else {
         next.push(format!(
-            "nothing to apply: review outcome {dir} --skipped <every id>, then run review mark"
+            "nothing to apply. Run review outcome {dir} --skipped <every id>, then run review mark"
         ));
     }
 

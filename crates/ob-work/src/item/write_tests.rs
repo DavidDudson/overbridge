@@ -406,7 +406,7 @@ fn a_stopped_close_prints_where_and_how_to_rerun(
 #[case::neither(&["close", "1"], "overbridge item close: pass exactly one of --done or --partial")]
 #[case::both(&["close", "1", "--done", "--partial"], "overbridge item close: pass exactly one of --done or --partial")]
 #[case::two_gaps(&["close", "1", "--done", "--gap", "a", "--gap-file", "b"], "overbridge item close: pass --gap or --gap-file, not both")]
-#[case::empty_gap(&["close", "1", "--done", "--gap", "  "], "overbridge item close: the gap is empty; leave --gap out to file none")]
+#[case::empty_gap(&["close", "1", "--done", "--gap", "  "], "overbridge item close: the gap is empty. Leave --gap out to file none")]
 fn a_bad_close_request_changes_nothing(#[case] args: &[&str], #[case] message: &str) {
     let (exit, out, err, ran) = item(GITHUB, args, vec![], None);
 
