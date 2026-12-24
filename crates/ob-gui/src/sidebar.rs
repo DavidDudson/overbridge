@@ -165,6 +165,21 @@ impl Decorations {
             .collect()
     }
 
+    /// These, with the row of `ws` as it was when its card was last placed.
+    pub(crate) fn holding(&self, ws: &str, row: Option<RowDecor>) -> Self {
+        let mut held = self.clone();
+
+        match row {
+            Some(row) => held.rows.insert(ws.to_owned(), row),
+            None => held.rows.remove(ws),
+        };
+        held
+    }
+
+    pub(crate) fn row(&self, ws: &str) -> Option<&RowDecor> {
+        self.rows.get(ws)
+    }
+
     pub(crate) fn sorts(&self) -> Vec<String> {
         self.offering(|row, id| row.sort.contains_key(id))
     }
@@ -231,7 +246,7 @@ impl Decorations {
                 .position(|each| *each == name)
                 .unwrap_or(configured.len());
 
-            (name == NO_GROUP, place, name)
+            (name == NO_GROUP && place == configured.len(), place, name)
         });
     }
 }
@@ -747,6 +762,13 @@ mod tests {
 
         assert_eq!(names(&list), ["c", "a", "e", "b", "d"]);
         assert_eq!(heads, ["web", "core", "core", "docs", "other"]);
+
+        let mut named = decorated()?;
+        for each in &mut named.listed {
+            each.groups = vec!["other".to_owned(), "web".to_owned()];
+        }
+        let list = arranged(cards_of(&["c", "d"]), None, &how, &named);
+        assert_eq!(names(&list), ["d", "c"]);
         Ok(())
     }
 
@@ -779,7 +801,11 @@ mod tests {
             grouped("gh-x-2177", "idle", None),
             grouped("gh-x-999", "idle", None),
         ];
-        let sorted = arranged(list, None, ListSort::Name);
+        let how = Arrangement {
+            sort: ListSort::Name,
+            grouping: None,
+        };
+        let sorted = arranged(list, None, &how, &Decorations::default());
 
         assert_eq!(names(&sorted), ["gh-x-999", "gh-x-2177"]);
     }

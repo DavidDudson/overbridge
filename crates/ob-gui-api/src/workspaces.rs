@@ -247,13 +247,6 @@ impl Workspaces {
         }
     }
 
-    /// Says what the cards' blocks are: decorator groups, which start open, or the state blocks, which keep their folds.
-    /// The cards of the other kind must follow through `replace`.
-    pub fn set_grouped(&mut self, grouped: bool) {
-        self.grouped = grouped;
-        self.folded.clear();
-    }
-
     fn shows(&self, card: &Card) -> bool {
         !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
     }
@@ -349,6 +342,10 @@ impl Workspaces {
     pub fn replace(&mut self, cards: Vec<Card>) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
+        self.swap(at, cards);
+    }
+
+    fn swap(&mut self, at: usize, cards: Vec<Card>) {
         self.cards = cards;
 
         let cards = &self.cards;
@@ -364,6 +361,16 @@ impl Workspaces {
         }
         // the focused card is shown whatever the view, so the selection settles after focus has moved
         self.settle(at);
+    }
+
+    /// Swaps in cards headed another way: decorator groups, which start open, or the state blocks, which keep their folds.
+    /// The selection is placed as in `replace`, counted over the heads the list had.
+    pub fn regroup(&mut self, cards: Vec<Card>, grouped: bool) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.grouped = grouped;
+        self.folded.clear();
+        self.swap(at, cards);
     }
 
     /// Folds the selected card's block, or opens the folded block whose head is selected.
@@ -813,15 +820,17 @@ mod tests {
     fn decorator_groups_start_open_and_the_state_blocks_keep_their_folds() {
         let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
 
-        list.set_grouped(true);
-        list.replace(blocks(&[("a", "core"), ("b", "web")]));
+        list.select(Step::Last);
+        list.regroup(blocks(&[("a", "core"), ("b", "web")]), true);
+        assert_eq!(drawn(&list), "[+core 1] a [+web 1] *b");
+
+        list.select(Step::First);
         assert_eq!(drawn(&list), "[+core 1] *a [+web 1] b");
 
         list.toggle_fold();
         assert_eq!(drawn(&list), "*[core 1] [+web 1] b");
 
-        list.set_grouped(false);
-        list.replace(blocks(&MIXED));
+        list.regroup(blocks(&MIXED), false);
         assert_eq!(drawn(&list), "[+you 1] *a [on 2] [rest 1]");
     }
 

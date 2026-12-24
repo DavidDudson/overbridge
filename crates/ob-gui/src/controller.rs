@@ -7,7 +7,7 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
-use ob_proto::gui::{Sidebar, Top};
+use ob_proto::gui::{RowDecor, Sidebar, Top};
 
 use crate::changes::{Change, States};
 use crate::sidebar::{self, Arrangement, Decorations, ListSort};
@@ -88,6 +88,8 @@ pub(crate) struct Controller {
     states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
+    /// What the decorators said of the held card when it was held.
+    held_decor: Option<RowDecor>,
     arrangement: Arrangement,
     decorations: Decorations,
     compact: bool,
@@ -120,6 +122,7 @@ impl Controller {
             latest: Vec::new(),
             states: States::default(),
             held: None,
+            held_decor: None,
             arrangement: Arrangement::default(),
             decorations: Decorations::default(),
             compact: false,
@@ -197,14 +200,21 @@ impl Controller {
     }
 
     fn arrange(&mut self) {
-        let cards = sidebar::arranged(
-            self.latest.clone(),
-            self.held.as_ref(),
-            &self.arrangement,
-            &self.decorations,
-        );
+        let cards = self.arranged();
 
         self.workspaces.replace(cards);
+    }
+
+    fn arranged(&self) -> Vec<Card> {
+        let held = self.held.as_ref();
+        let decor = held.map(|card| self.decorations.holding(&card.ws, self.held_decor.clone()));
+
+        sidebar::arranged(
+            self.latest.clone(),
+            held,
+            &self.arrangement,
+            decor.as_ref().unwrap_or(&self.decorations),
+        )
     }
 
     /// Returns to the default sort or the state blocks when the decorator behind the one shown gives nothing any more.
@@ -220,8 +230,13 @@ impl Controller {
     }
 
     fn group_by(&mut self, grouping: Option<String>) {
-        self.workspaces.set_grouped(grouping.is_some());
+        let grouped = grouping.is_some();
+
+        // a held card keeps its block, which names a head of the view left
+        self.held = None;
         self.arrangement.grouping = grouping;
+        let cards = self.arranged();
+        self.workspaces.regroup(cards, grouped);
     }
 
     /// The group view after the one shown: each decorator that gave a group, then the state blocks again.
@@ -235,9 +250,7 @@ impl Controller {
 
         // with no decorator giving groups there is no view to switch to
         if !ids.is_empty() {
-            self.held = None;
             self.group_by(ids.get(at).cloned());
-            self.arrange();
         }
     }
 
@@ -263,6 +276,7 @@ impl Controller {
                 .iter()
                 .find(|card| card.ws == ws)
                 .cloned();
+            self.held_decor = self.decorations.row(ws).cloned();
         } else {
             self.held = None;
         }
@@ -886,6 +900,13 @@ mod tests {
         assert_eq!(block(&controller).as_deref(), Some("quiet"));
 
         controller.press(&group, None);
+        controller.hover("a", true);
+        controller.apply_sidebar(&body(serde_json::json!({"area": "docs"})))?;
+        assert_eq!(block(&controller).as_deref(), Some("web"));
+        controller.hover("a", false);
+        assert_eq!(block(&controller).as_deref(), Some("docs"));
+
+        controller.hover("a", true);
         controller.apply_sidebar(&body(serde_json::json!({})))?;
         assert_eq!(controller.arrangement().grouping, None);
         assert_eq!(block(&controller).as_deref(), Some("quiet"));
