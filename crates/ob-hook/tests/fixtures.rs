@@ -365,6 +365,7 @@ fn handled_events_write_what_typescript_wrote() {
             "notification-idle",
             "notification-permission",
             "post-compact",
+            "post-tool-use-ask",
             "post-tool-use-bash-cat",
             "post-tool-use-bash-rg",
             "post-tool-use-bash",

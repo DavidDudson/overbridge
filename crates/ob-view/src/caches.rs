@@ -40,6 +40,8 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
             at: 0,
             headline: None,
             title: None,
+            priority: None,
+            priority_icon: None,
             links: Vec::new(),
             buttons: Ordered::default(),
             message: None,

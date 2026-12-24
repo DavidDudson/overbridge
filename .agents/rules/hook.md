@@ -53,7 +53,7 @@ paths:
 - A guard payload that is not a JSON object blocks.
 - Hold a `Stop` on open tasks (`hold.rs`, `ob_task::open`) at most three times per chain, also while `stop_hook_active` is true. Let it through while a check, background shell or subagent is out, in plan mode, on a live `localReview` or `cleanup` mark (`mark_live`), under `OVERBRIDGE_NO_TASK_HOLD`, and when the count cannot be written.
 - The other blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in `crates/ob-hook/src/stop.rs`.
-- Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else.
+- Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else. `AskUserQuestion` wording is blanked the same way before `<meta>/asks` is written (`asks.rs`).
 - Run the `guard hook` tests with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.
 - Language-server nudges and refusals stay off unless `OVERBRIDGE_LSP_NUDGE` is set, each with its own off switch. `lsp_rules::opted_in` stays silent without `<meta>/lsp-optin/<ws>`, so no advice names a tool that would refuse.
 - The LSP rule event log (`<meta>/lsp-rules/<ws>.jsonl`) never holds text.

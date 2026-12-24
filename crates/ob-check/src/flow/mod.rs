@@ -98,7 +98,24 @@ fn runner_refusal(command: &str) -> Option<String> {
     })
 }
 
-/// The variables of a check run: each tool capped at `threads` workers and one nx cache per repo.
+/// The job and test-thread caps of a run, but for the ones the caller exports.
+fn cargo_env(jobs: Option<u64>, vars: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let keys = [
+        "CARGO_BUILD_JOBS",
+        "NEXTEST_TEST_THREADS",
+        "RUST_TEST_THREADS",
+    ];
+
+    jobs.map_or_else(Vec::new, |count| {
+        keys.iter()
+            .filter(|key| !set(vars, key))
+            .map(|key| ((*key).to_owned(), count.to_string()))
+            .collect()
+    })
+}
+
+/// The variables of a check run: each tool capped at `threads` workers (cargo at its share of the cores) and one nx
+/// cache per repo.
 fn check_env(
     caps: &Caps,
     who: &Who<'_>,
@@ -128,6 +145,7 @@ fn check_env(
     let mut out: Vec<(String, String)> = Vec::new();
 
     if width > 0 {
+        out.extend(cargo_env(caps.cargo_jobs, vars));
         let threads = width.to_string();
         out.push(("NX_DAEMON".to_owned(), "false".to_owned()));
         for key in [
@@ -161,6 +179,15 @@ struct Caps {
     threads: u64,
     heavy_threads: u64,
     heavy_memory_mb: u64,
+    cargo_jobs: Option<u64>,
+}
+
+/// The share of the cores one heavy check may build and test on, when several run at once. `None` leaves cargo to
+/// its own config, which these variables would override.
+fn cargo_jobs(cores: u64, heavy_max_parallel: u64) -> Option<u64> {
+    let share = cores.checked_div(heavy_max_parallel)?.max(1);
+
+    (share < cores).then_some(share)
 }
 
 /// Who a run is for.
@@ -458,6 +485,13 @@ fn plan(
             threads: cq_u64(config, "threads", 2),
             heavy_threads: cq_u64(config, "heavyThreads", 1),
             heavy_memory_mb: cq_u64(config, "heavyMemoryMb", 4096),
+            cargo_jobs: cargo_jobs(
+                thread::available_parallelism()
+                    .ok()
+                    .and_then(|cores| u64::try_from(cores.get()).ok())
+                    .unwrap_or(1),
+                cq_u64(config, "heavyMaxParallel", 1),
+            ),
         },
         command,
         inv,

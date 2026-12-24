@@ -39,7 +39,7 @@ fn arrange(width: f32) -> (Sidebar, Work) {
     } else {
         Sidebar::Full
     };
-    let work = if width < f32::from(size::WORK_TAB_BELOW) {
+    let work = if width <= f32::from(size::NARROW) {
         Work::Tab
     } else {
         Work::Column
@@ -253,8 +253,8 @@ mod tests {
     #[test]
     fn a_narrower_window_folds_the_work_column_then_the_sidebar() {
         let cases = [
-            (1100.0, (Sidebar::Full, Work::Column)),
-            (1099.0, (Sidebar::Full, Work::Tab)),
+            (1101.0, (Sidebar::Full, Work::Column)),
+            (1100.0, (Sidebar::Full, Work::Tab)),
             (800.0, (Sidebar::Full, Work::Tab)),
             (799.0, (Sidebar::Rail, Work::Tab)),
         ];

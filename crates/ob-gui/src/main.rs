@@ -29,6 +29,7 @@ mod hatch;
 mod icon;
 mod key_groups;
 mod kit;
+mod layout;
 mod lines_view;
 mod lucide;
 mod options;
@@ -69,6 +70,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use ob_browser::{Session, TOGGLE_COMMAND, detect};
+use ob_gui_api::metrics;
 use ob_gui_api::{Command, Target, Workspaces};
 
 use gpui::{
@@ -83,8 +85,8 @@ use options::Options;
 use shell::{Launch, Shell};
 use worker::Settings;
 
-const WINDOW_WIDTH: f32 = 1100.0;
-const WINDOW_HEIGHT: f32 = 700.0;
+const WINDOW_WIDTH: f32 = 1280.0;
+const WINDOW_HEIGHT: f32 = 800.0;
 /// How often the theme watch looks at the file.
 const THEME_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -241,6 +243,10 @@ fn main() {
             let opened = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_min_size: Some(size(
+                        px(f32::from(metrics::size::WINDOW_MIN_WIDTH)),
+                        px(f32::from(metrics::size::WINDOW_MIN_HEIGHT)),
+                    )),
                     app_id: Some(icon::APP_ID.to_owned()),
                     window_decorations: Some(WindowDecorations::Client),
                     ..TitleBar::window_options()
