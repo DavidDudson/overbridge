@@ -1,9 +1,7 @@
-//! `cargo xtask budget`: the compile-time and dependency budget gate.
+//! `cargo xtask budget`: compares clean `cargo check` median time, unique crates and proc-macro crates with
+//! `arch/budget.toml`.
 //!
-//! Three numbers are compared with `arch/budget.toml`: the median wall time of a clean
-//! `cargo check`, the count of unique crates in `cargo tree`, and the proc-macro crates in it.
-//! `model` holds the data, `parse` reads `cargo tree`, `eval` is the pure comparison and
-//! `shell` is the only part that spawns cargo.
+//! `eval` is the pure comparison; `shell` is the only part that spawns cargo.
 
 mod eval;
 mod model;
@@ -20,7 +18,6 @@ pub(crate) use model::BudgetError;
 
 const BUDGET_FILE: &str = "arch/budget.toml";
 
-/// Command-line options of `budget`.
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
     runs: usize,
@@ -63,8 +60,7 @@ impl Options {
     }
 }
 
-/// Run the gate from the workspace root and print the report. Exit 1 only when the budget is
-/// broken and the mode is `block` (or `--enforce` was given).
+/// Exit 1 only when over budget and the mode is `block` or `--enforce` was given.
 pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, BudgetError> {
     let options = Options::parse(args)?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

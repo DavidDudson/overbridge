@@ -22,7 +22,7 @@ fn optional(row: &Value, key: &str, fits: impl Fn(&Value) -> bool) -> bool {
     row.get(key).is_none_or(fits)
 }
 
-/// A cached row with every field of a `WorkRow` that is present of its type: the rows `readWorklist` keeps.
+/// A row is kept only when every `WorkRow` field it has is of the right type.
 fn is_work_row(row: &Value) -> bool {
     row.is_object()
         && ["repo", "id", "title", "url", "updatedAt"]
@@ -99,7 +99,6 @@ pub(crate) fn facts_in(cache: &str, repo: &str, item: &str) -> Option<ItemFacts>
     })
 }
 
-/// `<meta>/worklist.json`'s facts of `item` in `repo`.
 pub(crate) fn facts_of(meta: &Path, repo: &str, item: &str) -> Option<ItemFacts> {
     facts_in(
         &std::fs::read_to_string(meta.join("worklist.json")).ok()?,

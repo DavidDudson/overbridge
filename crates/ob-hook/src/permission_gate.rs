@@ -1,9 +1,9 @@
-//! `overbridge permission-gate` in Rust (`src/permission-prompt.ts`): Claude's `PermissionRequest` hook for a workspace agent.
+//! `overbridge permission-gate`: Claude's `PermissionRequest` hook for a workspace agent.
 //!
-//! With `request.prompts` on, the prompt becomes a `permission` request in the @requests inbox and the hook waits for the user's
-//! answer. Allowed: the tool call goes ahead once. Declined, or unanswered after `request.prompt-timeout-seconds`: the call is
-//! refused with a message telling the agent to carry on with other work. Off, or when nothing can be stored, it prints nothing
-//! and Claude shows its own prompt. A tool input's JSON is printed by serde, so a number like `1.0` shows as `1.0`, not `1`.
+//! With `request.prompts` on, the prompt becomes a `permission` request in the @requests inbox and
+//! the hook waits. Allowed: the call goes ahead once. Declined, or unanswered after
+//! `request.prompt-timeout-seconds`: it is refused and the agent is told to carry on with other
+//! work. Off, or when nothing can be stored, it prints nothing and Claude shows its own prompt. Tool input JSON is printed by serde, so `1.0` shows as `1.0`.
 
 use std::path::Path;
 
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::env::Env;
 use crate::origin;
 
-/// Tools whose prompt is a question for the user, not a permission: Claude shows these itself, since declining would stop the agent from asking or getting a plan approved.
+/// Tools whose prompt is a question for the user: Claude shows these itself, as declining would stop the agent from asking or getting a plan approved.
 const SELF_PROMPTING: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 const POLL_MS: u64 = 500;
@@ -111,13 +111,13 @@ fn tool_of(input: &Value) -> String {
     )
 }
 
-/// Whether the call's input is more than the inbox can show: approving a cut-off summary would allow the unseen rest.
+/// Whether the input is too long for the inbox: approving a cut-off summary would allow the unseen rest.
 #[must_use]
 pub fn too_long(input: &Value) -> bool {
     units(&summary_of(input)) > ARGV_ITEM_MAX || units(&tool_of(input)) > ARGV_ITEM_MAX
 }
 
-/// The tool name and a summary of its input, as the argv the inbox shows: a Bash call shows its command, any other tool its input as JSON.
+/// The inbox's argv: the tool name and a summary of its input (the command for Bash, else the input JSON).
 #[must_use]
 pub fn prompt_argv(input: &Value) -> Vec<String> {
     let tool = tool_of(input);
@@ -145,7 +145,7 @@ impl std::fmt::Debug for Ports<'_> {
     }
 }
 
-/// Wait for the stored prompt to be decided, until it expires. A request that vanished or no longer verifies reads as gone and is declined.
+/// Wait for a decision until the prompt expires. A request that vanished or no longer verifies is declined.
 pub fn wait_for_answer(read: &dyn Fn() -> Option<Record>, ports: &Ports<'_>) -> Answer {
     loop {
         let Some(record) = read() else {
@@ -165,7 +165,7 @@ pub fn wait_for_answer(read: &dyn Fn() -> Option<Record>, ports: &Ports<'_>) -> 
     }
 }
 
-/// The workspace a prompt belongs to: the agent's own, or none for an orchestration tab or a call outside any workspace.
+/// The agent's own workspace; none for an orchestration tab or outside any workspace.
 fn workspace_of(env: &Env, input: &Value) -> Option<String> {
     if let Some(name) = env.name.clone().filter(|name| !name.is_empty()) {
         return Some(name);
@@ -236,7 +236,7 @@ fn ask_user(
     Some(prompt_output(answer))
 }
 
-/// The hook: what to print for `stdin`, or nothing to leave Claude's own prompt in place. Every failure leaves the prompt.
+/// What to print for `stdin`; nothing leaves Claude's own prompt in place, as does every failure.
 #[must_use]
 pub fn run_hook(env: &Env, settings: &Settings, stdin: &str, ports: &Ports<'_>) -> Option<String> {
     if !settings.enabled || !settings.prompts {

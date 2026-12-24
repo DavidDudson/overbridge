@@ -1,6 +1,6 @@
-//! `overbridge cleanup [--json] [--no-fetch]`: report what each workspace and orphan folder is fit for (`cleanup` of `src/cleanup-gather.ts`).
+//! `overbridge cleanup [--json] [--no-fetch]`: reports what each workspace and orphan folder is fit for.
 //!
-//! It reports only; `overbridge rm` does the removing. The pure verdicts are in `cleanup_scan`, the reads in `cleanup_gather`.
+//! Report only; `overbridge rm` removes. Pure verdicts are in `cleanup_scan`, reads in `cleanup_gather`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -44,7 +44,7 @@ fn is_orchestration(name: &str) -> bool {
     ORCHESTRATION.iter().any(|(tab, _pane)| *tab == name)
 }
 
-/// A workspace name: a letter or digit, then letters, digits, \`.\`, \`_\` and \`-\` (`NAME_RE`).
+/// A workspace name: a letter or digit, then letters, digits, `.`, `_` and `-`.
 pub(crate) fn is_name(name: &str) -> bool {
     let mut letters = name.chars();
 
@@ -84,8 +84,8 @@ pub(crate) fn worktrees_in(
         .collect()
 }
 
-/// Whether `name` is a folder under the root that state does not list and that was a workspace: it holds a registered
-/// worktree or a generated `.claude` or `.agents` folder. Any other folder under the root is not overbridge's.
+/// A folder under the root, unlisted in state, that was a workspace: it holds a registered worktree or a generated `.claude` or `.agents`
+/// folder. Any other folder is not overbridge's.
 pub(crate) fn is_orphan(
     root: &Path,
     specs: &[RepoSpec],
@@ -184,10 +184,9 @@ fn targets(
     found
 }
 
-/// Entries of a workspace folder that are neither one of `worktrees` (folder names) nor generated.
+/// Workspace folder entries that are neither a `worktrees` folder name nor generated.
 ///
-/// A folder that is not there lists nothing. One that is there but cannot be read, or an entry of it that cannot, is an error, as
-/// `readdirSync` throws in TypeScript: an unread folder must never read as one with no stray files.
+/// A missing folder lists nothing. An unreadable folder or entry is an error: it must never read as having no stray files.
 pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, ReadError> {
     if !dir.is_dir() {
         return Ok(Vec::new());
@@ -310,7 +309,7 @@ fn scan(reads: &Reads<'_>, found: &[Target]) -> Vec<Finding> {
         .collect()
 }
 
-/// The words one table row is cut into, each padded to its column and the row's end trimmed (`table` of `src/commands.ts`).
+/// The words one table row is cut into, each padded to its column and the row's end trimmed.
 fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     let width = |column: usize| {
         std::iter::once(header.get(column).copied().unwrap_or_default())

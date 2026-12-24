@@ -1,4 +1,4 @@
-//! Token counts print as tokenText of src/context-stats.ts returns them.
+//! Token count formatting.
 
 use ob_checks::token_text;
 use pretty_assertions::assert_eq;

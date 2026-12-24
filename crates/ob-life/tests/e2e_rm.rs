@@ -1,5 +1,5 @@
-//! `rm` against a real tmux server, real git worktrees and a real process: the tab closes, the worktrees and state go, what runs as the
-//! workspace stops, and a refusal or a failure leaves what it says it leaves.
+//! `rm` with real tmux, worktrees and process: tab closes, worktrees and state go, workspace processes stop,
+//! and a refusal or failure leaves what it reports.
 
 mod common;
 mod tmux;

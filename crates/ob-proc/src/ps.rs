@@ -1,20 +1,16 @@
-//! Running `ps`, behind a trait so readers are tested with canned output and every call has a time limit.
-
 use std::process::Stdio;
 use std::time::Duration;
 
 use tokio::process::Command;
 
-/// What a `ps` run returned, as much of it as the readers use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
-    /// The exit status; `None` when it timed out, was killed or did not start.
+    /// `None` when it timed out, was killed or did not start.
     pub status: Option<i32>,
     pub stdout: String,
 }
 
 impl Output {
-    /// A run that did not finish: a timeout or a spawn failure.
     #[must_use]
     pub const fn failed() -> Self {
         Self {
@@ -24,12 +20,10 @@ impl Output {
     }
 }
 
-/// Runs `ps` with `args`.
 pub trait Runner: Send + Sync {
     fn run(&self, args: &[&str]) -> impl Future<Output = Output> + Send;
 }
 
-/// The real `ps`, killed after `timeout`.
 #[derive(Debug, Clone, Copy)]
 pub struct System {
     pub timeout: Duration,

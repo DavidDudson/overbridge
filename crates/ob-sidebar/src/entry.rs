@@ -1,4 +1,4 @@
-//! What the lane and sort rules read of a sidebar card (`Entry` of `src/sidebar.ts`).
+//! What the lane and sort rules read of a sidebar card.
 
 use std::collections::BTreeMap;
 

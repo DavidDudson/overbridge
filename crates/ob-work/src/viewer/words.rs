@@ -1,5 +1,4 @@
-//! Word-level marks inside a changed line: a removed line and the added line that replaced it are split
-//! into words, and the words they share are told from the words that changed.
+//! Word-level marks in a changed line: split a removed line and its replacement into words, telling shared from changed.
 
 use super::term::{BOLD, DIM, RESET};
 

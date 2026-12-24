@@ -12,7 +12,7 @@ use crate::changed::{Deps, StepKind, StepResult};
 use crate::flow::{Exit, Io, WakeRun, run_with};
 use crate::record;
 
-/// What a refusal of `overbridge check` starts with.
+/// The prefix of a refusal.
 const REFUSAL: &str = "overbridge: ";
 
 /// The checks of one `--changed` run.

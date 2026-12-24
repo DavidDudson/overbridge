@@ -14,11 +14,11 @@ paths:
 - Replay each Rust rule from its golden in `crates/ob-sidebar/tests/golden/`. Re-record a golden only when the rule itself changes.
 - Draw every pane frame with `ob-termtext` boxes, so all panes share one frame.
 - Keep the caller supplying the local zone's offset to `limit_rows`.
-- Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests; never add a second derivation in `ob-sidebar`, `ob-gui` or `ob life next`.
+- Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests. Never add a second derivation in `ob-sidebar`, `ob-gui` or `ob life next`.
 - Fold a tmux group only through `fold_entries`: the first card and the selected one stay, and a group that gained a card opens again. Keep the tmux folds in `<meta>/sidebar-groups.json`, beside the layout choice.
 - Fold a GUI block only through `Workspaces::toggle_block` and `toggle_fold`: a folded block shows no card and stays folded when one arrives.
 - Colour a card title only from its group (`group_tone`): red a failure, yellow other needs-you, blue Burning Tokens, dim the rest. Agent state colours only a card with no group.
-- Put a workspace in Burning Tokens only while Claude or a subagent of it is working. A queued or running check, pending CI and a busy agent blocked on a `checking:` call are Waiting on checks; a background shell alone is not Burning Tokens.
+- Put a workspace in Burning Tokens only while Claude or a subagent of it is working. A queued or running check, pending CI and a busy agent blocked on a `checking:` call are Waiting on checks. A background shell alone is not Burning Tokens.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
 - Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.
 
@@ -26,7 +26,7 @@ paths:
 - Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
 - Write progress facts only under the mkdir lock, and let stage tracking (`ob-sidebar-run`'s `StageNotes`) try the lock once per poll and never wait.
 - Seed a workspace tab's diff column from its sidebar (`DiffSeeder`) only while that tab is focused and the poll read the state. Open it right of Claude once, then refocus Claude. An orchestration tab has none.
-- Redraw the Rust sidebar on a change: `ob-sidebar-run`'s `wake` module wakes `ob_pane::run_woken` from the server's change stream (`ob-feed`, socket passed in by `ob`) and from `state.json`'s stamp. A wake only polls a tab that is not hidden, never replaces the timer tick (the reaper, orchestration tabs and sweep fallback run on it), and never counts as a held digit's second tick.
+- Redraw the Rust sidebar on a change: `ob-sidebar-run`'s `wake` module wakes `ob_pane::run_woken`. It wakes from the server's change stream (`ob-feed`, socket passed in by `ob`) and from `state.json`'s stamp. A wake only polls a tab that is not hidden. It never replaces the timer tick (the reaper, orchestration tabs and sweep fallback run on it) and never counts as a held digit's second tick.
 - Run the pane from `ob-sidebar-run`; `ob` routes `sidebar` there with no gate. Keep I/O in that crate and the rules pure in `ob-sidebar`.
 - Gate the sidebar's poll with `Throttle`: the focused tab polls every tick, a hidden one every `mux.hidden-poll`. Take the focus from the shared `mux-view.json` file, never a second tmux read.
 - Ping the server from the pane through `Presence` and `in_background`: the first poll, then at most every `sidebar-run.presence.every`, on a thread, never holding a poll. `ob` supplies the call (`obd_client::Client::owns_sweep`), which starts the server when none answers, since `ob-sidebar-run` sits below `obd-client`.

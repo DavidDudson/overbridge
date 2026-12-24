@@ -1,7 +1,8 @@
-//! The transport of [`crate::hosted`]: HTTP/1.1 over obd's unix socket, std only.
+//! [`crate::hosted`]'s transport: std-only HTTP/1.1 over obd's unix socket, one connection per call
+//! (`connection: close`).
 //!
-//! One connection per call (`connection: close`). A call reads its whole answer under `CALL_TIMEOUT`; an attach hands the body back
-//! as it arrives, de-chunked, with no read limit since a session may stay quiet for as long as the agent thinks.
+//! A call reads its whole answer under `CALL_TIMEOUT`; an attach streams the de-chunked body with no read
+//! limit, since a session may stay quiet as long as the agent thinks.
 
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write as _};
@@ -12,7 +13,7 @@ use std::time::Duration;
 
 use crate::hosted::{Reply, SessionApi};
 
-/// How long one call may take to be sent and answered (`CALL_TIMEOUT_MS` of `src/session-host.ts`).
+/// How long one call may take to be sent and answered.
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The session host at a socket, calling with the identity headers of the caller (`obd_client::Client::headers`).

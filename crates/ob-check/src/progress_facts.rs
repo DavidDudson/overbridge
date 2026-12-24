@@ -46,8 +46,7 @@ fn with_outcome(facts: &mut Value, key: String, passed: bool, at_ms: u64) {
     }
 }
 
-/// Record a run (its `check_key`) into `ws`'s facts under the writers' lock. Best effort: the bar is a view and the
-/// exit code never depends on it.
+/// Record a run (its `check_key`) into `ws`'s facts under the writers' lock. Best effort: the bar is a view and the exit code never depends on it.
 pub(crate) fn record_outcome(meta: &Path, ws: &str, key: String, passed: bool, at_ms: u64) {
     let folder = meta.join("progress");
     if std::fs::create_dir_all(&folder).is_err() {

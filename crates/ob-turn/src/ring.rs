@@ -1,8 +1,4 @@
-//! The ring of recent turns (`<meta>/turn/<ws>.ring.json`): each turn's start tree from `UserPromptSubmit`, its end tree and
-//! changed files from `Stop`.
-//!
-//! Difference: a turn is always written as `at, start, prompt, end, endedAt, files`; TypeScript's key order follows how the
-//! turn was built. Both read either.
+//! `<meta>/turn/<ws>.ring.json`: start tree from `UserPromptSubmit`, end tree and changed files from `Stop`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,19 +7,17 @@ use serde_json::{Map, Value};
 
 use crate::js::{head16, is_js_space, num, num_field, squeeze, str_field, write_atomic};
 
-/// How much of a prompt the turns panel keeps: its first line, squeezed and cut.
+/// First line, squeezed and cut.
 pub const PROMPT_TITLE_CHARS: usize = 200;
 
-/// How many turns the ring keeps.
 pub const TURN_RING_MAX: usize = 20;
 
-/// The mod stamps a turn's start on its own clock, a little either side of the hook's.
+/// The mod stamps a turn's start on its own clock, slightly either side of the hook's.
 pub const TURN_CLOCK_SKEW_MS: f64 = 2_000.0;
 
-/// Files a turn's record names; a bigger turn keeps its largest changes.
+/// A bigger turn keeps its largest changes.
 pub const MAX_TURN_FILES: usize = 100;
 
-/// Repo name to tree id, in the order written.
 pub type Trees = Vec<(String, String)>;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,7 +28,7 @@ pub struct TurnFile {
     pub deleted: f64,
 }
 
-/// One turn's trees: where each repo stood when the prompt began, and when the turn stopped (unset while it runs).
+/// `end` is unset while the turn runs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Turn {
     pub at: f64,
@@ -45,7 +39,6 @@ pub struct Turn {
     pub files: Option<Vec<TurnFile>>,
 }
 
-/// What `end_turn` adds besides the end trees.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EndExtra {
     pub ended_at: Option<f64>,
@@ -89,7 +82,7 @@ fn file_of(item: &Value) -> Option<TurnFile> {
     })
 }
 
-/// The recorded turns in `text`, oldest first; empty when it is not a ring.
+/// Oldest first; empty when not a ring.
 #[must_use]
 pub fn parse(text: &str) -> Vec<Turn> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
@@ -120,7 +113,6 @@ pub fn parse(text: &str) -> Vec<Turn> {
         .collect()
 }
 
-/// The recorded turns, oldest first; empty when none, or when the file cannot be read.
 #[must_use]
 pub fn read(meta: &Path, ws: &str) -> Vec<Turn> {
     fs::read(path(meta, ws)).map_or_else(
@@ -180,7 +172,7 @@ pub fn json(ring: &[Turn]) -> Value {
     Value::Array(ring.iter().map(Turn::to_json).collect())
 }
 
-/// The ring after a turn began at `at`; a turn that started at the same time replaces the one before (a repeat of the same prompt), and the oldest fall off.
+/// A turn starting at the same time replaces the last (repeated prompt); the oldest fall off.
 #[must_use]
 pub fn start_turn(ring: &[Turn], at: f64, start: Trees, prompt: Option<String>) -> Vec<Turn> {
     let mut out: Vec<Turn> = ring
@@ -202,7 +194,7 @@ pub fn start_turn(ring: &[Turn], at: f64, start: Trees, prompt: Option<String>) 
     out
 }
 
-/// The ring with the newest turn closed at `end`; a turn already closed stays as it is.
+/// A turn already closed stays as it is.
 #[must_use]
 pub fn end_turn(ring: &[Turn], end: &Trees, extra: &EndExtra) -> Vec<Turn> {
     let last = ring.len().saturating_sub(1);
@@ -224,7 +216,7 @@ pub fn end_turn(ring: &[Turn], end: &Trees, extra: &EndExtra) -> Vec<Turn> {
         .collect()
 }
 
-/// The turn running when `ms` happened: the newest that began at or before it (within the clock skew); `None` when none did.
+/// The newest that began at or before `ms`, within the clock skew.
 #[must_use]
 pub fn turn_at(ring: &[Turn], ms: f64) -> Option<&Turn> {
     ring.iter()
@@ -232,11 +224,9 @@ pub fn turn_at(ring: &[Turn], ms: f64) -> Option<&Turn> {
         .find(|text| text.at <= ms + TURN_CLOCK_SKEW_MS)
 }
 
-/// Write the turn `ring` for workspace `ws`.
-///
 /// # Errors
 ///
-/// The I/O error when the folder cannot be created or the file cannot be written.
+/// The folder or file cannot be written.
 pub fn write(meta: &Path, ws: &str, ring: &[Turn]) -> std::io::Result<()> {
     fs::create_dir_all(meta.join("turn"))?;
 
@@ -247,7 +237,7 @@ pub fn write(meta: &Path, ws: &str, ring: &[Turn]) -> std::io::Result<()> {
     )
 }
 
-/// How the first line of a prompt is named in the turns panel: `<task-notification>` prompts by their summary, others by their first non-blank line.
+/// `<task-notification>` prompts are named by summary, others by first non-blank line.
 pub fn prompt_title(prompt: Option<&str>) -> Option<String> {
     let prompt = prompt.filter(|path| !path.is_empty());
 
@@ -263,7 +253,7 @@ pub fn prompt_title(prompt: Option<&str>) -> Option<String> {
     Some(head16(&line, PROMPT_TITLE_CHARS))
 }
 
-/// How many `<task-notification` openings (followed by whitespace or `>`) the prompt holds.
+/// Openings followed by whitespace or `>`.
 fn notification_count(prompt: &str) -> usize {
     const TAG: &str = "<task-notification";
 
@@ -278,7 +268,7 @@ fn notification_count(prompt: &str) -> usize {
         .count()
 }
 
-/// `<tag>(...)</tag>`'s first match, whitespace squeezed.
+/// First `<tag>...</tag>` match, whitespace squeezed.
 fn tag_text(block: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}>");
     let from = block.find(&open)?.saturating_add(open.len());

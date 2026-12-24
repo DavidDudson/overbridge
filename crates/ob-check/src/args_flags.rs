@@ -1,4 +1,4 @@
-//! The flags of `check` and `shell`, read as `parseArgs` of `src/main.ts` reads them.
+//! The flags of `check` and `shell`.
 
 const BOOLEANS: [&str; 8] = [
     "force",
@@ -22,7 +22,6 @@ pub(super) struct Flags {
     pub(super) projects: Option<String>,
     pub(super) base: Option<String>,
     pub(super) targets: Option<String>,
-    /// The boolean flags that were given.
     pub(super) on: Vec<&'static str>,
     pub(super) positionals: Vec<String>,
 }
@@ -47,7 +46,6 @@ impl Flags {
         }
     }
 
-    /// Whether the boolean flag `name` was given.
     pub(super) fn on(&self, name: &str) -> bool {
         self.on.contains(&name)
     }
@@ -60,7 +58,7 @@ pub(super) enum Command {
     Shell,
 }
 
-/// What `parseArgs` (strict, positionals allowed) reads, or the text it throws.
+/// Strict flag parsing with positionals allowed, or the text of the refusal.
 pub(super) fn read_flags(args: &[String], command: Command) -> Result<Flags, String> {
     let mut flags = Flags::default();
     let mut iter = args.iter();
@@ -93,7 +91,7 @@ fn ambiguous(name: &str, example: &str) -> String {
     )
 }
 
-/// The value of `-p a,b` or `-pa,b`, as `parseArgs` reads a short option.
+/// The value of `-p a,b` or `-pa,b`.
 fn short_value(attached: &str, iter: &mut Words<'_>) -> Result<String, String> {
     if !attached.is_empty() {
         return Ok(attached.to_owned());
@@ -177,7 +175,7 @@ fn read_long(
     Ok(())
 }
 
-/// A value `parseArgs` refuses as an option's argument without `=`.
+/// A value refused as an option's argument without `=`.
 pub(super) fn is_option_like(value: &str) -> bool {
     value.len() > 1 && value.starts_with('-')
 }

@@ -1,5 +1,3 @@
-//! The hooks view against what `src/perf-hooks.ts` drew for the same rows (`tests/golden/hooks.json`, recorded from the TypeScript).
-
 use ob_history::hooks::MissingPre;
 use ob_perf::{
     HOOK_COLUMNS, HookExtras, HookOffender, HookRow, ListCursor, ViewFrame, list_hooks,

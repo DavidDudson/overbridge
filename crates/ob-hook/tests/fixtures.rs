@@ -1,6 +1,5 @@
-//! Replays `proto/fixtures/hook/*.json`, frozen from the TypeScript `recordHook` and edited by hand since: for every event this binary
-//! handles, the files it leaves under `.overbridge` must equal what TypeScript left, byte for byte once times and ids are masked.
-//! Every other event must be routed to the TypeScript hook.
+//! Replays `proto/fixtures/hook/*.json` (edited by hand): the files left under `.overbridge` must
+//! match byte for byte, with times and ids masked. Every other event must route to `Route::Exec`.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -25,7 +24,7 @@ fn now_ms() -> u64 {
         })
 }
 
-/// The masking the fixtures were recorded with: uuids, runs of 12+ digits (times), and ISO times are masked.
+/// Masks uuids, runs of 12+ digits (times) and ISO times, as the fixtures were recorded.
 fn normalize(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -168,7 +167,7 @@ fn record_all(
         SystemTime::now(),
     );
     let post = |_: &str| false;
-    // a server that does not answer: the client claims the start and the (fake) spawn does nothing
+    // an unresponsive server: the client claims the start and the fake spawn does nothing
     let notify = |ws: &str| client.notify_refresh_with(ws, &NotifyOptions::default(), |_| Ok(()));
     let spawn = |_: &str| ();
 

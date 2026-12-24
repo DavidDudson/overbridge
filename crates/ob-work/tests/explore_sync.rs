@@ -1,5 +1,5 @@
-//! `explore sync <repo>` over a real source repo, its bare clone and the checkout under `<root>/@explore`: the moves it makes and
-//! the notes it leaves on stderr (what `syncExplore` of the TypeScript CLI did, pinned by `test/e2e-workspace.test.ts`).
+//! `explore sync <repo>` over a real source repo, bare clone and `<root>/@explore` checkout: its moves and stderr
+//! notes.
 
 mod common;
 

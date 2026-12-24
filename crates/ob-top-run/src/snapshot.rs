@@ -1,19 +1,15 @@
-//! What the top panel draws, from the cache and what each claimed repo's config and apps say. Pure over the reads in [`Reads`], so the rules replay from a golden.
-
 use std::collections::BTreeMap;
 
 use ob_sidebar::{Headline, sidebar_label};
 use ob_top_cmd::{App, AppStatus, Custom, Failure, Ide, Link, Side, Snapshot};
 use serde::Deserialize;
 
-/// A claimed repo's branch and PR.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Claim {
     pub branch: Option<String>,
     pub pr: Option<u64>,
 }
 
-/// One repo of a panel's scope: its checkout and claim.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RepoAt {
     pub repo: String,
@@ -22,7 +18,6 @@ pub struct RepoAt {
     pub claim: Claim,
 }
 
-/// What a panel covers: the folder the editor opens, each repo's checkout and claim, and the pane toggles it offers.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Scope {
     pub dir: String,
@@ -30,14 +25,12 @@ pub struct Scope {
     pub panes: Option<Vec<String>>,
 }
 
-/// What a button's `status` last printed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ButtonState {
     pub text: Option<String>,
     pub color: Option<String>,
 }
 
-/// The fields of a top cache the panel reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Cache {
     pub headline: Option<String>,
@@ -49,7 +42,6 @@ pub struct Cache {
     pub message: Option<String>,
 }
 
-/// A configured button.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ButtonSpec {
     pub id: String,
@@ -60,59 +52,50 @@ pub struct ButtonSpec {
     pub side: Side,
 }
 
-/// An app of a repo as the reader found it: its config and what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct AppRead {
     pub id: String,
     pub label: String,
-    /// The `ready: http:` url, with its `{port}`.
+    /// The `ready: http:` url, with its `{port}` unfilled.
     pub ready_url: Option<String>,
     pub available: bool,
     pub status: AppStatus,
     pub port: Option<u32>,
 }
 
-/// What reading one repo's config and apps found.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RepoRead {
     pub ide: Option<Ide>,
-    /// The work item the claimed branch names, empty when it names none.
+    /// Empty when the claimed branch names none.
     pub item_id: String,
     pub buttons: Vec<ButtonSpec>,
     pub apps: Vec<AppRead>,
 }
 
-/// A configured button of a claimed repo as the panel draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CustomButton {
     pub repo: String,
     pub spec: ButtonSpec,
     pub dir: String,
-    /// What the button's commands run with: the workspace, repo, branch, PR and item.
     pub env: BTreeMap<String, String>,
     pub state: Option<ButtonState>,
 }
 
-/// What the panel reads of the machine.
 pub trait Reads {
-    /// A repo's config, buttons and apps; the reason when its config cannot be read.
-    ///
     /// # Errors
     ///
     /// The message the panel shows for the repo.
     fn repo(&self, ws: &str, at: &RepoAt) -> Result<RepoRead, Failure>;
-    /// The file holding the claimed PR's view, when it exists.
     fn pr_json(&self, ws: &str, repo: &str, pr: u64) -> Option<String>;
 }
 
-/// The editor the env names, when the repo config names none: `$OVERBRIDGE_IDE`, else `$EDITOR`.
+/// Used when the repo config names none: `$OVERBRIDGE_IDE`, else `$EDITOR`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditorEnv {
     pub ide: Option<String>,
     pub editor: Option<String>,
 }
 
-/// What a snapshot takes besides the reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Extras {
     pub usage: Option<String>,
@@ -120,7 +103,6 @@ pub struct Extras {
     pub env: EditorEnv,
 }
 
-/// The env a configured button's commands run with.
 fn button_env(
     ws: &str,
     repo: &str,
@@ -147,7 +129,6 @@ fn button_env(
     .collect()
 }
 
-/// What reading each claimed repo finds.
 #[derive(Debug, Default)]
 struct Scan {
     apps: Vec<App>,
@@ -211,9 +192,7 @@ fn scan_repo(ws: &str, at: &RepoAt, cache: &Cache, reads: &dyn Reads, scan: &mut
     }
 }
 
-/// One configured button of a claimed repo (`want` is its repo and id), resolved as the panel draws it.
-///
-/// None when the scope holds no such button; a button whose `status` has printed nothing yet is not drawn, so it is not found either.
+/// `want` is (repo, id). A button whose `status` has printed nothing is not drawn, so not found either.
 #[must_use]
 pub fn custom_button_for(
     ws: &str,
@@ -245,7 +224,6 @@ fn editor_of(ide: Option<Ide>, env: &EditorEnv) -> Option<String> {
     named(&env.ide).or_else(|| named(&env.editor))
 }
 
-/// Everything the panel draws, from the cache and the reads of each claimed repo.
 #[must_use]
 pub fn snapshot(
     ws: &str,

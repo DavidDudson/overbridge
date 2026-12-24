@@ -1,4 +1,4 @@
-//! How the list is shown: its sort, group view and focus, and the card layout (`cycleSort`, `cycleGroup`, `toggleFocus` and `toggleLayout` of `src/sidebar.ts`).
+//! The list's sort, group view, focus and card layout.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -16,21 +16,19 @@ impl std::fmt::Debug for Reach {
     }
 }
 
-/// The file beside the layout choice that remembers the folded groups.
+/// Folded groups, beside the layout choice.
 const FOLDS_FILE: &str = "sidebar-groups.json";
 
-/// Reads the groups a decorator's config lists, in order.
+/// The groups a decorator's config lists, in order.
 type Groups = dyn Fn(&str) -> Vec<String>;
 
-/// What the host reads and runs for the views: the config's group order and the key bindings' reload.
 pub struct Reach {
-    /// The groups a decorator's config lists, in order.
     pub listed: Box<Groups>,
-    /// Reads the root config's bindings again.
+    /// Re-reads the root config's bindings.
     pub reload: Box<dyn FnMut()>,
 }
 
-/// Which decorators gave the cards a sort or a group on the last gather, and which are configured at all.
+/// Sorts and groups offered on the last gather, and configured decorators.
 #[derive(Debug, Clone, Default)]
 pub struct Offered {
     pub configured: Vec<String>,
@@ -38,20 +36,19 @@ pub struct Offered {
     pub groups: Vec<String>,
 }
 
-/// The sort, group view, focus and layout of one sidebar.
 pub struct Views {
     sort: SidebarSort,
     grouping: Option<String>,
     focused: bool,
     offered: Offered,
     setting: Layout,
-    /// Where the view key keeps its choice, so every tab's sidebar draws the same cards.
+    /// The view key's choice, shared so every tab's sidebar draws alike.
     choice: PathBuf,
     width: Cell<usize>,
     hidden: Cell<Option<usize>>,
-    /// The folded groups (key to the cards each had when folded), kept beside `choice` so every sidebar folds alike.
+    /// Folded group key to its card count when folded; beside `choice`, shared by every sidebar.
     folds: RefCell<BTreeMap<String, usize>>,
-    /// How many cards each group had on the last draw.
+    /// Cards per group on the last draw.
     counts: RefCell<BTreeMap<String, usize>>,
     reach: Reach,
 }
@@ -67,7 +64,7 @@ impl std::fmt::Debug for Views {
 }
 
 impl Views {
-    /// The views of a sidebar whose `[sidebar] layout` is `setting`, with the view key's choice kept in `choice`.
+    /// `setting` is `[sidebar] layout`; `choice` keeps the view key's pick.
     #[must_use]
     pub fn new(setting: Layout, choice: PathBuf, reach: Reach) -> Self {
         let folds = read_json::<BTreeMap<String, usize>>(&choice.with_file_name(FOLDS_FILE))
@@ -94,14 +91,14 @@ impl Views {
         }
     }
 
-    /// After a gather: what the decorators offered. A sort or group view stays while its decorator is configured.
+    /// A sort or group view stays while its decorator is configured.
     pub fn offer(&mut self, offered: Offered) {
         self.sort = offered_sort(&self.sort, &offered.configured);
         self.grouping = offered_grouping(self.grouping.as_deref(), &offered.configured);
         self.offered = offered;
     }
 
-    /// The list `full` as this sidebar draws it; `own` is the pane's own tab, which the focused view keeps.
+    /// `own` is the pane's tab, which the focused view keeps.
     #[must_use]
     pub fn arrange(&self, full: &[Entry], own: &str) -> Arranged {
         let grouping = self.grouping.as_ref().map(|id| Grouping {
@@ -149,13 +146,13 @@ impl Views {
         self.grouping.as_deref()
     }
 
-    /// Whether a decorator offered groups, so the group key does something.
+    /// Whether the group key does something.
     #[must_use]
     pub const fn gives_groups(&self) -> bool {
         !self.offered.groups.is_empty()
     }
 
-    /// Whether the last draw's width gave compact cards.
+    /// On the last draw.
     #[must_use]
     pub fn compact(&self) -> bool {
         let width = self.width.get();
@@ -163,13 +160,13 @@ impl Views {
         self.layout(width).is_compact(width)
     }
 
-    /// How many workspaces the focused view left out of the last arranged list.
+    /// Workspaces the focused view hid last.
     #[must_use]
     pub const fn hidden(&self) -> Option<usize> {
         self.hidden.get()
     }
 
-    /// The layout a draw uses: the view key's choice, else the setting. `width` is what the layout key flips by.
+    /// The view key's choice, else the setting; the layout key flips by `width`.
     #[must_use]
     pub fn layout(&self, width: usize) -> Layout {
         self.width.set(width);
@@ -209,7 +206,7 @@ impl ViewHost for Views {
     }
 
     fn cycle_group(&mut self) {
-        // only a decorator that gives groups has a group view; with none the key does nothing
+        // with no decorator giving groups the key does nothing
         if !self.offered.groups.is_empty() {
             self.grouping = next_grouping(self.grouping.as_deref(), &self.offered.groups);
         }

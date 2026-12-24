@@ -1,34 +1,30 @@
-//! A tab as data and the tmux commands that open and fill it (`src/tmux-layout.ts`, `TabSpec` in `src/layout.ts`).
-
 use crate::tmux::{quote_all, strings};
 use crate::widths::SIDEBAR_PERCENT;
 
-/// A tmux command as argv, without the leading `tmux`.
+/// Argv without the leading `tmux`.
 pub type TmuxCommand = Vec<String>;
 
-/// Whether a tab opened in the running session takes focus or leaves it where it was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabFocus {
     Foreground,
     Background,
 }
 
-/// One pane of a tab: a command in a folder, with the title other code finds it by.
+/// One pane of a tab; other code finds it by `name`, its title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaneSpec {
     pub name: String,
     pub cwd: String,
-    /// The program and its arguments.
     pub command: Vec<String>,
-    /// Columns (the sidebar) or rows (the top and turns panels); unset shares the rest.
+    /// Columns (sidebar) or rows (top and turns panels); unset shares the rest.
     pub size: Option<u32>,
-    /// Show the pane's title in a border above it.
     pub frame: bool,
-    /// The pane's share of the pane it is split from, in percent; `size` is used when unset.
+    /// Percent of the pane it is split from; `size` is used when unset.
     pub percent: Option<u32>,
 }
 
-/// A tab: the sidebar down the left, and beside it the optional top panel over the main pane.
+/// Sidebar down the left; beside it the optional top panel over the main pane. A workspace tab also opens `side` (the
+/// diff, right of main) and `turns` (above main).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabSpec {
     pub name: String,
@@ -36,9 +32,7 @@ pub struct TabSpec {
     pub sidebar: PaneSpec,
     pub top: Option<PaneSpec>,
     pub main: PaneSpec,
-    /// A pane open to the main pane's right from the start: a workspace tab's diff.
     pub side: Option<PaneSpec>,
-    /// A pane above the main pane from the start: a workspace tab's turns panel.
     pub turns: Option<PaneSpec>,
 }
 
@@ -46,7 +40,6 @@ fn word(pane: &PaneSpec) -> String {
     quote_all(&pane.command)
 }
 
-/// The command that opens `tab`'s window as a further window of a running session; tmux prints the new window's id.
 #[must_use]
 pub fn tab_open(session: &str, tab: &TabSpec) -> TmuxCommand {
     let mut cmd = strings(&["new-window", "-d", "-P", "-F", "#{window_id}", "-t"]);
@@ -80,7 +73,7 @@ fn titled(win: &str, pane: &PaneSpec) -> Vec<TmuxCommand> {
     }
 }
 
-/// The commands that fill the window `win` (an id or index, never a name) after `tab_open`.
+/// Fills the window `win` after `tab_open`; `win` is an id or index, never a name.
 #[must_use]
 pub fn tab_fill(win: &str, tab: &TabSpec) -> Vec<TmuxCommand> {
     let mut out = vec![title(win, &tab.main)];

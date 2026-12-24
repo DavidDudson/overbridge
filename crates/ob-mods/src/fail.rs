@@ -1,5 +1,3 @@
-//! The error a command prints as `overbridge: <message>`.
-
 /// A message for the user; the command exits 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fail(pub(crate) String);
@@ -14,5 +12,4 @@ impl Fail {
     }
 }
 
-/// A result whose error is a message for the user.
 pub(crate) type Res<Ok> = Result<Ok, Fail>;

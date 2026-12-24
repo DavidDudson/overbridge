@@ -1,5 +1,4 @@
-//! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists (`pluginProblems`,
-//! `requiredSkillProblems` of `src/plugins.ts`, `bundledModProblems` of `src/mods.ts`).
+//! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,20 +9,20 @@ use crate::plugins::{REINSTALL_HINT, marketplace_entries};
 
 const MARKETPLACE_FILE: &str = ".claude-plugin/marketplace.json";
 
-/// Plugin folders in the package, each with a `skills/` folder.
+/// Each has a `skills/` folder.
 const PLUGIN_FOLDERS: [&str; 2] = ["plugin", "plugin-review"];
 
 /// Skills the overbridge skills build on.
 const REQUIRED_SKILLS: [&str; 1] = ["gh-stack"];
 
-/// Problems that leave a new session without the overbridge skills, each with its fix.
+/// Each message carries its fix.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginProblems {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
 }
 
-/// A marketplace Claude already knows, as `claude plugin marketplace list --json` prints it.
+/// As `claude plugin marketplace list --json` prints it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnownMarketplace {
     pub name: String,
@@ -33,7 +32,7 @@ pub struct KnownMarketplace {
     pub url: Option<String>,
 }
 
-/// The marketplaces in `claude plugin marketplace list --json` output; none when it is not JSON.
+/// None when not JSON.
 #[must_use]
 pub fn parse_known_marketplaces(stdout: &str) -> Vec<KnownMarketplace> {
     let Ok(Json::Array(rows)) = serde_json::from_str::<Json>(stdout) else {
@@ -54,7 +53,6 @@ pub fn parse_known_marketplaces(stdout: &str) -> Vec<KnownMarketplace> {
         .collect()
 }
 
-/// Why a package's marketplace file cannot be read.
 struct Unreadable(String);
 
 impl std::fmt::Display for Unreadable {
@@ -63,7 +61,6 @@ impl std::fmt::Display for Unreadable {
     }
 }
 
-/// The marketplace name and the `(name, source)` of each plugin the package at `root` ships, or why it cannot be read.
 fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), Unreadable> {
     let file = root.join(MARKETPLACE_FILE);
     let shown = file.display();
@@ -98,7 +95,7 @@ fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), Unre
     Ok((name.to_owned(), entries))
 }
 
-/// The bundled mod folders the package's marketplace lists but does not hold, leaving out `overridden` names, each with its fix.
+/// Bundled mod folders the package's marketplace lists but does not hold, leaving out `overridden` names.
 #[must_use]
 pub fn bundled_mod_problems(dir: &Path, overridden: &[&str]) -> Vec<String> {
     match marketplace_entries(dir, REINSTALL_HINT) {
@@ -118,10 +115,8 @@ pub fn bundled_mod_problems(dir: &Path, overridden: &[&str]) -> Vec<String> {
     }
 }
 
-/// Check the package at `root` can supply the plugins.
-///
-/// A missing bundle is an error. A marketplace of the same name registered from
-/// elsewhere is a warning: its skills still load, but they may not match this overbridge. `bundled` are the warnings about bundled mods.
+/// A missing bundle is an error; a same-named marketplace from elsewhere a warning, as its skills may not match.
+/// `bundled` holds bundled-mod warnings.
 #[must_use]
 pub fn plugin_problems(
     root: &Path,
@@ -175,7 +170,7 @@ pub fn plugin_problems(
     PluginProblems { errors, warnings }
 }
 
-/// Where Claude loads skills from: the user's skills folder and the `skills/` of each installed plugin. `config` is Claude's config folder.
+/// `config` is Claude's config folder.
 #[must_use]
 pub fn skill_dirs(config: &Path) -> Vec<PathBuf> {
     let mut dirs = vec![config.join("skills")];
@@ -196,7 +191,6 @@ pub fn skill_dirs(config: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// One error per required skill that no skills folder holds, each with its fix.
 #[must_use]
 pub fn required_skill_problems(dirs: &[PathBuf]) -> Vec<String> {
     REQUIRED_SKILLS
@@ -212,10 +206,10 @@ pub fn required_skill_problems(dirs: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
-/// Errors for plugin files Claude cannot load.
+/// Catches a package with symlinked skill files (Claude's plugin cache copy drops them) and empty installed skill
+/// folders.
 ///
-/// A package whose skill files are symlinks (Claude's plugin cache copy drops them, so every skill is then unknown), and installed plugin
-/// skill folders that hold nothing. `dirs` is `skill_dirs`, whose first entry is the user's own.
+/// `dirs` is `skill_dirs`, whose first entry is the user's own.
 #[must_use]
 pub fn hollow_plugin_problems(package: &Path, dirs: &[PathBuf]) -> Vec<String> {
     let linked = PLUGIN_FOLDERS
@@ -248,7 +242,7 @@ pub fn hollow_plugin_problems(package: &Path, dirs: &[PathBuf]) -> Vec<String> {
     problems
 }
 
-/// The folders directly under `dir`, none when it cannot be read.
+/// None when unreadable.
 fn subfolders(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir).map_or_else(
         |_| Vec::new(),
@@ -275,7 +269,6 @@ mod tests {
         plugin_problems,
     };
 
-    /// A package with a marketplace named `name` listing `listed`, and the folders of `present` on disk.
     fn package(dir: &Path, name: &str, listed: &[&str], present: &[&str]) {
         let plugins: Vec<String> = listed
             .iter()

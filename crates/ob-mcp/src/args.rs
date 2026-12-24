@@ -1,15 +1,9 @@
-//! A tool call's arguments: the argv they become, the schema text and the error messages naming a working call.
-//!
-//! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` of the removed `src/native-tools.ts`.
-
 use crate::js;
 use crate::json::{Json, insert_pair};
 use crate::table::{Flag, FlagType, Positional, Scope, Spec, Table};
 
-/// The prefix of Claude's name for a tool.
 pub(crate) const MCP_PREFIX: &str = "mcp__overbridge__";
 
-/// What an argument accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     String,
@@ -20,7 +14,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The type as the schema description words it.
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
@@ -33,7 +26,6 @@ impl Kind {
     }
 }
 
-/// A positional or a flag.
 #[derive(Debug, Clone, Copy)]
 pub enum Param<'a> {
     Positional(&'a Positional),
@@ -83,7 +75,7 @@ impl<'a> Param<'a> {
 }
 
 impl Spec {
-    /// Positionals, then flags, in the order the tool lists them.
+    /// In the order the tool lists them.
     pub fn params(&self) -> impl Iterator<Item = Param<'_>> {
         self.positionals
             .iter()
@@ -91,7 +83,6 @@ impl Spec {
             .chain(self.flags.iter().map(Param::Flag))
     }
 
-    /// Whether the tool's scope admits a caller of kind `who`.
     #[must_use]
     pub fn allowed_for(&self, who: crate::server::Who) -> bool {
         match self.scope {
@@ -102,7 +93,7 @@ impl Spec {
     }
 }
 
-/// A working value for `p`: its own example, else one by name.
+/// The param's own example, else one by name.
 #[must_use]
 pub fn example_of(table: &Table, path: Param<'_>) -> Option<Json> {
     path.example()
@@ -111,7 +102,6 @@ pub fn example_of(table: &Table, path: Param<'_>) -> Option<Json> {
         .or_else(|| (path.kind() == Kind::Boolean).then_some(Json::Bool(true)))
 }
 
-/// The arguments of a working call: every required one and every one with an example of its own.
 #[must_use]
 pub fn working_call(table: &Table, spec: &Spec) -> Json {
     let mut out = Vec::new();
@@ -129,7 +119,7 @@ pub fn working_call(table: &Table, spec: &Spec) -> Json {
     Json::Obj(out)
 }
 
-/// A working call as Claude shows it: `mcp__overbridge__history {"by":"commands","hours":24}`.
+/// As Claude shows it: `mcp__overbridge__history {"by":"commands","hours":24}`.
 #[must_use]
 pub fn example_text(table: &Table, spec: &Spec) -> String {
     format!(
@@ -139,7 +129,6 @@ pub fn example_text(table: &Table, spec: &Spec) -> String {
     )
 }
 
-/// An argument's description with its exact type and an example.
 pub fn describe_param(table: &Table, path: Param<'_>) -> String {
     let example = example_of(table, path)
         .map_or_else(String::new, |err| format!(", e.g. {}", err.stringify()));
@@ -147,7 +136,6 @@ pub fn describe_param(table: &Table, path: Param<'_>) -> String {
     format!("{} [{}{example}]", path.description(), path.kind().text())
 }
 
-/// A received value for an error message.
 fn show(val: Option<&Json>) -> String {
     let text = val.map_or_else(|| String::from("undefined"), Json::stringify);
     let cut = if js::utf16_len(&text) > 60 {
@@ -162,7 +150,7 @@ fn show(val: Option<&Json>) -> String {
     }
 }
 
-/// One word from a string or a number; none for anything else and for a blank string. `keep` leaves a string as sent, else it is trimmed.
+/// None for a blank string or a non-scalar; `keep` leaves a string untrimmed.
 fn word_of(val: Option<&Json>, keep: bool) -> Option<String> {
     match val? {
         Json::Str(string) if js::trim(string).is_empty() => None,
@@ -176,7 +164,7 @@ fn word_of(val: Option<&Json>, keep: bool) -> Option<String> {
     }
 }
 
-/// The words of a list argument: an array, or one string or number, split at commas and spaces. None when an item is no word.
+/// An array, or one string or number split at commas and spaces; none when an item is no word.
 fn words_of(val: &Json) -> Option<Vec<String>> {
     let single = std::slice::from_ref(val);
     let items = match val {
@@ -209,10 +197,9 @@ const fn is_empty_value(val: Option<&Json>) -> bool {
     }
 }
 
-/// Builds the message for an argument of the wrong shape: its name, what it must be and what was received.
 type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> ArgError;
 
-/// Why a tool call's arguments do not become a CLI call; each message ends with a working example.
+/// Each message ends with a working example.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(transparent)]
 pub struct ArgError(Box<Fault>);
@@ -223,17 +210,14 @@ impl From<Fault> for ArgError {
     }
 }
 
-/// The ways a tool call's arguments fail; boxed in [`ArgError`] so a `Result` stays small.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 enum Fault {
-    /// An argument the tool does not take.
     #[error("unknown argument '{extra}': {takes}.{example}")]
     Unknown {
         extra: Box<str>,
         takes: Box<str>,
         example: Box<str>,
     },
-    /// A value of the wrong shape.
     #[error("{name} must be {expected}, got {got}.{example}")]
     Shape {
         name: Box<str>,
@@ -241,14 +225,12 @@ enum Fault {
         got: Box<str>,
         example: Box<str>,
     },
-    /// A required positional that was not given.
     #[error("missing {name} ({description}).{example}")]
     Missing {
         name: Box<str>,
         description: Box<str>,
         example: Box<str>,
     },
-    /// A positional that would read as a flag.
     #[error("{name} must not start with -, got {got}.{example}")]
     Dash {
         name: Box<str>,
@@ -257,7 +239,7 @@ enum Fault {
     },
 }
 
-/// Add one flag to §argv§: nothing for an absent or false one, an error for one of the wrong shape.
+/// Adds nothing for an absent or false flag.
 fn push_flag(
     file: &Flag,
     val: Option<&Json>,
@@ -299,7 +281,7 @@ fn push_flag(
                 work.strip_prefix('#')
                     .map_or_else(|| work.clone(), String::from)
             });
-            // the CLI reads it with Number(), so ".5" and "1e2" stay accepted; a zero, negative or non-finite one is not a window
+            // the CLI reads it with Number(), so ".5" and "1e2" are accepted; a zero, negative or non-finite one is not a window
             let value = text.as_deref().map_or(f64::NAN, js::parse_number);
 
             let Some(text) = text.filter(|_| value > 0.0 && value.is_finite()) else {
@@ -328,7 +310,7 @@ fn push_flag(
     Ok(())
 }
 
-/// Add one positional to §tail§ (the words after the flags): an error for a missing required one or one of the wrong shape.
+/// `tail` holds the words after the flags.
 fn push_positional(
     path: &Positional,
     val: Option<&Json>,
@@ -402,12 +384,8 @@ fn push_positional(
     Ok(())
 }
 
-/// The CLI argv a tool call runs, from §given§ (an object); or a message naming the value, the shape and a working call.
-///
 /// # Errors
-///
-/// Returns an `ArgError` naming the bad value, the expected shape and a working call when `given` holds an unknown argument,
-/// a value of the wrong type or a missing required argument.
+/// An unknown argument, a value of the wrong type or a missing required argument.
 pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, ArgError> {
     let known: Vec<&str> = spec.params().map(|path| path.name()).collect();
     let eg = format!(" Example: {}", example_text(table, spec));
@@ -457,7 +435,6 @@ pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, 
     Ok(cmd)
 }
 
-/// Words that mark a failure as a usage mistake.
 fn is_usage_mistake(text: &str) -> bool {
     let lower = text.to_lowercase();
 
@@ -469,7 +446,6 @@ fn is_usage_mistake(text: &str) -> bool {
     .any(|work| lower.contains(work))
 }
 
-/// What a call that failed with `text` should tell the model: the message plus a hint and a working call when it was a usage mistake.
 #[must_use]
 pub fn failure_text(table: &Table, spec: &Spec, text: &str) -> String {
     if js::trim_start(text).starts_with(['[', '{']) {
@@ -499,7 +475,7 @@ pub fn failure_text(table: &Table, spec: &Spec, text: &str) -> String {
     out
 }
 
-/// Calls that fail for a reason that is an answer: the text to return as a success.
+/// Failures that are an answer: the text to return as a success.
 #[must_use]
 pub fn soft_failure(spec: &Spec, text: &str) -> Option<String> {
     match spec.tool.as_str() {
@@ -515,7 +491,6 @@ pub fn soft_failure(spec: &Spec, text: &str) -> Option<String> {
     }
 }
 
-/// `/^\s*\{"status":\s*"conflict"/`.
 fn is_conflict_json(text: &str) -> bool {
     js::trim_start(text)
         .strip_prefix("{\"status\":")

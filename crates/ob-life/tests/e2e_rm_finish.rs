@@ -1,5 +1,7 @@
-//! `begin_removal` and the `rm --background-finish` worker against a real tmux server and real git worktrees: the begin marks the workspace,
-//! starts the worker and closes the tab; the worker removes everything and logs it, or restores the workspace and reopens its tab.
+//! `begin_removal` and the `rm --background-finish` worker on real tmux and git worktrees.
+//!
+//! Begin marks the workspace, starts the worker and closes the tab; the worker removes and logs, or restores
+//! and reopens the tab.
 
 mod common;
 mod exe;
@@ -66,8 +68,8 @@ fn env(world: &World) -> ob_cli::Env {
     }
 }
 
-/// The stub a reopened tab's panes run as `OVERBRIDGE_SELF`: one that stays up. It is named by path because tmux gives a pane
-/// opened by a detached client that client's `PATH`, and a pane that exits takes its window with it before the test lists it.
+/// Long-running stub for reopened panes' `OVERBRIDGE_SELF`. Named by path: a detached client's panes get its `PATH`,
+/// and an exiting pane takes its window before the test lists it.
 fn stub_own_command(world: &World) -> Res<()> {
     let bin = world.root.join("bin");
 

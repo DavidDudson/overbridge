@@ -1,5 +1,5 @@
-//! `overbridge pr status [<repo>] [--pr n] [--ws name] [--fresh]`: one compact JSON line, decided from the bundle `pr context` holds
-//! It always exits 0: a failure is data, as in `skill begin`.
+//! `overbridge pr status [<repo>] [--pr n] [--ws name] [--fresh]`: one compact JSON line from the `pr
+//! context` bundle. Always exits 0: a failure is data, as in `skill begin`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -171,7 +171,7 @@ impl Local {
     }
 }
 
-/// The key `ci rerun` and `ci wait` count a check under: the local head, empty off the PR's branch.
+/// The key `ci rerun` counts a check under: the local head, empty off the PR's branch.
 fn rerun_key(target: &Target, name: &str) -> String {
     format!(
         "{}#{}@{}|{name}",

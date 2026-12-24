@@ -1,5 +1,3 @@
-//! Running the CLI as a child, and saving a reply too long to send.
-
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -11,7 +9,6 @@ use std::sync::atomic::AtomicBool;
 
 use crate::server::{Exec, Ran, Spill};
 
-/// The overbridge CLI as a child process: same environment and folder, no stdin, stderr kept.
 #[derive(Debug)]
 pub struct Subprocess {
     program: OsString,
@@ -67,7 +64,7 @@ impl Exec for Subprocess {
     }
 }
 
-/// A random UUID (version 4) from the operating system's random source; none when it has none to give.
+/// UUID v4; none when the OS has no random bytes.
 fn uuid() -> Option<String> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).ok()?;
@@ -87,7 +84,6 @@ fn uuid() -> Option<String> {
     ))
 }
 
-/// Saves a long reply under `<dir>/overbridge-replies`, owner-only.
 #[derive(Debug)]
 pub struct FileSpill {
     dir: PathBuf,
@@ -99,7 +95,7 @@ impl FileSpill {
         Self { dir }
     }
 
-    /// The temp folder the caller's environment names: `TMPDIR`, `TMP`, `TEMP`, else `/tmp` (as Node's `os.tmpdir()`).
+    /// As Node's `os.tmpdir()`: `TMPDIR`, `TMP`, `TEMP`, else `/tmp`.
     pub fn from_env() -> Self {
         let dir = ["TMPDIR", "TMP", "TEMP"]
             .iter()

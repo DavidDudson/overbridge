@@ -1,12 +1,9 @@
-//! The tmux script `overbridge layout` prints (`layoutScript` in `src/tmux-layout.ts`) and the leader chord (`src/leader.ts`).
-
 use crate::layout::{TabSpec, tab_fill};
 use crate::tmux::{quote_all, strings};
 
-/// Ctrl letters that are terminal control bytes; taking one would break every pane.
+// Ctrl letters that are terminal control bytes: taking one would break every pane
 const CONTROL_LETTERS: [&str; 8] = ["c", "d", "z", "h", "i", "j", "l", "m"];
 
-/// The leader chord: a modifier and `space` or one lowercase letter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leader {
     pub ctrl: bool,
@@ -14,7 +11,7 @@ pub struct Leader {
 }
 
 impl Leader {
-    /// The leader `text` names, or none when it is not `ctrl-` or `alt-` and `space` or a free letter.
+    /// None unless `ctrl-` or `alt-` with `space` or a free letter.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let lower = text.trim().to_lowercase();
@@ -51,7 +48,7 @@ pub(crate) fn quote_escaping(text: &str, escaped: &[char]) -> String {
     out
 }
 
-/// One argument in tmux's own command syntax: double quotes, escaping a backslash, a double quote and a dollar sign.
+/// tmux's own quoting: double quotes, escaping backslash, double quote and dollar.
 pub(crate) fn quote(text: &str) -> String {
     quote_escaping(text, &['\\', '"', '$'])
 }
@@ -78,9 +75,9 @@ fn open(session: &str, tab: &TabSpec, first: bool) -> Vec<String> {
     command
 }
 
-/// The tmux script for a fresh session: the first tab creates it, the others follow, then the first is selected.
+/// The tmux script for a fresh session: the first tab creates it and is selected last.
 ///
-/// Windows are addressed by index, which the server config's `base-index 0` makes the tab's position.
+/// Windows are addressed by index, which `base-index 0` makes the tab position.
 #[must_use]
 pub fn render(session: &str, tabs: &[TabSpec]) -> String {
     if tabs.is_empty() {

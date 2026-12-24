@@ -1,5 +1,4 @@
-//! `overbridge rm <name> [--force]` and `rm <name> --background-finish`: the arguments, then `rm::remove_workspace` or the worker of
-//! `rm_finish.rs`.
+//! `overbridge rm <name> [--force]` and `rm <name> --background-finish`: parses args for `rm::remove_workspace` or the `rm_finish.rs` worker.
 
 use crate::Ctx;
 use crate::args::parse;

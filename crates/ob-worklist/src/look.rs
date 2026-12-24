@@ -1,11 +1,8 @@
-//! How a ticket's status looks: `src/worklist-look.ts` over the PR health looks.
-
 use ob_proto::gui::WorkStatus;
 use ob_termtext::Color;
 
 use crate::rank::Ranked;
 
-/// The status glyph and its colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Glyph {
     pub icon: &'static str,
@@ -14,7 +11,7 @@ pub struct Glyph {
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-/// One braille spinner frame, turning every 100 ms.
+/// One frame per 100 ms.
 fn spinner(now_ms: i64) -> &'static str {
     let frame = usize::try_from(now_ms.div_euclid(100).rem_euclid(10)).unwrap_or(0);
 
@@ -46,7 +43,7 @@ const fn health(item: &Ranked) -> Glyph {
     }
 }
 
-/// The glyph and colour of a ticket; a spinner turns on one in progress, so the list shows what is moving.
+/// Glyph and colour of a ticket; one in progress spins, so the list shows what is moving.
 #[must_use]
 pub fn status_glyph(item: &Ranked, now_ms: i64) -> Glyph {
     let look = health(item);

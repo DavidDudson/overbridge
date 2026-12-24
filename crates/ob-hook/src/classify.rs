@@ -1,5 +1,4 @@
-//! What a Bash call is, for history and the status line: ports of `bashClass`, `bashLabel`, `commandGroup` (`src/history.ts`)
-//! and the action label of the status line.
+//! What a Bash call is, for history and the status line: class, label, command group and action label.
 
 use std::sync::LazyLock;
 
@@ -115,7 +114,7 @@ fn program_of(segment: &str) -> String {
         .to_owned()
 }
 
-/// The class of a Claude Bash call: a file tool is `other` even when a path says `test`; the rest by `classifyCommand`.
+/// A file tool is `other` even when a path says `test`; the rest go by `classify_command`.
 pub(crate) fn bash_class(command: &str) -> &'static str {
     let running = running_segment(command);
     let program = program_of(&running);

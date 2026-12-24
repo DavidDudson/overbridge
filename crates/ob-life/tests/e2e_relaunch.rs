@@ -1,5 +1,5 @@
-//! `relaunch` and `model` against a real tmux server and a fixture root: the agent's tab reopens on the handoff with the launch
-//! settings stored in `state.json`.
+//! `relaunch` and `model` on real tmux and a fixture root: the agent tab reopens on the handoff with `state.json`'s
+//! stored launch settings.
 
 mod common;
 mod exe;

@@ -1,4 +1,4 @@
-//! The sidebar's cards of one root: the orchestration tabs and the workspaces (`orchestrationEntry` and `workspaceEntry` of `src/sidebar.ts`).
+//! The cards of one root: orchestration tabs and workspaces.
 
 use std::cell::RefCell;
 
@@ -11,10 +11,8 @@ use serde_json::Value;
 use crate::agent_cards::AgentCards;
 use crate::card_facts::CardFactsReader;
 
-/// The badge of an orchestration tab, given the check queue.
 type Badges<'a> = dyn Fn(&str, Option<&QueueView>) -> Option<TabBadge> + 'a;
 
-/// Builds each card from the state record, the hook's files and the top cache.
 pub struct RootCards<'a> {
     agent: AgentCards<'a>,
     facts: CardFactsReader<'a>,

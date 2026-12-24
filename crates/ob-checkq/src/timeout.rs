@@ -55,9 +55,9 @@ const fn ceil_seconds(headroom: u64, run_ms: u64) -> u64 {
 
 /// The time limit of one run.
 ///
-/// A rule wins (first match). Otherwise the base is `timeout-seconds`, or
-/// `heavy-timeout-seconds` for a heavy command when that is longer. A command that has passed before then gets at
-/// least `timeout-headroom` times its usual run time, up to `max-timeout-seconds`.
+/// A rule wins (first match). Otherwise the base is `timeout-seconds`, or `heavy-timeout-seconds`
+/// for a heavy command when that is longer. A command that has passed before then gets at least
+/// `timeout-headroom` times its usual run time, up to `max-timeout-seconds`.
 #[must_use]
 pub fn limit_for(
     text: &Settings,

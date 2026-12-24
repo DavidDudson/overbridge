@@ -1,4 +1,4 @@
-//! The recently-finished list under the cards (`finishedRows` of `src/sidebar.ts`, `finishedAs` of `src/cleanup-log.ts`).
+//! The recently-finished list under the cards.
 
 use ob_state::{Stage, StageGroup};
 use ob_termtext::{dim, fit, strip_control, text_width};
@@ -52,7 +52,7 @@ impl FinishedAs {
 }
 
 impl Finished {
-    /// The last stage the workspace reached, when it names a known one (`lastStage`).
+    /// The last stage the workspace reached, when it names a known one.
     fn last_stage(&self) -> Option<Stage> {
         self.stage
             .as_ref()

@@ -1,5 +1,3 @@
-//! The part that spawns cargo.
-
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,15 +6,14 @@ use std::time::{Duration, Instant};
 use super::model::{BudgetError, CheckTimes, Graph, Measured};
 use super::parse::parse_tree;
 
-/// The platform the tree is read for, so the numbers do not depend on the machine (or pull in wasm-only crates).
+/// Fixed so numbers do not depend on the machine (or pull in wasm-only crates).
 const TREE_TARGET: &str = "x86_64-unknown-linux-gnu";
 
-/// Which workspace members one cargo call covers.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Scope<'a> {
-    /// The whole workspace except the GUI crates.
+    /// The workspace except the GUI crates.
     Core(&'a BTreeSet<String>),
-    /// Only the GUI crates (and what they pull in).
+    /// The GUI crates and what they pull in.
     Gui(&'a BTreeSet<String>),
 }
 
@@ -37,16 +34,14 @@ impl Scope<'_> {
     }
 }
 
-/// What the gate needs from cargo; a fake in tests.
 pub(crate) trait Cargo {
-    /// `cargo tree --prefix none --format "{p}"` over `scope` for `TREE_TARGET`.
+    /// `cargo tree` over `scope` for `TREE_TARGET`.
     fn tree(&self, scope: Scope<'_>) -> Result<String, BudgetError>;
     /// Wall time of one `cargo check` of `scope` into an empty target directory.
     fn clean_check(&self, scope: Scope<'_>) -> Result<Duration, BudgetError>;
 }
 
-/// Measure the workspace: always the core tree (and the GUI tree when `gui` lists crates), and `runs` clean
-/// checks of the core when `time` is set.
+/// Measures the core tree, and the GUI tree when `gui` lists crates; `time` adds `runs` clean checks of the core.
 pub(crate) fn measure(
     cargo: &impl Cargo,
     gui: &BTreeSet<String>,
@@ -80,7 +75,6 @@ pub(crate) fn measure(
     })
 }
 
-/// Cargo run as a child process in the workspace root.
 #[derive(Debug)]
 pub(crate) struct SystemCargo {
     root: PathBuf,

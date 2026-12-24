@@ -8,7 +8,7 @@ requires: gh-stack
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Spawn every in-scope `persona-*` reviewer in parallel over one diff, then aggregate their findings into a single ranked report. Each persona is a narrow, non-overlapping specialist.
+Spawn every in-scope `persona-*` reviewer (narrow, non-overlapping specialists) in parallel over one diff, then aggregate their findings into one ranked report.
 
 ## Extensions
 
@@ -17,7 +17,7 @@ At each step marked `ext: <phase>`, run `overbridge skill begin mob-review --pha
 
 ## Stages
 
-Each stage is a file beside this one (this skill's base directory, shown when it loads). Read a stage's file when you reach it, not before; step numbers are stable, other skills cite them.
+Each stage is a file in this skill's base directory (shown when it loads). Read it when you reach the stage, not before. Step numbers are stable; other skills cite them.
 
 | Step | File | Read when |
 |---|---|---|
@@ -33,13 +33,13 @@ Each stage is a file beside this one (this skill's base directory, shown when it
 
 ## Step 0: Run the panel in a clean thread
 
-A panel run at the tail of an implementation session pays for that whole history on every turn. **Arriving from a session that just wrote the code** (`loop-item`, or any long thread): read `thread.md` first. **Fresh or short thread** (a review by handle, a session opened to review): straight to Step 1 (`scope.md`).
+**Arriving from a session that just wrote the code** (`loop-item`, or any long thread): read `thread.md` first. **Fresh or short thread** (a review by handle, a session opened to review): straight to Step 1 (`scope.md`).
 
 ## Step 5: Report once
 
 Call `ReportFindings` a single time with the aggregated, ranked findings:
 
-- Report the change-requested and future findings of `findings` (`summary.top` holds the first of them), most-severe first. Nits get no entry of their own: after the table below, print one line per reviewer from `summary.nits`, `<reviewer>: <count> nits (<ids>)`. The full list stays in `findings` and `aggregate.json`.
+- Report the change-requested and future findings of `findings` (`summary.top` holds the first), most-severe first. Nits get no entry: after the table below, print one line per reviewer from `summary.nits`, `<reviewer>: <count> nits (<ids>)`. The full list stays in `findings` and `aggregate.json`.
 - A finding several reviewers raised (`reviewers`) is one row naming them all.
 - `summary`: prefix the tier and persona (`coderabbit-cli` for CodeRabbit), e.g. `[Change Requested] (a11y) icon button has no accessible name`.
 - `category`: the persona slug (so findings group by reviewer in the UI).
@@ -52,16 +52,16 @@ If every persona is clean, say so plainly.
 
 ## Hold mode
 
-A review environment (a workspace named `review-<repo>-<n>`, started with a prompt that says "hold mode") reviews someone else's PR for the user to decide on. Run Steps 1 to 5 as usual, then:
+A review environment (a workspace named `review-<repo>-<n>`, started with a prompt saying "hold mode") reviews someone else's PR for the user to decide on. Run Steps 1 to 5, then:
 
 1. Skip Step 6 even though the branch is not yours to fix: edit, commit, push and post nothing.
-2. Run `overbridge review hold <SCRATCH> --summary "<two or three sentences: what the PR does and the panel's overall take>"`. It keeps the aggregated findings for the user, who toggles, approves or posts them from the sidebar and the reviews table of `@prs`.
+2. Run `overbridge review hold <SCRATCH> --summary "<two or three sentences: what the PR does and the panel's overall take>"`. It keeps the findings for the user, who toggles, approves or posts them from the sidebar and the reviews table of `@prs`.
 3. Stop. Never run `gh pr review`, `gh pr comment` or `gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
 
 ## Notes
 
-- The personas are read-only: they review, never edit. Applying fixes is this orchestrator's job in Step 6, and only on your own code.
-- Personas are independently invocable too (e.g. just `persona-security`). This skill is for the full sweep.
-- `overbridge review aggregate` records each run in the workspace history; `overbridge review stats` shows each reviewer's runs, hit rate and findings, the evidence for trimming or merging a persona.
+- Personas never edit. Only this orchestrator applies fixes, in Step 6, and only on your own code.
+- Personas can be invoked alone (e.g. `persona-security`); this skill is the full sweep.
+- `overbridge review aggregate` records each run in the workspace history; `overbridge review stats` shows each reviewer's runs, hit rate and findings: evidence for trimming or merging a persona.
 - `coderabbit-cli` is a reviewer like the personas (`review.coderabbit` in overbridge.yml; `review.exclude: [coderabbit-cli]` or `enabled: false` leaves it out). It is the CodeRabbit CLI, not a subagent: Step 3 runs it through `overbridge review coderabbit`.
 - Skills this one calls: `code-review` (built in). Optional: `merge-main` and `pickup` from the `overbridge` plugin, when installed.

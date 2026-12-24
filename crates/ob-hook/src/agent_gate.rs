@@ -1,8 +1,8 @@
-//! `overbridge agent-gate` in Rust (`src/agent-gate.ts`): the `PreToolUse` hook on Claude's `Agent` tool.
+//! `overbridge agent-gate`: the `PreToolUse` hook on Claude's `Agent` tool.
 //!
-//! It holds each new subagent until fewer than
-//! `max-running` run across the machine and the CPU has room, and refuses after `wait-seconds`. The files are TypeScript's: running subagents are the
-//! markers under `<meta>/agent/<ws>.sub/`, a start the gate allowed is a file in `<meta>/agent-gate/`, and an mkdir of `.lock` there serialises the decisions.
+//! Holds a new subagent until fewer than `max-running` run across the machine and the CPU has room,
+//! and refuses after `wait-seconds`. Running subagents are markers under `<meta>/agent/<ws>.sub/`,
+//! an allowed start is a file in `<meta>/agent-gate/`, and an mkdir of `.lock` there serialises decisions.
 
 use std::cell::Cell;
 use std::fs;
@@ -17,7 +17,7 @@ use crate::env::Env;
 use crate::run::drop_refused;
 use crate::timing::{self, Timer};
 
-/// A subagent marker older than this is a leak (a session killed before its `SubagentStop`), not a running agent.
+/// An older subagent marker is a leak (session killed before `SubagentStop`), not a running agent.
 const RUNNING_MAX_MS: u64 = 3_600_000;
 
 /// A start this gate allowed counts until its `SubagentStart` writes the marker.
@@ -165,8 +165,7 @@ pub fn wait_arg(args: &[String]) -> Option<u64> {
 
 /// Whether the hook input comes from inside a subagent (it names the agent).
 ///
-/// Such a call never waits: its parent holds a
-/// slot already, and a parent waiting on a child the gate holds back would deadlock once every slot is a parent.
+/// Such a call never waits: its parent holds a slot, and a parent waiting on a held child deadlocks once every slot is a parent.
 #[must_use]
 pub fn from_subagent(raw: &str) -> bool {
     serde_json::from_str::<Value>(raw)
@@ -323,8 +322,8 @@ fn decide(
 
     prune_reservations(meta, now);
 
-    // a reservation counts until it expires, even once its marker is written: a start is never matched to its marker,
-    // and counting it twice for a few seconds only delays the next start
+    // a reservation counts until it expires, even once its marker is written: starts are never
+    // matched to markers, and counting one twice only delays the next start
     let input = Input {
         running: running_agents(meta, (ports.now)()),
         reserved: reserved_count(meta, (ports.now)()),
@@ -369,12 +368,12 @@ pub fn wait_for_gate(
 
     fs::create_dir_all(gate_dir(meta))?;
 
-    // set once a decision under the lock found it needed a sample that the lock-free count had not
+    // set once a locked decision needs a sample the lock-free count did not
     let mut sample_anyway = false;
 
-    // the loop ends on a start, or once wait_seconds have passed, whether or not the lock was free
+    // ends on a start or after wait_seconds, whether or not the lock was free
     loop {
-        // a lock-free count decides whether the 500 ms sample is worth taking: an idle machine starts at once
+        // the lock-free count decides whether the 500 ms sample is worth taking: an idle machine starts at once
         let now = (ports.now)();
         let sampled = sample_anyway
             || needs_cpu(
@@ -446,7 +445,7 @@ pub fn run_hook(
     timer.payload(Some("PreToolUse"), Some("Agent"));
 
     let (outcome, how) = if from_subagent(stdin) {
-        // a subagent's own Agent call is not gated, but it is still a run worth timing
+        // a subagent's own Agent call is ungated but still timed
         (
             Outcome {
                 code: 0,

@@ -1,4 +1,4 @@
-//! Which events this binary records and which it hands to the TypeScript hook.
+//! Which events this binary records.
 
 use serde_json::Value;
 
@@ -9,11 +9,11 @@ use crate::util::str_field;
 pub enum Route {
     /// Record it here.
     Handle,
-    /// Run the TypeScript hook on it.
+    /// Not recorded here.
     Exec,
 }
 
-/// The events this crate records: every one Claude sends. An event it does not know goes to the TypeScript hook.
+/// The events this crate records: every one Claude sends. An event it does not know is not recorded.
 const HANDLED: &[&str] = &[
     "PreToolUse",
     "PostToolUse",

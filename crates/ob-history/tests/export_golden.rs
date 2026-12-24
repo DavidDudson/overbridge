@@ -1,5 +1,5 @@
-//! `stats export` against the lines the TypeScript command wrote over the perf fixture (`golden/export/*.jsonl`, recorded before the
-//! TypeScript was deleted). One case per flag combination, so a mismatch names it and the first differing line and path.
+//! Pins `stats export` to `golden/export/*.jsonl` over the perf fixture. One case per flag
+//! combination, so a mismatch names it and the first differing line and path.
 
 use std::fs;
 use std::path::PathBuf;

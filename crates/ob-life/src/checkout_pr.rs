@@ -1,5 +1,4 @@
-//! What `checkout` asks GitHub: which PR a selector names, the stack it sits in, and `gh stack`'s pull of every layer
-//! (`parsePrRef`, `prInfo` and `prForBranch` of `src/git.ts`, `remoteStack` and `hasGhStack` of `src/stack.ts`).
+//! What `checkout` asks GitHub: which PR a selector names, the stack it sits in, and `gh stack`'s pull of every layer.
 
 use std::path::Path;
 use std::process::Command;
@@ -11,7 +10,7 @@ use serde_json::Value;
 
 use crate::failure::Failure;
 
-/// How long a `gh` call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
+/// How long a `gh` call may run.
 const GH_LIMIT: Duration = Duration::from_mins(15);
 
 /// The query that names the stack a PR is in.
@@ -42,7 +41,7 @@ const fn ends_line(letter: char) -> bool {
     matches!(letter, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `parsePrRef`: the number of `#12` or `pr:12`, or a PR URL as it is; none for a branch name.
+/// The number of `#12` or `pr:12`, or a PR URL as it is; none for a branch name.
 pub(crate) fn parse_pr_ref(reference: &str) -> Option<String> {
     let number = reference.strip_prefix('#').or_else(|| {
         let (head, tail) = reference.split_at_checked(3)?;
@@ -77,7 +76,7 @@ pub(crate) struct Gh<'gh> {
 }
 
 impl Gh<'_> {
-    /// `run`: what `gh` printed, or none when it could not run.
+    /// What `gh` printed, or none when it could not run.
     pub(crate) fn run(&self, args: &[&str]) -> std::io::Result<Captured> {
         let mut gh = Command::new("gh");
         gh.args(args).current_dir(self.dir);
@@ -89,7 +88,7 @@ impl Gh<'_> {
         capture(&mut gh, GH_LIMIT)
     }
 
-    /// `must`: `gh`'s trimmed stdout, or the failure worded as TypeScript words it.
+    /// `gh`'s trimmed stdout, or the failure.
     fn must(&self, args: &[&str]) -> Result<String, Failure> {
         let failed =
             |detail: &str| Failure::say(format!("`gh {}` failed:\n{detail}", args.join(" ")));
@@ -105,7 +104,7 @@ impl Gh<'_> {
         }
     }
 
-    /// `prInfo`: the PR `selector` names.
+    /// The PR `selector` names.
     pub(crate) fn pr_info(&self, selector: &str) -> Result<PrInfo, Failure> {
         let text = self.must(&[
             "pr",
@@ -132,7 +131,7 @@ impl Gh<'_> {
         })
     }
 
-    /// `prForBranch`: the number of the open PR for `branch`.
+    /// The number of the open PR for `branch`.
     pub(crate) fn pr_for_branch(&self, branch: &str) -> Option<u64> {
         let done = self
             .run(&["pr", "view", branch, "--json", "number"])
@@ -145,7 +144,7 @@ impl Gh<'_> {
             .and_then(Value::as_u64)
     }
 
-    /// `remoteStack`: the GitHub stack PR `number` belongs to. An error reads as not stacked.
+    /// The GitHub stack PR `number` belongs to. An error reads as not stacked.
     pub(crate) fn remote_stack(&self, number: u64) -> Option<Stack> {
         // `gh api` fills `{owner}` and `{repo}` in from the worktree's remote
         let [owner, name] = [("owner", "owner"), ("name", "repo")]
@@ -197,7 +196,7 @@ impl Gh<'_> {
         })
     }
 
-    /// `hasGhStack`: whether the `gh stack` extension is installed.
+    /// Whether the `gh stack` extension is installed.
     pub(crate) fn has_stack(&self) -> bool {
         self.run(&["stack", "--version"])
             .is_ok_and(|done| done.success)

@@ -1,5 +1,3 @@
-//! The process view: one row per workspace, htop style, with its process tree when expanded (`src/perf-procs.ts`).
-
 use ob_history::num::{round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse};
@@ -12,7 +10,6 @@ use crate::text::{head, pad_end, pad_start};
 const NAME_CELLS: usize = 32;
 const BAR_CELLS: usize = 10;
 
-/// What a group of processes belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupKind {
@@ -30,7 +27,7 @@ impl GroupKind {
     }
 }
 
-/// A running subagent, shown under its workspace's agent.
+/// Shown under its workspace's agent.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SubagentNode {
     pub id: String,
@@ -38,7 +35,6 @@ pub struct SubagentNode {
     pub kind: String,
 }
 
-/// One process and the processes it started.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ProcNode {
     pub pid: i64,
@@ -51,7 +47,6 @@ pub struct ProcNode {
     pub children: Vec<Self>,
 }
 
-/// One workspace's (or stray session's) processes.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct UsageGroup {
     pub name: String,
@@ -65,7 +60,6 @@ pub struct UsageGroup {
     pub subagents: Vec<SubagentNode>,
 }
 
-/// One process sample.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct UsageSnapshot {
     #[serde(deserialize_with = "crate::whole::whole")]
@@ -73,11 +67,11 @@ pub struct UsageSnapshot {
     pub groups: Vec<UsageGroup>,
 }
 
-/// One screen row: a group, a process under it, or a running subagent. `key` keeps the selection across samples.
+/// `key` keeps the selection across samples.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcRow {
     pub key: String,
-    /// The group the row is in, which space expands or collapses.
+    /// Space expands or collapses it.
     pub group: String,
     pub depth: usize,
     pub text: String,
@@ -85,7 +79,6 @@ pub struct ProcRow {
     pub is_group: bool,
 }
 
-/// The group rows' columns: what the header cells are and how each sorts.
 pub const PROC_COLUMNS: [Column<UsageGroup>; 4] = [
     Column {
         id: "workspace",
@@ -117,16 +110,13 @@ pub const PROC_COLUMNS: [Column<UsageGroup>; 4] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const PROC_PRESETS: [&str; 3] = ["cpu", "mem", "workspace"];
 
-/// The sort the view starts in: busiest first.
 pub const PROC_DEFAULT: SortState = SortState {
     column: "cpu",
     desc: true,
 };
 
-/// A CPU meter: one cell per tenth of a core, capped at the width.
 fn cpu_bar(percent: f64) -> String {
     let cap = to_f64(BAR_CELLS);
     let filled = round_js(percent / 10.0).clamp(0.0, cap);
@@ -139,7 +129,7 @@ fn cpu_bar(percent: f64) -> String {
     )
 }
 
-/// Strays and gone workspaces first, then each part in the chosen order; equal rows go by name.
+/// Strays and gone workspaces come first; equal rows go by name.
 pub(crate) fn sort_groups(groups: &[UsageGroup], sort: Option<SortState>) -> Vec<UsageGroup> {
     let mut by_name = groups.to_vec();
 
@@ -184,7 +174,7 @@ fn flatten<'a>(node: &'a ProcNode, into: &mut Vec<&'a ProcNode>) {
     }
 }
 
-/// The busiest process of a group, by CPU then memory; the first of equals.
+/// By CPU then memory; the first of equals.
 fn busiest(roots: &[ProcNode]) -> Option<&ProcNode> {
     let mut all = Vec::new();
 
@@ -203,7 +193,6 @@ fn busiest(roots: &[ProcNode]) -> Option<&ProcNode> {
     })
 }
 
-/// Processes under one parent, busiest first.
 pub(crate) fn by_cpu(nodes: &[ProcNode]) -> Vec<&ProcNode> {
     let mut children: Vec<&ProcNode> = nodes.iter().collect();
 
@@ -269,7 +258,7 @@ fn tree_rows(group: &UsageGroup) -> Vec<ProcRow> {
     rows
 }
 
-/// The rows on screen: each group, and under it its process tree when `tree` is on or the group is in `expanded` (not both).
+/// A group's tree is open when `tree` is on or the group is in `expanded`, not both.
 #[must_use]
 pub fn proc_rows(
     snapshot: Option<&UsageSnapshot>,
@@ -327,7 +316,6 @@ pub fn proc_rows(
         .collect()
 }
 
-/// What the process view shows besides its rows: the sample, whether trees are open, and the time its age is read against.
 #[derive(Debug, Clone, Copy)]
 pub struct ProcsState<'a> {
     pub snapshot: Option<&'a UsageSnapshot>,
@@ -359,7 +347,6 @@ fn header(sort: Option<SortState>) -> String {
     )
 }
 
-/// The process view as screen rows.
 #[must_use]
 pub fn render_procs(
     rows: &[ProcRow],

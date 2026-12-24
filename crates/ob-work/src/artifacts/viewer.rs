@@ -1,5 +1,4 @@
 //! `artifacts viewer`: the tty loop of the artifacts overlay. The artifacts on the left third, the chosen one rendered on the right.
-//! Twin of `src/artifacts-viewer-run.ts` and the pure half of `src/artifacts-view.ts`.
 
 use std::fmt::Write as _;
 use std::time::Duration;

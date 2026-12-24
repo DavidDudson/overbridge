@@ -1,4 +1,4 @@
-//! The pane's side of the decorators (`decorateList`, `claimRun` and `startRun` of `src/decorators-run.ts`): which are due, who holds a run's lock, and the detached `overbridge decorators run` that writes the record.
+//! The pane's side of the decorators: which are due, who holds a run's lock, and the detached `overbridge decorators run` that writes the record.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,30 +10,27 @@ use ob_sidebar::{DecorRecord, InputRepo, InputRow};
 use serde_json::{Value, json};
 use sha1::{Digest as _, Sha1};
 
-/// A lock this much older than its decorator's time limit was left by a run that died: it is taken over.
+/// A lock this much older than its decorator's time limit is from a dead run and is taken over.
 const STALE_LOCK_MARGIN_MS: f64 = 30_000.0;
-/// The detached run's own limit: the decorator's, plus time to start and to write its record.
+/// Added to the decorator's limit for the detached run to start and write its record.
 const RUN_MARGIN_SECS: u64 = 15;
 const OWNER_FILE: &str = "owner.json";
 
-/// One configured decorator of the workspaces list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
     pub id: String,
     pub timeout_seconds: u64,
     pub refresh_seconds: u64,
-    /// The order its group view lists the groups in; groups it does not name follow.
+    /// Group view order; unnamed groups follow.
     pub groups: Vec<String>,
 }
 
-/// The configured decorators of the workspaces list.
 type Specs<'a> = dyn Fn() -> Vec<Spec> + 'a;
 
-/// What the runs ask of the world.
 pub struct Wiring<'a> {
     pub specs: Box<Specs<'a>>,
     pub alive: Box<dyn Fn(u32) -> bool + 'a>,
-    /// A fresh token for a claim.
+    /// A fresh claim token.
     pub token: Box<dyn Fn() -> String + 'a>,
     /// Epoch milliseconds.
     pub now_ms: Box<dyn Fn() -> f64 + 'a>,
@@ -45,7 +42,6 @@ impl std::fmt::Debug for Wiring<'_> {
     }
 }
 
-/// One sidebar's decorators: starts the due ones and reads every record.
 #[derive(Debug)]
 pub struct Decorators<'a> {
     folder: PathBuf,
@@ -54,7 +50,7 @@ pub struct Decorators<'a> {
     runs: Vec<Child>,
 }
 
-/// A folder made only if it is not there: the one step of a lock that two claimants cannot both win.
+/// Fails if the folder exists, so two claimants cannot both win the lock.
 fn mkdir(path: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new().create(path)
 }
@@ -72,7 +68,6 @@ fn json_of(repo: &InputRepo) -> String {
     format!("{{{}}}", parts.join(","))
 }
 
-/// The lowercase hex of `bytes`.
 fn hex(bytes: &[u8]) -> String {
     bytes
         .iter()
@@ -81,8 +76,7 @@ fn hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// What a run's input is keyed by: each workspace's name, item, title and repos, so a list that only changed its agent states
-/// does not run again before the decorator's refresh time.
+/// Keys a run's input by name, item, title and repos, so a change of agent state alone does not rerun before the refresh time.
 #[must_use]
 pub fn input_key(rows: &[InputRow]) -> String {
     let each: Vec<String> = rows
@@ -110,7 +104,7 @@ fn number(value: &Value, field: &str) -> Option<f64> {
 }
 
 impl<'a> Decorators<'a> {
-    /// The decorators whose files live in `<meta>/decorators`; `program` runs `overbridge`.
+    /// Files live in `<meta>/decorators`; `program` runs `overbridge`.
     #[must_use]
     pub fn new(meta: &Path, program: &[String], wiring: Wiring<'a>) -> Self {
         Self {
@@ -121,7 +115,7 @@ impl<'a> Decorators<'a> {
         }
     }
 
-    /// The ids of the configured decorators, in order.
+    /// In config order.
     #[must_use]
     pub fn ids(&self) -> Vec<String> {
         (self.wiring.specs)()
@@ -152,7 +146,7 @@ impl<'a> Decorators<'a> {
             .or_else(|| record.and_then(stamp))
     }
 
-    /// Whether the run holding `lock` died: its pid is gone, or the lock is older than the run could last (or stamped ahead of now).
+    /// Dead when its pid is gone, or the lock is older than a run can last or stamped in the future.
     fn is_stale(&self, spec: &Spec, lock: &Path, now: f64) -> bool {
         let Ok(meta) = std::fs::metadata(lock) else {
             return false;
@@ -196,7 +190,7 @@ impl<'a> Decorators<'a> {
             // only the owner file goes, then the directory itself, never recursively
             let _owner = std::fs::remove_file(lock.join(OWNER_FILE));
 
-            // another claimant may take it between the two: it then holds it
+            // another claimant may take it between the two and then holds it
             if std::fs::remove_dir(&lock).is_err() || mkdir(&lock).is_err() {
                 return Ok(None);
             }
@@ -266,7 +260,7 @@ impl<'a> Decorators<'a> {
             .program
             .split_first()
             .ok_or_else(|| std::io::Error::other("no overbridge command"))?;
-        // timeout(1) is the run's own limit, so a decorator that hangs never outlives it
+        // timeout(1) keeps a hung decorator from outliving its limit
         let child = Command::new("timeout")
             .args([
                 "-k",
@@ -304,7 +298,7 @@ impl<'a> Decorators<'a> {
         Ok(())
     }
 
-    /// The record of a decorator that could not start: its last rows stay, with why; the start is stamped so it is not retried every poll.
+    /// Keeps the last rows with why, and stamps the start so it is not retried every poll.
     fn failed(&self, id: &str, (key, now): (&str, f64), last: Option<&Value>, why: &str) -> Value {
         let record = json!({
             "key": last.and_then(|found| found.get("key")).cloned().unwrap_or_else(|| json!(key)),
@@ -313,7 +307,7 @@ impl<'a> Decorators<'a> {
             "error": clean_text(&format!("could not start: {why}"), MAX_ERROR_COLS),
         });
 
-        // the disk refusing even this leaves the footer to this poll's own copy
+        // if the disk refuses this too, only this poll's copy reaches the footer
         let _stamped = write_json(
             &self.file(id, ".started.json"),
             &json!({ "key": key, "at": now }),
@@ -323,7 +317,7 @@ impl<'a> Decorators<'a> {
         record
     }
 
-    /// One turn: starts each decorator of `ids` that is due on `rows` and returns every record as it is now. A run started now shows on a later turn.
+    /// Starts each due decorator of `ids` and returns every record; a run started now shows later.
     pub fn tick(&mut self, ids: &[String], rows: &[InputRow]) -> BTreeMap<String, DecorRecord> {
         self.runs
             .retain_mut(|run| run.try_wait().is_ok_and(|status| status.is_none()));
@@ -346,7 +340,7 @@ impl<'a> Decorators<'a> {
         records
     }
 
-    /// One decorator's turn: starts it when due and gives its record as it is now.
+    /// Starts `spec` when due and returns its record.
     fn turn(&mut self, spec: &Spec, rows: &[InputRow], (key, now): (&str, f64)) -> Option<Value> {
         let raw = self.read(&spec.id, ".json");
         let refresh = self

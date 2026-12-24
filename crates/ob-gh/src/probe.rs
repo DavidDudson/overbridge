@@ -1,6 +1,5 @@
-//! The one-point PR list probe: a cheap read of each listed PR's URL, update time and CI
-//! state, so a refresh skips the costly full read while the list is unchanged. The searches are the ones the full read runs
-//! (`searchQuery` in `src/prs-refresh.ts`, `searchString` in `src/review-batch.ts`).
+//! The one-point PR list probe: each listed PR's URL, update time and CI state from the full read's searches,
+//! so a refresh skips the full read while the list is unchanged.
 
 use serde_json::{Value, json};
 
@@ -54,10 +53,11 @@ pub fn review_search_string(login: &str, org: Option<&str>) -> String {
     format!("is:pr is:open archived:false review-requested:{login}{org} sort:updated-desc")
 }
 
-/// The probe from a reply. A reply with no `data.search.nodes` is a failure of the whole call.
+/// The probe from a reply.
 ///
 /// # Errors
-/// GitHub's first error message, else that the reply had no search results.
+/// A reply with no `data.search.nodes` fails the whole call: GitHub's first error message, else no search
+/// results.
 pub fn parse_probe(reply: &Value) -> Result<Probe, ReplyError> {
     let Some(nodes) = reply
         .pointer("/data/search/nodes")
@@ -95,7 +95,7 @@ pub fn combined_signature(probes: &[Probe]) -> String {
         .join("\n--\n")
 }
 
-/// Probe search string `q`. `forced` is the user's own refresh, which a rate-limit pause lets through once.
+/// Probe search string `q`. `forced` (the user's refresh) passes a rate-limit pause once.
 ///
 /// # Errors
 /// The text of the failure: GitHub's, or the gate's pause.

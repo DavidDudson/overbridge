@@ -1,5 +1,5 @@
-//! Why a `Read` of a missing file failed and where the file probably is: `src/missing-path.ts`. Pure over a `PathFs`. The cause is a fixed class, so
-//! history can count causes without keeping a path.
+//! Why a `Read` of a missing file failed and where the file probably is. Pure over a `PathFs`. The
+//! cause is a fixed class, so history can count causes without keeping a path.
 
 use std::path::Path;
 
@@ -204,7 +204,6 @@ fn nearest_folder_missing(
     scope: &PathScope,
     fs: &dyn PathFs,
 ) -> Missing {
-    // walk up to the folder that exists
     let mut dir = dirname(abs);
 
     while dir != dirname(&dir) && !fs.exists(&dir) {

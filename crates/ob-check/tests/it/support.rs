@@ -90,7 +90,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The history records of `cq`, oldest first.
     pub(crate) fn history(&self) -> Vec<serde_json::Value> {
         std::fs::read_to_string(self.meta().join("history").join("cq.jsonl"))
             .unwrap_or_default()

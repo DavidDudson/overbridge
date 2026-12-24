@@ -1,5 +1,4 @@
-//! The decorators of a list pane, one turn (`decorateList` of `src/decorators-run.ts`): which runs are due, the claim and the detached
-//! start of each, and every record as it is now. A run started now shows on a later turn, once its record is written.
+//! A list pane's decorators, one turn: which are due, claim and detached start, and each record. A new run shows on a later turn.
 
 use std::fs;
 use std::os::unix::process::CommandExt as _;
@@ -135,10 +134,11 @@ fn failed(env: &Env, name: &str, key: &str, why: &str, now: u64) -> Value {
     record
 }
 
-/// One turn of `list`'s decorators over the rows `rows` gathers: their input and its key.
+/// One turn of `list`'s decorators over the `rows` input: starts each due one whose lock this pane won; returns
+/// ids and records in config order.
 ///
-/// Starts each decorator that is due (and whose lock this pane won) and returns every one's id and record as it is now, in config
-/// order. None when no decorator names `list`, so nothing is read or run. `own` is the command that starts this program.
+/// None when no decorator names `list`, so nothing is read or run. `own` is the command that starts this
+/// program.
 #[must_use]
 pub fn decorate_list(
     env: &Env,

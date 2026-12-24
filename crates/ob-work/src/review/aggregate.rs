@@ -1,8 +1,9 @@
-//! `overbridge review aggregate <dir>`, the merge half (`src/review-aggregate.ts`): the persona outputs of a panel, the Copilot comments, the plan.
-//! Drops what Copilot or a persona already said, groups what several personas raised, ranks what is left.
+//! `overbridge review aggregate <dir>`, the merge half: persona outputs, Copilot comments and the plan. Drops
+//! what Copilot or a persona already said, groups what several personas raised, ranks the rest.
 //!
-//! Anything this port would word differently from JavaScript (a number that is not a whole line, a string `localeCompare` orders by rules this port lacks,
-//! JSON that `JSON.parse` reads differently) is `Unsupported`, which the command turns into an `overbridge: <message>` refusal before it writes anything.
+//! Anything the command would word differently from JavaScript (a non-whole line number, a string
+//! `localeCompare` orders by rules it lacks, JSON `JSON.parse` reads differently) is `Unsupported`, turned
+//! into an `overbridge: <message>` refusal before anything is written.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -33,7 +34,7 @@ const STOP_WORDS: [&str; 39] = [
 pub(super) const LINE_WINDOW: u32 = 3;
 const SIMILAR_LINE_WINDOW: u32 = 8;
 
-/// Something this port leaves to TypeScript.
+/// Input the aggregate refuses.
 #[derive(Debug)]
 pub(super) struct Unsupported;
 

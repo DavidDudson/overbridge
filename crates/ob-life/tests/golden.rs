@@ -55,8 +55,8 @@ impl Exec for GoneTmux {
     }
 }
 
-/// The tmux the `up` recordings ran against: a stub that logs its words and has a session only while `tmux.alive` exists.
-/// What the stub tmux was asked, shared with the case that reads it back.
+/// What the `up` stub tmux logged; it has a session only while `tmux.alive` exists. Shared with the reading
+/// case.
 type Heard = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
 
 struct StubTmux {
@@ -149,8 +149,8 @@ fn scaffold_files(root: &Path) -> Res<String> {
         .collect()
 }
 
-/// What the `up` cases keep after the state: the scaffolded file names, the tmux files they wrote and what the stub heard
-/// (`tmux.log` is written here, from the words it was given).
+/// Kept after the state by `up` cases: scaffolded file names, tmux files and the stub's words (written as
+/// `tmux.log`).
 fn up_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
     let mut text = String::from("--- scaffolded\n");
 
@@ -279,8 +279,8 @@ fn walk(root: &Path, folder: &str, found: &mut Vec<String>) -> Res<()> {
     Ok(())
 }
 
-/// What the `frz` cases keep besides the state, in the order `record.sh` lists it: the files under each workspace's `.overbridge`, then
-/// the handoffs and the stop log.
+/// Kept by `frz` cases, in `record.sh` order: each workspace's `.overbridge` files, the handoffs, the stop
+/// log.
 fn frozen_files(root: &Path) -> Res<String> {
     let mut found: Vec<String> = Vec::new();
 
@@ -350,7 +350,8 @@ fn words(line: &str) -> Vec<String> {
     found
 }
 
-/// What a case keeps besides the state: the scaffold of the add, new and thaw cases (with the trust files of new), the frozen files of the frz cases, the tmux files of the up cases.
+/// Kept besides the state: the scaffold (add, new, thaw; new adds trust files), frozen files (frz), tmux
+/// files (up).
 fn case_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
     if name.starts_with("up") || name.starts_with("gui") {
         return up_files(name, root, heard);

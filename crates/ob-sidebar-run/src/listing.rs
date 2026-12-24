@@ -1,4 +1,4 @@
-//! Which workspaces the list shows and where (`workspaceOrder`'s inputs, `hiddenByRemoval`, `isIced`, `watchedOf` and `awaitsLocalReview` of `src/sidebar.ts`).
+//! Which workspaces the list shows, and where.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,16 +12,14 @@ use serde_json::Value;
 /// How long a removal with no worker pid counts as in flight.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
-/// Whether the process with this pid is alive.
 type Alive<'a> = dyn Fn(u64) -> bool + 'a;
-/// The commit a worktree's HEAD is at, from its git files.
+/// HEAD commit from a worktree's git files.
 type HeadOf<'a> = dyn Fn(&Path) -> Option<String> + 'a;
-/// The branches of the stack a repo's branch sits in.
+/// Branches of the stack holding a repo's branch.
 type Layers<'a> = dyn Fn(&str, &str) -> Vec<String> + 'a;
 /// Epoch milliseconds.
 type Clock<'a> = dyn Fn() -> u64 + 'a;
 
-/// What the listing asks of the world.
 pub struct Inputs<'a> {
     pub now_ms: Box<Clock<'a>>,
     pub alive: Box<Alive<'a>>,
@@ -35,7 +33,6 @@ impl std::fmt::Debug for Inputs<'_> {
     }
 }
 
-/// Reads what the state says of each workspace under `root`.
 #[derive(Debug)]
 pub struct Listing<'a> {
     root: PathBuf,
@@ -43,7 +40,7 @@ pub struct Listing<'a> {
 }
 
 impl<'a> Listing<'a> {
-    /// The workspaces under `root`, each in a folder of its name.
+    /// Each workspace is a folder of its name under `root`.
     #[must_use]
     pub const fn new(root: PathBuf, inputs: Inputs<'a>) -> Self {
         Self { root, inputs }
@@ -69,7 +66,7 @@ impl<'a> Listing<'a> {
         )
     }
 
-    /// Whether the local-review mark still describes the workspace: each repo it names is at the recorded commit and has no PR.
+    /// True while each repo the local-review mark names is at its commit with no PR.
     fn awaits_local_review(&self, ws: &str, record: &Value) -> bool {
         let Some(heads) = record
             .get("localReview")
@@ -91,7 +88,7 @@ impl<'a> Listing<'a> {
             })
     }
 
-    /// What the state says of each workspace: hidden while iceboxed or being removed, a review environment, a local review waiting on you.
+    /// Hidden while iceboxed or being removed; flags review environments and pending local reviews.
     #[must_use]
     pub fn records(&self, state: &Value) -> Vec<Record> {
         let Some(all) = state.get("workspaces").and_then(Value::as_object) else {
@@ -114,7 +111,7 @@ impl<'a> Listing<'a> {
             .collect()
     }
 
-    /// The workspaces a watch entry names that still hold its branch; none when the state's watch entries cannot be read.
+    /// Watched workspaces still holding their branch; empty when watch entries cannot be read.
     #[must_use]
     pub fn watched(&self, state: &Value) -> HashSet<String> {
         serde_json::from_value::<State>(state.clone()).map_or_default(|typed| {

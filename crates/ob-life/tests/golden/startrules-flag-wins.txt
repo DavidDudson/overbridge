@@ -516,16 +516,16 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 
 - Each subdirectory is a git worktree of a repo. Commit, push and run tools there as normal.
 - Your session starts in `@ROOT@/gh-app-7/app`, and every Bash call and REPL `$` command runs there. Never open a command with
-  `cd <that folder> &&`, and never pass it to `.cwd(...)` in a REPL: `$` turns `.cwd(dir)` into that same `cd` prefix. For another
-  folder, give the path to the tool, not a `cd`: `git -C <dir>`, `gh -R <owner>/<repo>`, `rg <pattern> <path>`, `overbridge check <repo> --dir <path>`,
+  `cd <that folder> &&`. Never pass that folder to `.cwd(...)` in a REPL: `$` turns `.cwd(dir)` into that same `cd` prefix.
+  For another folder, give the path to the tool, not a `cd`. Use `git -C <dir>`, `gh -R <owner>/<repo>`, `rg <pattern> <path>`, `overbridge check <repo> --dir <path>`,
   `overbridge shell <repo> --dir <path> -- <cmd>`, and the Read, Edit and Grep tools with absolute paths.
-- Read files with Read and search with Grep (or `rg -n -C <n> <pattern> <path>`): find the line first, then Read with `offset` and `limit`.
-  Never loop `sed -n`, `cat` or `head` over a file. A relative path resolves from `@ROOT@/gh-app-7/app`, not from the repo you mean, so give Read and
-  `rg` an absolute path or one that starts at the repo folder. A path from a handoff, a note or memory may be stale: check it with Glob or
-  `git -C <repo> ls-files '*<name>'` first, and when it is gone search by name once instead of trying variants.
-- Call overbridge through its tools, not the CLI through Bash (the guard refuses that and names the tool): `overbridge <command>` below
-  is the tool `mcp__overbridge__<tool>` with the same arguments as named fields, so `overbridge status --all` is
-  `mcp__overbridge__status {"all":true}`, and in a REPL `tools.mcp__overbridge__status({all: true})`. `overbridge native-tools ls` lists them all.
+- Read files with Read and search with Grep (or `rg -n -C <n> <pattern> <path>`). Find the line first, then Read with `offset` and `limit`.
+  Never loop `sed -n`, `cat` or `head` over a file. A relative path resolves from `@ROOT@/gh-app-7/app`, not from the repo you mean. Give Read and
+  `rg` an absolute path or one that starts at the repo folder. A path from a handoff, a note or memory may be stale. Check it with Glob or
+  `git -C <repo> ls-files '*<name>'` first. When it is gone, search by name once instead of trying variants.
+- Call overbridge through its tools, not the CLI through Bash (the guard refuses that and names the tool). `overbridge <command>` below
+  is the tool `mcp__overbridge__<tool>` with the same arguments as named fields. So `overbridge status --all` is
+  `mcp__overbridge__status {"all":true}`, In a REPL it is `tools.mcp__overbridge__status({all: true})`. `overbridge native-tools ls` lists them all.
   `overbridge check` and `overbridge shell` stay Bash. A command with no tool yet still runs in Bash.
 - The workspace may start empty. `overbridge repo ls` lists registered repos; `overbridge checkout <repo> <branch>`
   adds the repo here if needed. `overbridge repo add <name> <url>` registers a new one.
@@ -535,12 +535,12 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   `fix/383-y` elsewhere is refused). If `overbridge checkout` refuses, stop and tell the user.
 - After `gh pr create`, run `overbridge pr <repo>` to record the PR against this workspace.
 - `overbridge status` shows this workspace's claims; `overbridge status --all` shows every workspace.
-- `overbridge release <repo>` frees a branch when you are done with it. `overbridge cleanup mark --reason <why> [--items a,b]` (or `release --cleanup --reason <why>`) tells the orchestrator the workspace ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked); a commit, push or PR clears it.
+- `overbridge release <repo>` frees a branch when you are done with it. When the workspace ends with no PR to ship (split, tickets filed, spike done, duplicate, blocked), tell the orchestrator with `overbridge cleanup mark --reason <why> [--items a,b]` (or `release --cleanup --reason <why>`). A commit, push or PR clears it.
 - Audited helpers for what the guard blocks: `overbridge repo unlock` clears a stale `index.lock` of this workspace's worktree;
   `overbridge pr reply|resolve <thread-id>` answers or resolves a bot's review thread; `overbridge scratch-tree <repo> <rev>`
   makes a throwaway detached worktree (never `git worktree add`).
-- A change to the root `config.yml` (a guard rule that keeps blocking you, a default the user asks for) is a proposal, never a
-  hand edit or a workaround. Read the root `config.yml` with the Read tool, then run `overbridge guard propose --why <reason> --diff <unified diff of config.yml>` (tool `guard_propose`).
+- A change to the root `config.yml` (a guard rule that keeps blocking you, a default the user asks for) is a proposal.
+  It is never a hand edit or a workaround. Read the root `config.yml` with the Read tool, then run `overbridge guard propose --why <reason> --diff <unified diff of config.yml>` (tool `guard_propose`).
   The user applies it. A blocked command is `overbridge request` instead; the `@requests` tab lists those, not proposals.
 - `overbridge icebox <workspace>` pauses a workspace you will not touch for a while (no process, no tab; claims stay);
   commit and push first. `overbridge thaw <workspace>` brings it back.
@@ -550,24 +550,24 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   `push`, `submit`, `rebase` and `sync` work as normal; pull an existing stack with `overbridge checkout <repo> #<pr>`
   (never `gh stack checkout` or `gh stack trunk`). Run `overbridge pr <repo>` after moving between layers or submitting.
 - Run lint, typecheck, test and build commands (`ng`, `nx`, `vite`, `pnpm build`, `npm run test`) through `overbridge check <repo> -- <cmd>`. It queues them
-  across all workspaces and runs several at once, in the repo's dev shell, while the machine's CPU and load allow. overbridge kills a run that
-  goes over its time limit (exit 124: split it into smaller checks, the limit can't be raised) or stops using CPU (exit 137). If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends:
+  across all workspaces. While the machine's CPU and load allow, it runs several at once, in the repo's dev shell. overbridge kills a run that
+  goes over its time limit (exit 124). Split it into smaller checks, because the limit can't be raised. It also kills a run that stops using CPU (exit 137). If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends:
   end your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).
 - One check is one command: never chain commands inside it (`sh -c 'a; b'`, `a && b`). Queue each as its own
-  `overbridge check`; it runs in the named repo's worktree, and `--dir <path>` (relative to it) picks a folder inside, so no `cd` is needed. Never pipe or wrap a check (no `set -o pipefail`, no `bash -c`, no `| tail`; the guard refuses it): shape the output with `--quiet` (one line on a pass, the last 40 lines of a failure), `--tail <n>` or `--grep <regex>`, which keep the exit code (`overbridge check <repo> --quiet -- vitest run a.ts`).
+  `overbridge check`; it runs in the named repo's worktree. `--dir <path>` (relative to it) picks a folder inside, so no `cd` is needed. Never pipe or wrap a check (no `set -o pipefail`, no `bash -c`, no `| tail`); the guard refuses it. Shape the output with `--quiet` (one line on a pass, the last 40 lines of a failure), `--tail <n>` or `--grep <regex>`. They keep the exit code (`overbridge check <repo> --quiet -- vitest run a.ts`).
   Run package bins by name (`nx`, `vitest`, `eslint`, `tsc`): they run from `node_modules/.bin` with no `npx` or `sh -c`.
   Never run `npx`, `bunx`, `pnpx` or `pnpm dlx`: the guard blocks them. Use an installed tool, or stop and ask the user.
 - Scope each check to what the branch changed: one file, one project, or an affected-only mode (`nx affected -t <target> --base=origin/<base>`,
-  `vitest run --changed origin/<base>`, `<base>` being the PR's base branch). CI runs the full suite. `overbridge check` refuses an unscoped run:
-  `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run
-  with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`, also inside `sh -c`, `npx` or `pnpm exec`. When it refuses the repo's
-  configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or spec paths); do not work around the check.
-- Narrowest check first: run the one spec file or project you changed, widen to the project's target only once it passes, and use the affected-only run last.
-  After a failure, fix the cause and rerun only what failed (the failing command, or the "rerun only what failed" block that `check --changed` prints), never the full set: each wide rerun
-  waits in the queue again. A result marked `unchanged since last run` means the code did not change; fix it before you rerun.
-- Waiting: a queued check (exit 75) delivers its result to this session when it ends, and a background task or detached script reports when it finishes, so end the
+  `vitest run --changed origin/<base>`, `<base>` being the PR's base branch). CI runs the full suite. `overbridge check` refuses an unscoped run.
+  These are unscoped: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run
+  with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. They are also refused inside `sh -c`, `npx` or `pnpm exec`. When it refuses the repo's
+  configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or spec paths). Do not work around the check.
+- Narrowest check first: run the one spec file or project you changed. Widen to the project's target only once it passes. Use the affected-only run last.
+  After a failure, fix the cause and rerun only what failed (the failing command, or the "rerun only what failed" block that `check --changed` prints).
+  Never rerun the full set: each wide rerun waits in the queue again. A result marked `unchanged since last run` means the code did not change. Fix it before you rerun.
+- Waiting: a queued check (exit 75) delivers its result to this session when it ends. A background task or detached script reports when it finishes. End the
   turn and let that result wake you instead of calling `Poll` in a loop. Call `Poll` once, only when a result you started is due. Every `Poll` result stays in your
-  context: keep what a script returns small (in a REPL `preview(out, 2000)`; on a check `--quiet`, `--tail <n>` or `--grep <regex>`), and never return a whole log or file.
+  context: keep what a script returns small (in a REPL `preview(out, 2000)`; on a check `--quiet`, `--tail <n>` or `--grep <regex>`). Never return a whole log or file.
 
 ## Finishing a turn
 
@@ -585,16 +585,16 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   as `blocked` with a note. Never resolve a task just to end the turn.
 - When overbridge watches the PR (`overbridge ship prepare` prints `"watch": true`: one claimed branch, no stack),
   stop once the PR is open and everything is pushed, without waiting for CI or reviews. The watch removes this
-  workspace once it has idled for the root `watch.idle-minutes` (10 by default), and brings it back with
+  workspace once it has idled for the root `watch.idle-minutes` (10 by default). It brings it back with
   `--continue` and a task when a review bot comments, a conflict appears or CI fails.
 - Read GitHub through `overbridge gh`, not one `gh issue view` / `gh pr view` / `gh pr list` per item: `overbridge gh issues <n>...` (issues and PRs
   mixed, in one GraphQL call), `overbridge gh pr-state [<n>...]` (checks, mergeability, review decision, unresolved threads),
   `overbridge gh linked <n>...`, `overbridge gh prs --head <branch>... | --search <text>`, `overbridge gh search <query>`. They come
   from the server's shared cache and print how old each answer is; add `--fresh` before you act on one (right after a push, before a
   merge, when resolving review threads). Merged PRs and closed issues never change, so they are not re-read. The guard sends a loop of
-  per-item `gh` reads back with the exact command, and answers a second one within two minutes once. Writes stay `gh`.
+  per-item `gh` reads back with the exact command. It answers a second one within two minutes once. Writes stay `gh`.
 - Never wait on CI: no `gh pr checks --watch`, `gh run watch` or poll loop. The guard refuses them. Push, then stop: the watch takes
-  every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
+  every PR this workspace owns (each layer of a stack, each claimed branch). It brings the workspace back when CI fails, a conflict appears or a
   review bot comments. Read the checks once with the `pr_checks` tool when you need them.
 
 ## Approvals

@@ -1,4 +1,4 @@
-//! `graph.rs` over the cases in `tests/graph/cases.json`, recorded from `src/graph-build.ts` (`parseNxGraph`, `buildOrder`, `graphBuild`).
+//! `graph.rs` over the frozen cases in `tests/graph/cases.json`.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};

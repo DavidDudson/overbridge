@@ -1,8 +1,7 @@
-//! The rows of `overbridge prs refresh` and `reviews refresh`: the twins of `src/prs-refresh.ts`, `src/pr-batch.ts` (`mapPr`),
-//! `src/review-batch.ts` and `src/prlist-probe.ts`.
+//! The rows of `overbridge prs refresh` and `reviews refresh`.
 //!
-//! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]: the refresh is left to
-//! TypeScript before it writes anything. A reply shape TypeScript would trip over is a failed read (`shape()`).
+//! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]:
+//! the refresh writes nothing. A reply of the wrong shape is a failed read (`shape()`).
 
 use ob_prlist::is_rabbit_check;
 use serde_json::{Map, Value, json};
@@ -33,7 +32,7 @@ pub const REVIEW_PAGE_SIZE: usize = 50;
 /// How many recently merged PRs the list's last section reads.
 const MERGED_PAGE_SIZE: usize = 10;
 
-/// `PR_FRAGMENT` in `src/pr-batch.ts`.
+/// The fields read of each listed PR.
 const PR_FRAGMENT: &str = "fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}
 reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
@@ -42,10 +41,10 @@ comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
 commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
-/// `PROBE_QUERY` in `src/prlist-probe.ts`.
+/// The search the probe runs.
 const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
-/// `PR_FIELDS` in `src/review-batch.ts`.
+/// The fields read of each review request.
 const REVIEW_FIELDS: &str = "
   number title url isDraft updatedAt mergeable reviewDecision headRefOid headRefName baseRefName isCrossRepository
   author { login }
@@ -80,7 +79,7 @@ fn field(name: &str, value: &str) -> [String; 2] {
     ["-f".to_owned(), format!("{name}={value}")]
 }
 
-/// `searchQuery`: your open PRs, narrowed to `orgs`.
+/// Your open PRs, narrowed to `orgs`.
 #[must_use]
 pub fn search_query(orgs: &[String]) -> String {
     let mut words = vec!["is:pr".to_owned(), "is:open".into(), "author:@me".into()];
@@ -91,7 +90,7 @@ pub fn search_query(orgs: &[String]) -> String {
     words.join(" ")
 }
 
-/// `mergedQuery`: what I merged since the day before `now`.
+/// What you merged since the day before `now`.
 fn merged_query(orgs: &[String], now: i64) -> Option<String> {
     let since = iso(now.saturating_sub(24 * 3_600_000))?;
     let mut words = vec![
@@ -107,7 +106,7 @@ fn merged_query(orgs: &[String], now: i64) -> Option<String> {
     Some(words.join(" "))
 }
 
-/// `graphqlCommand`: the search for up to `page_size` open PRs' ids, plus the recent merges.
+/// The search for up to `page_size` open PRs' ids, plus the recent merges.
 #[must_use]
 pub fn search_command(orgs: &[String], page_size: usize, now: i64) -> Option<Vec<String>> {
     let query = format!(
@@ -122,7 +121,7 @@ pub fn search_command(orgs: &[String], page_size: usize, now: i64) -> Option<Vec
     Some(gh_graphql(args))
 }
 
-/// `detailCommand`: the details of the PRs with `ids`.
+/// The details of the PRs with `ids`.
 #[must_use]
 pub fn detail_command(ids: &[String]) -> Vec<String> {
     let query = format!(
@@ -139,7 +138,7 @@ pub fn detail_command(ids: &[String]) -> Vec<String> {
     gh_graphql(args)
 }
 
-/// `probeCommand`.
+/// The probe's `gh` command.
 #[must_use]
 pub fn probe_command(quote: &str) -> Vec<String> {
     let mut args = Vec::new();
@@ -150,7 +149,7 @@ pub fn probe_command(quote: &str) -> Vec<String> {
     gh_graphql(args)
 }
 
-/// `reviewCommand`: one search of up to `page_size` review requests.
+/// One search of up to `page_size` review requests.
 #[must_use]
 pub fn review_command(login: &str, org: Option<&str>, page_size: usize) -> Vec<String> {
     let query = format!(
@@ -164,7 +163,7 @@ pub fn review_command(login: &str, org: Option<&str>, page_size: usize) -> Vec<S
     gh_graphql(args)
 }
 
-/// `searchString`: open PRs I am asked to review, in `org` when given.
+/// Open PRs `login` is asked to review, in `org` when given.
 pub fn review_search(login: &str, org: Option<&str>) -> String {
     format!(
         "is:pr is:open archived:false review-requested:{login}{} sort:updated-desc",
@@ -172,7 +171,7 @@ pub fn review_search(login: &str, org: Option<&str>) -> String {
     )
 }
 
-/// `pageSizeFor`.
+/// The page size for a full read, from the probe's count.
 #[must_use]
 pub fn page_size_for(count: usize) -> usize {
     MAX_PAGE_SIZE.min(1.max(count.saturating_add(PAGE_HEADROOM)))
@@ -220,11 +219,12 @@ pub fn iso(ms: i64) -> Option<String> {
     })
 }
 
-/// `parseJson`: a body that is not JSON, or that TypeScript's parser would read differently from this one.
+/// Parses a reply body.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Unsupported`] when TypeScript would read the body differently (a lone surrogate escape, an out-of-range number or too deep nesting), and [`Bad::Error`] when it is not JSON.
+/// Returns [`Bad::Unsupported`] when JavaScript would read the body differently (a lone surrogate
+/// escape, an out-of-range number or too deep nesting), and [`Bad::Error`] when it is not JSON.
 pub fn parse_json(text: &str) -> Result<Value, Bad> {
     serde_json::from_str::<Value>(text).map_err(|err| {
         let why = err.to_string();
@@ -253,12 +253,12 @@ fn owned(obj: &Obj, key: &str) -> Option<String> {
     text(obj, key).map(str::to_owned)
 }
 
-/// `stringField(objectField(o, a) ?? {}, b)`.
+/// The string at key `byte` of the object under key `arg`.
 fn nested(obj: &Obj, arg: &str, byte: &str) -> Option<String> {
     object(obj.get(arg)).and_then(|name_n| owned(name_n, byte))
 }
 
-/// `nodes(connection)`: the objects in a GraphQL connection's `nodes`.
+/// The objects in a GraphQL connection's `nodes`.
 fn nodes(connection: Option<&Value>) -> Vec<&Obj> {
     object(connection)
         .and_then(|ch| ch.get("nodes"))
@@ -275,8 +275,7 @@ fn first_error(body: &Value) -> Option<String> {
     owned(object(Some(first))?, "message")
 }
 
-/// A reply that is not the shape the reader expects. TypeScript's cache error there is the JavaScript engine's text, which
-/// this does not reproduce on purpose: the note names the cause instead.
+/// A reply that is not the shape the reader expects.
 pub(crate) fn shape() -> Bad {
     Bad::Error("unexpected reply shape".to_owned())
 }
@@ -289,7 +288,6 @@ fn exact(name_n: &serde_json::Number) -> Result<i64, Bad> {
         .ok_or(Bad::Unsupported)
 }
 
-/// `stripControl`.
 fn strip_control(string: &str) -> String {
     string
         .chars()
@@ -319,7 +317,7 @@ fn check_of(node: &Obj) -> Check {
     }
 }
 
-/// `rollupState`: the head commit's rollup state, read as `prs-refresh.ts` does (the first node, object or not).
+/// The head commit's rollup state (the first node, object or not).
 fn rollup_state(node: &Obj) -> Option<String> {
     let first = object(node.get("commits"))?
         .get("nodes")?
@@ -330,7 +328,7 @@ fn rollup_state(node: &Obj) -> Option<String> {
     owned(rollup, "state")
 }
 
-/// `headCommit`: the first object node's commit.
+/// The first object node's commit.
 fn head_commit(node: &Obj) -> Option<&Obj> {
     object(
         nodes(node.get("commits"))
@@ -346,7 +344,7 @@ fn contexts(node: &Obj) -> Option<&Value> {
         .and_then(|string| string.get("contexts"))
 }
 
-/// `cutShort`: the connection's page info says it was cut.
+/// Whether the connection's page info says it was cut.
 fn cut_short(connection: Option<&Value>, flag: &str) -> bool {
     object(connection)
         .and_then(|ch| object(ch.get("pageInfo")))
@@ -354,7 +352,7 @@ fn cut_short(connection: Option<&Value>, flag: &str) -> bool {
         == Some(&Value::Bool(true))
 }
 
-/// `headPushedAt`: the later of the head's commit time and its first check's start.
+/// The later of the head's commit time and its first check's start.
 fn head_pushed_at(node: &Obj, checks: &[Check]) -> Option<String> {
     let committed = head_commit(node).and_then(|ch| owned(ch, "committedDate"));
     let started = sorted16(
@@ -375,7 +373,7 @@ fn head_pushed_at(node: &Obj, checks: &[Check]) -> Option<String> {
     sorted16(times, false).pop()
 }
 
-/// What a detail node's `mapPr` and `rowOf` read.
+/// What a row reads of a detail node.
 struct Mapped {
     view: View,
     merge_state: Option<String>,
@@ -469,7 +467,7 @@ pub fn is_index(key_k: &str) -> bool {
         && (key_k == "0" || !key_k.starts_with('0'))
 }
 
-/// `activityOf`: each bot login's newest review or comment time, in the order JavaScript's `Object.fromEntries` lists them.
+/// Each bot login's newest review or comment time, in the order JavaScript's `Object.fromEntries` lists them.
 fn activity_of(view: &View) -> Result<Option<Obj>, Bad> {
     let mut events: Vec<(&str, &str)> = Vec::new();
     let reviews = view
@@ -607,7 +605,7 @@ fn insert_head_fields(row: &mut Obj, node: &Obj, module: &Mapped) {
     }
 }
 
-/// `rowOf`: one detail node as a row; none for a node with no URL or number.
+/// One detail node as a row; none for a node with no URL or number.
 fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
     let Some(url) = text(node, "url") else {
         return Ok(None);
@@ -649,7 +647,7 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
     Ok(Some(Value::Object(row)))
 }
 
-/// `mergedRowOf`: a recently merged PR as a row.
+/// A recently merged PR as a row.
 fn merged_row(node: &Obj) -> Result<Option<Value>, Bad> {
     let (Some(url), Some(number)) = (
         text(node, "url"),
@@ -684,11 +682,12 @@ pub struct Search {
     pub merged: Vec<Value>,
 }
 
-/// `searchFromGraphql`.
+/// The search reply's ids and merged rows.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Error`] when the reply has no search results (with GitHub's first error message if it gave one), and propagates the failure of [`parse_json`] or of reading a merged row.
+/// Returns [`Bad::Error`] when the reply has no search results (with GitHub's first error message
+/// if it gave one), and propagates the failure of [`parse_json`] or of reading a merged row.
 pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
     let body = parse_json(out)?;
     let data = object(object(Some(&body)).and_then(|byte| byte.get("data")));
@@ -720,11 +719,12 @@ pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
     Ok(Search { ids, merged })
 }
 
-/// `rowsFromDetails`.
+/// The rows of a detail reply.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Error`] when the reply has no pull requests (with GitHub's first error message if it gave one), and propagates the failure of [`parse_json`] or of reading a row.
+/// Returns [`Bad::Error`] when the reply has no pull requests (with GitHub's first error message if
+/// it gave one), and propagates the failure of [`parse_json`] or of reading a row.
 pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
     let body = parse_json(out)?;
     let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
@@ -751,7 +751,7 @@ pub struct Probe {
     pub count: usize,
 }
 
-/// `rollupOf` in `prlist-probe.ts`.
+/// The head commit's rollup as the probe reads it.
 fn probe_rollup(node: &Obj) -> Option<String> {
     let last = object(node.get("commits"))?
         .get("nodes")?
@@ -762,11 +762,12 @@ fn probe_rollup(node: &Obj) -> Option<String> {
     owned(state, "state")
 }
 
-/// `parseProbe`.
+/// The signature and count of a probe reply.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Error`] when the reply has no search results (with GitHub's first error message if it gave one), and propagates the failure of [`parse_json`].
+/// Returns [`Bad::Error`] when the reply has no search results (with GitHub's first error message
+/// if it gave one), and propagates the failure of [`parse_json`].
 pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
     let body = parse_json(out)?;
     let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
@@ -799,7 +800,7 @@ pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
     })
 }
 
-/// A row's `updatedAt` as `Date.parse` reads a plain `YYYY-MM-DDTHH:MM:SSZ` time, in seconds; any other shape is left to TypeScript.
+/// A row's `updatedAt` in seconds, from a plain `YYYY-MM-DDTHH:MM:SSZ` time; any other shape is unsupported.
 fn seconds(row: &Value) -> Result<i64, Bad> {
     let text = row
         .get("updatedAt")
@@ -858,7 +859,7 @@ fn seconds(row: &Value) -> Result<i64, Bad> {
         .saturating_add(sec))
 }
 
-/// `mergeRows`: rows deduplicated by URL (the first place, the last row), newest update first.
+/// Rows deduplicated by URL (the first place, the last row), newest update first.
 ///
 /// # Errors
 ///
@@ -887,11 +888,11 @@ pub fn merge_rows(lists: Vec<Vec<Value>>) -> Result<Vec<Value>, Bad> {
     Ok(keyed.into_iter().map(|(_, result)| result).collect())
 }
 
-/// `filterOrgs`: only rows in `orgs`; no orgs means every owner.
+/// Only rows in `orgs`; no orgs means every owner.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Unsupported`] when a row's repo name is not ASCII, since TypeScript lower-cases it differently.
+/// Returns [`Bad::Unsupported`] when a row's repo name is not ASCII, since JavaScript lower-cases it differently.
 pub fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Result<Vec<Value>, Bad> {
     if orgs.is_empty() {
         return Ok(rows);

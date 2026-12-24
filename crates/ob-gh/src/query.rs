@@ -1,4 +1,4 @@
-//! The GraphQL documents of the bulk read and the parsers of their replies (ports of `src/gh-bulk.ts`).
+//! The GraphQL documents of the bulk read and the parsers of their replies.
 
 use serde_json::{Map, Value};
 
@@ -156,7 +156,7 @@ pub(crate) fn nodes_of(value: Option<&Value>) -> Vec<&Value> {
         .map_or_default(|array| array.iter().filter(|node| node.is_object()).collect())
 }
 
-/// The first `limit` UTF-16 units of `text` (JavaScript's `slice`), never splitting a character.
+/// The first `limit` UTF-16 units of `text`, never splitting a character.
 fn truncate_utf16(text: &str, limit: usize) -> String {
     let mut units = 0_usize;
     let mut out = String::new();
@@ -328,7 +328,7 @@ fn rate(data: &Value) -> (Option<u64>, Option<u64>, Option<String>) {
     )
 }
 
-/// `path[1]` as JavaScript's `String(path[1] ?? "")` would give it.
+/// `path[1]` as text, empty when it is missing or null.
 fn alias_of(error: &Value) -> Option<String> {
     let path = error.get("path")?.as_array()?;
     Some(match path.get(1) {
@@ -338,8 +338,8 @@ fn alias_of(error: &Value) -> Option<String> {
     })
 }
 
-/// The repository node of a reply. An error other than `NOT_FOUND` on an alias fails the call, so a transient fault is never
-/// cached as a missing item.
+/// The repo node of a reply. A non-`NOT_FOUND` error on an alias fails the call, so a transient fault is
+/// never cached as a missing item.
 fn repo_node<'a>(
     root: &'a Value,
     is_alias: &dyn Fn(&str) -> bool,
@@ -400,7 +400,7 @@ pub fn parse_items(
     Ok(finish(value, data))
 }
 
-/// The PRs of each branch, in the order `heads` was given. A repeated branch keeps its first position and last value.
+/// The PRs of each branch, in `heads` order; a repeated branch keeps its first position and last value.
 ///
 /// # Errors
 /// As `parse_items`.

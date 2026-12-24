@@ -30,7 +30,7 @@ pub(crate) fn context(
     pace: &impl Pace,
     now_ms: u64,
 ) -> Option<String> {
-    // too little room left would cut the event to nothing; it waits for the next call
+    // too little room would cut the event to nothing, so it waits for the next call
     let room = LIMIT.checked_sub(advice).filter(|room| *room >= ROOM_MIN)?;
     let ws = env.ws()?;
     let event = str_field(input, "hook_event_name").unwrap_or("");

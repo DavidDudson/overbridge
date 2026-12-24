@@ -1,34 +1,28 @@
-//! The Tickets pane's keys: which key means what in the list, the detail and the repo prompt, and what each does to the pane's
-//! state (the key functions over the table of `src/keys.ts`). Pure: a key returns the [`Effect`] the pane
-//! carries out, so the tests need no terminal.
+//! Pure: a key returns the [`Effect`] the pane carries out.
 
 use crate::render::CHROME;
 use ob_worklist::{
     Ranked, SORT_COLUMNS, SortKey, SortState, filter_ranked, resort_tickets, row_repos, sort_rows,
 };
 
-/// The most repos a prompt offers, one digit each.
+/// One digit each.
 const PICKABLE: usize = 9;
 
-/// What the pane has to do for a key, beyond the state change [`Tickets::press`] made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// The key changed state only, or nothing.
     None,
     Quit,
-    /// `v`: show the frozen workspaces.
+    /// `v`
     ShowFrozen,
     /// `r`: reload the bindings and read every board again.
     Refresh,
-    /// Open this link in the browser.
     Open(String),
-    /// Start the ticket in this repo.
     Start {
         repo: String,
         id: String,
         key: String,
     },
-    /// `x`: silence or unsilence the ticket.
+    /// `x`, toggles.
     Silence {
         url: String,
         key: String,
@@ -40,23 +34,20 @@ pub enum Effect {
     },
 }
 
-/// The state of the Tickets list and of the views opened over it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tickets {
     pub selected: usize,
     pub offset: usize,
     pub message: String,
-    /// The `/` filter; while `typing`, keys edit it instead of moving.
+    /// While `typing`, keys edit it instead of moving.
     pub filter: String,
     pub typing: bool,
     pub sort: Option<SortState>,
-    /// The key of the ticket whose detail is open.
     pub detail: Option<String>,
-    /// The key of the ticket waiting for a repo choice.
     pub picking: Option<String>,
 }
 
-/// The prompt shown while choosing which repo to start a ticket in; digits pick, at most nine.
+/// Digits pick, at most nine.
 #[must_use]
 pub fn repo_prompt(key: &str, repos: &[&str]) -> String {
     let offered: Vec<String> = repos
@@ -69,7 +60,6 @@ pub fn repo_prompt(key: &str, repos: &[&str]) -> String {
     format!("start {key} in: {}   esc cancel", offered.join("  "))
 }
 
-/// The repo a digit key picks from `repos`, or none when the key is not one of the offered digits.
 #[must_use]
 pub fn pick_repo<'a>(key: &str, repos: &[&'a str]) -> Option<&'a str> {
     let digit = key
@@ -87,7 +77,7 @@ pub fn pick_repo<'a>(key: &str, repos: &[&'a str]) -> Option<&'a str> {
         .copied()
 }
 
-/// The message for opening a ticket: empty when there is a link to open.
+/// Empty when there is a link to open.
 fn no_link(item: &Ranked) -> String {
     format!(
         "{} has no link: set project-management.url in overbridge.yml",
@@ -106,7 +96,7 @@ fn sort_key_of(key: &str) -> Option<SortKey> {
 }
 
 impl Tickets {
-    /// The list as the pane shows it: filtered, then sorted by the column sort.
+    /// Filtered, then sorted.
     #[must_use]
     pub fn visible(&self, everything: &[Ranked]) -> Vec<Ranked> {
         sort_rows(
@@ -116,7 +106,7 @@ impl Tickets {
         )
     }
 
-    /// Keep the cursor on a row and in view after the list changed or the cursor moved: `len` rows in a screen `height` rows high.
+    /// Keeps the cursor on a row and in view.
     pub fn settle(&mut self, len: usize, height: usize) {
         let body = height.saturating_sub(CHROME).max(1);
 
@@ -131,7 +121,7 @@ impl Tickets {
         }
     }
 
-    /// Take one key. `everything` is the ranked list before the filter and the sort.
+    /// `everything` is the ranked list before filter and sort.
     pub fn press(&mut self, key: &str, everything: &[Ranked]) -> Effect {
         if self.typing {
             self.type_key(key);
@@ -229,7 +219,7 @@ impl Tickets {
         Effect::Open(item.row.url.clone())
     }
 
-    /// Start `item` in its one repo, or ask which of several.
+    /// Asks which repo when there are several.
     fn begin_start(&mut self, item: &Ranked) -> Effect {
         let repos = row_repos(&item.row);
 
@@ -280,7 +270,7 @@ impl Tickets {
         Effect::None
     }
 
-    /// The keys that need the row under the cursor, or are a binding when the pane has no such key.
+    /// A key the pane lacks may be a binding.
     fn row_key(&mut self, key: &str, chosen: Option<&Ranked>) -> Effect {
         match (key, chosen) {
             ("x", Some(item)) => Effect::Silence {

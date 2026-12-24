@@ -1,4 +1,4 @@
-//! POSIX path text the way Node's `path` gives it: `normalize`, `join`, `resolve`, `dirname`, `basename`. Pure string work, no file system.
+//! POSIX path text with Node `path` semantics. Pure string work, no file system.
 
 /// `path.posix.normalize`.
 pub(crate) fn normalize(path: &str) -> String {

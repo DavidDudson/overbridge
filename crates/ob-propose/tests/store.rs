@@ -1,5 +1,3 @@
-//! The stored batch: a round trip, a tolerant read and what a refused change leaves behind.
-
 use ob_propose::{Kind, NewProposal, UpdateError, add, read_batch, update_batch};
 use pretty_assertions::assert_eq;
 

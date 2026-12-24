@@ -1,5 +1,5 @@
-//! The last step of a removal: end the PTY sessions of the removed workspace on the hosts that hold them (obd's session host and the
-//! standalone `ptyd` of the GUI), so none outlives the workspace. Best effort: a host that is not running has nothing to reap.
+//! Last removal step: end the workspace's PTY sessions on obd's session host and the GUI's standalone `ptyd`.
+//! Best effort: a host not running has nothing to reap.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;

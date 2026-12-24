@@ -1,5 +1,4 @@
-//! What the guard's text rules should read of a shell command: the command with the text that is only data taken out.
-//! Port of `src/shell-view.ts`; the doc comments there explain each rule.
+//! What the guard's text rules should read of a command: data-only text removed.
 
 use std::sync::LazyLock;
 
@@ -7,12 +6,12 @@ use regress::Regex;
 
 use crate::js::{self, group, is_match, re, replace_with, sub, trim, trim_end, words};
 
-/// Words whose heredoc body runs as commands, so it stays visible.
+/// Their heredoc body runs as commands, so it stays visible.
 const CODE_RECEIVERS: [&str; 11] = [
     "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "eval", "source", ".",
 ];
 
-/// A pipe into a stage that runs what it reads, so text piped there is code. Source text, to be embedded in larger patterns.
+/// Text piped to these runs as code. Regex source, to embed in larger patterns.
 macro_rules! code_pipe {
     () => {
         r"\|(?!\|)\s*(?:\S*/)?(?:sh|bash|zsh|dash|ksh|fish|csh|tcsh|eval|source|xargs|env|sudo|doas|ssh|exec)\b"
@@ -89,14 +88,14 @@ fn basename(word: &str) -> &str {
         .map_or(word, |index| js::from(word, index.saturating_add(1)))
 }
 
-/// `w.replace(/^['"]|['"]$/g, "")`: one leading and one trailing quote.
+/// `w.replace(/^['"]|['"]$/g, "")`
 fn unquote_ends(word: &str) -> &str {
     let word = word.strip_prefix(['\'', '"']).unwrap_or(word);
 
     word.strip_suffix(['\'', '"']).unwrap_or(word)
 }
 
-/// Whether text before a `<<` hands its heredoc to something that executes it. An unclear receiver counts as one, so the body stays visible.
+/// An unclear receiver counts as one that executes, so the body stays visible.
 fn receives_code(before: &str, after: &str) -> bool {
     if is_match(&CODE_PIPE, after) {
         return true;
@@ -123,7 +122,7 @@ fn receives_code(before: &str, after: &str) -> bool {
     !seen
 }
 
-/// Whether `prefix` ends inside an open quote, where a `<<` is text.
+/// A `<<` inside an open quote is text.
 fn inside_quote(prefix: &str) -> bool {
     // a command substitution opens a fresh quoting context
     let sub_at = [prefix.rfind("$("), prefix.rfind('`')]
@@ -136,7 +135,7 @@ fn inside_quote(prefix: &str) -> bool {
     bare.matches('\'').count() % 2 == 1 || bare.matches('"').count() % 2 == 1
 }
 
-/// The line index of the terminator `word` at or after `from`. A `<<-` heredoc ignores leading tabs.
+/// A `<<-` heredoc ignores leading tabs.
 fn terminator_at(lines: &[&str], from: usize, word: &str, tabs: bool) -> Option<usize> {
     lines
         .iter()
@@ -156,7 +155,7 @@ fn lines_in<'a>(lines: &'a [&'a str], from: usize, to: usize) -> &'a [&'a str] {
     lines.get(from..to).unwrap_or_default()
 }
 
-/// `cmd` with the bodies of heredocs that feed data (`cat`, `python3 -`, `git commit -F -`) removed; the terminator line stays.
+/// Removes only data heredocs (`cat`, `python3 -`, `git commit -F -`); the terminator line stays.
 pub fn strip_heredocs(cmd: &str) -> String {
     let lines: Vec<&str> = cmd.split('\n').collect();
     let mut out: Vec<&str> = Vec::new();
@@ -213,7 +212,7 @@ pub fn strip_heredocs(cmd: &str) -> String {
     out.join("\n")
 }
 
-/// A quoted string with its text gone but any command substitution kept, since that runs.
+/// Command substitutions are kept, since they run.
 fn blank(span: &str) -> String {
     if span.starts_with('\'') {
         return "''".to_owned();
@@ -227,7 +226,7 @@ fn blank(span: &str) -> String {
     format!("\"{}\"", kept.join(" "))
 }
 
-/// The first message flag (`-m`, `--body`, `--title`...) whose double-quoted value holds a backtick pair, or `None`.
+/// The first message flag (`-m`, `--body`, `--title`...) whose double-quoted value holds a backtick pair.
 pub fn backticked_data(cmd: &str) -> Option<String> {
     let stripped = strip_heredocs(cmd);
 
@@ -243,7 +242,7 @@ pub fn backticked_data(cmd: &str) -> Option<String> {
     })
 }
 
-/// `cmd` read as the guard's text rules should: heredoc data bodies, message flags' values and `echo`/`printf` strings removed.
+/// Removes data heredoc bodies, message flag values and `echo`/`printf` strings.
 #[must_use]
 pub fn shell_view(cmd: &str) -> String {
     let stripped = strip_heredocs(cmd);
@@ -276,7 +275,8 @@ fn group_all<'a>(found: &regress::Match, text: &'a str) -> &'a str {
     text.get(found.range()).unwrap_or("")
 }
 
-/// The folder a leading `cd` in one simple command moves to, as written, or `None` for no `cd`, an option-only one or a target that expands.
+/// The folder a leading `cd` in one simple command moves to, as written; none for no `cd`, an option-only one or a
+/// target that expands.
 pub fn cd_target(piece: &str) -> Option<String> {
     let found = CD.find(piece)?;
     let raw = group(&found, piece, 1)?;
@@ -292,13 +292,14 @@ pub fn cd_target(piece: &str) -> Option<String> {
     }
 }
 
-/// Whether `piece` is a `cd` whose folder the guard cannot name (`cd "$(pwd)/.."`, `cd ../*`, `cd -`): what follows runs somewhere unknown.
+/// Whether `piece` is a `cd` whose folder the guard cannot name (`cd "$(pwd)/.."`, `cd ../*`, `cd -`): what follows
+/// runs somewhere unknown.
 #[must_use]
 pub fn cd_unresolved(piece: &str) -> bool {
     CD.find(piece).is_some() && cd_target(piece).is_none()
 }
 
-/// `view` for the path scan only: a quoted phrase (a search pattern, a script, a message) is no path, so it is blanked.
+/// For the path scan only: a quoted phrase is no path, so it is blanked.
 #[must_use]
 pub fn path_view(view: &str) -> String {
     replace_with(&QUOTED, view, true, |found| {

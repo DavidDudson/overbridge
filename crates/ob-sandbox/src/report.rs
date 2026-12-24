@@ -1,5 +1,3 @@
-//! Reading the events back: the `overbridge sandbox` command's `summary`, `events` and `suggest` views.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
@@ -7,7 +5,6 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-/// The arguments were not one of the command's forms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage;
 
@@ -19,13 +16,11 @@ impl std::fmt::Display for Usage {
 
 const USAGE: &str = "usage: overbridge sandbox [summary|events|suggest] [--ws <name>] [--kind net|localhost|fs|exec|tool] [--hours <n>] [--limit <n>] [--min <n>] [--json]";
 
-/// The folder of the event files under the meta folder.
 #[must_use]
 pub(crate) fn dir(meta: &Path) -> std::path::PathBuf {
     meta.join("sandbox")
 }
 
-/// Which events a view reads.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Filter {
     pub ws: Option<String>,
@@ -42,7 +37,7 @@ fn field<'a>(event: &'a Value, key: &str) -> &'a str {
     event.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-/// The events under `<meta>/sandbox` that pass `filter`, oldest first. An unreadable file or line is skipped.
+/// Oldest first; an unreadable file or line is skipped.
 #[must_use]
 pub(crate) fn read(meta: &Path, filter: &Filter, now_ms: u64) -> Vec<Value> {
     let Ok(entries) = fs::read_dir(dir(meta)) else {
@@ -90,7 +85,6 @@ fn hours_ms(hours: f64) -> u64 {
     }
 }
 
-/// One line of the summary: the same verdict for the same target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Row {
     pub class: String,
@@ -103,7 +97,7 @@ pub(crate) struct Row {
     pub last: u64,
 }
 
-/// Group `events` by class, target, verdict and rule; most frequent first, then by target.
+/// Groups by class, target, verdict and rule; most frequent first, then by target.
 #[must_use]
 pub(crate) fn fold(events: &[Value]) -> Vec<Row> {
     let mut map: BTreeMap<(String, String, String, String), Row> = BTreeMap::new();
@@ -157,7 +151,6 @@ fn age(now: u64, then: u64) -> String {
     }
 }
 
-/// The summary as text: how often each would-prompt or would-block target was reached, and by whom.
 #[must_use]
 pub(crate) fn summary_text(rows: &[Row], now: u64) -> String {
     if rows.is_empty() {
@@ -194,7 +187,8 @@ pub(crate) fn summary_text(rows: &[Row], now: u64) -> String {
     out
 }
 
-/// `rules:` entries that would allow the `min`-or-more most frequent would-prompt targets: for the user to review, never applied.
+/// `rules:` entries that would allow the most frequent would-prompt targets (`min` or more), for the user to review;
+/// never applied.
 #[must_use]
 pub(crate) fn suggest_text(rows: &[Row], min: usize) -> String {
     let mut out = String::new();
@@ -285,8 +279,6 @@ fn whole(value: f64) -> usize {
     format!("{value:.0}").parse().unwrap_or(0)
 }
 
-/// `overbridge sandbox <args>` over the events under `meta`.
-///
 /// # Errors
 /// The usage line when the arguments are not one of its forms.
 pub fn run(meta: &Path, args: &[&str], now_ms: u64) -> Result<String, Usage> {

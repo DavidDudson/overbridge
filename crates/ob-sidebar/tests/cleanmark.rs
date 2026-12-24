@@ -1,4 +1,4 @@
-//! The cleanup mark and local review against the TypeScript (`tests/golden/cleanmark.json`).
+//! The cleanup mark and local review, against `tests/golden/cleanmark.json`.
 
 #[cfg(test)]
 mod cases {

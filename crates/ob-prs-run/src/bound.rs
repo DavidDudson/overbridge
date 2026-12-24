@@ -1,6 +1,3 @@
-//! The bindings of the Pull Requests pane on this machine: the root config's `bindings` block, the `run` child and the `send`
-//! put in an agent's inbox.
-
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
@@ -18,13 +15,12 @@ use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::State;
 use rustix::process::{Pid, Signal, kill_process_group};
 
-/// What a run needs of the machine.
 pub(crate) struct World<'world> {
     pub(crate) env: &'world Env,
     pub(crate) own: &'world [String],
 }
 
-/// Kill the run and everything it started (the child leads its own group), then reap it.
+/// The child leads its own group.
 fn kill_group(child: &mut Child) {
     let group = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
 
@@ -36,10 +32,9 @@ fn kill_group(child: &mut Child) {
     drop(child.wait());
 }
 
-/// The most stderr a run keeps: the footer shows one line.
+/// The footer shows one line.
 const STDERR_MAX: u64 = 64 * 1024;
 
-/// The bindings as last read, and the config file's time then.
 #[derive(Debug)]
 struct Loaded {
     stamp: Option<SystemTime>,
@@ -47,7 +42,6 @@ struct Loaded {
     fault: Option<String>,
 }
 
-/// A `run` child going.
 #[derive(Debug)]
 struct Running {
     child: Child,
@@ -56,7 +50,6 @@ struct Running {
     stderr: PathBuf,
 }
 
-/// What the pane's bindings have read and started.
 #[derive(Debug, Default)]
 pub(crate) struct Runs {
     loaded: Option<Loaded>,
@@ -167,7 +160,7 @@ impl Runs {
         self.done = Some(send(host, binding, target, text));
     }
 
-    /// Kill a run still going and drop its stderr file, so a second binding or the pane quitting leaves no orphan.
+    /// Kills a run still going and drops its stderr file, so a second binding or the pane quitting leaves no orphan.
     fn stop(&mut self) {
         if let Some(mut found) = self.running.take() {
             kill_group(&mut found.child);
@@ -259,7 +252,6 @@ fn state(env: &Env) -> Option<State> {
     serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
 }
 
-/// A `send` binding: the text put in the target workspace's inbox.
 fn send(
     host: &World<'_>,
     binding: &KeyBinding,

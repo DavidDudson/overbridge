@@ -1,5 +1,4 @@
-//! What an `agent-rules` entry matches an item on: its priority, labels and the items above it (`facts` of `src/pm/github.ts` and
-//! `src/pm/jira.ts`).
+//! What an `agent-rules` entry matches an item on: its priority, labels and the items above it.
 
 use serde_json::Value;
 

@@ -1,5 +1,4 @@
-//! The checks the removal worker makes before it removes anything: is the workspace still cleanable (`cleanable` and
-//! `taskWithoutCommits` of `src/top.ts`), and what stage its work had reached (`recordedStage` of `src/stage-track.ts`).
+//! The removal worker's pre-removal checks: is the workspace still cleanable, and what stage its work had reached.
 
 use std::path::Path;
 use std::time::Duration;
@@ -17,10 +16,10 @@ use crate::rm_types::{Claim, tree};
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use ob_proc::tree::is_orchestration_tab;
 
-/// The branch prefix of work started with no item (`TASK_BRANCH_PREFIX`).
+/// The branch prefix of work started with no item.
 const TASK_BRANCH_PREFIX: &str = "task/";
 
-/// Every stage a progress bar can be at, in lifecycle order (`STAGES`).
+/// Every stage a progress bar can be at, in lifecycle order.
 const STAGES: [&str; 16] = [
     "plan",
     "implement",
@@ -73,7 +72,7 @@ pub(crate) fn field_truthy(record: &Record, key: &str) -> bool {
     }
 }
 
-/// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit` (`sessionEndedForGood`).
+/// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
 fn ended_for_good(meta: &Path, ws: &str) -> bool {
     std::fs::read_to_string(meta.join("agent").join(format!("{ws}.json")))
         .ok()
@@ -84,8 +83,7 @@ fn ended_for_good(meta: &Path, ws: &str) -> bool {
         })
 }
 
-/// Every claimed branch is a `task/` branch with no PR and no commits past its repo's default branch (`taskWithoutCommits`). A repo whose
-/// default branch cannot be read keeps the workspace.
+/// Every claimed branch is a `task/` branch with no PR and no commits past the default branch. An unreadable default branch keeps the workspace.
 fn task_without_commits(subject: &Subject<'_>, git: &Git) -> bool {
     let claimed: Vec<&Claim> = subject
         .site
@@ -121,8 +119,10 @@ fn task_without_commits(subject: &Subject<'_>, git: &Git) -> bool {
         })
 }
 
-/// Whether the workspace can be wiped (`cleanable`): every claimed PR has merged, its agent is empty, its session was closed on purpose,
-/// a claimed branch has an open PR, its cleanup mark is live, or it is a task workspace that made no commits; and no work would be lost.
+/// Cleanable when no work would be lost and one of these holds.
+///
+/// Every claimed PR merged, the agent is empty, the session was closed on purpose, a claimed branch has an open
+/// PR, the cleanup mark is live, or it is a task workspace with no commits.
 pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
     let (site, record) = (subject.site, subject.record);
     let meta = site.env.meta();
@@ -154,8 +154,7 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
     }
 }
 
-/// Whether `ws` can be wiped now (`cleanable`), read from this machine's state and git; a workspace the state does not list, or
-/// one whose claims cannot be read, is not.
+/// Read from this machine's state and git; `false` for a workspace the state does not list or whose claims cannot be read.
 #[must_use]
 pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
     let Ok(listed) = listed_workspaces(env) else {
@@ -182,7 +181,7 @@ pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
     .is_ok()
 }
 
-/// The stage last recorded for the workspace, when it was recorded since `since_ms` (`recordedStage`).
+/// The stage last recorded for the workspace, when it was recorded since `since_ms`.
 pub(crate) fn recorded_stage(meta: &Path, ws: &str, since_ms: u64) -> Option<&'static str> {
     let mark: Value =
         std::fs::read_to_string(meta.join("progress").join(format!("{ws}.stage.json")))

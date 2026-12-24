@@ -1,6 +1,5 @@
-//! What a `Stop` decides and leaves besides the turn's end tree: the restart after an automatic compaction (`takeCompactRestart` in
-//! `src/agent-hook.ts`), the stop blocked for a question asked in plain text, the background shells of the session
-//! and the token and context records read from the transcript.
+//! What a `Stop` decides and leaves besides the turn's end tree: the restart after an automatic
+//! compaction, the block for a question asked in plain text, the session's background shells and the token and context records from the transcript.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -27,7 +26,7 @@ pub(crate) const ASK_TOOL_REASON: &str = "Your last message asks the user a ques
 /// A compaction marker older than this is ignored.
 const COMPACT_MARKER_MS: u64 = 15 * 60_000;
 
-/// The last turn's message is near the end of the transcript, so a Stop reads only this much of it.
+/// A Stop reads only this much of the transcript's end, where the last turn's message is.
 const ASK_TAIL_BYTES: u64 = 256 * 1024;
 
 const SHELLS: [&str; 6] = ["bash", "sh", "zsh", "dash", "fish", "nu"];
@@ -41,7 +40,7 @@ pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
 
     drop(fs::remove_file(&file));
 
-    // Number("") is 0 and Number("x") NaN: only a number inside the window counts
+    // only a number inside the window counts; an empty string is 0 and junk is NaN
     let at = if text.trim().is_empty() {
         Some(0.0)
     } else {
@@ -51,7 +50,7 @@ pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
     at.is_some_and(|at| float(now) - at < float(COMPACT_MARKER_MS))
 }
 
-/// Epoch milliseconds as a double, as JavaScript reads them: two exact 32-bit halves, rounded once.
+/// Epoch milliseconds as an f64: two exact 32-bit halves, rounded once.
 fn float(millis: u64) -> f64 {
     let high = u32::try_from(millis >> 32).unwrap_or(u32::MAX);
     let low = u32::try_from(millis & u64::from(u32::MAX)).unwrap_or(u32::MAX);
@@ -148,7 +147,7 @@ fn assistant_blocks(raw: &Value) -> Option<&Vec<Value>> {
         .flatten()
 }
 
-/// The text of the turn's last assistant message, from a transcript's JSONL tail; `None` when its last block is a tool call or there is none.
+/// The last assistant message in a transcript JSONL tail; `None` when its last block is a tool call or there is none.
 fn last_assistant_text(transcript: &str) -> Option<String> {
     for line in transcript
         .split('\n')
@@ -222,7 +221,7 @@ pub(crate) fn asked_in_text(path: &str) -> bool {
 /// Every process: `/proc` where there is one, else `ps`.
 const PS_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// `ps -A` output, or `None` when it cannot run or outlives `PS_TIMEOUT` (as `src/proc.ts`).
+/// `ps -A` output; `None` when it cannot run or outlives `PS_TIMEOUT`.
 fn ps_output() -> Option<String> {
     let mut child = std::process::Command::new("ps")
         .args(["-A", "-o", "pid=,ppid=,stat=,comm="])
@@ -309,7 +308,7 @@ pub fn running(pid: u32) -> bool {
     list_procs().iter().any(|entry| entry.pid == pid)
 }
 
-/// Pids of shells still running under the Claude session `from` belongs to, apart from `from`'s own ancestors (the hook's
+/// Shells still running under `from`'s Claude session, apart from `from`'s ancestors (the hook's
 /// shell). `parent_only` (`OVERBRIDGE_BG_SESSION=parent`) skips the walk for the `claude` process.
 pub(crate) fn background_shells(procs: &[Proc], from: u32, parent_only: bool) -> Vec<u32> {
     let by_pid: HashMap<u32, &Proc> = procs
@@ -372,8 +371,7 @@ fn record(kind: &str, at: u64, body: Value) -> Value {
     Value::Object(out)
 }
 
-/// The history records a Stop adds: what the turn cost in tokens and where its context growth came from, read from the
-/// transcript lines it appended.
+/// A Stop's history records: the turn's token cost and context growth, from the transcript lines it appended.
 pub(crate) fn transcript_records(
     meta: &Path,
     ws: &str,

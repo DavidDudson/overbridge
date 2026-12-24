@@ -1,5 +1,4 @@
-//! The cases in `tests/assertions`, whose `expected.txt` files were recorded from the TypeScript gate
-//! (`runAssertions` in `src/assertion-run.ts`) over the same diffs.
+//! The cases in `tests/assertions`. Their `expected.txt` files are frozen.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

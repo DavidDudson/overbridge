@@ -1,4 +1,4 @@
-//! First-call cost: how long a fresh process spends on its first `shell_view` and `bash_pattern` (every pattern compiles lazily on first use).
+//! First-call cost of `shell_view` and `bash_pattern` in a fresh process (patterns compile lazily).
 use std::hint::black_box;
 use std::io::{self, Write as _};
 use std::time::Instant;

@@ -1,4 +1,4 @@
-//! `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check (`markTooling`, `clearTooling`).
+//! `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check.
 
 use std::fs;
 use std::path::{Path, PathBuf};

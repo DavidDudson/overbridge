@@ -1,6 +1,5 @@
-//! Why a state record or a top cache file cannot be trusted (`workspaceFault` of `src/state.ts`, `topCacheFault` of `src/top.ts`).
-//!
-//! The keep tick leaves such a workspace alone and publishes the reason for the sidebar to show.
+//! Why a state record or top cache file cannot be trusted. The keep tick leaves that workspace alone and
+//! publishes the reason for the sidebar.
 
 use std::path::Path;
 
@@ -8,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::rm_cache::top_cache_fault;
 
-/// How JavaScript's `describeValue` words a value.
+/// The word for a value in a fault message, as JavaScript names its type.
 pub(crate) const fn describe(value: Option<&Value>) -> &'static str {
     match value {
         None => "missing",

@@ -1,5 +1,4 @@
-//! The check queue and the check runs views of the @perf pane (a port of `src/checks.ts`): the rows and columns, the moves
-//! that reorder the queue, and the frames drawn from them.
+//! The check queue and check runs views of the @perf pane: rows, columns, the moves that reorder the queue, and the frames.
 
 mod moves;
 mod queue;

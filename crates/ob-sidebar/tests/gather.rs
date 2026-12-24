@@ -1,4 +1,4 @@
-//! One poll against what the TypeScript did with throwing readers (`tests/golden/gather.json`).
+//! One poll with failing readers, against `tests/golden/gather.json`.
 
 #[cfg(test)]
 mod cases {
@@ -15,7 +15,7 @@ mod cases {
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
 
-    /// Readers that answer from one golden case and fail where the TypeScript's did.
+    /// Readers that answer from one golden case and fail where it says.
     struct Fake {
         case: Value,
         calls: Rc<RefCell<Vec<&'static str>>>,

@@ -1,5 +1,4 @@
-//! `overbridge turns`: the turns panel above Claude. `category` is what a turn was doing, `model` the
-//! entries, rows and selection, `render` the lines that draw them.
+//! `overbridge turns`: the panel above Claude. `category`: what a turn was doing; `model`: entries, rows, selection; `render`: lines.
 
 pub use ob_turn::category;
 

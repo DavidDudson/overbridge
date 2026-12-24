@@ -1,8 +1,6 @@
-//! The progress bar of a workspace, from the files that say how far its work has got.
+//! A workspace progress bar.
 //!
-//! A mirror of `workspaceProgress` in `src/progress.ts` over the top cache (`<meta>/top/<ws>.json`), the phase record
-//! (`<meta>/phase/<ws>.json`) and the local facts (`<meta>/progress/<ws>.json`). A file that is missing or misshapen says
-//! nothing, field by field, so the bar draws from the rest; with no PR it is the bar of the work before one.
+//! Missing or misshapen files say nothing, field by field, so the bar draws from the rest.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -19,7 +17,7 @@ use serde_json::Value;
 
 use crate::caches;
 
-/// The version of `<meta>/progress/<ws>.json` this build reads checks from.
+/// Version of `<meta>/progress/<ws>.json` whose checks are read.
 const LOCAL_FACTS_VERSION: u64 = 2;
 
 fn read_json(file: &Path) -> Option<Value> {
@@ -34,7 +32,7 @@ fn small(value: &Value, key: &str) -> Option<u32> {
     u32::try_from(number(value, key)?).ok()
 }
 
-/// The recorded phase; none when the file is missing, the phase is not one the bar knows, or the layer is out of range.
+/// None when missing, unknown phase or layer out of range.
 fn phase_record(meta: &Path, ws: &str) -> Option<PhaseRecord> {
     let raw = read_json(&meta.join("phase").join(format!("{ws}.json")))?;
     let phase = match raw.get("phase")?.as_str()? {
@@ -66,7 +64,7 @@ fn outcome(value: &Value) -> Option<CheckOutcome> {
     })
 }
 
-/// What the workspace's own checks and reviews found. A file of another version drops its checks, whose keys it cannot read.
+/// Another version drops its checks, whose keys cannot be read.
 fn local_facts(meta: &Path, ws: &str) -> LocalFacts {
     let Some(raw) = read_json(&meta.join("progress").join(format!("{ws}.json"))) else {
         return LocalFacts::default();
@@ -142,8 +140,7 @@ fn reviewer_name(text: &str) -> Option<ReviewerName> {
     }
 }
 
-/// One link as the bar reads its PR (`prFactsOf`): a link with none, or a PR of a stack the workspace does not claim, is not one.
-/// A reviewer the bar does not know is left out.
+/// None without a PR or for a stack the workspace does not claim; unknown reviewers are left out.
 fn pr_of(link: &TopLink) -> Option<ProgressPr> {
     let pr = link
         .pr
@@ -181,7 +178,7 @@ fn pr_of(link: &TopLink) -> Option<ProgressPr> {
     })
 }
 
-/// The name `serde` gives a bar enum on the wire.
+/// Wire name.
 fn name_of<Named: Serialize>(named: &Named) -> String {
     serde_json::to_value(named)
         .ok()
@@ -206,8 +203,8 @@ fn model(progress: &Progress) -> StateProgress {
     }
 }
 
-/// The progress of workspace `ws`: the least advanced of its claimed PRs, else the work before a PR; a merged cache is fully
-/// done. `busy` is the agent working, which turns a failed current cell into a running one.
+/// The least advanced claimed PR, else pre-PR work; a merged cache is done. `busy` turns a failed current cell into a
+/// running one.
 #[must_use]
 pub(crate) fn of(meta: &Path, ws: &str, busy: bool) -> StateProgress {
     let cache = caches::top(meta, ws).cache;

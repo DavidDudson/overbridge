@@ -1,4 +1,4 @@
-//! The text of the call views: one table per `--by` view, padded the way the TypeScript command prints it.
+//! The text of the call views: one padded table per `--by` view.
 
 use crate::call_views::{
     CallRow, ScriptTally, chain_tallies, failure_tallies, gate_tallies, output_tallies,

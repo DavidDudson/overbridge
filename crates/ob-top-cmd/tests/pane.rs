@@ -1,5 +1,3 @@
-//! The pane over a fake host: what a press asks of the machine, and what the pane shows while it waits.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -89,7 +87,7 @@ const SIZE: Size = Size {
     width: 100,
 };
 
-/// A workspace with one PR (in a stack of `stack`) and the cleanup button.
+/// `stack` lists the stacked PRs.
 fn snapshot(stack: &[u64], draft: bool) -> Snapshot {
     let pr = serde_json::json!({
         "label": "o/r#5", "url": "https://g/5", "status": "mergeable",

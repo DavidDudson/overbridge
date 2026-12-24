@@ -1,12 +1,10 @@
-//! Whether a tick does a poll: always on the focused tab, every `mux.hidden-poll` on a hidden one, so a sidebar nobody is
-//! looking at stops reading the world each second and catches up on the first tick after its tab is shown.
+//! Whether a tick polls: always on the focused tab, every `mux.hidden-poll` on a hidden one; the first tick after a tab is shown catches up.
 
 use std::path::PathBuf;
 
 use ob_mux::tmux::Mux;
 use ob_mux::view;
 
-/// The gate in front of one sidebar's poll.
 pub struct Throttle<'a> {
     mux: &'a dyn Mux,
     meta: PathBuf,
@@ -26,7 +24,7 @@ impl std::fmt::Debug for Throttle<'_> {
 }
 
 impl<'a> Throttle<'a> {
-    /// The gate of tab `own`, reading the shared view under `meta` and the clock from `now_ms`; a hidden tab polls every `hidden_poll_ms`.
+    /// Reads the shared view under `meta`; a hidden tab polls every `hidden_poll_ms`.
     #[must_use]
     pub fn new(
         mux: &'a dyn Mux,
@@ -45,7 +43,7 @@ impl<'a> Throttle<'a> {
         }
     }
 
-    /// True when this tick should poll; the first one always does, and a poll taken is noted.
+    /// Always true the first time; a true answer counts as a poll.
     pub fn due(&mut self) -> bool {
         let now_ms = (self.now_ms)();
         let shared = view::read(&self.meta, self.mux, now_ms);

@@ -1,5 +1,4 @@
-//! What the binary does with a payload it does not record (an event it does not know, text that is not JSON): it drops it
-//! quietly.
+//! An unrecorded payload (unknown event, non-JSON text) is dropped quietly.
 
 use std::error::Error;
 use std::fs;

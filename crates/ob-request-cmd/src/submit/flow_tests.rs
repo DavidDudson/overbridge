@@ -1,5 +1,3 @@
-//! A submit end to end over a real folder tree and a fake spawn: what is refused, stored, run at once and waited for.
-
 use std::cell::Cell;
 use std::fs;
 
@@ -12,7 +10,7 @@ use crate::run::RunCtx;
 use crate::run::testkit::{ID, NOW, Rig, finished, lines, rig, strings, with_allowed, with_runner};
 use crate::store::{Status, add_grant, argv_key_of, read_request};
 
-/// Run the submit `args` as workspace w1 (or none), the clock moving only when it waits.
+/// As workspace w1 or none; the clock moves only when it waits.
 fn ask(rig: &Rig, ctx: &RunCtx<'_>, ws: Option<&str>, args: &[&str]) -> Option<(i32, String)> {
     let clock = Cell::new(NOW);
     let now = || clock.get();

@@ -1,5 +1,5 @@
-//! Replays what the TypeScript `overbridge request` printed for one stored world: `tests/golden/world` is the request folder it left,
-//! `tests/golden/cases.json` each command run against a copy of it, with the clock fixed so a wait only moves a fake clock.
+//! `tests/golden/world` is a stored request folder and `tests/golden/cases.json` the commands run against a copy of it.
+//! The clock is fixed, so a wait only moves a fake clock.
 
 use std::cell::Cell;
 use std::fs;
@@ -47,7 +47,6 @@ fn json_lines(path: &Path) -> Value {
     )
 }
 
-/// The request files, the audit lines and each history file a command left behind.
 fn world_after(meta: &Path, original: &Path) -> Value {
     let mut requests = serde_json::Map::new();
     for entry in fs::read_dir(meta.join("requests")).expect("requests dir") {

@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A new advisory against a dependency we already have is not caught by ci.yml, which runs cargo deny
-  # only on pull requests that touch Rust. A failed scheduled run notifies the repo's watchers.
+  # ci.yml runs cargo deny only on pull requests that touch Rust, so this catches new advisories against existing
+  # dependencies. A failed scheduled run notifies the repo's watchers.
   deny:
     name: rust / deny (advisories)
     runs-on: ubuntu-latest

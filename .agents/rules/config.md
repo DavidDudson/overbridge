@@ -22,16 +22,16 @@ paths:
 - Keep code generic: no repo names, ports, URLs or branch conventions outside config.
 
 - Add a corpus case to `test/fixtures/config-corpus.json` for every new validation rule. `crates/ob-config/tests/corpus.rs` replays it.
-- Return `Defer` when native code cannot judge the input (a regex the `regex` crate rejects, a non-finite YAML number); `ob config` then refuses with "cannot judge this config".
+- Return `Defer` when native code cannot judge the input (a regex the `regex` crate rejects, a non-finite YAML number). `ob config` then refuses with "cannot judge this config".
 - Parse YAML with `serde-saphyr`. Do not use `serde_yaml_ng` (pulls in unmaintained `unsafe-libyaml`).
 - Put a new config key in the schema, the example file and the README. Config that can loosen safety is root-only.
 
-- Give each crate with tunables one typed `ob_section::Section` struct in `src/config.rs`: `NAME` is the crate name without `ob-`; derive `Serialize, Deserialize, JsonSchema, Default`; use `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`. Nest groups as structs.
+- Give each crate with tunables one typed `ob_section::Section` struct in `src/config.rs`: `NAME` is the crate name without `ob-`. Derive `Serialize, Deserialize, JsonSchema, Default`. Use `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`. Nest groups as structs.
 - Add a knob as a field of the crate's section. Never add a tunable `const`.
 - Make `Default for Section` the only default. An empty config stays valid. Test that `Section::default()` equals literal old values.
 - Load through `Section::load(&Json)`. Never parse YAML in a section crate. Never depend on `ob-config` from one; `ob-section` is the only edge.
 - List sections in `ob::sections::all()` (the `ob` crate); `ob-config` stays generic over `SectionInfo`.
-- Mark a section `SCOPE = Root` when it can loosen safety (guard, request policy, check limits); only `SCOPE = Repo` may appear in a repo file or owner layer.
+- Mark a section `SCOPE = Root` when it can loosen safety (guard, request policy, check limits). Only `SCOPE = Repo` may appear in a repo file or owner layer.
 - Never add a key per language, tool, bot, host or provider. Use a list of small objects or a name-keyed map. Make security lists (allow lists, redaction patterns) extend-only.
 - Write durations and sizes with `ob_units::Duration` and `ByteSize` (`30s`, `64MiB`); reject bare numbers.
 - Name env overrides `OVERBRIDGE_<SECTION>_<KEY>`, scalars only, only for sections with `ENV = true`. Never let env override a Root safety key.

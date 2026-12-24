@@ -1,7 +1,7 @@
-//! The history records the perf views fold, as the TypeScript `HistoryRecord` union writes them to `<meta>/history`.
+//! The history records the perf views fold, as written to `<meta>/history`.
 //!
 //! Every field a view reads is typed; an unknown field is ignored. A line of an unknown `kind`, or without a numeric `at`, is not a record
-//! (`store::read_all` drops it, as the TypeScript store does).
+//! (`store::read_all` drops it).
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::ordered::Ordered;
 use serde_json::Value;
 
-/// `TokenTotals`: what one turn's (or one subagent's) API calls used.
+/// What one turn's (or one subagent's) API calls used.
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(default)]
 pub struct Tokens {
@@ -39,7 +39,7 @@ pub struct CompactionNote {
     pub after: Option<f64>,
 }
 
-/// `TurnUsage`: tokens of a turn (the `usage` record) or of a subagent (`SubagentRecord.usage`).
+/// Tokens of a turn (the `usage` record) or of a subagent (`SubagentRecord.usage`).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Usage {
@@ -70,7 +70,7 @@ pub struct Script {
     pub json: Option<bool>,
 }
 
-/// A Claude hook event (`ClaudeRecord`).
+/// A Claude hook event.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Claude {
     pub at: f64,
@@ -97,7 +97,7 @@ pub struct Claude {
     pub atype: Option<String>,
 }
 
-/// `WaitsMs`: a check's queue wait split by cause. Held as read: the keys are the wait causes.
+/// A check's queue wait split by cause. Held as read: the keys are the wait causes.
 pub type Waits = Ordered<f64>;
 
 /// An `overbridge check` run.
@@ -143,7 +143,7 @@ pub struct Nx {
     pub daemon: Option<bool>,
 }
 
-/// `UsageRecord`: what a turn cost, written after its `Stop`.
+/// What a turn cost, written after its `Stop`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct UsageRec {
     pub at: f64,
@@ -170,7 +170,7 @@ pub struct ContextLoad {
     pub call: Option<String>,
 }
 
-/// `ContextRecord`: where a turn's context growth came from.
+/// Where a turn's context growth came from.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Context {
     pub at: f64,
@@ -183,7 +183,6 @@ pub struct Context {
     pub loads: Vec<ContextLoad>,
 }
 
-/// `SubagentRecord`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Subagent {
     pub at: f64,
@@ -245,7 +244,7 @@ pub struct SkippedWhy {
     pub reason: String,
 }
 
-/// `ReviewRecord`: one mob-review panel, as read (the typed fields; `Review` adds the order the line wrote its keys in).
+/// One mob-review panel, as read (the typed fields; `Review` adds the order the line wrote its keys in).
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReviewFields {
     pub at: f64,
@@ -341,7 +340,7 @@ pub struct Tasks {
     pub counts: TaskCounts,
 }
 
-/// `ReclaimRecord`: the reclaimer (or the machine loop) acted on this workspace's processes.
+/// The reclaimer (or the machine loop) acted on this workspace's processes.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Reclaim {
     pub at: f64,
@@ -362,7 +361,7 @@ pub struct Reclaim {
     pub slept_ms: Option<f64>,
 }
 
-/// `DenialRecord`: a refused tool call.
+/// A refused tool call.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Denial {
     pub at: f64,
@@ -373,7 +372,7 @@ pub struct Denial {
     pub cls: Option<String>,
 }
 
-/// `RequestHistoryRecord`, read for `at` only by the perf views.
+/// A request record, read for `at` only by the perf views.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Request {
     pub at: f64,
@@ -465,7 +464,7 @@ pub struct JobRun {
     pub cpu_ms: Option<f64>,
     pub children: Option<f64>,
     pub gh: Option<f64>,
-    /// The implementation that ran the pass; a record from before the field was the TypeScript one.
+    /// The implementation that ran the pass; a record without it is from the TypeScript one.
     #[serde(rename = "impl")]
     pub imp: Option<String>,
 }
@@ -554,7 +553,7 @@ pub struct WsRecords<'a> {
     pub records: Vec<&'a Record>,
 }
 
-/// One workspace's records in a window with its links snapshot (`WorkspaceLinks`, as JSON), when it has one.
+/// One workspace's records in a window with its links snapshot (JSON), when it has one.
 #[derive(Debug, Clone)]
 pub struct Linked<'a> {
     pub ws: &'a str,

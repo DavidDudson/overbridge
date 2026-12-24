@@ -1,7 +1,8 @@
-//! `overbridge prereqs` and `overbridge skill begin <skill> [--phase a,b] [--config key,...]`: what a skill's preamble reads, in one call.
+//! `overbridge prereqs` and `overbridge skill begin <skill> [--phase a,b] [--config key,...]`: a skill preamble's
+//! reads in one call.
 //!
-//! A failing step is the document `{"ok":false,"step":...}` with exit 0, as TypeScript printed it; a usage error is a line on stderr and exit 1.
-//! The text of an engine's own error (a YAML or JSON parse failure) is Rust's, not Bun's.
+//! A failing step prints `{"ok":false,"step":...}`, exit 0; a usage error is a stderr line, exit 1.
+//! An engine's own (YAML or JSON parse) error text is Rust's.
 
 use std::path::{Path, PathBuf};
 

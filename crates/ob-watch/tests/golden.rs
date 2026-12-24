@@ -1,4 +1,4 @@
-//! Golden cases in `proto/fixtures/watch/cases.json` (the source of truth, edited by hand when the rule changes).
+//! Golden cases in `proto/fixtures/watch/cases.json`, edited by hand when the rule changes.
 use std::collections::BTreeMap;
 use std::error::Error;
 
@@ -57,7 +57,7 @@ fn cases() -> Res<Value> {
     Ok(doc)
 }
 
-/// JSON as JS would print it: whole numbers are one kind, and an absent field is a missing one.
+/// JSON as JS prints it: whole numbers are one kind, and an absent field is a missing one.
 fn norm(doc: Value) -> Value {
     match doc {
         Value::Number(num) => num

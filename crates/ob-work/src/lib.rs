@@ -1,10 +1,9 @@
-//! The work-item commands as native clients: each owns its stdout, stderr and exit code.
+//! The work-item commands as native clients, each owning stdout, stderr and exit code.
 //!
-//! `run` answers a command or says it cannot, in which case the caller runs the TypeScript CLI with nothing
-//! printed. Whatever TypeScript words (a failure, a usage error, an input this port does not read) is
-//! `Exit::Fallback`: a native answer is the output TypeScript prints, byte for byte.
+//! `run` answers or returns [`Exit::Fallback`] with nothing printed: a failure, usage error or unread input. A
+//! native answer matches the TypeScript CLI byte for byte.
 
-// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+// Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 use std::io::Write;
@@ -149,7 +148,7 @@ pub const ROUTES: &[&[&str]] = &[
 pub enum Exit {
     /// The exit status; the command printed what it prints.
     Code(i32),
-    /// Nothing was printed or changed: run the TypeScript CLI with the same arguments.
+    /// Nothing was printed or changed, and the command is not answered here.
     Fallback,
 }
 

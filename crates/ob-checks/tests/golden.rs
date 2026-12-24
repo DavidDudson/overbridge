@@ -1,4 +1,4 @@
-//! The views against the frozen output for the same queues and runs (tests/golden/*.json).
+//! The views against the frozen output in tests/golden/*.json.
 
 use std::collections::BTreeMap;
 

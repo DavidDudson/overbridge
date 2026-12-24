@@ -1,7 +1,7 @@
-//! `Bun.hash(text).toString(36)`: Bun's default hash (Zig's `std.hash.Wyhash`, seed 0) of the UTF-8 bytes, as base 36.
+//! `Bun.hash(text).toString(36)`: Zig's `std.hash.Wyhash`, seed 0, over the UTF-8 bytes, as base
+//! 36.
 //!
-//! `ghAccountStamp` in `src/value-cache.ts` names a `GH_TOKEN` account `token-<this>`, and the stamp is part of a key in the
-//! `values.json` that TypeScript shares, so the text has to match.
+//! A `GH_TOKEN` account is named `token-<this>` in a key of `values.json`, so the text must stay the same.
 
 const SECRET: [u64; 4] = [
     0xa076_1d64_78bd_642f,
@@ -154,8 +154,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    /// What `Bun.hash(text).toString(36)` printed for each input, recorded with Bun: every length class of the algorithm
-    /// (empty, under 4, under 16, the 16/17 edge, 32, 47 to 49 where the long round starts, longer) and UTF-8 text.
+    /// Recorded from Bun: every length class (empty, under 4, under 16, the 16/17 edge, 32, 47 to 49 where the long round starts, longer) and UTF-8 text.
     const BUN: &[(&str, &str)] = &[
         ("", "27k1wwwhf13t"),
         ("a", "mcie3cqm6cz5"),

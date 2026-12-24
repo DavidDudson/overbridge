@@ -85,7 +85,7 @@ fn refusals_exit_1_with_the_text_typescript_fails_with(#[case] args: &[&str], #[
     assert_eq!((exit, log), (1, vec![want]));
 }
 
-/// The lines `bun src/cli.ts shell <args>` failed with, recorded before the TypeScript arm was deleted.
+/// The expected lines of a `shell` failure. Frozen: change only with a deliberate behaviour change.
 #[rstest]
 #[case::check_flag(&["app", "--force", "--", "true"], "overbridge: Unknown option '--force'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--force\"")]
 #[case::unknown_flag(&["app", "--nope", "--", "true"], "overbridge: Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\"")]

@@ -1,6 +1,4 @@
-//! `top press` queues one `<ms> <key>` line per press in `<meta>/top-press/<tab>`, which the panel of that tab drains.
-//!
-//! The multiplexer is the process boundary: a fake that names the focused tab.
+//! `top press` queues a `<ms> <key>` line per press in `<meta>/top-press/<tab>`, drained by that tab's panel. A fake mux names the focused tab.
 
 mod common;
 

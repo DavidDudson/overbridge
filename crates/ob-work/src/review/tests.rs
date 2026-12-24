@@ -1,7 +1,8 @@
-//! `review status|show|toggle` against what the TypeScript CLI printed and wrote: `tests/golden/review.json`, 71 show/toggle runs and 16 panels.
+//! `review status|show|toggle` against golden output and writes: `tests/golden/review.json`, 71 show/toggle
+//! runs and 16 panels.
 //!
-//! Where TypeScript fails, this port answers nothing (`Exit::Code(1)`). It also answers nothing for an id JavaScript reads but plain digits do not
-//! (padding, exponent, hex, empty) and for two odd plans (a persona with no string name).
+//! Answering nothing (`Exit::Code(1)`): a failing run, an id JavaScript reads but plain digits do not
+//! (padding, exponent, hex, empty), and two odd plans (a persona with no string name).
 
 use std::path::{Path, PathBuf};
 
@@ -52,7 +53,7 @@ fn plain_digits(ids: &[String]) -> bool {
             .all(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-/// The command line a recorded run was made with.
+/// The command line a golden run was made with.
 fn args_of(case: &Value, ids: &[String]) -> Vec<String> {
     let mut args = vec![case["kind"].as_str().expect("kind").to_owned()];
 
@@ -73,7 +74,7 @@ fn args_of(case: &Value, ids: &[String]) -> Vec<String> {
     args
 }
 
-/// A fresh root holding the recorded state and, for `target`, the held file the run started from.
+/// A fresh root holding the golden state and, for `target`, the held file the run started from.
 fn world(state: &str, case: &Value, target: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let root = dir.path().canonicalize().expect("canonical");
