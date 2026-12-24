@@ -47,6 +47,11 @@ fn lists(word: &str) -> bool {
         || is_jira_key(&word.to_ascii_uppercase())
 }
 
+/// A blank line ends a list.
+fn blank_line(gap: &str) -> bool {
+    gap.matches('\n').count() > 1
+}
+
 fn ends_in_cue(head: &str) -> bool {
     CUES.iter().any(|cue| {
         head.strip_suffix(cue)
@@ -59,19 +64,21 @@ fn after_cue(lower: &str, at: usize) -> bool {
     let mut head = lower.get(..at).unwrap_or("");
 
     loop {
-        head = head.trim_end_matches(punct);
+        let (trimmed, gap) = head.split_at(head.trim_end_matches(punct).len());
+
+        head = trimmed;
 
         if ends_in_cue(head) {
             return true;
         }
-        let split = |ch: char| ch.is_whitespace() || "[](<>,&*".contains(ch);
+        let split = |ch: char| ch.is_whitespace() || "[](<>,&*`\"'".contains(ch);
         let start = head
             .char_indices()
             .rfind(|&(_, ch)| split(ch))
             .map_or(0, |(found, ch)| found.saturating_add(ch.len_utf8()));
         let (before, word) = head.split_at(start);
 
-        if !lists(word) {
+        if !lists(word) || blank_line(gap) {
             return false;
         }
         head = before;
@@ -99,6 +106,10 @@ fn targets(rest: &str) -> Vec<(usize, &str)> {
         }
         found.push((rest.len().saturating_sub(after.len()), token));
         let next = after.trim_start_matches(punct);
+
+        if blank_line(after.split_at(after.len().saturating_sub(next.len())).0) {
+            return found;
+        }
 
         tail = next
             .strip_prefix("and ")
@@ -251,11 +262,17 @@ fn realias(row: &mut Map<String, Value>, own: &str, aliases: &HashMap<String, St
     }
 }
 
-/// Gives a fresh ticket what it had from the repos whose read failed, as their rows were never cached apart.
-pub(crate) fn carry_joined(rows: &mut [Value], previous: &[Value], failed: &[String]) {
-    let of_failed = |key: &str| {
+/// Gives a fresh ticket what it had from the reads that did not happen, as absorbed rows are never cached apart:
+/// all of a `failed` repo, and the PR links of an `unread` one.
+pub(crate) fn carry_joined(
+    rows: &mut [Value],
+    previous: &[Value],
+    failed: &[String],
+    unread: &[String],
+) {
+    let of = |repos: &[String], key: &str| {
         key.split_once('#')
-            .is_some_and(|(repo, _)| failed.iter().any(|func| func == repo))
+            .is_some_and(|(repo, _)| repos.iter().any(|func| func == repo))
     };
 
     for row in rows {
@@ -267,25 +284,22 @@ pub(crate) fn carry_joined(rows: &mut [Value], previous: &[Value], failed: &[Str
         };
         let links: Vec<Value> = list(held, "links")
             .iter()
-            .filter(|link| of_failed(text(link, "id")))
+            .filter(|link| {
+                let id = text(link, "id");
+
+                of(failed, id) || (text(link, "kind") == "pr" && of(unread, id))
+            })
             .cloned()
             .collect();
         let Value::Object(fields) = row else {
             continue;
         };
 
-        if links.is_empty() {
-            continue;
+        if links.iter().any(|link| of(failed, text(link, "id"))) {
+            extend(fields, "blockedBy", list(held, "blockedBy").to_vec());
+            extend(fields, "labels", list(held, "labels").to_vec());
+            extend(fields, "repos", list(held, "repos").to_vec());
         }
-        let blockers = list(held, "blockedBy")
-            .iter()
-            .filter(|key| key.as_str().is_some_and(of_failed))
-            .cloned()
-            .collect();
-
-        extend(fields, "blockedBy", blockers);
-        extend(fields, "labels", list(held, "labels").to_vec());
-        extend(fields, "repos", list(held, "repos").to_vec());
         extend(fields, "links", links);
     }
 }
@@ -476,11 +490,30 @@ mod tests {
             "**Blocked by:** ENG-1",
             "Blocked by https://x.test/browse/ENG-1",
             "Blocked by ENG-2 and ENG-1",
+            "Blocked by `ENG-2`, ENG-1",
         ] {
             let tickets = ["ENG-1", "ENG-2"];
 
             assert_eq!(ticket_of(&[body], &tickets), None, "{body}");
         }
+    }
+
+    #[test]
+    fn a_blank_line_ends_the_list_of_blockers() {
+        assert_eq!(
+            ticket_of(&["Depends on #12\n\nENG-1"], &["ENG-1"]),
+            Some("ENG-1")
+        );
+    }
+
+    #[test]
+    fn an_unread_repo_keeps_its_pr_links() {
+        let held = json!({"id":"ENG-1","links":[{"kind":"pr","id":"app#7","url":"u"}]});
+        let mut rows = vec![json!({"id":"ENG-1"})];
+
+        carry_joined(&mut rows, &[held], &[], &["app".to_owned()]);
+
+        assert_eq!(rows[0]["links"][0]["id"], "app#7");
     }
 
     #[test]
@@ -511,14 +544,14 @@ mod tests {
 
     #[test]
     fn a_failed_repo_keeps_what_it_gave_the_ticket() {
-        let held = json!({"id":"ENG-1","links":[{"kind":"issue","id":"app#5","url":"u"}],"blockedBy":["app#4"]});
+        let held = json!({"id":"ENG-1","links":[{"kind":"issue","id":"app#5","url":"u"}],"blockedBy":["ENG-2"]});
         let mut rows = vec![json!({"id":"ENG-1","blockedBy":[]})];
 
-        carry_joined(&mut rows, &[held], &["app".to_owned()]);
+        carry_joined(&mut rows, &[held], &["app".to_owned()], &[]);
 
         assert_eq!(
             (&rows[0]["links"][0]["id"], &rows[0]["blockedBy"]),
-            (&json!("app#5"), &json!(["app#4"]))
+            (&json!("app#5"), &json!(["ENG-2"]))
         );
     }
 }

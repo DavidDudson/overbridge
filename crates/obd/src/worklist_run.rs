@@ -113,14 +113,14 @@ impl Inner {
         {
             return Err(why);
         }
-        let board = if paused.is_some() {
+        let (board, skipped) = if paused.is_some() {
             board.without_pulls()
         } else {
-            board
+            (board, Vec::new())
         };
         let env = self.env.clone();
         let github = board.is_github();
-        let read = tokio::task::spawn_blocking(move || {
+        let mut read = tokio::task::spawn_blocking(move || {
             let values = Values::new(&env.meta());
             let ctx = Ctx {
                 runner: &CommandRunner,
@@ -133,6 +133,13 @@ impl Inner {
         })
         .await
         .map_err(|err| err.to_string())?;
+
+        read.notes.extend(
+            skipped
+                .iter()
+                .map(|repo| format!("{repo}: GitHub is paused, PRs not read")),
+        );
+        read.unread.extend(skipped);
 
         for why in &read.partial {
             let _seen = self.gate.observe(why, RateBudget::Core);
@@ -191,6 +198,7 @@ impl Inner {
                     failed: repos,
                     pulls: Vec::new(),
                     partial: Vec::new(),
+                    unread: Vec::new(),
                 }
             }
         }

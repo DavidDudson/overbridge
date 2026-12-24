@@ -232,6 +232,8 @@ pub struct Read {
     pub pulls: Vec<Value>,
     /// Why a PR or hierarchy read beside the rows failed; each is in `notes` too.
     pub partial: Vec<String>,
+    /// The repos whose PRs were not read: their tickets keep the PR links they had.
+    pub unread: Vec<String>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -269,12 +271,13 @@ impl Board {
 
     /// The same read with no GitHub call beside a ticket system's, for while GitHub is paused.
     #[must_use]
-    pub fn without_pulls(mut self) -> Self {
-        if let Source::Jira { slugs, .. } = &mut self.0 {
-            slugs.clear();
-        }
+    pub fn without_pulls(mut self) -> (Self, Vec<String>) {
+        let skipped = match &mut self.0 {
+            Source::Jira { slugs, .. } => slugs.drain(..).map(|(repo, _)| repo).collect(),
+            Source::Github { .. } => Vec::new(),
+        };
 
-        self
+        (self, skipped)
     }
 
     /// The repos whose rows this read supplies.
@@ -333,12 +336,13 @@ pub fn finish_reads(
         read.notes.extend(part.notes);
         read.failed.extend(part.failed);
         read.pulls.extend(part.pulls);
+        read.unread.extend(part.unread);
     }
     let meta = env.meta();
     let previous = previous_rows(&meta.join("worklist.json"));
     let mut fresh = read.rows;
 
-    carry_joined(&mut fresh, &previous, &read.failed);
+    carry_joined(&mut fresh, &previous, &read.failed, &read.unread);
     let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
@@ -420,7 +424,10 @@ fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>) -> Read {
     for (repo, slug) in slugs {
         match pull_rows(ctx, slug, repo) {
             Ok(pulls) => read.pulls.extend(pulls),
-            Err(fail) => read.partial.push(format!("{repo}: {}", why(&fail))),
+            Err(fail) => {
+                read.partial.push(format!("{repo}: {}", why(&fail)));
+                read.unread.push(repo.to_owned());
+            }
         }
     }
     read.notes.clone_from(&read.partial);
