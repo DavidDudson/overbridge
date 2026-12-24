@@ -72,7 +72,7 @@ pub(crate) struct Link {
 /// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
-        || vec![ViewKey::Sidebar],
+        || vec![ViewKey::Sidebar, ViewKey::Prs(PrKind::Prs)],
         |ws| {
             vec![
                 ViewKey::Top(ws.to_owned()),
@@ -93,7 +93,6 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.extend([
             ViewKey::Stats,
             ViewKey::Worklist,
-            ViewKey::Prs(PrKind::Prs),
             ViewKey::Prs(PrKind::Reviews),
         ]);
     }
@@ -399,7 +398,7 @@ mod tests {
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
-        } else if path == "/view/config/gui-views" {
+        } else if path == "/view/config/gui-views" || path.starts_with("/view/prs") {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
         } else {
             let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -439,11 +438,13 @@ mod tests {
         )
         .expect("a socket was named");
 
-        let reads: Vec<_> = (0..2)
-            .map(|_| match link.events.recv_blocking().expect("a read") {
-                Event::Read(key, body) => (key, body),
+        let reads: Vec<_> = std::iter::repeat_with(|| link.events.recv_blocking().expect("a read"))
+            .filter_map(|event| match event {
+                Event::Read(ViewKey::Prs(_), _) => None,
+                Event::Read(key, body) => Some((key, body)),
                 Event::Note(text) => panic!("unexpected note {text}"),
             })
+            .take(2)
             .collect();
 
         assert_eq!(

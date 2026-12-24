@@ -736,6 +736,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Relaunch => {
             only(args, &["workspace"])?;
             line.push(word(args, "workspace")?.to_owned());
+            line.push("--keep-launch".to_owned());
         }
         Action::Rm => rm_args(args, &mut line)?,
         Action::RmBackup => backup_args(args, &mut line)?,
@@ -974,7 +975,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1"}), &["icebox", "w1"])]
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
-    #[case("relaunch", json!({"workspace": "w1"}), &["relaunch", "w1"])]
+    #[case("relaunch", json!({"workspace": "w1"}), &["relaunch", "w1", "--keep-launch"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
     #[case("rm-backup", json!({"workspace": "w1", "digest": "9f2c"}), &["rm", "w1", "--backup", "9f2c"])]
     #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]

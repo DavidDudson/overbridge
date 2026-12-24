@@ -419,6 +419,10 @@ impl Controller {
         self.run(action)
     }
 
+    pub(crate) const fn awaiting_confirm(&self) -> bool {
+        self.armed_kill.is_some()
+    }
+
     fn on_selected(&self, outcome: fn(String) -> Outcome) -> Outcome {
         self.workspaces
             .selected()
@@ -580,6 +584,11 @@ mod tests {
         for (action, expect) in cases {
             let mut controller = controller();
             assert_eq!(controller.run_on("c", action), expect, "{action:?}");
+            assert_eq!(
+                controller.awaiting_confirm(),
+                action == Action::Delete,
+                "{action:?}"
+            );
             assert_eq!(selected(&controller), Some("c"));
         }
         assert_eq!(controller().run_on("gone", Action::Edit), Outcome::Idle);

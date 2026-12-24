@@ -174,7 +174,7 @@ impl PrsPane {
         let rows = &self.mine.model()?.rows;
 
         rows.iter()
-            .find(|row| row.repo == repo && row.number == number)
+            .find(|row| row.number == number && row.repo.rsplit('/').next() == Some(repo))
             .map(|row| row.url.as_str())
     }
 
@@ -356,6 +356,18 @@ mod tests {
             PrKind::Reviews
         ));
         assert_eq!(texts(&pane.lines()), ["prs [reviews]", "no pull requests"]);
+    }
+
+    #[test]
+    fn a_pr_address_is_found_under_the_repo_name_with_or_without_its_owner() {
+        let mut pane = PrsPane::new();
+        pane.refresh(
+            &served(&PRS.replace(r#""repo": "app""#, r#""repo": "acme/app""#)),
+            PrKind::Prs,
+        );
+
+        assert!(pane.url_of("app", 7).is_some());
+        assert_eq!(pane.url_of("pp", 7), None);
     }
 
     #[test]

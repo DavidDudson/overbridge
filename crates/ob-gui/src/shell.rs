@@ -1865,10 +1865,12 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         let outcome = self.controller.run_on(ws, action);
-        // a removal waits for its second key, which the list must hear
-        let confirms = matches!(outcome, Outcome::Notice(_));
+        // a removal waits for its second key, which the list must hear, not an overlay
+        let confirms = self.controller.awaiting_confirm();
         self.carry_out(outcome, window, cx);
+        self.sync_top(cx);
         if confirms {
+            self.overlay = Overlay::None;
             window.focus(&self.focus, cx);
         } else {
             self.focus_pane(window, cx);
