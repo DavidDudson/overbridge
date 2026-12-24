@@ -167,7 +167,7 @@ fn check_summary(checks: &[Value]) -> Option<Json> {
             failing.push(name);
         } else if check_pending(check) {
             pending = pending.saturating_add(1);
-        } else {
+        } else if check_passed(check) {
             passed = passed.saturating_add(1);
         }
     }
@@ -192,6 +192,11 @@ fn check_summary(checks: &[Value]) -> Option<Json> {
 fn check_failed(check: &Value) -> bool {
     FAILED.contains(&text(check, "conclusion").unwrap_or_default())
         || FAILED.contains(&text(check, "state").unwrap_or_default())
+}
+
+fn check_passed(check: &Value) -> bool {
+    matches!(text(check, "conclusion"), Some("SUCCESS" | "NEUTRAL"))
+        || text(check, "state") == Some("SUCCESS")
 }
 
 /// `classifyPr`.
@@ -937,6 +942,8 @@ mod tests {
             json!({"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}),
             json!({"context": "ci/deploy", "state": "ERROR"}),
             json!({"name": "test", "status": "IN_PROGRESS"}),
+            json!({"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"}),
+            json!({"name": "old", "status": "COMPLETED", "conclusion": "STALE"}),
             json!({"context": "CodeRabbit", "state": "FAILURE"}),
         ];
         let got = check_summary(&checks);
@@ -952,6 +959,6 @@ mod tests {
                 ),
             ]))
         );
-        assert_eq!(check_summary(&checks[3..]), None);
+        assert_eq!(check_summary(&checks[5..]), None);
     }
 }
