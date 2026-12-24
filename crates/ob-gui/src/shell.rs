@@ -1494,7 +1494,7 @@ impl Shell {
         let on_pick: OnPick = Rc::new(move |pick, window, cx| {
             picker
                 .update(cx, |shell, cx| {
-                    shell.pick_in_diff(&diff_of, pick, window, cx)
+                    shell.pick_in_diff(&diff_of, pick, window, cx);
                 })
                 .unwrap_or_default();
         });
