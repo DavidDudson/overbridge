@@ -1,4 +1,4 @@
-use ob_checkq::wake::{Entry, Outcome, Settled};
+use ob_checkq::wake::{Entry, Settled};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -155,6 +155,47 @@ fn finished_results_are_stored_delivered_and_marked_read() {
     assert_eq!(events[0].read_at_ms, Some(5_000));
     assert_eq!(events[0].summary, "queued checks finished: 1/1 passed");
     assert_eq!(left(dir.path()), 0);
+}
+
+#[test]
+fn a_failed_check_opens_one_ci_task_and_a_passed_one_none() {
+    for (exit, outcome, titles) in [
+        (0, Outcome::Passed, vec![]),
+        (
+            1,
+            Outcome::Failed,
+            vec!["fix the failed check in r: vitest"],
+        ),
+    ] {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"version":1,"workspaces":{"w":{}}}"#,
+        )
+        .expect("state");
+        let mut done = batch(true);
+        done.entries[0].result = Some(Settled {
+            exit,
+            outcome,
+            tail: String::new(),
+            ended_at_ms: 1,
+        });
+        assert!(wake::update(dir.path(), "w", |_| Pending {
+            batches: vec![done.clone()]
+        }));
+
+        run(dir.path(), &plain(), 1_000, &open(), &mut Acts::default());
+
+        let got =
+            ob_inbox::change_tasks(dir.path(), "w", &SystemPace, 0, |tasks| Ok(tasks.clone()))
+                .expect("tasks");
+        assert_eq!(
+            got.iter()
+                .map(|task| task.title.as_str())
+                .collect::<Vec<_>>(),
+            titles
+        );
+    }
 }
 
 #[test]

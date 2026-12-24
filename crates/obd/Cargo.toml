@@ -25,6 +25,7 @@ hmac.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+ob-inbox = { path = "../ob-inbox" }
 regex.workspace = true
 rustix.workspace = true
 serde.workspace = true

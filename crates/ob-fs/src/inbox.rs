@@ -456,8 +456,12 @@ fn save(file: &Path, events: &[Value]) -> bool {
 /// What an automatic producer tells a workspace.
 #[derive(Debug, Clone, Copy)]
 pub enum Notice {
-    /// A task from the watch: CI, a conflict or a review comment.
+    /// A task from the watch, such as review comments.
     Task,
+    /// The watch found a merge conflict.
+    Conflict,
+    /// The watch found red CI.
+    Ci,
     /// The user asked for a proposal to change.
     Proposal,
     /// Something overbridge did to the workspace.
@@ -470,6 +474,8 @@ impl Notice {
     const fn category(self) -> (&'static str, &'static str) {
         match self {
             Self::Task => ("review-feedback", "a task from the overbridge watch"),
+            Self::Conflict => ("conflict", "a task from the overbridge watch"),
+            Self::Ci => ("ci-failure", "a task from the overbridge watch"),
             Self::Proposal => ("review-feedback", "a change to your proposal"),
             Self::Info => ("info", "a notice from overbridge"),
             Self::Message => ("message", "a message sent with overbridge send"),
@@ -515,13 +521,19 @@ fn epoch_ms(pace: &impl Pace) -> u64 {
         .unwrap_or(0)
 }
 
-/// Add a notice to `ws`'s inbox; false when it was not written.
+/// Whether the inbox of `ws` holds an event with this `id`.
 #[must_use]
-pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
+pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
+    events(&path(meta, ws))
+        .iter()
+        .any(|event| text_of(event, "id") == id)
+}
+
+/// Add a notice to `ws`'s inbox and answer its id; none when it was not written.
+#[must_use]
+pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> Option<String> {
     let file = path(meta, ws);
-    let Some(_lock) = lock(&file, pace) else {
-        return false;
-    };
+    let _lock = lock(&file, pace)?;
     let now_ms = epoch_ms(pace);
     let (category, summary) = notice.category();
     let mut held = events(&file);
@@ -539,7 +551,7 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
             .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
             && fs::write(&report, body).is_ok();
         if !kept {
-            return false;
+            return None;
         }
         if let Some(fields) = event.as_object_mut() {
             fields.insert("reportPath".to_owned(), json!(report));
@@ -547,7 +559,7 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
     }
     held.push(event);
 
-    save(&file, &held)
+    save(&file, &held).then_some(id)
 }
 
 /// A message longer than this is also written to a file, named in the event.
@@ -630,7 +642,7 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
         let body = "y".repeat(2000);
 
-        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace));
+        assert!(push(meta.path(), "w1", Notice::Message, &body, &SystemPace).is_some());
         let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9)
             .unwrap()
             .unwrap();
@@ -660,7 +672,7 @@ mod tests {
     fn a_pushed_notice_is_taken_with_its_body() {
         let meta = tempfile::tempdir().unwrap();
 
-        assert!(push(meta.path(), "w1", Notice::Task, "fix CI", &SystemPace));
+        assert!(push(meta.path(), "w1", Notice::Task, "fix CI", &SystemPace).is_some());
 
         let got = take_unread(meta.path(), "w1", 1000, &SystemPace, 9).unwrap();
         assert_eq!(
