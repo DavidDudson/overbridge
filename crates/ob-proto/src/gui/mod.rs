@@ -1,9 +1,7 @@
 //! The GUI contract: the view models the server publishes and the events that say one changed.
 //!
-//! These are the Rust source of the schemas in `proto/schemas/gui-*.schema.json`. The TypeScript server builds the
-//! same shapes (`src/gui-model.ts`) and the GUI reads them; both are held to `proto/fixtures/gui`. A reader ignores
-//! fields it does not know, so a field added to a model is compatible and keeps `SCHEMA_VERSION`; renaming,
-//! removing or retyping one bumps it.
+//! Source of `proto/schemas/gui-*.schema.json`, held to `proto/fixtures/gui`. A reader ignores unknown
+//! fields, so adding one keeps `SCHEMA_VERSION`; renaming, removing or retyping one bumps it.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +14,7 @@ use crate::state::{EnvStatus, TaskKind};
 pub mod perf;
 
 open_enum! {
-    /// A PR's classified state (`classifyPr` in `src/top.ts`).
+    /// A PR's classified state.
     PrStatus {
         Merged => "merged",
         Mergeable => "mergeable",
@@ -37,6 +35,41 @@ open_enum! {
         Blocked => "blocked",
         Done => "done",
     }
+}
+
+open_enum! {
+    /// A work item's place in the initiative, epic, task, subtask hierarchy.
+    WorkLevel {
+        Initiative => "initiative",
+        Epic => "epic",
+        Task => "task",
+        Subtask => "subtask",
+    }
+}
+
+open_enum! {
+    /// What a work row was joined with.
+    WorkLinkKind {
+        Issue => "issue",
+        Pr => "pr",
+    }
+}
+
+/// A GitHub issue or PR that is the same ticket as a row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkLink {
+    pub kind: WorkLinkKind,
+    pub id: String,
+    pub url: String,
+}
+
+/// A "blocked by" link read from a description and confirmed by nobody.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkGuess {
+    /// The key of the row guessed to block.
+    pub id: String,
+    /// The words of the description the guess rests on.
+    pub quote: String,
 }
 
 open_enum! {
@@ -127,10 +160,26 @@ open_enum! {
 
 /// What the noise analysis says about one repo's diff, sent with its text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct DiffNotes {
     /// The files of the diff, in the order of its text.
     pub files: Vec<FileNote>,
     pub counts: DiffCounts,
+    /// The repo's `diff.context`: lines kept around a change in the focused view.
+    #[serde(default = "default_context")]
+    pub context: u32,
+    /// The repo's `diff.relaxed-context`: the same once the context is relaxed.
+    #[serde(default = "default_relaxed_context")]
+    pub relaxed_context: u32,
+}
+
+/// The `diff.context` default, for a daemon that sends no context.
+const fn default_context() -> u32 {
+    1
+}
+
+const fn default_relaxed_context() -> u32 {
+    3
 }
 
 /// One file of a diff.
@@ -220,6 +269,12 @@ pub struct RepoClaim {
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// The PR's check rollup, such as `success` or `failure`; absent when the PR list does not know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<String>,
+    /// The names of the failing checks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failing: Vec<String>,
 }
 
 /// One drawn item of a workspace's state card: its headline or a chip.
@@ -314,6 +369,15 @@ pub struct TaskCounts {
     pub acs_open: u64,
 }
 
+/// One tool call an agent made, newest first in a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecentTool {
+    pub tool: String,
+    /// The program and subcommand of a shell call, or the skill; absent for other tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -343,6 +407,9 @@ pub struct SidebarRow {
     /// The work item's id, such as `#12` or `ENG-12`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    /// Where the work item opens in a browser.
+    #[serde(default, rename = "itemUrl", skip_serializing_if = "Option::is_none")]
+    pub item_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
     /// Absent without a fresh reading.
@@ -351,6 +418,39 @@ pub struct SidebarRow {
     /// The workspace's task counts; absent with no task list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TaskCounts>,
+    /// Inbox events nobody has read; zero is left out.
+    #[serde(
+        default,
+        rename = "inboxUnread",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub inbox_unread: Option<u64>,
+    /// The last few tool calls, newest first.
+    #[serde(default, rename = "recentTools", skip_serializing_if = "Vec::is_empty")]
+    pub recent_tools: Vec<RecentTool>,
+    /// What the root config's decorators last said of it; absent when none gave a sort or a group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decor: Option<RowDecor>,
+}
+
+/// One workspace's decorator sort values and groups, each by decorator id.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowDecor {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sort: BTreeMap<String, serde_json::Number>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group: BTreeMap<String, String>,
+}
+
+/// A configured decorator of the workspaces list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SidebarDecorator {
+    pub id: String,
+    /// The order its group view lists the groups in; groups it does not name follow.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
 }
 
 /// One usage-limit window.
@@ -384,6 +484,25 @@ pub struct Sidebar {
     /// The server's version; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_version: Option<String>,
+    /// The configured decorators, in config order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decorators: Vec<SidebarDecorator>,
+    /// Present only while the server is still taking over the agents a previous one left running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore: Option<Restore>,
+}
+
+/// How far the server is in taking over the running agents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Restore {
+    pub done: u64,
+    pub total: u64,
+    /// The workspace whose agent is being attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    /// The workspaces still to attach, the current one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<String>,
 }
 
 open_enum! {
@@ -588,13 +707,112 @@ pub struct WorkRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<WorkLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_title: Option<String>,
+    /// The GitHub issues and PRs joined into this row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<WorkLink>,
+    /// Guessed blockers; they never change the ranking.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guesses: Vec<WorkGuess>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub kind: Option<String>,
     pub updated_at: String,
+    /// Who holds the item: a GitHub login or a Jira display name. Absent when no one does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// The item's pull request, an open one over a merged one; absent when none is linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<WorkPr>,
+    /// The unfinished items waiting on this one; only served, and absent when none are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frees: Option<Frees>,
     /// Where the row sits in the served list; absent from the cache file and from a server that predates it.
     #[serde(flatten)]
     pub ranking: Option<Ranking>,
+}
+
+open_enum! {
+    /// Where a work item's pull request stands.
+    WorkPrState {
+        Open => "open",
+        Draft => "draft",
+        Merged => "merged",
+    }
+}
+
+open_enum! {
+    /// The CI of a pull request's head, `CodeRabbit` left out.
+    WorkChecks {
+        Success => "success",
+        Failure => "failure",
+        Pending => "pending",
+    }
+}
+
+open_enum! {
+    /// Where one reviewer stands.
+    ReviewerState {
+        Requested => "requested",
+        Approved => "approved",
+        Changes => "changes",
+        Commented => "commented",
+        // the approval was dismissed, or they were asked again after approving
+        Reapprove => "reapprove",
+    }
+}
+
+/// The pull request of a work item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkPr {
+    pub number: u64,
+    pub url: String,
+    pub state: WorkPrState,
+    /// Absent when the head has no checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<WorkChecks>,
+    /// The branch cannot be merged as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conflict: bool,
+    /// People and teams; bots are left out.
+    pub reviewers: Vec<WorkReviewer>,
+    /// The first comment of each unresolved review thread.
+    pub unresolved: Vec<WorkComment>,
+}
+
+/// One reviewer of a work item's pull request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkReviewer {
+    pub login: String,
+    pub state: ReviewerState,
+    /// When they last reviewed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+/// An unresolved review comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkComment {
+    pub author: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    /// Cut to its first 300 characters.
+    pub body: String,
+}
+
+/// How much work waits on an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Frees {
+    /// Items it blocks itself.
+    pub direct: usize,
+    /// Items it blocks itself or through others.
+    pub total: usize,
 }
 
 /// A served row's place in pick-up order, and why.
@@ -1094,6 +1312,9 @@ pub struct RepoDiff {
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// Why this repo could not be read; `diff` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /view/diff/<ws>`.

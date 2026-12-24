@@ -56,6 +56,8 @@ pub struct Claim {
     pub branch: Option<String>,
     pub pr: Option<u64>,
     pub ci: Option<Ci>,
+    /// The names of the failing checks.
+    pub failing: Vec<String>,
 }
 
 /// The check-queue class of a workspace's claims.
@@ -84,12 +86,22 @@ pub struct Progress {
     pub closed: bool,
 }
 
+/// What the last turn did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastTurn {
+    /// Absent while the turn runs.
+    pub ms: Option<u64>,
+    pub edits: u64,
+}
+
 /// What a card says of its workspace beyond the claims; each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Face {
     pub title: Option<String>,
     /// The work item's id.
     pub item: Option<String>,
+    /// Where the item opens in a browser.
+    pub item_url: Option<String>,
     pub priority: Option<Priority>,
     pub context: Option<ContextUse>,
     /// The headline in words.
@@ -99,6 +111,11 @@ pub struct Face {
     pub progress: Option<Progress>,
     /// Tool errors in the last turn.
     pub errors: u64,
+    pub turn: Option<LastTurn>,
+    /// Unread inbox events.
+    pub inbox: u64,
+    /// The last few tool calls, newest first, one line each.
+    pub tools: Vec<String>,
 }
 
 /// One workspace card of the sidebar.
@@ -117,6 +134,10 @@ pub struct Card {
     pub block: Option<String>,
     /// The task counts, ready to draw; none with nothing to say.
     pub tasks: Option<String>,
+    /// Epoch ms the agent entered its state.
+    pub since: Option<u64>,
+    /// Working or waiting on others, so the focused view leaves it out.
+    pub background: bool,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -173,13 +194,18 @@ pub struct ServerFacts {
 pub struct Workspaces {
     /// Every card, in list order; the cards of a block are adjacent.
     cards: Vec<Card>,
-    /// The blocks whose cards are shown.
+    /// The state blocks whose cards are shown.
     open: BTreeSet<String>,
+    /// While `grouped`, the blocks are decorator groups: all shown but these.
+    folded: BTreeSet<String>,
+    grouped: bool,
     selected: Option<Stop>,
     tabs: Vec<String>,
     history: History,
     focus: Option<String>,
     server: ServerFacts,
+    /// Only the cards that are not `background` are listed, and the focused one.
+    focus_only: bool,
 }
 
 impl Workspaces {
@@ -189,11 +215,14 @@ impl Workspaces {
         let mut list = Self {
             cards,
             open: BTreeSet::new(),
+            folded: BTreeSet::new(),
+            grouped: false,
             selected: None,
             tabs: Vec::new(),
             history: History::default(),
             focus: None,
             server: ServerFacts::default(),
+            focus_only: false,
         };
         list.selected = list.stops().into_iter().next();
         list
@@ -222,15 +251,47 @@ impl Workspaces {
         self.server = server;
     }
 
+    /// The cards the list is showing, those in folded blocks too.
+    pub fn shown(&self) -> impl Iterator<Item = &Card> {
+        self.cards.iter().filter(|card| self.shows(card))
+    }
+
+    fn is_open(&self, block: &str) -> bool {
+        if self.grouped {
+            !self.folded.contains(block)
+        } else {
+            self.open.contains(block)
+        }
+    }
+
+    fn shows(&self, card: &Card) -> bool {
+        !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
+    }
+
+    /// Switches between every card and only those that are not `background`.
+    pub fn toggle_focus_only(&mut self) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.focus_only = !self.focus_only;
+        self.settle(at);
+    }
+
+    /// How many cards the focused view leaves out; none while it is off.
+    #[must_use]
+    pub fn hidden(&self) -> Option<usize> {
+        self.focus_only
+            .then(|| self.cards.iter().filter(|card| !self.shows(card)).count())
+    }
+
     /// The list top to bottom: a head before each block, then its cards while the block is open.
     #[must_use]
     pub fn rows(&self) -> Vec<Row<'_>> {
         let mut rows = Vec::with_capacity(self.cards.len());
         let mut last: Option<&str> = None;
 
-        for card in &self.cards {
+        for card in self.cards.iter().filter(|card| self.shows(card)) {
             let block = card.block.as_deref();
-            let open = block.is_none_or(|block| self.open.contains(block));
+            let open = block.is_none_or(|block| self.is_open(block));
 
             if let Some(block) = block.filter(|_| last != block) {
                 rows.push(Row::Head {
@@ -278,6 +339,15 @@ impl Workspaces {
         self.focus.as_deref()
     }
 
+    /// Selects the card of `name`, opening no tab; false when it is gone.
+    pub fn point_at(&mut self, name: &str) -> bool {
+        let Some(stop) = self.card(name).map(|card| self.stop_for(card)) else {
+            return false;
+        };
+        self.selected = Some(stop);
+        true
+    }
+
     pub fn select(&mut self, step: Step) {
         let mut stops = self.stops();
         let last = stops.len().saturating_sub(1);
@@ -298,8 +368,11 @@ impl Workspaces {
     pub fn replace(&mut self, cards: Vec<Card>) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
+        self.swap(at, cards);
+    }
+
+    fn swap(&mut self, at: usize, cards: Vec<Card>) {
         self.cards = cards;
-        self.settle(at);
 
         let cards = &self.cards;
 
@@ -312,6 +385,18 @@ impl Workspaces {
         {
             self.focus = self.tabs.last().cloned();
         }
+        // the focused card is shown whatever the view, so the selection settles after focus has moved
+        self.settle(at);
+    }
+
+    /// Swaps in cards headed another way: decorator groups, which start open, or the state blocks, which keep their folds.
+    /// The selection is placed as in `replace`, counted over the heads the list had.
+    pub fn regroup(&mut self, cards: Vec<Card>, grouped: bool) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.grouped = grouped;
+        self.folded.clear();
+        self.swap(at, cards);
     }
 
     /// Folds the selected card's block, or opens the folded block whose head is selected.
@@ -330,12 +415,18 @@ impl Workspaces {
     pub fn toggle_block(&mut self, block: &str) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
-        if !self.open.remove(block) {
-            self.open.insert(block.to_owned());
+        let opening = !self.is_open(block);
+        let set = if self.grouped {
+            &mut self.folded
+        } else {
+            &mut self.open
+        };
 
-            if matches!(&self.selected, Some(Stop::Fold(name)) if name == block) {
-                self.selected = self.first_of(block).map(|card| Stop::Card(card.ws.clone()));
-            }
+        if !set.remove(block) {
+            set.insert(block.to_owned());
+        }
+        if opening && matches!(&self.selected, Some(Stop::Fold(name)) if name == block) {
+            self.selected = self.first_of(block).map(|card| Stop::Card(card.ws.clone()));
         }
 
         self.settle(at);
@@ -345,7 +436,10 @@ impl Workspaces {
     fn settle(&mut self, at: usize) {
         let mut stops = self.stops();
         let kept = match &self.selected {
-            Some(Stop::Card(ws)) => self.card(ws).map(|card| self.stop_for(card)),
+            Some(Stop::Card(ws)) => self
+                .card(ws)
+                .filter(|card| self.shows(card))
+                .map(|card| self.stop_for(card)),
             Some(stop) => stops.contains(stop).then(|| stop.clone()),
             None => None,
         };
@@ -362,27 +456,32 @@ impl Workspaces {
     fn first_of(&self, block: &str) -> Option<&Card> {
         self.cards
             .iter()
-            .find(|card| card.block.as_deref() == Some(block))
+            .find(|card| card.block.as_deref() == Some(block) && self.shows(card))
     }
 
     fn count(&self, block: &str) -> usize {
         self.cards
             .iter()
-            .filter(|card| card.block.as_deref() == Some(block))
+            .filter(|card| card.block.as_deref() == Some(block) && self.shows(card))
             .count()
     }
 
     /// Where a selection of `card` sits.
     fn stop_for(&self, card: &Card) -> Stop {
         match &card.block {
-            Some(block) if !self.open.contains(block) => Stop::Fold(block.clone()),
+            Some(block) if !self.is_open(block) => Stop::Fold(block.clone()),
             Some(_) | None => Stop::Card(card.ws.clone()),
         }
     }
 
     /// The rows the selection stops on, top to bottom.
     fn stops(&self) -> Vec<Stop> {
-        let mut stops: Vec<Stop> = self.cards.iter().map(|card| self.stop_for(card)).collect();
+        let mut stops: Vec<Stop> = self
+            .cards
+            .iter()
+            .filter(|card| self.shows(card))
+            .map(|card| self.stop_for(card))
+            .collect();
 
         stops.dedup();
         stops
@@ -406,9 +505,12 @@ impl Workspaces {
         let Some(at) = self.tabs.iter().position(|tab| tab == name) else {
             return;
         };
+        let row = self.position(&self.stops()).unwrap_or(0);
+
         self.tabs.remove(at);
         if self.focus.as_deref() == Some(name) {
             self.focus = self.tabs.get(at).or_else(|| self.tabs.last()).cloned();
+            self.settle(row);
         }
     }
 
@@ -560,9 +662,12 @@ impl Workspaces {
         } else {
             at.saturating_sub(1)
         };
+        let at = self.position(&self.stops()).unwrap_or(0);
+
         if let Some(name) = self.tabs.get(to).cloned() {
             self.visit(name);
         }
+        self.settle(at);
     }
 }
 
@@ -584,6 +689,8 @@ mod tests {
             face: Face::default(),
             block: None,
             tasks: None,
+            since: None,
+            background: false,
         }
     }
 
@@ -693,6 +800,64 @@ mod tests {
         }
         assert_eq!(drawn(&list), "[+you 1] a *[on 2]");
         assert_eq!(list.title(), "overbridge (3 waiting)");
+    }
+
+    #[test]
+    fn the_focused_view_leaves_out_background_cards_but_keeps_the_focused_one() {
+        let background = |ws| Card {
+            background: true,
+            ..in_block(ws, "active")
+        };
+        let mut list =
+            Workspaces::new(vec![in_block("a", "you"), background("b"), background("c")])
+                .with_open("you")
+                .with_open("active");
+
+        list.open("c");
+        list.open("b");
+        list.toggle_focus_only();
+        assert_eq!(drawn(&list), "[+you 1] a [+active 1] *b");
+        assert_eq!(list.hidden(), Some(1));
+        // a head badges only these
+        let shown: Vec<&str> = list.shown().map(|card| card.ws.as_str()).collect();
+        assert_eq!(shown, ["a", "b"]);
+
+        list.cycle_tab(false);
+        assert_eq!(drawn(&list), "[+you 1] a [+active 1] *c");
+
+        list.close("c");
+        list.close("b");
+        assert_eq!(drawn(&list), "[+you 1] *a");
+        assert_eq!(list.hidden(), Some(2));
+
+        list.toggle_focus_only();
+        assert_eq!(drawn(&list), "[+you 1] *a [+active 2] b c");
+        assert_eq!(list.hidden(), None);
+
+        // the focused card goes and focus falls to one the view only now shows
+        list.open("b");
+        list.open("c");
+        list.toggle_focus_only();
+        list.replace(vec![background("b")]);
+        assert_eq!(drawn(&list), "[+active 1] *b");
+    }
+
+    #[test]
+    fn decorator_groups_start_open_and_the_state_blocks_keep_their_folds() {
+        let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
+
+        list.select(Step::Last);
+        list.regroup(blocks(&[("a", "core"), ("b", "web")]), true);
+        assert_eq!(drawn(&list), "[+core 1] a [+web 1] *b");
+
+        list.select(Step::First);
+        assert_eq!(drawn(&list), "[+core 1] *a [+web 1] b");
+
+        list.toggle_fold();
+        assert_eq!(drawn(&list), "*[core 1] [+web 1] b");
+
+        list.regroup(blocks(&MIXED), false);
+        assert_eq!(drawn(&list), "[+you 1] *a [on 2] [rest 1]");
     }
 
     #[test]

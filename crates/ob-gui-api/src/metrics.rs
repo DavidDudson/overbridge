@@ -91,12 +91,18 @@ values! {
     TREE_INDENT = 18,
     /// A workspace card.
     CARD = 58,
+    /// A card on one row.
+    CARD_COMPACT = 36,
     /// A workspace card with a second block.
     CARD_TALL = 80,
     /// Between a workspace card's plate and its lines, and after the lines.
     CARD_GAP = 10,
     /// The priority mark on a workspace card.
     PRIORITY_ICON = 14,
+    /// The width of a workspace's hover card.
+    HOVER_CARD = 378,
+    /// The label column of the hover card.
+    HOVER_LABEL = 72,
     /// The width of one step of a lifecycle track.
     TRACK_STEP = 8,
     /// The side of the square state plate.

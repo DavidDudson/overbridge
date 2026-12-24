@@ -2,15 +2,22 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, InteractiveElement as _, StatefulInteractiveElement as _, Window};
+use gpui::{
+    AnyElement, App, InteractiveElement as _, ScrollHandle, StatefulInteractiveElement as _,
+    Window, anchored, deferred, relative,
+};
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Row, Theme, Token, Workspaces};
+use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
+use ob_proto::gui::Restore;
 
+use crate::card_menu::{choices, pull_request};
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::overlays::context_menu::{ContextMenu, Entry, Item};
+use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
 use crate::state_plate::PlateState;
@@ -18,6 +25,8 @@ use crate::workspace_card::{self, CardLook, Marks};
 
 type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
+type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 
 /// What the pointer does in the list.
 #[derive(Clone)]
@@ -26,11 +35,40 @@ pub(crate) struct Pointer {
     pub(crate) toggle: Toggle,
     /// The pointer came onto a card (`true`) or left it.
     pub(crate) hover: Hover,
+    /// An entry of a card's context menu was chosen.
+    pub(crate) choose: Choose,
+    /// Whether the address of this repo's pull request is known.
+    pub(crate) listed: Listed,
+}
+
+fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
+    let listed = pull_request(card).is_some_and(|(repo, number)| (pointer.listed)(repo, number));
+    let mut entries = vec![Entry::Header(SharedString::from(card.ws.clone()))];
+
+    for choice in choices(card, listed) {
+        let choose = Rc::clone(&pointer.choose);
+        let ws = card.ws.clone();
+        let mut item = Item::new(choice.label)
+            .key(choice.action.key())
+            .on_click(move |window, cx| choose(&ws, choice.action, window, cx));
+        if let Some(reason) = choice.reason {
+            item = item.disabled(reason);
+        }
+        if choice.action == Action::Delete {
+            entries.push(Entry::Separator);
+            item = item.destructive();
+        }
+        entries.push(Entry::Item(item));
+    }
+
+    entries
 }
 
 /// A block's head: its name, then how many cards it has while open, or a badge per state while folded.
 pub(crate) struct Head<'a> {
     pub(crate) block: &'a str,
+    /// What the head says.
+    pub(crate) name: String,
     pub(crate) open: bool,
     pub(crate) count: usize,
     /// The keyboard is on it.
@@ -115,7 +153,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
                 .flex_none()
                 .typeset(text::LABEL_STRONG)
                 .text_color(ink(theme, Token::InkBright))
-                .child(block_name(head.block)),
+                .child(head.name.clone()),
         )
         .child(div().flex_1().h(px(1.0)).bg(ink(theme, Token::Line)))
         .child(tail)
@@ -137,15 +175,22 @@ pub(crate) enum Shown<'a> {
     Loading,
     Failed(&'a str),
     NoWorkspaces,
+    /// The server is still attaching to the running agents.
+    Restoring(&'a Restore),
 }
 
 /// What to say for `state`, `empty` while the list holds no card; none when the cards speak for themselves.
-pub(crate) const fn shown(state: &ListState, empty: bool) -> Option<Shown<'_>> {
-    match state {
-        ListState::Failed(error) => Some(Shown::Failed(error.as_str())),
-        ListState::Loading if empty => Some(Shown::Loading),
-        ListState::Ready if empty => Some(Shown::NoWorkspaces),
-        ListState::Loading | ListState::Ready => None,
+pub(crate) const fn shown<'a>(
+    state: &'a ListState,
+    empty: bool,
+    restore: Option<&'a Restore>,
+) -> Option<Shown<'a>> {
+    match (state, restore) {
+        (ListState::Failed(error), _) => Some(Shown::Failed(error.as_str())),
+        (ListState::Ready, Some(restore)) => Some(Shown::Restoring(restore)),
+        (ListState::Loading, _) if empty => Some(Shown::Loading),
+        (ListState::Ready, None) if empty => Some(Shown::NoWorkspaces),
+        (ListState::Loading | ListState::Ready, _) => None,
     }
 }
 
@@ -154,14 +199,48 @@ pub(crate) fn ring(head: impl IntoElement, ringed: bool, theme: &Theme) -> gpui:
     ringed_field(head, ringed.then(|| ink(theme, Token::Focus).into()))
 }
 
-/// A scrolling column of the blocks of `workspaces` and the cards of the open ones. The cursor is drawn only while the
-/// list has the keyboard.
+/// `floating` to the right of the card it is in, drawn over the rest of the window and kept inside it.
+fn beside(floating: AnyElement) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .left(relative(1.0))
+        .child(deferred(anchored().snap_to_window().child(floating)))
+}
+
+/// How the list is drawn.
+pub(crate) struct View<'a> {
+    /// The list has the keyboard, so its cursor is drawn.
+    pub(crate) keyboard: bool,
+    pub(crate) compact: bool,
+    /// The heads are decorator groups, written as the decorator wrote them.
+    pub(crate) grouped: bool,
+    /// What differs from the default view, said above the cards.
+    pub(crate) caption: Option<String>,
+    /// The workspace whose hover card shows.
+    pub(crate) peek: Option<&'a str>,
+    pub(crate) scroll: &'a ScrollHandle,
+}
+
+/// A scrolling column of the blocks of `workspaces` and the cards of the open ones.
 pub(crate) fn list(
     workspaces: &Workspaces,
-    keyboard: bool,
+    restore: Option<&Restore>,
+    view: &View<'_>,
     theme: &Theme,
     pointer: &Pointer,
 ) -> impl IntoElement {
+    let keyboard = view.keyboard;
+    let caption = view.caption.clone().map(|text| {
+        div()
+            .flex_none()
+            .px(px(ROW_PAD_X))
+            .py(px(f32::from(space::S4)))
+            .typeset(text::CAPTION)
+            .text_color(ink(theme, Token::InkMuted))
+            .child(text)
+            .into_any_element()
+    });
     let rows: Vec<AnyElement> = workspaces
         .rows()
         .into_iter()
@@ -174,10 +253,15 @@ pub(crate) fn list(
             } => {
                 let shown = Head {
                     block,
+                    name: if view.grouped {
+                        block.to_owned()
+                    } else {
+                        block_name(block)
+                    },
                     open,
                     count,
                     ringed: selected && keyboard,
-                    badges: badges(workspaces.cards(), block),
+                    badges: badges(workspaces.shown(), block),
                 };
                 let toggle = Rc::clone(&pointer.toggle);
                 let name = block.to_owned();
@@ -193,17 +277,28 @@ pub(crate) fn list(
                 let marks = Marks {
                     selected: workspaces.focused() == Some(card.ws.as_str()),
                     ringed: selected && keyboard,
+                    compact: view.compact,
                 };
-                let look = CardLook::of(card);
+                let look = if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
+                    CardLook::attaching(card)
+                } else {
+                    CardLook::of(card)
+                };
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
+                let shown = (view.peek == Some(card.ws.as_str()))
+                    .then(|| beside(hover_card(HoverLook::of(card), theme)));
 
-                div()
+                let face = div()
                     .id(SharedString::from(format!("card-{}", card.ws)))
+                    .relative()
                     .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
                     .flex_none()
                     .child(workspace_card::card(&card.ws, look, marks, theme))
-                    .into_any_element()
+                    .children(shown);
+                let id = SharedString::from(format!("card-menu-{}", card.ws));
+
+                ContextMenu::new(id, face, menu(card, pointer), theme).into_any_element()
             }
         })
         .collect();
@@ -214,11 +309,15 @@ pub(crate) fn list(
         .flex_col()
         .size_full()
         .overflow_y_scroll()
+        .track_scroll(view.scroll)
+        .children(caption)
         .children(rows)
 }
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::Restore;
+
     use super::{ListState, Shown, shown};
 
     #[test]
@@ -234,7 +333,21 @@ mod tests {
         ];
 
         for (state, empty, expected) in cases {
-            assert_eq!(shown(state, empty), expected, "{state:?} empty={empty}");
+            assert_eq!(
+                shown(state, empty, None),
+                expected,
+                "{state:?} empty={empty}"
+            );
+        }
+
+        let restore = Restore::default();
+        let restoring = [
+            (&ListState::Ready, Some(Shown::Restoring(&restore))),
+            (&ListState::Loading, None),
+            (&down, Some(Shown::Failed("down"))),
+        ];
+        for (state, expected) in restoring {
+            assert_eq!(shown(state, false, Some(&restore)), expected, "{state:?}");
         }
     }
 }

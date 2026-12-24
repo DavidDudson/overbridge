@@ -49,7 +49,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 ## Out of lane: do NOT report
 
 - Correctness of shell, jq, Python or other code inside fenced blocks → `code-review`.
-- Prose quality, tone, AI-writing tells → the `humanizer` skill, not a review finding.
+- Prose quality, tone, AI-writing tells → the `writing` skill, not a review finding.
 - Whether a skill's *policy* is right (such as "always open drafts"). Only whether it is followable and consistent.
 - Secrets in committed files → `persona-security`.
 - PR size: `overbridge review plan` reports it; not a finding.
@@ -57,7 +57,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 ## Severity
 
 - **Change Requested:** an agent following the instruction would fail, stall, or do the wrong thing for a colleague: dangling reference, contradiction, non-invocable target, unset placeholder, misrouting single-user assumption, unbounded wait, manifest drift.
-- **Nit:** misleading but survivable: drifting counts, stale run-specific text, README gaps, a single-user assumption that only reads oddly.
+- **Nit:** misleading but survivable: drifting counts, stale run-specific text, README omissions, a single-user assumption that only reads oddly.
 - **Future:** structural moves (splitting a skill, extracting a shared convention skill).
 
 ## Output

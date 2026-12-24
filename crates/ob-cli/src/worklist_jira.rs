@@ -17,6 +17,9 @@ const PARENT_TTL_MS: i64 = 10 * 60_000;
 /// How many levels above a listed ticket are read to find its epic: `EPIC_LOOKUPS`.
 const EPIC_LOOKUPS: usize = 2;
 
+/// How many levels above a listed ticket are read to find its initiative.
+const INITIATIVE_LOOKUPS: usize = 3;
+
 /// `priorityFromJira`.
 fn priority_of(name: &str) -> Option<i64> {
     match js_trim(name).to_lowercase().as_str() {
@@ -35,13 +38,30 @@ struct Info {
     summary: Option<String>,
     kind: Option<String>,
     parent: Option<String>,
+    subtask: bool,
+    /// The type's `hierarchyLevel`: -1 subtask, 0 task, 1 epic, above that an initiative.
+    tier: Option<i64>,
 }
 
 impl Info {
+    /// The level from the type's place in the hierarchy, else its name and `subtask` flag.
+    fn level(&self) -> &'static str {
+        let kind = self.kind.as_deref().unwrap_or("").to_lowercase();
+
+        match kind.as_str() {
+            _ if self.tier.is_some_and(|tier| tier >= 2) => "initiative",
+            _ if self.tier == Some(1) => "epic",
+            _ if self.tier == Some(-1) => "subtask",
+            "initiative" => "initiative",
+            "epic" => "epic",
+            "sub-task" | "subtask" => "subtask",
+            _ if self.subtask => "subtask",
+            _ => "task",
+        }
+    }
+
     fn is_epic(&self) -> bool {
-        self.kind
-            .as_deref()
-            .is_some_and(|key_k| key_k.eq_ignore_ascii_case("epic"))
+        self.level() == "epic"
     }
 
     fn parent_key(&self) -> Option<&str> {
@@ -66,6 +86,13 @@ fn info_of(issue: &Value) -> Result<Info, Fail> {
         summary: opt_str(field("summary"))?,
         kind: opt_str(kind_obj.and_then(|obj| obj.get("name")))?,
         parent: opt_str(opt_obj(field("parent"))?.and_then(|part| part.get("key")))?,
+        subtask: kind_obj
+            .and_then(|obj| obj.get("subtask"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        tier: kind_obj
+            .and_then(|obj| obj.get("hierarchyLevel"))
+            .and_then(Value::as_i64),
     })
 }
 
@@ -94,8 +121,25 @@ fn parse_ticket(text: &str) -> Option<Info> {
         .and_then(Value::as_str)
         .map(str::to_owned);
 
+    let subtask = ["issuetype", "issueType"].iter().any(|key| {
+        fields
+            .get(*key)
+            .and_then(|kind| kind.get("subtask"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    });
+
+    let tier = ["issuetype", "issueType"].iter().find_map(|key| {
+        fields
+            .get(*key)
+            .and_then(|kind| kind.get("hierarchyLevel"))
+            .and_then(Value::as_i64)
+    });
+
     Some(Info {
         key,
+        subtask,
+        tier,
         summary: Some(
             fields
                 .get("summary")
@@ -110,11 +154,24 @@ fn parse_ticket(text: &str) -> Option<Info> {
 
 /// The ticket as `JSON.stringify` stores it in the values cache.
 fn ticket_json(info: &Info) -> String {
+    let mut kind = serde_json::Map::from_iter([(
+        "name".to_owned(),
+        json!(info.kind.clone().unwrap_or_default()),
+    )]);
+
+    if info.subtask {
+        kind.insert("subtask".to_owned(), json!(true));
+    }
+
+    if let Some(tier) = info.tier {
+        kind.insert("hierarchyLevel".to_owned(), json!(tier));
+    }
+
     json!({
         "key": info.key,
         "fields": {
             "summary": info.summary.clone().unwrap_or_default(),
-            "issuetype": { "name": info.kind.clone().unwrap_or_default() },
+            "issuetype": kind,
             "parent": info.parent.as_ref().map_or(Value::Null, |key_k| json!({ "key": key_k })),
         },
     })
@@ -146,7 +203,7 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
         .and_then(|string| parse_ticket(&string))
 }
 
-/// `ancestorsOf`: the tickets above `issues` up to their epics, one level at a time.
+/// `ancestorsOf`: the tickets above `issues` up to their initiatives, one level at a time.
 fn ancestors_of(
     ctx: &Ctx<'_>,
     issues: &[Info],
@@ -155,7 +212,7 @@ fn ancestors_of(
 ) -> Result<Vec<Info>, Fail> {
     let mut missing: Vec<&str> = Vec::new();
 
-    for index in issues.iter().filter(|index| !index.is_epic()) {
+    for index in issues.iter().filter(|index| index.level() != "initiative") {
         if let Some(part) = index.parent_key()
             && !missing.contains(&part)
             && !known.contains(part)
@@ -164,7 +221,7 @@ fn ancestors_of(
         }
     }
 
-    if missing.is_empty() || level >= EPIC_LOOKUPS {
+    if missing.is_empty() || level >= INITIATIVE_LOOKUPS {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
@@ -349,11 +406,27 @@ fn push_optional(
         row.push(("parent", json!(part)));
     }
 
-    if let Some(epic) = epic_of(info, &listing.known, 0) {
+    row.push(("level", json!(info.level())));
+    let epic = epic_of(info, &listing.known, 0);
+
+    if let Some(epic) = epic {
         row.push(("epic", json!(epic.key)));
 
         if let Some(title) = epic.summary.as_deref().filter(|string| !string.is_empty()) {
             row.push(("epicTitle", json!(title)));
+        }
+    }
+
+    if let Some(above) = epic.and_then(Info::parent_key) {
+        row.push(("initiative", json!(above)));
+
+        if let Some(title) = listing
+            .known
+            .get(above)
+            .and_then(|found| found.summary.as_deref())
+            .filter(|string| !string.is_empty())
+        {
+            row.push(("initiativeTitle", json!(title)));
         }
     }
 
@@ -366,6 +439,33 @@ fn push_optional(
     }
 }
 
+/// The words of a description: a string, or the `text` nodes of an Atlassian document, a line per block.
+fn plain_text(node: &Value, out: &mut String) {
+    match node {
+        Value::String(text) => out.push_str(text),
+        Value::Object(obj) => {
+            if let Some(text) = obj.get("text").and_then(Value::as_str) {
+                out.push_str(text);
+            }
+
+            if let Some(content) = obj.get("content") {
+                plain_text(content, out);
+            }
+
+            let kind = obj.get("type").and_then(Value::as_str);
+
+            if matches!(
+                kind,
+                Some("paragraph" | "heading" | "codeBlock" | "hardBreak")
+            ) {
+                out.push('\n');
+            }
+        }
+        Value::Array(nodes) => nodes.iter().for_each(|node| plain_text(node, out)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
 /// One ticket as a row.
 fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value, Fail> {
     let (project, repos, base) = (listing.project, listing.repos, listing.base);
@@ -373,6 +473,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
     let field = |key_k: &str| fields.and_then(|file| file.get(key_k));
     let priority = match opt_obj(field("priority"))? {
         Some(part) => opt_str(part.get("name"))?.and_then(|count| priority_of(&count)),
+        None => None,
+    };
+    let owner = match opt_obj(field("assignee"))? {
+        Some(part) => opt_str(part.get("displayName"))?,
         None => None,
     };
     let mut row = vec![
@@ -404,6 +508,19 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
     ];
 
     push_optional(&mut row, listing, info, priority);
+    let mut body = String::new();
+
+    if let Some(description) = field("description") {
+        plain_text(description, &mut body);
+    }
+
+    if !body.trim().is_empty() {
+        row.push(("text", json!(body.trim())));
+    }
+
+    if let Some(owner) = owner {
+        row.push(("owner", json!(owner)));
+    }
 
     Ok(row_json(row))
 }
@@ -458,7 +575,7 @@ mod tests {
                 (
                     "issue list",
                     ok(
-                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
+                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"assignee":{"displayName":"Dee"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
                     ),
                 ),
                 (
@@ -498,8 +615,8 @@ mod tests {
             vec![json!({
                 "repo":"ENG","repos":["app"],"id":"ENG-2","title":"Sub",
                 "url":"https://j.example/browse/ENG-2","status":"in-progress","labels":["x"],
-                "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","epic":"ENG-0",
-                "epicTitle":"The epic","priority":1,"type":"Sub-task"
+                "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","level":"subtask","epic":"ENG-0",
+                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee"
             })]
         );
         assert_eq!(
@@ -507,6 +624,51 @@ mod tests {
                 .unwrap()
                 .contains("jira:ticket:ENG-0"),
             true
+        );
+    }
+
+    #[test]
+    fn whatever_is_above_the_epic_is_the_initiative() {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let runner = Fake {
+            replies: vec![
+                (
+                    "issue list",
+                    ok(
+                        r#"[{"key":"ENG-3","fields":{"issueType":{"name":"Story"},"parent":{"key":"ENG-2"},"description":{"content":[{"type":"paragraph","content":[{"text":"after ENG-1"}]}]}}}]"#,
+                    ),
+                ),
+                (
+                    "view ENG-2 ",
+                    ok(
+                        r#"{"key":"ENG-2","fields":{"summary":"Epic","issuetype":{"name":"Epic"},"parent":{"key":"ENG-1"}}}"#,
+                    ),
+                ),
+                (
+                    "view ENG-1 ",
+                    ok(
+                        r#"{"key":"ENG-1","fields":{"summary":"Payouts","issuetype":{"name":"Theme"}}}"#,
+                    ),
+                ),
+            ],
+            calls: RefCell::new(Vec::new()),
+        };
+        let (vars, now) = (|_: &str| None, || 1_000);
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &vars,
+            now: &now,
+        };
+
+        let rows = jira_rows(&ctx, "ENG", &[], None, None).unwrap();
+        let read = ["level", "epic", "initiative", "initiativeTitle", "text"]
+            .map(|key| rows[0].get(key).and_then(Value::as_str));
+
+        assert_eq!(
+            read,
+            ["task", "ENG-2", "ENG-1", "Payouts", "after ENG-1"].map(Some)
         );
     }
 
@@ -519,6 +681,20 @@ mod tests {
         assert_eq!(
             jql_of("ENG", None),
             "project = ENG AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic AND ((sprint in openSprints() OR statusCategory = \"In Progress\"))"
+        );
+    }
+
+    #[test]
+    fn the_hierarchy_level_wins_over_the_type_name() {
+        let level = |tier: i64| {
+            let issue = json!({"key":"ENG-1","fields":{"issuetype":{"name":"Theme","hierarchyLevel":tier}}});
+
+            info_of(&issue).unwrap().level()
+        };
+
+        assert_eq!(
+            [2, 1, 0, -1].map(level),
+            ["initiative", "epic", "task", "subtask"]
         );
     }
 }

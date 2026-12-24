@@ -5,11 +5,11 @@ description: 'Check a work item is one goal and say PROCEED, SPLIT or CLARIFY. U
 
 # Scope an item
 
-Decide whether one branch and one PR can finish this item. Read-only: nothing is created, edited or transitioned.
+Decide whether one branch and one PR can finish this item. Read-only: create, edit and transition nothing.
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge skill begin scope-item --phase verdict` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
+Run `overbridge skill begin scope-item --phase verdict` once, before the first step (it checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
 
 ## Arguments
 
@@ -33,8 +33,7 @@ Check each against the body and quote the line that decides it:
 - **One goal.** Can the title be written without "and"? Two independent outcomes mean two items.
 - **Checkable done.** Every acceptance criterion is something a test, a command or a look at the
   running app can confirm. "Improve", "clean up" and "make better" with no measure are not.
-- **One reviewable PR.** Rough size: how many areas of the codebase change, and does anything need to
-  land before the rest (a migration, an API, a rename)? Compare with `overbridge stack policy`: within `single-pr-lines` is one PR with commits; more layers than `max-depth` is a `SPLIT` into separate items.
+- **One reviewable PR.** Rough size: how many areas of the codebase change? Does anything need to land before the rest (a migration, an API, a rename)? Compare with `overbridge stack policy`: within `single-pr-lines` is one PR with commits; more layers than `max-depth` is a `SPLIT` into separate items.
 - **No hidden decision.** A choice the item leaves open (which library, which behaviour) that the
   author, not you, must make.
 
@@ -50,9 +49,9 @@ Print exactly one of:
 - `CLARIFY`: list the questions, each naming the line of the item that is unclear. Do not guess
   answers.
 
-When `SPLIT` or a closed duplicate leaves nothing to run in this workspace (the slices are filed for other workspaces), run `overbridge cleanup mark --reason "split into <ids>" --items <ids>` after filing. A `CLARIFY` stays open: do not mark it.
+A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the slices are filed for other workspaces). Then, after filing, run `overbridge cleanup mark --reason "split into <ids>" --items <ids>`. A `CLARIFY` stays open: do not mark it.
 
-With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item, so an item that would leave gaps is a `SPLIT` now: the parent becomes the epic, each slice a child, and the parent closes only once its children do. Never `PROCEED` expecting to follow up later.
+With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do. Never `PROCEED` expecting to follow up later.
 
 `SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 
@@ -64,4 +63,4 @@ overbridge item create --title "<slice title>" --body-file - --parent <id> <<'EO
 EOF
 ```
 
-Add `--label` as the repo's convention asks. Run the humanizer pass over every body before filing it.
+Add `--label` as the repo's convention asks. Write every body by the `writing` skill (`../writing/SKILL.md`).

@@ -5,11 +5,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RequestRow};
+use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
 use ob_request::{Kind, Status, Store};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
@@ -267,6 +268,61 @@ fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
         .collect()
 }
 
+/// How much of the end of a history file is searched for recent tool calls.
+const TOOL_TAIL: u64 = 64 * 1024;
+/// How many recent tool calls a workspace shows.
+const TOOL_COUNT: usize = 3;
+
+/// The last tool calls of `ws` that the guard let through, newest first; none without a history file.
+fn recent_tools(meta: &Path, ws: &str) -> Vec<RecentTool> {
+    let Ok(tail) = tail_of(&ob_turn::timeline::history_file(meta, ws), TOOL_TAIL) else {
+        return Vec::new();
+    };
+    let mut calls = Vec::new();
+    // the guard records its refusal just before the refused call's own record
+    let mut refused = None;
+
+    for record in tail
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    {
+        let Some(tool) = record.get("tool").and_then(Value::as_str) else {
+            continue;
+        };
+        let is = |key, value| record.get(key).and_then(Value::as_str) == Some(value);
+
+        if is("kind", "denial") && is("source", "guard") {
+            refused = Some(tool.to_owned());
+        } else if is("event", "PreToolUse")
+            && refused.take_if(|name| name.as_str() == tool).is_none()
+        {
+            calls.push(RecentTool {
+                tool: tool.to_owned(),
+                label: record
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            });
+        }
+    }
+    calls.reverse();
+    calls.truncate(TOOL_COUNT);
+
+    calls
+}
+
+/// The last `limit` bytes of `file`. A line cut at the start does not parse, so it drops out.
+fn tail_of(file: &Path, limit: u64) -> std::io::Result<String> {
+    let mut open = fs::File::open(file)?;
+    let skip = open.metadata()?.len().saturating_sub(limit);
+    let mut bytes = Vec::new();
+
+    open.seek(SeekFrom::Start(skip))?;
+    open.take(limit).read_to_end(&mut bytes)?;
+
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// `readTurn`: the last turn's receipt, the numeric keys it names.
 fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
     let raw: Value = serde_json::from_str(
@@ -487,7 +543,12 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
-fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value, ViewError> {
+fn sidebar_view(
+    meta: &Path,
+    probe: Probe<'_>,
+    draw: &Draw<'_>,
+    decorators: &[SidebarDecorator],
+) -> Result<Value, ViewError> {
     let read: StateIn =
         serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))?;
     let names: Vec<String> = read
@@ -504,12 +565,31 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         .filter_map(|ws| turn_summary(meta, ws).map(|turn| (ws.clone(), turn)))
         .collect();
 
+    let inbox = names
+        .iter()
+        .map(|ws| (ws.clone(), ob_fs::inbox::unread_count(meta, ws)))
+        .filter(|(_, unread)| *unread > 0)
+        .collect();
+    let tools = names
+        .iter()
+        .map(|ws| (ws.clone(), recent_tools(meta, ws)))
+        .collect();
+
     let waiting = waiting_requests(meta, probe.now_ms);
     let cards = names
         .iter()
         .map(|ws| {
             let asked = waiting.get(ws).copied().unwrap_or(0);
-            let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
+            let seen = facts::gather(
+                meta,
+                ws,
+                agents.get(ws),
+                &read,
+                facts::Live {
+                    requests: asked,
+                    alive: probe.alive,
+                },
+            );
 
             (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
         })
@@ -530,6 +610,9 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         state: read,
         agents,
         turns,
+        checks: caches::sidebar_checks(meta),
+        inbox,
+        tools,
         cards,
         limits: fs::read_to_string(meta.join("limits.json"))
             .ok()
@@ -537,6 +620,16 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         now: probe.now_ms,
         // the build reading the files: obd, or the CLI for `ob view`; all crates share the workspace version
         version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+        records: decorators
+            .iter()
+            .filter_map(|SidebarDecorator { id, .. }| {
+                let file = meta.join("decorators").join(format!("{id}.json"));
+                let record = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
+
+                Some((id.clone(), record))
+            })
+            .collect(),
+        decorators: decorators.to_vec(),
     }))
 }
 
@@ -547,20 +640,75 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
 /// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
 /// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Registry::default(), &|_| {
+    view_with(meta, path, probe, &Settings::default(), &|_| {
         worklist::Facts::default()
     })
 }
 
-/// The card rows the root config (the parsed `config.yml`, or null without one) describes.
+/// What the views take from the root config: the card rows and the list's decorators.
+#[derive(Debug, Default)]
+pub struct Settings {
+    pub look: Registry,
+    pub decorators: Vec<SidebarDecorator>,
+}
+
+impl Settings {
+    /// Read from the parsed `config.yml`, or null without one.
+    #[must_use]
+    pub fn of(root: &Value) -> Self {
+        Self {
+            look: look(root),
+            decorators: decorators(root),
+        }
+    }
+}
+
+/// The card rows the root config describes.
 ///
 /// A `state:` section that does not fit draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
-#[must_use]
-pub fn look(root: &Value) -> Registry {
+fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
 }
 
-/// [`view`] with the card rows drawn from `look`, the compiled-in registry plus the `state:` config overrides.
+/// The decorators of the workspaces list the root config (the parsed `config.yml`) names. An id that is not a plain file name
+/// is left out, since it names a record file.
+fn decorators(root: &Value) -> Vec<SidebarDecorator> {
+    let plain = |id: &str| {
+        id.starts_with(|first: char| first.is_ascii_alphanumeric())
+            && id
+                .chars()
+                .all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '-' | '_'))
+    };
+    let names = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect()
+    };
+
+    root["decorators"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .get("lists")
+                .is_none_or(|lists| names(lists).iter().any(|list| list == "workspaces"))
+        })
+        .filter_map(|entry| {
+            let id = entry["id"].as_str().filter(|id| plain(id))?;
+
+            Some(SidebarDecorator {
+                id: id.to_owned(),
+                groups: names(&entry["groups"]),
+            })
+        })
+        .collect()
+}
+
+/// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
 /// As [`view`].
@@ -568,14 +716,14 @@ pub fn view_with(
     meta: &Path,
     path: &str,
     probe: Probe<'_>,
-    look: &Registry,
+    settings: &Settings,
     facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
-        look,
+        look: &settings.look,
         meta,
         now: probe.now_ms,
     };
@@ -598,7 +746,7 @@ pub fn view_with(
     };
 
     match (name, arg) {
-        ("sidebar", None) => sidebar_view(meta, probe, &draw),
+        ("sidebar", None) => sidebar_view(meta, probe, &draw, &settings.decorators),
         ("agent", _) => {
             let ws = for_ws()?;
 
@@ -608,7 +756,16 @@ pub fn view_with(
                 .get(&ws)
                 .copied()
                 .unwrap_or(0);
-            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let seen = facts::gather(
+                meta,
+                &ws,
+                agent.as_ref(),
+                &read,
+                facts::Live {
+                    requests: asked,
+                    alive: probe.alive,
+                },
+            );
 
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
@@ -648,7 +805,16 @@ pub fn view_with(
                 .get(&ws)
                 .copied()
                 .unwrap_or(0);
-            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let seen = facts::gather(
+                meta,
+                &ws,
+                agent.as_ref(),
+                &read,
+                facts::Live {
+                    requests: asked,
+                    alive: probe.alive,
+                },
+            );
             let mut input = caches::top(meta, &ws);
 
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));

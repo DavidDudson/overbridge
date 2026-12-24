@@ -2,7 +2,7 @@
 # Check it with: overbridge config check overbridge.example.yml
 version: 1
 
-# Where work items live. Omit the block to turn item features off.
+# Where work items live. Omit to turn item features off.
 project-management:
   name: github                 # github | jira
   project: owner/repo          # GitHub: owner/repo or a Projects v2 number. Jira: the project key, e.g. ENG
@@ -17,7 +17,7 @@ project-management:
   # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you
   # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done
 
-# GitHub Projects v2 only: how the board's Status column maps to the @work list. Needs `gh auth refresh -s read:project`.
+# GitHub Projects v2 only: maps the board's Status column to the @work list. Needs `gh auth refresh -s read:project`.
 # board:
 #   columns:                     # column name (any case) -> todo | in-progress | blocked | done
 #     Ready: todo
@@ -37,8 +37,8 @@ apps:
     open: true                 # open the browser once ready; default: false
     # when: always                     # always | feature-branch; default: always
 
-# Shell commands the skills run to check a change. Each is optional. Scope them to what the branch changed; CI runs
-# the full suite. An Nx monorepo, for example:
+# Commands the skills run to check a change, each optional. Scope them to what the branch changed; CI runs the
+# full suite. Nx monorepo example:
 #   typecheck: pnpm nx affected -t typecheck --base=origin/main --output-style=static
 #   lint: pnpm nx affected -t lint --base=origin/main --output-style=static
 #   test: pnpm nx affected -t test:unit --base=origin/main --output-style=static
@@ -71,19 +71,22 @@ shell: direnv exec .
 #   env: direnv exec . env -0      # prints NUL-separated KEY=VALUE pairs
 #   key: [.envrc, flake.lock]      # files whose contents invalidate the cache; needs env
 
-# A check that reads only a few paths (an install, a content import) need not rerun on every unrelated edit: list the
-# globs it reads and a pass is reused while those files are unchanged. Key is the command as given to `overbridge check`.
-# Repos with Nx should prefer Nx caching; this is for commands outside it.
-# check-changed:             # how `overbridge check --changed` runs an Nx repo
+# For a check outside Nx that reads only a few paths (an install, a content import): list the globs it reads and a pass
+# is reused while those files are unchanged. The key is the command as given to `overbridge check`. Prefer Nx caching in
+# Nx repos.
+# check-changed:             # how `overbridge check --changed` runs a repo
 #   split: true               # one check per changed project and target (false: one nx run-many)
 #   test-args: [--changed, "{base}"]   # added to a test target so it runs only what the branch changed
+#   cargo:                    # a Cargo repo scopes typecheck and test to the packages the branch reaches; replace a command here, or set false to run commands.<target> as it is
+#     typecheck: cargo clippy {packages} --all-targets -- -D warnings
+#     test: cargo test {packages}
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]
 
-# `overbridge check [repo] -- <cmd>` runs heavy commands (the skills send lint, typecheck, test, and build through
-# it) in queue order across all workspaces, several at once while the load allows, in the dev shell above. These
-# are the defaults; `max-parallel` has none.
+# `overbridge check [repo] -- <cmd>` queues heavy commands (the skills send lint, typecheck, test and build through
+# it) across all workspaces and runs several at once while load allows, in the dev shell above. These are the defaults;
+# `max-parallel` has none.
 check-queue:
   max-load-percent: 300      # beside a running check, start another only while the 1-minute load average is under this share of the cores
   max-cpu-percent: 75        # ...and only while the CPU, measured over the last second, is less busy than this
@@ -112,24 +115,28 @@ check-queue:
   #   - { priority: low, label: "^tech-debt$" }
   #   - { priority: low, branch: "^chore/" }
 
-# `loop-item` stops for plan approval unless approve: auto, which treats its own plan and scope as approved (for overnight
+# `loop-item` stops for plan approval unless approve: auto, which self-approves its plan and scope (for overnight
 # runs); a scope SPLIT or CLARIFY still stops it. After self-review it opens the PR (default) or, with pr: false,
-# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.
+# stops at a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.
 # loop:
 #   pr: false
 #   approve: auto
 
-# How a started item's branch is named. A stale branch of the plain name (already on origin, squash-merged under another
-# PR) would be checked out and swept, so by default (collision) the name gets a time stamp, `<id>-<slug>-1f9x2k`, when it
-# is taken and not live: no open PR, no claim, nothing ahead of the default branch that a merged PR did not take.
-# always stamps every proposal, never keeps the plain name. `overbridge start <repo> <id> --unique` stamps once.
+# How overbridge sync-main brings a branch up to date: merge (default) or rebase. Stacks always rebase.
+# sync:
+#   strategy: rebase
+
+# How a started item's branch is named. A stale branch of the plain name (on origin, squash-merged under another PR)
+# would be checked out and swept, so by default (collision) a name that is taken but not live gets a time stamp, `<id>-<slug>-1f9x2k`.
+# Not live: no open PR, no claim, nothing ahead of the default branch that a merged PR did not take.
+# always stamps every proposal; never keeps the plain name. `overbridge start <repo> <id> --unique` stamps once.
 # branch:
 #   unique: collision
 
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.
-# `idle-days` makes the sidebar suggest `overbridge icebox` for a workspace whose PRs are all drafts and idle that
-# long (last commit, PR update and agent activity); it never iceboxes by itself. Default: off.
+# `idle-days`: the sidebar suggests `overbridge icebox` for a workspace whose PRs are all drafts and idle that long
+# (last commit, PR update and agent activity); it never iceboxes by itself. Default: off.
 icebox:
   prune: [node_modules, target]
   # idle-days: 14
@@ -150,16 +157,16 @@ icebox:
 #   skip: true
 #   run: pnpm lint-staged --diff={base}...HEAD
 
-# `overbridge pr screenshots` publishes before/after images as a pull request artifact and shows them in the PR body.
+# `overbridge pr receipts` publishes a PR's evidence as a pull request artifact and shows the media in the PR body.
 # Needs the github/gh-pr-artifact gh extension and the Pull Request Artifacts preview on your account. Default false.
 # pr-artifacts: true
 
-# Which changes need the user's approval (on: the agent proposes them; off: it edits directly). Root config.yml only,
+# Which changes need the user's approval (on: the agent proposes; off: it edits directly). Root config.yml only,
 # under `defaults.agent`, `owners.<owner>.agent` or `repos.<name>.agent`; a repo's overbridge.yml cannot set it. Defaults:
 # agent:
 #   approvals: { agent-files: false, readmes: false, docs: false, comments: true }
 #
-# Close-fully rule: a PR always closes its item, and each gap it leaves becomes a new follow-up ticket.
+# Close-fully rule: a PR always closes its item, and each unmet criterion becomes a new follow-up ticket.
 # Unset: on when you are the repo's ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.
 # agent:
 #   close-fully: true
@@ -176,11 +183,11 @@ icebox:
 #     groups: [MINE, REVIEWING, SIDE]
 #     lists: [workspaces, tickets, prs]   # default [workspaces]: the sidebar's cards only
 
-# Your own tmux lines, sourced last by the server config `overbridge up` writes (bindings, options; base-index stays 0).
+# Your tmux lines (bindings, options), sourced last by the server config `overbridge up` writes; base-index stays 0.
 # Absolute, ~/ or relative to the root. Root config.yml only; a repo's overbridge.yml cannot set it. See the README's tmux note.
 # tmux-conf: ~/.config/overbridge/tmux.conf
 
-# Key bindings: a key a pane does not bind itself (sidebar, tickets, prs) runs a command or sends a text to an agent.
+# Key bindings: a key the pane (sidebar, tickets, prs) does not use runs a command or sends text to an agent.
 # Root config.yml only. `prompt` asks for a line first ($OVERBRIDGE_INPUT for run, appended to send); `to` sends to an
 # orchestration tab instead of the row's own workspace. `overbridge config check` refuses a key the pane already uses.
 # bindings:

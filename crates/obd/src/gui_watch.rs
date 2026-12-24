@@ -11,9 +11,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 7] = [
+const WATCHED_DIRS: [&str; 9] = [
     "",
     "agent",
+    "inbox",
+    "decorators",
     "propose",
     "requests",
     "review-held",
@@ -58,9 +60,20 @@ fn root_keys(name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
         ],
         "usage.json" => vec!["procs".to_owned()],
-        "limits.json" => vec!["sidebar".to_owned()],
+        "limits.json" | "prlist-prs.json" => vec!["sidebar".to_owned()],
         _ => Vec::new(),
     }
+}
+
+/// Whether `name` is the workspaces list's record of a decorator, and not one of its sidecars or another list's.
+fn is_decorator_record(name: &str) -> bool {
+    name.strip_suffix(".json").is_some_and(|stem| {
+        !stem.starts_with('.')
+            && !stem.contains('@')
+            && ![".input", ".started", ".refresh"]
+                .iter()
+                .any(|sidecar| stem.ends_with(sidecar))
+    })
 }
 
 /// The view keys a change to `dir/name` makes stale; none for a file no view reads.
@@ -71,7 +84,8 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
-        "top" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
+        "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
+        "top" | "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         // a review workspace is named after its repo, which may hold a dot
@@ -290,7 +304,7 @@ mod linux {
 
     use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, keys_for_change};
 
-    /// Every kind of change Node's `fs.watch` reports on Linux, for a folder's entries.
+    /// Every kind of change to a folder's entries.
     const CHANGES: WatchFlags = WatchFlags::CREATE
         .union(WatchFlags::MODIFY)
         .union(WatchFlags::ATTRIB)
@@ -383,6 +397,7 @@ mod tests {
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
+    #[case("", "prlist-prs.json", &["sidebar"])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]
@@ -390,11 +405,16 @@ mod tests {
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.launcher.json", &[])]
     #[case("agent", "-bad.json", &[])]
+    #[case("inbox", "ws1.json", &["sidebar"])]
+    #[case("inbox", "ws1.json.tmp", &[])]
     #[case("propose", "ws1.json", &["proposals"])]
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]
     #[case("top", "ws1.json", &["sidebar"])]
+    #[case("decorators", "a.b.json", &["sidebar"])]
+    #[case("decorators", "a.started.json", &[])]
+    #[case("decorators", "a@tickets.json", &[])]
     #[case("top", "ws1.json.tmp", &[])]
     #[case(
         "review-held",

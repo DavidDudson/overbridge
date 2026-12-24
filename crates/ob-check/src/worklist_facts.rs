@@ -36,9 +36,17 @@ fn is_work_row(row: &Value) -> bool {
             .iter()
             .all(|key| row.get(key).is_some_and(strings))
         && optional(row, "repos", strings)
-        && ["parent", "epic", "epicTitle", "type"]
-            .iter()
-            .all(|key| optional(row, key, Value::is_string))
+        && [
+            "parent",
+            "epic",
+            "epicTitle",
+            "level",
+            "initiative",
+            "initiativeTitle",
+            "type",
+        ]
+        .iter()
+        .all(|key| optional(row, key, Value::is_string))
         && optional(row, "priority", Value::is_number)
 }
 
@@ -54,6 +62,18 @@ fn repos_of(row: &Value) -> Vec<&str> {
     )
 }
 
+/// Whether the issue `key` was joined into this ticket.
+fn joined(row: &Value, key: &str) -> bool {
+    row.get("links")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|link| {
+            link.get("kind").and_then(Value::as_str) == Some("issue")
+                && link.get("id").and_then(Value::as_str) == Some(key)
+        })
+}
+
 /// The facts of `item` in `repo` from the cache text, none when no valid row names both.
 pub(crate) fn facts_in(cache: &str, repo: &str, item: &str) -> Option<ItemFacts> {
     let cache: Value = serde_json::from_str(cache).ok()?;
@@ -64,6 +84,7 @@ pub(crate) fn facts_in(cache: &str, repo: &str, item: &str) -> Option<ItemFacts>
 
     let row = rows.iter().filter(|row| is_work_row(row)).find(|row| {
         row.get("id").and_then(Value::as_str) == Some(item) && repos_of(row).contains(&repo)
+            || joined(row, &format!("{repo}#{item}"))
     })?;
 
     Some(ItemFacts {
@@ -91,6 +112,16 @@ pub(crate) fn facts_of(meta: &Path, repo: &str, item: &str) -> Option<ItemFacts>
 mod tests {
     use super::*;
     use rstest::rstest;
+
+    #[test]
+    fn a_joined_issue_has_its_tickets_facts() {
+        let cache = r#"{"notes":[],"rows":[{"repo":"ENG","id":"ENG-1","title":"t","url":"u","updatedAt":"x","status":"todo","blockedBy":[],"labels":["a"],"links":[{"kind":"issue","id":"app#5"}]}]}"#;
+
+        assert_eq!(
+            facts_in(cache, "app", "5").map(|found| found.labels),
+            Some(vec!["a".to_owned()])
+        );
+    }
 
     const ROW: &str = r#"{"repo":"app","id":"7","title":"t","url":"u","updatedAt":"x","status":"todo","blockedBy":[],"labels":["tech-debt"],"type":"Story"}"#;
 

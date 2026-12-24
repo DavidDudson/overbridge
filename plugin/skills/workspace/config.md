@@ -1,10 +1,39 @@
 # Repo config
 
-Each repo can carry an `overbridge.yml` (work-item provider, apps, check commands, review, ide).
-Read it with `overbridge config show [dir]` or one value with `overbridge config get <key> [dir]`.
-A repo with a `shell` key has a dev shell: run its tools as `overbridge shell <repo> -- <cmd>` (it runs the command as it is when the repo has none).
-Run `commands.lint`, `typecheck`, `test`, and `build` as `overbridge check <repo> -- <cmd>`. It queues them across workspaces and runs several at once while the CPU and load allow, in the same dev shell. The `check-queue` key sets its CPU and load limits (`max-cpu-percent`, `max-load-percent`), `max-parallel`, `skip-queue-seconds`, `bin-dirs`, `stall-seconds` and `wait-seconds`. The time limit (`timeout-seconds`, default 120) is set only in the root `config.yml`: a repo file's value is ignored, and `--timeout-seconds` can only lower it. One check is one command: queue chained commands as separate checks, pass `--dir <path>` (relative to the repo's worktree) instead of a `cd`, never pipe or wrap it (`set -o pipefail`, `bash -c` and `| tail` are refused): shape its output with `--quiet` (one line on a pass, the last 40 lines of a failure), `--tail <n>` or `--grep <regex>`, placed before `--`, which keep the exit code; and run package bins (`nx`, `vitest`, `eslint`, `tsc`) by name without `npx` or `sh -c`. A check whose own last passing runs took under `skip-queue-seconds` (default 10) starts at once. A check that already passed on the same content is not rerun, and one that failed on the same content within the last 10 minutes is replayed (`unchanged since last run`, with the last lines of its output) instead of rerun: fix the code and rerun, or pass `--fresh` when the cause is outside the tree (an install, a service, a flaky test). `--force` skips both caches.
-Run the narrowest check first (the changed spec file or one project), widen only once it passes, and after a failure rerun only what failed, never the full set. Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode (such as `nx affected -t <target> --base=origin/<base>` or `vitest run --changed origin/<base>`, where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; use the local branch name of the layer below when it is not on origin yet). CI runs the full suite, and `overbridge check` refuses an unscoped run: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. When it refuses the repo's configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or the changed spec paths) rather than working around the check.
-Apps it declares run with `overbridge app` (list), `overbridge app <id> start|stop|restart|status|log`.
-`overbridge item from-branch` names the work item the current branch belongs to, or prints `null` (exit 0) when it names none.
-The top panel and sidebar show this state; do not edit `.overbridge/` under the workspaces root by hand.
+Each repo can carry an `overbridge.yml` (work-item provider, apps, check commands, review, ide). Read it with `overbridge config show [dir]` or `overbridge config get <key> [dir]`.
+
+- A repo with a `shell` key has a dev shell. Run its tools as `overbridge shell <repo> -- <cmd>` (without the key, the command runs as it is).
+- Run `commands.lint`, `typecheck`, `test` and `build` as `overbridge check <repo> -- <cmd>`. It queues them across workspaces and runs several at once while the CPU and load allow, in the same dev shell.
+- `overbridge app` lists the apps the repo declares. `overbridge app <id> start|stop|restart|status|log` runs them.
+- `overbridge item from-branch` names the work item of the current branch, or prints `null` (exit 0) when the branch names none.
+- The top panel and sidebar show this state. Do not edit `.overbridge/` under the workspaces root by hand.
+
+## Check commands
+
+- One check is one command. Queue chained commands as separate checks.
+- Pass `--dir <path>` (relative to the repo's worktree) instead of a `cd`.
+- Never pipe or wrap a check: `set -o pipefail`, `bash -c` and `| tail` are refused.
+- Shape the output with `--quiet` (one line on a pass, the last 40 lines of a failure), `--tail <n>` or `--grep <regex>`. Put the flag before `--`. These keep the exit code.
+- Run package bins (`nx`, `vitest`, `eslint`, `tsc`) by name, without `npx` or `sh -c`.
+
+## Scope
+
+- Run the narrowest check first (the changed spec file or one project). Widen only once it passes.
+- After a failure, rerun only what failed, never the full set.
+- Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode. Examples are `nx affected -t <target> --base=origin/<base>` and `vitest run --changed origin/<base>`.
+- `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. If the layer below is not on origin yet, use its local branch name.
+- CI runs the full suite. `overbridge check` refuses an unscoped run:
+  - `nx run-many` with no `-p`, a `-p` list over the cap, or a `*`/`tag:` pattern
+  - `nx affected --all`
+  - a `test`/`test:unit` target, or a vitest or jest run, with no `--changed`, `--related` or spec file path
+  - `--skip-nx-cache`
+- If it refuses the repo's configured command, scope that command as the message says. Add `--changed origin/<base>` (after `--` for a package script) or the changed spec paths. Do not work around the check.
+
+## Queue and cache
+
+- The `check-queue` key sets the CPU and load limits (`max-cpu-percent`, `max-load-percent`), `max-parallel`, `skip-queue-seconds`, `bin-dirs`, `stall-seconds` and `wait-seconds`.
+- The time limit `timeout-seconds` (default 120) is set only in the root `config.yml`. A repo file's value is ignored, and `--timeout-seconds` can only lower it.
+- A check whose own last passing runs took under `skip-queue-seconds` (default 10) starts at once.
+- A check that passed on the same content is not rerun.
+- A check that failed on the same content within the last 10 minutes is replayed, not rerun. The result says `unchanged since last run` and gives the last lines of its output. Fix the code and rerun. If the cause is outside the tree (an install, a service, a flaky test), pass `--fresh`.
+- `--force` skips both caches.

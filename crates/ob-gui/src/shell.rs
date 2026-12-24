@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
@@ -6,22 +7,28 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
-    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, Stateful,
-    Subscription, Task, WeakEntity, Window, div, px, rgb,
+    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
+    Stateful, Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use gpui_component::WindowExt as _;
+use gpui_component::{Icon, Sizable as _};
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
+use ob_gui_api::{
+    Activity, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token, key_name,
+};
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
-use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
+use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration};
+use ob_proto::gui::WorkRow;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
+use crate::card_menu::pull_request;
 use crate::changes::Change;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_help, is_leave, is_next_waiting, is_open_editor, is_resume,
@@ -30,8 +37,9 @@ use crate::chords::{
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, Outcome};
-use crate::controls::button::Button;
+use crate::controller::{Controller, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
+use crate::controls::button::{Button, Variant};
+use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
@@ -40,14 +48,20 @@ use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::key_groups::Place;
 use crate::lines_view;
+use crate::lucide::Lucide;
 use crate::options::Options;
+use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
-use crate::palette_view::{self, PAD};
+use crate::overlays::tooltip::Tooltip;
+use crate::palette_model::{self, Choice};
 use crate::proposals_host::{self, ProposalsHost};
+use crate::rail;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
+use crate::sidebar::view_caption;
+use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
@@ -56,13 +70,17 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::worker::{self, Event, Link, Settings};
+use crate::worker::{self, Event, Link, Settings, Signal};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
+/// The space around the shell's own messages.
+const PAD: f32 = 8.0;
+/// How many palette choices show under "Recent".
+const RECENTS: usize = 5;
 /// The palette command that shows the shortcuts sheet.
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 /// How far one move key scrolls the shortcuts sheet.
@@ -76,6 +94,13 @@ const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+
+/// What the focused view of a diff leaves out.
+fn hidden_label(files: usize, lines: u64) -> String {
+    let file = if files == 1 { "file" } else { "files" };
+    let line = if lines == 1 { "line" } else { "lines" };
+    format!("{files} {file}, {lines} {line} hidden")
+}
 
 /// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
@@ -148,6 +173,19 @@ enum Overlay {
     Tab(Tab),
 }
 
+/// An opened command palette.
+struct PaletteState {
+    choices: BTreeMap<String, Choice>,
+    _picked: Subscription,
+}
+
+/// Whether a dialog, such as the palette, lies over the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Closed,
+    Open,
+}
+
 /// What is drawn over the whole window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cover {
@@ -168,6 +206,8 @@ pub(crate) struct Shell {
     cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
+    list_scroll: ScrollHandle,
+    dialog: Dialog,
     /// Where the shortcuts sheet is scrolled to.
     shortcuts_scroll: ScrollHandle,
     /// The sheet was opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -184,6 +224,10 @@ pub(crate) struct Shell {
     notices: Entity<NoticeStack>,
     /// Runs a notice's Go there.
     _chosen: Subscription,
+    /// The command palette last opened, and what each of its entries does.
+    palette: Option<PaletteState>,
+    /// The ids of the palette entries chosen since the window opened, newest first.
+    recents: Vec<SharedString>,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -193,6 +237,9 @@ pub(crate) struct Shell {
     /// The thread that follows the workspace list on the server; dropping it stops it.
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
+    /// How the list's change stream stands, and when it last sent a frame.
+    server: Server,
+    heard: Rc<Cell<Option<Instant>>>,
     _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -280,15 +327,25 @@ impl Shell {
         Self {
             notices,
             _chosen: chosen,
+            palette: None,
+            recents: Vec::new(),
             list_state: launch.settings.sock.as_ref().map_or_else(
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
             ),
+            server: if launch.settings.sock.is_some() {
+                Server::Connecting
+            } else {
+                Server::Disconnected
+            },
+            heard: Rc::default(),
             _list: list,
             started: launch.started,
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
+            list_scroll: ScrollHandle::new(),
+            dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
@@ -725,7 +782,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if !self.turns_focused() || self.controller.palette().is_some() {
+        if !self.turns_focused() {
             return false;
         }
         let Some(top) = self.top.as_mut() else {
@@ -805,7 +862,11 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.tabs.apply(key, body) {
+        let suggested = match (key, &body) {
+            (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
+            _ => false,
+        };
+        if self.tabs.apply(key, body) || suggested {
             cx.notify();
         }
     }
@@ -817,9 +878,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.controller.palette().is_some() {
-            return;
-        }
         self.cover = Cover::None;
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
@@ -861,7 +919,7 @@ impl Shell {
     /// Whether a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
-        let popup = self.controller.palette().is_some() || self.controller.prompt().is_some();
+        let popup = self.controller.prompt().is_some();
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
@@ -1200,7 +1258,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
+            other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
             cx.notify();
@@ -1214,6 +1272,10 @@ impl Shell {
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
         };
+        if let Event::Stream(signal) = event {
+            self.on_stream(signal, cx);
+            return;
+        }
         if let Event::Read(ViewKey::Turns(ws), body) = event {
             let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
@@ -1230,6 +1292,7 @@ impl Shell {
                 self.sync_top(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
+            self.suggest_when_empty(cx);
             return;
         }
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
@@ -1245,6 +1308,51 @@ impl Shell {
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
+    }
+
+    /// Reads the work list the first time the list turns out empty; later changes arrive on their own.
+    fn suggest_when_empty(&self, cx: &Context<'_, Self>) {
+        if self.list_state == ListState::Ready
+            && self.controller.workspaces().cards().is_empty()
+            && self.controller.suggested().is_empty()
+        {
+            self.read_view(ViewKey::Worklist, cx);
+        }
+    }
+
+    /// Takes in what the change stream did; a frame alone redraws nothing, since only a tooltip shows its time.
+    fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
+        let server = match signal {
+            Signal::Frame => {
+                self.heard.set(Some(Instant::now()));
+                return;
+            }
+            Signal::Opened => Server::Connected,
+            Signal::Closed => Server::Disconnected,
+        };
+        if self.server != server {
+            self.server = server;
+            cx.notify();
+        }
+    }
+
+    /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
+    fn status_bar(&self) -> StatusBar {
+        let limits = status_bar::limits(
+            self.controller.workspaces().server(),
+            status_bar::epoch_ms(),
+        );
+
+        StatusBar::new(
+            StatusFacts {
+                server: self.server,
+                heard: Rc::clone(&self.heard),
+                mains: Vec::new(),
+                apps: None,
+                limits,
+            },
+            &self.theme,
+        )
     }
 
     /// Posts and drops the notices `changes` ask for.
@@ -1307,19 +1415,176 @@ impl Shell {
     /// Whether the top pane used `key`: the pane's keys go to it while it has the keyboard.
     fn route_to_top(&mut self, key: &Key) -> bool {
         self.top_focused
-            && self.controller.palette().is_none()
             && self
                 .top
                 .as_mut()
                 .is_some_and(|top| top.host.key(key) == KeyOutcome::Consumed)
     }
 
-    /// A palette choice of a button goes to the pane that is open; with none it is only logged.
-    /// The command palette while it is open.
-    fn palette_layer(&self) -> Option<impl IntoElement + use<'_>> {
-        self.controller
-            .palette()
-            .map(|palette| palette_view::view(palette, &self.theme))
+    /// Ctrl-K, taken before any pane so a focused terminal never sees it.
+    fn on_palette_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let key = key_of(&event.keystroke);
+        if key_name(&key) != OPEN_PALETTE {
+            return false;
+        }
+        self.open_palette(window, cx);
+        true
+    }
+
+    fn open_palette(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.controller.disarm();
+        if self.cover == Cover::Shortcuts {
+            self.cover = Cover::None;
+        }
+        let leader = self.controller.leader_name();
+        let workspaces = self.controller.workspaces();
+        let listed: Vec<_> = workspaces
+            .cards()
+            .iter()
+            .map(|card| (card.ws.as_str(), card.iceboxed))
+            .collect();
+        let (commands, buttons) = self.controller.commands();
+        let model = palette_model::model(&palette_model::State {
+            here: self.place(),
+            leader: leader.as_deref(),
+            workspaces: &listed,
+            focused: workspaces.focused().is_some(),
+            cursor: if workspaces.on_fold() {
+                palette_model::Cursor::Fold
+            } else if workspaces.selected().is_some() {
+                palette_model::Cursor::Card
+            } else {
+                palette_model::Cursor::Nowhere
+            },
+            typing: self.typing(),
+            tabs: workspaces.tabs().len(),
+            waiting: workspaces
+                .cards()
+                .iter()
+                .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
+                .count(),
+            covered: self.overlay != Overlay::None,
+            setup: palette_model::Setup {
+                chat: self.chat.enabled,
+                editor: std::env::var_os("OB_GUI_EDIT").is_some_and(|file| !file.is_empty()),
+            },
+            commands,
+            buttons,
+        });
+        let palette = cx.new(|cx| {
+            CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
+                .without_new_thread()
+        });
+        let picked = cx.subscribe_in(&palette, window, |_, _, chosen, window, cx| {
+            let command_palette::Chosen::Entry(id) = chosen else {
+                return;
+            };
+            let id = id.clone();
+            let shell = cx.entity();
+            // the dialog gives the keyboard back as it closes, so the choice runs after that
+            window.defer(cx, move |window, cx| {
+                shell.update(cx, |shell, cx| shell.run_entry(&id, window, cx));
+            });
+        });
+        self.palette = Some(PaletteState {
+            choices: model.choices,
+            _picked: picked,
+        });
+        CommandPalette::open(&palette, window, cx);
+    }
+
+    /// Does what the palette entry `id` stands for.
+    fn run_entry(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(choice) = self
+            .palette
+            .take()
+            .and_then(|mut palette| palette.choices.remove(id.as_ref()))
+        else {
+            return;
+        };
+        self.recents.retain(|recent| recent != id);
+        self.recents.insert(0, id.clone());
+        self.recents.truncate(RECENTS);
+        self.notice = None;
+        if matches!(choice, Choice::Command(Target::Tab(_))) || id.starts_with("ws:") {
+            self.cover = Cover::None;
+        }
+        match choice {
+            Choice::Key(key) => self.replay(&key, window, cx),
+            Choice::List(key) => self.press_in_list(&key, window, cx),
+            Choice::Command(Target::Tab(name)) => {
+                if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab))
+                {
+                    self.toggle_tab(tab, window, cx);
+                }
+            }
+            Choice::Command(target) => {
+                let outcome = self.controller.choose(target);
+                self.carry_out(outcome, window, cx);
+            }
+            // its number as the list is now, which may not be the one the entry showed
+            Choice::Workspace(ws) => match self.number_of(&ws) {
+                Some(number) => self.replay(&format!("alt-{number}"), window, cx),
+                None => self.go_to(&ws, window, cx),
+            },
+        }
+        cx.notify();
+    }
+
+    /// The Alt chord's number for `ws`, when it has one.
+    fn number_of(&self, ws: &str) -> Option<usize> {
+        (1..=9)
+            .zip(
+                self.controller
+                    .workspaces()
+                    .cards()
+                    .iter()
+                    .filter(|card| !card.iceboxed),
+            )
+            .find_map(|(number, card)| (card.ws == ws).then_some(number))
+    }
+
+    /// Presses `key` as if it were typed with the keyboard on the window.
+    fn replay(&mut self, key: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(keystroke) = palette_model::keystroke(key) else {
+            return;
+        };
+        let event = KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        };
+        // the button key that follows is taken wherever the keyboard is, so the leader leaves it there
+        if self.on_leader(&event, window, cx) {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        if !(self.on_pane_chord(&event, window, cx) || self.on_tab_chord(&event, window, cx)) {
+            self.on_key(&event, window, cx);
+        }
+    }
+
+    /// Presses a workspace list key, whatever pane has the keyboard.
+    fn press_in_list(&mut self, key: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(keystroke) = palette_model::keystroke(key) else {
+            return;
+        };
+        self.cover = Cover::None;
+        self.overlay = Overlay::None;
+        self.focus_top(false);
+        self.focus_turns(false);
+        window.focus(&self.focus, cx);
+        self.press_list(
+            &key_of(&keystroke),
+            keystroke.key_char.as_deref(),
+            window,
+            cx,
+        );
     }
 
     /// The line under the workspace list.
@@ -1337,7 +1602,7 @@ impl Shell {
         div()
             .absolute()
             .right(px(NOTICES_RIGHT))
-            .bottom(px(NOTICES_BOTTOM))
+            .bottom(px(NOTICES_BOTTOM + f32::from(size::STATUS_BAR)))
             .child(self.notices.clone())
     }
 
@@ -1422,17 +1687,60 @@ impl Shell {
     /// The pane while there is no workspace to show: loading, or how to start one.
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let empty = self.controller.workspaces().cards().is_empty();
-        match workspace_list::shown(&self.list_state, empty)? {
+        match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
             Shown::Loading => Some(empty_state::loading(&self.theme).into_any_element()),
+            Shown::Restoring(restore) => {
+                Some(empty_state::restoring(&self.theme, restore).into_any_element())
+            }
             Shown::NoWorkspaces => {
                 let open = Button::new("open-work-list", "Open the work list", &self.theme)
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_tab(Tab::Work, window, cx);
                     }));
-                Some(empty_state::no_workspaces(&self.theme, open).into_any_element())
+                let items = self.controller.suggested();
+                let pressed = |item: &WorkRow, row: Div| self.suggestion_row(item, row, cx);
+                let start = self.start_button(cx);
+                Some(
+                    empty_state::no_workspaces(&self.theme, items, &pressed, start, open)
+                        .into_any_element(),
+                )
             }
             Shown::Failed(_) => None,
         }
+    }
+
+    /// A suggested item's row, which starts it on a click.
+    fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
+        let hull = rgb(self.theme.color(Token::Hull).hex());
+        let call = start_call(&item.repo, &item.id);
+
+        row.id(SharedString::from(format!(
+            "suggested-{}-{}",
+            item.repo, item.id
+        )))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hull))
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.carry_out(Outcome::Act(call.clone()), window, cx);
+            cx.notify();
+        }))
+        .into_any_element()
+    }
+
+    /// Starts the first suggested item; none while there is nothing to suggest.
+    fn start_button(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let item = self.controller.suggested().first()?;
+        let label = format!("Start an agent on {}", empty_state::item_name(&item.id));
+        let call = start_call(&item.repo, &item.id);
+        let button = Button::new("start-suggested", label, &self.theme)
+            .variant(Variant::Primary)
+            .hint("1")
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.carry_out(Outcome::Act(call.clone()), window, cx);
+                cx.notify();
+            }));
+
+        Some(button.into_any_element())
     }
 
     /// A click on the scope switch: compare `scope`, and give the keyboard back to the diff.
@@ -1444,8 +1752,71 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.switch_scope(workspace, scope);
+        self.focus_top(false);
+        self.focus_turns(false);
         window.focus(&self.focus, cx);
         cx.notify();
+    }
+
+    /// A click on the diff's bar or file list.
+    fn pick_in_diff(
+        &mut self,
+        workspace: &str,
+        pick: Pick,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(pane) = self.diffs.get(workspace) {
+            pane.pick(pick);
+        }
+        self.focus_top(false);
+        self.focus_turns(false);
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// Changes how the diff of `workspace` is drawn and hands the keyboard back to the shell.
+    fn change_diff(
+        &mut self,
+        workspace: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut DiffPane),
+    ) {
+        if let Some(pane) = self.diffs.get(workspace) {
+            change(pane);
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn show_everything(
+        &mut self,
+        workspace: &str,
+        everything: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.change_diff(workspace, window, cx, |pane| {
+            if pane.state().everything() != everything {
+                pane.toggle_everything();
+            }
+        });
+    }
+
+    /// The button that widens the context of the focused diff of `workspace`, and narrows it again.
+    fn context_button(&self, workspace: &str, label: String, cx: &Context<'_, Self>) -> Button {
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        Button::new("diff-context", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(move |_, window, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.change_diff(&name, window, cx, DiffPane::toggle_relaxed);
+                    })
+                    .unwrap_or_default();
+            })
     }
 
     /// The diff of `workspace` under the switch of what it compares.
@@ -1455,22 +1826,42 @@ impl Shell {
             .iter()
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
-        let hint = pane
-            .refused()
-            .then_some("switch to uncommitted to stage or revert")
-            .or_else(|| pane.note());
+        let hint = pane.refused().or_else(|| pane.note());
         let hint = self
             .switch_error
             .as_ref()
             .filter(|(failed, _)| failed == workspace)
             .map(|(_, message)| message.clone())
             .or_else(|| hint.map(str::to_owned));
+        let everything = pane.state().everything();
+        let (hidden_files, hidden_lines) = pane.hidden();
+        let total = pane.state().files().len();
+        let views = [
+            format!("Focused {}", total.saturating_sub(hidden_files)),
+            format!("Everything {total}"),
+        ];
+        let context = pane
+            .context_lines()
+            .filter(|_| !everything)
+            .map(|lines| format!("Context {lines}"));
+        let hidden = (!everything && (hidden_files > 0 || hidden_lines > 0))
+            .then(|| hidden_label(hidden_files, hidden_lines));
+        let hint = hint.or(hidden);
         let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
         let pinned = pane.turn().filter(|turn| !turn.latest);
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
             *last = format!("Turn {}", turn.clock);
         }
-        let body = pane.view();
+        let picker = cx.weak_entity();
+        let diff_of = workspace.to_owned();
+        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
+            picker
+                .update(cx, |shell, cx| {
+                    shell.pick_in_diff(&diff_of, pick, window, cx);
+                })
+                .unwrap_or_default();
+        });
+        let body = pane.view_picking(&on_pick);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
@@ -1483,6 +1874,18 @@ impl Shell {
                     .unwrap_or_default();
             },
         );
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let view_switch =
+            SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
+                .on_select(move |index, window, cx| {
+                    shell
+                        .update(cx, |shell, cx| {
+                            shell.show_everything(&name, index == 1, window, cx);
+                        })
+                        .unwrap_or_default();
+                });
+        let context = context.map(|label| self.context_button(workspace, label, cx));
         let header = div()
             .flex()
             .flex_row()
@@ -1492,6 +1895,8 @@ impl Shell {
             .h(px(f32::from(DIFF_HEADER)))
             .px(px(f32::from(space::S8)))
             .child(switch)
+            .child(view_switch)
+            .children(context)
             .children(hint.map(|hint| {
                 div()
                     .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
@@ -1620,17 +2025,22 @@ impl Shell {
         } else {
             return false;
         }
+        self.show_focused_tab(window, cx);
+        true
+    }
+
+    /// Brings the panes and the keyboard to the workspace now in focus.
+    fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.sync_top(cx);
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
         } else {
             self.focus_tab(window, cx);
         }
-        true
     }
 
     /// Does what a key press asked of the window.
-    fn carry_out(&mut self, outcome: Outcome, cx: &mut Context<'_, Self>) {
+    fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
@@ -1645,13 +2055,21 @@ impl Shell {
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
             Outcome::Notice(message) => self.notice = Some(message),
+            Outcome::Link(url) => cx.open_url(&url),
+            Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
+            Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
         }
     }
 
     /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
     /// when the key was part of the chord.
-    fn on_leader(&mut self, event: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
-        if self.overlay != Overlay::None || self.controller.palette().is_some() {
+    fn on_leader(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.overlay != Overlay::None {
             return false;
         }
         let key = key_of(&event.keystroke);
@@ -1659,7 +2077,7 @@ impl Shell {
             return false;
         };
         self.notice = None;
-        self.carry_out(outcome, cx);
+        self.carry_out(outcome, window, cx);
 
         true
     }
@@ -1676,37 +2094,34 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.cover == Cover::Gallery
-            && self.controller.palette().is_none()
-            && key.name == "escape"
-        {
+        if self.cover == Cover::Gallery && key.name == "escape" {
             self.cover = Cover::None;
             cx.notify();
             return;
         }
+        if self.controller.prompt().is_some() {
+            self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+            return;
+        }
         if self.overlay == Overlay::Composer
-            && self.controller.palette().is_none()
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
         {
             cx.notify();
             return;
         }
         if self.overlay == Overlay::Review
-            && self.controller.palette().is_none()
             && self.review_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
         }
         if self.overlay == Overlay::Proposals
-            && self.controller.palette().is_none()
             && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
         }
         if let Some(tab) = self.open_tab()
-            && self.controller.palette().is_none()
             && self.tab_key(tab, &key, window, cx)
         {
             cx.notify();
@@ -1720,8 +2135,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.controller.palette().is_none()
-            && self.open_tab().is_none()
+        if self.open_tab().is_none()
             && let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
@@ -1729,22 +2143,43 @@ impl Shell {
             cx.notify();
             return;
         }
+        self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+    }
+
+    /// Gives `key` to the workspace list, and the keyboard to the tab it leaves open.
+    fn press_list(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.notice = None;
+        if self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && let Some(outcome) = self.controller.start_suggested(key, &self.list_state)
+        {
+            self.carry_out(outcome, window, cx);
+            cx.notify();
+            return;
+        }
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
-        let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
+        let outcome = self.controller.press(key, text);
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
             }
         } else {
-            self.carry_out(outcome, cx);
+            self.carry_out(outcome, window, cx);
         }
+        self.follow_cursor();
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()
+            && self.controller.prompt().is_none()
         {
             self.focus_tab(window, cx);
         }
@@ -1773,6 +2208,14 @@ impl Shell {
 
     /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.dialog = if window.has_active_dialog(cx) {
+            Dialog::Open
+        } else {
+            Dialog::Closed
+        };
+        if self.reported && !self.list_has_keyboard(window) {
+            self.controller.stop_peeking();
+        }
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -1789,13 +2232,20 @@ impl Shell {
             window.set_window_title(&title);
             self.title = title;
         }
+        let above = if self.top.is_some() {
+            self.section.top_height
+        } else {
+            0
+        };
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
             pane.resized(Size {
                 width: u32::from(window.viewport_size().width),
                 height: u32::from(window.viewport_size().height)
-                    .saturating_sub(u32::from(DIFF_HEADER)),
+                    .saturating_sub(u32::from(size::TITLE_BAR))
+                    .saturating_sub(u32::from(DIFF_HEADER))
+                    .saturating_sub(u32::from(above)),
             });
         }
     }
@@ -1803,11 +2253,12 @@ impl Shell {
     /// The line above the workspace list: the server's error, or what an empty list is for.
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let empty = self.controller.workspaces().cards().is_empty();
-        let (token, text) = match workspace_list::shown(&self.list_state, empty)? {
-            Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
-            Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
-            Shown::Loading => return None,
-        };
+        let (token, text) =
+            match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
+                Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
+                Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
+                Shown::Loading | Shown::Restoring(_) => return None,
+            };
 
         Some(
             div()
@@ -1824,20 +2275,229 @@ impl Shell {
             && !self.turns_focused()
             && self.overlay == Overlay::None
             && self.cover == Cover::None
-            && self.controller.palette().is_none()
+    }
+
+    fn list_caption(&self) -> Option<String> {
+        view_caption(
+            self.controller.arrangement(),
+            self.controller.workspaces().cards(),
+            self.controller.workspaces().hidden(),
+        )
+    }
+
+    /// Scrolls the list to the card the cursor was just moved to, so its hover card has a card beside it.
+    fn follow_cursor(&self) {
+        if self.controller.peek(true).is_none() {
+            return;
+        }
+        let cursor = self
+            .controller
+            .workspaces()
+            .rows()
+            .iter()
+            .position(|row| matches!(row, Row::Card { selected: true, .. }));
+
+        if let Some(index) = cursor {
+            // the caption is the list's first child when there is one
+            self.list_scroll
+                .scroll_to_item(index.saturating_add(usize::from(self.list_caption().is_some())));
+        }
     }
 
     /// The workspace list; it shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window);
+        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
+
+        let view = workspace_list::View {
+            keyboard,
+            compact: self.controller.compact(),
+            caption: self.list_caption(),
+            grouped: self.controller.arrangement().grouping.is_some(),
+            peek: self.controller.peek(keyboard).filter(|_| !covered),
+            scroll: &self.list_scroll,
+        };
 
         workspace_list::list(
             self.controller.workspaces(),
-            keyboard,
+            self.controller.restore(),
+            &view,
             &self.theme,
-            &list_pointer(cx),
+            &list_pointer(cx, self.listed_pull_requests()),
         )
         .into_any_element()
+    }
+
+    /// The cards' pull requests whose address the PR list holds.
+    fn listed_pull_requests(&self) -> BTreeSet<(String, u64)> {
+        self.controller
+            .workspaces()
+            .cards()
+            .iter()
+            .filter_map(pull_request)
+            .filter(|(repo, number)| self.tabs.url_of(repo, *number).is_some())
+            .map(|(repo, number)| (repo.to_owned(), number))
+            .collect()
+    }
+
+    /// Does what an entry of the context menu of `ws` asked.
+    fn choose(
+        &mut self,
+        ws: &str,
+        action: ob_gui_api::Action,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.notice = None;
+        self.focus_top(false);
+        self.focus_turns(false);
+        let outcome = self.controller.run_on(ws, action);
+        // a removal waits for its second key, which the list must hear, not an overlay
+        let confirms = self.controller.awaiting_confirm();
+        self.carry_out(outcome, window, cx);
+        self.sync_top(cx);
+        if confirms {
+            self.overlay = Overlay::None;
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_pane(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// An editor over the tab of `ws`, on its folder.
+    fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.controller.open_workspace(ws) {
+            return;
+        }
+        self.overlay = Overlay::None;
+        if self.diff_open.remove(ws) {
+            self.diff_return.insert(ws.to_owned());
+        }
+        self.start_editor(ws, (Path::new("."), None), window, cx);
+    }
+
+    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
+        let url = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .and_then(pull_request)
+            .and_then(|(repo, number)| self.tabs.url_of(repo, number));
+        match url {
+            Some(url) => cx.open_url(url),
+            None => self.notice = Some(format!("no pull request address for {ws}")),
+        }
+    }
+
+    fn click_sidebar_toggle(&mut self, cx: &mut Context<'_, Self>) {
+        // the chord's prompt is over once the click drops the chord
+        if self.controller.awaiting_button() {
+            self.notice = None;
+        }
+        self.controller.toggle_sidebar();
+        cx.notify();
+    }
+
+    /// The button that collapses or expands the sidebar, named with the chord that does the same.
+    fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
+        let (icon, action) = if self.controller.collapsed() {
+            (Lucide::PanelLeftOpen, "Expand sidebar")
+        } else {
+            (Lucide::PanelLeftClose, "Collapse sidebar")
+        };
+        let name = self.controller.leader_name().map_or_else(
+            || action.to_owned(),
+            |leader| format!("{action} · {leader} {TOGGLE_SIDEBAR_KEY}"),
+        );
+        let shell = cx.entity().downgrade();
+
+        IconButton::new("sidebar-toggle", icon, name, &self.theme).on_click(move |_, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.click_sidebar_toggle(cx);
+            });
+        })
+    }
+
+    /// The collapsed sidebar. A glyph stands for the error or note the full sidebar would spell out.
+    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
+        let shell = cx.entity().downgrade();
+        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.go_to(ws, window, cx);
+            });
+        });
+        let error = match &self.list_state {
+            ListState::Failed(error) => Some(error),
+            ListState::Loading | ListState::Ready => None,
+        };
+        // the leader chord's prompt is not a failure
+        let note = self
+            .notice
+            .as_ref()
+            .filter(|_| !self.controller.awaiting_button());
+        let problem = error.or(note).map(|message| {
+            let glyph = div().child(
+                Icon::new(Lucide::CircleX)
+                    .with_size(px(f32::from(size::ICON)))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex())),
+            );
+
+            Tooltip::new("rail-problem", message.clone(), glyph, &self.theme)
+        });
+
+        div()
+            .w(px(f32::from(size::RAIL)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .children(problem)
+            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
+                self.controller.workspaces(),
+                &self.theme,
+                &pick,
+                &list_pointer(cx, self.listed_pull_requests()),
+                self.controller.restore(),
+            )))
+            .child(self.sidebar_toggle(cx))
+    }
+
+    /// The expanded sidebar: the workspace list and the lines under it.
+    fn list_column(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
+        div()
+            .w(px(f32::from(self.section.list_width)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .children(self.list_status())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(self.workspace_list(window, cx)),
+            )
+            .children(self.controller.prompt().map(|line| {
+                div()
+                    .px(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::InkBright).hex()))
+                    .child(format!("new workspace <repo> <id>: {line}_"))
+            }))
+            .children(self.list_note())
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .child(self.sidebar_toggle(cx)),
+            )
     }
 
     /// Everything under the title bar: the workspace list, then the top pane over the tab.
@@ -1869,29 +2529,11 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(
-                div()
-                    .w(px(f32::from(self.section.list_width)))
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .children(self.list_status())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_hidden()
-                            .child(self.workspace_list(window, cx)),
-                    )
-                    .children(self.controller.prompt().map(|line| {
-                        div()
-                            .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                            .child(format!("new workspace <repo> <id>: {line}_"))
-                    }))
-                    .children(self.list_note()),
-            )
+            .child(if self.controller.collapsed() {
+                self.rail_column(cx)
+            } else {
+                self.list_column(window, cx)
+            })
             .child(
                 div()
                     .flex_1()
@@ -1927,8 +2569,13 @@ impl Shell {
             .track_focus(&self.focus)
             .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_shortcuts(event, window, cx)
-                    || this.on_leader(event, cx)
+                // an open prompt takes every key, so no chord can carry the keyboard away from it
+                if this.controller.prompt().is_some() {
+                    return;
+                }
+                if this.on_palette_key(event, window, cx)
+                    || this.on_shortcuts(event, window, cx)
+                    || this.on_leader(event, window, cx)
                     || this.on_pane_chord(event, window, cx)
                     || this.on_tab_chord(event, window, cx)
                 {
@@ -1943,10 +2590,10 @@ impl Shell {
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(self.title_bar(cx))
             .child(self.body(window, cx))
+            .child(self.status_bar())
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
-            .children(self.palette_layer())
             .into_any_element()
     }
 }
@@ -1954,7 +2601,7 @@ impl Shell {
 /// A text field that can be open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
-    /// The palette or the new-workspace prompt.
+    /// The new-workspace prompt.
     Popup,
     /// A note on a review chunk.
     Note,
@@ -1975,7 +2622,7 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
 }
 
 /// The key a keystroke names, with the modifiers held.
-fn key_of(keystroke: &gpui::Keystroke) -> Key {
+pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
         (keystroke.modifiers.shift, Modifiers::SHIFT),
@@ -2009,9 +2656,13 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
 
 /// The turns panel beside the top pane, its border on `edge`.
 /// The list's clicks and hovers, sent on to the controller.
-fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
+fn list_pointer(
+    cx: &Context<'_, Shell>,
+    listed: BTreeSet<(String, u64)>,
+) -> workspace_list::Pointer {
     let clicked = cx.entity().downgrade();
     let hovered = clicked.clone();
+    let chosen = clicked.clone();
 
     workspace_list::Pointer {
         toggle: Rc::new(move |block, _, cx| {
@@ -2027,6 +2678,15 @@ fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
                 }
             });
         }),
+        choose: Rc::new(move |ws, action, window, cx| {
+            let chosen = chosen.clone();
+            let ws = ws.to_owned();
+            // the menu gives the keyboard back as it closes, so act after that
+            window.defer(cx, move |window, cx| {
+                let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
+            });
+        }),
+        listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
     }
 }
 
@@ -2072,9 +2732,80 @@ impl Render for Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
+    use ob_gui_api::Workspaces;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[gpui::test]
+    fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let reborrowed = &*window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("ctrl-k");
+        cx.run_until_parked();
+        assert!(shell.read_with(cx, |shell, _| shell.palette.is_some()));
+
+        cx.simulate_input("keyboard shortcuts");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.cover),
+            Cover::Shortcuts
+        );
+
+        // over the shortcuts sheet
+        cx.simulate_keystrokes("ctrl-k");
+        cx.run_until_parked();
+        cx.simulate_input("new");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_input("ab");
+        cx.simulate_keystrokes("alt-s ctrl-k");
+        cx.simulate_input("c");
+
+        assert_eq!(
+            shell.read_with(cx, |shell, _| (
+                shell.cover,
+                shell.controller.prompt().map(str::to_owned)
+            )),
+            (Cover::None, Some("abc".to_owned()))
+        );
+    }
+
+    #[test]
+    fn what_focus_leaves_out_is_counted_in_files_and_lines() {
+        assert_eq!(
+            [hidden_label(1, 1), hidden_label(0, 4)],
+            ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
+        );
+    }
 
     #[test]
     fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {

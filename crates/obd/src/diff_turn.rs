@@ -1,4 +1,5 @@
-//! The turn scope of `GET /view/diff/<ws>`: which trees a turn compares, from the turn record the hook keeps.
+//! The turn scope of `GET /view/diff/<ws>`: which trees a turn compares, from the turn record the
+//! hook keeps.
 
 use std::path::Path;
 
@@ -6,7 +7,6 @@ use ob_action::{DiffHost, DiffView, Failure, Git, RepoTrees, TurnSpan};
 use ob_turn::ring::{self, Trees, Turn};
 use ob_turn::snapshot::{self, Options};
 
-/// The record of one workspace's turns, as the hook left it.
 #[derive(Debug, Default)]
 struct Record {
     /// Oldest first.
@@ -34,7 +34,7 @@ fn clock(at: u64) -> String {
         )
 }
 
-/// The turn `at` names, or the newest when it names none, with its neighbours; `None` when no turn is recorded.
+/// The newest turn when `at` names none, with its neighbours; `None` when no turn is recorded.
 fn span_of(record: &Record, at: Option<u64>) -> Option<TurnSpan> {
     let turns: Vec<u64> = record
         .ring
@@ -56,7 +56,8 @@ fn span_of(record: &Record, at: Option<u64>) -> Option<TurnSpan> {
     })
 }
 
-/// Each repo's trees for the turn of `span`: from its start to its end, or to `now` for the newest turn and one still running.
+/// Trees run from the turn's start to its end, or to `now` for the newest turn and one still
+/// running.
 fn trees_of(
     record: &Record,
     span: &TurnSpan,
@@ -95,7 +96,8 @@ fn trees_of(
         .collect()
 }
 
-/// The diff of the turn `at` names in `ws`, the newest when it names none. A turn with nothing to show carries the reason.
+/// The diff of the turn `at` names in `ws`, the newest when it names none. A turn with nothing to
+/// show carries the reason.
 pub(crate) fn view<G: Git>(
     host: &DiffHost<G>,
     meta: &Path,
@@ -131,10 +133,24 @@ pub(crate) fn view<G: Git>(
             return Ok(noted(Some(span), &note));
         }
     };
-    let note = repos
+    let unread = repos
         .iter()
-        .all(|repo| repo.diff.is_empty())
-        .then(|| "no changes in this turn".to_owned());
+        .map(|repo| repo.error.as_deref())
+        .collect::<Option<Vec<_>>>()
+        .and_then(|errors| errors.first().copied());
+    let note = unread.map_or_else(
+        || {
+            repos
+                .iter()
+                .all(|repo| repo.diff.is_empty() && repo.error.is_none())
+                .then(|| "no changes in this turn".to_owned())
+        },
+        |error| {
+            Some(format!(
+                "cannot compare this turn's trees (pruned from git?): {error}"
+            ))
+        },
+    );
     Ok(DiffView {
         repos,
         turn: Some(span),
@@ -247,6 +263,31 @@ mod tests {
         assert_eq!(
             [read(&start), read(&"0".repeat(40))],
             [(true, None), (false, Some(true))]
+        );
+        let other = root.path().join("w").join("s");
+        std::fs::create_dir_all(&other).expect("repo dir");
+        SystemGit::new(LIMIT)
+            .run(&other, &["init", "-q"], "")
+            .expect("init");
+        std::fs::write(
+            &path,
+            format!(
+                r#"{{"at":5,"trees":{{"r":"{start}","s":"{}"}}}}"#,
+                "0".repeat(40)
+            ),
+        )
+        .expect("record");
+        let both = view(&host, &meta, "w", None).expect("view");
+
+        assert_eq!(
+            (
+                both.repos
+                    .iter()
+                    .map(|repo| (repo.repo.as_str(), repo.error.is_some()))
+                    .collect::<Vec<_>>(),
+                both.note
+            ),
+            (vec![("r", false), ("s", true)], None)
         );
     }
 }

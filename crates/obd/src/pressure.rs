@@ -4,7 +4,7 @@
 //! row start the ladder, one step per cooldown, cheapest first: deprioritise the heaviest low-priority workspaces, pause
 //! the worst workspace politely, stop (SIGSTOP) the worst tree, then kill the worst tree. Calm passes resume one sleeper
 //! at a time, so nothing flaps, and nothing sleeps past `sleepMaxSeconds`. The agent, overbridge, the multiplexer, the
-//! server, orchestration tabs and the top priority class are never victims. Ports `src/pressure.ts`.
+//! server, orchestration tabs and the top priority class are never victims.
 
 use std::collections::HashSet;
 
@@ -371,8 +371,8 @@ fn victims_below(
 
 /// The trees of one workspace that could be victims.
 ///
-/// The topmost heavy tool or benchmark of each tree, plus any other
-/// tree big enough to matter. A check's wrapper (`overbridge check`) is walked through, and goes in `stop_pids`.
+/// The topmost heavy tool or benchmark of each tree, plus any other tree big enough to matter. A
+/// check's wrapper (`overbridge check`) is walked through, and goes in `stop_pids`.
 #[must_use]
 pub fn victims_of(group: &usage::Group, machine: Machine, min_share: f64) -> Vec<Victim> {
     group
@@ -450,9 +450,9 @@ fn all_victims(item: &Candidates<'_>) -> Vec<Victim> {
 
 /// The trees to renice to the lowest priority: one victim of up to three workspaces not yet niced this episode.
 ///
-/// Only
-/// the build trees are niced, never the workspace, since a non-root user cannot lower a nice again and an agent must
-/// keep its class. As in TypeScript's `new Map(...)`, a workspace sits where its first victim ranked and carries its last.
+/// Only the build trees are niced, never the workspace: a non-root user cannot lower a nice again
+/// and an agent must keep its class. As in TypeScript's `new Map(...)`, a workspace sits where its
+/// first victim ranked and carries its last.
 #[must_use]
 pub fn deprioritise_targets(
     item: &Candidates<'_>,

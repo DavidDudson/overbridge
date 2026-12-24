@@ -7,7 +7,7 @@
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
-use crate::controller::{HISTORY_KEYS, OPEN_PALETTE};
+use crate::controller::{HISTORY_KEYS, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY};
 use crate::screens::{SCREENS, key_label};
 
 /// Where keys apply.
@@ -101,10 +101,13 @@ const DIFF: &[Row] = &[
     row(&["N"], "Previous hunk"),
     row(&["]"], "Next file"),
     row(&["["], "Previous file"),
+    row(&["l"], "File list; enter jumps, esc closes"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
     row(&["m"], "Unified or split"),
+    row(&["a"], "Focused or everything"),
+    row(&["c"], "Relaxed context"),
     row(&["v"], "Select lines"),
     row(&["y"], "Copy"),
     row(&["o"], "Edit the file"),
@@ -170,11 +173,28 @@ const PANES: [(Place, &str, &[Row]); 11] = [
     (Place::Composer, "Chat composer", COMPOSER),
 ];
 
-/// One heading of the sheet and its keys, as shown, with what each does.
+/// One row of the sheet.
+pub(crate) struct Binding {
+    /// The first key, as the keymap writes it: what pressing the row means.
+    pub(crate) key: String,
+    /// Every key, as shown.
+    pub(crate) keys: String,
+    pub(crate) does: String,
+}
+
+/// One heading of the sheet and its keys, with what each does.
 pub(crate) struct Group {
     pub(crate) place: Place,
     pub(crate) title: &'static str,
-    pub(crate) rows: Vec<(String, String)>,
+    pub(crate) rows: Vec<Binding>,
+}
+
+fn binding(key: &str, keys: String, does: &str) -> Binding {
+    Binding {
+        key: key.to_owned(),
+        keys,
+        does: does.to_owned(),
+    }
 }
 
 /// A key as the sheet writes it.
@@ -187,7 +207,7 @@ fn shown(key: &str) -> String {
     }
 }
 
-fn pane_row(row: &Row) -> (String, String) {
+fn pane_row(row: &Row) -> Binding {
     let keys = match row.keys {
         [first, .., last] if row.keys.len() > 4 => format!("{first}-{last}"),
         keys => keys
@@ -197,18 +217,35 @@ fn pane_row(row: &Row) -> (String, String) {
             .join(" "),
     };
 
-    (keys, row.does.to_owned())
+    binding(
+        row.keys.first().copied().unwrap_or_default(),
+        keys,
+        row.does,
+    )
 }
 
 fn window(leader: Option<&str>) -> Group {
     let screens = SCREENS
         .iter()
-        .map(|row| (key_label(row.key), row.label.to_owned()));
+        .map(|row| binding(row.key, key_label(row.key), row.label));
     let mut rows: Vec<_> = screens.collect();
-    rows.push((key_label(OPEN_PALETTE), "Command palette".to_owned()));
-    rows.push(("?".to_owned(), "Keyboard shortcuts".to_owned()));
+    rows.push(binding(
+        OPEN_PALETTE,
+        key_label(OPEN_PALETTE),
+        "Command palette",
+    ));
+    rows.push(binding("?", "?".to_owned(), "Keyboard shortcuts"));
     if let Some(leader) = leader {
-        rows.push((key_label(leader), "Then a top button's key".to_owned()));
+        rows.push(binding(
+            leader,
+            key_label(leader),
+            "Then a top button's key",
+        ));
+        rows.push(binding(
+            TOGGLE_SIDEBAR_COMMAND,
+            format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
+            "Collapse or expand the sidebar",
+        ));
     }
 
     Group {
@@ -224,13 +261,13 @@ fn chords() -> Group {
         title: "Panes and tabs",
         rows: CHORDS
             .iter()
-            .map(|chord| (key_label(chord.key), chord.does.to_owned()))
+            .map(|chord| binding(chord.key, key_label(chord.key), chord.does))
             .collect(),
     }
 }
 
 fn list() -> Group {
-    let rows = WORKSPACE_LIST
+    let mut rows: Vec<_> = WORKSPACE_LIST
         .into_iter()
         .zip(action_commands(&WORKSPACE_LIST))
         .map(|(action, command)| {
@@ -239,14 +276,19 @@ fn list() -> Group {
                 .title
                 .strip_suffix(&suffix)
                 .unwrap_or(&command.title);
-            (shown(action.key()), does.to_owned())
+            binding(action.key(), shown(action.key()), does)
         })
         .chain(
             HISTORY_KEYS
                 .iter()
-                .map(|(key, _, does)| (shown(key), (*does).to_owned())),
+                .map(|(key, _, does)| binding(key, shown(key), does)),
         )
         .collect();
+    rows.push(binding(
+        "1",
+        "1-3".to_owned(),
+        "Start a suggested item, with no workspaces",
+    ));
 
     Group {
         place: Place::List,
@@ -409,8 +451,8 @@ mod tests {
                 .next()
                 .map_or_default(|group| group.rows)
         };
-        let has = |rows: &[(String, String)], key: &str, does: &str| {
-            rows.contains(&(key.to_owned(), does.to_owned()))
+        let has = |rows: &[Binding], keys: &str, does: &str| {
+            rows.iter().any(|row| row.keys == keys && row.does == does)
         };
 
         assert!(has(&rows(Place::List, None), "j", "Move down"));

@@ -1,5 +1,212 @@
 {
   "$defs": {
+    "Frees": {
+      "description": "How much work waits on an item.",
+      "properties": {
+        "direct": {
+          "description": "Items it blocks itself.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "Items it blocks itself or through others.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "direct",
+        "total"
+      ],
+      "type": "object"
+    },
+    "ReviewerState": {
+      "examples": [
+        "requested",
+        "approved",
+        "changes",
+        "commented",
+        "reapprove"
+      ],
+      "type": "string"
+    },
+    "WorkChecks": {
+      "examples": [
+        "success",
+        "failure",
+        "pending"
+      ],
+      "type": "string"
+    },
+    "WorkComment": {
+      "description": "An unresolved review comment.",
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "description": "Cut to its first 300 characters.",
+          "type": "string"
+        },
+        "line": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "path",
+        "body"
+      ],
+      "type": "object"
+    },
+    "WorkGuess": {
+      "description": "A \"blocked by\" link read from a description and confirmed by nobody.",
+      "properties": {
+        "id": {
+          "description": "The key of the row guessed to block.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "The words of the description the guess rests on.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "WorkLevel": {
+      "examples": [
+        "initiative",
+        "epic",
+        "task",
+        "subtask"
+      ],
+      "type": "string"
+    },
+    "WorkLink": {
+      "description": "A GitHub issue or PR that is the same ticket as a row.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WorkLinkKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "url"
+      ],
+      "type": "object"
+    },
+    "WorkLinkKind": {
+      "examples": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "WorkPr": {
+      "description": "The pull request of a work item.",
+      "properties": {
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkChecks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the head has no checks."
+        },
+        "conflict": {
+          "description": "The branch cannot be merged as it is.",
+          "type": "boolean"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reviewers": {
+          "description": "People and teams; bots are left out.",
+          "items": {
+            "$ref": "#/$defs/WorkReviewer"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/WorkPrState"
+        },
+        "unresolved": {
+          "description": "The first comment of each unresolved review thread.",
+          "items": {
+            "$ref": "#/$defs/WorkComment"
+          },
+          "type": "array"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "url",
+        "state",
+        "reviewers",
+        "unresolved"
+      ],
+      "type": "object"
+    },
+    "WorkPrState": {
+      "examples": [
+        "open",
+        "draft",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "WorkReviewer": {
+      "description": "One reviewer of a work item's pull request.",
+      "properties": {
+        "at": {
+          "description": "When they last reviewed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "login": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewerState"
+        }
+      },
+      "required": [
+        "login",
+        "state"
+      ],
+      "type": "object"
+    },
     "WorkRow": {
       "description": "One work item of the worklist.",
       "properties": {
@@ -21,8 +228,38 @@
             "null"
           ]
         },
+        "frees": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Frees"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The unfinished items waiting on this one; only served, and absent when none are."
+        },
+        "guesses": {
+          "description": "Guessed blockers; they never change the ranking.",
+          "items": {
+            "$ref": "#/$defs/WorkGuess"
+          },
+          "type": "array"
+        },
         "id": {
           "type": "string"
+        },
+        "initiative": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "initiativeTitle": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "labels": {
           "items": {
@@ -30,11 +267,46 @@
           },
           "type": "array"
         },
+        "level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "links": {
+          "description": "The GitHub issues and PRs joined into this row.",
+          "items": {
+            "$ref": "#/$defs/WorkLink"
+          },
+          "type": "array"
+        },
+        "owner": {
+          "description": "Who holds the item: a GitHub login or a Jira display name. Absent when no one does.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "parent": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkPr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The item's pull request, an open one over a merged one; absent when none is linked."
         },
         "priority": {
           "format": "uint8",

@@ -8,9 +8,10 @@ use ob_action::{Action, DiffView, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
-use ob_gui_diff::{Findings, PatchAction};
+use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
+use ob_proto::gui::DiffNotes;
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -22,15 +23,41 @@ pub(crate) struct Loaded {
     /// The turn the read named.
     at: Option<u64>,
     files: Vec<(PathBuf, FileDiff)>,
+    /// What the noise analysis says of each file, in the same order.
+    focus: Vec<Option<FileFocus>>,
+    repos: Vec<RepoSection>,
     turn: Option<TurnSpan>,
     note: Option<String>,
     /// The review findings held for the workspace.
     held: Vec<HeldMark>,
 }
 
+/// What the analysis says of each parsed file of one repo; nothing for a repo it could not read.
+fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocus>> {
+    let Some(notes) = notes else {
+        return files.iter().map(|_file| None).collect();
+    };
+    let (context, relaxed_context) = (notes.context, notes.relaxed_context);
+    let mut said = notes.files.into_iter();
+    files
+        .iter()
+        .map(|file| {
+            said.next()
+                .filter(|note| note.path == file.path)
+                .map(|note| FileFocus {
+                    note,
+                    context,
+                    relaxed_context,
+                })
+        })
+        .collect()
+}
+
 /// What a read says beside the folders its files came from.
 struct Shown {
     files: Vec<FileDiff>,
+    focus: Vec<Option<FileFocus>>,
+    repos: Vec<RepoSection>,
     turn: Option<TurnSpan>,
     note: Option<String>,
     findings: Findings,
@@ -64,15 +91,28 @@ impl Loader {
             .map_err(|error| hinted(&error))?;
         let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
+        let mut focus = Vec::new();
+        let mut repos = Vec::new();
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);
-            let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
+            let (parsed, error) = match parse_diff(&repo.diff) {
+                Ok(parsed) => (parsed, repo.error),
+                Err(error) => (Vec::new(), Some(error.to_string())),
+            };
+            focus.extend(focus_of(&parsed, repo.notes));
+            repos.push(RepoSection {
+                name: repo.repo,
+                error,
+                files: parsed.len(),
+            });
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
         Ok(Loaded {
             scope: self.scope,
             at: self.at,
             files,
+            focus,
+            repos,
             turn: view.turn,
             note: view.note,
             held: view.held,
@@ -153,6 +193,8 @@ impl Diffs {
         Shown {
             findings: Findings::new(loaded.held).in_repos(repos),
             files,
+            focus: loaded.focus,
+            repos: loaded.repos,
             turn: loaded.turn,
             note: loaded.note,
         }
@@ -170,7 +212,8 @@ impl Diffs {
             .panes
             .entry(workspace.to_owned())
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
-        pane.set_files(shown.files);
+        pane.set_files(shown.files, shown.focus);
+        pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
         pane.describe(shown.turn, shown.note);
         Ok(pane)
@@ -191,7 +234,8 @@ impl Diffs {
         };
         let shown = self.keep_folders(workspace, loader.load()?);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.show(scope, shown.files);
+        pane.show(scope, shown.files, shown.focus);
+        pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
         pane.describe(shown.turn, shown.note);
         Ok(())
@@ -231,8 +275,9 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
             let described = pane.describe(shown.turn, shown.note);
-            let moved = pane.refresh(shown.files);
-            pane.set_findings(shown.findings) || moved || described
+            let moved = pane.refresh(shown.files, shown.focus);
+            let regrouped = pane.set_repos(shown.repos);
+            pane.set_findings(shown.findings) || moved || regrouped || described
         })
     }
 
@@ -279,7 +324,7 @@ impl Diffs {
         let shown = self.read(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.describe(shown.turn, shown.note);
-        pane.refresh_in_place(shown.files);
+        pane.refresh_in_place(shown.files, shown.focus);
         pane.set_findings(shown.findings);
         Ok(())
     }
@@ -308,6 +353,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use ob_gui_api::Pane as _;
+    use ob_gui_diff::ListRow;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -342,7 +388,9 @@ mod tests {
                 .expect("lock")
                 .push(head.lines().next().unwrap_or_default().to_owned());
             let diff = serde_json::json!(DIFF);
-            format!("{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}")
+            format!(
+                "{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}},{{\"repo\":\"sick\",\"diff\":\"\",\"error\":\"boom\"}}]}}"
+            )
         } else if head.starts_with("GET /view/diff/held") {
             let diff = serde_json::json!(DIFF);
             format!(
@@ -418,6 +466,29 @@ mod tests {
                 .map(str::to_owned)
                 .to_vec()
             )
+        );
+    }
+
+    #[test]
+    fn the_file_list_heads_every_repo_of_the_read_with_its_failure() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-repos-{}", std::process::id()));
+        let (mut diffs, _sent) = diffs_on(&dir, "{}");
+        let rows = diffs.open("work").expect("opens").list();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        let headers: Vec<(String, usize, Option<String>)> = rows
+            .into_iter()
+            .filter_map(|row| match row {
+                ListRow::Repo { name, files, error } => Some((name, files, error)),
+                ListRow::File { .. } => None,
+            })
+            .collect();
+        assert_eq!(
+            headers,
+            [
+                ("repo".to_owned(), 1, None),
+                ("sick".to_owned(), 0, Some("boom".to_owned())),
+            ]
         );
     }
 

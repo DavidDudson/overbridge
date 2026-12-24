@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
-use ob_view::read::{Probe, ViewError, look, view, view_with};
+use ob_view::read::{Probe, Settings, ViewError, view, view_with};
 use ob_view::worklist::{Facts, RowClass};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -53,6 +53,22 @@ fn plain(mut view: Value) -> Value {
     view
 }
 
+/// The checks as the PR list stores them, each repo as `owner/name`.
+fn slugged(checks: &Value) -> Result<Value, String> {
+    let mut rows = checks.as_array().ok_or("checks")?.clone();
+
+    for row in &mut rows {
+        let repo = field(row, "repo")?.as_str().ok_or("repo")?;
+        let slug = format!("acme/{repo}");
+
+        row.as_object_mut()
+            .ok_or("row")?
+            .insert("repo".to_owned(), json!(slug));
+    }
+
+    Ok(Value::Array(rows))
+}
+
 fn sidebar_world(meta: &Path) -> Res {
     let input = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
 
@@ -81,17 +97,62 @@ fn sidebar_world(meta: &Path) -> Res {
         put(meta, &format!("context/{ws}.json"), &file)?;
     }
     put(meta, "limits.json", field(&input, "limits")?)?;
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({"at": NOW, "rows": slugged(field(&input, "checks")?)?}),
+    )?;
+    let registry = meta.parent().ok_or("no root")?.join("repos.toml");
 
-    Ok(())
+    fs::write(
+        registry,
+        "[repos.app]\nurl = \"git@github.com:Acme/App.git\"\n",
+    )
+    .map_err(|err| err.to_string())?;
+    put(
+        meta,
+        "inbox/ws1.json",
+        &json!({"events": [{"id": "a"}, {"id": "b", "readAtMs": 1}, {"id": "c"}]}),
+    )?;
+    for (id, record) in field(&input, "records")?.as_object().ok_or("records")? {
+        put(meta, &format!("decorators/{id}.json"), record)?;
+    }
+
+    put_history(meta)
+}
+
+/// Oldest first: only the calls that started count, so the finished one and the torn line are left out.
+fn put_history(meta: &Path) -> Res {
+    let lines = [
+        r#"{"kind":"claude","at":1,"event":"PreToolUse","tool":"Edit"}"#,
+        r#"{"kind":"claude","at":2,"event":"PreToolUse","tool":"Bash","label":"cargo clippy"}"#,
+        r#"{"kind":"claude","at":3,"event":"PostToolUse","tool":"Bash","label":"cargo clippy"}"#,
+        r#"{"kind":"denial","at":4,"source":"guard","tool":"Bash","rule":"guard:x","reason":"x"}"#,
+        r#"{"kind":"claude","at":4,"event":"PreToolUse","tool":"Bash","label":"git push"}"#,
+        r#"{"kind":"claude","at":5,"event":"PreTo"#,
+    ];
+    let dir = meta.join("history");
+
+    fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    fs::write(dir.join("ws1.jsonl"), lines.join("\n")).map_err(|err| err.to_string())
 }
 
 #[test]
 fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
     let dir = temp_dir()?;
+    let meta = dir.path().join(".overbridge");
 
-    sidebar_world(dir.path())?;
+    sidebar_world(&meta)?;
 
-    let mut view = plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?);
+    let config = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+    let built = view_with(&meta, "sidebar", probe, &Settings::of(&config), &|_| {
+        Facts::default()
+    });
+    let mut view = plain(built.map_err(|err| err.to_string())?);
     let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
     let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
 
@@ -161,8 +222,19 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
         }),
     )?;
 
+    // its owner is gone, so it is neither listed nor counted as ahead
+    put(
+        meta,
+        "check-queue/11.json",
+        &json!({"pid": 11, "ws": "ws1", "command": "cargo doc", "queuedAtMs": 0}),
+    )?;
+
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|pid| pid == 9 || pid == 10,
+    };
     let card = field(
-        &get(meta, "sidebar").map_err(|err| err.to_string())?,
+        &view(meta, "sidebar", probe).map_err(|err| err.to_string())?,
         "workspaces",
     )?
     .get(0)
@@ -206,13 +278,17 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
     )?;
 
-    let drawn = view_with(meta, "agent/ws1", probe, &look(&config), &|_| {
+    let drawn = view_with(meta, "agent/ws1", probe, &Settings::of(&config), &|_| {
         Facts::default()
     })
     .map_err(|err| err.to_string())?;
-    let plain = view_with(meta, "agent/ws1", probe, &look(&Value::Null), &|_| {
-        Facts::default()
-    })
+    let plain = view_with(
+        meta,
+        "agent/ws1",
+        probe,
+        &Settings::of(&Value::Null),
+        &|_| Facts::default(),
+    )
     .map_err(|err| err.to_string())?;
     let headline = |view: &Value| -> Result<(String, String), String> {
         let line = field(field(view, "state")?, "headline")?;
@@ -228,6 +304,46 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         ("\"plan waits\"".to_owned(), "\"red\"".to_owned())
     );
     assert_ne!(headline(&plain)?.0, "\"plan waits\"");
+    Ok(())
+}
+
+#[test]
+fn a_pr_with_checks_still_running_waits_on_them_instead_of_heading_its_failure() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(meta, "agent/ws1.json", &json!({"state": "idle", "at": NOW}))?;
+
+    for (status, pending, want) in [
+        ("conflict", true, "run.ci"),
+        ("failing", true, "run.ci"),
+        ("conflict", false, "failure.conflict"),
+        ("failing", false, "failure.ci"),
+    ] {
+        put(
+            meta,
+            "top/ws1.json",
+            &json!({"at": NOW, "links": [{
+                "label": "r#7",
+                "url": "https://github.com/o/r/pull/7",
+                "pr": {"repo": "r", "number": 7, "title": "t", "draft": false, "stack": [], "checksPending": pending},
+                "status": status
+            }]}),
+        )?;
+
+        let shown = get(meta, "sidebar").map_err(|err| err.to_string())?;
+
+        assert_eq!(
+            shown["workspaces"][0]["state"]["headline"]["key"], want,
+            "{status}, pending {pending}"
+        );
+    }
+
     Ok(())
 }
 
@@ -810,12 +926,16 @@ fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
         &json!({"at": 7, "rows": [row("1"), row("2")], "notes": []}),
     )?;
 
-    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|rows| {
-        Facts {
+    let view = view_with(
+        meta,
+        "worklist",
+        probe,
+        &Settings::of(&Value::Null),
+        &|rows| Facts {
             silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
             ..Facts::default()
-        }
-    })
+        },
+    )
     .map_err(|err| err.to_string())?;
     let silenced: Vec<&Value> = field(&view, "rows")?
         .as_array()
@@ -844,19 +964,25 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
         &json!({"at": 7, "rows": [row("web"), row("app")], "notes": []}),
     )?;
 
-    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|_| Facts {
-        classes: vec![
-            Some(RowClass {
-                name: "urgent".to_owned(),
-                rank: 0,
-            }),
-            Some(RowClass {
-                name: "later".to_owned(),
-                rank: 1,
-            }),
-        ],
-        ..Facts::default()
-    })
+    let view = view_with(
+        meta,
+        "worklist",
+        probe,
+        &Settings::of(&Value::Null),
+        &|_| Facts {
+            classes: vec![
+                Some(RowClass {
+                    name: "urgent".to_owned(),
+                    rank: 0,
+                }),
+                Some(RowClass {
+                    name: "later".to_owned(),
+                    rank: 1,
+                }),
+            ],
+            ..Facts::default()
+        },
+    )
     .map_err(|err| err.to_string())?;
     let first = &field(&view, "rows")?[0];
 

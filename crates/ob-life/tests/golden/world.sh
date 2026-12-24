@@ -612,7 +612,10 @@ case "${2:-}" in
     printf 'apps:\n  - id: web\n    start: sleep 60\n    ports: [4100]\n    stop: echo "stop {port}" >> %s/stop.log\n  - id: job\n    start: sleep 61\n    when: feature-branch\n    stop: echo "stop job" >> %s/stop.log\n  - id: idle\n    start: sleep 62\n    stop: echo "stop idle" >> %s/stop.log\n' "$root" "$root" "$root" > "$root/w1/app/overbridge.yml"
     frzcommit overbridge.yml
     for id in web job @browser; do
-      setsid sleep 60 > /dev/null 2>&1 &
+      # job control puts the job in its own group before `&` returns; a stop that runs before the group exists misses it
+      set -m
+      sleep 60 > /dev/null 2>&1 &
+      set +m
       printf '{"pid": %s, "port": 4100, "startedAtMs": 1}\n' "$!" > "$root/w1/.overbridge/apps/app/$id.json"
     done
     ;;

@@ -42,6 +42,16 @@ pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
     /// A line for the pane's message row.
     Note(String),
+    /// How the change stream stands; only the workspace list's threads tell it.
+    Stream(Signal),
+}
+
+/// What the change stream did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Signal {
+    Opened,
+    Frame,
+    Closed,
 }
 
 /// Where the server is, from the environment.
@@ -72,7 +82,13 @@ pub(crate) struct Link {
 /// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
-        || vec![ViewKey::Sidebar],
+        || {
+            vec![
+                ViewKey::Sidebar,
+                ViewKey::Prs(PrKind::Prs),
+                ViewKey::Prs(PrKind::Reviews),
+            ]
+        },
         |ws| {
             vec![
                 ViewKey::Top(ws.to_owned()),
@@ -90,12 +106,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
-        keys.extend([
-            ViewKey::Stats,
-            ViewKey::Worklist,
-            ViewKey::Prs(PrKind::Prs),
-            ViewKey::Prs(PrKind::Reviews),
-        ]);
+        keys.extend([ViewKey::Stats, ViewKey::Worklist]);
     }
 
     keys
@@ -168,8 +179,17 @@ impl Worker {
             .all(|key| self.read(key))
     }
 
+    /// Tells how the change stream stands, for the status bar; false once the window is gone.
+    fn signal(&self, signal: Signal) -> bool {
+        self.ws.is_some() || self.tell(Event::Stream(signal))
+    }
+
     /// Reads again what `update` names; false once the window is gone.
     fn react(&self, update: Update) -> bool {
+        self.signal(Signal::Frame) && self.reread(update)
+    }
+
+    fn reread(&self, update: Update) -> bool {
         match update {
             Update::Hello(_) => true,
             Update::Reload => self.read_all(),
@@ -218,14 +238,19 @@ impl Worker {
             self.daemon.sock(),
             feed,
             &link,
-            &mut || opened.set(true),
+            &mut || {
+                opened.set(true);
+                if !self.signal(Signal::Opened) {
+                    gone.set(true);
+                }
+            },
             &mut |update| {
                 if !gone.get() && !self.react(update) {
                     gone.set(true);
                 }
             },
         );
-        if gone.get() {
+        if gone.get() || !self.signal(Signal::Closed) {
             return None;
         }
         match result {
@@ -399,7 +424,7 @@ mod tests {
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
-        } else if path == "/view/config/gui-views" {
+        } else if path == "/view/config/gui-views" || path.starts_with("/view/prs") {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
         } else {
             let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -439,13 +464,18 @@ mod tests {
         )
         .expect("a socket was named");
 
-        let reads: Vec<_> = (0..2)
-            .map(|_| match link.events.recv_blocking().expect("a read") {
-                Event::Read(key, body) => (key, body),
+        let mut reads = Vec::new();
+        let mut signals = Vec::new();
+        while reads.len() < 2 {
+            match link.events.recv_blocking().expect("an event") {
+                Event::Read(ViewKey::Prs(_), _) => {}
+                Event::Read(key, body) => reads.push((key, body)),
+                Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),
-            })
-            .collect();
+            }
+        }
 
+        assert_eq!(signals, [Signal::Opened, Signal::Frame, Signal::Frame]);
         assert_eq!(
             reads,
             [
@@ -456,6 +486,22 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_server_that_cannot_be_reached_closes_the_stream() {
+        let link = start(
+            None,
+            &Settings {
+                sock: Some(PathBuf::from("/nonexistent/s.sock")),
+            },
+        )
+        .expect("a socket was named");
+
+        assert!(matches!(
+            link.events.recv_blocking(),
+            Ok(Event::Stream(Signal::Closed))
+        ));
     }
 
     /// Answers each connection with the next canned reply and returns the request lines it saw.

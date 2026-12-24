@@ -1,7 +1,8 @@
-//! `obd`: the overbridge daemon. A Rust port of the TS server's single-instance, version-handshake and
-//! `/status` rules (`src/server.ts`, `src/server-net.ts`, `src/version.ts`), run beside it as a sidecar.
+//! `obd`: the overbridge daemon, with the single-instance, version-handshake and `/status` rules;
+//! it runs beside the TS server as a sidecar.
 
-// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in
+// `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod action_run;
@@ -64,7 +65,6 @@ pub mod version;
 mod view_apps;
 mod view_extra;
 mod view_run;
-mod wake_inbox;
 mod wake_live;
 mod wake_run;
 mod watch_facts;

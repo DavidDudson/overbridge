@@ -2,9 +2,8 @@
 //! settings stored in `state.json`.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
@@ -13,10 +12,7 @@ use tmux::{Server, args};
 
 fn fake_self(world: &World) -> Res<String> {
     let path = world.root.join("fake-ob");
-    if !path.exists() {
-        std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
-    }
+    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
 
     Ok(path.to_string_lossy().into_owned())
 }
@@ -193,6 +189,34 @@ fn a_user_only_setting_or_a_bad_pair_is_refused_before_anything_is_written() -> 
     );
     assert_eq!(std::fs::read_to_string(&file)?, before);
     assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+#[test]
+fn keep_launch_restarts_on_the_stored_settings() -> Res<()> {
+    let server = Server::start("keeplaunch");
+    session(&server)?;
+    let world = world("go")?;
+    let first = run(&server, &world, &["relaunch", "w1", "--chrome"])?;
+    assert_eq!((first.code, first.err.as_str()), (0, ""));
+
+    let kept = run(&server, &world, &["relaunch", "w1", "--keep-launch"])?;
+
+    assert_eq!((kept.code, kept.err.as_str()), (0, ""));
+    assert_eq!(
+        state(&world)?["workspaces"]["w1"]["launch"]["args"],
+        json!(["--chrome"])
+    );
+    let mixed = run(
+        &server,
+        &world,
+        &["relaunch", "w1", "--keep-launch", "--no-code-mode"],
+    )?;
+    assert_eq!(
+        (mixed.code, mixed.err.as_str()),
+        (1, "overbridge: --keep-launch takes no launch settings")
+    );
 
     Ok(())
 }

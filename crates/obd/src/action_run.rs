@@ -1,9 +1,10 @@
 //! `POST /v1/action` answered in obd: every mutation a frontend forwards.
 //!
-//! The body is an [`ob_action::Request`]. A refused request never runs; an accepted one runs once per idempotency key
-//! through the installed [`Runner`] (the command line of the action, which the daemon starts with
-//! [`ob_action::LOCAL_VAR`] set so it does not forward back), and its answer is published on the event stream as
-//! `action:<id>`. The route exists only once [`ActionHandle`] is installed, otherwise the TS server answers.
+//! The body is an [`ob_action::Request`]. A refused request never runs; an accepted one runs once
+//! per idempotency key through the installed [`Runner`] (the command line of the action, which the
+//! daemon starts with [`ob_action::LOCAL_VAR`] set so it does not forward back), and its answer is
+//! published on the event stream as `action:<id>`. The route exists only once [`ActionHandle`] is
+//! installed, otherwise the upstream answers.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};

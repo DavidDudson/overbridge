@@ -30,14 +30,18 @@ pub enum Action {
     Refresh,
     Expand,
     Fold,
+    Group,
     Quit,
     Post,
     Approve,
     Dismiss,
+    Edit,
+    Restart,
+    Item,
 }
 
 /// Every binding, in table order; the first key of an action is the one a legend shows.
-const KEYS: [(Action, &[&str]); 28] = [
+const KEYS: [(Action, &[&str]); 32] = [
     (Action::Down, &["j", "down"]),
     (Action::Up, &["k", "up"]),
     (Action::Top, &["g"]),
@@ -62,24 +66,36 @@ const KEYS: [(Action, &[&str]); 28] = [
     (Action::Refresh, &["r"]),
     (Action::Expand, &[" "]),
     (Action::Fold, &["c"]),
+    (Action::Group, &["b"]),
     (Action::Quit, &["q", "ctrl-c"]),
     (Action::Post, &["P"]),
     (Action::Approve, &["A"]),
     (Action::Dismiss, &["X"]),
+    (Action::Edit, &["e"]),
+    (Action::Restart, &["R"]),
+    (Action::Item, &["i"]),
 ];
 
 /// What the workspace list supports, in legend order.
-pub const WORKSPACE_LIST: [Action; 11] = [
+pub const WORKSPACE_LIST: [Action; 19] = [
     Action::Down,
     Action::Up,
     Action::Top,
     Action::Bottom,
     Action::Enter,
+    Action::Item,
     Action::New,
+    Action::Edit,
+    Action::Open,
+    Action::Restart,
     Action::Delete,
     Action::Freeze,
     Action::Expand,
     Action::Fold,
+    Action::Sort,
+    Action::Source,
+    Action::View,
+    Action::Group,
     Action::Quit,
 ];
 
@@ -122,10 +138,14 @@ impl Action {
             | Self::Refresh
             | Self::Expand
             | Self::Fold
+            | Self::Group
             | Self::Quit
             | Self::Post
             | Self::Approve
-            | Self::Dismiss => None,
+            | Self::Dismiss
+            | Self::Edit
+            | Self::Restart
+            | Self::Item => None,
         }
     }
 }
@@ -195,8 +215,13 @@ mod tests {
             ("n", Some(Action::New)),
             (" ", Some(Action::Expand)),
             ("c", Some(Action::Fold)),
-            ("o", None),
-            ("v", None),
+            ("s", Some(Action::Sort)),
+            ("f", Some(Action::Source)),
+            ("v", Some(Action::View)),
+            ("b", Some(Action::Group)),
+            ("o", Some(Action::Open)),
+            ("R", Some(Action::Restart)),
+            ("i", Some(Action::Item)),
             ("zz", None),
         ];
         for (key, expect) in cases {

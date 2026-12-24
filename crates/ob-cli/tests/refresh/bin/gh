@@ -5,6 +5,12 @@ case "$1 $2" in
   echo tester
   ;;
 "api graphql")
+  case "$*" in
+    *":issue(number:"*"){projectItems"*)
+      echo '{"data":{"repository":{}}}'
+      exit 0
+      ;;
+  esac
   name=
   after=
   for a in "$@"; do
@@ -13,12 +19,22 @@ case "$1 $2" in
       after=*) after="${a#after=}" ;;
     esac
   done
+  case "$*" in
+  *"fragment I on Issue"* | *pullRequests\(states*)
+    f="$replies/facts-$name.json"
+    if [ -f "$f" ]; then cat "$f"; else echo '{"data":{"repository":{}}}'; fi
+    exit 0
+    ;;
+  esac
   f="$replies/graphql-$name${after:+-$after}.json"
   if [ ! -f "$f" ]; then
     printf 'HTTP 502: Bad Gateway\nsecond line\n' >&2
     exit 1
   fi
   cat "$f"
+  ;;
+"pr list")
+  echo '[]'
   ;;
 "project item-list")
   f="$replies/project-$5-$3.json"

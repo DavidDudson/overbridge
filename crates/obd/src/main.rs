@@ -169,22 +169,19 @@ async fn main() -> anyhow::Result<ExitCode> {
         },
     );
     let sessions = sessions.with_rebuild(obd::rebuilder(&cfg.root));
-    let taken = sessions.adopt_held();
-    if taken > 0 {
-        tracing::info!(taken, "took over agents a previous obd left running");
-    }
+    // listed before the socket answers, so no request can start an agent beside one a holder still runs
+    let held = sessions.begin_restore();
     daemon.core().set_sessions(sessions);
     if !cli.action_arg.is_empty() {
         daemon
             .core()
             .set_actions(action_host(&cfg.root, cli.action_arg));
     }
-    if let Some(sessions) = daemon.core().sessions()
-        && let Err(err) =
-            sessions.serve_wire(&obd::files::meta_dir(&cfg.root).join(ob_pty::SOCKET_NAME))
-    {
-        tracing::warn!(error = %err, "the session socket is not served; GUI terminals cannot attach");
-    }
+    tokio::spawn(restore_sessions(
+        daemon.core(),
+        held,
+        obd::files::meta_dir(&cfg.root).join(ob_pty::SOCKET_NAME),
+    ));
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
     let gui_watch = {
@@ -197,7 +194,8 @@ async fn main() -> anyhow::Result<ExitCode> {
     };
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
     let receiver = obd::webhook_run::start_for(&cfg).await;
-    // after the socket is serving: reading the token spawns `gh`, and the route stays with the TS server until this is done
+    // after the socket is serving: reading the token spawns `gh`, and the route stays with the
+    // upstream until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));
     let mut term = signal(SignalKind::terminate())?;
     let mut int = signal(SignalKind::interrupt())?;
@@ -216,6 +214,38 @@ async fn main() -> anyhow::Result<ExitCode> {
     apps_watch.abort();
     drop(gui_watch);
     Ok(ExitCode::SUCCESS)
+}
+
+/// Take over the held agents behind the serving socket, telling the frontends each step, then serve the session wire.
+async fn restore_sessions(
+    core: std::sync::Arc<obd::handler::Core>,
+    held: Vec<ob_pty::holder::Listed>,
+    wire: std::path::PathBuf,
+) {
+    let Some(sessions) = core.sessions().cloned() else {
+        return;
+    };
+    let (handle, events) = (sessions.clone(), std::sync::Arc::clone(&core));
+    let restored = tokio::task::spawn_blocking(move || {
+        handle.restore_held(&held, || {
+            events.events().publish("sidebar");
+        })
+    })
+    .await;
+    let taken = match restored {
+        Ok(taken) => taken,
+        // the take-over stays open, so no request can start a second agent beside a held one
+        Err(error) => {
+            tracing::error!(%error, "the take-over failed; restart obd to retry it");
+            return;
+        }
+    };
+    if taken > 0 {
+        tracing::info!(taken, "took over agents a previous obd left running");
+    }
+    if let Err(err) = sessions.serve_wire(&wire) {
+        tracing::warn!(error = %err, "the session socket is not served; GUI terminals cannot attach");
+    }
 }
 
 /// Host language servers when the root config turns `lsp.enabled` on. A section that does not load leaves them off.

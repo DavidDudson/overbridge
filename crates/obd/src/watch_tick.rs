@@ -1,12 +1,13 @@
-//! One watch tick (`watchTick` in `src/watch-run.ts`).
+//! One watch tick.
 //!
 //! Enroll the workspaces that finished and the PRs on the @prs list, remove
 //! the idle ones, fire each entry's triggers and nudge idle workspaces whose PR has needs. Every rule is `ob-watch`'s; this
 //! module is the order they run in and the state edits between them, over a [`WatchPort`] that holds every read and effect, so a
 //! tick is tested with fakes.
 //!
-//! `State.watching` iterates by key here (`BTreeMap`), where TypeScript iterates in insertion order: when one workspace holds
-//! two entries with a trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, which goes first can differ.
+//! `State.watching` iterates by key (`BTreeMap`): when one workspace holds two entries with a
+//! trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, key order decides
+//! which goes first.
 
 use crate::pass;
 use ob_fs::inbox::WakeClass;
@@ -18,7 +19,7 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
-    DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
+    Cause, DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
     WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
     find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of,
     mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
@@ -34,7 +35,7 @@ pub const WATCH_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
 /// How long after a fire a missing agent pane still counts as starting.
 pub const AGENT_START_GRACE_MS: u64 = 5 * 60_000;
 
-/// Most workspaces a tick recreates for PRs that have none, so a first start with many conflicting PRs does not open them all
+/// Most workspaces a tick recreates for PRs that have none, so many conflicting PRs do not all open
 /// at once.
 pub const MAX_RESPAWNS_PER_TICK: usize = 2;
 
@@ -166,13 +167,18 @@ pub trait WatchActs {
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered.
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure>;
+    fn deliver(
+        &mut self,
+        entry: &WatchEntry,
+        prompt: &str,
+        causes: &[Cause],
+    ) -> Result<String, pass::Failure>;
     /// Put `prompt` in the inbox of the live agent of `ws`; never reopens a tab or recreates a workspace.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered to the agent.
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure>;
+    fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure>;
 }
 
 /// What one tick reads and does; tests fake every part.
@@ -332,8 +338,9 @@ struct Tick<'a, Param> {
 }
 
 impl<Param: WatchPort> Tick<'_, Param> {
-    /// The task for `triggers` on `slug#pr`, with a digest of the held context bundle when it is of the head the trigger fired on
-    /// and was read since the PR last changed (an older one would describe threads and failures that no longer apply).
+    /// The task for `triggers` on `slug#pr`. It digests the held context bundle only when that is
+    /// of the fired head and was read since the PR last changed (an older one would describe stale
+    /// threads and failures).
     fn task_for(&self, triggers: &[Trigger], row: &PrFacts, layer: Option<&TaskLayer>) -> String {
         let digest = row
             .head
@@ -906,7 +913,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
         let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
         let now_iso = iso_ms(now);
-        let outcome = match self.port.deliver(entry, &prompt) {
+        let causes = ob_watch::causes_of_triggers(triggers, &entry.slug, entry.pr);
+        let outcome = match self.port.deliver(entry, &prompt, &causes) {
             Ok(outcome) => {
                 self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
                 outcome

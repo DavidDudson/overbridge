@@ -148,6 +148,25 @@
       ],
       "type": "object"
     },
+    "RecentTool": {
+      "description": "One tool call an agent made, newest first in a list.",
+      "properties": {
+        "label": {
+          "description": "The program and subcommand of a shell call, or the skill; absent for other tools.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "type": "object"
+    },
     "RepoClaim": {
       "description": "One repo a workspace has claimed.",
       "properties": {
@@ -156,6 +175,20 @@
             "string",
             "null"
           ]
+        },
+        "ci": {
+          "description": "The PR's check rollup, such as `success` or `failure`; absent when the PR list does not know it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failing": {
+          "description": "The names of the failing checks.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "pr": {
           "format": "uint64",
@@ -171,6 +204,77 @@
       },
       "required": [
         "repo"
+      ],
+      "type": "object"
+    },
+    "Restore": {
+      "description": "How far the server is in taking over the running agents.",
+      "properties": {
+        "current": {
+          "description": "The workspace whose agent is being attached.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "done": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending": {
+          "description": "The workspaces still to attach, the current one first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
+      ],
+      "type": "object"
+    },
+    "RowDecor": {
+      "description": "One workspace's decorator sort values and groups, each by decorator id.",
+      "properties": {
+        "group": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "sort": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "SidebarDecorator": {
+      "description": "A configured decorator of the workspaces list.",
+      "properties": {
+        "groups": {
+          "description": "The order its group view lists the groups in; groups it does not name follow.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -194,6 +298,17 @@
           ],
           "description": "Absent without a fresh reading."
         },
+        "decor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowDecor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the root config's decorators last said of it; absent when none gave a sort or a group."
+        },
         "group": {
           "description": "The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.",
           "type": [
@@ -204,8 +319,24 @@
         "iceboxed": {
           "type": "boolean"
         },
+        "inboxUnread": {
+          "description": "Inbox events nobody has read; zero is left out.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "item": {
           "description": "The work item's id, such as `#12` or `ENG-12`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "itemUrl": {
+          "description": "Where the work item opens in a browser.",
           "type": [
             "string",
             "null"
@@ -220,6 +351,13 @@
               "type": "null"
             }
           ]
+        },
+        "recentTools": {
+          "description": "The last few tool calls, newest first.",
+          "items": {
+            "$ref": "#/$defs/RecentTool"
+          },
+          "type": "array"
         },
         "repos": {
           "items": {
@@ -565,6 +703,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /gui/sidebar`: every workspace the sidebar lists, in its order.",
   "properties": {
+    "decorators": {
+      "description": "The configured decorators, in config order.",
+      "items": {
+        "$ref": "#/$defs/SidebarDecorator"
+      },
+      "type": "array"
+    },
     "limits": {
       "anyOf": [
         {
@@ -575,6 +720,17 @@
         }
       ],
       "description": "Absent when neither window is known."
+    },
+    "restore": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Restore"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Present only while the server is still taking over the agents a previous one left running."
     },
     "serverVersion": {
       "description": "The server's version; absent from a server that predates it.",

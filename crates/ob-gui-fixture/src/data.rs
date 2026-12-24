@@ -306,6 +306,20 @@ fn header_cards(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", cards);
 }
 
+/// The groups list with the first two agents that need the user still to be attached to.
+fn restoring(views: &mut Views) {
+    groups(views);
+    let pending: Vec<Value> = rows(&views.sidebar, "workspaces")
+        .iter()
+        .filter_map(|row| row.get("ws").cloned())
+        .take(2)
+        .collect();
+    let restore = json!({
+        "done": 13, "total": 15, "current": pending.first(), "pending": pending,
+    });
+    set(&mut views.sidebar, "restore", restore);
+}
+
 fn reply(body: &Value) -> Reply {
     Reply {
         status: 200,
@@ -411,6 +425,8 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
+        Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
+        Scenario::Restoring => restoring(&mut views),
         Scenario::Headers => {
             header_cards(&mut views);
             let mut served = serve(&views);

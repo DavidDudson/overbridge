@@ -1,7 +1,8 @@
 //! `send <workspace> <text>`: put a message in a workspace's inbox, which its agent's hooks deliver.
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_fs::inbox::Notice;
+use ob_inbox::push;
 
 use crate::Ctx;
 use crate::failure::Failure;

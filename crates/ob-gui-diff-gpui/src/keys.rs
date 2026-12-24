@@ -36,6 +36,10 @@ pub enum Command {
     ExpandAll,
     /// Switch between split and inline.
     ToggleMode,
+    /// Switch between the focused view and everything.
+    ToggleEverything,
+    /// Switch the focused view between context and relaxed context.
+    ToggleRelaxed,
     /// Start or end a selection.
     Select,
     /// Copy the selection.
@@ -52,6 +56,8 @@ pub enum Command {
     OlderTurn,
     /// Show the turn after the one shown.
     NewerTurn,
+    /// Open the file list.
+    Files,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -130,11 +136,14 @@ pub fn command(key: &Key) -> Option<Command> {
         ("z", false, true) => Command::FoldAll,
         ("e", false, false) => Command::ExpandAll,
         ("m", false, false) => Command::ToggleMode,
+        ("a", false, false) => Command::ToggleEverything,
+        ("c", false, false) => Command::ToggleRelaxed,
         ("v", false, false) => Command::Select,
         ("y", false, false) => Command::Copy,
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
+        ("l", false, false) => Command::Files,
         // a shifted bracket arrives as itself with shift, or as the brace it types
         ("[", false, true) | ("{", false, _) => Command::OlderTurn,
         ("]", false, true) | ("}", false, _) => Command::NewerTurn,
@@ -176,9 +185,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             };
             state.set_mode(other, height);
         }
+        Command::ToggleEverything => state.toggle_everything(height),
+        Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
-        // the pane holds the scope and the turn, so it answers these itself
-        Command::SwitchScope | Command::OlderTurn | Command::NewerTurn => {}
+        // the pane holds the scope, the turn and the file list, so it answers these itself
+        Command::SwitchScope | Command::OlderTurn | Command::NewerTurn | Command::Files => {}
         Command::Copy => {
             let text = state.selected_text();
             return if text.is_empty() {

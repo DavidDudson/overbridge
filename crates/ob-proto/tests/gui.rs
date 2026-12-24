@@ -1,5 +1,5 @@
-//! The GUI fixtures in `proto/fixtures/gui` (frozen from `src/gui-model.ts`, edited by hand since) must parse as
-//! the Rust view models and write back unchanged.
+//! The hand-edited GUI fixtures in `proto/fixtures/gui` must parse as the Rust view models and write back
+//! unchanged.
 
 use ob_proto::gui::{
     Agent, Apps, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork, Proposals, Prs, Requests,

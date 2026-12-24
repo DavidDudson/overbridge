@@ -31,9 +31,48 @@
         "parent": "app#1",
         "epic": "app#1",
         "epicTitle": "epic",
+        "level": "task",
+        "initiative": "3",
+        "initiativeTitle": "Payouts",
+        "links": [
+          {
+            "kind": "pr",
+            "id": "app#9",
+            "url": "https://example.test/9"
+          }
+        ],
+        "guesses": [
+          {
+            "id": "app#4",
+            "quote": "after #4"
+          }
+        ],
         "priority": 0,
         "type": "Story",
-        "updatedAt": "2026-01-05T00:00:00Z"
+        "updatedAt": "2026-01-05T00:00:00Z",
+        "owner": "dee",
+        "pr": {
+          "number": 12,
+          "url": "https://example.test/pull/12",
+          "state": "open",
+          "checks": "failure",
+          "conflict": true,
+          "reviewers": [
+            {
+              "login": "sam",
+              "state": "reapprove",
+              "at": "2026-01-05T00:00:00Z"
+            }
+          ],
+          "unresolved": [
+            {
+              "author": "sam",
+              "path": "src/lib.rs",
+              "line": 31,
+              "body": "Should timeouts have their own label?"
+            }
+          ]
+        }
       }
     ],
     "notes": [

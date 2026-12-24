@@ -2,7 +2,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _};
-use gpui::{SharedString, Styled as _, div, px, rgb};
+use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Activity, Card, Priority, Theme, Token};
@@ -28,9 +28,9 @@ const PRIORITIES: [(&str, Lucide, bool); 6] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PriorityMark {
-    icon: Lucide,
-    ink: Token,
-    name: String,
+    pub(crate) icon: Lucide,
+    pub(crate) ink: Token,
+    pub(crate) name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,10 +48,12 @@ pub(crate) struct CardLook {
     ask: Option<String>,
     /// The lifecycle bar; empty when the server does not know it.
     bar: Vec<(StageGroup, Segment)>,
+    /// The server has not attached to the agent yet, so the plate shows that instead of a state.
+    attaching: bool,
 }
 
 /// `text` on one line: the card's lines are cut, never wrapped, and a server or agent wrote them.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
@@ -70,7 +72,7 @@ fn plate_of(card: &Card) -> PlateState {
     }
 }
 
-fn priority_of(priority: &Priority) -> PriorityMark {
+pub(crate) fn priority_of(priority: &Priority) -> PriorityMark {
     let (icon, strong) = PRIORITIES
         .iter()
         .find(|(name, ..)| name.eq_ignore_ascii_case(&priority.name))
@@ -120,6 +122,10 @@ const fn inks(plate: PlateState) -> (Token, Token) {
 }
 
 impl CardLook {
+    pub(crate) const fn plate(&self) -> PlateState {
+        self.plate
+    }
+
     pub(crate) fn of(card: &Card) -> Self {
         let face = &card.face;
         let plate = plate_of(card);
@@ -131,7 +137,11 @@ impl CardLook {
                 let headline = face.detail.as_deref().unwrap_or_default();
                 (one_line(headline), headline_ink)
             });
-        let needs_you = card.block.as_deref() == Some(first_open());
+        // the block is a decorator's group while the list is grouped, so the state group says it first
+        let needs_you = card.group.as_deref().and_then(Group::from_key).map_or_else(
+            || card.block.as_deref() == Some(first_open()),
+            |group| group.block().label() == first_open(),
+        );
 
         Self {
             plate,
@@ -147,11 +157,28 @@ impl CardLook {
                 .progress
                 .as_ref()
                 .map_or_else(Vec::new, |progress| segments(&progress.cells)),
+            attaching: false,
+        }
+    }
+
+    /// The quiet look of a card while the server attaches to its agent: what names it, and nothing of its state.
+    pub(crate) fn attaching(card: &Card) -> Self {
+        Self {
+            plate: PlateState::Idle,
+            priority: None,
+            title_ink: Token::InkMuted,
+            detail: "Attaching to agent".to_owned(),
+            detail_ink: Token::InkMuted,
+            tasks: None,
+            ask: None,
+            bar: Vec::new(),
+            attaching: true,
+            ..Self::of(card)
         }
     }
 }
 
-const fn segment_token(segment: Segment) -> Token {
+pub(crate) const fn segment_token(segment: Segment) -> Token {
     match segment {
         Segment::NotReached => Token::Line,
         Segment::Done => Token::StatusDone,
@@ -195,19 +222,43 @@ fn track(bar: &[(StageGroup, Segment)], theme: &Theme) -> impl IntoElement {
 pub(crate) struct Marks {
     pub(crate) selected: bool,
     pub(crate) ringed: bool,
+    /// Drawn on one row: the plate, the item (the title with none) and the lifecycle bar.
+    pub(crate) compact: bool,
 }
 
-pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
-    let group = SharedString::from(format!("workspace-card-{ws}"));
+/// One line of a card in `token`'s ink; every line brightens under the pointer.
+fn line(group: &SharedString, token: Token, theme: &Theme) -> Div {
     let bright = ink(theme, Token::InkBright);
-    let hull = ink(theme, Token::Hull);
-    // Every line brightens under the pointer.
-    let line = |token| {
-        div()
-            .min_w_0()
-            .text_color(ink(theme, token))
-            .group_hover(group.clone(), move |style| style.text_color(bright))
-    };
+
+    div()
+        .min_w_0()
+        .text_color(ink(theme, token))
+        .group_hover(group.clone(), move |style| style.text_color(bright))
+}
+
+/// The one row of a compact card.
+fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .child(
+            line(group, look.title_ink, theme)
+                .flex_1()
+                .truncate()
+                .child(look.item.clone().unwrap_or_else(|| look.title.clone())),
+        )
+        .when(!look.bar.is_empty(), |row| {
+            row.child(track(&look.bar, theme))
+        })
+}
+
+/// The title, status and question rows of a card drawn in full.
+fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> Div {
+    let line = |token| line(group, token, theme);
+    let bright = ink(theme, Token::InkBright);
     let priority = look.priority.map(|mark| {
         let icon = Icon::new(mark.icon)
             .with_size(px(f32::from(size::PRIORITY_ICON)))
@@ -257,13 +308,38 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
             .text_color(bright)
             .child(ask)
     });
-    let height = if third.is_some() {
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(f32::from(space::S4)))
+        .child(first)
+        .child(second)
+        .children(third)
+}
+
+pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
+    let group = SharedString::from(format!("workspace-card-{ws}"));
+    let hull = ink(theme, Token::Hull);
+    let tall = look.ask.is_some();
+    let height = if marks.compact {
+        size::CARD_COMPACT
+    } else if tall {
         size::CARD_TALL
     } else {
         size::CARD
     };
+    let plate = look.plate;
+    let attaching = look.attaching;
+    let body = if marks.compact {
+        compact_body(&look, &group, theme)
+    } else {
+        full_body(ws, look, &group, theme)
+    };
     let face = div()
-        .group(group.clone())
+        .group(group)
         .flex()
         .flex_none()
         .items_center()
@@ -280,18 +356,12 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                     .hover(move |style| style.bg(hull))
             }
         })
-        .child(StatePlate::new(theme, look.plate))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(f32::from(space::S4)))
-                .child(first)
-                .child(second)
-                .children(third),
-        );
+        .child(if attaching {
+            StatePlate::new(theme, plate).icon(Lucide::Ellipsis)
+        } else {
+            StatePlate::new(theme, plate)
+        })
+        .child(body);
     let ring = marks.ringed.then(|| ink(theme, Token::Focus).into());
 
     ringed_field(face, ring).into_any_element()
@@ -316,6 +386,8 @@ mod tests {
             face,
             block: Some(block.to_owned()),
             tasks: None,
+            since: None,
+            background: false,
         }
     }
 
@@ -324,9 +396,31 @@ mod tests {
     }
 
     #[test]
+    fn an_attaching_card_names_the_workspace_and_nothing_of_its_state() {
+        let card = Card {
+            tasks: Some("2 left".to_owned()),
+            ..workspace("working", "active", Face::default())
+        };
+
+        let look = CardLook::attaching(&card);
+
+        assert_eq!(
+            (
+                look.title.as_str(),
+                look.detail.as_str(),
+                look.plate,
+                look.tasks
+            ),
+            ("ws1", "Attaching to agent", PlateState::Idle, None)
+        );
+    }
+
+    #[test]
     fn a_card_carries_its_task_counts() {
         let card = Card {
             tasks: Some("2 left".to_owned()),
+            since: None,
+            background: false,
             ..workspace("working", "active", Face::default())
         };
 
@@ -378,16 +472,28 @@ mod tests {
     #[test]
     fn only_a_card_that_needs_you_shows_its_question() {
         let cases = [
-            ("needs you", Some("Keep it?"), Some("Keep it?")),
-            ("needs you", None, None),
-            ("active", Some("Keep it?"), None),
+            (
+                "waiting-for-input",
+                "needs you",
+                Some("Keep it?"),
+                Some("Keep it?"),
+            ),
+            ("waiting-for-input", "needs you", None, None),
+            ("burning-tokens", "active", Some("Keep it?"), None),
+            // under a decorator's group the block is not a state one
+            (
+                "waiting-for-input",
+                "web",
+                Some("Keep it?"),
+                Some("Keep it?"),
+            ),
         ];
-        for (block, ask, want) in cases {
+        for (group, block, ask, want) in cases {
             let face = Face {
                 ask: ask.map(str::to_owned),
                 ..Face::default()
             };
-            let look = CardLook::of(&workspace("waiting-for-input", block, face));
+            let look = CardLook::of(&workspace(group, block, face));
 
             assert_eq!(look.ask.as_deref(), want, "{block}");
         }

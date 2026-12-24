@@ -206,9 +206,17 @@ mod tests {
             parent: None,
             epic: None,
             epic_title: None,
+            level: None,
+            initiative: None,
+            initiative_title: None,
+            links: Vec::new(),
+            guesses: Vec::new(),
             priority: None,
             kind: None,
             updated_at: String::new(),
+            owner: None,
+            pr: None,
+            frees: None,
             ranking: None,
         }
     }
