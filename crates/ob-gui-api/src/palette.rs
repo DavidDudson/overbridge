@@ -63,5 +63,8 @@ const fn title_of(action: Action) -> &'static str {
         Action::Post => "Post",
         Action::Approve => "Approve",
         Action::Dismiss => "Dismiss",
+        Action::Edit => "Open in editor",
+        Action::Restart => "Restart agent",
+        Action::Item => "Open item link",
     }
 }

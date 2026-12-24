@@ -116,10 +116,8 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 - Every run ends with a dedupe and drops the policy exceptions that no longer apply (Phase 5, step 2), so the tree never needs a dedupe item of its own.
 - Respect `loop-item`'s two stops, the scope gate and plan approval (the latter skipped under `loop.approve: auto`), and the registry-access rule for installs.
 
-## Humanizer pass
+## Published text
 
-`ext: prose`: use `ext.prose` from `skill begin` if present (passes over the text you publish).
+`ext: prose`: use `ext.prose` from `skill begin` if present (rules for the text you publish).
 
-If the `humanizer` skill is installed, run it over the item body and the PR description before publishing, and publish the result rather than your draft. This applies to edits as well as new text. After the write, read the text back (`gh issue view`, `jira issue view`, `gh pr view`) and confirm what landed matches what you sent. A write can silently drop a section.
-
-Commit messages and code comments are exempt.
+Write the item body and the PR description by the `writing` skill (`../writing/SKILL.md`), edits included. After the write, read the text back (`gh issue view`, `jira issue view`, `gh pr view`) and confirm what landed matches what you sent. A write can silently drop a section.

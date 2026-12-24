@@ -6,7 +6,9 @@ use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
-use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
+use ob_gui_views::{
+    ActionCall, button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+};
 use ob_proto::gui::{RowDecor, Sidebar, Top};
 
 use crate::changes::{Change, States};
@@ -30,6 +32,10 @@ pub(crate) enum Outcome {
     Notice(String),
     /// A web address the shell opens in the browser.
     Link(String),
+    /// Open an editor on this workspace's folder.
+    Editor(String),
+    /// Open the pull request of this workspace in the browser.
+    PullRequest(String),
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -478,7 +484,7 @@ impl Controller {
             self.workspaces.toggle_fold();
         } else if action == Action::Enter {
             self.workspaces.open_selected();
-        } else if action == Action::Open {
+        } else if action == Action::Item {
             return self.open_item();
         } else if action == Action::New {
             self.prompt = Some(String::new());
@@ -488,6 +494,12 @@ impl Controller {
             return self.freeze();
         } else if action == Action::Delete {
             return self.kill();
+        } else if action == Action::Restart {
+            return self.restart();
+        } else if action == Action::Edit {
+            return self.on_selected(Outcome::Editor);
+        } else if action == Action::Open {
+            return self.on_selected(Outcome::PullRequest);
         } else {
             self.change_view(action);
         }
@@ -510,6 +522,35 @@ impl Controller {
                 || Outcome::Notice(format!("no item link for {}", card.ws)),
                 |url| Outcome::Link(url.to_owned()),
             )
+    }
+
+    /// Runs `action` on the card of `ws`, as its key does on the selected card.
+    pub(crate) fn run_on(&mut self, ws: &str, action: Action) -> Outcome {
+        self.armed_kill = None;
+        if !self.workspaces.point_at(ws) {
+            return Outcome::Idle;
+        }
+        self.run(action)
+    }
+
+    pub(crate) const fn awaiting_confirm(&self) -> bool {
+        self.armed_kill.is_some()
+    }
+
+    fn on_selected(&self, outcome: fn(String) -> Outcome) -> Outcome {
+        self.workspaces
+            .selected()
+            .map_or(Outcome::Idle, |card| outcome(card.ws.clone()))
+    }
+
+    fn restart(&self) -> Outcome {
+        let Some(card) = self.workspaces.selected() else {
+            return Outcome::Idle;
+        };
+        if card.iceboxed {
+            return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
+        }
+        Outcome::Act(relaunch_call(&card.ws))
     }
 
     /// The keys that change how the list is drawn; any other action does nothing.
@@ -569,10 +610,12 @@ mod tests {
 
     use ob_browser::{Backing, SlotAction};
     use ob_gui_api::{
-        Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
+        Action, Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
     };
-    use ob_gui_views::{button_press_call, icebox_call, kill_call, start_call, thaw_call};
+    use ob_gui_views::{
+        button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+    };
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
@@ -658,18 +701,18 @@ mod tests {
     }
 
     #[test]
-    fn o_opens_the_item_of_the_shown_card_and_only_a_web_address() -> Result<(), String> {
+    fn i_opens_the_item_of_the_shown_card_and_only_a_web_address() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         controller.apply_sidebar(&read(&[("a", "waiting-for-input")]))?;
         press(&mut controller, "g", Modifiers::NONE, None);
-        let web = press(&mut controller, "o", Modifiers::NONE, None);
+        let web = press(&mut controller, "i", Modifiers::NONE, None);
         let cases = [None, Some("file:///etc/passwd")];
         let refused = cases.map(|url| {
             let mut card = self::controller().workspaces().cards().first().cloned()?;
             card.face.item_url = url.map(str::to_owned);
             let mut other = Controller::new(Workspaces::new(vec![card]), Vec::new(), true);
 
-            Some(press(&mut other, "o", Modifiers::NONE, None))
+            Some(press(&mut other, "i", Modifiers::NONE, None))
         });
         let none = Some(Outcome::Notice("no item link for a".to_owned()));
 
@@ -681,6 +724,32 @@ mod tests {
             )
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_card_action_runs_on_that_card_whatever_is_selected() {
+        let cases = [
+            (Action::Edit, Outcome::Editor("c".to_owned())),
+            (Action::Open, Outcome::PullRequest("c".to_owned())),
+            (Action::Restart, Outcome::Act(relaunch_call("c"))),
+            (Action::Freeze, Outcome::Act(icebox_call("c"))),
+            (
+                Action::Delete,
+                Outcome::Notice("press d again to kill c; unsaved work is lost".to_owned()),
+            ),
+        ];
+
+        for (action, expect) in cases {
+            let mut controller = controller();
+            assert_eq!(controller.run_on("c", action), expect, "{action:?}");
+            assert_eq!(
+                controller.awaiting_confirm(),
+                action == Action::Delete,
+                "{action:?}"
+            );
+            assert_eq!(selected(&controller), Some("c"));
+        }
+        assert_eq!(controller().run_on("gone", Action::Edit), Outcome::Idle);
     }
 
     #[test]

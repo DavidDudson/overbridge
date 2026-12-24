@@ -168,6 +168,17 @@ impl PrsPane {
         changed
     }
 
+    /// The web address of PR `number` of `repo`, once a list naming it has been read.
+    #[must_use]
+    pub fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
+        [&self.mine, &self.asked]
+            .into_iter()
+            .filter_map(Slot::model)
+            .flat_map(|list| &list.rows)
+            .find(|row| row.number == number && row.repo.rsplit('/').next() == Some(repo))
+            .map(|row| row.url.as_str())
+    }
+
     const fn shown(&self) -> &Slot<Prs> {
         if self.reviews {
             &self.asked
@@ -346,6 +357,18 @@ mod tests {
             PrKind::Reviews
         ));
         assert_eq!(texts(&pane.lines()), ["prs [reviews]", "no pull requests"]);
+    }
+
+    #[test]
+    fn a_pr_address_is_found_under_the_repo_name_with_or_without_its_owner() {
+        let mut pane = PrsPane::new();
+        pane.refresh(
+            &served(&PRS.replace(r#""repo": "app""#, r#""repo": "acme/app""#)),
+            PrKind::Prs,
+        );
+
+        assert!(pane.url_of("app", 7).is_some());
+        assert_eq!(pane.url_of("pp", 7), None);
     }
 
     #[test]

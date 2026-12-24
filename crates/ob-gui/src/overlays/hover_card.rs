@@ -133,7 +133,7 @@ fn link_line(item: &str, url: &str) -> String {
         "in the tracker"
     };
 
-    format!("{item} {place} ({})", Action::Open.key())
+    format!("{item} {place} ({})", Action::Item.key())
 }
 
 /// A turn with no end is running only while its agent is at work; an interrupted one has no time to show.
@@ -474,7 +474,7 @@ mod tests {
             (unread.inbox.as_str(), unread.link.as_deref(), unread.repos),
             (
                 "2 unread",
-                Some("#1 on GitHub (o)"),
+                Some("#1 on GitHub (i)"),
                 vec!["app · feat/1-x".to_owned()]
             )
         );
