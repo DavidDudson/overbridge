@@ -1,8 +1,6 @@
 //! The CPU priority pass: renice each workspace's processes to its class.
 //!
-//! On macOS it also moves them in or out of Darwin
-//! background. Ports `src/cpu-priority.ts` (`planPriority`, `protectedPids`, `workspaceOf`), the class targets of
-//! `src/check-priority.ts` and `applyPriority` of `src/cpu-priority-run.ts`; the real effects are in `priority_run`.
+//! On macOS it also moves them in or out of Darwin background. The effects are in `priority_run`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -20,7 +18,7 @@ pub enum BackgroundPolicy {
     None,
 }
 
-/// The lowest nice a workspace gets: the multiplexer and the sidebars stay at 0, above every workspace.
+/// The multiplexer and the sidebars stay at nice 0, above every workspace.
 const MIN_WORKSPACE_NICE: i32 = 1;
 const MAX_NICE: i32 = 19;
 const NICE_STEP: i32 = 4;
@@ -35,7 +33,7 @@ pub struct Class {
 }
 
 impl Class {
-    /// The classes of the root config's `checkClasses` array; an entry with no name is left out.
+    /// Reads the root config's `checkClasses` array; an entry with no name is left out.
     #[must_use]
     pub fn from_config(classes: &Value) -> Vec<Self> {
         classes.as_array().map_or_else(Vec::new, |left| {
@@ -93,7 +91,7 @@ fn default_class_name(classes: &[Class]) -> &str {
         .map_or("", |item| item.name.as_str())
 }
 
-/// The target of class `name`; an unknown name gets the default class's.
+/// An unknown name gets the default class's target.
 #[must_use]
 pub fn class_target(classes: &[Class], name: &str) -> ClassTarget {
     let rank = classes
@@ -116,7 +114,6 @@ pub fn class_target(classes: &[Class], name: &str) -> ClassTarget {
         })
 }
 
-/// What one pass found and set for a workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
@@ -124,11 +121,10 @@ pub struct Workspace {
     pub class_name: String,
     pub nice: i32,
     pub background: bool,
-    /// How many processes belong to it.
     pub procs: usize,
     /// Processes still at a lower class's nice after the class rose; only a restart lowers it.
     pub stuck: usize,
-    /// The processes this pass left in Darwin background, so a later pass can take them out.
+    /// Processes left in Darwin background, so a later pass can take them out.
     pub background_pids: Vec<u32>,
 }
 
@@ -139,7 +135,6 @@ pub struct Report {
     pub workspaces: BTreeMap<String, Workspace>,
 }
 
-/// What to renice and move in or out of Darwin background, and the report to keep.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub renice: Vec<(i32, Vec<u32>)>,
@@ -148,13 +143,12 @@ pub struct Plan {
     pub report: Report,
 }
 
-/// What `plan` reads.
 #[derive(Debug, Clone, Copy)]
 pub struct PlanInput<'a> {
     pub procs: &'a [EnvProc],
-    /// Processes never touched, on top of the multiplexers and their ancestors (the overbridge server).
+    /// Never touched, on top of the multiplexers and their ancestors (the overbridge server).
     pub extra_protected: &'a [u32],
-    /// Each live workspace's target, in the order the pass walks them; a process of any other workspace is left alone.
+    /// In the order the pass walks them; a process of any other workspace is left alone.
     pub targets: &'a [(String, ClassTarget)],
     /// Every class's nice, to tell a nice this code set from one the user chose.
     pub class_nices: &'a [i32],
@@ -191,7 +185,6 @@ pub fn protected_pids(procs: &[EnvProc], extra_protected: &[u32]) -> HashSet<u32
     out
 }
 
-/// What `owner` walks over.
 struct Walker<'a, State> {
     by_pid: HashMap<u32, &'a EnvProc>,
     protected: &'a HashSet<u32, State>,
@@ -226,8 +219,8 @@ impl<State: std::hash::BuildHasher> Walker<'_, State> {
     }
 }
 
-/// Each process's workspace: the nearest ancestor-or-self that set `OVERBRIDGE_NAME` (a value that differs from its
-/// parent's, not one it inherited), stopping at a protected process.
+/// A process belongs to the workspace of the nearest ancestor-or-self that set `OVERBRIDGE_NAME` (a
+/// value differing from its parent's, not an inherited one), stopping at a protected process.
 #[must_use]
 pub fn workspace_of<State: std::hash::BuildHasher>(
     procs: &[EnvProc],
@@ -248,7 +241,6 @@ pub fn workspace_of<State: std::hash::BuildHasher>(
         .collect()
 }
 
-/// One workspace's share of a plan.
 struct Walk<'a> {
     ws: &'a str,
     nice: i32,
@@ -325,7 +317,6 @@ fn walk<'a>(
     }
 }
 
-/// What to renice and move in or out of Darwin background, and the report to keep.
 #[must_use]
 pub fn plan(input: &PlanInput<'_>) -> Plan {
     let owners = workspace_of(
@@ -338,8 +329,8 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
         .map(|(ws, target)| walk(input, &owners, ws, target))
         .collect();
 
-    // a workspace that had an entry but has no target now (its class is unknown) comes out of background: that is
-    // reversible, where a guessed nice is not
+    // an entry with no target now (unknown class) comes out of background: that is reversible, a
+    // guessed nice is not
     let orphaned: Vec<u32> = if input.policy == BackgroundPolicy::Darwin {
         input
             .previous
@@ -396,27 +387,25 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
     }
 }
 
-/// What a pass reads from the config and the clock.
 pub trait Config {
     /// The root `config.yml`'s `cpu-priority`: false stops every pass.
     fn enabled(&self) -> bool;
-    /// Each live workspace's class name, as its top cache last recorded it; a workspace with none yet is left out.
+    /// Each live workspace's class name, as its top cache last recorded it; a workspace with none
+    /// yet is left out.
     fn classes(&self) -> Vec<(String, String)>;
     fn priority_classes(&self) -> Vec<Class>;
     fn policy(&self) -> BackgroundPolicy;
     fn now(&self) -> u64;
 }
 
-/// What a pass reads about the processes and the last report.
 pub trait Procs {
-    /// `None` when the process list cannot be read: the pass then changes nothing.
+    /// `None` when the list cannot be read: the pass then changes nothing.
     fn procs(&self) -> Option<Vec<EnvProc>>;
     /// Processes to leave alone besides the multiplexers: the server.
     fn extra_protected(&self) -> Vec<u32>;
     fn previous(&self) -> Report;
 }
 
-/// What a pass changes.
 pub trait Effects {
     /// Renice every thread of `pids` to `nice`.
     fn renice(&mut self, nice: i32, pids: &[u32]);
@@ -425,13 +414,13 @@ pub trait Effects {
     fn write(&mut self, report: &Report);
 }
 
-/// The effects of a pass, so a test can fake them: anything that has the three parts.
+/// Anything with the three parts, so a test can fake the effects.
 pub trait ApplyDeps: Config + Procs + Effects {}
 
 impl<Item: Config + Procs + Effects> ApplyDeps for Item {}
 
-/// Take every process an earlier pass put in Darwin background back out, and forget them. Only a recorded pid that is
-/// still a workspace's process is touched, since a stale report can name a pid the OS has given to something else.
+/// Only a recorded pid that is still a workspace's process is touched: a stale report can name a
+/// pid the OS has reused.
 fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
     let procs = deps.procs()?;
     if deps.policy() == BackgroundPolicy::Darwin {
@@ -455,8 +444,7 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
     Some(report)
 }
 
-/// One pass: renice and move each workspace's processes to its class, and record what was done. `None` when the
-/// process list could not be read, so the last report (and its background pids) stays.
+/// `None` when the process list cannot be read, so the last report (and its background pids) stays.
 pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
     if !deps.enabled() {
         return release(deps);

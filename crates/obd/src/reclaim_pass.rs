@@ -1,12 +1,11 @@
 //! The reclaim pass.
 //!
 //! Per-workspace reclaim (end the heavy trees of a workspace that alone holds the machine) and the
-//! machine-pressure ladder (renice, stop, kill), run over injected ports. Ports `reclaimPass` (`src/reclaim-run.ts`) and
-//! `pressurePass` (`src/pressure-run.ts`). Dry run only logs.
+//! machine-pressure ladder (renice, stop, kill), run over injected ports. Dry run only logs.
 //!
-//! Not ported: the pause rung. `pausable` and `idle` are unset, so the ladder never pauses a workspace, and a paused
-//! workspace (iceboxed by the TS loop) is neither thawed nor removed here: its entry stays in `pressure.json` and a line in
-//! the pressure log says `overbridge thaw` is needed.
+//! There is no pause rung: `pausable` and `idle` are unset, so the ladder never pauses a workspace.
+//! A paused one is neither thawed nor removed here: its entry stays in `pressure.json` and a line
+//! in the pressure log says `overbridge thaw` is needed.
 
 use std::path::Path;
 
@@ -19,13 +18,13 @@ use crate::pressure_state::{PressureState, Sleeper};
 use crate::reclaim::{self, Hog, Machine, program_of};
 use crate::usage_record::{MachineRaw, MachineSample, sample_of};
 
-/// The nice value of a deprioritised tree (`MAX_NICE` in `src/check-priority.ts`).
+/// The nice value of a deprioritised tree.
 pub const MAX_NICE: i32 = 19;
 
-/// `RECLAIM_PASS_MS` in seconds.
+/// The seconds of one reclaim pass.
 pub const PASS_SECONDS: u32 = 20;
 
-/// A history file is cut to its newest half past this (`MAX_FILE_BYTES` in `src/history.ts`).
+/// A history file is cut to its newest half past this.
 pub const HISTORY_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// The signals a pass sends.
@@ -199,7 +198,7 @@ fn end_hog(hog: &Hog, deps: &ReclaimDeps<'_>, os: &dyn Os, fx: &dyn Effects) -> 
     }
 }
 
-/// The history line of a record, as `JSON.stringify` writes it.
+/// The history line of a record.
 #[must_use]
 pub fn history_line(record: &ReclaimRecord) -> Option<String> {
     serde_json::to_string(&HistoryRecord::Reclaim(Box::new(record.clone()))).ok()
@@ -257,9 +256,9 @@ fn cont_all(os: &dyn Os, sleepers: &[Sleeper]) {
     }
 }
 
-/// The loop's state at the start of a pass. When the loop is off, or a configured dry run, nothing an earlier setting
-/// stopped stays stopped; an off loop ends the pass here. A `force_dry` run touches nothing. Paused workspaces are the TS
-/// loop's to thaw, so they stay recorded.
+/// The loop's state at the start of a pass. When the loop is off, or a configured dry run, nothing
+/// an earlier setting stopped stays stopped; an off loop ends the pass here. A `force_dry` run
+/// touches nothing. Paused workspaces stay recorded.
 fn settle(
     deps: &PressureDeps<'_>,
     os: &dyn Os,
@@ -339,7 +338,8 @@ pub fn pressure_pass(
     let Some(snapshot) = deps.snapshot else {
         return no_snapshot(deps, os, live, raw);
     };
-    // obd has no pause rung: workspaces the TS loop paused stay recorded and out of the plan, so they cannot hold an episode open
+    // no pause rung: paused workspaces stay recorded and out of the plan, so they cannot hold an
+    // episode open
     let paused = std::mem::take(&mut live.paused);
 
     let plan = pressure::plan(&pressure::Input {

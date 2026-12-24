@@ -1,5 +1,7 @@
-//! `GET /view/perf/<window>` and `GET /view/procs` answered in obd. The last `perf.json` and `usage.json` that parsed
-//! stay in memory, so a file that stops parsing still answers with what it held, and says why.
+//! `GET /view/perf/<window>` and `GET /view/procs` answered in obd.
+//!
+//! The last `perf.json` and `usage.json` that parsed stay in memory, so a file that stops parsing
+//! still answers with what it held, and says why.
 
 use std::io::ErrorKind;
 use std::path::Path;
@@ -19,10 +21,9 @@ use crate::view_extra::PERF_MAX_AGE_MS;
 const PROCS: &str = "procs";
 const PERF: &str = "perf";
 
-/// A file as last parsed.
 #[derive(Debug)]
 struct Kept<T> {
-    /// The modified time and length the file was last parsed at.
+    /// As of the last parse.
     stamp: Option<(SystemTime, u64)>,
     value: Arc<T>,
     problem: Option<String>,
@@ -39,7 +40,8 @@ impl<T: Default> Default for Kept<T> {
 }
 
 impl<T> Kept<T> {
-    /// Parse `file` again when it changed. One that does not read or parse leaves the value; a missing one is no problem.
+    /// Parse `file` again when it changed. One that does not read or parse leaves the value; a
+    /// missing one is no problem.
     fn read(&mut self, file: &Path, parse: impl FnOnce(&str) -> Result<T, String>) {
         let name = file.file_name().unwrap_or_default().display();
         let stamp = match std::fs::metadata(file) {
@@ -69,7 +71,6 @@ impl<T> Kept<T> {
     }
 }
 
-/// What the Perf routes keep between reads.
 #[derive(Debug, Default)]
 pub(crate) struct PerfViews {
     perf: Mutex<Kept<Views>>,
@@ -151,7 +152,7 @@ pub(crate) fn claims(rest: &str) -> bool {
     rest == PROCS || rest.split('/').next() == Some(PERF)
 }
 
-/// Answer one `GET /view/<rest>` that [`claims`] took; 404 for a window `perf.json` does not have.
+/// `rest` is one [`claims`] took; 404 for a window `perf.json` does not have.
 pub(crate) async fn answer(handle: &PerfHandle, events: &Events, rest: &str) -> Option<Reply> {
     if rest == PROCS {
         return blocking(handle, |found| {
