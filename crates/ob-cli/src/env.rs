@@ -1,4 +1,4 @@
-//! Where the root, the current workspace and the working folder come from, as `src/paths.ts` reads them.
+//! Where the root, the current workspace and the working folder come from.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -16,8 +16,7 @@ pub struct Env {
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
-    /// An empty root is the working folder and an empty name is no name, as `path.resolve` and `||` read them. None only
-    /// when there is no `HOME` to default the root from.
+    /// An empty root is the working folder and an empty name is no name. None only when there is no `HOME` to default the root from.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
         let root = match get("OVERBRIDGE_ROOT") {
             Some(row) => absolute(&cwd, Path::new(&row)),
@@ -46,7 +45,7 @@ impl Env {
     }
 }
 
-/// `p` made absolute against `cwd` and normalised without touching the disk, as `path.resolve` does.
+/// `part` made absolute against `cwd` and normalised without touching the disk.
 pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
 

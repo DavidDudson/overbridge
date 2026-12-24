@@ -1,4 +1,4 @@
-//! Every window of the perf views, computed and serialised the way `computePerf` (`src/perf-cache.ts`) writes `perf.json`.
+//! Every window of the perf views, computed and serialised as `perf.json`.
 
 use std::path::Path;
 
@@ -70,7 +70,7 @@ fn task_row(ws: &str, counts: TaskCounts, removed: bool) -> Value {
     })
 }
 
-/// Claimed workspaces with no turn in `idle_days` days (`idleWorkspaces`), the idlest first.
+/// Claimed workspaces with no turn in `idle_days` days, the idlest first.
 fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
     let last = |ws: &str| {
         all.iter()
@@ -81,7 +81,7 @@ fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
     idle_rows(&deps.claims, &last, deps.idle_days, now)
 }
 
-/// The time of the newest prompt or stop in `records` (`lastTurnAt`).
+/// The time of the newest prompt or stop in `records`.
 fn last_turn_at(records: &[Record]) -> Option<f64> {
     records
         .iter()
@@ -99,7 +99,7 @@ fn last_turn_at(records: &[Record]) -> Option<f64> {
         })
 }
 
-/// `idleWorkspaces` over `claims`, whose last turn `last` looks up.
+/// The idle workspaces among `claims`, whose last turn `last` looks up.
 #[must_use]
 pub fn idle_rows(
     claims: &[crate::deps::Claim],
@@ -147,7 +147,7 @@ struct Bounds {
     since: f64,
 }
 
-/// One window's views (`computeViews`' entry for it).
+/// One window's views.
 fn window(
     all: &[(String, Vec<Record>)],
     errors: &[Record],
@@ -273,7 +273,7 @@ pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, History
     })
 }
 
-/// `computePerf`: every window over the history under `meta`, at `now`.
+/// Every window over the history under `meta`, at `now`.
 ///
 /// # Errors
 /// A reader or window thread panicked.

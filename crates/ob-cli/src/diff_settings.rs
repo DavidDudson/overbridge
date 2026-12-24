@@ -51,8 +51,8 @@ impl Settings {
     }
 }
 
-/// The repo's diff settings under the root layers and its owner's (the defaults when there are none); the defaults when its config does not
-/// load, so a bad config never hides a diff.
+/// The repo's diff settings under the root and owner layers (the defaults when there are none); the
+/// defaults when its config does not load, so a bad config never hides a diff.
 #[must_use]
 pub fn settings_for(
     env: &Env,

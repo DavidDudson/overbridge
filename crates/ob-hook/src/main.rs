@@ -114,7 +114,7 @@ fn permission_gate(env: &Env) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// What the hook allows the daemon past the bound it asked for: the socket round trip and the read of the file.
+/// Grace past the requested bound for the daemon: the socket round trip and the file read.
 const DIAGNOSTICS_SLACK: Duration = Duration::from_millis(150);
 
 /// Run `f` with the real ports: the clock, the server client and the refresh spawner.
@@ -175,7 +175,7 @@ fn with_ports<Output>(
     })
 }
 
-/// The guard gives up this long after it starts (`GUARD_DEADLINE_MS`): the hook's own timeout is longer, and the agent would otherwise let the call run unchecked.
+/// The guard gives up after this long: shorter than the hook's timeout, past which the agent would run the call unchecked.
 const GUARD_DEADLINE: Duration = Duration::from_secs(20);
 
 /// `ob-hook guard [--record]`: the `PreToolUse` guard.
@@ -185,7 +185,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
 
-    // a session started for agy before it was dropped still calls this; agy reads the deny, and nothing runs unguarded
+    // sessions started for agy before it was dropped still call this; agy reads the deny, so nothing runs unguarded
     if args.iter().any(|arg| arg == "--agy") {
         let deny = serde_json::json!({ "decision": "deny", "reason": "overbridge no longer runs agy; close this session" });
         drop(writeln!(std::io::stdout(), "{deny}"));
@@ -204,7 +204,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     let (sender, receiver) = mpsc::channel();
     let (worker_env, worker_home) = (env.clone(), home.to_path_buf());
 
-    // the guard decides on a worker so the deadline can answer without it: when main returns, the worker ends with the process
+    // a worker decides so the deadline can answer without it; it dies with the process when main returns
     std::thread::spawn(move || {
         let outcome = with_ports(&worker_env, &worker_home, |ports| {
             ob_hook::guard::execute(
@@ -247,7 +247,7 @@ fn emit(outcome: &ob_hook::guard::Outcome) {
     }
 }
 
-/// The payload as the recorder reads it: a JSON object.
+/// `None` when the payload is not a JSON object.
 fn hook_input(raw: &[u8]) -> Option<Value> {
     serde_json::from_slice::<Value>(raw)
         .ok()

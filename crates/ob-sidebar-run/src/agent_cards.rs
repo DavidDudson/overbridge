@@ -1,5 +1,4 @@
-//! What a card reads of the hook's files under `<meta>`: the agent's state, the context gauge, the last turn and running tooling (`readAgentDetail`,
-//! `readGauge`, `readReceipt`, `readTooling` and `entryFor` of `src/agent-state.ts`, `src/gauge.ts` and `src/sidebar.ts`).
+//! What a card reads of the hook's files under `<meta>`.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -13,12 +12,10 @@ use serde_json::Value;
 /// A subagent marker older than this is a leak: its stop never came.
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 
-/// The clock, in epoch milliseconds.
+/// Epoch milliseconds.
 type Clock<'a> = dyn Fn() -> f64 + 'a;
-/// Whether a recorded background pid still runs.
 type Alive<'a> = dyn Fn(f64) -> bool + 'a;
 
-/// Reads the hook's files of every workspace under one meta folder.
 pub struct AgentCards<'a> {
     meta: PathBuf,
     now_ms: Box<Clock<'a>>,
@@ -37,7 +34,7 @@ fn json_at(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-/// The ages of the files in `dir`, in ms before `now`; none for a folder that is not there.
+/// File ages in ms before `now`; empty for a missing folder.
 fn ages(dir: &Path, now: f64) -> Vec<f64> {
     let Ok(found) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -71,7 +68,7 @@ impl<'a> AgentCards<'a> {
         self.meta.join("agent").join(name)
     }
 
-    /// The card of `tab`, with the badge its tab carries.
+    /// The card of `tab`, with its badge.
     #[must_use]
     pub fn card(
         &self,
@@ -107,7 +104,7 @@ impl<'a> AgentCards<'a> {
         )
     }
 
-    /// The last finished turn of `ws`; none while no turn has finished since the last prompt.
+    /// None while no turn has finished since the last prompt.
     #[must_use]
     pub fn receipt(&self, ws: &str) -> Option<Receipt> {
         receipt_of(&json_at(&self.agent(&format!("{ws}.turn.json")))?)

@@ -57,7 +57,7 @@ pub enum BgScope {
 /// What the hook knows of its process: root, workspace, and the commands it may start.
 #[derive(Debug, Clone)]
 pub struct Env {
-    /// The workspaces root, symlinks resolved (`root()` in `src/paths.ts`).
+    /// The workspaces root, symlinks resolved.
     pub root: PathBuf,
     /// `OVERBRIDGE_NAME`: the workspace this agent is bound to.
     pub name: Option<String>,
@@ -75,7 +75,7 @@ pub struct Env {
     pub human_text: bool,
     /// `CLAUDE_PROJECT_DIR`: the folder the session started in.
     pub project_dir: Option<String>,
-    /// Argv that runs `overbridge` as the hook's own `selfCommand`: `OVERBRIDGE_SELF` (a program and its leading arguments, split on spaces), else `ob`.
+    /// Argv that runs `overbridge`: `OVERBRIDGE_SELF` (program and leading arguments, split on spaces), else `ob`.
     pub self_cmd: Vec<String>,
     /// `OVERBRIDGE_LSP_NUDGE` set and `OVERBRIDGE_NO_LSP_NUDGE` not: advise a language-server lookup for a symbol search or a whole
     /// read of a long file. Off by default.

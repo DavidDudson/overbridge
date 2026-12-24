@@ -239,13 +239,13 @@ pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
     sum
 }
 
-/// Every ms in `waits`.
 #[must_use]
 pub fn total_wait_ms(waits: &WaitsMs) -> i64 {
     waits.values().sum()
 }
 
-/// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full heavy slot holds told apart as head-of-line. None for `Gate::Start`.
+/// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full
+/// heavy slot holds told apart as head-of-line. None for `Gate::Start`.
 #[must_use]
 pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<WaitCause> {
     match gate {
@@ -291,7 +291,7 @@ pub struct WaitConfig<'a> {
     /// `wait-seconds`, for the messages.
     pub wait_seconds: u64,
     pub deadline_ms: i64,
-    /// `redactCommand`, so the estimates are keyed by the redacted command.
+    /// Redacts commands, so the estimates are keyed by the redacted command.
     pub redact: fn(&str) -> String,
 }
 
@@ -308,7 +308,7 @@ impl fmt::Debug for Env<'_> {
     }
 }
 
-/// A number as `Number.prototype.toFixed` prints it: a tie rounds up.
+/// Fixed-point formatting; a tie rounds up.
 fn js_fixed(item: f64, digits: usize) -> String {
     let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
     let scaled = item * scale;
@@ -383,7 +383,8 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
     }
 }
 
-/// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
+/// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with
+/// the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
     me: &Ticket,
     cfg: &WaitConfig<'_>,
@@ -489,7 +490,7 @@ pub fn wait_for_start(
     }
 }
 
-/// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are what `JSON.stringify` plus a newline wrote.
+/// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are compact JSON plus a newline.
 ///
 /// # Errors
 ///

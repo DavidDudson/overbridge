@@ -1,5 +1,4 @@
-//! The sidebar's hotkey help panel, pure: the lines of the groups for a width, how many rows the panel takes, its scroll and
-//! the rows to draw (`src/help-panel.ts`).
+//! The sidebar's hotkey help panel, pure: the lines of the groups for a width, how many rows the panel takes, its scroll and the rows to draw.
 
 use ob_termtext::{bold, box_divider, box_row, fit, text_width};
 use serde::Deserialize;

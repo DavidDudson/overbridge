@@ -1,12 +1,10 @@
 //! `overbridge prs refresh` and `reviews refresh`: read the PR lists into `<meta>/prlist-prs.json` and `prlist-reviews.json`.
 //!
-//! The twin of `refreshPrList` in `src/prlist-refresh.ts`. The cache and the log line are what TypeScript writes, byte for
-//! byte. Anything TypeScript derives more from than this reads is left to it before the cache is written: a reply of an
-//! unexpected shape, a number JavaScript prints differently, a
-//! cache file of an odd shape, a gate pattern or check name `regress` cannot judge as JavaScript does, a notifications reply that
-//! is no clear answer (TypeScript records the retry time and an engine error), and a feed that names PRs while a server runs
-//! (TypeScript drops the server's caches for them over its socket). CI gates, webhook hints and the notifications probe are served
-//! here through `ob-prlist`, the code `obd` shares.
+//! The cache and the log line are byte for byte what JavaScript would print. These stop the refresh
+//! before the cache is written: a reply of an unexpected shape, a number JavaScript prints
+//! differently, a cache file of an odd shape, a gate pattern or check name `regress` cannot judge
+//! as JavaScript does, a notifications reply that is no clear answer, and a feed that names PRs
+//! while a server runs. CI gates, webhook hints and the notifications probe come from `ob-prlist`, the code `obd` shares.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -35,20 +33,21 @@ use crate::worklist_values::Values;
 
 type Obj = Map<String, Value>;
 
-/// `RUN_TIMEOUT_MS`: what `run` allows a command.
+/// The limit on a command run on its own.
 const SYNC_LIMIT: Duration = Duration::from_mins(15);
 
-/// `RUN_ASYNC_TIMEOUT_MS`: what `runAsync` allows each of the overlapping calls.
+/// The limit on each of the overlapping calls.
 const ASYNC_LIMIT: Duration = Duration::from_secs(30);
 
-/// `FULL_MAX_AGE_MS`: a list whose probe has not changed is still read in full this often.
+/// A list whose probe has not changed is still read in full this often.
 const FULL_MAX_AGE_MS: i64 = 10 * 60_000;
 
-/// `PRS_PER_CALL` and `PARALLEL_CALLS`.
+/// PRs per detail call.
 const PRS_PER_CALL: usize = 4;
+/// Detail calls at once.
 const PARALLEL_CALLS: usize = 4;
 
-/// `USER_TTL_MS`: how long the signed-in login is kept.
+/// How long the signed-in login is kept.
 const USER_TTL_MS: i64 = 3_600_000;
 
 /// The largest integer a JavaScript number holds exactly.
@@ -70,7 +69,7 @@ impl Kind {
     }
 }
 
-/// What a finished `gh` call printed, trimmed as `run` in `src/util.ts` trims it.
+/// What a finished `gh` call printed, trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Done {
     pub ok: bool,
@@ -195,7 +194,7 @@ fn call(gh: &dyn Gh, cmd: &[String], limit: Duration) -> Result<Done, Bad> {
     gh.run(cmd, limit).ok_or(Bad::Unsupported)
 }
 
-/// `(r.stderr || r.stdout).trim().split("\n")[0]`.
+/// The first line of stderr, or of stdout when stderr is empty.
 fn first_line(result: &Done) -> &str {
     let text = if result.stderr.is_empty() {
         &result.stdout
@@ -214,7 +213,7 @@ fn failure(result: &Done) -> Result<String, Bad> {
     }
 }
 
-/// `parseReply` and `readProbe`: the reply's body decides, since `gh api graphql` exits 1 when any node errors yet prints the data.
+/// The reply's body decides, since `gh api graphql` exits 1 when any node errors yet prints the data.
 fn reply<Item>(
     result: &Done,
     parse: impl Fn(&str) -> Result<Item, Bad>,
@@ -230,7 +229,6 @@ fn reply<Item>(
     }
 }
 
-/// `readProbe`.
 fn read_probe(gh: &dyn Gh, query: &str) -> Result<Probe, Bad> {
     reply(
         &call(gh, &probe_command(query), SYNC_LIMIT)?,
@@ -239,7 +237,7 @@ fn read_probe(gh: &dyn Gh, query: &str) -> Result<Probe, Bad> {
     )
 }
 
-/// `detailRows`: GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
+/// GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
 fn detail_rows(gh: &dyn Gh, ids: &[String]) -> Result<Vec<Value>, Bad> {
     let once = || {
         reply(
@@ -255,7 +253,7 @@ fn detail_rows(gh: &dyn Gh, ids: &[String]) -> Result<Vec<Value>, Bad> {
     }
 }
 
-/// `readMyPrs`: one search for the ids, then the details four at a time, four calls at once, in search order.
+/// One search for the ids, then the details four at a time, four calls at once, in search order.
 fn read_my_prs(
     gh: &dyn Gh,
     orgs: &[String],
@@ -303,7 +301,7 @@ fn review_orgs(orgs: &[String]) -> Vec<Option<&str>> {
     }
 }
 
-/// `readReviews`: one search per owner.
+/// One search per owner.
 fn read_reviews(
     gh: &dyn Gh,
     orgs: &[String],
@@ -328,7 +326,7 @@ fn read_reviews(
     filter_orgs(merge_rows(lists)?, orgs)
 }
 
-/// `githubLogin`: who `gh` is signed in as, kept per account for an hour in `values.json`.
+/// Who `gh` is signed in as, kept per account for an hour in `values.json`.
 fn github_login(gh: &dyn Gh, values: &Values, now: i64) -> Result<String, Bad> {
     let stamp = values.account_stamp(&|key| gh.var(key));
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
@@ -389,7 +387,7 @@ fn plain(val: &Value) -> bool {
     }
 }
 
-/// `isYoung`: stamped, and neither an interval old nor an interval ahead of `now`.
+/// Stamped, and neither an interval old nor an interval ahead of `now`.
 fn is_young(at: Option<i64>, now: i64, interval: i64) -> bool {
     at.is_some_and(|at| now.saturating_sub(at) < interval && at.saturating_sub(now) <= interval)
 }
@@ -403,7 +401,7 @@ fn seen_row_ok(row: &Value) -> bool {
     })
 }
 
-/// `readPrList`: the cache as TypeScript reads it, or the empty one; an odd shape is left to TypeScript.
+/// The cache, or the empty one; an odd shape is an error.
 fn read_old(path: &Path) -> Result<Obj, Bad> {
     let empty = || {
         let mut opts = Obj::new();
@@ -456,7 +454,7 @@ fn seen_of(rows: &[Value]) -> HashMap<String, String> {
         .collect()
 }
 
-/// `carrySeenAt`: each row with its first sighting, kept from the cached rows for a URL already listed.
+/// Each row with its first sighting, kept from the cached rows for a URL already listed.
 fn carry_seen_at(rows: Vec<Value>, previous: &[Value], now: &str) -> Vec<Value> {
     let seen = seen_of(previous);
 
@@ -474,7 +472,7 @@ fn carry_seen_at(rows: Vec<Value>, previous: &[Value], now: &str) -> Vec<Value> 
         .collect()
 }
 
-/// `gateRow` with no gate: a gated row is pending again.
+/// Puts a gated row back to pending.
 fn ungate(row: Value) -> Value {
     let Value::Object(opts) = row else {
         return row;
@@ -493,7 +491,7 @@ fn ungate(row: Value) -> Value {
     Value::Object(out)
 }
 
-/// `watchedKeys`: the `slug#number` of each PR URL, lower-cased.
+/// The `slug#number` of each PR URL, lower-cased.
 fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
     let re = Regex::new(r"github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)")
         .ok()
@@ -519,7 +517,7 @@ fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
     Ok(keys)
 }
 
-/// The conditional-read validators and poll times of `<meta>/notif-probe.json`, as `readNotifState` reads them.
+/// The conditional-read validators and poll times of `<meta>/notif-probe.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Notif {
     etag: Option<String>,
@@ -580,7 +578,7 @@ impl Notif {
         })
     }
 
-    /// `writeJsonAtomic`: compact, readable by the owner alone.
+    /// Compact JSON, readable by the owner alone.
     fn write(&self, path: &Path) -> bool {
         let mut opts = Obj::new();
 
@@ -698,7 +696,7 @@ fn config(env: &Env) -> Result<Config, Bad> {
     })
 }
 
-/// The reply of `gh api --include`: the status line, the headers (names lower-cased) and the body (`parseReply`).
+/// The reply of `gh api --include`: the status line, the headers (names lower-cased) and the body.
 fn parse_reply(out: &str) -> Option<RestReply> {
     let text = out.replace('\r', "");
     let (head, body) = text
@@ -728,7 +726,6 @@ fn parse_reply(out: &str) -> Option<RestReply> {
     })
 }
 
-/// `notifCommand`.
 fn notif_command(state: &NotifState) -> Vec<String> {
     let (path, headers) = ob_prlist::notif_request(state);
     let mut cmd: Vec<String> = ["gh", "api", "--include"]
@@ -765,7 +762,7 @@ fn to_state(num: &Notif) -> Result<NotifState, Bad> {
     })
 }
 
-/// The state back in the order TypeScript keeps it: what was seen before in its order, then the PRs the feed named now.
+/// The state back in file order: what was seen before, then the PRs the feed named now.
 fn from_state(text_s: &NotifState, before: &Notif, named: &[String]) -> Result<Notif, Bad> {
     let int = |val: u64| i64::try_from(val).ok().ok_or(Bad::Unsupported);
     let mut seen: Vec<(String, String)> = before
@@ -792,8 +789,8 @@ fn from_state(text_s: &NotifState, before: &Notif, named: &[String]) -> Result<N
     })
 }
 
-/// What the notification feed says about the open PRs in `old`: none when it cannot say (off, backing off, PRs it cannot match) or
-/// when its answer is not a clear one, which TypeScript records (the retry time, an engine error) and this leaves to it.
+/// What the notification feed says about the open PRs in `old`: none when it cannot say (off,
+/// backing off, PRs it cannot match); an answer that is not clear is an error.
 fn notif_verdict(
     gh: &dyn Gh,
     old: &Obj,
@@ -847,7 +844,7 @@ fn notif_verdict(
     }
 }
 
-/// `withGates`: the rows with each repo's CI gates applied, or a gated row put back to pending when no layer names any.
+/// The rows with each repo's CI gates applied, or a gated row put back to pending when no layer names any.
 fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, Bad> {
     if !cfg.has_gates {
         return Ok(rows.into_iter().map(ungate).collect());
@@ -887,7 +884,7 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
     Ok(gated)
 }
 
-/// `refreshPrList`: the cache to write, and what to log.
+/// The cache to write, and what to log.
 fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<String, Bad> {
     let cfg = config(env)?;
     let meta = env.meta();
@@ -929,7 +926,7 @@ fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<
             return store(env, &cfg, kind, Stored::stand(stamped(old, now, None), now));
         }
 
-        // the server holds caches for the PRs the feed named: dropping them is a call to its socket, which TypeScript makes
+        // the server holds caches for the PRs the feed named, and dropping them is a call to its socket that is not made here
         let named = matches!(answer, NotifAnswer::Changed { prs, .. } if !prs.is_empty());
 
         if named
@@ -1145,8 +1142,7 @@ const STOPPED: &str =
 
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
 ///
-/// The line to log comes back with the exit instead of through a callback. A refresh this port does not read exits 1 with
-/// a line saying so and writes nothing.
+/// The line to log comes back with the exit instead of through a callback. A refresh this cannot read exits 1 with a line saying so and writes nothing.
 pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Option<String>) {
     let force = match args {
         [] => false,

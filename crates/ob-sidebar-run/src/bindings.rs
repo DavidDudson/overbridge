@@ -1,4 +1,4 @@
-//! The new-workspace run and the root config's key bindings (`runStart`, `runBinding`).
+//! The new-workspace run and the root config's key bindings.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -13,23 +13,22 @@ use ob_sidebar::{BindingHost, BusyVerb, FileText, Footer, Input, Prompt, card_id
 
 use crate::runner::{ChildRunner, Ends};
 
-/// Puts a message in a workspace's inbox; the words it failed with.
+/// Puts a message in a workspace's inbox; the error is why it failed.
 type Sender<'a> = dyn Fn(&str, &str) -> Result<(), String> + 'a;
 
-/// What a binding reads of the world: the config's bindings and the facts a `send` checks before it sends.
+/// The config's bindings and the facts a `send` checks first.
 pub struct Facts<'a> {
-    /// Reads the root config's bindings again when it changed: the bindings and the load fault.
+    /// Re-reads changed bindings; returns them and the load fault.
     pub reload: Box<dyn FnMut() -> (Vec<KeyBinding>, Option<String>) + 'a>,
-    /// The ticket the pane's own card names.
+    /// The ticket on the pane's own card.
     pub item: Box<dyn Fn() -> Option<String> + 'a>,
     pub iceboxed: Box<dyn Fn(&str) -> bool + 'a>,
-    /// Puts a message in the workspace's inbox.
     pub deliver: Box<Sender<'a>>,
     /// `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF`, which every `run` binding gets.
     pub env: Vec<(String, String)>,
 }
 
-/// The ticket the pane's own card names, read from its workspace's top cache each time a binding asks.
+/// The ticket on the pane's own card, read from its workspace's top cache on each call.
 pub fn own_item(meta: &Path, own: &str) -> Box<dyn Fn() -> Option<String>> {
     let file = meta.join("top").join(format!("{own}.json"));
 
@@ -54,7 +53,7 @@ struct Job {
     errors: PathBuf,
 }
 
-/// One sidebar's bindings: the prompt a binding opens, the one run allowed at a time, and the new-workspace child.
+/// Holds the open prompt, the single allowed run and the new-workspace child.
 pub struct MuxBindings<'a> {
     own: &'a str,
     meta: &'a Path,
@@ -106,7 +105,7 @@ fn pane_input(input: &Input) -> PaneInput {
 }
 
 impl<'a> MuxBindings<'a> {
-    /// The bindings of the sidebar of tab `own`; `program` runs `overbridge`, and a run's stderr is kept in `meta` while it goes.
+    /// `program` runs `overbridge`; a run's stderr is kept in `meta` while it runs.
     #[must_use]
     pub fn new(own: &'a str, meta: &'a Path, program: &[String], facts: Facts<'a>) -> Self {
         Self {
@@ -121,7 +120,6 @@ impl<'a> MuxBindings<'a> {
         }
     }
 
-    /// The footer a run that has ended leaves, if one has.
     pub fn finished(&mut self) -> Option<Footer> {
         if let Some(footer) = self.fault.take() {
             return Some(footer);
@@ -184,7 +182,7 @@ impl<'a> MuxBindings<'a> {
         }
     }
 
-    /// Carries out `binding`: a `run` goes on as a child, anything else ends at once.
+    /// A `run` continues as a child; other bindings finish at once.
     fn begin(&mut self, binding: &KeyBinding, input: Option<&str>) -> Footer {
         let text = input.map(str::trim);
         let target = self.target();

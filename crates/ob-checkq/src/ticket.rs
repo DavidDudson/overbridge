@@ -133,8 +133,7 @@ impl Comparator<'_> {
     }
 }
 
-/// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time; two orders at once
-/// would leave each waiting on the other.
+/// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time; two orders at once would leave each waiting on the other.
 #[must_use]
 pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> Comparator<'a> {
     if tickets.iter().any(|item| item.rank.is_none()) {
@@ -152,8 +151,8 @@ pub fn ahead_of<'a>(me: &Ticket, live: &'a [Ticket], cmp: Comparator<'_>) -> Vec
         .collect()
 }
 
-/// The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one
-/// that could start, so lights cannot starve it.
+/// The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy
+/// slot, never one that could start, so lights cannot starve it.
 #[must_use]
 pub fn blockers_of<'a>(
     me: &Ticket,

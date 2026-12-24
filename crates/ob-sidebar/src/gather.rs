@@ -1,5 +1,4 @@
-//! One poll (`gather` of `src/sidebar.ts`): each reader runs on its own, the first failure becomes the poll's fault, and its part keeps
-//! the last poll's value or an empty one.
+//! One poll: each reader runs on its own, the first failure becomes the poll's fault, and its part keeps the last poll's value or an empty one.
 
 use std::collections::BTreeMap;
 

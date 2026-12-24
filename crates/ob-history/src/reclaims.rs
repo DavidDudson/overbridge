@@ -1,4 +1,4 @@
-//! Reclaimed workspaces, denials and engine errors (`src/reclaim-stats.ts`, `src/denial.ts`, `src/engine-error-stats.ts`).
+//! Reclaimed workspaces, denials and engine errors.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -57,7 +57,7 @@ pub(crate) fn locale_cmp(left: &str, second: &str) -> Ordering {
         .then_with(|| left.cmp(second))
 }
 
-/// `reclaimRows(within)` as a JSON array.
+/// Reclaim rows as a JSON array.
 #[must_use]
 pub(crate) fn reclaims(within: &[WsRecords<'_>]) -> Value {
     let mut rows: Vec<(f64, Value)> = Vec::new();
@@ -140,7 +140,7 @@ struct Case {
     last_at: f64,
 }
 
-/// `denialRows(within)` as a JSON array.
+/// Denial rows as a JSON array.
 #[must_use]
 pub(crate) fn denials(within: &[WsRecords<'_>]) -> Value {
     let mut index: HashMap<(&str, &str), usize> = HashMap::new();
@@ -229,7 +229,7 @@ struct Fault {
     last_at: f64,
     workspaces: Vec<String>,
     fatal: bool,
-    /// The optional keys in the order they were first set, as a JS object gains them.
+    /// The optional keys, in the order they were first set.
     extras: Vec<(&'static str, Value)>,
 }
 
@@ -250,7 +250,7 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// `errorRows(engineErrors, since)` as a JSON array.
+/// Error rows as a JSON array.
 #[must_use]
 pub(crate) fn errors(records: &[Record], since: f64) -> Value {
     let mut ordered: Vec<&EngineError> = records

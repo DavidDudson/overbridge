@@ -1,4 +1,4 @@
-//! `changed` over the cases in `tests/changed/cases.json`, recorded from the reference implementation.
+//! `changed` over the frozen cases in `tests/changed/cases.json`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;

@@ -1,6 +1,6 @@
-//! A REPL script that makes many Bash calls: `src/repl-chain-nudge.ts`. A REPL call starting opens a chain, an empty file each finished Bash call appends one byte
-//! to (an append is atomic, so `$` run in parallel from separate hook processes loses no count). The call that sees the `CHAIN_AT`th byte claims an
-//! exclusive marker, so exactly one advises, whichever of TypeScript and Rust it is.
+//! A REPL script that makes many Bash calls. A REPL call opens a chain file and each finished Bash
+//! call appends one byte (appends are atomic, so parallel `$` calls from separate hook processes
+//! lose no count). The call that sees the `CHAIN_AT`th byte claims an exclusive marker, so exactly one advises.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;

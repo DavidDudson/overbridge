@@ -1,4 +1,4 @@
-//! One workspace's card from what its readers found (`workspaceEntry`, `cacheFields`, `recordFields`, `busyFields` and `guardedEntry` of `src/sidebar.ts`).
+//! One workspace's card from what its readers found.
 
 use ob_proto::agent::AgentState;
 use ob_state::{Gauge, Headline, card_id};
@@ -9,7 +9,6 @@ use crate::entry::{Entry, Section};
 use crate::links::{Link, prs_of, stacks_of};
 use crate::reap::HostError;
 
-/// The mark an admin workspace's label starts with.
 const ADMIN_MARK: &str = "[admin]";
 
 /// The fields of a workspace's top cache that a card reads.
@@ -72,14 +71,13 @@ pub trait CardSource {
     fn tooling(&self, ws: &str) -> Result<bool, HostError>;
 }
 
-/// `value` unless it is empty: the card's `when`, which leaves a field alone when its value is none.
+/// Leaves `field` alone when `value` is none or empty.
 fn set(field: &mut Option<String>, value: Option<&str>) {
     if let Some(text) = value.filter(|text| !text.is_empty()) {
         *field = Some(text.to_owned());
     }
 }
 
-/// `entry`'s card fields that come from the top cache: its fault, age, links and hints.
 fn cache_fields(entry: &mut Entry, facts: &CardFacts) {
     let faulty = facts.cache_fault.is_some();
     let stacks = stacks_of(&facts.cache.links);
@@ -110,7 +108,6 @@ fn cache_fields(entry: &mut Entry, facts: &CardFacts) {
     }
 }
 
-/// `entry`'s card fields of the workspace record: a failed removal, a cleanup mark, a local review, the priority and sleep flags.
 fn record_fields(entry: &mut Entry, facts: &CardFacts) {
     set(&mut entry.error, facts.remove_error.as_deref());
     set(&mut entry.blocked, facts.removal_blocked.as_deref());
@@ -121,8 +118,8 @@ fn record_fields(entry: &mut Entry, facts: &CardFacts) {
     entry.marks.asleep |= facts.asleep;
 }
 
-/// The card of workspace `ws`: a fault card when its record is malformed (`record_fault`), else its agent's card with what the
-/// cache, the record and the review add.
+/// The card of workspace `ws`: a fault card when its record is malformed (`record_fault`), else its
+/// agent's card with what the cache, the record and the review add.
 ///
 /// # Errors
 /// When the agent's record cannot be read; a failed gauge or tooling read costs only that field.
@@ -168,7 +165,7 @@ pub fn guarded_entry(
     built.unwrap_or_else(|HostError(why)| fault_entry(tab, section, &why, label))
 }
 
-/// `last review: 3 findings, 2 fixed, 4m ago` for the card; empty with no review.
+/// `last review: 3 findings, 2 fixed, 4m ago`; empty with no review.
 #[must_use]
 pub fn review_note(review: Option<(f64, u64, Option<u64>)>, now_ms: f64) -> String {
     let Some((at, findings, fixed)) = review else {

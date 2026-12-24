@@ -1,4 +1,4 @@
-//! Scrolling and the rows the frames leave for the list (`src/sidebar.ts`).
+//! Scrolling and the rows the frames leave for the list.
 
 use crate::entry::{Entry, Section};
 
@@ -27,8 +27,8 @@ pub fn pinned_rows_for(heights: &[usize], pinned: usize) -> usize {
     PINNED_BORDERS.saturating_add(heights.iter().take(pinned).sum::<usize>())
 }
 
-/// Rows between the Workspaces frame's top border and its divider, for a pane `height` rows tall, after the Orchestration
-/// frame, the footer rows and the rows of the help panel.
+/// Rows between the Workspaces frame's top border and its divider, for a pane `height` rows tall,
+/// after the Orchestration frame, the footer rows and the rows of the help panel.
 #[must_use]
 pub fn body_rows_for(
     height: usize,

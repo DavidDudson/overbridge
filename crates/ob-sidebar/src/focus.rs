@@ -1,4 +1,4 @@
-//! The focused view (`focusEntries`, `arrangeEntries` of `src/sidebar.ts`).
+//! The focused view.
 
 use crate::entry::Entry;
 use ob_state::Block;
@@ -14,8 +14,8 @@ const fn in_focus(lane: Lane) -> bool {
     }
 }
 
-/// `list` without the workspaces that are working, checking, waiting or watching. Orchestration tabs and `keep` (the pane's
-/// own tab, so the list never loses its place) stay.
+/// `list` without the workspaces that are working, checking, waiting or watching. Orchestration
+/// tabs and `keep` (the pane's own tab, so the list never loses its place) stay.
 #[must_use]
 pub fn focus_entries(list: &[Entry], keep: Option<&str>) -> Vec<Entry> {
     list.iter()

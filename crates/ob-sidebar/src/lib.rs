@@ -1,7 +1,6 @@
-//! The terminal sidebar's pure core, a port of the list rules of `src/sidebar.ts`.
+//! The terminal sidebar's pure core.
 //!
-//! `entry` is what the rules read of a card, `lane` puts a card in its group, `sort` and `focus` order and trim the
-//! list, and `scroll` fits it to the pane.
+//! `entry` is what the rules read of a card, `lane` puts a card in its group, `sort` and `focus` order and trim the list, and `scroll` fits it to the pane.
 
 mod agent;
 mod assemble;

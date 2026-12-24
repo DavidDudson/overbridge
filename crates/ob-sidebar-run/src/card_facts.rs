@@ -1,5 +1,4 @@
-//! What the readers find for one workspace before its card is built (`workspaceEntry`, `cacheFields`, `recordFields`, `cleanupText` and
-//! `iceboxHint` of `src/sidebar.ts`, `src/icebox-suggest.ts` and `src/cleanup-mark.ts`).
+//! The facts read for one workspace before its card is built.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
@@ -12,14 +11,13 @@ use ob_sidebar::{
 };
 use serde_json::Value;
 
-/// The clock, in epoch milliseconds.
+/// Epoch milliseconds.
 type Clock<'a> = dyn Fn() -> f64 + 'a;
-/// When a worktree's HEAD was committed, in epoch milliseconds.
+/// A worktree's HEAD commit time, in epoch ms.
 type HeadTime<'a> = dyn Fn(&Path) -> Option<f64> + 'a;
 /// The smallest `icebox.idle-days` among a workspace's repos.
 type IdleDays<'a> = dyn Fn(&str) -> Option<f64> + 'a;
 
-/// What the facts read beyond the files under `<meta>`.
 pub struct Inputs<'a> {
     pub now_ms: Box<Clock<'a>>,
     pub head_time: Box<HeadTime<'a>>,
@@ -32,7 +30,6 @@ impl std::fmt::Debug for Inputs<'_> {
     }
 }
 
-/// Reads the facts of every workspace under one meta folder and one workspaces root.
 pub struct CardFactsReader<'a> {
     meta: PathBuf,
     root: PathBuf,
@@ -59,7 +56,6 @@ fn json_at(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-/// `count` as a whole number, none when it is not one that fits.
 fn whole(count: f64) -> Option<u64> {
     format!("{:.0}", count.max(0.0)).parse().ok()
 }
@@ -75,7 +71,7 @@ fn strings_of(map: &Value, key: &str) -> Vec<String> {
         })
 }
 
-/// HEAD of the worktree at `tree` from its git files, with no process; none when anything is unreadable.
+/// Reads git files with no process; none when anything is unreadable.
 pub(crate) fn head_sha(tree: &Path) -> Option<String> {
     let pointer = std::fs::read_to_string(tree.join(".git")).ok()?;
     let gitdir = tree.join(pointer.trim().strip_prefix("gitdir:")?.trim());
@@ -117,7 +113,7 @@ impl<'a> CardFactsReader<'a> {
             })
     }
 
-    /// Whether a mark's heads still describe the workspace: every repo it names is still at that commit with no PR.
+    /// Live while every repo the mark names is at that commit with no PR.
     fn live(&self, ws: &str, record: &Value, mark: &Value) -> bool {
         let heads: BTreeMap<String, String> = mark
             .get("heads")
@@ -189,7 +185,7 @@ impl<'a> CardFactsReader<'a> {
         Some(review_line(&record, held))
     }
 
-    /// `draft PRs idle 3d · icebox?` once every PR is a draft and the last activity is old enough.
+    /// Shown once every PR is a draft and the last activity is old enough.
     fn idle_hint(&self, ws: &str, record: &Value, cache: &Value, now: f64) -> Option<String> {
         if cache.get("draftOnly").and_then(Value::as_bool) != Some(true) {
             return None;
@@ -214,7 +210,7 @@ impl<'a> CardFactsReader<'a> {
         })
     }
 
-    /// The facts of `ws`, whose state record is `record`.
+    /// `record` is the state record of `ws`.
     #[must_use]
     pub fn facts(&self, ws: &str, record: &Value) -> CardFacts {
         let now = (self.inputs.now_ms)();

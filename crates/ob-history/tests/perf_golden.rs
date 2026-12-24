@@ -1,5 +1,5 @@
-//! `perf::compute` against the `perf.json` the TypeScript `computePerf` wrote over the same fixture set
-//! (frozen; edit the files by hand). One case per view, so a mismatch names the view; `the_file_is_byte_equal` compares the whole file.
+//! Pins `perf::compute` to the golden `perf.json` over a frozen fixture set; edit the files by
+//! hand. One case per view, so a mismatch names it; `the_file_is_byte_equal` compares the whole file.
 
 use std::fs;
 use std::path::PathBuf;

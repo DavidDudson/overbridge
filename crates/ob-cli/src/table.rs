@@ -1,6 +1,6 @@
-//! The column layout of `table()` in `src/commands.ts`.
+//! The column layout of CLI tables.
 
-/// Length in UTF-16 code units, as JavaScript's `padEnd` counts.
+/// Length in UTF-16 code units.
 fn width(text: &str) -> usize {
     text.encode_utf16().count()
 }

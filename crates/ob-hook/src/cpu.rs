@@ -16,7 +16,7 @@ pub(crate) struct Times {
     total: f64,
 }
 
-/// The summed times and the core count of a `/proc/stat` text: the per-core `cpuN` lines, with `user nice sys idle irq` as Node counts them.
+/// Summed times and core count of `/proc/stat`: the `cpuN` lines' `user nice sys idle irq`.
 pub(crate) fn parse_cpus(text: &str) -> Option<(Times, u32)> {
     let mut cores = 0_u32;
     let mut times = Times {
@@ -75,7 +75,7 @@ pub fn system_sample() -> Option<f64> {
     sample(&read_stat, &|span| SystemPace.pause(span))
 }
 
-/// The number of cores, as Node's `cpus().length` counts them; the available parallelism where there is no `/proc/stat`.
+/// Cores in `/proc/stat`; the available parallelism where there is none.
 #[must_use]
 pub fn system_cores() -> u32 {
     read_stat().and_then(|stat| parse_cpus(&stat)).map_or_else(

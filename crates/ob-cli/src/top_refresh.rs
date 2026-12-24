@@ -1,7 +1,7 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
-//! Served natively: the claimed PRs (through an injected `gh`), the work item provider (GitHub or Jira), buttons and
-//! check-queue priority rules, written to `<meta>/top/<ws>.json`.
+//! Reads the claimed PRs (through an injected `gh`), the work item provider (GitHub or Jira),
+//! buttons and check-queue priority rules, and writes `<meta>/top/<ws>.json`.
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -161,7 +161,7 @@ fn button_entries(
 
 type Entries = Vec<(String, Json)>;
 
-/// `refreshButtons` for each claimed repo that has any: the states (keyed `<repo>/<id>`) and the runs to store.
+/// The button states (keyed `<repo>/<id>`) and the runs to store, for each claimed repo that has buttons.
 fn refresh_buttons(
     ctx: &ButtonsFor<'_>,
     claims: &[Claim],
@@ -232,7 +232,7 @@ fn identity(old: &Old, item: &Item, class: Option<Class>) -> Vec<(String, Json)>
     entries
 }
 
-/// The cache entries the claimed PRs decide: `liveFacts` and `checkRestMerge`.
+/// The cache entries the claimed PRs decide.
 fn pr_facts(
     reader: &Reader<'_>,
     gathered: &Gathered,
@@ -269,7 +269,7 @@ fn pr_facts(
     facts
 }
 
-/// `checkRestMerge`: GraphQL could not say whether the PRs merged, so ask REST, whose budget is separate. Returns the merged heads and the `restCheckedAt` to store.
+/// GraphQL could not say whether the PRs merged, so ask REST, whose budget is separate. Returns the merged heads and the `restCheckedAt` to store.
 fn rest_merge(
     reader: &Reader<'_>,
     gathered: &Gathered,
@@ -347,7 +347,7 @@ struct Old {
     button_runs: Option<Json>,
 }
 
-/// The previous cache: the empty one when the file is missing; None when it is not what `topCacheFault` accepts.
+/// The previous cache: the empty one when the file is missing; None for a shape that is not accepted.
 fn old_cache(file: &Path) -> Option<Old> {
     let text = match std::fs::read_to_string(file) {
         Ok(ticket) => ticket,
@@ -418,7 +418,7 @@ fn repo_configs(env: &Env, ws: &str, claims: &[Claim]) -> Option<Vec<Value>> {
         .collect()
 }
 
-/// The work item the first claim whose branch names one holds (`readItem`).
+/// The work item of the first claim whose branch names one.
 fn read_item<'a>(
     env: &Env,
     gh: &dyn Gh,
@@ -449,8 +449,7 @@ fn read_item<'a>(
     Some(Item::default())
 }
 
-/// The highest class of a workspace's claims, as `workspaceClass` finds it; None when a repo's config needs more than this
-/// reads, or there is no claim.
+/// The highest class of a workspace's claims; None when a repo's config needs more than this reads, or there is no claim.
 fn workspace_class(env: &Env, claims: &[Claim], configs: &[Value]) -> Option<Class> {
     let mut best: Option<Class> = None;
     let mut rows = None;
@@ -475,7 +474,7 @@ struct Facts {
     labels: Vec<String>,
 }
 
-/// `claimClass`'s facts. The work list is read once, and only when a `type` or `label` rule needs it.
+/// The facts class rules match. The work list is read once, and only when a `type` or `label` rule needs it.
 fn facts_of(
     env: &Env,
     claim: &Claim,
@@ -600,7 +599,7 @@ fn now_ms() -> Option<String> {
     Some(ms.to_string())
 }
 
-/// Write `text` through a temp file and a rename, as `writeFileAtomic` does; None when it fails.
+/// Write `text` through a temp file and a rename; None when it fails.
 pub(crate) fn write_atomic(file: &Path, text: &str) -> Option<()> {
     std::fs::create_dir_all(file.parent()?).ok()?;
     ob_fs::write_atomic(file, text.as_bytes()).ok()?;

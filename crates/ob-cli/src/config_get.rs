@@ -10,7 +10,7 @@ use crate::git::Git;
 
 /// The value of `key` as the text `String(value)` or `JSON.stringify` gives, for the config of `path` (default: the git root of the working folder).
 ///
-/// The outer None leaves the answer to TypeScript (an error, a registry this cannot judge, a value whose JavaScript spelling differs from Rust's); the inner None is an unset key.
+/// The outer None is no answer (an error, a registry this cannot judge, a value whose JavaScript spelling differs from Rust's); the inner None is an unset key.
 pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option<Option<String>> {
     let config = resolve(env, git, path)?;
 

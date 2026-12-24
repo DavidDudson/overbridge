@@ -1,5 +1,4 @@
-//! One poll and what follows it: gather the list, note what the decorators offered, and arrange the list this sidebar draws (`refresh`,
-//! `noteOffered` and `arrange` of `src/sidebar.ts`).
+//! One poll: gather the list, note what the decorators offered, arrange this sidebar's list.
 
 use ob_sidebar::{Entry, Extras, Judge, Model, Readers, Source, gather};
 use serde_json::Value;
@@ -7,10 +6,9 @@ use serde_json::Value;
 use crate::presence::Presence;
 use crate::views::{Offered, Views};
 
-/// The ids of the decorators that name the workspace cards, in config order.
+/// Card decorator ids, in config order.
 type Configured<'a> = dyn Fn() -> Vec<String> + 'a;
 
-/// The readers of one root and the full list their last poll gave.
 pub struct Polling<'a, So, Ju, Ex> {
     source: So,
     judge: Ju,
@@ -28,7 +26,7 @@ impl<So, Ju, Ex> std::fmt::Debug for Polling<'_, So, Ju, Ex> {
     }
 }
 
-/// The ids of `configured` whose decorator gave a sort (`sorts`) or a group (`groups`) to any card.
+/// Ids whose decorator gave a sort or group to any card.
 fn offered(configured: &[String], full: &[Entry]) -> Offered {
     let giving = |gives: fn(&ob_sidebar::Decor, &str) -> bool| -> Vec<String> {
         configured
@@ -66,7 +64,7 @@ where
         }
     }
 
-    /// The same readers, telling the server a sidebar is open on each poll (`Presence` throttles it).
+    /// Also pings the server on each poll, throttled by `Presence`.
     #[must_use]
     pub fn with_presence(self, presence: Presence<'a>) -> Self {
         Self {
@@ -75,7 +73,7 @@ where
         }
     }
 
-    /// One poll. A poll that fails keeps the full list on screen; the views then note what was offered and arrange the list for `own`.
+    /// A failed poll keeps the full list on screen.
     pub fn poll(&mut self, views: &mut Views, own: &str, last: &Model<Value>) -> Model<Value> {
         if let Some(presence) = self.presence.as_mut() {
             presence.beat();
@@ -101,7 +99,7 @@ where
         model
     }
 
-    /// The list again in the order and trim a key just changed, with no new read.
+    /// Rearranges after a key, with no new read.
     pub fn rearrange(&self, views: &Views, own: &str, model: &mut Model<Value>) {
         model.list = views.arrange(&self.full, own).list;
     }

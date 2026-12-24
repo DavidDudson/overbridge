@@ -1,4 +1,4 @@
-//! What a card says of a workspace's top cache: its label and age (`cardLabel`, `cardId` and `cacheIsStale` of the TypeScript).
+//! What a card says of a workspace's top cache: its label and age.
 
 use ob_state::{Headline, card_id, sidebar_label};
 
@@ -7,10 +7,9 @@ use crate::entry::{Entry, Section};
 /// A top cache older than this dims its card: the PR and title data on it may be out of date.
 pub const STALE_CACHE_MS: f64 = 900_000.0;
 
-/// The glyph of a card with no agent state.
 const UNKNOWN_GLYPH: &str = "\u{b7}";
 
-/// The card's label: the item id, then the task name (`ENG-12: add dark mode`); the task name alone when no item is known.
+/// The item id, then the task name (`ENG-12: add dark mode`); the task name alone with no item.
 #[must_use]
 pub fn card_label(ws: &str, cache: &Headline) -> String {
     let name = sidebar_label(ws, cache);

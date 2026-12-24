@@ -1,5 +1,5 @@
-//! `overbridge worklist refresh` over the fixture in `tests/refresh`, with its fake `gh` and `jira` scripts: the files in
-//! `tests/refresh/expected` are what the TypeScript CLI writes (`test/worklist-refresh-parity.test.ts` fails when they go stale).
+//! `overbridge worklist refresh` over the fixture in `tests/refresh`, with its fake `gh` and `jira`
+//! scripts: the files in `tests/refresh/expected` are what it writes.
 
 #[cfg(test)]
 mod parity {

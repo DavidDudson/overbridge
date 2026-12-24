@@ -1,8 +1,7 @@
 //! The assertion-density gate (`overbridge check --assertions`).
 //!
-//! It reads a branch's diff and the new text of its test files, and finds tests that cannot fail, coverage thresholds that went down and assertions that got weaker.
-//!
-//! the goldens in `tests/assertions/` were recorded from the TypeScript gate.
+//! It reads a branch's diff and the new text of its test files, and finds tests that cannot fail,
+//! coverage thresholds that went down and assertions that got weaker. The goldens in `tests/assertions/` are frozen.
 
 mod blocks;
 mod mask;
@@ -20,7 +19,6 @@ use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 use patterns::Patterns;
 use rules::Reader;
 
-/// What a finding is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Rule {
     NoAssertions,
@@ -38,7 +36,6 @@ pub(crate) enum Severity {
     Warn,
 }
 
-/// One problem the gate found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Finding {
     pub(crate) rule: Rule,
