@@ -5380,6 +5380,7 @@ dependencies = [
  "ob-terminal",
  "ob-terminal-gpui",
  "ob-termtext",
+ "ob-units",
  "pretty_assertions",
  "serde",
  "serde_json",

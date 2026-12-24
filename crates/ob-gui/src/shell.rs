@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
@@ -51,6 +52,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
+use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
@@ -59,7 +61,7 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::worker::{self, Event, Link, Settings};
+use crate::worker::{self, Event, Link, Settings, Signal};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
@@ -217,6 +219,9 @@ pub(crate) struct Shell {
     /// The thread that follows the workspace list on the server; dropping it stops it.
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
+    /// How the list's change stream stands, and when it last sent a frame.
+    server: Server,
+    heard: Rc<Cell<Option<Instant>>>,
     _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -310,6 +315,12 @@ impl Shell {
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
             ),
+            server: if launch.settings.sock.is_some() {
+                Server::Connecting
+            } else {
+                Server::Disconnected
+            },
+            heard: Rc::default(),
             _list: list,
             started: launch.started,
             stub: launch.stub,
@@ -1223,7 +1234,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            other @ (Event::Read(..) | Event::Note(_)) => return Some(other),
+            other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
             cx.notify();
@@ -1237,6 +1248,10 @@ impl Shell {
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
         };
+        if let Event::Stream(signal) = event {
+            self.on_stream(signal, cx);
+            return;
+        }
         if let Event::Read(ViewKey::Turns(ws), body) = event {
             let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
@@ -1268,6 +1283,41 @@ impl Shell {
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
+    }
+
+    /// Takes in what the change stream did; a frame alone redraws nothing, since only a tooltip shows its time.
+    fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
+        let server = match signal {
+            Signal::Frame => {
+                self.heard.set(Some(Instant::now()));
+                return;
+            }
+            Signal::Opened => Server::Connected,
+            Signal::Closed => Server::Disconnected,
+        };
+        if self.server != server {
+            self.server = server;
+            cx.notify();
+        }
+    }
+
+    /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
+    fn status_bar(&self) -> StatusBar {
+        let limits = status_bar::limits(
+            self.controller.workspaces().server(),
+            status_bar::epoch_ms(),
+        );
+
+        StatusBar::new(
+            StatusFacts {
+                server: self.server,
+                heard: Rc::clone(&self.heard),
+                mains: Vec::new(),
+                apps: None,
+                limits,
+            },
+            &self.theme,
+        )
     }
 
     /// Posts and drops the notices `changes` ask for.
@@ -1517,7 +1567,7 @@ impl Shell {
         div()
             .absolute()
             .right(px(NOTICES_RIGHT))
-            .bottom(px(NOTICES_BOTTOM))
+            .bottom(px(NOTICES_BOTTOM + f32::from(size::STATUS_BAR)))
             .child(self.notices.clone())
     }
 
@@ -2239,6 +2289,7 @@ impl Shell {
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(self.title_bar(cx))
             .child(self.body(window, cx))
+            .child(self.status_bar())
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))

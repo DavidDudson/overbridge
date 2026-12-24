@@ -1,6 +1,8 @@
 //! The component section of the gallery: each control and library widget as the theme draws it. A ticket that brings in
 //! one adds it to [`WIDGETS`].
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, AppContext as _, Div, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -46,7 +48,7 @@ use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::sidebar::Badge;
 use crate::state_plate::{PlateState, StatePlate};
-use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
+use crate::status_bar::{Limit, MainState, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
 use crate::terminals;
 use crate::thread::samples;
@@ -578,8 +580,9 @@ fn title_bars(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn status_bars(theme: &Theme) -> Vec<AnyElement> {
-    let facts = |connected, apps, percents: [u8; 2]| StatusFacts {
-        connected,
+    let facts = |server, apps, percents: [u8; 2]| StatusFacts {
+        server,
+        heard: Rc::default(),
         mains: vec![
             ("overbridge".into(), MainState::Passing),
             ("nix-home".into(), MainState::Failing),
@@ -592,18 +595,23 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
             .map(|(name, percent)| Limit {
                 name: name.into(),
                 percent,
+                resets_at: 0,
             })
             .collect(),
     };
-    [facts(true, 12, [62, 38]), facts(false, 0, [0, 100])]
-        .into_iter()
-        .map(|facts| {
-            div()
-                .w(px(WINDOW_WIDTH))
-                .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
-                .into_any_element()
-        })
-        .collect()
+    [
+        facts(Server::Connected, Some(12), [62, 38]),
+        facts(Server::Disconnected, Some(0), [0, 100]),
+        facts(Server::Connecting, None, [0, 0]),
+    ]
+    .into_iter()
+    .map(|facts| {
+        div()
+            .w(px(WINDOW_WIDTH))
+            .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
+            .into_any_element()
+    })
+    .collect()
 }
 
 fn workbenches(theme: &Theme) -> Vec<AnyElement> {
@@ -634,9 +642,14 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
             .work("Changes", size::DIFF_PANEL, pane("Changes"))
             .status(StatusBar::new(
                 StatusFacts {
-                    connected: !banner,
+                    server: if banner {
+                        Server::Disconnected
+                    } else {
+                        Server::Connected
+                    },
+                    heard: Rc::default(),
                     mains: Vec::new(),
-                    apps: 0,
+                    apps: None,
                     limits: Vec::new(),
                 },
                 theme,
