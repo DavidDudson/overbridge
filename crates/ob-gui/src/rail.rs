@@ -15,6 +15,7 @@ use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, rail};
 use crate::state_plate::{PlateState, StatePlate};
 use crate::workspace_card::{CardLook, one_line};
+use crate::workspace_list::Pointer;
 
 /// A plate was clicked: its workspace opens.
 pub(crate) type Pick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -93,7 +94,12 @@ fn count(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
 }
 
 /// The scrolling column of the rail.
-pub(crate) fn plates(workspaces: &Workspaces, theme: &Theme, pick: &Pick) -> impl IntoElement {
+pub(crate) fn plates(
+    workspaces: &Workspaces,
+    theme: &Theme,
+    pick: &Pick,
+    pointer: &Pointer,
+) -> impl IntoElement {
     let shown = rail(workspaces.cards());
     let line = ink(theme, Token::Line);
 
@@ -109,7 +115,12 @@ pub(crate) fn plates(workspaces: &Workspaces, theme: &Theme, pick: &Pick) -> imp
         .children(shown.plates.into_iter().map(|(card, number)| {
             let selected = workspaces.focused() == Some(card.ws.as_str());
 
+            let hover = Rc::clone(&pointer.hover);
+            let hovered = card.ws.clone();
+
             div()
+                .id(SharedString::from(format!("rail-card-{}", card.ws)))
+                .on_hover(move |over, window, cx| hover(&hovered, *over, window, cx))
                 .flex_none()
                 .child(plate(card, number, selected, theme, pick))
         }))

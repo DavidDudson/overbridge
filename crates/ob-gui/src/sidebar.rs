@@ -110,7 +110,8 @@ pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
                     rest.push((block, badges(cards, block)));
                 }
             }
-            Some(_) | None => plates.push((card, taken)),
+            // Alt reaches 1 to 9 only, and the plate has room for one digit
+            Some(_) | None => plates.push((card, taken.filter(|number| *number <= 9))),
         }
     }
 
@@ -308,6 +309,32 @@ mod tests {
                 ("idle", vec!["d".to_owned(), "e".to_owned()]),
             ]
         );
+    }
+
+    #[test]
+    fn a_rail_plate_past_nine_takes_no_number() {
+        let cards: Vec<_> = (1..=10)
+            .map(|index| ob_gui_api::Card {
+                ws: format!("w{index}"),
+                activity: Activity::Idle,
+                claims: Vec::new(),
+                iceboxed: false,
+                blocked: false,
+                group: Some("waiting-for-input".to_owned()),
+                waiting_since: None,
+                face: Face::default(),
+                block: block_of(Some("waiting-for-input")),
+                tasks: None,
+            })
+            .collect();
+
+        let numbers: Vec<_> = rail(&cards)
+            .plates
+            .iter()
+            .map(|(_, number)| *number)
+            .collect();
+
+        assert_eq!(numbers[8..], [Some(9), None]);
     }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");

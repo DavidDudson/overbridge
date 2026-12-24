@@ -1869,16 +1869,19 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let pick: rail::Pick = Rc::new(move |ws, window, cx| {
             let _gone = shell.update(cx, |shell, cx| {
-                shell.controller.open_workspace(ws);
-                shell.show_focused_tab(window, cx);
-                cx.notify();
+                shell.go_to(ws, window, cx);
             });
         });
         let error = match &self.list_state {
             ListState::Failed(error) => Some(error),
             ListState::Loading | ListState::Ready => None,
         };
-        let problem = error.or(self.notice.as_ref()).map(|message| {
+        // the leader chord's prompt is not a failure
+        let note = self
+            .notice
+            .as_ref()
+            .filter(|_| !self.controller.awaiting_button());
+        let problem = error.or(note).map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::CircleX)
                     .with_size(px(f32::from(size::ICON)))
@@ -1902,6 +1905,7 @@ impl Shell {
                 self.controller.workspaces(),
                 &self.theme,
                 &pick,
+                &list_pointer(cx),
             )))
             .child(self.sidebar_toggle(cx))
     }

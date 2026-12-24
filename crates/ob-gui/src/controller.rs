@@ -73,7 +73,7 @@ impl Leader {
 }
 
 /// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
-pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "b";
+pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 
 /// A second `d` this long after the first still kills, as in the tmux sidebar.
 const KILL_ARM: Duration = Duration::from_secs(5);
@@ -143,9 +143,16 @@ impl Controller {
         self.collapsed
     }
 
+    /// Whether the leader chord was pressed and its button key is still to come.
+    pub(crate) const fn awaiting_button(&self) -> bool {
+        self.awaiting_button
+    }
+
     /// Collapses the sidebar to its rail, or expands it.
     pub(crate) fn toggle_sidebar(&mut self) {
         self.release();
+        // the rail has no place for the prompt, which would go on taking every key
+        self.prompt = None;
         self.collapsed = !self.collapsed;
     }
 
@@ -395,7 +402,12 @@ impl Controller {
     }
 
     fn run(&mut self, action: Action) -> Outcome {
-        // a list key must never act on a selection the rail does not show
+        // a list key must never act on a selection the rail does not show: the first one only brings the list back
+        if self.collapsed && !matches!(action, Action::New | Action::Quit) {
+            self.toggle_sidebar();
+
+            return Outcome::Idle;
+        }
         self.collapsed = false;
         if let Some(step) = action.step() {
             self.workspaces.select(step);
@@ -648,11 +660,11 @@ mod tests {
     }
 
     #[test]
-    fn the_leader_then_b_toggles_the_sidebar_and_a_list_key_expands_it() {
+    fn the_leader_then_s_toggles_the_sidebar_and_a_list_key_expands_it() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
         let toggle = |controller: &mut Controller| {
             controller.leader_press(&key("space", Modifiers::CTRL));
-            controller.leader_press(&key("b", Modifiers::NONE))
+            controller.leader_press(&key("s", Modifiers::NONE))
         };
 
         assert_eq!(toggle(&mut controller), Some(Outcome::Idle));
@@ -661,8 +673,13 @@ mod tests {
         assert_eq!(controller.collapsed(), false);
 
         toggle(&mut controller);
-        press(&mut controller, "d", Modifiers::NONE, None);
+        let first = press(&mut controller, "z", Modifiers::NONE, None);
+        assert_eq!(first, Outcome::Idle);
         assert_eq!(controller.collapsed(), false);
+
+        press(&mut controller, "n", Modifiers::NONE, None);
+        toggle(&mut controller);
+        assert_eq!(controller.prompt(), None);
     }
 
     #[test]
