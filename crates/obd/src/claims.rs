@@ -1,7 +1,8 @@
-//! The PRs every active workspace claims, by repo (`cachedClaimedPrs` and `claimedByRepo` of `src/server-prs.ts`).
+//! The PRs every active workspace claims, by repo.
 //!
-//! One call of the PR batch reads a repo's claimed PRs together, so a refresh that asks for one of them fills the rest of the repo
-//! for the next. A claim names its PR and, when its branch sits in a stack of several layers that includes the PR, every layer's PR.
+//! One call of the PR batch reads a repo's claimed PRs together, so a refresh of one fills the rest
+//! of the repo. A claim names its PR and, when its branch sits in a stack of several layers that
+//! includes the PR, every layer's PR.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -10,13 +11,13 @@ use std::sync::{Arc, Mutex};
 use ob_proto::state::State;
 use ob_stacks::{Stack, containing, display_stacks};
 
-/// How long the state and the stack catalogs are read once for every repo.
+/// How long one read of the state and the stack catalogs serves every repo.
 pub(crate) const CLAIMED_TTL_MS: u64 = 5_000;
 
-/// The claimed PRs by lower-cased `owner/name`.
+/// Keyed by lower-cased `owner/name`.
 pub(crate) type ClaimedMap = BTreeMap<String, BTreeSet<u64>>;
 
-/// `claimPrs`: the PR itself, with the other layers' PRs when its branch is in a stack of several that holds the PR.
+/// Adds the other layers' PRs when the branch is in a stack of several that holds the PR.
 fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
     let layers = branch
         .and_then(|name| containing(stacks, name))
@@ -30,9 +31,10 @@ fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
     out
 }
 
-/// `claimedByRepo`: every claimed PR of every workspace that is not iceboxed, by the `owner/name` of its repo.
+/// Every claimed PR of every workspace that is not iceboxed, by the `owner/name` of its repo.
 ///
-/// A repo that is not registered, a state that cannot be read and a catalog that fails read as nothing.
+/// A repo that is not registered, a state that cannot be read and a catalog that fails read as
+/// nothing.
 #[must_use]
 pub(crate) fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
     let state: State = std::fs::read_to_string(meta.join("state.json"))
@@ -79,7 +81,7 @@ impl std::fmt::Debug for ClaimedCache {
 }
 
 impl ClaimedCache {
-    /// A cache over `load`, aged by `now` (ms).
+    /// `now` is in ms.
     #[must_use]
     pub(crate) fn new(
         load: impl Fn() -> ClaimedMap + Send + Sync + 'static,
@@ -94,7 +96,7 @@ impl ClaimedCache {
         }
     }
 
-    /// The claimed PRs of `slug` (`owner/name`, any case), ascending.
+    /// `slug` is `owner/name` in any case; the PRs are ascending.
     #[must_use]
     pub(crate) fn of(&self, slug: &str) -> Vec<u64> {
         let now = (self.now)();
