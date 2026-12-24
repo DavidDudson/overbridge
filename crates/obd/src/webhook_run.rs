@@ -1,7 +1,7 @@
 //! The receiver itself: a loopback listener over the pure core in [`crate::webhook`].
 //!
-//! obd starts it only when it fronts the TS server (which then does not bind the port). A port it
-//! cannot bind is logged and the receiver stays off; the daemon runs on.
+//! obd starts it when it runs the watch tick. A port it cannot bind is logged and the receiver stays
+//! off; the daemon runs on.
 
 use std::collections::HashSet;
 use std::convert::Infallible;
@@ -169,7 +169,7 @@ pub fn append_hint(meta: &Path, hint: &webhook::Hint) -> std::io::Result<()> {
     file.write_all(format!("{}\n", hint.line()).as_bytes())
 }
 
-/// What a relevant hint does beyond the file: drop the TS server's cached reads, expire its PR list, wake the watch.
+/// What a relevant hint does beyond the file: drop cached reads, expire the PR list, wake the watch.
 pub trait Effects: Send + Sync + 'static {
     /// Drop gh-bulk and PR-context entries for these PRs (none: the repo's).
     fn invalidate(&self, repo: &str, numbers: &[Number]);
@@ -583,8 +583,8 @@ pub async fn start_for(cfg: &crate::daemon::Config, core: Arc<Core>) -> Option<R
     Receiver::start(wh, wiring).await
 }
 
-/// Bind 127.0.0.1:`port`, trying again while it is in use: an old daemon that is draining still holds it for a moment, and
-/// the TS server has left it to obd. None, logged, when every try fails.
+/// Bind 127.0.0.1:`port`, trying again while it is in use: an old daemon that is draining still holds it for a moment.
+/// None, logged, when every try fails.
 async fn bind_with_retry(port: u16, attempts: u32) -> Option<TcpListener> {
     let mut left = attempts.max(1);
     loop {
@@ -741,7 +741,7 @@ mod tests {
             .port();
         std::fs::write(
             dir.path().join("config.yml"),
-            format!("watch:\n  webhooks:\n    port: {port}\n"),
+            format!("watch:\n  webhooks:\n    port: {port}\n    secret-env: OB_TEST_NEVER_SET\n"),
         )
         .expect("config");
         let meta = crate::files::meta_dir(dir.path());
