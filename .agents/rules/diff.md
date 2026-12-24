@@ -34,6 +34,5 @@ paths:
 - Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.
 - Read `review-held` files only through `ob_findings::held`, which the viewer and obd share. obd puts them on every diff view but a turn, naming the repo of their PR.
 - Start every changed viewer frame with `FRAME_START` so no earlier page shows through.
-- The propose pane never calls difft.
 - A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `ob_turn::category`.
 - Turns tests drive the pane with a scripted terminal and a fake host. The turns clock needs the system zoneinfo (`TZDIR`).

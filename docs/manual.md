@@ -2094,15 +2094,14 @@ or diff-focus files), and edits the agent made meanwhile do not move the screen 
 
 `overbridge diff` prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a
 mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files
-still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`;
-else `delta` from your git config, else plain git), and `--side-by-side` the same side by side. `--turn` shows only what the agent's last
+still need a read (`12 of 47 files`). `--full` renders everything inline with `delta` from your git config (else plain git), and `--side-by-side` the same side by side. `--turn` shows only what the agent's last
 turn changed: the hook records the tree of each repo when a prompt is submitted (`<meta>/turn/<ws>.json`, built in a throwaway index, so
 the repo's own index is untouched), and the diff is that tree against the tree now, so edits made before the prompt stay out and a file
 changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch, `v` focused and full, and `c` relaxed context. Every
 diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured.
 Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context`
-(default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode asks `difft` for the same number of
-context lines (`DFT_CONTEXT`), and where comments need [approval](#approvals) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment
+(default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode shows the same number of
+context lines, and where comments need [approval](#approvals) leaves out the hunks that only edit comments unless a comment
 proposal is waiting for review. An edited line, in the focused diff viewer and the propose review, shows its changed words bold and the words
 around them dim, so two lines that differ by one word read as one edit; lines that share little are still shown whole. Noise is
 formatting only, import statements, code that only moved within its file, comments, lockfiles (any `*.lock`, `go.sum`, `package-lock.json`,
