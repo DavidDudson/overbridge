@@ -47,7 +47,12 @@ impl Views {
     /// # Errors
     ///
     /// Why the text does not parse.
-    pub fn parse(text: &str) -> Result<Self, String> {
-        serde_json::from_str(text).map_err(|err| err.to_string())
+    pub fn parse(text: &str) -> Result<Self, ViewsError> {
+        Ok(serde_json::from_str(text)?)
     }
 }
+
+/// Why the text of `perf.json` does not parse.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct ViewsError(#[from] serde_json::Error);
