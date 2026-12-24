@@ -209,6 +209,11 @@ impl Controller {
         true
     }
 
+    /// The list lost the keyboard: its cursor shows no hover card until it moves again.
+    pub(crate) const fn stop_peeking(&mut self) {
+        self.peeking = false;
+    }
+
     /// The workspace whose hover card shows: the one under the pointer, else the one the cursor was just moved to while
     /// the list has the `keyboard`.
     pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
@@ -726,7 +731,7 @@ mod tests {
             controller.peek(true).map(str::to_owned),
             controller.peek(false).map(str::to_owned),
         );
-        press(&mut controller, "enter", Modifiers::NONE, None);
+        controller.stop_peeking();
 
         assert_eq!(
             (at_start, moved, controller.peek(true)),

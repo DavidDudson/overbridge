@@ -53,6 +53,22 @@ fn plain(mut view: Value) -> Value {
     view
 }
 
+/// The checks as the PR list stores them, each repo as `owner/name`.
+fn slugged(checks: &Value) -> Result<Value, String> {
+    let mut rows = checks.as_array().ok_or("checks")?.clone();
+
+    for row in &mut rows {
+        let repo = field(row, "repo")?.as_str().ok_or("repo")?;
+        let slug = format!("acme/{repo}");
+
+        row.as_object_mut()
+            .ok_or("row")?
+            .insert("repo".to_owned(), json!(slug));
+    }
+
+    Ok(Value::Array(rows))
+}
+
 fn sidebar_world(meta: &Path) -> Res {
     let input = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
 
@@ -84,8 +100,15 @@ fn sidebar_world(meta: &Path) -> Res {
     put(
         meta,
         "prlist-prs.json",
-        &json!({"at": NOW, "rows": field(&input, "checks")?}),
+        &json!({"at": NOW, "rows": slugged(field(&input, "checks")?)?}),
     )?;
+    let registry = meta.parent().ok_or("no root")?.join("repos.toml");
+
+    fs::write(
+        registry,
+        "[repos.app]\nurl = \"git@github.com:Acme/App.git\"\n",
+    )
+    .map_err(|err| err.to_string())?;
     put(
         meta,
         "inbox/ws1.json",
@@ -100,7 +123,9 @@ fn put_history(meta: &Path) -> Res {
         r#"{"kind":"claude","at":1,"event":"PreToolUse","tool":"Edit"}"#,
         r#"{"kind":"claude","at":2,"event":"PreToolUse","tool":"Bash","label":"cargo clippy"}"#,
         r#"{"kind":"claude","at":3,"event":"PostToolUse","tool":"Bash","label":"cargo clippy"}"#,
-        r#"{"kind":"claude","at":4,"event":"PreTo"#,
+        r#"{"kind":"denial","at":4,"source":"guard","tool":"Bash","rule":"guard:x","reason":"x"}"#,
+        r#"{"kind":"claude","at":4,"event":"PreToolUse","tool":"Bash","label":"git push"}"#,
+        r#"{"kind":"claude","at":5,"event":"PreTo"#,
     ];
     let dir = meta.join("history");
 
@@ -111,10 +136,11 @@ fn put_history(meta: &Path) -> Res {
 #[test]
 fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
     let dir = temp_dir()?;
+    let meta = dir.path().join(".overbridge");
 
-    sidebar_world(dir.path())?;
+    sidebar_world(&meta)?;
 
-    let mut view = plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?);
+    let mut view = plain(get(&meta, "sidebar").map_err(|err| err.to_string())?);
     let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
     let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
 

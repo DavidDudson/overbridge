@@ -109,11 +109,24 @@ pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
     Some(listed)
 }
 
-/// The checks of your PR list; none when it does not read.
+/// The checks of your PR list, each under the name its repo is registered by; none when the list does not read.
 pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
-    read_json(&meta.join("prlist-prs.json"))
+    let mut checks = read_json(&meta.join("prlist-prs.json"))
         .as_ref()
-        .map_or_else(Vec::new, rows_of::<CheckIn>)
+        .map_or_else(Vec::new, rows_of::<CheckIn>);
+    // the list names a repo as `owner/name`, a claim by its registered name
+    let registry = meta.parent().map_or_default(ob_config::registry);
+
+    for check in &mut checks {
+        if let Some((name, _)) = registry
+            .iter()
+            .find(|(_, slug)| slug.eq_ignore_ascii_case(&check.repo))
+        {
+            check.repo.clone_from(name);
+        }
+    }
+
+    checks
 }
 
 /// `<meta>/prlist-<kind>.json`; no rows when it does not read.

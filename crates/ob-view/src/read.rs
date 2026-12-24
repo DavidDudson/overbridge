@@ -273,27 +273,42 @@ const TOOL_TAIL: u64 = 64 * 1024;
 /// How many recent tool calls a workspace shows.
 const TOOL_COUNT: usize = 3;
 
-/// The last tool calls of `ws`, newest first; none without a history file.
+/// The last tool calls of `ws` that the guard let through, newest first; none without a history file.
 fn recent_tools(meta: &Path, ws: &str) -> Vec<RecentTool> {
     let Ok(tail) = tail_of(&ob_turn::timeline::history_file(meta, ws), TOOL_TAIL) else {
         return Vec::new();
     };
+    let mut calls = Vec::new();
+    // the guard records its refusal just before the refused call's own record
+    let mut refused = None;
 
-    tail.lines()
-        .rev()
+    for record in tail
+        .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|record| record["event"] == "PreToolUse")
-        .filter_map(|record| {
-            Some(RecentTool {
-                tool: record.get("tool")?.as_str()?.to_owned(),
+    {
+        let Some(tool) = record.get("tool").and_then(Value::as_str) else {
+            continue;
+        };
+        let is = |key, value| record.get(key).and_then(Value::as_str) == Some(value);
+
+        if is("kind", "denial") && is("source", "guard") {
+            refused = Some(tool.to_owned());
+        } else if is("event", "PreToolUse")
+            && refused.take_if(|name| name.as_str() == tool).is_none()
+        {
+            calls.push(RecentTool {
+                tool: tool.to_owned(),
                 label: record
                     .get("label")
                     .and_then(Value::as_str)
                     .map(str::to_owned),
-            })
-        })
-        .take(TOOL_COUNT)
-        .collect()
+            });
+        }
+    }
+    calls.reverse();
+    calls.truncate(TOOL_COUNT);
+
+    calls
 }
 
 /// The last `limit` bytes of `file`. A line cut at the start does not parse, so it drops out.

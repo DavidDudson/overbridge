@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, StatefulInteractiveElement as _, Window, anchored,
-    deferred, relative,
+    AnyElement, App, InteractiveElement as _, ScrollHandle, StatefulInteractiveElement as _,
+    Window, anchored, deferred, relative,
 };
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
@@ -167,15 +167,29 @@ fn beside(floating: AnyElement) -> gpui::Div {
         .child(deferred(anchored().snap_to_window().child(floating)))
 }
 
+/// Where the list is read from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Cursor<'a> {
+    /// The list has the keyboard.
+    pub(crate) keyboard: bool,
+    /// The workspace whose hover card shows.
+    pub(crate) peek: Option<&'a str>,
+    pub(crate) scroll: &'a ScrollHandle,
+}
+
 /// A scrolling column of the blocks of `workspaces` and the cards of the open ones. The cursor is drawn only while the
 /// list has the keyboard.
 pub(crate) fn list(
     workspaces: &Workspaces,
-    keyboard: bool,
-    peek: Option<&str>,
+    cursor: Cursor<'_>,
     theme: &Theme,
     pointer: &Pointer,
 ) -> impl IntoElement {
+    let Cursor {
+        keyboard,
+        peek,
+        scroll,
+    } = cursor;
     let rows: Vec<AnyElement> = workspaces
         .rows()
         .into_iter()
@@ -232,6 +246,7 @@ pub(crate) fn list(
         .flex_col()
         .size_full()
         .overflow_y_scroll()
+        .track_scroll(scroll)
         .children(rows)
 }
 

@@ -15,7 +15,7 @@ use gpui::{
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
@@ -168,6 +168,7 @@ pub(crate) struct Shell {
     cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
+    list_scroll: ScrollHandle,
     /// Where the shortcuts sheet is scrolled to.
     shortcuts_scroll: ScrollHandle,
     /// The sheet was opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -289,6 +290,7 @@ impl Shell {
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
+            list_scroll: ScrollHandle::new(),
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
@@ -1738,6 +1740,7 @@ impl Shell {
         } else {
             self.carry_out(outcome, cx);
         }
+        self.follow_cursor();
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
@@ -1771,6 +1774,9 @@ impl Shell {
 
     /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.reported && !self.list_has_keyboard(window) {
+            self.controller.stop_peeking();
+        }
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -1815,19 +1821,44 @@ impl Shell {
         )
     }
 
-    /// The workspace list; it shows its cursor only while no pane, overlay or palette has the keyboard.
-    fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let keyboard = self.focus.is_focused(window)
+    fn list_has_keyboard(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
             && !self.top_focused
             && !self.turns_focused()
             && self.overlay == Overlay::None
             && self.cover == Cover::None
-            && self.controller.palette().is_none();
+            && self.controller.palette().is_none()
+    }
+
+    /// Scrolls the list to the card the cursor was just moved to, so its hover card has a card beside it.
+    fn follow_cursor(&self) {
+        if self.controller.peek(true).is_none() {
+            return;
+        }
+        let cursor = self
+            .controller
+            .workspaces()
+            .rows()
+            .iter()
+            .position(|row| matches!(row, Row::Card { selected: true, .. }));
+
+        if let Some(index) = cursor {
+            self.list_scroll.scroll_to_item(index);
+        }
+    }
+
+    /// The workspace list; it shows its cursor only while no pane, overlay or palette has the keyboard.
+    fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let keyboard = self.list_has_keyboard(window);
+        let covered = self.cover != Cover::None || self.controller.palette().is_some();
 
         workspace_list::list(
             self.controller.workspaces(),
-            keyboard,
-            self.controller.peek(keyboard),
+            workspace_list::Cursor {
+                keyboard,
+                peek: self.controller.peek(keyboard).filter(|_| !covered),
+                scroll: &self.list_scroll,
+            },
             &self.theme,
             &list_pointer(cx),
         )

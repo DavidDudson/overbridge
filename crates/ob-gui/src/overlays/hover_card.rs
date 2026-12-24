@@ -4,7 +4,7 @@
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Card, Ci, LastTurn, Theme, Token};
+use ob_gui_api::{Activity, Card, Ci, LastTurn, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use super::surface;
@@ -110,6 +110,7 @@ fn checks(card: &Card) -> Option<String> {
         .flat_map(|claim| claim.failing.iter().map(|name| one_line(name)))
         .collect();
     let any = |ci| claims().any(|claim| claim.ci == Some(ci));
+    let all = |ci| claims().all(|claim| claim.ci == Some(ci));
 
     Some(if !failing.is_empty() {
         format!("failing: {}", failing.join(", "))
@@ -117,24 +118,29 @@ fn checks(card: &Card) -> Option<String> {
         "failing".to_owned()
     } else if any(Ci::Pending) {
         "running".to_owned()
-    } else if any(Ci::Passing) {
+    } else if all(Ci::Passing) {
         "passed".to_owned()
     } else {
         "not known".to_owned()
     })
 }
 
-fn turn_line(turn: LastTurn) -> String {
+/// A turn with no end is running only while its agent is at work; an interrupted one has no time to show.
+fn turn_line(turn: LastTurn, busy: bool) -> String {
     let noun = if turn.edits == 1 { "edit" } else { "edits" };
+    let edits = format!("{} {noun}", turn.edits);
     let time = turn.ms.map_or_else(
-        || "running".to_owned(),
+        || busy.then(|| "running".to_owned()),
         |ms| {
             let seconds = ms / 1000;
-            format!("{}m{:02}s", seconds / 60, seconds % 60)
+            Some(format!("{}m{:02}s", seconds / 60, seconds % 60))
         },
     );
 
-    format!("{time} · {} {noun}", turn.edits)
+    match time {
+        Some(time) => format!("{time} · {edits}"),
+        None => edits,
+    }
 }
 
 impl HoverLook {
@@ -163,7 +169,9 @@ impl HoverLook {
             stages: stages(card),
             checks: checks(card),
             context: face.context.map(|context| context.pct),
-            turn: face.turn.map(turn_line),
+            turn: face
+                .turn
+                .map(|turn| turn_line(turn, card.activity == Activity::Busy)),
             tasks: card.tasks.clone().unwrap_or_else(|| "None".to_owned()),
             inbox: match face.inbox {
                 0 => "Nothing unread".to_owned(),
@@ -406,6 +414,10 @@ mod tests {
             (vec![claim(Some(Ci::Pending), &[])], Some("running")),
             (vec![claim(Some(Ci::Failing), &[])], Some("failing")),
             (
+                vec![claim(Some(Ci::Passing), &[]), claim(None, &[])],
+                Some("not known"),
+            ),
+            (
                 vec![
                     claim(Some(Ci::Passing), &[]),
                     claim(Some(Ci::Failing), &["lint", "test"]),
@@ -453,12 +465,13 @@ mod tests {
     #[test]
     fn a_turn_says_its_time_and_edits() {
         let cases = [
-            (Some(198_000), 0, "3m18s · 0 edits"),
-            (Some(5_000), 1, "0m05s · 1 edit"),
-            (None, 2, "running · 2 edits"),
+            (Some(198_000), 0, true, "3m18s · 0 edits"),
+            (Some(5_000), 1, false, "0m05s · 1 edit"),
+            (None, 2, true, "running · 2 edits"),
+            (None, 2, false, "2 edits"),
         ];
-        for (ms, edits, want) in cases {
-            assert_eq!(turn_line(LastTurn { ms, edits }), want);
+        for (ms, edits, busy, want) in cases {
+            assert_eq!(turn_line(LastTurn { ms, edits }, busy), want);
         }
     }
 }
