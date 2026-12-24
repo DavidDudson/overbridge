@@ -15,6 +15,8 @@ paths:
   - "proto/fixtures/gui/**"
   - "proto/fixtures/gui-input/**"
   - "crates/obd/src/view_run.rs"
+  - "crates/obd/src/perf_view.rs"
+  - "crates/ob-perf/src/gui.rs"
   - "crates/ob-work/src/view.rs"
 ---
 
@@ -81,4 +83,5 @@ paths:
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
 - Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
+- Build the Perf models (`ob_proto::gui::perf`) in `ob_perf::gui`, not `ob-view`, so their order and figures are the pane's own. `obd`'s `perf_view.rs` serves them.
 - Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.

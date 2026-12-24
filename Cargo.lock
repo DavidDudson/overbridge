@@ -6377,6 +6377,7 @@ dependencies = [
  "ob-lsp",
  "ob-meter",
  "ob-mux",
+ "ob-perf",
  "ob-prlist",
  "ob-proc",
  "ob-proto",

@@ -818,6 +818,9 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
 async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
+    if crate::perf_view::claims(rest) {
+        return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
+    }
     crate::view_run::answer(core.view()?, rest.to_owned()).await
 }
 

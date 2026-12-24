@@ -493,18 +493,19 @@ fn error(found: &ErrorRow) -> PerfError {
 /// One window of `perf.json`; a window it does not hold has no rows.
 #[must_use]
 pub fn perf(input: Input) -> Perf {
-    let Input {
-        window,
-        views,
-        problem,
-    } = input;
+    perf_of(&input.window, &input.views, input.problem)
+}
+
+/// [`perf`] over views the caller keeps.
+#[must_use]
+pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
     let empty = Window::default();
-    let data = views.windows.get(&window).unwrap_or(&empty);
+    let data = views.windows.get(window).unwrap_or(&empty);
 
     Perf {
         at: opt(views.at),
         problem,
-        dashboard: dashboard(&views, data),
+        dashboard: dashboard(views, data),
         workspaces: all(
             &list_sessions(&data.workspaces, Some(WORKSPACE_DEFAULT)),
             workspace,
@@ -519,7 +520,7 @@ pub fn perf(input: Input) -> Perf {
         limits: data.limits.map(limits),
         machine: data.machine.as_ref().map(machine),
         errors: all(&list_errors(&data.errors, None), error),
-        window,
+        window: window.to_owned(),
     }
 }
 
@@ -565,11 +566,15 @@ fn group(found: &UsageGroup) -> PerfProcGroup {
 /// The process sample, busiest group first after the strays and gone workspaces.
 #[must_use]
 pub fn procs(input: ProcsInput) -> Procs {
-    let snapshot = input.snapshot.as_ref();
+    procs_of(input.snapshot.as_ref(), input.problem)
+}
 
+/// [`procs`] over a sample the caller keeps.
+#[must_use]
+pub fn procs_of(snapshot: Option<&UsageSnapshot>, problem: Option<String>) -> Procs {
     Procs {
         at: snapshot.map(|found| found.at),
-        problem: input.problem,
+        problem,
         groups: snapshot.map_or_else(Vec::new, |found| {
             all(&sort_groups(&found.groups, Some(PROC_DEFAULT)), group)
         }),
