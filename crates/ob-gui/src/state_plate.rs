@@ -3,10 +3,11 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{App, IntoElement, ParentElement as _, RenderOnce, Styled, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::metrics::size;
+use ob_gui_api::metrics::{size, text};
 use ob_gui_api::{Theme, Token};
 use ob_state::Group;
 
+use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +125,7 @@ pub(crate) struct StatePlate {
     ground: u32,
     outline: u32,
     ink: u32,
+    number: Option<(usize, u32)>,
 }
 
 impl StatePlate {
@@ -133,7 +135,17 @@ impl StatePlate {
             ground: theme.color(Token::Deck).hex(),
             outline: theme.color(state.outline()).hex(),
             ink: theme.color(state.ink()).hex(),
+            number: None,
         }
+    }
+
+    /// Writes `number` beside the icon, on the `Selected` ground when the workspace is the focused one.
+    pub(crate) fn numbered(mut self, theme: &Theme, number: Option<usize>, selected: bool) -> Self {
+        self.number = number.map(|number| (number, theme.color(Token::InkBright).hex()));
+        if selected {
+            self.ground = theme.color(Token::Selected).hex();
+        }
+        self
     }
 }
 
@@ -148,12 +160,19 @@ impl RenderOnce for StatePlate {
             .bg(rgb(self.ground))
             .border_1()
             .border_color(rgb(self.outline))
+            .gap(px(1.0))
             .when(self.state.dashed(), Styled::border_dashed)
             .child(
                 Icon::new(self.state.icon())
                     .with_size(px(f32::from(size::ICON)))
                     .text_color(rgb(self.ink)),
             )
+            .children(self.number.map(|(number, ink)| {
+                div()
+                    .typeset(text::CAPTION)
+                    .text_color(rgb(ink))
+                    .child(number.to_string())
+            }))
     }
 }
 

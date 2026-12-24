@@ -51,7 +51,7 @@ pub(crate) struct CardLook {
 }
 
 /// `text` on one line: the card's lines are cut, never wrapped, and a server or agent wrote them.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
@@ -120,6 +120,10 @@ const fn inks(plate: PlateState) -> (Token, Token) {
 }
 
 impl CardLook {
+    pub(crate) const fn plate(&self) -> PlateState {
+        self.plate
+    }
+
     pub(crate) fn of(card: &Card) -> Self {
         let face = &card.face;
         let plate = plate_of(card);

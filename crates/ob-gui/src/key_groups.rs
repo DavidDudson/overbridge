@@ -7,7 +7,7 @@
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
-use crate::controller::OPEN_PALETTE;
+use crate::controller::{OPEN_PALETTE, TOGGLE_SIDEBAR_KEY};
 use crate::screens::{SCREENS, key_label};
 
 /// Where keys apply.
@@ -209,6 +209,10 @@ fn window(leader: Option<&str>) -> Group {
     rows.push(("?".to_owned(), "Keyboard shortcuts".to_owned()));
     if let Some(leader) = leader {
         rows.push((key_label(leader), "Then a top button's key".to_owned()));
+        rows.push((
+            format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
+            "Collapse or expand the sidebar".to_owned(),
+        ));
     }
 
     Group {

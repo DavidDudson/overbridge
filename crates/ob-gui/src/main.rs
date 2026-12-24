@@ -35,6 +35,7 @@ mod overlays;
 mod palette_view;
 mod pane_frame;
 mod proposals_host;
+mod rail;
 mod requests_host;
 mod review_host;
 mod screens;

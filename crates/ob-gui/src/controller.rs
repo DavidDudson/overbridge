@@ -72,6 +72,9 @@ impl Leader {
     }
 }
 
+/// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
+pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "b";
+
 /// A second `d` this long after the first still kills, as in the tmux sidebar.
 const KILL_ARM: Duration = Duration::from_secs(5);
 
@@ -97,6 +100,8 @@ pub(crate) struct Controller {
     leader: Option<Leader>,
     /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
+    /// Whether the sidebar shows as its rail.
+    collapsed: bool,
 }
 
 impl Controller {
@@ -120,6 +125,7 @@ impl Controller {
             prompt: None,
             leader: None,
             awaiting_button: false,
+            collapsed: false,
         }
     }
 
@@ -133,6 +139,16 @@ impl Controller {
         self.leader.as_ref().map(Leader::name)
     }
 
+    pub(crate) const fn collapsed(&self) -> bool {
+        self.collapsed
+    }
+
+    /// Collapses the sidebar to its rail, or expands it.
+    pub(crate) fn toggle_sidebar(&mut self) {
+        self.release();
+        self.collapsed = !self.collapsed;
+    }
+
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
     /// None when `key` is not part of a chord and goes on to the pane that has focus.
     pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
@@ -144,6 +160,11 @@ impl Controller {
         if self.awaiting_button {
             self.awaiting_button = false;
             let name = key_name(key);
+            if name == TOGGLE_SIDEBAR_KEY {
+                self.toggle_sidebar();
+
+                return Some(Outcome::Idle);
+            }
             let ws = self.workspaces.focused().map(str::to_owned);
 
             return Some(match ws {
@@ -374,6 +395,8 @@ impl Controller {
     }
 
     fn run(&mut self, action: Action) -> Outcome {
+        // a list key must never act on a selection the rail does not show
+        self.collapsed = false;
         if let Some(step) = action.step() {
             self.workspaces.select(step);
             return Outcome::Idle;
@@ -622,6 +645,24 @@ mod tests {
                 Some(Outcome::Idle),
             ]
         );
+    }
+
+    #[test]
+    fn the_leader_then_b_toggles_the_sidebar_and_a_list_key_expands_it() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        let toggle = |controller: &mut Controller| {
+            controller.leader_press(&key("space", Modifiers::CTRL));
+            controller.leader_press(&key("b", Modifiers::NONE))
+        };
+
+        assert_eq!(toggle(&mut controller), Some(Outcome::Idle));
+        assert_eq!(controller.collapsed(), true);
+        toggle(&mut controller);
+        assert_eq!(controller.collapsed(), false);
+
+        toggle(&mut controller);
+        press(&mut controller, "d", Modifiers::NONE, None);
+        assert_eq!(controller.collapsed(), false);
     }
 
     #[test]

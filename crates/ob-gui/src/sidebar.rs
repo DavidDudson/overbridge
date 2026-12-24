@@ -86,6 +86,37 @@ pub(crate) fn badges(cards: &[Card], block: &str) -> Vec<Badge> {
         .collect()
 }
 
+/// What the collapsed sidebar shows.
+pub(crate) struct Rail<'a> {
+    /// A plate per card that needs the user, or has no block, with the number Alt opens it by; frozen cards take none.
+    pub(crate) plates: Vec<(&'a Card, Option<usize>)>,
+    /// The badges of each other block, in list order.
+    pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
+}
+
+pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
+    let mut number = 0_usize;
+    let mut plates = Vec::new();
+    let mut rest: Vec<(&str, Vec<Badge>)> = Vec::new();
+
+    for card in cards {
+        let taken = (!card.iceboxed).then(|| {
+            number = number.saturating_add(1);
+            number
+        });
+        match card.block.as_deref() {
+            Some(block) if block != first_open() => {
+                if rest.iter().all(|(known, _)| *known != block) {
+                    rest.push((block, badges(cards, block)));
+                }
+            }
+            Some(_) | None => plates.push((card, taken)),
+        }
+    }
+
+    Rail { plates, rest }
+}
+
 fn rank(card: &Card) -> Option<Rank> {
     let group = card.group.as_deref().and_then(Group::from_key)?;
 
@@ -232,7 +263,52 @@ mod tests {
 
     use ob_state::Group;
 
-    use super::{Badge, arranged, badges, block_name, block_of, buttons, cards};
+    use super::{Badge, arranged, badges, block_name, block_of, buttons, cards, rail};
+
+    #[test]
+    fn the_rail_has_a_numbered_plate_per_card_that_needs_you_and_badges_for_the_rest() {
+        let card = |ws: &str, group: &str, iceboxed: bool| ob_gui_api::Card {
+            ws: ws.to_owned(),
+            activity: Activity::Idle,
+            claims: Vec::new(),
+            iceboxed,
+            blocked: false,
+            group: Some(group.to_owned()),
+            waiting_since: None,
+            face: Face::default(),
+            block: block_of(Some(group)),
+            tasks: None,
+        };
+        let cards = [
+            card("a", "waiting-for-input", false),
+            card("b", "iceboxed", true),
+            card("c", "ci-failing", false),
+            card("d", "idle", false),
+            card("e", "idle", false),
+        ];
+
+        let shown = rail(&cards);
+
+        let plates: Vec<_> = shown
+            .plates
+            .iter()
+            .map(|(card, number)| (card.ws.as_str(), *number))
+            .collect();
+        assert_eq!(plates, [("a", Some(1)), ("c", Some(2))]);
+        let rest: Vec<_> = shown
+            .rest
+            .iter()
+            .flat_map(|(_, badges)| badges)
+            .map(|badge| (badge.group.key(), badge.names.clone()))
+            .collect();
+        assert_eq!(
+            rest,
+            [
+                ("iceboxed", vec!["b".to_owned()]),
+                ("idle", vec!["d".to_owned(), "e".to_owned()]),
+            ]
+        );
+    }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");

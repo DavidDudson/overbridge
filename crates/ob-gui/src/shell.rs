@@ -12,6 +12,7 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use gpui_component::{Icon, Sizable as _};
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
@@ -30,8 +31,9 @@ use crate::chords::{
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, Outcome};
+use crate::controller::{Controller, Outcome, TOGGLE_SIDEBAR_KEY};
 use crate::controls::button::Button;
+use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
@@ -40,11 +42,14 @@ use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::key_groups::Place;
 use crate::lines_view;
+use crate::lucide::Lucide;
 use crate::options::Options;
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
+use crate::overlays::tooltip::Tooltip;
 use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
+use crate::rail;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
@@ -1620,13 +1625,18 @@ impl Shell {
         } else {
             return false;
         }
+        self.show_focused_tab(window, cx);
+        true
+    }
+
+    /// Brings the panes and the keyboard to the workspace now in focus.
+    fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.sync_top(cx);
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
         } else {
             self.focus_tab(window, cx);
         }
-        true
     }
 
     /// Does what a key press asked of the window.
@@ -1833,6 +1843,101 @@ impl Shell {
         .into_any_element()
     }
 
+    /// The button that collapses or expands the sidebar, named with the chord that does the same.
+    fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
+        let (icon, action) = if self.controller.collapsed() {
+            (Lucide::PanelLeftOpen, "Expand sidebar")
+        } else {
+            (Lucide::PanelLeftClose, "Collapse sidebar")
+        };
+        let name = self.controller.leader_name().map_or_else(
+            || action.to_owned(),
+            |leader| format!("{action} · {leader} {TOGGLE_SIDEBAR_KEY}"),
+        );
+        let shell = cx.entity().downgrade();
+
+        IconButton::new("sidebar-toggle", icon, name, &self.theme).on_click(move |_, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.controller.toggle_sidebar();
+                cx.notify();
+            });
+        })
+    }
+
+    /// The collapsed sidebar. A glyph stands for the error or note the full sidebar would spell out.
+    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
+        let shell = cx.entity().downgrade();
+        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.controller.open_workspace(ws);
+                shell.show_focused_tab(window, cx);
+                cx.notify();
+            });
+        });
+        let error = match &self.list_state {
+            ListState::Failed(error) => Some(error),
+            ListState::Loading | ListState::Ready => None,
+        };
+        let problem = error.or(self.notice.as_ref()).map(|message| {
+            let glyph = div().child(
+                Icon::new(Lucide::CircleX)
+                    .with_size(px(f32::from(size::ICON)))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex())),
+            );
+
+            Tooltip::new("rail-problem", message.clone(), glyph, &self.theme)
+        });
+
+        div()
+            .w(px(f32::from(size::RAIL)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .children(problem)
+            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
+                self.controller.workspaces(),
+                &self.theme,
+                &pick,
+            )))
+            .child(self.sidebar_toggle(cx))
+    }
+
+    /// The expanded sidebar: the workspace list and the lines under it.
+    fn list_column(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
+        div()
+            .w(px(f32::from(self.section.list_width)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .children(self.list_status())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(self.workspace_list(window, cx)),
+            )
+            .children(self.controller.prompt().map(|line| {
+                div()
+                    .px(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::InkBright).hex()))
+                    .child(format!("new workspace <repo> <id>: {line}_"))
+            }))
+            .children(self.list_note())
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .child(self.sidebar_toggle(cx)),
+            )
+    }
+
     /// Everything under the title bar: the workspace list, then the top pane over the tab.
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area(cx);
@@ -1862,29 +1967,11 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(
-                div()
-                    .w(px(f32::from(self.section.list_width)))
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .children(self.list_status())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_hidden()
-                            .child(self.workspace_list(window, cx)),
-                    )
-                    .children(self.controller.prompt().map(|line| {
-                        div()
-                            .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                            .child(format!("new workspace <repo> <id>: {line}_"))
-                    }))
-                    .children(self.list_note()),
-            )
+            .child(if self.controller.collapsed() {
+                self.rail_column(cx)
+            } else {
+                self.list_column(window, cx)
+            })
             .child(
                 div()
                     .flex_1()

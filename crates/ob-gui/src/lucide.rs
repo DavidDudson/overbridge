@@ -53,6 +53,8 @@ lucide! {
     MessageSquare => "message-square",
     Minus => "minus",
     OctagonAlert => "octagon-alert",
+    PanelLeftClose => "panel-left-close",
+    PanelLeftOpen => "panel-left-open",
     Paperclip => "paperclip",
     Pencil => "pencil",
     Plus => "plus",
