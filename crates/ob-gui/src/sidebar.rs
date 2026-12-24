@@ -7,7 +7,7 @@ use ob_gui_api::{
 use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
 use std::collections::BTreeMap;
 
-use ob_state::{Block, Group, Rank, order};
+use ob_state::{Block, Group, Rank, natural, order};
 
 /// The sidebar's cards in the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
@@ -64,7 +64,7 @@ pub(crate) struct Badge {
 }
 
 /// One badge per state among the cards of `block`, in list order.
-pub(crate) fn badges(cards: &[Card], block: &str) -> Vec<Badge> {
+pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str) -> Vec<Badge> {
     let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
 
     for card in cards {
@@ -95,20 +95,83 @@ fn rank(card: &Card) -> Option<Rank> {
     })
 }
 
-/// `list` in the order every sidebar shares (`ob_state::order`: group, longest wait, name). A list with a card that has no
-/// rank keeps the server's order. The `held` card keeps the group and wait it had, so it stays where it is.
-pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>) -> Vec<Card> {
+/// How cards are ordered inside their group.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ListSort {
+    /// Longest wait first: the order every sidebar shares (`ob_state::order`).
+    #[default]
+    Wait,
+    Name,
+    /// Longest in the agent's present state first.
+    Age,
+}
+
+impl ListSort {
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::Wait => Self::Name,
+            Self::Name => Self::Age,
+            Self::Age => Self::Wait,
+        }
+    }
+
+    const fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Wait => None,
+            Self::Name => Some("sorted a-z"),
+            Self::Age => Some("sorted by age"),
+        }
+    }
+}
+
+/// What the list says above itself while it is not in its default view.
+pub(crate) fn view_caption(
+    sort: ListSort,
+    cards: &[Card],
+    hidden: Option<usize>,
+) -> Option<String> {
+    // an unranked card leaves the list in the server's order
+    let sort = if cards.iter().all(|card| rank(card).is_some()) {
+        sort
+    } else {
+        ListSort::Wait
+    };
+    let focus = hidden.map(|count| format!("needs you only, {count} hidden"));
+    let parts: Vec<String> = sort
+        .label()
+        .map(str::to_owned)
+        .into_iter()
+        .chain(focus)
+        .collect();
+
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+/// `list` by group, then by `sort`, then by name. A list with a card that has no rank keeps the server's order. The `held`
+/// card keeps the group and times it had, so it stays where it is.
+pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>, sort: ListSort) -> Vec<Card> {
     if let Some(held) = held
         && let Some(card) = list.iter_mut().find(|card| card.ws == held.ws)
     {
         card.group.clone_from(&held.group);
         card.block.clone_from(&held.block);
         card.waiting_since = held.waiting_since;
+        card.since = held.since;
+        card.background = held.background;
     }
 
     let ranked: Option<Vec<(&str, Rank)>> = list
         .iter()
-        .map(|card| rank(card).map(|found| (card.ws.as_str(), found)))
+        .map(|card| {
+            let mut found = rank(card)?;
+
+            found.since = match sort {
+                ListSort::Wait => found.since,
+                ListSort::Name => 0,
+                ListSort::Age => card.since.unwrap_or(u64::MAX),
+            };
+            Some((card.ws.as_str(), found))
+        })
         .collect();
     let Some(ranked) = ranked else {
         // A block gets one head, so its cards must stay together.
@@ -122,7 +185,13 @@ pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>) -> Vec<Card> {
         });
         return list;
     };
-    let names: Vec<String> = order(&ranked, str::cmp)
+    // the TUI's name order: numbers by value, when every name is one it can judge
+    let by_name = if list.iter().all(|card| natural::judgeable(&card.ws)) {
+        natural::compare
+    } else {
+        str::cmp
+    };
+    let names: Vec<String> = order(&ranked, by_name)
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -164,6 +233,12 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         waiting_since: row.waiting_since,
         face: face(row),
         block: block_of(row.group.as_deref()),
+        since: row.agent.since,
+        background: row
+            .group
+            .as_deref()
+            .and_then(Group::from_key)
+            .is_some_and(|group| group.block() == Block::Active),
         tasks: row
             .tasks
             .as_ref()
@@ -232,7 +307,9 @@ mod tests {
 
     use ob_state::Group;
 
-    use super::{Badge, arranged, badges, block_name, block_of, buttons, cards};
+    use super::{
+        Badge, ListSort, arranged, badges, block_name, block_of, buttons, cards, view_caption,
+    };
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
@@ -374,6 +451,8 @@ mod tests {
             face: Face::default(),
             block: block_of(Some(group)),
             tasks: None,
+            since: None,
+            background: false,
         }
     }
 
@@ -394,6 +473,7 @@ mod tests {
                 grouped("cold", "iceboxed", None),
             ],
             None,
+            ListSort::Wait,
         );
         let blocks: Vec<String> = list
             .iter()
@@ -418,6 +498,60 @@ mod tests {
                 "Frozen"
             ]
         );
+    }
+
+    #[test]
+    fn each_sort_orders_inside_the_group_and_keeps_the_groups() {
+        let card = |ws, group, waited, since| ob_gui_api::Card {
+            since: Some(since),
+            ..grouped(ws, group, Some(waited))
+        };
+        let list = vec![
+            card("b", "waiting-for-input", 1, 30),
+            card("c", "waiting-for-input", 2, 10),
+            card("a", "waiting-for-input", 3, 20),
+            card("z", "comment-proposals", 9, 90),
+        ];
+
+        for (sort, expect) in [
+            (ListSort::Wait, ["z", "b", "c", "a"]),
+            (ListSort::Name, ["z", "a", "b", "c"]),
+            (ListSort::Age, ["z", "c", "a", "b"]),
+        ] {
+            let sorted = arranged(list.clone(), None, sort);
+
+            assert_eq!(names(&sorted), expect, "{sort:?}");
+        }
+    }
+
+    #[test]
+    fn the_caption_names_only_what_differs_from_the_default_view() {
+        for (sort, hidden, expect) in [
+            (ListSort::Wait, None, None),
+            (ListSort::Name, None, Some("sorted a-z")),
+            (ListSort::Wait, Some(2), Some("needs you only, 2 hidden")),
+            (
+                ListSort::Age,
+                Some(0),
+                Some("sorted by age · needs you only, 0 hidden"),
+            ),
+        ] {
+            assert_eq!(view_caption(sort, &[], hidden).as_deref(), expect);
+        }
+
+        let unranked = [grouped("a", "no-such-group", None)];
+        assert_eq!(view_caption(ListSort::Name, &unranked, None), None);
+    }
+
+    #[test]
+    fn names_with_numbers_order_by_their_value() {
+        let list = vec![
+            grouped("gh-x-2177", "idle", None),
+            grouped("gh-x-999", "idle", None),
+        ];
+        let sorted = arranged(list, None, ListSort::Name);
+
+        assert_eq!(names(&sorted), ["gh-x-999", "gh-x-2177"]);
     }
 
     #[test]
@@ -452,6 +586,7 @@ mod tests {
                 grouped("c", "burning-tokens", Some(3)),
             ],
             Some(&held),
+            ListSort::Wait,
         );
 
         assert_eq!(names(&list), ["a", "b", "c"]);
@@ -467,7 +602,11 @@ mod tests {
     fn a_list_with_an_unranked_card_keeps_the_servers_order() {
         let mut plain = grouped("a", "idle", None);
         plain.group = None;
-        let list = arranged(vec![grouped("z", "burning-tokens", Some(1)), plain], None);
+        let list = arranged(
+            vec![grouped("z", "burning-tokens", Some(1)), plain],
+            None,
+            ListSort::Wait,
+        );
 
         assert_eq!(
             list.iter().map(|card| card.ws.as_str()).collect::<Vec<_>>(),
@@ -485,6 +624,7 @@ mod tests {
                 grouped("c", "waiting-for-input", Some(3)),
             ],
             None,
+            ListSort::Wait,
         );
 
         assert_eq!(names(&list), ["c", "a", "b", "new"]);

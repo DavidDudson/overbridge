@@ -2,7 +2,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _};
-use gpui::{SharedString, Styled as _, div, px, rgb};
+use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Activity, Card, Priority, Theme, Token};
@@ -195,19 +195,43 @@ fn track(bar: &[(StageGroup, Segment)], theme: &Theme) -> impl IntoElement {
 pub(crate) struct Marks {
     pub(crate) selected: bool,
     pub(crate) ringed: bool,
+    /// Drawn on one row: the plate, the item (the title with none) and the lifecycle bar.
+    pub(crate) compact: bool,
 }
 
-pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
-    let group = SharedString::from(format!("workspace-card-{ws}"));
+/// One line of a card in `token`'s ink; every line brightens under the pointer.
+fn line(group: &SharedString, token: Token, theme: &Theme) -> Div {
     let bright = ink(theme, Token::InkBright);
-    let hull = ink(theme, Token::Hull);
-    // Every line brightens under the pointer.
-    let line = |token| {
-        div()
-            .min_w_0()
-            .text_color(ink(theme, token))
-            .group_hover(group.clone(), move |style| style.text_color(bright))
-    };
+
+    div()
+        .min_w_0()
+        .text_color(ink(theme, token))
+        .group_hover(group.clone(), move |style| style.text_color(bright))
+}
+
+/// The one row of a compact card.
+fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .child(
+            line(group, look.title_ink, theme)
+                .flex_1()
+                .truncate()
+                .child(look.item.clone().unwrap_or_else(|| look.title.clone())),
+        )
+        .when(!look.bar.is_empty(), |row| {
+            row.child(track(&look.bar, theme))
+        })
+}
+
+/// The title, status and question rows of a card drawn in full.
+fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> Div {
+    let line = |token| line(group, token, theme);
+    let bright = ink(theme, Token::InkBright);
     let priority = look.priority.map(|mark| {
         let icon = Icon::new(mark.icon)
             .with_size(px(f32::from(size::PRIORITY_ICON)))
@@ -257,13 +281,37 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
             .text_color(bright)
             .child(ask)
     });
-    let height = if third.is_some() {
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(f32::from(space::S4)))
+        .child(first)
+        .child(second)
+        .children(third)
+}
+
+pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
+    let group = SharedString::from(format!("workspace-card-{ws}"));
+    let hull = ink(theme, Token::Hull);
+    let tall = look.ask.is_some();
+    let height = if marks.compact {
+        size::CARD_COMPACT
+    } else if tall {
         size::CARD_TALL
     } else {
         size::CARD
     };
+    let plate = look.plate;
+    let body = if marks.compact {
+        compact_body(&look, &group, theme)
+    } else {
+        full_body(ws, look, &group, theme)
+    };
     let face = div()
-        .group(group.clone())
+        .group(group)
         .flex()
         .flex_none()
         .items_center()
@@ -280,18 +328,8 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                     .hover(move |style| style.bg(hull))
             }
         })
-        .child(StatePlate::new(theme, look.plate))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(f32::from(space::S4)))
-                .child(first)
-                .child(second)
-                .children(third),
-        );
+        .child(StatePlate::new(theme, plate))
+        .child(body);
     let ring = marks.ringed.then(|| ink(theme, Token::Focus).into());
 
     ringed_field(face, ring).into_any_element()
@@ -316,6 +354,8 @@ mod tests {
             face,
             block: Some(block.to_owned()),
             tasks: None,
+            since: None,
+            background: false,
         }
     }
 
@@ -327,6 +367,8 @@ mod tests {
     fn a_card_carries_its_task_counts() {
         let card = Card {
             tasks: Some("2 left".to_owned()),
+            since: None,
+            background: false,
             ..workspace("working", "active", Face::default())
         };
 

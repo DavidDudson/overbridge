@@ -13,6 +13,7 @@ mod group;
 mod label;
 mod limits;
 mod model;
+pub mod natural;
 mod progress;
 mod registry;
 mod step;

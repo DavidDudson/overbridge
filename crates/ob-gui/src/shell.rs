@@ -52,6 +52,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
+use crate::sidebar::view_caption;
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
@@ -2172,9 +2173,19 @@ impl Shell {
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window);
 
+        let view = workspace_list::View {
+            keyboard,
+            compact: self.controller.compact(),
+            caption: view_caption(
+                self.controller.sort(),
+                self.controller.workspaces().cards(),
+                self.controller.workspaces().hidden(),
+            ),
+        };
+
         workspace_list::list(
             self.controller.workspaces(),
-            keyboard,
+            &view,
             &self.theme,
             &list_pointer(cx),
         )

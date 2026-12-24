@@ -461,6 +461,8 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
         },
         block: Some(group.block().label().to_owned()),
         tasks: None,
+        since: None,
+        background: false,
     };
     let shown = |name: String, card: Card, marks: Marks| {
         let id = format!("{name}-{}", card.ws);
@@ -473,11 +475,11 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
     let at_rest = Marks::default();
     let selected = Marks {
         selected: true,
-        ringed: false,
+        ..Marks::default()
     };
     let ringed = Marks {
-        selected: false,
         ringed: true,
+        ..Marks::default()
     };
     let working = SidebarGroup::BurningTokens;
 
