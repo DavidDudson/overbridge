@@ -233,6 +233,7 @@ impl DiffPane {
             return false;
         }
         self.repos = repos;
+        self.listing = None;
         self.fit_rows();
         true
     }
