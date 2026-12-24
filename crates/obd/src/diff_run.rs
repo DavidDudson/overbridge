@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ob_action::{DiffHost, DiffView, Failure, SystemGit};
+use ob_action::{DiffHost, DiffView, Failure, Scope, SystemGit};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use serde_json::{Value, json};
@@ -70,10 +70,7 @@ impl DiffHandle {
     }
 
     fn view(&self, ws: &str, scope: Scope) -> Result<Value, Failure> {
-        let mut view = match scope {
-            Scope::Tree => self.host.view(ws, Instant::now())?,
-            Scope::Branch => self.host.branch_view(ws)?,
-        };
+        let mut view = self.host.view(ws, scope, Instant::now())?;
         self.annotate(ws, &mut view);
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
     }
@@ -99,21 +96,14 @@ impl DiffHandle {
     }
 }
 
-/// What a read of a diff compares.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    /// The working tree against `HEAD`, watched for changes.
-    Tree,
-    /// The commits of the branch against its merge base with the default branch (`?scope=branch`).
-    Branch,
-}
-
-/// The scope a query names: `scope=branch` is the branch, anything else the working tree.
+/// The scope `?scope=` names; the uncommitted diff when the query names none it knows.
 #[must_use]
 pub fn scope_of(query: Option<&str>) -> Scope {
-    let branch = query.is_some_and(|text| text.split('&').any(|pair| pair == "scope=branch"));
-
-    if branch { Scope::Branch } else { Scope::Tree }
+    query
+        .into_iter()
+        .flat_map(|text| text.split('&'))
+        .find_map(|pair| Scope::from_word(pair.strip_prefix("scope=")?))
+        .unwrap_or_default()
 }
 
 /// Answers one `GET /view/diff/<ws>`.
@@ -177,7 +167,7 @@ mod tests {
         }
 
         let view = DiffHandle::new(root.path().to_path_buf())
-            .view("w", Scope::Tree)
+            .view("w", Scope::Uncommitted)
             .expect("view");
 
         view["repos"][0]["notes"]["files"][0]["hidden"].as_bool()
@@ -205,10 +195,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case(None, Scope::Tree)]
+    #[case(None, Scope::Uncommitted)]
     #[case(Some("scope=branch"), Scope::Branch)]
     #[case(Some("x=1&scope=branch"), Scope::Branch)]
-    #[case(Some("scope=tree"), Scope::Tree)]
+    #[case(Some("scope=uncommitted"), Scope::Uncommitted)]
+    #[case(Some("scope=committed"), Scope::Committed)]
+    #[case(Some("scope=tree"), Scope::Uncommitted)]
     fn the_query_picks_the_scope(#[case] query: Option<&str>, #[case] want: Scope) {
         assert_eq!(scope_of(query), want);
     }

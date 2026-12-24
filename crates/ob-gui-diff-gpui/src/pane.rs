@@ -5,13 +5,14 @@ use gpui::{
     AnyElement, Div, FontFeatures, IntoElement as _, ParentElement as _, SharedString, Styled as _,
     div, px, rgb,
 };
+use ob_action::Scope;
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{DiffState, Mark};
 
-use crate::keys::{Effect, apply, command};
+use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{Cell, RowView, Tone, row_view};
 use crate::syntax::Syntax;
 
@@ -136,6 +137,9 @@ pub struct DiffPane {
     rows: usize,
     effects: Vec<Effect>,
     follow: bool,
+    scope: Scope,
+    /// A stage, unstage or revert key was pressed where the scope allows none.
+    refused: bool,
 }
 
 impl DiffPane {
@@ -153,6 +157,8 @@ impl DiffPane {
             rows: 1,
             effects: Vec::new(),
             follow: false,
+            scope: Scope::Branch,
+            refused: false,
         }
     }
 
@@ -165,6 +171,25 @@ impl DiffPane {
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
         self.syntax.clear();
         self.state = DiffState::new(files, self.state.mode());
+    }
+
+    /// What the diff shown compares.
+    #[must_use]
+    pub const fn scope(&self) -> Scope {
+        self.scope
+    }
+
+    /// Whether the last key asked to patch a hunk of a scope that cannot be patched.
+    #[must_use]
+    pub const fn refused(&self) -> bool {
+        self.refused
+    }
+
+    /// Shows the diff read for `scope`. The cursor stays on its file when the new diff has it.
+    pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>) {
+        self.scope = scope;
+        self.refused = false;
+        self.refresh_in_place(files);
     }
 
     /// Whether follow mode is on.
@@ -415,6 +440,14 @@ impl Pane<AnyElement> for DiffPane {
         let Some(command) = command(key) else {
             return KeyOutcome::Ignored;
         };
+        self.refused = matches!(command, Command::Patch(_)) && !self.scope.patchable();
+        if self.refused {
+            return KeyOutcome::Consumed;
+        }
+        if command == Command::SwitchScope {
+            self.effects.push(Effect::Scope(next_scope(self.scope)));
+            return KeyOutcome::Consumed;
+        }
         let effect = apply(&mut self.state, command, self.rows);
         if effect == Effect::Follow {
             self.follow = !self.follow;
@@ -489,6 +522,45 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    fn press(pane: &mut DiffPane, name: &str, modifiers: ob_gui_api::Modifiers) -> Vec<Effect> {
+        pane.key(&Key {
+            name: name.to_owned(),
+            modifiers,
+        });
+        pane.take_effects()
+    }
+
+    #[test]
+    fn hunks_are_patched_only_in_the_uncommitted_scope() {
+        let files = vec![file("a.rs", "one")];
+        let mut pane = DiffPane::new(files.clone(), Theme::darcula(), DiffConfig::default());
+        let none = ob_gui_api::Modifiers::NONE;
+        press(&mut pane, "n", none);
+        let on_branch = (press(&mut pane, "s", none), pane.refused());
+        let switched = press(&mut pane, "t", none);
+        pane.show(Scope::Uncommitted, files);
+        let staged = press(&mut pane, "s", none);
+
+        assert_eq!(
+            (
+                on_branch,
+                switched,
+                matches!(
+                    staged.as_slice(),
+                    [Effect::Patch {
+                        action: ob_gui_diff::PatchAction::Stage,
+                        ..
+                    }]
+                )
+            ),
+            (
+                (Vec::new(), true),
+                vec![Effect::Scope(Scope::Uncommitted)],
+                true
+            )
+        );
+    }
 
     #[test]
     fn only_whole_rows_count_and_there_is_always_one() {

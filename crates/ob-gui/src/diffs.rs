@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView};
+use ob_action::{Action, DiffView, Scope};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
@@ -15,12 +15,17 @@ use ob_gui_views::{ActionCall, Fetch as _};
 use crate::actions::Actions;
 use crate::daemon::Daemon;
 
-/// The files of a diff, each with the repo folder it came from.
-pub(crate) type Loaded = Vec<(PathBuf, FileDiff)>;
+/// A diff as read: what it compares, and its files, each with the repo folder it came from.
+#[derive(Debug)]
+pub(crate) struct Loaded {
+    scope: Scope,
+    files: Vec<(PathBuf, FileDiff)>,
+}
 
 /// What a read of one workspace's diff needs, so a background thread can do it without the shell.
 #[derive(Debug, Clone)]
 pub(crate) struct Loader {
+    scope: Scope,
     daemon: Option<Daemon>,
     root: PathBuf,
     ws: String,
@@ -35,7 +40,11 @@ impl Loader {
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let body = daemon
-            .get(&format!("/view/diff/{}", self.ws))
+            .get(&format!(
+                "/view/diff/{}?scope={}",
+                self.ws,
+                self.scope.word()
+            ))
             .map_err(|error| hinted(&error))?;
         let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
@@ -44,7 +53,10 @@ impl Loader {
             let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
-        Ok(files)
+        Ok(Loaded {
+            scope: self.scope,
+            files,
+        })
     }
 }
 
@@ -91,20 +103,33 @@ impl Diffs {
         self.theme = theme;
     }
 
+    /// What the pane of `workspace` compares; the branch before it is first opened.
+    pub(crate) fn scope(&self, workspace: &str) -> Scope {
+        self.panes
+            .get(workspace)
+            .map_or(Scope::Branch, DiffPane::scope)
+    }
+
     /// A reader of the diff of `workspace` that can run off the UI thread.
     pub(crate) fn loader(&self, workspace: &str) -> Loader {
         Loader {
+            scope: self.scope(workspace),
             daemon: self.daemon.clone(),
             root: self.root.clone(),
             ws: workspace.to_owned(),
         }
     }
 
-    fn files_of(&mut self, workspace: &str) -> Result<Vec<FileDiff>, String> {
-        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
-            self.loader(workspace).load()?.into_iter().unzip();
+    /// Keeps the folders of a diff read for `workspace` and hands back its files.
+    fn keep_folders(&mut self, workspace: &str, loaded: Loaded) -> Vec<FileDiff> {
+        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.files.into_iter().unzip();
         self.folders.insert(workspace.to_owned(), folders);
-        Ok(files)
+        files
+    }
+
+    fn files_of(&mut self, workspace: &str) -> Result<Vec<FileDiff>, String> {
+        let loaded = self.loader(workspace).load()?;
+        Ok(self.keep_folders(workspace, loaded))
     }
 
     /// The pane of `workspace`, reloading its files each time it is asked to open.
@@ -118,11 +143,25 @@ impl Diffs {
         Ok(pane)
     }
 
+    /// Reads the diff of `workspace` for `scope` and shows it. On a failed read the pane keeps what it shows.
+    pub(crate) fn switch(&mut self, workspace: &str, scope: Scope) -> Result<(), String> {
+        let loader = Loader {
+            scope,
+            ..self.loader(workspace)
+        };
+        let files = self.keep_folders(workspace, loader.load()?);
+        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        pane.show(scope, files);
+        Ok(())
+    }
+
     /// Shows a diff read by [`Loader::load`] off the UI thread; a pane that follows moves to the first file that
-    /// changed. True when the pane's diff changed.
+    /// changed. True when the pane's diff changed. A read for a scope the pane has left is dropped.
     pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
-        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.into_iter().unzip();
-        self.folders.insert(workspace.to_owned(), folders);
+        if loaded.scope != self.scope(workspace) {
+            return false;
+        }
+        let files = self.keep_folders(workspace, loaded);
         self.panes
             .get_mut(workspace)
             .is_some_and(|pane| pane.refresh(files))
@@ -223,10 +262,14 @@ mod tests {
         (head, String::from_utf8_lossy(&body).into_owned())
     }
 
-    /// Answers one connection: the diff for a read, `reply` for an action, whose body is noted.
+    /// Answers one connection: the diff for a read, whose request line is noted, `reply` for an action, whose body is noted.
     fn answer(mut stream: UnixStream, noted: &Mutex<Vec<String>>, reply: &str) {
         let (head, body) = read_request(&mut stream);
         let text = if head.starts_with("GET /view/diff/work") {
+            noted
+                .lock()
+                .expect("lock")
+                .push(head.lines().next().unwrap_or_default().to_owned());
             let diff = serde_json::json!(DIFF);
             format!("{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}")
         } else {
@@ -271,6 +314,33 @@ mod tests {
             Diffs::new(dir.to_owned(), Theme::darcula(), Some(daemon)),
             posted,
         )
+    }
+
+    #[test]
+    fn the_diff_opens_on_the_branch_and_a_late_read_of_a_left_scope_is_dropped() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-scope-{}", std::process::id()));
+        let (mut diffs, sent) = diffs_on(&dir, "{}");
+        diffs.open("work").expect("opens");
+        let late = diffs.loader("work").load().expect("reads");
+        diffs.switch("work", Scope::Uncommitted).expect("switches");
+        let installed = diffs.install("work", late);
+        let asked = sent.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(
+            (installed, diffs.scope("work"), asked),
+            (
+                false,
+                Scope::Uncommitted,
+                [
+                    "GET /view/diff/work?scope=branch HTTP/1.0",
+                    "GET /view/diff/work?scope=branch HTTP/1.0",
+                    "GET /view/diff/work?scope=uncommitted HTTP/1.0",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
     }
 
     #[test]

@@ -54,12 +54,51 @@ pub struct PatchArgs {
     pub patch: String,
 }
 
+/// What a read of a diff compares.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Scope {
+    /// The merge base with the default branch against the worktree; `HEAD` when there is none.
+    Branch,
+    /// `HEAD` against the worktree.
+    #[default]
+    Uncommitted,
+    /// The merge base against `HEAD`: the commits alone. Empty when there is no merge base.
+    Committed,
+}
+
+impl Scope {
+    const ALL: [Self; 3] = [Self::Branch, Self::Uncommitted, Self::Committed];
+
+    /// The value of `?scope=`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Branch => "branch",
+            Self::Uncommitted => "uncommitted",
+            Self::Committed => "committed",
+        }
+    }
+
+    /// The scope `word` names.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|scope| scope.word() == word)
+    }
+
+    /// Whether a hunk of this diff can be staged, unstaged or reverted: its patch applies to the index or the worktree only
+    /// when the diff starts at `HEAD`.
+    #[must_use]
+    pub const fn patchable(self) -> bool {
+        matches!(self, Self::Uncommitted)
+    }
+}
+
 /// One repo's part of a workspace diff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoDiff {
     /// The repo folder, relative to the workspace.
     pub repo: String,
-    /// The text of `git diff HEAD`.
+    /// The text of `git diff` for the scope asked for.
     pub diff: String,
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,7 +124,7 @@ pub struct DiffHost<G: Git> {
     git: G,
     max_patch: usize,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
-    watched: Mutex<HashMap<String, Watch>>,
+    watched: Mutex<HashMap<(String, Scope), Watch>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -150,10 +189,26 @@ impl<G: Git> DiffHost<G> {
         Ok(repos)
     }
 
-    fn read(&self, ws: &str) -> Result<DiffView, Failure> {
+    fn read(&self, ws: &str, scope: Scope) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
         for (name, dir) in self.repos(ws)? {
-            let diff = self.diff_of(&dir, &["HEAD"])?;
+            let base = match scope {
+                Scope::Uncommitted => None,
+                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name),
+            };
+            let revs = match (scope, base.as_deref()) {
+                (Scope::Committed, Some(sha)) => vec![sha, "HEAD"],
+                (Scope::Committed, None) => {
+                    repos.push(RepoDiff {
+                        repo: name,
+                        diff: String::new(),
+                        notes: None,
+                    });
+                    continue;
+                }
+                (Scope::Branch | Scope::Uncommitted, sha) => vec![sha.unwrap_or("HEAD")],
+            };
+            let diff = self.diff_of(&dir, &revs)?;
             repos.push(RepoDiff {
                 repo: name,
                 diff,
@@ -180,67 +235,55 @@ impl<G: Git> DiffHost<G> {
         self.git.run(dir, &args, "")
     }
 
-    /// The branch the repo's work is compared against: the remote's default branch, else `origin/main` or `origin/master`.
-    fn default_ref(&self, dir: &Path) -> Option<String> {
-        let named = self
-            .git
-            .run(
-                dir,
-                &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-                "",
-            )
+    /// The default branch `repos.toml` names for `repo`, else the one its bare repository has checked out.
+    fn configured_branch(&self, repo: &str) -> Option<String> {
+        let named = std::fs::read_to_string(self.root.join("repos.toml"))
             .ok()
-            .map(|text| text.trim().to_owned())
-            .filter(|name| !name.is_empty());
+            .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+            .and_then(|data| {
+                let branch = data.get("repos")?.get(repo)?.get("default_branch")?;
+                branch.as_str().map(str::to_owned)
+            })
+            .filter(|branch| !branch.is_empty());
         named.or_else(|| {
-            ["origin/main", "origin/master"]
-                .into_iter()
-                .find_map(|name| {
-                    self.git
-                        .run(dir, &["rev-parse", "--verify", "--quiet", name], "")
-                        .ok()
-                        .map(|_| name.to_owned())
-                })
+            let bare = self.root.join(".bare").join(format!("{repo}.git"));
+            self.git
+                .run(&bare, &["symbolic-ref", "--short", "HEAD"], "")
+                .ok()
+                .map(|text| text.trim().to_owned())
+                .filter(|branch| !branch.is_empty())
         })
     }
 
-    /// The committed changes of each repo of `ws` against the merge base with the remote's default branch: what a branch review looks at.
-    /// A repo with no such branch, or no common ancestor, has an empty diff. It does not join the watch list.
-    ///
-    /// # Errors
-    /// The workspace name is not plain, its folder cannot be read, or git failed on the diff itself.
-    pub fn branch_view(&self, ws: &str) -> Result<DiffView, Failure> {
-        let mut repos = Vec::new();
-        for (name, dir) in self.repos(ws)? {
-            let base = self.default_ref(&dir).and_then(|default| {
+    /// Where `HEAD` left the default branch: the configured one, else the remote's, else `origin/main` or `origin/master`.
+    fn merge_base(&self, dir: &Path, repo: &str) -> Option<String> {
+        let configured = self
+            .configured_branch(repo)
+            .map(|branch| format!("origin/{branch}"));
+        configured
+            .into_iter()
+            .chain(["origin/HEAD", "origin/main", "origin/master"].map(str::to_owned))
+            .find_map(|name| {
                 self.git
-                    .run(&dir, &["merge-base", "HEAD", &default], "")
+                    .run(dir, &["merge-base", "HEAD", &name], "")
                     .ok()
                     .map(|text| text.trim().to_owned())
                     .filter(|sha| !sha.is_empty())
-            });
-            let diff = match base {
-                Some(sha) => self.diff_of(&dir, &[&sha, "HEAD"])?,
-                None => String::new(),
-            };
-            repos.push(RepoDiff {
-                repo: name,
-                diff,
-                notes: None,
-            });
-        }
-        Ok(DiffView { repos })
+            })
     }
 
-    /// The diff of `ws` now. Reading it puts the workspace on the watch list until its time runs out.
+    /// The diff of `ws` now. Reading a diff of the worktree puts it on the watch list until its time runs out.
     ///
     /// # Errors
     /// The workspace name is not plain, its folder cannot be read, or git failed.
-    pub fn view(&self, ws: &str, now: Instant) -> Result<DiffView, Failure> {
-        let view = self.read(ws)?;
+    pub fn view(&self, ws: &str, scope: Scope, now: Instant) -> Result<DiffView, Failure> {
+        let view = self.read(ws, scope)?;
+        if scope == Scope::Committed {
+            return Ok(view);
+        }
         let print = fingerprint(&view);
         locked(&self.watched)
-            .entry(ws.to_owned())
+            .entry((ws.to_owned(), scope))
             .and_modify(|watch| watch.last_read = now)
             .or_insert(Watch {
                 last_read: now,
@@ -275,35 +318,37 @@ impl<G: Git> DiffHost<G> {
             .map(drop)
     }
 
-    /// The watched workspaces whose diff moved since it was last seen, once each. A workspace not read for `ttl` is dropped
+    /// The watched workspaces with a diff that moved since it was last seen, once each. A diff not read for `ttl` is dropped
     /// from the list.
     pub fn changed(&self, now: Instant, ttl: Duration) -> Vec<String> {
-        let names = self.expire(now, ttl);
         let mut moved = Vec::new();
-        for ws in names {
-            let Ok(view) = self.read(&ws) else { continue };
+        for key in self.expire(now, ttl) {
+            let Ok(view) = self.read(&key.0, key.1) else {
+                continue;
+            };
             let print = fingerprint(&view);
-            if self.note_seen(&ws, print) {
-                moved.push(ws);
+            if self.note_seen(&key, print) {
+                moved.push(key.0);
             }
         }
+        moved.dedup();
         moved
     }
 
-    /// Drops the workspaces not read for `ttl` and names the rest, sorted.
-    fn expire(&self, now: Instant, ttl: Duration) -> Vec<String> {
+    /// Drops the diffs not read for `ttl` and names the rest, sorted.
+    fn expire(&self, now: Instant, ttl: Duration) -> Vec<(String, Scope)> {
         let mut watched = locked(&self.watched);
         watched.retain(|_, watch| now.saturating_duration_since(watch.last_read) < ttl);
-        let mut names: Vec<String> = watched.keys().cloned().collect();
+        let mut keys: Vec<(String, Scope)> = watched.keys().cloned().collect();
         drop(watched);
-        names.sort();
-        names
+        keys.sort();
+        keys
     }
 
-    /// Records what was last seen of `ws`; true when it differs from the record.
-    fn note_seen(&self, ws: &str, print: u64) -> bool {
+    /// Records what was last seen of `key`; true when it differs from the record.
+    fn note_seen(&self, key: &(String, Scope), print: u64) -> bool {
         let mut watched = locked(&self.watched);
-        let Some(watch) = watched.get_mut(ws) else {
+        let Some(watch) = watched.get_mut(key) else {
             return false;
         };
         let moved = watch.seen != Some(print);
@@ -324,6 +369,7 @@ mod tests {
     use std::sync::Barrier;
 
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
     use crate::runner::SystemGit;
@@ -382,7 +428,9 @@ mod tests {
     #[test]
     fn the_view_holds_the_diff_of_each_repo_and_a_staged_hunk_leaves_it_in_the_index() {
         let (_root, host, repo) = fixture();
-        let view = host.view("w", Instant::now()).expect("view");
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
         assert_eq!(
             view.repos
                 .iter()
@@ -415,7 +463,9 @@ mod tests {
         git(&repo, &["config", "diff.noprefix", "true"]);
         std::fs::write(repo.join("café.txt"), "new\n").expect("file");
         git(&repo, &["add", "café.txt"]);
-        let view = host.view("w", Instant::now()).expect("view");
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
 
         assert_eq!(
             view.repos
@@ -425,56 +475,82 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_branch_view_holds_the_commits_after_the_merge_base_and_not_the_edits() {
-        let (_root, host, repo) = fixture();
-        git(&repo, &["checkout", "-q", "-b", "main"]);
-        git(&repo, &["stash", "-q"]);
-        git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-        git(
-            &repo,
-            &[
-                "symbolic-ref",
-                "refs/remotes/origin/HEAD",
-                "refs/remotes/origin/main",
-            ],
-        );
-        git(&repo, &["checkout", "-q", "-b", "feature"]);
-        std::fs::write(repo.join("b.txt"), "committed\n").expect("write");
-        git(&repo, &["add", "b.txt"]);
-        git(
-            &repo,
-            &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "second"],
-        );
-        std::fs::write(repo.join("c.txt"), "loose\n").expect("write");
-        git(&repo, &["add", "c.txt"]);
-
-        let view = host.branch_view("w").expect("view");
-
-        assert_eq!(
-            view.repos
-                .iter()
-                .map(|part| (
+    /// Which of the committed line and the loose line each scope shows.
+    fn shown(host: &DiffHost<SystemGit>, scope: Scope) -> Vec<(bool, bool)> {
+        host.view("w", scope, Instant::now())
+            .expect("view")
+            .repos
+            .iter()
+            .map(|part| {
+                (
                     part.diff.contains("+committed"),
-                    part.diff.contains("loose")
-                ))
-                .collect::<Vec<_>>(),
-            [(true, false)]
+                    part.diff.contains("+loose"),
+                )
+            })
+            .collect()
+    }
+
+    fn commit(repo: &Path, name: &str, text: &str) {
+        std::fs::write(repo.join(name), text).expect("write");
+        git(repo, &["add", name]);
+        git(
+            repo,
+            &["-c", "commit.gpgsign=false", "commit", "-q", "-m", name],
         );
     }
 
+    /// The fixture on a branch one commit past `origin/<default>`, with one file staged and not committed.
+    fn branched(default: &str) -> (tempfile::TempDir, DiffHost<SystemGit>) {
+        let (root, host, repo) = fixture();
+        git(&repo, &["checkout", "-q", "--", "a.txt"]);
+        let remote = format!("refs/remotes/origin/{default}");
+        git(&repo, &["update-ref", &remote, "HEAD"]);
+        git(&repo, &["checkout", "-q", "-b", "feature"]);
+        commit(&repo, "b.txt", "committed\n");
+        std::fs::write(repo.join("c.txt"), "loose\n").expect("write");
+        git(&repo, &["add", "c.txt"]);
+        (root, host)
+    }
+
+    #[rstest]
+    #[case(Scope::Branch, (true, true))]
+    #[case(Scope::Uncommitted, (false, true))]
+    #[case(Scope::Committed, (true, false))]
+    fn each_scope_shows_its_part_of_the_branch(#[case] scope: Scope, #[case] want: (bool, bool)) {
+        let (_root, host) = branched("main");
+
+        assert_eq!(shown(&host, scope), [want]);
+    }
+
     #[test]
-    fn a_repo_with_no_default_branch_has_an_empty_branch_view() {
+    fn the_default_branch_of_repos_toml_is_the_base() {
+        let (root, host) = branched("trunk");
+        std::fs::write(
+            root.path().join("repos.toml"),
+            "[repos.r]\ndefault_branch = \"trunk\"\n",
+        )
+        .expect("write");
+
+        assert_eq!(shown(&host, Scope::Branch), [(true, true)]);
+    }
+
+    #[rstest]
+    #[case(Scope::Branch, true)]
+    #[case(Scope::Committed, false)]
+    fn with_no_merge_base_the_branch_is_the_edits_and_nothing_is_committed(
+        #[case] scope: Scope,
+        #[case] edits: bool,
+    ) {
         let (_root, host, _repo) = fixture();
 
-        let view = host.branch_view("w").expect("view");
+        let view = host.view("w", scope, Instant::now()).expect("view");
 
         assert_eq!(
             view.repos
                 .iter()
-                .map(|part| part.diff.as_str())
+                .map(|part| part.diff.contains("+three"))
                 .collect::<Vec<_>>(),
-            [""]
+            [edits]
         );
     }
 
@@ -512,7 +588,8 @@ mod tests {
                 host.patch(&stage("..", "r")).is_err(),
                 host.patch(&stage("w", "../r")).is_err(),
                 host.patch(&stage("w", "missing")).is_err(),
-                host.view("a/b", Instant::now()).is_err(),
+                host.view("a/b", Scope::Uncommitted, Instant::now())
+                    .is_err(),
             ],
             [true; 4]
         );
@@ -528,7 +605,7 @@ mod tests {
         let (_root, host, repo) = fixture();
         let start = Instant::now();
         let ttl = Duration::from_secs(60);
-        host.view("w", start).expect("view");
+        host.view("w", Scope::Uncommitted, start).expect("view");
         assert_eq!(host.changed(start, ttl), Vec::<String>::new());
         std::fs::write(repo.join("a.txt"), "one\nfour\n").expect("edit");
         assert_eq!(host.changed(start, ttl), ["w"]);
@@ -542,9 +619,9 @@ mod tests {
         let (_root, host, repo) = fixture();
         let start = Instant::now();
         let ttl = Duration::from_secs(60);
-        host.view("w", start).expect("view");
+        host.view("w", Scope::Uncommitted, start).expect("view");
         std::fs::write(repo.join("a.txt"), "one\nfour\n").expect("edit");
-        host.view("w", start)
+        host.view("w", Scope::Uncommitted, start)
             .expect("another frontend reads the new diff");
         assert_eq!(host.changed(start, ttl), ["w"]);
     }

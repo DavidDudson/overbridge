@@ -12,11 +12,12 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::metrics::text;
+use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::Effect;
+use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
 use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -30,6 +31,7 @@ use crate::chords::{
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::controls::button::Button;
+use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::empty_state;
@@ -58,6 +60,8 @@ const TURNS_WIDTH: f32 = 420.0;
 /// Where the notices sit, from the window's right and bottom edges, so they clear the composer.
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
+/// The height of the strip over a diff that switches its scope.
+const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 /// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -198,6 +202,8 @@ pub(crate) struct Shell {
     edit_request: Option<(usize, Option<usize>)>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
+    /// Why the last scope switch of a workspace's diff failed; the diff it showed stays up.
+    switch_error: Option<(String, String)>,
     /// The title last given to the window, so the platform is told only when it changes.
     title: String,
     /// The reload loop of each workspace whose diff is in follow mode. Dropping a task stops its loop.
@@ -276,6 +282,7 @@ impl Shell {
             diff_return: HashSet::new(),
             edit_request: None,
             diff_error: None,
+            switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
             options: launch.options,
@@ -467,6 +474,7 @@ impl Shell {
             return;
         };
         self.diff_error = None;
+        self.switch_error = None;
         if self.diff_open.remove(&workspace) {
             return;
         }
@@ -500,11 +508,21 @@ impl Shell {
                 Effect::Patch { action, patch } => {
                     self.diff_error = self.diffs.apply(workspace, action, &patch).err();
                 }
+                Effect::Scope(scope) => self.switch_scope(workspace, scope),
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::None => {}
             }
         }
         used
+    }
+
+    /// Compare `scope` in the diff of `workspace`.
+    fn switch_scope(&mut self, workspace: &str, scope: Scope) {
+        self.switch_error = self
+            .diffs
+            .switch(workspace, scope)
+            .err()
+            .map(|message| (workspace.to_owned(), message));
     }
 
     /// Show the diff that a follow tick loaded for `workspace`, and redraw only when it changed.
@@ -1196,6 +1214,73 @@ impl Shell {
         }
     }
 
+    /// A click on the scope switch: compare `scope`, and give the keyboard back to the diff.
+    fn pick_scope(
+        &mut self,
+        workspace: &str,
+        scope: Scope,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.switch_scope(workspace, scope);
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// The diff of `workspace` under the switch of what it compares.
+    fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let pane = self.diffs.get(workspace)?;
+        let selected = SCOPES
+            .iter()
+            .position(|listed| *listed == pane.scope())
+            .unwrap_or(0);
+        let hint = pane
+            .refused()
+            .then_some("switch to uncommitted to stage or revert");
+        let hint = self
+            .switch_error
+            .as_ref()
+            .filter(|(failed, _)| failed == workspace)
+            .map(|(_, message)| message.clone())
+            .or_else(|| hint.map(str::to_owned));
+        let body = pane.view();
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let switch =
+            SegmentedControl::new("diff-scope", SCOPES.map(scope_label), selected, &self.theme)
+                .on_select(move |index, window, cx| {
+                    let Some(scope) = SCOPES.get(index) else {
+                        return;
+                    };
+                    shell
+                        .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
+                        .unwrap_or_default();
+                });
+        let header = div()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .h(px(f32::from(DIFF_HEADER)))
+            .px(px(f32::from(space::S8)))
+            .child(switch)
+            .children(hint.map(|hint| {
+                div()
+                    .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
+                    .child(hint)
+            }));
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(header)
+                .child(div().flex_1().min_h(px(0.0)).child(body))
+                .into_any_element(),
+        )
+    }
+
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         if let Some(rows) = self.overlay_area() {
@@ -1220,9 +1305,9 @@ impl Shell {
             );
         }
         if self.diff_open.contains(&workspace)
-            && let Some(pane) = self.diffs.get(&workspace)
+            && let Some(area) = self.diff_area(&workspace, cx)
         {
-            return Some(pane.view());
+            return Some(area);
         }
         let id = self
             .editors
@@ -1468,7 +1553,8 @@ impl Shell {
         {
             pane.resized(Size {
                 width: u32::from(window.viewport_size().width),
-                height: u32::from(window.viewport_size().height),
+                height: u32::from(window.viewport_size().height)
+                    .saturating_sub(u32::from(DIFF_HEADER)),
             });
         }
     }
