@@ -155,8 +155,8 @@ tick therefore also reads every claimed PR's needs from the same @prs list (no p
 checks (named), unresolved bot review threads, behind the base branch, and a block a reviewer set (changes requested, open
 threads from people). When the owning workspace's agent is at rest, the watch puts one message in its inbox listing them:
 `/merge-main` for conflicts and for a branch GitHub needs up to date to merge, `/pickup` for bot threads, and the standing steps: check whether a
-failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), merge
-the default branch, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
+failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), sync
+only if needed, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
 message for the workspace that holds it, its layers listed bottom to top. A nudge never reopens a tab or recreates a workspace.
 
 The need-set is hashed per PR (the head commit is not in it). The same hash is not sent again within
@@ -977,7 +977,7 @@ out, so move it up if it has to run.
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats its own plan and scope as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) as well as `overbridge.yml` |
 | `loop.pr` | `true` | With `true` it then implements, self-reviews and opens the PR; with `false` it stops after self-review with the work committed on the branch and no PR (the same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
-| `sync.strategy` | `merge` | `merge` or `rebase`: how `sync-main` brings a branch up to date. A rebase keeps a backup branch and `merge-main` pushes it with `--force-with-lease`. Stacks always rebase. |
+| `sync.strategy` | `merge` | `merge` or `rebase`: how `sync-main` brings a branch up to date. A rebase keeps a backup branch; `merge-main` pushes it with `--force-with-lease` without asking only when every commit on the branch is yours and nothing on origin would be lost. Stacks always rebase. |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
 | `browser.mode` | `manual` | `auto` opens the browser panel when an app is ready, `manual` only on `overbridge browser open`, `off` never |
 | `browser.idle-close-minutes` | `10` | minutes a hidden browser stays alive before it closes; `0` keeps it |

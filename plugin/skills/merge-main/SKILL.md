@@ -34,6 +34,10 @@ overbridge sync-main --merge      # merge
 overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
 ```
 
+Before a rebase, run `git fetch origin <branch>` and check that the branch is only yours: every commit in
+`git log --format=%ae origin/<default>..origin/<branch>` is from `git config user.email`. If not, use
+`sync-main --merge`. A branch with no copy on origin needs no check.
+
 It prints JSON and never pushes. It refuses (exit 1, `status: "refused"`, with a `reason`) on a dirty tree, the default branch, a detached HEAD, a merge or rebase already in progress, and a branch in a stack. Otherwise it enables `rerere`, fetches the default branch on its own (a multi-ref fetch aborts when any ref is gone, and leaves `origin/<default>` stale without saying so) and:
 
 - `current`: nothing new on the default branch. Say so and stop.
@@ -79,8 +83,9 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 
 **Rebase:** compare with the backup so nothing was lost:
 `git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The rewrite changes
-published history. When `sync.strategy` is `rebase` and the range-diff shows nothing lost, that setting is the
-agreement: `git push --force-with-lease`. Otherwise show the range-diff result and ask the user once first; with no
+published history. When `sync.strategy` is `rebase`, the branch is only yours (step 1), the range-diff shows nothing
+lost and `git merge-base --is-ancestor origin/<branch> <branch>-pre-rebase-backup` passes (origin holds nothing you
+did not replay), that setting is the agreement: `git push --force-with-lease`. Otherwise show the range-diff result and ask the user once first; with no
 one to answer (a watch-started run), do not push: report the range-diff and the backup ref and leave the push to the
 user. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with

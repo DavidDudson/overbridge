@@ -8,7 +8,7 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_cli::stack::{containing, read_stacks};
-use ob_config::ConfigError;
+use ob_config::{ConfigError, RootLayers};
 use serde_json::{Map, Value};
 
 use crate::git::{Out, run_out};
@@ -275,16 +275,23 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// Whether `sync.strategy` of the worktree's config asks for a rebase.
-fn configured_rebase(root: &Path, dir: &Path, repo: Option<&str>) -> Result<bool, ConfigError> {
+fn configured_rebase(
+    root: &Path,
+    dir: &Path,
+    repo: Option<&str>,
+    owner_of: impl FnOnce(&RootLayers) -> Option<String>,
+) -> Result<bool, ConfigError> {
     let layers = ob_config::load_root_layers(&root.join("config.yml"))?;
-    let config = ob_config::load_config_file(&dir.join("overbridge.yml"), repo, &layers, None)?;
+    let owner = owner_of(&layers);
+    let config =
+        ob_config::load_config_file(&dir.join("overbridge.yml"), repo, &layers, owner.as_deref())?;
 
     Ok(config.pointer("/sync/strategy").and_then(Value::as_str) == Some("rebase"))
 }
 
 /// `sync-main` with its arguments after the command word.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let asked = match args {
+    let asked_rebase = match args {
         [] => None,
         ["--merge"] => Some(false),
         ["--rebase"] => Some(true),
@@ -325,8 +332,13 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         git_dir,
         layers,
     };
-    let rebase = match asked.map_or_else(
-        || configured_rebase(&env.root, dir, repo_name.as_deref()),
+    let owner_of = |layers: &RootLayers| {
+        repo_name
+            .as_deref()
+            .and_then(|name| ob_cli::repos::owner_of(env, layers, name).flatten())
+    };
+    let rebase = match asked_rebase.map_or_else(
+        || configured_rebase(&env.root, dir, repo_name.as_deref(), owner_of),
         Ok,
     ) {
         Ok(rebase) => rebase,
@@ -452,9 +464,23 @@ mod tests {
         std::fs::write(dir.path().join("overbridge.yml"), yaml).unwrap();
 
         assert_eq!(
-            configured_rebase(dir.path(), dir.path(), None).unwrap(),
+            configured_rebase(dir.path(), dir.path(), None, |_| None).unwrap(),
             rebase
         );
+    }
+
+    #[test]
+    fn an_owner_layer_picks_the_strategy() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("config.yml"),
+            "owners:\n  o:\n    sync:\n      strategy: rebase\n",
+        )
+        .unwrap();
+
+        let rebase = configured_rebase(dir.path(), dir.path(), None, |_| Some("o".to_owned()));
+
+        assert!(rebase.unwrap());
     }
 
     #[test]
