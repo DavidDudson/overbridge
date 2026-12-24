@@ -330,7 +330,6 @@ impl Workspaces {
         let at = self.position(&self.stops()).unwrap_or(0);
 
         self.cards = cards;
-        self.settle(at);
 
         let cards = &self.cards;
 
@@ -343,6 +342,8 @@ impl Workspaces {
         {
             self.focus = self.tabs.last().cloned();
         }
+        // the focused card is shown whatever the view, so the selection settles after focus has moved
+        self.settle(at);
     }
 
     /// Folds the selected card's block, or opens the folded block whose head is selected.
@@ -773,6 +774,13 @@ mod tests {
         list.toggle_focus_only();
         assert_eq!(drawn(&list), "[+you 1] *a [+active 2] b c");
         assert_eq!(list.hidden(), None);
+
+        // the focused card goes and focus falls to one the view only now shows
+        list.open("b");
+        list.open("c");
+        list.toggle_focus_only();
+        list.replace(vec![background("b")]);
+        assert_eq!(drawn(&list), "[+active 1] *b");
     }
 
     #[test]

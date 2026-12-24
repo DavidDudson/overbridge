@@ -2178,6 +2178,7 @@ impl Shell {
             compact: self.controller.compact(),
             caption: view_caption(
                 self.controller.sort(),
+                self.controller.workspaces().cards(),
                 self.controller.workspaces().hidden(),
             ),
         };

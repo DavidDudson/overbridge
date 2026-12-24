@@ -125,7 +125,17 @@ impl ListSort {
 }
 
 /// What the list says above itself while it is not in its default view.
-pub(crate) fn view_caption(sort: ListSort, hidden: Option<usize>) -> Option<String> {
+pub(crate) fn view_caption(
+    sort: ListSort,
+    cards: &[Card],
+    hidden: Option<usize>,
+) -> Option<String> {
+    // an unranked card leaves the list in the server's order
+    let sort = if cards.iter().all(|card| rank(card).is_some()) {
+        sort
+    } else {
+        ListSort::Wait
+    };
     let focus = hidden.map(|count| format!("needs you only, {count} hidden"));
     let parts: Vec<String> = sort
         .label()
@@ -526,8 +536,11 @@ mod tests {
                 Some("sorted by age · needs you only, 0 hidden"),
             ),
         ] {
-            assert_eq!(view_caption(sort, hidden).as_deref(), expect);
+            assert_eq!(view_caption(sort, &[], hidden).as_deref(), expect);
         }
+
+        let unranked = [grouped("a", "no-such-group", None)];
+        assert_eq!(view_caption(ListSort::Name, &unranked, None), None);
     }
 
     #[test]
