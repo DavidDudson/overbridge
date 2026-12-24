@@ -47,7 +47,7 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Written by rename, so a reader never sees half a file; only the owner reads it.
+/// Write `bundle` by rename, so a reader never sees half a file; only the owner reads it.
 ///
 /// # Errors
 /// The text of the I/O or encoding failure.

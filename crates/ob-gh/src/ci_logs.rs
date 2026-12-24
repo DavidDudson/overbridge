@@ -1,6 +1,6 @@
 //! A CI run's failing step output: trimmer, render, `<meta>/ci-logs` cache of finished logs and `gh run view` reads, used by `pr context`.
 //!
-//! A job id is unique per attempt, so a failed job's log is cached by job id. A rerun reuses the run id, so a run's log is keyed by
+//! A job id is unique per attempt, so a failed job's log never changes and is cached by job id. A rerun reuses the run id, so a run's log is keyed by
 //! run id and attempt, only once the run is complete.
 
 use std::collections::HashMap;
@@ -511,7 +511,7 @@ fn pause_error(pause: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
     })
 }
 
-/// [`fetch_detail`] unless `paused` (the server's gate) says why GitHub may not be called. A paused gate still serves a cached job log,
+/// [`fetch_detail`] unless `pause` (the server's gate) says why GitHub may not be called. A paused gate still serves a cached job log,
 /// not a run's (its attempt number comes from GitHub).
 ///
 /// # Errors

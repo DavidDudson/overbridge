@@ -355,7 +355,7 @@ impl GhClient {
         })
     }
 
-    /// The earlier of GraphQL's and REST's budget reset. Skips the gate, already paused. GraphQL's comes from its
+    /// The earlier reset of the used-up GraphQL and REST budgets. Skips the gate, already paused. GraphQL's comes from its
     /// `rateLimit` field: REST can show GraphQL points left while GraphQL refuses every call.
     async fn lookup_reset(&self) -> Option<u64> {
         let (gql, rest) = tokio::join!(self.graphql_reset(), self.rest_reset());

@@ -53,6 +53,8 @@ pub fn review_search_string(login: &str, org: Option<&str>) -> String {
     format!("is:pr is:open archived:false review-requested:{login}{org} sort:updated-desc")
 }
 
+/// The probe from a reply.
+///
 /// # Errors
 /// A reply with no `data.search.nodes` fails the whole call: GitHub's first error message, else no search
 /// results.

@@ -388,7 +388,7 @@ async fn attempt<Deps: PrListDeps>(
     }))
 }
 
-/// Probe one list, reading it in full only when needed. A failed read keeps the old rows and records the
+/// Refresh one list: probe it, and read it in full only when needed. A failed read keeps the old rows and records the
 /// error, so the next refresh reads in full.
 pub async fn refresh_prlist<Deps: PrListDeps>(
     deps: &Deps,
