@@ -268,6 +268,25 @@ fn a_working_subagent_hides_a_blocked_check() {
 }
 
 #[test]
+fn a_subagent_still_on_a_check_keeps_it_after_the_main_turn_ends() {
+    let events = [
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_id": "a1"}),
+        call(
+            "PreToolUse",
+            "a1",
+            "t1",
+            "overbridge check app -- pnpm lint",
+        ),
+        serde_json::json!({"hook_event_name": "Stop"}),
+    ];
+
+    assert_eq!(
+        action_after(&events).unwrap().as_deref(),
+        Some("checking:lint")
+    );
+}
+
+#[test]
 fn an_open_question_stays_waiting_until_its_own_call_ends() {
     let seed = format!(
         r#"{{"state":"waiting","at":{},"tool":"AskUserQuestion"}}"#,
