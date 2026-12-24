@@ -353,7 +353,7 @@ impl<'a> Folder<'a> {
             ch.tally.bump(ms);
             ch.cls.clear();
             ch.cls.push_str(cls);
-            let gave_up = failed && call_gave_up(rec.fail.as_deref());
+            let gave_up = failed && call_gave_up(started.label, rec.fail.as_deref());
             ch.failed += f64::from(u8::from(failed && !gave_up));
             ch.gave_up += f64::from(u8::from(gave_up));
             ch.max_ms = ch.max_ms.max(ms);

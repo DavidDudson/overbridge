@@ -168,10 +168,14 @@ pub(crate) fn check_failed(rec: &Check) -> bool {
     rec.exit != 0.0 && rec.killed != Some(true) && !check_gave_up(rec)
 }
 
-/// Whether a Bash call's failure class (`exit 75: ...`) says the queue gave up.
+/// Whether a Bash call failed because the queue gave up. Other commands exit 75 too, so only the queue's class counts,
+/// or any `exit 75` class of an `overbridge check` call.
 #[must_use]
-pub(crate) fn call_gave_up(fail: Option<&str>) -> bool {
-    fail.is_some_and(|class| class.starts_with("exit 75:"))
+pub(crate) fn call_gave_up(label: Option<&str>, fail: Option<&str>) -> bool {
+    fail.is_some_and(|class| {
+        class == "exit 75: check queue"
+            || (label == Some("overbridge check") && class.starts_with("exit 75:"))
+    })
 }
 
 /// Writes `gaveUp` only when some run did, so output without one is unchanged.
@@ -868,7 +872,18 @@ mod tests {
             call(4, "PostToolUseFailure", Some("exit 75: check queue")),
             call(5, "PreToolUse", None),
             call(6, "PostToolUseFailure", Some("exit 1: other")),
+            claude(
+                7,
+                "PreToolUse",
+                &json!({"tool": "Bash", "id": "b", "cls": "other", "label": "overbridge request"}),
+            ),
+            claude(
+                8,
+                "PostToolUseFailure",
+                &json!({"tool": "Bash", "id": "b", "fail": "exit 75: other"}),
+            ),
         ]);
+        assert_eq!(text["commands"]["overbridge request"]["failed"], 1);
         for tally in [
             &text["checks"]["test"],
             &text["groups"]["t"],
