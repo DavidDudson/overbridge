@@ -602,3 +602,25 @@ fn an_async_perf_refresh_carries_the_last_failure() {
         )
     );
 }
+
+#[tokio::test]
+async fn the_perf_views_are_read_over_the_socket() {
+    let dir = short_tmp();
+    let item = cfg(dir.path(), 100, "v1", None);
+    let entry = start(&item, true).unwrap();
+    entry
+        .core()
+        .set_perf(crate::perf_run::PerfHandle::new(dir.path()));
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    let task = tokio::spawn(entry.run(std::future::pending()));
+
+    let mut statuses = Vec::new();
+    for path in ["/view/perf/all", "/view/procs", "/view/perf/2h"] {
+        statuses.push(call(&item.sock(), "GET", path, "", "").await.0);
+    }
+    task.abort();
+
+    assert_eq!(statuses, [200, 200, 404]);
+}
