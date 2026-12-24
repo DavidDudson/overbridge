@@ -5,4 +5,4 @@ template = "docs_section.html"
 page_template = "doc.html"
 +++
 
-Start with [Install](@/hangar.md) and [First workspace](@/docs/start/first-workspace.md). The [Concepts](@/docs/concepts/_index.md) explain claims, the guard and the watch; the [Reference](@/docs/reference/_index.md) is generated from the code.
+Start with [Install](@/hangar.md) and [First workspace](@/docs/start/first-workspace.md). [Concepts](@/docs/concepts/_index.md) explains claims, the guard and the watch. [Reference](@/docs/reference/_index.md) is generated from the code.
