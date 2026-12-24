@@ -94,6 +94,94 @@ pub struct Changed {
     pub seq: Option<u64>,
 }
 
+open_enum! {
+    /// Why a file or a change block of a diff is not worth reading (`ob_diff::Noise`).
+    HideReason {
+        Format => "format",
+        Imports => "imports",
+        Moved => "moved",
+        Comments => "comments",
+        Generated => "generated",
+        Renamed => "renamed",
+        Mode => "mode",
+        Tests => "tests",
+        Repeated => "repeated",
+        Docs => "docs",
+        Identifiers => "identifiers",
+        Threaded => "threaded",
+        Modifiers => "modifiers",
+        Mirrors => "mirrors",
+    }
+}
+
+/// What the noise analysis says about one repo's diff, sent with its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffNotes {
+    /// The files of the diff, in the order of its text.
+    pub files: Vec<FileNote>,
+    pub counts: DiffCounts,
+}
+
+/// One file of a diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FileNote {
+    /// The new path.
+    pub path: String,
+    /// Nothing in it is left to read.
+    pub hidden: bool,
+    /// Set when the whole file is noise. A hidden file without one has a reason on every block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<HideReason>,
+    /// On a `repeated` file: the file that shows the same change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<String>,
+    /// The file's hunks, in the order of the text.
+    pub hunks: Vec<HunkNote>,
+}
+
+/// One hunk of a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HunkNote {
+    /// One per change block: each run of added and removed lines between context lines, in order.
+    pub blocks: Vec<BlockNote>,
+}
+
+/// One change block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockNote {
+    /// Why it is hidden; absent when it is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<HideReason>,
+    /// A short detail of the reason, such as `count→total`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// How much of a repo's diff there is, and how much is left to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffCounts {
+    pub files: u64,
+    pub files_to_read: u64,
+    /// Added plus removed lines.
+    pub lines: u64,
+    pub lines_to_read: u64,
+    /// What hid the rest, per reason.
+    pub hidden: Vec<HiddenCount>,
+}
+
+/// What one reason hid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HiddenCount {
+    pub reason: HideReason,
+    /// Files hidden whole.
+    pub files: u64,
+    /// Change blocks hidden inside other files.
+    pub blocks: u64,
+    pub lines: u64,
+}
+
 /// The data of an `event: snapshot` frame: where the stream stands.
 ///
 /// Sent first to a client with nothing to resume from, and after a `resync`: the
@@ -187,6 +275,23 @@ pub struct StateCard {
     pub progress: Option<StateProgress>,
 }
 
+/// The check-queue class of a workspace's claims.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Priority {
+    pub name: String,
+    /// A Nerd Font glyph.
+    pub icon: String,
+}
+
+/// How full the agent's context window is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ContextUse {
+    /// 0 through 100.
+    pub pct: u64,
+    /// It was compacted not long ago.
+    pub compacted: bool,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -210,12 +315,50 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub waiting_since: Option<u64>,
+    /// The work item's title with no id or conventional prefix; absent when none is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The work item's id, such as `#12` or `ENG-12`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    /// Absent without a fresh reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextUse>,
+}
+
+/// One usage-limit window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitWindow {
+    /// The share used, 0 through 100.
+    pub pct: u64,
+    /// Epoch ms the window resets.
+    pub resets_at: u64,
+}
+
+/// Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageLimits {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub five_hour: Option<LimitWindow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly: Option<LimitWindow>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Sidebar {
     pub workspaces: Vec<SidebarRow>,
+    /// Absent when neither window is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<UsageLimits>,
+    /// The server's version; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_version: Option<String>,
 }
 
 /// A workspace's agent file and last turn receipt.
@@ -500,6 +643,48 @@ pub struct TurnFile {
     pub deleted: u64,
 }
 
+open_enum!(
+    /// What a turn was doing, named as the turns pane draws it.
+    TurnCategory {
+        Planning => "planning",
+        Exploring => "exploring",
+        Implementing => "implementing",
+        Validating => "validating",
+        Reviewing => "reviewing",
+        Feedback => "feedback",
+        SyncingMain => "syncing main",
+        FixingCi => "fixing CI",
+        Shipping => "shipping",
+        Delegating => "delegating",
+        Waiting => "waiting",
+        Other => "other",
+    }
+);
+
+/// How many times a turn called one tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ToolCalls {
+    pub tool: String,
+    pub calls: u64,
+}
+
+/// The `overbridge check` runs of a turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TurnChecks {
+    pub run: u64,
+    pub failed: u64,
+}
+
+/// One category's share of the served turns. `tokens` is context plus output of the turns with a usage record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CategoryTotal {
+    pub category: TurnCategory,
+    pub turns: u64,
+    pub ms: u64,
+    pub tokens: u64,
+    pub output: u64,
+}
+
 /// One turn of a workspace's ring. The prompt is its first line only, as the ring keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -510,6 +695,23 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
     pub files: Vec<TurnFile>,
+    /// The latest turn, which has not stopped.
+    #[serde(default)]
+    pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<TurnCategory>,
+    /// Most used first.
+    #[serde(default)]
+    pub tools: Vec<ToolCalls>,
+    /// Unset when the turn ran no check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TurnChecks>,
+    /// Tokens the turn added to the context; negative after a compaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_added: Option<i64>,
+    /// The context size the turn ended on, in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_after: Option<u64>,
 }
 
 /// A task still to do.
@@ -557,6 +759,9 @@ pub struct TaskStatus {
 pub struct Turns {
     pub ws: String,
     pub turns: Vec<Turn>,
+    /// Longest time first; categories with no turn are left out.
+    #[serde(default)]
+    pub categories: Vec<CategoryTotal>,
 }
 
 /// One request waiting on the user. `why` is the agent's own text, never trusted.
@@ -572,6 +777,9 @@ pub struct RequestRow {
     pub taint: Vec<String>,
     pub created_at: u64,
     pub expires_at: u64,
+    /// How long an approved command may run. Absent from an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
     pub status: RequestStatus,
     /// Decisions name the digest they were read against.
     pub digest: String,
@@ -592,6 +800,9 @@ pub struct ProposalRow {
     pub id: u64,
     /// The revision the decision is bound to.
     pub rev: u64,
+    /// The folder an approval applies the diff in. Absent from an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
     pub file: String,
     pub kind: String,
     pub why: String,
@@ -633,6 +844,53 @@ pub struct ReviewRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub rows: Vec<ReviewRow>,
+}
+
+/// A commit no remote branch holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalCommit {
+    pub sha: String,
+    pub subject: String,
+}
+
+/// A file that differs from `HEAD`, or that git does not track yet. A binary file has no line counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalFile {
+    pub path: String,
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+}
+
+/// What of a repo's branch GitHub already holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SafeWork {
+    /// The branch's commits past the default branch that a remote has; absent when git cannot tell.
+    pub commits: Option<u64>,
+    /// The pull request the workspace claims.
+    pub pr: Option<u64>,
+}
+
+/// What of one repo exists only on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepoLocalWork {
+    pub repo: String,
+    /// The checked-out branch; absent when detached.
+    pub branch: Option<String>,
+    pub commits: Vec<LocalCommit>,
+    pub uncommitted: Vec<LocalFile>,
+    pub untracked: Vec<LocalFile>,
+    pub safe: SafeWork,
+    /// Why a backup cannot hold this repo's work; the lists may be incomplete then.
+    pub blocked: Option<String>,
+}
+
+/// `GET /view/local/<ws>`: the work of a workspace that removing it would lose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalWork {
+    pub ws: String,
+    /// Names each repo's commit and files as listed here; a removal that backs them up takes it back.
+    pub digest: String,
+    pub repos: Vec<RepoLocalWork>,
 }
 
 /// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).

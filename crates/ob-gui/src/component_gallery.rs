@@ -714,6 +714,7 @@ fn sample_notices() -> [Notice; 3] {
         title: title.to_owned(),
         detail: detail.to_owned(),
         action: action.map(str::to_owned),
+        target: None,
     };
     [
         notice(

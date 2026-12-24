@@ -1,12 +1,12 @@
 //! One workspace's card from what its readers found (`workspaceEntry`, `cacheFields`, `recordFields`, `busyFields` and `guardedEntry` of `src/sidebar.ts`).
 
 use ob_proto::agent::AgentState;
+use ob_state::{Gauge, Headline, card_id};
 use serde::Deserialize;
 
-use crate::cache::{Headline, cache_is_stale, card_id, card_label, fault_entry};
+use crate::cache::{cache_is_stale, card_label, fault_entry};
 use crate::entry::{Entry, Section};
 use crate::links::{Link, prs_of, stacks_of};
-use crate::look::Gauge;
 use crate::reap::HostError;
 
 /// The mark an admin workspace's label starts with.

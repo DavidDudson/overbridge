@@ -56,6 +56,47 @@ pub struct Claim {
     pub ci: Option<Ci>,
 }
 
+/// The check-queue class of a workspace's claims.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Priority {
+    pub name: String,
+    pub icon: String,
+}
+
+/// How full the agent's context window is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContextUse {
+    /// 0 through 100.
+    pub pct: u64,
+    pub compacted: bool,
+}
+
+/// Where the workspace is in its lifecycle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Progress {
+    /// One state name per stage, in lifecycle order.
+    pub cells: Vec<String>,
+    /// The stage the workspace is at.
+    pub current: String,
+    pub mergeable: bool,
+    pub closed: bool,
+}
+
+/// What a card says of its workspace beyond the claims; each part is absent when the server does not know it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Face {
+    pub title: Option<String>,
+    /// The work item's id.
+    pub item: Option<String>,
+    pub priority: Option<Priority>,
+    pub context: Option<ContextUse>,
+    /// The headline in words.
+    pub detail: Option<String>,
+    /// The question the workspace has waited longest on.
+    pub ask: Option<String>,
+    pub progress: Option<Progress>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -67,6 +108,7 @@ pub struct Card {
     /// The sidebar group's key from the server, and when the wait began; none from a server that predates them.
     pub group: Option<String>,
     pub waiting_since: Option<u64>,
+    pub face: Face,
     /// The key of the foldable block the group is in; a card without one is always shown.
     pub block: Option<String>,
 }
@@ -103,6 +145,23 @@ enum Stop {
     Fold(String),
 }
 
+/// One usage-limit window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitWindow {
+    /// 0 through 100.
+    pub pct: u64,
+    /// Epoch ms the window resets.
+    pub resets_at: u64,
+}
+
+/// What the server says of itself and of Claude's usage; each part is absent when the server does not know it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerFacts {
+    pub version: Option<String>,
+    pub five_hour: Option<LimitWindow>,
+    pub weekly: Option<LimitWindow>,
+}
+
 /// The cards, the open blocks, the selection, and the workspaces opened as tabs with the one in focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspaces {
@@ -114,6 +173,7 @@ pub struct Workspaces {
     tabs: Vec<String>,
     focus: Option<String>,
     expanded: Option<String>,
+    server: ServerFacts,
 }
 
 impl Workspaces {
@@ -127,6 +187,7 @@ impl Workspaces {
             tabs: Vec::new(),
             focus: None,
             expanded: None,
+            server: ServerFacts::default(),
         };
         list.selected = list.stops().into_iter().next();
         list
@@ -144,6 +205,15 @@ impl Workspaces {
     #[must_use]
     pub fn cards(&self) -> &[Card] {
         &self.cards
+    }
+
+    #[must_use]
+    pub const fn server(&self) -> &ServerFacts {
+        &self.server
+    }
+
+    pub fn set_server(&mut self, server: ServerFacts) {
+        self.server = server;
     }
 
     /// The list top to bottom: a head before each block, then its cards while the block is open.
@@ -348,7 +418,7 @@ impl Workspaces {
     pub fn open_selected(&mut self) -> Option<&str> {
         let name = self.selected()?.ws.clone();
 
-        Some(self.open(name))
+        self.open(&name)
     }
 
     /// Close a tab; when it had focus, focus passes to the tab that followed it, else the last.
@@ -397,7 +467,7 @@ impl Workspaces {
         })?;
         let name = card.ws.clone();
 
-        Some(self.open(name))
+        self.open(&name)
     }
 
     /// Open the workspace numbered `index` (0-based) in list order, iceboxed cards taking no number; past the last
@@ -406,7 +476,7 @@ impl Workspaces {
         let card = self.cards.iter().filter(|card| !card.iceboxed).nth(index)?;
         let name = card.ws.clone();
 
-        Some(self.open(name))
+        self.open(&name)
     }
 
     /// Open the workspace after the focused one in list order (or before it), wrapping and skipping iceboxed cards.
@@ -428,21 +498,24 @@ impl Workspaces {
         })?;
         let name = card.ws.clone();
 
-        Some(self.open(name))
+        self.open(&name)
     }
 
-    /// Selects the card of `name` (its block's head while folded), opens its tab once and focuses it.
-    fn open(&mut self, name: String) -> &str {
+    /// Select `name` and open it as a tab; `None` (nothing changes) when no card has that name. One in a folded block
+    /// opens with the block's head selected. A card expanded elsewhere folds back.
+    pub fn open(&mut self, name: &str) -> Option<&str> {
+        let card = self.card(name)?;
+        let name = card.ws.clone();
+
+        self.selected = Some(self.stop_for(card));
         if self.expanded.as_ref() != Some(&name) {
             self.expanded = None;
-        }
-        if let Some(stop) = self.card(&name).map(|card| self.stop_for(card)) {
-            self.selected = Some(stop);
         }
         if !self.tabs.contains(&name) {
             self.tabs.push(name.clone());
         }
-        self.focus.insert(name)
+        self.focus = Some(name);
+        self.focus.as_deref()
     }
 
     /// The card a search starts after: the selected one, or on a folded head the focused card of that block, else the card
@@ -496,7 +569,7 @@ impl Workspaces {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Activity, Card, Ci, Row, Step, Workspaces};
+    use super::{Activity, Card, Ci, Face, Row, Step, Workspaces};
 
     fn card(ws: &str) -> Card {
         Card {
@@ -507,6 +580,7 @@ mod tests {
             blocked: false,
             group: None,
             waiting_since: None,
+            face: Face::default(),
             block: None,
         }
     }
@@ -674,6 +748,21 @@ mod tests {
         list.replace(vec![card("x")]);
         assert_eq!(selected(&list), Some("x"));
         assert_eq!(list.focused(), None);
+    }
+
+    #[test]
+    fn open_by_name_focuses_that_card_and_an_unknown_name_changes_nothing() {
+        let mut list = Workspaces::new(vec![card("a"), card("b")]);
+
+        assert_eq!(list.open("b"), Some("b"));
+        let opened = list.clone();
+        assert_eq!(list.open("gone"), None);
+
+        assert_eq!(list, opened);
+        assert_eq!(
+            (selected(&list), list.tabs()),
+            (Some("b"), &["b".to_owned()][..])
+        );
     }
 
     #[test]
