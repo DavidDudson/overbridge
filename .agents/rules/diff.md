@@ -10,6 +10,7 @@ paths:
 
 - Keep `ob-diff` pure and deterministic: no I/O, no async. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
 - Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the lists there.
+- Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.
 - Feed `difft --display json` findings in as `FocusOptions::facts`; a file with no facts is judged by the lexer alone.
 - Match JS semantics where the goldens do: ASCII `\w`/`\d`, JS `trim` (BOM included), insertion-ordered maps (`js::OrdMap`), `Math.round`. The `regex` crate has no lookaround; use class differences or hand-written checks.
 - `tests/golden.rs` must reproduce `tests/golden/cases.json` byte for byte. A new rule needs a new case there.
@@ -33,5 +34,5 @@ paths:
 - Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.
 - Start every changed viewer frame with `FRAME_START` so no earlier page shows through.
 - The propose pane never calls difft.
-- A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `turns/category.rs`.
+- A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `ob_turn::category`.
 - Turns tests drive the pane with a scripted terminal and a fake host. The turns clock needs the system zoneinfo (`TZDIR`).

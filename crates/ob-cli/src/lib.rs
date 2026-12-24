@@ -7,6 +7,7 @@
 pub mod bun_hash;
 mod config_cmd;
 pub mod config_get;
+pub mod diff_settings;
 pub mod env;
 pub mod ext;
 pub mod git;

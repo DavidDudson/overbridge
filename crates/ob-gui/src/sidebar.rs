@@ -1,7 +1,8 @@
 //! The sidebar the window shows: ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, Ci, Claim, Command, ContextUse, Face, Priority, Progress, Target,
+    Activity, Card, Ci, Claim, Command, ContextUse, Face, LimitWindow, Priority, Progress,
+    ServerFacts, Target,
 };
 use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
 use std::collections::BTreeMap;
@@ -15,6 +16,23 @@ pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
         .iter()
         .map(|row| card(row, prs))
         .collect()
+}
+
+/// The server's version and the usage limits it read.
+pub(crate) fn server_facts(sidebar: &Sidebar) -> ServerFacts {
+    let window = |read: ob_proto::gui::LimitWindow| LimitWindow {
+        pct: read.pct,
+        resets_at: read.resets_at,
+    };
+
+    ServerFacts {
+        version: sidebar.server_version.clone(),
+        five_hour: sidebar
+            .limits
+            .and_then(|limits| limits.five_hour)
+            .map(window),
+        weekly: sidebar.limits.and_then(|limits| limits.weekly).map(window),
+    }
 }
 
 /// The key of the block the group named `group` is in; none for no group or one this build does not know.

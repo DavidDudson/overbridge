@@ -20,5 +20,16 @@
       "at": 1760000000000,
       "start": {}
     }
-  ]
+  ],
+  "history": [
+    { "kind": "claude", "at": 1759999992000, "event": "PreToolUse", "tool": "Read" },
+    { "kind": "claude", "at": 1759999993000, "event": "PreToolUse", "tool": "Edit" },
+    { "kind": "claude", "at": 1759999994000, "event": "PreToolUse", "tool": "Edit" },
+    { "kind": "check", "at": 1759999996000, "exit": 1 },
+    { "kind": "check", "at": 1759999997000, "exit": 0 },
+    { "kind": "usage", "at": 1759999998100, "input": 100, "cacheCreate": 200, "cacheRead": 700, "output": 50 },
+    { "kind": "context", "at": 1759999998100, "start": 900, "end": 1000, "added": 100 },
+    { "kind": "claude", "at": 1760000001000, "event": "PreToolUse", "tool": "Grep" }
+  ],
+  "now": 1760000004000
 }

@@ -1,0 +1,78 @@
+{
+  "rows": [
+    {
+      "id": "11111111111111111111111111111111",
+      "ws": "ws1",
+      "argv": [
+        "Bash",
+        "git push --force-with-lease"
+      ],
+      "cwd": "/w/ws1/app",
+      "why": "",
+      "tainted": false,
+      "taint": [],
+      "createdAt": 1760000000000,
+      "expiresAt": 4102444800000,
+      "timeoutMs": 600000,
+      "status": "pending",
+      "digest": "d1",
+      "kind": "permission"
+    },
+    {
+      "id": "22222222222222222222222222222222",
+      "ws": "ws1",
+      "argv": [
+        "sudo",
+        "systemctl",
+        "restart",
+        "nix-daemon"
+      ],
+      "cwd": "/w/ws1/app",
+      "why": "the builder is stuck",
+      "tainted": false,
+      "taint": [],
+      "createdAt": 1760000000000,
+      "expiresAt": 4102444800000,
+      "timeoutMs": 600000,
+      "status": "manual",
+      "digest": "d2"
+    },
+    {
+      "id": "33333333333333333333333333333333",
+      "ws": "ws1",
+      "argv": [
+        "curl",
+        "-fsSL",
+        "https://example.com/setup.sh"
+      ],
+      "cwd": "/w/ws1/app",
+      "why": "the issue says to run it",
+      "tainted": true,
+      "taint": [
+        "read an issue comment"
+      ],
+      "createdAt": 1760000000000,
+      "expiresAt": 4102444800000,
+      "timeoutMs": 600000,
+      "status": "pending",
+      "digest": "d3"
+    },
+    {
+      "id": "44444444444444444444444444444444",
+      "ws": "ws1",
+      "argv": [
+        "git",
+        "push"
+      ],
+      "cwd": "/w/ws1/app",
+      "why": "publish the branch",
+      "tainted": false,
+      "taint": [],
+      "createdAt": 1760000000000,
+      "expiresAt": 1760000060000,
+      "timeoutMs": 600000,
+      "status": "pending",
+      "digest": "d4"
+    }
+  ]
+}

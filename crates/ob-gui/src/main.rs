@@ -9,6 +9,7 @@ mod actions;
 mod agent_attach;
 mod agent_card;
 mod agent_status;
+mod changes;
 mod chords;
 mod component_gallery;
 mod composer_host;
@@ -17,6 +18,7 @@ mod controller;
 mod controls;
 mod daemon;
 mod diffs;
+mod empty_state;
 mod fleet;
 mod fleet_tree;
 mod fonts;
@@ -235,6 +237,7 @@ fn main() {
                     ..WindowOptions::default()
                 },
                 move |window, cx| {
+                    let reborrowed = &*window;
                     let shell = cx.new(move |cx| {
                         let launch = Launch {
                             started,
@@ -244,7 +247,7 @@ fn main() {
                             stub,
                             theme_changes,
                         };
-                        Shell::new(launch, controller, cx.focus_handle(), cx)
+                        Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx)
                     });
                     cx.new(|cx| gpui_component::Root::new(shell, window, cx))
                 },

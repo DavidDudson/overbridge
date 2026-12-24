@@ -7,9 +7,12 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ob_action::{DiffHost, Failure, SystemGit};
+use ob_action::{DiffHost, DiffView, Failure, SystemGit};
+use ob_cli::Env;
+use ob_cli::diff_settings::settings_for;
 use serde_json::{Value, json};
 
+use crate::diff_notes::notes_of;
 use crate::handler::Reply;
 
 /// The prefix of the route.
@@ -40,6 +43,7 @@ pub fn diff_key(ws: &str) -> String {
 /// The diff host over the workspaces root.
 #[derive(Clone)]
 pub struct DiffHandle {
+    root: std::path::PathBuf,
     host: Arc<DiffHost<SystemGit>>,
 }
 
@@ -54,16 +58,40 @@ impl DiffHandle {
     #[must_use]
     pub fn new(root: std::path::PathBuf) -> Self {
         Self {
-            host: Arc::new(DiffHost::new(root, SystemGit::new(GIT_LIMIT), 0)),
+            host: Arc::new(DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)),
+            root,
         }
     }
 
+    /// The workspaces root the handle reads under.
+    #[must_use]
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
     fn view(&self, ws: &str, scope: Scope) -> Result<Value, Failure> {
-        let view = match scope {
+        let mut view = match scope {
             Scope::Tree => self.host.view(ws, Instant::now())?,
             Scope::Branch => self.host.branch_view(ws)?,
         };
+        self.annotate(ws, &mut view);
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    /// Adds what the noise analysis says about each repo's diff. The root config is read each time, so an edit applies at once.
+    fn annotate(&self, ws: &str, view: &mut DiffView) {
+        let root = self.host.root();
+        let env = Env {
+            root: root.to_path_buf(),
+            cwd: root.to_path_buf(),
+            name: None,
+        };
+        let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
+        for repo in &mut view.repos {
+            let dir = root.join(ws).join(&repo.repo);
+            let settings = settings_for(&env, layers.as_ref(), &dir, &repo.repo);
+            repo.notes = notes_of(&repo.diff, settings.generated);
+        }
     }
 
     fn changed(&self) -> Vec<String> {
@@ -115,10 +143,57 @@ pub async fn watch(handle: DiffHandle, publish: impl Fn(&str) + Send + Sync + 's
 
 #[cfg(test)]
 mod tests {
+    use ob_action::Git as _;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
+
+    /// Whether `gen.txt` is hidden in a workspace whose root config is `root_yml` and whose repo config is `repo_yml`.
+    fn hidden_under(root_yml: &str, repo_yml: &str) -> Option<bool> {
+        let root = tempfile::tempdir().expect("tempdir");
+        let repo = root.path().join("w").join("r");
+        std::fs::create_dir_all(&repo).expect("repo dir");
+        std::fs::write(root.path().join("config.yml"), root_yml).expect("root config");
+        let git = |args: &[&str]| SystemGit::new(GIT_LIMIT).run(&repo, args, "").expect("git");
+        git(&["init", "-q"]);
+        std::fs::write(repo.join("gen.txt"), "one\n").expect("write");
+        git(&["add", "gen.txt"]);
+        git(&[
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "user.name=t",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "first",
+        ]);
+        std::fs::write(repo.join("gen.txt"), "two\n").expect("edit");
+        if !repo_yml.is_empty() {
+            std::fs::write(repo.join("overbridge.yml"), repo_yml).expect("repo config");
+        }
+
+        let view = DiffHandle::new(root.path().to_path_buf())
+            .view("w", Scope::Tree)
+            .expect("view");
+
+        view["repos"][0]["notes"]["files"][0]["hidden"].as_bool()
+    }
+
+    #[rstest]
+    #[case::a_root_glob_hides("defaults:\n  diff:\n    generated: [\"gen.txt\"]\n", "", true)]
+    #[case::no_glob("", "", false)]
+    #[case::a_repo_cannot_hide_its_own_file("", "diff:\n  generated: [\"gen.txt\"]\n", false)]
+    fn only_the_root_config_says_what_is_generated(
+        #[case] root_yml: &str,
+        #[case] repo_yml: &str,
+        #[case] want: bool,
+    ) {
+        assert_eq!(hidden_under(root_yml, repo_yml), Some(want));
+    }
 
     #[rstest]
     #[case("/view/diff/w1", Some("w1"))]
