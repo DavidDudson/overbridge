@@ -46,7 +46,7 @@ paths:
 - Name a list's run `<id>@<list>` so each list keeps its own record, input, stamp and lock.
 - Add a corpus case for each new decorator config rule.
 
-- Keep `appendEvent` idempotent by `id`. Take the `mkdir` lock around it.
+- Read, parse and write the inbox only through `ob_fs::inbox`; a new category is a row of its `CATEGORIES`. Keep every append idempotent by `id`.
 - Record a finished check batch as a `check-result` event before delivering it. Keep refusal backoff (`attempts`, `retryAtMs`) on the event, since every watch tick is its own process.
 - Stop delivering after `GIVE_UP_ATTEMPTS` or `GIVE_UP_AFTER_MS`; leave the event unread.
 - Order unread events by priority (lower acts first), then age.
