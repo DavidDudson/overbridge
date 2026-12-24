@@ -811,7 +811,7 @@ mod tests {
     fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
         let mut controller = controller();
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
 
         let server = controller.workspaces().server();
         assert_eq!(server.version.as_deref(), Some("1.2.3"));
