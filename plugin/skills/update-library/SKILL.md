@@ -93,11 +93,11 @@ During the implement phase:
 4. **Deprecations are a judgment call (optional):** when Phase 2 found any, read `deprecations.md` (this skill's folder). Apply small ones now, defer large ones to follow-up items, and say why in the template.
 5. Verify with the **smallest** scope that proves it: the repo's `commands.typecheck`, then `commands.test` on the touched files or project only, or the repo's affected-only mode. CI runs the full suite.
 
-The mandatory breaking-change code always ships, plus any small deprecations you judged safe.
+The mandatory breaking-change code always ships, plus any small deprecations you judged safe. Large deprecations become follow-up items: filed ones go in the PR, unfiled recommendations stay in chat.
 
 ## Phase 6: PR
 
-`ship-pr` (via the lifecycle) opens the PR. When `approvals.comments` is `true` it first runs `propose-changes` in comments mode (its step 4a). So the migration's diff stays comment-free for the panel, and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
+`ship-pr` (via the lifecycle) opens the PR. When `approvals.comments` is `true` it first runs `propose-changes` in comments mode (its step 4a). So the migration's diff stays comment-free for the panel, and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and filed deferred deprecations into a **Deprecations** line linking each item. Drop unfiled ones from the PR copy of the template, along with any other unfinished work it lists.
 
 The item body stays the full library-update template.
 

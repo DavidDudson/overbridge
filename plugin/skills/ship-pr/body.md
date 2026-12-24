@@ -4,7 +4,7 @@
 
 Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the repo's own `PULL_REQUEST_TEMPLATE.md`, unless the repo's `CLAUDE.md` says otherwise. Read it and follow its filling rules:
 
-1. The core: why, change bullets, **Verified**, and **Risk** or **Assumptions** when they apply.
+1. The core: why, change bullets, **Verified**, and **Risk** when it applies.
 2. The type block, picked by the PR's type, then the `<!-- receipts -->` marker when step 5c wrote a manifest.
 3. The acceptance criteria link and the closing line.
 

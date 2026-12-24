@@ -1324,9 +1324,9 @@ jq '.viewer as $me | [.prs[] | select(.table == "reviews") | . as $p
 
 ### Key bindings
 
-`bindings` in the root `config.yml` gives a key the sidebar, the Tickets tab (`@work`) or the Pull Requests tab (`@prs`)
-does not use itself a command to run or a text to send to an agent. Like hooks and buttons, it is read only from the
-root `config.yml`, because a key press runs it.
+`bindings` in the root `config.yml` binds a command to run, or a text to send to an agent, to a key that the sidebar, the Tickets tab
+(`@work`) or the Pull Requests tab (`@prs`) does not use. It is read only from the root `config.yml`, like hooks and buttons,
+because a key press runs it.
 
 ```yaml
 bindings:
@@ -1339,31 +1339,31 @@ bindings:
     C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
 ```
 
-- **The key** is one printable character other than a space. A pane skips a binding on a key it already uses (a digit, a
-  key of the shared table that the pane's views take, or one of the pane's own keys such as the sidebar's `p` or `@prs`'s
-  `m`), so its own keys always win. `overbridge config check` of the root `config.yml` refuses such a binding, naming what
-  uses the key, and so does an `overbridge config set` that adds one. A repo's `config check` only warns about it, so a key
-  a later release takes never stops every repo's check before you move your binding.
+- **The key** is one printable character other than a space. A pane's own keys win: it skips a binding on a key it already uses (a digit, a
+  key of the shared table that the pane's views take, or a pane key such as the sidebar's `p` or `@prs`'s
+  `m`). `overbridge config check` of the root `config.yml` refuses such a binding and names what
+  uses the key, as does an `overbridge config set` that adds one. A repo's `config check` only warns, so a key that
+  a later release takes never fails every repo's check before you move your binding.
 - **`label`** (required) names the key in the Tickets and Pull Requests legends and in the sidebar's `?` help panel, which
-  lists every pane's bindings (the sidebar has no legend of its own). `overbridge keys` lists every binding, and nothing
+  lists every pane's bindings (the sidebar has no legend). `overbridge keys` lists every binding, and says nothing
   about bindings when there is no block.
-- **`run`** is a `sh -c` command, run in the overbridge root as a child of the pane, so the pane keeps drawing, and stopped
+- **`run`** is a `sh -c` command. It runs in the overbridge root as a child of the pane, so the pane keeps drawing, and is stopped
   after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
-  shows. The limit follows the command itself: a process it leaves in the background (`cmd &`) keeps running, and the pane
-  stops waiting for it once the command has exited.
+  shows. The limit follows the command: a process it leaves in the background (`cmd &`) keeps running, and the pane
+  stops waiting for it once the command exits.
 - **`send`** puts its text in an inbox: `to`'s (`@root`, the one orchestration tab that runs an agent), else that of the workspace the
-  row stands for. The agent reads it there, so a leading slash command is text to the agent and is not run. The text may
-  not start with `!`. An iceboxed or missing workspace is reported in the footer instead.
-- **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text, trimmed, reaches `run` as
-  `$OVERBRIDGE_INPUT` and is appended to `send` after a space; an empty answer does nothing. The prompt keeps the row it
-  was opened on, so a list that moves while you type never sends the text to another row (one that left the list is not
-  acted on). A paste with newlines is one answer, its lines joined by spaces: only an Enter that ends what you typed
-  submits, and nothing of a paste is read as a pane key.
+  row stands for. The agent reads it there, so a leading slash command is text to it and is not run. The text must not
+  start with `!`. The footer reports an iceboxed or missing workspace instead.
+- **`prompt`** first opens a one-line prompt in the pane's footer (Esc cancels). The trimmed text reaches `run` as
+  `$OVERBRIDGE_INPUT` and is appended to `send` after a space. An empty answer does nothing. The prompt keeps the row it
+  was opened on: a list that moves while you type never sends the text to another row, and a row that left the list is not
+  acted on. A paste with newlines is one answer, its lines joined by spaces. Only an Enter that ends what you typed
+  submits, and nothing in a paste is read as a pane key.
 
 A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
-Pull Requests pane a binding runs beside a list refresh, and the focused list waits to refresh while a prompt is open.
+Pull Requests pane a binding runs beside a list refresh, and the focused list does not refresh while a prompt is open.
 
-What `run` gets, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable is left out when there is nothing to put in it):
+`run` gets these, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable with nothing to put in it is left out):
 
 | Pane | Variables |
 | --- | --- |
@@ -1371,9 +1371,9 @@ What `run` gets, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable is l
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, and `OVERBRIDGE_NAME` when a workspace holds the ticket |
 | prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO` (`owner/name`), and `OVERBRIDGE_NAME` when a workspace holds the PR (on a review request, its review environment) |
 
-A pane reads the block once when it starts, and again only when the file has changed since: on its refresh key, when the
-help panel opens, and on a key it does not bind. It never reads it on a draw or a poll. A block that does not load leaves
-the pane with no bindings and says why in one line, without the file's path: after a refresh, on a key the pane does not
+A pane reads the block once at start. It reads it again, only if the file changed, on its refresh key, when the
+help panel opens, and on a key it does not bind; never on a draw or a poll. A block that does not load leaves
+the pane with no bindings. The pane says why in one line, without the file's path: after a refresh, on a key it does not
 bind, and at the head of the help panel's bindings. A root config that does not load and has no `bindings` block says
 nothing here.
 
@@ -1387,9 +1387,9 @@ repos:
     mcp-servers: [playwright, nx]
 ```
 
-overbridge writes the list into the workspace's Claude settings as `enabledMcpjsonServers`. Claude reads that key through `--settings` even in a folder it doesn't trust (see [project server approvals](https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust)). The agent starts in the workspace's first repo, so only that repo's list and `.mcp.json` count. Claude still asks about any server not on the list, and overbridge has no setting that approves them all.
+overbridge writes the list into the workspace's Claude settings as `enabledMcpjsonServers`. Claude reads that key through `--settings` even in a folder it doesn't trust (see [project server approvals](https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust)). The agent starts in the workspace's first repo, so only that repo's list and `.mcp.json` count. Claude still asks about any server not on the list, and no overbridge setting approves them all.
 
-Like hooks, the list is read only from the root `config.yml`. A server in `.mcp.json` runs a command from the repo, so a branch can't approve its own servers. An approved name still runs whatever command the checked-out branch gives it.
+The list is read only from the root `config.yml`, like hooks: a server in `.mcp.json` runs a command from the repo, so a branch can't approve its own servers. An approved name still runs whatever command the checked-out branch gives it.
 
 ### Guard additions
 
@@ -1405,22 +1405,19 @@ guard:
       reason: publishing is for the user, not a workspace Claude
 ```
 
-- **`read-paths`**: paths, absolute or starting with `~/`, that a workspace's Claude may read even though they are
-  under the root. Write tools still can't touch them. A Bash command may name them, because the guard can't tell a
-  read from a write in a shell command.
+- **`read-paths`**: absolute or `~/` paths under the root that a workspace's Claude may read. Write tools still can't touch
+  them. A Bash command may name them, because the guard can't tell a read from a write in a shell command.
 - **`read-root-config`** (default `true`): a workspace's Claude may read the root `config.yml` with its Read, Grep and Glob
   tools, so it can write a `guard propose` diff against it. Bash still can't name it, and a review environment never reads it.
-  Set it to `false` to close that read; keep secrets out of `config.yml` while it is on.
-- **`deny`**: a regular expression matched against each Bash command, and the reason Claude is shown when it
-  matches.
+  Set `false` to close that read; keep secrets out of `config.yml` while it is on.
+- **`deny`**: a regular expression matched against each Bash command, and the reason shown to Claude on a match.
 
-If the root `config.yml` can't be read, the guard blocks every tool call until it is fixed, as it does for any
-internal error.
+If the root `config.yml` can't be read, the guard blocks every tool call until it is fixed, as for any internal error.
 
 ### Requests
 
-A workspace agent cannot run some commands (the guard blocks them), and has no way to ask for one. `overbridge request`
-is that way: the agent stores one command, you decide, and the result comes back to it. No model decides anything.
+The guard blocks some commands, so a workspace agent can't run them. `overbridge request` lets it ask: the agent stores one command,
+you decide, and the result goes back to it. No model decides anything.
 
 ```sh
 overbridge request --why "clear the stale index.lock" -- rm .bare/app.git/index.lock   # the agent; waits for you
@@ -1439,27 +1436,30 @@ overbridge request deny <id>
 overbridge request grants | revoke <workspace>
 ```
 
-**The `@requests` tab.** The same decisions without leaving the sidebar. The tab lists every request waiting on you (and any
-`sudo` command shown for you to run by hand), oldest first, with the selected one below the list exactly as stored: the argv
-one entry per line with control characters escaped, the folder, the workspace, how long it has left, whether the turn had outside
-text in it, and the agent's reason labelled as written by the agent. overbridge draws all of it from the stored request; a model
-never writes any of it. `j`/`k` select, `A` approves once, `w` approves for the workspace (refused for a tainted request),
-`d` denies; each asks `y` first and binds to the digest of the request you were looking at, so a request that changed under you
-is dropped. The run happens in the pane's own process, not the agent's. The sidebar card shows one icon per waiting request, red
-for a tainted one. Each decision and run is recorded in the workspace's history by program name only.
+**The `@requests` tab** makes the same decisions from the sidebar. It lists every request waiting on you (and any
+`sudo` command shown for you to run by hand), oldest first. Below the list it shows the selected one exactly as stored: the argv
+one entry per line with control characters escaped, the folder, the workspace, the time left, whether the turn had outside
+text in it, and the agent's reason labelled as written by the agent. overbridge draws all of it from the stored request; no model
+writes any of it.
+
+- `j`/`k` select, `A` approves once, `w` approves for the workspace (refused for a tainted request), `d` denies.
+- Each asks `y` first and binds to the digest of the request you were looking at, so a request that changed under you is dropped.
+- The run happens in the pane's own process, not the agent's.
+- The sidebar card shows one icon per waiting request, red for a tainted one.
+- The workspace's history records each decision and run by program name only.
 
 **What is stored.** `<meta>/requests/<id>.json` (0600): the argv as a list, the folder, the workspace, the session and turn,
 the agent's reason, whether the turn is tainted, the expiry, and a digest over what an approval authorises. A request whose
 file no longer matches its digest is not read.
 
-**What runs.** The argv, with no shell, so `$(...)`, `;`, `|` and quotes are plain text. The environment holds a few
-identity variables (`HOME`, `USER`, `LANG`, `TZ`), a `PATH` without workspace folders, `TMPDIR` set to the workspace's scratch folder,
-what `request.env` names, and git settings that turn off hooks, `fsmonitor`, pagers, credential helpers and a repository's own `sshCommand`. A git request is also refused when the repository's own config sets a filter, `textconv`, merge driver or credential helper, since those run a program under an ordinary `git status`. Nothing
-else from your shell reaches it. The folder must be inside the requesting workspace after symlinks resolve. The process runs in its own
-group with a timeout (`request.timeout-seconds`, default 120, killed with its group; a request whose runner dies reads as failed after the timeout plus a minute) and output is capped (`request.output-bytes`,
-default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and `secret=` values before the agent sees it.
-Approval runs it in your process, not the agent's, and judges it again then: a deny list that changed, a folder swapped for a
-symlink, a workspace that went away, or a file changed after you read it (the digest you were shown no longer matches) refuse it.
+**What runs.** The argv, with no shell, so `$(...)`, `;`, `|` and quotes are plain text.
+
+- The environment holds a few identity variables (`HOME`, `USER`, `LANG`, `TZ`), a `PATH` without workspace folders, `TMPDIR` set to the workspace's scratch folder, what `request.env` names, and git settings that turn off hooks, `fsmonitor`, pagers, credential helpers and a repository's own `sshCommand`. Nothing else from your shell reaches it.
+- A git request is also refused when the repository's own config sets a filter, `textconv`, merge driver or credential helper, since those run a program under an ordinary `git status`.
+- The folder must be inside the requesting workspace after symlinks resolve.
+- The process runs in its own group with a timeout (`request.timeout-seconds`, default 120, killed with its group). A request whose runner dies reads as failed after the timeout plus a minute.
+- Output is capped (`request.output-bytes`, default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and `secret=` values before the agent sees it.
+- Approval runs it in your process, not the agent's, and judges it again then. It is refused if the deny list changed, a folder was swapped for a symlink, the workspace went away, or a file changed after you read it (the digest you were shown no longer matches).
 
 **What can never be requested** (the hard deny list in `crates/ob-request-policy`; `request.allow` cannot override it, and a root
 config that lists one is rejected):
@@ -1481,24 +1481,34 @@ shown as such, can be approved once only (never `--workspace`), and never runs f
 no hook record counts as tainted. Taint is a flag for you, not a boundary: a repository file can carry an injection that no
 hook sees, so read the argv, which is shown one element a line with every non-ASCII character escaped.
 
-**Limits.** A request expires after 10 minutes (`request.expiry-seconds`, at most 3600). A workspace may hold 3 pending requests
-(`request.max-pending`) and make 20 an hour (`request.max-per-hour`). An argv you denied is refused for an hour, from every
-workspace. Finished requests are removed after a day. `approve --workspace` grants the same argv in the same folder to that
-workspace for 12 hours (`request.grant-hours`) while no outside text is in play. Every step is a line in `<meta>/requests/audit.jsonl`.
+**Limits.**
+
+- A request expires after 10 minutes (`request.expiry-seconds`, at most 3600).
+- A workspace may hold 3 pending requests (`request.max-pending`) and make 20 an hour (`request.max-per-hour`).
+- An argv you denied is refused for an hour, from every workspace.
+- Finished requests are removed after a day.
+- `approve --workspace` grants the same argv in the same folder to that workspace for 12 hours (`request.grant-hours`) while no outside text is in play.
+- Every step is a line in `<meta>/requests/audit.jsonl`.
 
 **Permission prompts (overnight runs).** With `request.prompts: true` (root `config.yml`, default `false`), a workspace agent's
-permission prompt is routed to this inbox instead of waiting at its terminal: `ob-hook permission-gate` is added to Claude's
+permission prompt goes to this inbox instead of waiting at its terminal. `ob-hook permission-gate` is added to Claude's
 `PermissionRequest` hook (a session started before the key was set keeps the old hooks) and stores a `permission` request that
-shows the tool and its input, marked `PERM`. `A` (then `y`) allows that one tool call; `d` declines it. It has no workspace grant, and the
-pending and hourly caps and the one-hour block on a denied argv do not apply to it. A prompt nobody answers within
-`request.prompt-timeout-seconds` (default 300, at most 3600) is declined with a message telling the agent to carry on with other work
-and mention what it skipped, so an unattended run stalls for at most that long per prompt. If the key is off, `request.enabled` is
-false, or the prompt cannot be stored, the hook prints nothing and Claude shows its own prompt. Orchestration tabs are not routed.
+shows the tool and its input, marked `PERM`.
+
+- `A` (then `y`) allows that one tool call; `d` declines it.
+- It has no workspace grant, and the pending and hourly caps and the one-hour block on a denied argv do not apply to it.
+- A prompt nobody answers within `request.prompt-timeout-seconds` (default 300, at most 3600) is declined with a message telling the agent to carry on with other work and mention what it skipped, so an unattended run stalls for at most that long per prompt.
+- If the key is off, `request.enabled` is false, or the prompt cannot be stored, the hook prints nothing and Claude shows its own prompt.
+- Orchestration tabs are not routed.
 
 **Removal without a prompt.** The orchestrator's guard allows `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with
-`--force`) outright, so Claude's auto-mode classifier never asks, only when the workspace has a live `overbridge cleanup mark` (no commit,
-push or PR since), nothing uncommitted or unpushed, and is not an admin workspace, a review environment or already being removed
-(`crates/ob-guard/src/rm_allow.rs`). Every other `rm` is judged as before.
+`--force`) outright, so Claude's auto-mode classifier never asks, only when all of these hold:
+
+- the workspace has a live `overbridge cleanup mark` (no commit, push or PR since);
+- it has nothing uncommitted or unpushed;
+- it is not an admin workspace, a review environment or already being removed (`crates/ob-guard/src/rm_allow.rs`).
+
+Every other `rm` is judged as before.
 
 **Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
 Claude (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
@@ -1518,28 +1528,31 @@ overbridge guard ls | show <id>     # also a tool: guard_ls, guard_show
 overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
 ```
 
-Agents call these through the `guard_propose`, `guard_ls` and `guard_show` tools, and the orchestrator may propose too, so a
-config change the user asks it for needs no workspace. The guard's refusal of an edit to the root `config.yml` points at `guard_propose`. To write the diff, a workspace agent may read the root
+Agents call these through the `guard_propose`, `guard_ls` and `guard_show` tools. The orchestrator may propose too, so a
+config change you ask it for needs no workspace. The guard's refusal of an edit to the root `config.yml` points at `guard_propose`. To write the diff, a workspace agent may read the root
 `config.yml` with its Read, Grep and Glob tools (never through Bash, never in a review environment); `guard.read-root-config: false` turns
 that off, so keep secrets out of `config.yml`.
+
 A patch may change `config.yml` only (no rename, mode, new, deleted or binary change, at most 64 KiB). It is applied to a scratch copy,
 parsed as a root config, and shown as the diff it makes. `apply` prints the reason (escaped, labelled as the agent's) and that diff, asks
 `y/N`, refuses when the file changed while you read, and keeps the old file in `<meta>/proposals/<id>.before.yml`. Proposals live in
 `<meta>/proposals` (0600); at most 20 are open at once.
 
 `overbridge admin start [name] [-r repo]...` opens `admin-<name>`, a workspace for the home directory, nix-home and overbridge's own
-rules. Only the user starts one (it refuses under an agent or from inside a workspace). Its card and tab show `[admin]`; its Claude
-asks before every file edit, commit, push and PR, runs under a stricter brief (show every write outside its repos, no secrets, no pushes without
-asking) and cannot approve or deny requests or apply a proposal. It is never reaped, swept after a merge, watched or offered for cleanup:
-it ends only when you remove it.
+rules. Only you start one (it refuses under an agent or from inside a workspace). Its card and tab show `[admin]`. Its Claude:
+
+- asks before every file edit, commit, push and PR;
+- runs under a stricter brief (show every write outside its repos, no secrets, no pushes without asking);
+- cannot approve or deny requests or apply a proposal.
+
+It is never reaped, swept after a merge, watched or offered for cleanup: it ends only when you remove it.
 
 ### Extension keys
 
 A key that starts with `x-`, such as `x-acme`, passes validation at the top of `overbridge.yml`, and in the root
 `config.yml` under `defaults`, `owners.<owner>` or `repos.<name>` (not at its top level). overbridge keeps it as
-written and never reads it, so skills and tools built on overbridge can keep their own settings next to its
-settings. Read one with `overbridge config get x-acme.squad`. Extension keys merge across layers like any other
-mapping.
+written and never reads it, so skills and tools built on overbridge can keep their own settings next to overbridge's.
+Read one with `overbridge config get x-acme.squad`. Extension keys merge across layers like any other mapping.
 
 ### Examples
 
@@ -1581,8 +1594,7 @@ review:
 
 ### Apps
 
-`apps` declares what a repo can launch and tear down. `overbridge app` runs them
-from a shell or an agent; the top panel's toggles use the same code.
+`apps` declares what a repo can launch and tear down. `overbridge app` runs them from a shell or an agent; the top panel's toggles use the same code.
 
 ```yaml
 apps:
@@ -1613,16 +1625,17 @@ overbridge app web status      # stopped | starting | running | exited
 overbridge app web log         # print the log path
 ```
 
-Use `--repo <name>` when two repos declare the same id and `--no-wait` to skip the ready check.
+Use `--repo <name>` when two repos declare the same id, and `--no-wait` to skip the ready check.
 
 ### Browser
 
-`overbridge browser open [<url>]` starts the repo's browser panel: Chromium in app mode (no tabs or address bar), sandbox on, with a
-profile of its own under `.overbridge/browser/` (one per workspace, or per repo with `browser.profile: repo`), a window class
-`overbridge-browser-<workspace>` a compositor rule can match, and no debugging port. `close` ends it and every process it
-started; `status` says whether it is open. With more than one repo in the workspace, name it with `--repo`; `--headless` runs
-without a window. The binary is `chromium`, or whatever `OVERBRIDGE_BROWSER_BIN` names. `browser.mode: off` makes `open` refuse.
-Nothing opens a browser by itself yet: `auto` and the idle close come with the window layers.
+`overbridge browser open [<url>]` starts the repo's browser panel:
+
+- Chromium in app mode (no tabs or address bar), sandbox on, no debugging port.
+- A profile of its own under `.overbridge/browser/`: one per workspace, or per repo with `browser.profile: repo`.
+- A window class `overbridge-browser-<workspace>` that a compositor rule can match.
+
+`close` ends it and every process it started; `status` says whether it is open. With more than one repo in the workspace, name it with `--repo`. `--headless` runs without a window. The binary is `chromium`, or whatever `OVERBRIDGE_BROWSER_BIN` names. `browser.mode: off` makes `open` refuse. Nothing opens a browser by itself yet: `auto` and the idle close come with the window layers.
 
 ### History
 
@@ -1631,67 +1644,154 @@ then cut to the newest half). Two things write it:
 
 - The Claude hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`,
   `SessionEnd`) record the event, the tool name, the session id and, for Bash, a class (`test`, `lint`, `build`, `typecheck`,
-  `format`, `git`, `other`). Prompts and command text are never stored. When a turn stops, the hook also reads the new lines of
-  Claude's transcript and records one `usage` record for the turn: input, output, cache-write and cache-read tokens, thinking tokens,
-  API calls by model, and the context size (the last call's and the largest). Only token counts are kept, never transcript text. A
-  streamed message counts once; subagent calls count for tokens but not for the context. Turns before this existed have no usage.
-- `overbridge check` records each run: the full command line (best effort: every `NAME=value`, URL credentials and secret-looking query parameters, `Authorization`/`Bearer` values, the value of a secret-looking flag such as
-  `--token` and the arguments of `-H`/`--header`/`-u user:pass` are blanked; a secret passed as a bare positional argument is kept), its leading words, its group (the task it ran: `nix develop --command just check` is `check`), its class,
-  queue time, run time and exit code (including 124, 137, 75). The tab and reports show the group; the full command is kept.
+  `format`, `git`, `other`). Prompts and command text are never stored.
+  - When a turn stops, the hook reads the new lines of Claude's transcript and records one `usage` record for the turn: input, output, cache-write and cache-read tokens, thinking tokens, API calls by model, and the context size (the last call's and the largest). Only token counts are kept, never transcript text.
+  - A streamed message counts once. Subagent calls count for tokens but not for the context. Turns without a `usage` record have no usage.
+- `overbridge check` records each run: the full command line, its leading words, its group (the task it ran: `nix develop --command just check` is `check`), its class, queue time, run time and exit code (including 124, 137, 75). The tab and reports show the group; the full command is kept.
+  - Blanking is best effort: every `NAME=value`, URL credentials and secret-looking query parameters, `Authorization`/`Bearer` values, the value of a secret-looking flag such as `--token`, and the arguments of `-H`/`--header`/`-u user:pass` are blanked. A secret passed as a bare positional argument is kept.
 
-Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
+Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`. On a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`) folds that into time totals: turn time split into model,
-tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
-permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
-(`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
-a gap over 30 minutes is `away`, not idle. `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`,
-`questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens`
-(input, output, cache write and read, hit rate = cache read / all input, context mean and peak). Each workspace's text summary adds a
-`tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo. `--by calls` lists the calls themselves (`--tool bash|repl|poll|all`, newest first, at most 200 in text), and the filters keep the problem ones, combined: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`; `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Stats tab filters.
-Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR. Other stats: compactions (count, auto/manual, context before and after, turns between), subagents (count, time, tokens, cost by type: the fan-out cost), tokens and cost per skill (a turn's tokens are split between the skills it ran; `--by skills` lists the top), and per PR the time to green CI (open, first green, merge; read from the PR batch the server already fetches, so no extra `gh` load), review wait (ready, first review, approval), rework (turns, check reruns after a failure, commits after the PR opened) and cost, plus the cycle time per work item (workspace created, first commit, PR opened, merged). `--by prs` lists the PRs. `--by queue` shows check-queue pressure by hour of day: runs, queue depth, waits, and how much of the wait was the `check-queue.max-parallel` cap against the CPU/load gate. `--idle` lists claims with no turn in `perf.idle-days` days (root `config.yml`, `perf: {idle-days: 7}`, default 7): icebox candidates (`z` in the sidebar, `overbridge icebox`). The `@perf` dashboard shows each of these as a section.
+`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
 
-**Time limits.** Every periodic child and server-side `gh`/`git` read has a limit, in one place (`watchdog` and `bounded` send TERM to the child's process group, then KILL after 5 s; a killed child reports exit 124). The root `config.yml`'s `timeouts` block sets them in seconds: `pass-seconds` (reap, priority, usage; default 120), `job-seconds` (watch tick, sweep, reclaim, mention scan; 600), `refresh-seconds` (a pane's refresh child, a CI log download; 180), `gh-seconds` (60), `git-seconds` (30), `query-seconds` (15). A command with no limit of its own stops after 15 minutes (a hang backstop; exit 124). Children are spawned `detached` where the limit must reach their descendants (the refresh children and passes); `gh`/`git` leaves are signalled directly.
+Turn time splits into model, tool time, time **blocked on the user**, **idle** time, and the checks by group.
 
-**Resource usage series.** The server's usage pass (every 10 s, one process scan) also records, once per `perf.usage-interval-seconds` (root `config.yml`, default 60), one `usage-sample` per workspace (resident memory, CPU share, process count) and one `machine-sample` for the whole machine (CPU, load, memory, swap, PSI where the kernel has it). They live in `<meta>/usage-history/<workspace>.jsonl`, `@machine.jsonl` and `@limits.jsonl` (each cut to its newest half past 3 MB, so the workspace history is never crowded out). `ob-history` folds them: time-weighted average, p95 and maximum, and time under pressure, never filling in a gap where the server was down. Memory is the sum of each process's resident set, so pages shared between processes count more than once; CPU is the share over the 10 s before the sample. The Stats tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure). The `@limits` series is Claude's usage limits: each interval, when the statusline has written `<meta>/limits.json` since the last record (it writes only while a session runs, so an idle machine adds nothing), a `limit-sample` keeps the percent used and the reset time of the session (five-hour) and weekly windows, at about 130 bytes a record. The folds give the average, p95 and peak percent used, the burn rate (percent per hour over the elapsed part of the newest window, unset in its first tenth) and from it the time to the limit and the percent at the reset. The machine view shows them under the machine's rows, the usage view's detail line shows each window's percent now, peak and burn, `history --by machine` prints them (`--json` under `limits`) and `--by usage` adds the one-line summary. `overbridge history --by usage|machine [--hours n] [--json]` prints the same, and `ob stats export` adds a `usage` line per workspace, a `machine` line and a `limit` line per window ([docs/stats-export.md](stats-export.md)).
-**Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `ob stats export` writes a `denial` line per case (see [docs/stats-export.md](stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
+- Blocked is the agent unable to go on: a permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call (`question`, the whole call).
+- Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt). A gap over 30 minutes is `away`, not idle.
+- `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`, `questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens` (input, output, cache write and read, hit rate = cache read / all input, context mean and peak).
+- Each workspace's text summary adds a `tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section. Its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`).
+- `--by repo` totals the check runs of every workspace per repo.
+- `--by calls` lists the calls themselves (`--tool bash|repl|poll|all`, newest first, at most 200 in text). The filters keep the problem ones and combine: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`. `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Stats tab filters.
+
+**Cost** in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR.
+
+**Other stats**, each also a section of the `@perf` dashboard:
+
+- compactions: count, auto/manual, context before and after, turns between;
+- subagents: count, time, tokens, cost by type (the fan-out cost);
+- tokens and cost per skill (a turn's tokens are split between the skills it ran; `--by skills` lists the top);
+- per PR: time to green CI (open, first green, merge; read from the PR batch the server already fetches, so no extra `gh` load), review wait (ready, first review, approval), rework (turns, check reruns after a failure, commits after the PR opened) and cost;
+- cycle time per work item (workspace created, first commit, PR opened, merged). `--by prs` lists the PRs;
+- `--by queue`: check-queue pressure by hour of day (runs, queue depth, waits, and how much of the wait was the `check-queue.max-parallel` cap against the CPU/load gate);
+- `--idle`: claims with no turn in `perf.idle-days` days (root `config.yml`, `perf: {idle-days: 7}`, default 7), as icebox candidates (`z` in the sidebar, `overbridge icebox`).
+
+**Time limits.** Every periodic child and server-side `gh`/`git` read has a limit, set in one place (`watchdog` and `bounded` send TERM to the child's process group, then KILL after 5 s; a killed child reports exit 124). The root `config.yml`'s `timeouts` block sets them in seconds:
+
+| key | limits | default |
+| --- | --- | --- |
+| `pass-seconds` | reap, priority, usage | 120 |
+| `job-seconds` | watch tick, sweep, reclaim, mention scan | 600 |
+| `refresh-seconds` | a pane's refresh child, a CI log download | 180 |
+| `gh-seconds` | `gh` calls | 60 |
+| `git-seconds` | `git` calls | 30 |
+| `query-seconds` | queries | 15 |
+
+A command with no limit of its own stops after 15 minutes (a hang backstop; exit 124). Children are spawned `detached` where the limit must reach their descendants (the refresh children and passes); `gh`/`git` leaves are signalled directly.
+
+**Resource usage series.** The server's usage pass (every 10 s, one process scan) also records, once per `perf.usage-interval-seconds` (root `config.yml`, default 60):
+
+- one `usage-sample` per workspace (resident memory, CPU share, process count);
+- one `machine-sample` for the whole machine (CPU, load, memory, swap, PSI where the kernel has it).
+
+They live in `<meta>/usage-history/<workspace>.jsonl`, `@machine.jsonl` and `@limits.jsonl` (each cut to its newest half past 3 MB, so the workspace history is never crowded out). `ob-history` folds them into time-weighted average, p95 and maximum, and time under pressure, never filling in a gap where the server was down. Memory is the sum of each process's resident set, so pages shared between processes count more than once; CPU is the share over the 10 s before the sample.
+
+The Stats tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure).
+
+The `@limits` series is Claude's usage limits. Each interval, when the statusline has written `<meta>/limits.json` since the last record (it writes only while a session runs, so an idle machine adds nothing), a `limit-sample` keeps the percent used and the reset time of the session (five-hour) and weekly windows, at about 130 bytes a record. The folds give the average, p95 and peak percent used, the burn rate (percent per hour over the elapsed part of the newest window, unset in its first tenth) and from it the time to the limit and the percent at the reset.
+
+The machine view shows the limits under the machine's rows, and the usage view's detail line shows each window's percent now, peak and burn. `history --by machine` prints them (`--json` under `limits`) and `--by usage` adds the one-line summary. `overbridge history --by usage|machine [--hours n] [--json]` prints the same, and `ob stats export` adds a `usage` line per workspace, a `machine` line and a `limit` line per window ([docs/stats-export.md](stats-export.md)).
+**Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one that the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`). Claude's wording is matched best effort, so a refusal it words differently counts as an ordinary failure.
+
+- A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class.
+- It never keeps the prompt or the command. For the three sources that are not the guard, the reason is fixed wording rather than Claude's text.
+- The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen. `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it.
+- The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `ob stats export` writes a `denial` line per case (see [docs/stats-export.md](stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
-The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below), **usage** and **machine** (see Resource usage series above) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below), **errors** (see Engine logs and internal errors) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
-turns, the model, tool, permission and user shares, and the check count and time, with the selected workspace's
-slowest tools and check groups below, then its waits (blocked on the user by prompts and questions, idle, away, tool calls per turn) and its tokens (input, output, cache write and read, hit rate, mean and peak context), then its stages, longest first. `b` switches to one row per repo (check runs, run time, queue wait, failures, and
-for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w`
-cycles the window (1h, 24h, 7d, all), `r` reloads; it reloads itself every 5 seconds. `overbridge serve` builds every
-window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, rebuilt at most every 5 seconds); the tab
-reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server.
-The `audit-history` skill (perf mode) reads this history and recommends where to get time back.
 
-The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, `failures` counts failures by program and fixed class, and `scripts` groups interpreter calls (`python3`, `node`, …) by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most. Records from before these fields group by label. `--by blocked` lists the Bash calls that waited rather than worked, by what they waited on: the check queue (a `check` call's queue wait, from its check record), CI (`ci wait`, `--watch`) or you (a permission prompt or question raised during the call). `--by cache` lists Nx check runs per command: tasks restored from the cache (hit), cache hits whose outputs were already in place (replay) and tasks that ran (miss), the start-up before the first task and whether the Nx daemon was on. Below that, when any check was answered without running, it lists per command how often it ran, reused a pass or replayed a failure (a `check-reuse` record). The Nx table reads the `nx` field of check records, which `overbridge check` fills from the profile Nx writes to `NX_PROFILE`: the check sets that variable, reads the file when the run ends and removes it, and Nx adds a `Performance Profile:` line to the output. A run records none when you set `NX_PROFILE` yourself, when Nx is stopped before it writes the file, or under Nx's native orchestrator. A command that runs Nx more than once records only the last run.
+The **Stats** orchestration tab (`overbridge perf`, `p` or `overbridge go perf`; its id is `@perf`) has these views, switched with `v`:
 
-`--by jobs` is where the server's periodic passes spend their time: each pass obd runs (usage, reap, reclaim, priority) writes one record (job, time, outcome `ok|error`), to `<meta>/job-history/server.jsonl`, a file of its own capped at 1 MB. The periodic child commands (`watch tick`, `top sweep`, `top refresh`, `prs refresh`, `reviews refresh`, `worklist refresh`, `silence refresh`) record themselves the same way, as `watch-tick`, `sweep`, `top-refresh`, `prs-refresh`, `reviews-refresh`, `worklist-refresh` and `mention-scan`. Each record also carries the cpu the process used, the children it started under a limit and the `gh` calls it made. The view gives runs, p50, p95, max, total, the share of the window spent running, timeouts, errors, skips, cpu, children and `gh` calls per job.
+- **dashboard** (home): sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace. `j`/`k` scroll, `g`/`G` jump.
+- **sessions** (below).
+- **usage** and **machine** (see Resource usage series above).
+- **commands**: every Bash and check command with its kind, runs, total, mean and worst time. `f` filters Bash or check, `s` orders by total, runs, worst or mean.
+- **tool denials** (above), **errors** (see Engine logs and internal errors) and **procs** (below).
 
-`--by context` is where the context grew. At each `Stop` the hook reads the turn's new transcript lines and writes one `context` record: the context size (input, cached and cache-written tokens) before and after the turn, each tool call's size before it (the call that asked for it) and after it (the next call, which holds the result) with the tokens its result added, and the context loads, each with its source. The result tokens are the growth between the two calls, less the model's own output and the loads, shared out by result size when calls ran in parallel; a load is estimated from its text (about 3.5 characters a token), since the transcript has no count. Sources are the startup memory files (`memory`: CLAUDE.md, AGENTS.md and rules, path shortened to `~/`), a nested CLAUDE.md or rule pulled in by reading a folder (`nested`, tied to the call whose result it arrived beside), and the skill list, MCP and agent listings, hook context and session context. A record keeps paths of memory files and tool names, never prompt or command text. The view ranks tools (Bash by pattern) by tokens added and loads by source. The Stats tab shows the same as a `context` column in the commands view (mean tokens a run added) and the bash, repl and tool calls and check runs views, and `--by calls` prints it per call. Turns from before the record show `-`.
+The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](stats-export.md)).
 
-`--by hooks` is where the hook processes' time goes. Every `overbridge guard`, `hook` and `ob-hook agent-gate` run writes one record (the hook, Claude's event, the tool name, the time from process start to exit, the boot before its own code ran, and its time in each stage: `stdin`, `config`, `state`, `rules`, `history`, `server`, `refresh`, `wait`) to `<meta>/hook-timing/<ws>.jsonl`, a file of its own capped at 1 MB so the volume never shortens the Claude history; never the payload. The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below; it reads the timing files directly, so `perf.json` is unchanged.
+**Sessions** shows the same per workspace, busiest first: turns, time in turns, the model, tool, permission and user shares, and the check count and time. Below, for the selected workspace: slowest tools and check groups, waits (blocked on the user by prompts and questions, idle, away, tool calls per turn), tokens (input, output, cache write and read, hit rate, mean and peak context) and stages, longest first. `b` switches to one row per repo (check runs, run time, queue wait, failures, and for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w` cycles the window (1h, 24h, 7d, all), `r` reloads; it reloads itself every 5 seconds.
 
-**Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it (a killed guard lets the call through, and its `PreToolUse` goes unrecorded: the `--by hooks` view counts those). So the work is kept small and bounded:
-- PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. It is `ob-hook guard --record`, a Rust binary. A workspace whose Claude started before the TypeScript hooks were removed still calls `overbridge guard` and `overbridge hook`: the guard blocks every call and says to relaunch, the recorder lets calls through. No `ob-hook` on `PATH` writes no hooks (a warning says so).
-- The guard entry has a 30 s timeout, the recorder after a tool call 15 s and the turn and session state hooks 60 s, instead of Claude's long default. The guard answers by itself after 20 s (`GUARD_DEADLINE_MS`). A call it had already decided keeps that decision. An undecided one goes ahead only when the tool just reads (`Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `TodoWrite`), with a note; Bash, a write and any other tool are blocked. The check itself is synchronous and cannot be cut short, so the deadline covers a payload that never arrives; the record is bounded separately (3 s) and abandoned when slow, since the decision is already made.
-- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `crates/obd-client/src/lib.rs`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
+`overbridge serve` builds every window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, rebuilt at most every 5 seconds). The tab reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server. The `audit-history` skill (perf mode) reads this history and recommends where to get time back.
+
+**Call views** read what the hook records about each Bash call, never its text:
+
+| `--by` | shows |
+| --- | --- |
+| `patterns` | calls grouped by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder) |
+| `output` | what came back to context, ranked |
+| `retries` | whether the call after a failure repeated, tweaked or changed course |
+| `repl` | how many Bash calls ran inside a REPL call |
+| `chains` | runs of 3+ same-pattern calls in a turn |
+| `failures` | failures counted by program and fixed class |
+| `scripts` | interpreter calls (`python3`, `node`, …) grouped by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most |
+
+Records without these fields group by label.
+
+`--by blocked` lists the Bash calls that waited rather than worked, by what they waited on: the check queue (a `check` call's queue wait, from its check record), CI (`ci wait`, `--watch`) or you (a permission prompt or question raised during the call).
+
+`--by cache` lists Nx check runs per command: tasks restored from the cache (hit), cache hits whose outputs were already in place (replay) and tasks that ran (miss), the start-up before the first task and whether the Nx daemon was on. Below that, when any check was answered without running, it lists per command how often it ran, reused a pass or replayed a failure (a `check-reuse` record). The Nx table reads the `nx` field of check records, which `overbridge check` fills from the profile Nx writes to `NX_PROFILE`: the check sets that variable, reads the file when the run ends and removes it, and Nx adds a `Performance Profile:` line to the output. A command that runs Nx more than once records only the last run. A run records none when:
+
+- you set `NX_PROFILE` yourself;
+- Nx is stopped before it writes the file;
+- it runs under Nx's native orchestrator.
+
+`--by jobs` is where the server's periodic passes spend their time. Each pass obd runs (usage, reap, reclaim, priority) writes one record (job, time, outcome `ok|error`) to `<meta>/job-history/server.jsonl`, a file of its own capped at 1 MB. The periodic child commands record themselves the same way:
+
+| command | job |
+| --- | --- |
+| `watch tick` | `watch-tick` |
+| `top sweep` | `sweep` |
+| `top refresh` | `top-refresh` |
+| `prs refresh` | `prs-refresh` |
+| `reviews refresh` | `reviews-refresh` |
+| `worklist refresh` | `worklist-refresh` |
+| `silence refresh` | `mention-scan` |
+
+Each record also carries the cpu the process used, the children it started under a limit and the `gh` calls it made. The view gives runs, p50, p95, max, total, the share of the window spent running, timeouts, errors, skips, cpu, children and `gh` calls per job.
+
+`--by context` is where the context grew. At each `Stop` the hook reads the turn's new transcript lines and writes one `context` record: the context size (input, cached and cache-written tokens) before and after the turn, each tool call's size before it (the call that asked for it) and after it (the next call, which holds the result) with the tokens its result added, and the context loads, each with its source.
+
+- The result tokens are the growth between the two calls, less the model's own output and the loads, shared out by result size when calls ran in parallel.
+- A load is estimated from its text (about 3.5 characters a token), since the transcript has no count.
+- Sources are the startup memory files (`memory`: CLAUDE.md, AGENTS.md and rules, path shortened to `~/`), a nested CLAUDE.md or rule pulled in by reading a folder (`nested`, tied to the call whose result it arrived beside), and the skill list, MCP and agent listings, hook context and session context.
+- A record keeps paths of memory files and tool names, never prompt or command text.
+
+The view ranks tools (Bash by pattern) by tokens added and loads by source. The Stats tab shows the same as a `context` column (mean tokens a run added) in the commands view and in the bash, repl and tool calls and check runs views, and `--by calls` prints it per call. Turns without the record show `-`.
+
+`--by hooks` is where the hook processes' time goes. Every `overbridge guard`, `hook` and `ob-hook agent-gate` run writes one record to `<meta>/hook-timing/<ws>.jsonl` (a file of its own capped at 1 MB, so the volume never shortens the Claude history; never the payload). The record holds the hook, Claude's event, the tool name, the time from process start to exit, the boot before its own code ran, and its time in each stage: `stdin`, `config`, `state`, `rules`, `history`, `server`, `refresh`, `wait`.
+
+The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below. It reads the timing files directly, so `perf.json` is unchanged.
+
+**Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it. A killed guard lets the call through, and its `PreToolUse` goes unrecorded (the `--by hooks` view counts those). So the work is kept small and bounded:
+
+- PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. It is `ob-hook guard --record`, a Rust binary. A workspace whose Claude started before the TypeScript hooks were removed still calls `overbridge guard` and `overbridge hook`: the guard blocks every call and says to relaunch, and the recorder lets calls through. No `ob-hook` on `PATH` writes no hooks (a warning says so).
+- The guard entry has a 30 s timeout, the recorder after a tool call 15 s and the turn and session state hooks 60 s, instead of Claude's long default.
+- The guard answers by itself after 20 s (`GUARD_DEADLINE_MS`). A call it had already decided keeps that decision. An undecided one goes ahead only when the tool just reads (`Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `TodoWrite`), with a note; Bash, a write and any other tool are blocked. The check itself is synchronous and cannot be cut short, so the deadline covers a payload that never arrives. The record is bounded separately (3 s) and abandoned when slow, since the decision is already made.
+- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `crates/obd-client/src/lib.rs`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. The hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is capped (15 s), under the timeouts above.
 - A subagent held by the agent gate for 3 s or more gets a message when it starts (`waited 12s for a free slot`), so a deliberate wait does not look like a hang. The gate's own timeout stays `wait-seconds` + 30 s.
 
 #### Stats export
 
-`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the history as JSON lines for the analysis repo (default
-`.overbridge/export/overbridge-stats.jsonl`, `--out -` for stdout; `--offline` makes no `gh` calls, `--full-commands` keeps whole check command lines). The first line is a manifest with `overbridge_export_version`.
-Then, per workspace session, one OTLP/JSON trace request: a span per turn (OpenTelemetry GenAI `invoke_agent`, with token usage,
-context size and the working/blocked split), a child span per tool call (`execute_tool`) and per wait on the user
-(`overbridge.wait`, kind `blocked_permission`, `blocked_question`, `idle` or `away`). Per `overbridge check` run it writes one
-[CTRF](https://ctrf.io) report. Optional additions (cost, compaction and subagent spans, skill tokens, PR lifecycle, cycle time, queue pressure, idle days) are listed in `docs/stats-export.md`. Each workspace's trace carries its links: repos, branches, PR numbers, urls, states, merge times and
-stack layers, and the work items, all read from the claims and the top-panel cache and kept in `.overbridge/links/<ws>.json` so they
-outlive the workspace (a removal snapshots them, and the merge time comes from `gh pr view`, best effort). The format is versioned and
-documented in [docs/stats-export.md](stats-export.md); within a version it only gains fields. The store lives in `ob-history`.
-`overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](stats-export.md).
+`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the history as JSON lines for the analysis repo (default `.overbridge/export/overbridge-stats.jsonl`, `--out -` for stdout; `--offline` makes no `gh` calls, `--full-commands` keeps whole check command lines).
+
+- The first line is a manifest with `overbridge_export_version`.
+- Then, per workspace session, one OTLP/JSON trace request: a span per turn (OpenTelemetry GenAI `invoke_agent`, with token usage, context size and the working/blocked split), a child span per tool call (`execute_tool`) and per wait on the user (`overbridge.wait`, kind `blocked_permission`, `blocked_question`, `idle` or `away`).
+- Per `overbridge check` run it writes one [CTRF](https://ctrf.io) report.
+- Optional additions (cost, compaction and subagent spans, skill tokens, PR lifecycle, cycle time, queue pressure, idle days) are listed in `docs/stats-export.md`.
+
+Each workspace's trace carries its links: repos, branches, PR numbers, urls, states, merge times and stack layers, and the work items, all read from the claims and the top-panel cache and kept in `.overbridge/links/<ws>.json` so they outlive the workspace (a removal snapshots them, and the merge time comes from `gh pr view`, best effort).
+
+The format is versioned and documented in [docs/stats-export.md](stats-export.md); within a version it only gains fields. The store lives in `ob-history`. `overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](stats-export.md).
 
 **PTY host.** `obd` hosts terminal sessions outside any GUI: they keep running when the GUI closes, and the next GUI attaches and replays the screen. It serves them on `<root>/.overbridge/session.sock` and on `/session/*`; one `obd` per root owns that socket, and one session per workspace agent is named `agent-<ws>`. Only the client attached as controller sends input and size; others view. The root `config.yml`'s `pty: {scrollback-kib: 1024}` sets how much output each session keeps for a client that attaches later (default 1024 KiB, at most 8192).
 
@@ -1714,113 +1814,153 @@ documented in [docs/stats-export.md](stats-export.md); within a version it only 
 
 ### Tab sidebar
 
-`overbridge sidebar` is the pane down the left of every tab. It lists each workspace with
-an agent state emoji (󰎔 empty: just started or cleared, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done but background shells or subagents still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown)
-and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace. Each tab runs its own copy and marks its own tab.
-Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `burning tokens`, `waiting on checks`, `needs input`,
-`finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`crates/ob-state/src/progress.rs`), one cell per stage in four groups:
-local (plan, implement, local check, check fixes, mob review, review fixes), remote (PR, CI, CI fixes), people (AI review, AI fixes, human review,
-human fixes) and land (sync main, mergeable, merged). Each gate that can find problems is followed by a fix cell. A green `■` is done, a green `▪` is a fix
-cell whose gate found nothing, yellow is running (or being fixed while the agent works), red has failed, a grey `□` is not reached and a grey `▪` was skipped or
-does not apply. The whole bar turns cyan once the PR is mergeable and purple once it has merged. After the bar comes the current stage and one detail, such as
-`check fixes · lint`, `AI fixes · CodeRabbit` or `implement · 2/3`; a stacked PR adds `(stack n/m)`. With several claimed PRs, the least advanced one decides. On a stack line each layer carries the group its PR has reached: `stack 12●·[13]◑·14◔` (◔ local, ◑ remote, ◕ people, ● land).
-The PR stages come from the top cache. Human review reads GitHub's `reviewDecision` and the unresolved threads people opened, CI fixes count as done once a later head goes green after a failure, and sync main fails on a conflict or when the repo requires the branch to be up to date and it is behind. Before a PR exists, the workspace's Claude records the phase with
-`overbridge phase <plan|implement|mob-review> [--stack n/m]` (the dev-loop skills do), stored in `<meta>/phase/<ws>.json`. `overbridge check` records each
-command group's last pass and failure, `review aggregate` the panel's findings and `review mark` when the fixes are in, all in `<meta>/progress/<ws>.json`; `overbridge phase plan` and a re-bind clear it, since those start new work. A card with one claimed PR drops the PR chips, which the bar replaces; a card with several keeps them.
-A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep and unsaved-work notes replace the line.
-Each workspace's Claude session is named after it (`claude --name <ws>`), so the orchestrator's `ListAgents` and
-`SendMessage` address it by workspace name. `overbridge ahead [--json]` lists workspaces whose branch holds commits main lacks,
-and the orchestrator's `whip --revisit` mode (the retired `revisit` skill) uses it to ask each one's Claude whether those commits are still relevant. `overbridge whip plan [--json] [--draft-hold-hours N]` (Rust, `crates/ob-work/src/whip_plan.rs`) is the whip skill's table: per workspace a send or skip verdict with the findings (proposals waiting, draft, conflicts, review feedback, behind, red build, uncommitted, commits with no PR, item not shipped) or the skip reason, from the state file, git and one cached `pr-state` per repo; it sends nothing.
+`overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:
+
+- an agent state emoji: 󰎔 empty (just started or cleared), 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done with background shells still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown;
+- its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`, no conventional-commit prefix), else the workspace name;
+- its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace.
+
+Each tab runs its own copy and marks its own tab.
+
+Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `burning tokens`, `waiting on checks`, `needs input`, `finished`, `background tasks`, `idle`, `ended` or `no session`.
+
+The bar shows where the work is in its lifecycle (`crates/ob-state/src/progress.rs`), one cell per stage, with a fix cell after each gate that can find problems:
+
+| group | stages |
+| --- | --- |
+| local | plan, implement, local check, check fixes, mob review, review fixes |
+| remote | PR, CI, CI fixes |
+| people | AI review, AI fixes, human review, human fixes |
+| land | sync main, mergeable, merged |
+
+| cell | meaning |
+| --- | --- |
+| green `■` | done |
+| green `▪` | fix cell whose gate found nothing |
+| yellow | running, or being fixed while the agent works |
+| red | failed |
+| grey `□` | not reached |
+| grey `▪` | skipped or does not apply |
+
+The whole bar turns cyan once the PR is mergeable and purple once it has merged.
+
+After the bar come the current stage and one detail, such as `check fixes · lint`, `AI fixes · CodeRabbit` or `implement · 2/3`. A stacked PR adds `(stack n/m)`. With several claimed PRs, the least advanced one decides. On a stack line each layer carries the group its PR has reached: `stack 12●·[13]◑·14◔` (◔ local, ◑ remote, ◕ people, ● land).
+
+Where the stages come from:
+
+- PR stages come from the top cache.
+- Human review reads GitHub's `reviewDecision` and the unresolved threads people opened.
+- CI fixes count as done once a later head goes green after a failure.
+- Sync main fails on a conflict, or when the repo requires the branch to be up to date and it is behind.
+- Before a PR exists, the workspace's Claude records the phase with `overbridge phase <plan|implement|mob-review> [--stack n/m]` (the dev-loop skills do), stored in `<meta>/phase/<ws>.json`.
+- `overbridge check` records each command group's last pass and failure, `review aggregate` the panel's findings and `review mark` when the fixes are in, all in `<meta>/progress/<ws>.json`. `overbridge phase plan` and a re-bind clear it, since those start new work.
+
+A card with one claimed PR drops the PR chips, which the bar replaces; a card with several keeps them. A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep and unsaved-work notes replace the line.
+
+Each workspace's Claude session is named after it (`claude --name <ws>`), so the orchestrator's `ListAgents` and `SendMessage` address it by workspace name. `overbridge ahead [--json]` lists workspaces whose branch holds commits main lacks. The orchestrator's `whip --revisit` mode uses it to ask each one's Claude whether those commits are still relevant.
+
+`overbridge whip plan [--json] [--draft-hold-hours N]` (Rust, `crates/ob-work/src/whip_plan.rs`) is the whip skill's table. Per workspace it gives a send or skip verdict with the findings (proposals waiting, draft, conflicts, review feedback, behind, red build, uncommitted, commits with no PR, item not shipped) or the skip reason, from the state file, git and one cached `pr-state` per repo. It sends nothing.
+
 The guard also allows `git worktree list` and `git checkout --ours|--theirs <file>`, which change no branch.
 
-Three audited commands give an agent the few privileged actions it needs, each narrower than the `gh` or `git` call it replaces, each acting for the workspace it is bound to only (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused) and each logged to the workspace's history as an `audit` record, refused runs included:
+Four audited commands give an agent the few privileged actions it needs. Each is narrower than the `gh` or `git` call it replaces and acts only for the workspace it is bound to (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused). Each run, refused ones included, is logged to the workspace's history as an `audit` record.
 
-- `overbridge repo unlock [repo]` clears a stale `index.lock` that a dead git left in the shared bare repo. It takes no path. The only file it can remove is `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git), and only when it is a plain file older than 60 s and no git process holds that worktree: none has its working directory, command line or `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` there, and a git whose working directory cannot be read counts as holding it (macOS cannot read it, so a running git there always blocks). It re-checks just before the unlink.
-- `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` checks the evidence a PR owes and publishes it. The manifest lists entries of kind `screenshot`, `recording`, `perf`, `transcript` or `diagram` ([format](../plugin/skills/ship-pr/receipts.md)). It is refused while an entry has no evidence, an entry marked `changed` has no `before`, a benchmark has under three runs a side, misses a target or improves no metric, or a file looks like it holds a credential; `waived` records the user's acceptance of a gap. `--check` only reports. Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (before/after sliders) for still-image pairs, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block. It needs `pr-artifacts: true` in the repo's config, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview on your account. Only files from this workspace or its scratch folder are sent, only to a PR this workspace claims. A review environment is refused.
-- `overbridge pr reply <thread-id> (--body t | --body-file f|-)` and `overbridge pr resolve <thread-id>` answer or resolve a review thread. The thread must be on a PR this workspace claims (a stack's other layers included), must have been opened by a bot, and may hold only bots' comments and the signed-in user's own earlier replies: a thread a person wrote in is refused. A review environment's workspace is refused outright. The history record keeps the thread and the reply's length, not its text.
-- `overbridge scratch-tree <repo> <rev>` adds a detached worktree of a repo the workspace holds under its scratch folder (`<meta>/tmp/<ws>/scratch`, its `TMPDIR`), for before/after measurements. `rev` is one plain ref or sha that must resolve to a commit, repo hooks do not run, at most five exist at a time, `scratch-tree ls` lists them and `scratch-tree rm <path>` removes one (only a direct child of that folder). Removing the workspace unregisters them from the shared clone first.
-Up/Down or `j`/`k` step to the neighbouring tab, a click picks a row and focuses its Claude pane, and a tab's number jumps to it.
-A digit that could start a two-digit number waits 0.6 s for a second one, so with 14 tabs `1` then `2`
-goes to tab 12 and `1` alone goes to tab 1. If you leave the tab some other way while a digit waits, the digit is dropped.
-Left/Right or `h`/`l` go back and forward through the tabs visited from the sidebar, like a browser.
-Every tab's sidebar shares one history per tmux session (`<meta>/sidebar-history/<session>.json`),
-tabs closed since are skipped, and a failed switch leaves it as it was. Switches made outside the sidebar
-(tmux keys, `overbridge next`, `overbridge go`) are not recorded.
-`p` jumps to the `@perf` tab (also `overbridge go perf`, or its number).
+- `overbridge repo unlock [repo]` clears a stale `index.lock` that a dead git left in the shared bare repo.
+  - It takes no path. It can remove only `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git).
+  - It removes it only when it is a plain file older than 60 s and no git process holds that worktree: none has its working directory, command line or `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` there. A git whose working directory cannot be read counts as holding it (macOS cannot read it, so a running git there always blocks).
+  - It re-checks just before the unlink.
+- `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` checks the evidence a PR owes and publishes it. The manifest lists entries of kind `screenshot`, `recording`, `perf`, `transcript` or `diagram` ([format](../plugin/skills/ship-pr/receipts.md)).
+  - It is refused while an entry has no evidence, an entry marked `changed` has no `before`, a benchmark has under three runs a side, misses a target or improves no metric, or a file looks like it holds a credential. `waived` records the user's acceptance of a gap. `--check` only reports.
+  - Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (before/after sliders) for still-image pairs, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block.
+  - It needs `pr-artifacts: true` in the repo's config, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview on your account.
+  - Only files from this workspace or its scratch folder are sent, only to a PR this workspace claims. A review environment is refused.
+- `overbridge pr reply <thread-id> (--body t | --body-file f|-)` and `overbridge pr resolve <thread-id>` answer or resolve a review thread.
+  - The thread must be on a PR this workspace claims (a stack's other layers included), opened by a bot, and hold only bots' comments and the signed-in user's own earlier replies. A thread a person wrote in is refused.
+  - A review environment's workspace is refused outright. The history record keeps the thread and the reply's length, not its text.
+- `overbridge scratch-tree <repo> <rev>` adds a detached worktree of a repo the workspace holds, under its scratch folder (`<meta>/tmp/<ws>/scratch`, its `TMPDIR`), for before/after measurements.
+  - `rev` is one plain ref or sha that must resolve to a commit. Repo hooks do not run. At most five exist at a time.
+  - `scratch-tree ls` lists them and `scratch-tree rm <path>` removes one (only a direct child of that folder). Removing the workspace unregisters them from the shared clone first.
 
-**Agent gate.** Claude's `Agent` tool runs a hook, `ob-hook agent-gate`, that paces subagents across every workspace.
-A mob review in each of several workspaces would otherwise start a dozen subagents at once. A new subagent waits while
-`max-running` subagents run on the machine (default 6) or every core is over `max-cpu-percent` busy (default 85). After
-`wait-seconds` (default 600) it is refused, and Claude starts it again later. One subagent always starts on an idle
-machine. Set the limits in the root `config.yml` under `agent-gate`, or set `agent-gate: false` to turn the gate off.
+**Moving between tabs.**
 
-The guard also makes agents run build, lint, type and test tools through `overbridge check`, so subagents queue with
-every other check: a Bash call that runs one of the root `guard.require-check` programs directly, or through `npx`,
-`bunx`, `pnpm` or `yarn`, is blocked. The default list is `tsc`, `vue-tsc`, `eslint`, `oxlint`, `vitest`, `jest`, `nx`, `playwright`, `ng`, `ngc`,
-`ng-packagr`, `karma`, `cypress`, `webpack`, `vite`, `esbuild`, `rollup`, `rspack`, `turbo`, `storybook` and `bun test`. An empty list turns the rule
-off. `guard.require-check-scripts` does the same for package scripts (`pnpm build`, `npm run test:unit`): by
-default `build`, `test`, `lint`, `typecheck`, `e2e`, `compile`, `check`, `verify` and `ci`. `guard.browser-mcp: true` (default `false`) lets a workspace agent drive its own browser panel: its MCP config gains a `chrome-devtools` server (`overbridge browser mcp`, which runs `chrome-devtools-mcp`, or the program in `OVERBRIDGE_CHROME_DEVTOOLS_MCP`, against the panel's debugging pipe through a per-workspace socket), and with it off the guard blocks every `mcp__chrome-devtools__*` call. The panel is the one `overbridge browser open` started; the agent can neither open nor close it, and DevTools requests that would close or crash it are answered and dropped. The guard sees through `sh -c`, `env`, `timeout`/`nice`/`sudo`, `direnv exec`, `overbridge shell`, `nix develop -c`, `nix-shell --run`, `devenv shell --`, `mise exec --`, `corepack`, the package runners (`npx`, `bunx`, `pnpm dlx`/`exec`, `bun x`, `npm exec`) and `node <script>` (`node node_modules/.bin/ngc`). The block message gives the exact command to run, in the repo the call ran in: `overbridge check <repo> -- nx run web:test --include=a.spec.ts` (the runner and package manager dropped, since a check runs package bins by name), or for a build target `overbridge check <repo> --graph-build build -p a,b`. A runner of something that is not a compile is still refused as a runner. A server or watcher cannot stay up under `overbridge check` (it is killed at the time limit): run it with `overbridge app`.
+- Up/Down or `j`/`k` step to the neighbouring tab. A click picks a row and focuses its Claude pane.
+- A tab's number jumps to it. A digit that could start a two-digit number waits 0.6 s for a second one, so with 14 tabs `1` then `2` goes to tab 12 and `1` alone goes to tab 1. If you leave the tab some other way while a digit waits, the digit is dropped.
+- Left/Right or `h`/`l` go back and forward through the tabs visited from the sidebar, like a browser. Every tab's sidebar shares one history per tmux session (`<meta>/sidebar-history/<session>.json`). Tabs closed since are skipped, and a failed switch leaves it as it was. Switches made outside the sidebar (tmux keys, `overbridge next`, `overbridge go`) are not recorded.
+- `p` jumps to the `@perf` tab (also `overbridge go perf`, or its number).
+
+**Agent gate.** Claude's `Agent` tool runs a hook, `ob-hook agent-gate`, that paces subagents across every workspace, because a mob review in each of several workspaces would otherwise start a dozen at once. A new subagent waits while `max-running` subagents run on the machine (default 6) or every core is over `max-cpu-percent` busy (default 85). After `wait-seconds` (default 600) it is refused, and Claude starts it again later. One subagent always starts on an idle machine. Set the limits in the root `config.yml` under `agent-gate`, or set `agent-gate: false` to turn the gate off.
+
+The guard also makes agents run build, lint, type and test tools through `overbridge check`, so subagents queue with every other check. It blocks a Bash call that runs one of the root `guard.require-check` programs directly, or through `npx`, `bunx`, `pnpm` or `yarn`.
+
+- The default list is `tsc`, `vue-tsc`, `eslint`, `oxlint`, `vitest`, `jest`, `nx`, `playwright`, `ng`, `ngc`, `ng-packagr`, `karma`, `cypress`, `webpack`, `vite`, `esbuild`, `rollup`, `rspack`, `turbo`, `storybook` and `bun test`. An empty list turns the rule off.
+- `guard.require-check-scripts` does the same for package scripts (`pnpm build`, `npm run test:unit`): by default `build`, `test`, `lint`, `typecheck`, `e2e`, `compile`, `check`, `verify` and `ci`.
+- The guard sees through `sh -c`, `env`, `timeout`/`nice`/`sudo`, `direnv exec`, `overbridge shell`, `nix develop -c`, `nix-shell --run`, `devenv shell --`, `mise exec --`, `corepack`, the package runners (`npx`, `bunx`, `pnpm dlx`/`exec`, `bun x`, `npm exec`) and `node <script>` (`node node_modules/.bin/ngc`).
+- The block message gives the exact command to run, in the repo the call ran in: `overbridge check <repo> -- nx run web:test --include=a.spec.ts` (the runner and package manager dropped, since a check runs package bins by name), or for a build target `overbridge check <repo> --graph-build build -p a,b`. A runner of something that is not a compile is still refused as a runner.
+- A server or watcher cannot stay up under `overbridge check` (it is killed at the time limit): run it with `overbridge app`.
+
+`guard.browser-mcp: true` (default `false`) lets a workspace agent drive its own browser panel:
+
+- Its MCP config gains a `chrome-devtools` server (`overbridge browser mcp`, which runs `chrome-devtools-mcp`, or the program in `OVERBRIDGE_CHROME_DEVTOOLS_MCP`, against the panel's debugging pipe through a per-workspace socket). With it off, the guard blocks every `mcp__chrome-devtools__*` call.
+- The panel is the one `overbridge browser open` started. The agent can neither open nor close it, and DevTools requests that would close or crash it are answered and dropped.
 
 Each workspace's top panel puts its usage in the top border after the task name: CPU, memory, processes and running
 subagents from the last sample, then the server's CPU and memory. `server down` means the last sample found no server,
 and `server not sampling` means there is no sample from the last 30 s, so the server is down or unreachable.
 
-**Procs** is a process view in the style of htop: one row per workspace with its process count, CPU share, a CPU meter
-and resident memory, plus rows for the orchestration tabs, the session's shared panes and the server. Two kinds of row
-are red and sit on top whatever the sort: a **stray** session (the live session does not reach it, so `overbridge reap`
-ends it) and a **gone** workspace (processes of a workspace that state no longer lists). Space opens a row's process
-tree, with the subagents its Claude is running under it, and `t` opens every tree. `s` sorts by CPU, memory or name.
-While the view is focused it samples every 2 s. Otherwise it reads `usage.json`, which the server writes every 10 s.
-CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the
-groups with their trees).
-`z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it.
-`d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup, but whatever its state,
-so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
-The new tab's sidebar takes focus so stepping continues. The list scrolls to keep the
-current tab visible. Long titles wrap under their text (up to three rows).
+**Procs** is an htop-style process view: one row per workspace with its process count, CPU share, a CPU meter and resident memory, plus rows for the orchestration tabs, the session's shared panes and the server. Two kinds of row are red and sit on top whatever the sort:
 
-The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
-not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
-Requests (`@prs`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
-shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
-`Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks`, `@frozen` or `@reviews` tab from
-an older build has it closed on the next sidebar poll.
-The Orchestrator tab runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`,
-`~/workspaces` by default). That Claude coordinates and doesn't do the work itself. It loads the
-agent-state hooks and a guard through `claude --settings <meta>/orchestration/@root.settings.json`, and gets
-a brief through `--append-system-prompt`. The guard lets it read anything, run read-only `git` and `gh`
-commands, check status, and start or remove workspaces. It blocks file edits, branch changes, commits,
-pushes, and changes to PRs and issues, and its message tells Claude to start a workspace instead. The one file
-write it allows is a plan-mode plan: `plansDirectory` in its settings is `<meta>/orchestration/plans`. When you
-ask it for a task, it runs `overbridge start` with your request as `--prompt`, and the new workspace's
-Claude does the work. When you ask it to pick up, fix or resolve a PR (`/pickup #127`, "there's a conflict
-on PR 127"), it first checks `overbridge status --all` for a workspace that already claims the PR's head
-branch. If one exists, it sends that workspace's Claude `/pickup #<pr> <the rest of your request>` with
-`SendMessage` (asking to be told when it goes idle) rather than opening a duplicate workspace; only when no
-workspace holds the branch does it run `overbridge start ... --prompt '/pickup #<pr> ...'`. `/whip` there
-messages every workspace whose work is still outstanding to continue, `/whip --revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
-that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Up, down, clicks, and `overbridge next` treat both frames as one list. Digits count
-the workspaces only, so `1` goes to the first workspace.
-`s` cycles how the workspaces are ordered: a-z (the default), by status (faults, then agents that want you, then Burning Tokens,
-then the rest) or by age (longest in its state first). The mode shows in the Workspaces title, every mode ends in the
-workspace name so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the
-sidebar follow the order shown; the multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order
-when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
-When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also steps through one order per such decorator,
-and `b` switches the Workspaces frame between its state groups and each decorator's groups; with no decorator giving groups, `b` does nothing.
+- a **stray** session: the live session does not reach it, so `overbridge reap` ends it;
+- a **gone** workspace: processes of a workspace that state no longer lists.
 
-**State groups.** The Workspaces frame heads its cards by the workspace's lifecycle state, each header with its count, in four blocks. Needs you: comment proposals, waiting for input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested. CI failing and conflict head a card only while nothing is under way (no working agent, background shell, local check or CI run); otherwise the card sits under Active. Active: Burning Tokens (Claude or one of its subagents is working, or fixing a failure), waiting on checks (a queued or running check or CI, including a turn blocked on `overbridge check`), waiting on others (a reviewer, the merge queue, a draft, a background shell, a mob review with no one working). Quiet: idle (an agent at rest, a watched PR), done (merged, closed, marked for cleanup). The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`; the GUI lists iceboxed workspaces last under Iceboxed. A workspace in two states sits in the first group listed here, so open comment proposals put it under Comment proposals even while its agent works. Inside a group the workspace waiting longest on you comes first, then the name. Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block. `c` folds the selected workspace's group to its first card (its header then reads `Burning Tokens (3) ▸`) or opens it again; the choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session. The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
-Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state
-and sidebar files never share a name with a workspace's.
+Space opens a row's process tree, with the subagents its Claude is running under it, and `t` opens every tree. `s` sorts by CPU, memory or name. While the view is focused it samples every 2 s. Otherwise it reads `usage.json`, which the server writes every 10 s. CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the groups with their trees).
 
-An orchestration tab always stays open. `overbridge rm @root` refuses it, and Cleanup never offers it.
-When its Claude session ends, a fresh one starts in the same pane; a session that keeps exiting within
-a few seconds waits a little longer each time (up to 30s). When the tab is closed, the next sidebar poll
-opens it again at the front and returns focus to the tab you were on. A lock in
-`<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
+**Removing and freezing.** `z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it. `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup but whatever its state, so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
+
+The new tab's sidebar takes focus so stepping continues. The list scrolls to keep the current tab visible. Long titles wrap under their text (up to three rows).
+
+The sidebar has two frames. The **Orchestration** frame is on top, lists the orchestration tabs and does not scroll. Its cards have no number and no agent glyph: Orchestrator (`@root`), Tickets (`@work`), Pull Requests (`@prs`), Requests (`@requests`), Stats (`@perf`) and Explore (`@explore`). Each list tab shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. The next sidebar poll closes an `@checks`, `@frozen` or `@reviews` tab that a session still has from an older build.
+
+The Orchestrator tab runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`, `~/workspaces` by default). That Claude coordinates and doesn't do the work itself.
+
+- It loads the agent-state hooks and a guard through `claude --settings <meta>/orchestration/@root.settings.json`, and gets a brief through `--append-system-prompt`.
+- The guard lets it read anything, run read-only `git` and `gh` commands, check status, and start or remove workspaces. It blocks file edits, branch changes, commits, pushes, and changes to PRs and issues, and tells Claude to start a workspace instead. The one file write it allows is a plan-mode plan: `plansDirectory` in its settings is `<meta>/orchestration/plans`.
+- When you ask it for a task, it runs `overbridge start` with your request as `--prompt`, and the new workspace's Claude does the work.
+- When you ask it to pick up, fix or resolve a PR (`/pickup #127`, "there's a conflict on PR 127"), it first checks `overbridge status --all` for a workspace that claims the PR's head branch. If one exists, it sends that workspace's Claude `/pickup #<pr> <the rest of your request>` with `SendMessage` (asking to be told when it goes idle) instead of opening a duplicate workspace. Only when no workspace holds the branch does it run `overbridge start ... --prompt '/pickup #<pr> ...'`.
+- `/whip` messages every workspace whose work is outstanding to continue. `/whip --revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant. `/cleanup` finds the workspaces that can go (see [Claude Code plugin](#claude-code-plugin)).
+
+The **Workspaces** frame is below it. Up, down, clicks and `overbridge next` treat both frames as one list. Digits count the workspaces only, so `1` goes to the first workspace.
+
+`s` cycles the workspace order:
+
+- a-z (the default);
+- by status (faults, then agents that want you, then Burning Tokens, then the rest);
+- by age (longest in its state first).
+
+The mode shows in the Workspaces title. Every mode ends in the workspace name, so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the sidebar follow the order shown. The multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
+
+When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also steps through one order per such decorator, and `b` switches the Workspaces frame between its state groups and each decorator's groups. With no decorator giving groups, `b` does nothing.
+
+**State groups.** The Workspaces frame heads its cards by lifecycle state, each header with its count, in these blocks. A workspace in two states sits in the first group listed, so open comment proposals put it under Comment proposals even while its agent works.
+
+| block | groups, in order |
+| --- | --- |
+| Needs you | comment proposals, waiting for input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested |
+| Active | Burning Tokens (Claude or a subagent is working, or fixing a failure), waiting on checks (a queued or running check or CI, including a turn blocked on `overbridge check`), waiting on others (a reviewer, the merge queue, a draft, a background shell, a mob review with no one working) |
+| Quiet | idle (an agent at rest, a watched PR), done (merged, closed, marked for cleanup) |
+
+- CI failing and conflict head a card only while nothing is under way (no working agent, background shell, local check or CI run); otherwise the card sits under Active.
+- Inside a group the workspace waiting longest on you comes first, then the name.
+- Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block.
+- `c` folds the selected workspace's group to its first card (its header then reads `Burning Tokens (3) ▸`) or opens it again. The choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session.
+- The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
+- The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`. The GUI lists iceboxed workspaces last under Iceboxed.
+
+Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state and sidebar files never share a name with a workspace's.
+
+An orchestration tab always stays open. `overbridge rm @root` refuses it, and Cleanup never offers it. When its Claude session ends, a fresh one starts in the same pane; a session that keeps exiting within a few seconds waits a little longer each time (up to 30s). When the tab is closed, the next sidebar poll opens it again at the front and returns focus to the tab you were on. A lock in `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`crates/ob-life/src/keys.rs`), so a key means the same thing in the sidebar, `@prs`,
-`@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
+`@work` (and its frozen view), `@perf` (and its check views) and the explore repo list. A pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
 | Key | Action | Key | Action |
@@ -1836,85 +1976,103 @@ and its footer legend is built from the same table.
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding Burning Tokens, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
-**Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator, so a new column is one row in its view's list.
-The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item,
-then back to that ranked list with its plain title. By epic, tickets group under their epic's title (A to Z, those with none
-last) and keep their rank inside each group; the epic step is skipped when no ticket has an epic. By priority, tickets order by
-their priority field (p0 first, none last), then by priority class (see Check queue's Priority), regardless of readiness;
-priority is a sort, not a column, so no header cell is marked. `<`/`>` reach every printed column (`#`, ready, stream, item,
-epic, title) and `S` flips the direction of any sort. Equal values keep their rank. The title of the frame names the sort
-(`Tickets · by epic ▲`), which matters for priority and when the pane is too narrow for the epic column. The choice lasts
-while the pane runs; the frozen view (`v`) and a ticket's detail keep their own keys.
+**Sorting Stats tables and Tickets.** In the dashboard's tables, `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the sort keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls.
+
+- `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` steps through the view's preset columns.
+- The sorted column's header shows ▲ or ▼. The choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order.
+- In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way.
+- Columns are declared with a typed comparator, so a new column is one row in its view's list.
+
+The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item, then back to that ranked list with its plain title.
+
+- By epic: tickets group under their epic's title (A to Z, those with none last) and keep their rank inside each group. The step is skipped when no ticket has an epic.
+- By priority: tickets order by their priority field (p0 first, none last), then by priority class (see Check queue's Priority), regardless of readiness. Priority is a sort, not a column, so no header cell is marked.
+- `<`/`>` reach every printed column (`#`, ready, stream, item, epic, title) and `S` flips the direction of any sort. Equal values keep their rank.
+
+The frame's title names the sort (`Tickets · by epic ▲`), which matters for priority and when the pane is too narrow for the epic column. The choice lasts while the pane runs. The frozen view (`v`) and a ticket's detail keep their own keys.
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
-(`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a
+(`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it. The next key is a
 button key of the panel (`i p u w c e t D C b m y`, `1`-`9`, plus `r` and `o`) and runs `overbridge top press <key>`,
 which hands the key to the panel of the current tab through `<meta>/top-press/`. Any other key cancels. tmux gets the
 bindings in its generated config. `overbridge keys` prints the table and the leader.
 
 Pane-only keys: `K`/`J`/`T`/`B` reorder a waiting check, `w` cycles the `@perf` window and `b` its grouping.
 
-One more orchestration tab lists GitHub PRs through `gh search`. `@prs`, the Pull Requests tab, holds two tables, one above the
-other: the open PRs you opened, then the open PRs waiting for your review. `j`/`k` move, and moving past the last row of
-one table goes on into the other. `tab` jumps between them. `o` opens the PR in a browser, and `r` refreshes the table
-the cursor is in. Each table also refreshes every minute. When both tables fit, the reviews table takes the space left;
-when they don't, a table that needs less than half the pane keeps what it needs and the other scrolls.
+**Pull Requests tab.** `@prs` lists GitHub PRs through `gh search` in two tables, one above the other: the open PRs you opened, then the open PRs waiting for your review.
 
-**Stacked PRs.** A PR whose base branch is the head branch of another PR in the same table sits on top of it, so a
-`gh stack`, or any chain of PRs built on each other, shows as one row: its bottom PR, the one closest to the default
-branch, marked `▸ 3` for a stack of three. That row sums up the whole stack. It shows the worst CI of any layer, a conflict
-or change request in any layer, every layer's threads and failed checks, and the newest update, so in `@prs` the stack
-sits in the section of its most urgent layer. `␣` expands it: each layer then shows as itself, bottom first, the ones
-above indented with `├`/`└`, and `␣` again folds it. Keys such as `m` merge act on the bottom PR, and `x` silences every layer together. A fork's PR, or a
-head branch two listed PRs share, holds no stack up. Linking stacks costs
-no extra `gh` call, since each read asks for the PR's base branch too.
+- `j`/`k` move, and moving past the last row of one table goes on into the other. `tab` jumps between them.
+- `o` opens the PR in a browser, and `r` refreshes the table the cursor is in. Each table also refreshes every minute.
+- When both tables fit, the reviews table takes the space left; when they don't, a table that needs less than half the pane keeps what it needs and the other scrolls.
 
-`@prs` splits your PRs into sections by stage, most urgent first: Conflicting, Checks failing, Changes requested (a review, or
-unresolved threads opened by people), Behind base, Draft, Checks running, Needs review, Ready to merge, Merge queue (in
-GitHub's queue) and Merged (the last day). Each row's `next` column says what to do: `fix conflicts`,
-`rerun or fix CI`, `reply to 2 threads`, `update branch`, `mark ready`, `wait: CI`, `request review`, `wait: reviewer`, `merge`.
-It is coloured when the step is yours and dim when you are waiting. The footer lists the keys the selected row allows:
-`m` merge (asks `y` to confirm, then merges only the commit the row showed; the repo's first allowed method: squash, merge, rebase), `y` mark ready, `u` update
-branch, `R` rerun the failed workflow runs, `A` turn auto-merge on (or off when it is on; the row then reads `+auto`, in the section of whatever still blocks it). A key a stage does not allow
-does nothing, so a draft or red PR cannot be merged from here. Each runs `overbridge prs act <action> <owner/repo#n>` in a
-child, so the pane keeps drawing, then re-reads the list. On a PR in a stack, `ready`, `auto`, `no-auto` and `merge` act on every layer, bottom first, and stop at the first layer that fails; `merge` turns auto-merge on for each layer, so GitHub merges them in order, and the one result line names the failing layer. Only the layer you pressed is pinned to the commit the row showed; the others use the head read when the stack was looked up. A PR from a fork never joins a stack, and a lookup that fails or fills a page of 200 open PRs acts on nothing. The sidebar card shows a count per stage (`󰉁1 󰅙2 󰗠1`) instead of an icon per PR.
-`github-orgs` in the root `config.yml` limits both to some owners, so each machine can differ:
+**Stacked PRs.** A PR whose base branch is the head branch of another PR in the same table sits on top of it, so a `gh stack`, or any chain of PRs built on each other, shows as one row: its bottom PR, the one closest to the default branch, marked `▸ 3` for a stack of three.
+
+- That row sums up the whole stack: the worst CI of any layer, a conflict or change request in any layer, every layer's threads and failed checks, and the newest update. So in `@prs` the stack sits in the section of its most urgent layer.
+- `␣` expands it: each layer then shows as itself, bottom first, the ones above indented with `├`/`└`. `␣` again folds it.
+- Keys such as `m` merge act on the bottom PR, and `x` silences every layer together.
+- A fork's PR, or a head branch two listed PRs share, holds no stack up.
+- Linking stacks costs no extra `gh` call, since each read asks for the PR's base branch too.
+
+`@prs` splits your PRs into sections by stage, most urgent first: Conflicting, Checks failing, Changes requested (a review, or unresolved threads opened by people), Behind base, Draft, Checks running, Needs review, Ready to merge, Merge queue (in GitHub's queue) and Merged (the last day). Each row's `next` column says what to do (`fix conflicts`, `rerun or fix CI`, `reply to 2 threads`, `update branch`, `mark ready`, `wait: CI`, `request review`, `wait: reviewer`, `merge`), coloured when the step is yours and dim when you are waiting.
+
+The footer lists the keys the selected row allows. A key a stage does not allow does nothing, so a draft or red PR cannot be merged from here.
+
+| key | action |
+| --- | --- |
+| `m` | merge: asks `y` to confirm, then merges only the commit the row showed, with the repo's first allowed method (squash, merge, rebase) |
+| `y` | mark ready |
+| `u` | update branch |
+| `R` | rerun the failed workflow runs |
+| `A` | turn auto-merge on, or off when it is on; the row then reads `+auto`, in the section of whatever still blocks it |
+
+Each runs `overbridge prs act <action> <owner/repo#n>` in a child, so the pane keeps drawing, then re-reads the list.
+
+On a PR in a stack:
+
+- `ready`, `auto`, `no-auto` and `merge` act on every layer, bottom first, and stop at the first layer that fails.
+- `merge` turns auto-merge on for each layer, so GitHub merges them in order, and the one result line names the failing layer.
+- Only the layer you pressed is pinned to the commit the row showed; the others use the head read when the stack was looked up.
+- A PR from a fork never joins a stack, and a lookup that fails or fills a page of 200 open PRs acts on nothing.
+
+The sidebar card shows a count per stage (`󰉁1 󰅙2 󰗠1`) instead of an icon per PR. `github-orgs` in the root `config.yml` limits both to some owners, so each machine can differ:
 
 ```yaml
 # <root>/config.yml
 github-orgs: [DavidDudson]   # a work machine: [megaport]; leave out for every owner
 ```
 
-**Every open PR gets a decision.** `overbridge prs triage` reads the `@prs` list and gives each open PR one decision.
-`silenced` means you silenced it, so it needs nothing. `claimed` names the workspace that holds it, stack layers
-included. `watched` means the watch reopens its workspace when a trigger fires. `waiting` means CI, a reviewer, or the
-merge queue has the next step. `pickup` is a PR that needs you and that nothing holds, and `unregistered` is the same
-in a repo with no `overbridge repo add`. Each run writes the decisions to `<meta>/pr-triage.json`, with each PR's head
-commit, when the list was read (`listAt`), and the read error when the list could not be refreshed. The orchestrator runs it as its first message each time its tab
-opens, and asks which `pickup` PRs to start. `/whip` runs it too and starts a workspace for each `pickup` PR, but starts none
-when the record has an error, since a stale list can name a PR that has merged since.
-`--json` prints the record, and `--cached` skips the refresh.
-The record also lists `duplicates`: a workspace whose PRs another workspace holds as well, such as single-PR `pr-2795` beside a
-`pr-2799` stack that covers it, or a second workspace on a PR a `watch-*` workspace already holds. The keeper is the workspace
-a watch entry names, then the larger claim, then an active agent over an idle one. Each is printed as a `duplicate` line with
-whether it is idle, and never nudged. `overbridge watch ls` lists them too.
+**Every open PR gets a decision.** `overbridge prs triage` reads the `@prs` list and gives each open PR one decision:
+
+| decision | meaning |
+| --- | --- |
+| `silenced` | you silenced it, so it needs nothing |
+| `claimed` | names the workspace that holds it, stack layers included |
+| `watched` | the watch reopens its workspace when a trigger fires |
+| `waiting` | CI, a reviewer or the merge queue has the next step |
+| `pickup` | needs you and nothing holds it |
+| `unregistered` | the same as `pickup`, in a repo with no `overbridge repo add` |
+
+Each run writes to `<meta>/pr-triage.json` the decisions, each PR's head commit, when the list was read (`listAt`) and the read error when the list could not be refreshed. `--json` prints the record, and `--cached` skips the refresh.
+
+- The orchestrator runs it as its first message each time its tab opens, and asks which `pickup` PRs to start.
+- `/whip` runs it too and starts a workspace for each `pickup` PR, but starts none when the record has an error, since a stale list can name a PR that has merged since.
+- The record also lists `duplicates`: a workspace whose PRs another workspace holds as well, such as single-PR `pr-2795` beside a `pr-2799` stack that covers it, or a second workspace on a PR a `watch-*` workspace holds. The keeper is the workspace a watch entry names, then the larger claim, then an active agent over an idle one. Each is printed as a `duplicate` line with whether it is idle, and never nudged. `overbridge watch ls` lists them too.
 
 The reviews table has two sections with the same columns: reviews asked of you directly, and reviews asked of a team of yours
 (the `asked via` column names the team). Each row shows merge state (a conflict is red and pulses), CI, and Copilot and
 CodeRabbit status (a spinner while a reviewer is working, `󰆈 n` for its unresolved threads, `󰜺` when rate limited).
-Its sidebar card shows the count and one icon per PR, worst first: 󰉁 conflict, 󰀨 changes requested, 󰅙 checks failing,
+The sidebar card shows the count and one icon per PR, worst first: 󰉁 conflict, 󰀨 changes requested, 󰅙 checks failing,
 󰦖 waiting, 󰝦 draft, 󰗠 ready. The sidebar's `motion = "off"` stops the pulse. The list comes from one GraphQL search per
 owner in `github-orgs`, so a refresh costs one `gh` call per owner plus one for your login.
 
-**Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
-Reviews header in the sidebar (a team request only with `review-env.include-teams`; drafts never). Every minute the same
-tick as the watch reads the review list, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
-pushes and posts nothing, and keeps its aggregated findings with `overbridge review hold` in `<meta>/review-held/`.
-When the PR head moves the agent is told to review again; when the request is gone after you posted or approved, the
-workspace is removed. At most `review-env.max-active` are open at once. The guard blocks every `gh` write in a review
-environment, and `overbridge review post|approve|toggle|dismiss` is the user's alone.
+**Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a Reviews header in the sidebar. A team request gets one only with `review-env.include-teams`, and a draft never.
 
-The reviews table shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
+- Every minute, the same tick as the watch reads the review list, checks the PR out and starts an agent that runs `mob-review` in hold mode. It edits, pushes and posts nothing, and keeps its aggregated findings with `overbridge review hold` in `<meta>/review-held/`.
+- When the PR head moves, the agent is told to review again. When the request is gone after you posted or approved, the workspace is removed.
+- At most `review-env.max-active` are open at once.
+- The guard blocks every `gh` write in a review environment, and `overbridge review post|approve|toggle|dismiss` is yours alone.
+
+The reviews table has a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
 
 - `v` opens the diff viewer, with each file's held findings above it (◆ sent, ◇ toggled off).
 - `P` opens the post checklist: `␣` toggles a finding, `a` all of them, `c` picks comment or request changes, `⏎` goes to
@@ -1934,13 +2092,13 @@ review-env:
   include-teams: false # also requests made of your teams
 ```
 
-`x` in `@prs` or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
-its list, dim and marked 󰂛, but its sidebar card leaves it out of the count and icons. A review asked only of a team of
-yours starts silenced. A comment that mentions you (`@<your login>`) after the silence started lifts it: after each list
-refresh, `overbridge silence refresh` reads the comments, review bodies, and review comments of every silenced GitHub
-item in one `gh api graphql` call per 20 items, at most every 30 seconds. Silences live in `<meta>/silenced.json`, keyed
-by URL. The next toggle drops every entry whose item has left all three lists. overbridge does not read mentions on Jira items.
-`overbridge silence` lists what is silenced now, and `overbridge silence toggle <url>` flips one item from a shell.
+**Silencing.** `x` in `@prs` or `@work` silences the selected item, and `x` again brings it back.
+
+- A silenced item stays in its list, dim and marked 󰂛, but its sidebar card leaves it out of the count and icons.
+- A review asked only of a team of yours starts silenced.
+- A comment that mentions you (`@<your login>`) after the silence started lifts it. After each list refresh, `overbridge silence refresh` reads the comments, review bodies and review comments of every silenced GitHub item in one `gh api graphql` call per 20 items, at most every 30 seconds. It does not read mentions on Jira items.
+- Silences live in `<meta>/silenced.json`, keyed by URL. The next toggle drops every entry whose item has left all three lists.
+- `overbridge silence` lists what is silenced now, and `overbridge silence toggle <url>` flips one item from a shell.
 
 Under the list, up to three rows show workspaces being removed or removed in the last hour (see **Seeing what was
 removed** above). Below them, while the [check queue](#check-queue) is busy, a `checks: n running · n queued` row, then a `▶` row for each running command shows its
@@ -1957,11 +2115,13 @@ frame-ms = 1000           # how long each busy clock frame shows
 layout = "auto"           # auto, compact or wide
 ```
 
-With `motion = "while-active"` (the default) a card's 󰓦 becomes a clock hand turning a quarter each second, only
-while its agent is burning tokens; a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash, and a PR chip with a merge conflict pulses. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
-sidebar's existing redraw rate (once a second on the focused tab, slower on hidden ones), and the sidebar still writes only
-frames that changed. `frame-ms` sets how long each clock frame shows. `off` keeps every glyph still. The setting is read when the pane starts; a bad value shows in the footer
-and the glyph stays still.
+With `motion = "while-active"` (the default), cards move as follows:
+
+- a card's 󰓦 becomes a clock hand turning a quarter each second, only while its agent is burning tokens;
+- a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash;
+- a PR chip with a merge conflict pulses.
+
+Motion is computed from the clock when the frame is drawn, so it adds no polling, timer or file read. It moves at the sidebar's existing redraw rate (once a second on the focused tab, slower on hidden ones), and the sidebar still writes only frames that changed. `frame-ms` sets how long each clock frame shows. `off` keeps every glyph still. The setting is read when the pane starts; a bad value shows in the footer and the glyph stays still.
 
 `overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); set `[gui] default` to make it the default. It is off until you turn it on, and tmux
 stays the default interface:
@@ -1977,7 +2137,9 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The list width and the top pane height are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer: the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
+In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The list width and the top pane height are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`.
+
+Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
 A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one
 row per workspace with its item id (the workspace name when it has no item) and the progress bar, and no title, status
@@ -2018,16 +2180,24 @@ so a window-manager key (say Hyprland `SUPER+ALT+<n>`) can be bound to it: witho
 name, `$OVERBRIDGE_SESSION` or `workspaces`.
 #### Agent state
 
-Each workspace's `.claude/settings.json` registers `overbridge hook` for `SessionStart`,
-`UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `PermissionRequest`, `SubagentStart`, `SubagentStop`, `PreCompact`, `Stop` and `SessionEnd`, next to the guard.
-It records `empty` (a session just started or cleared; Claude's later idle notification does not turn it into `waiting`, and the workspace becomes a Cleanup candidate if nothing is uncommitted or unpushed), `idle`, `busy`, `waiting` (a permission request or a `permission_prompt`/`elicitation_dialog` notification only: the idle reminder Claude sends a minute after a turn is ignored), `done` or `end` (with Claude's SessionEnd `reason`; `/clear` and `/resume` record nothing) in `<meta>/agent/<ws>.json`. On `Stop` it also records the pids of shells still running under the session (background tasks); `done` reads as `bg` while any is alive, or while a subagent is running (`SubagentStart`/`SubagentStop` keep a marker per subagent in `<meta>/agent/<ws>.sub/`; a running subagent also keeps a quiet `busy` from going stale). Plan-mode plans are written to `.overbridge-plans/` in the folder the agent starts in (`plansDirectory` in the generated settings), not `~/.claude/plans`. Claude ignores a `plansDirectory` outside that folder, so in a repo worktree the plans sit inside it, and the repo's shared `info/exclude` keeps them out of `git status`.
-The root tab's Claude records its state the same way, under its tab name (`<meta>/agent/@root.json`).
-The hook
-never blocks or fails the agent and loads none of the rest of the CLI. A `busy` state with no
-update for 10 minutes (the agent died mid-turn) and any state older than a day show as unknown.
-When the top panel's cache is over a minute old, the hook asks the server (below) to refresh it, without
-waiting. With no server running it starts one `overbridge top refresh` in the background, at most once per 30 seconds,
-as it did before the server.
+Each workspace's `.claude/settings.json` registers `overbridge hook` for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `PermissionRequest`, `SubagentStart`, `SubagentStop`, `PreCompact`, `Stop` and `SessionEnd`, next to the guard. It records one state in `<meta>/agent/<ws>.json`:
+
+| state | meaning |
+| --- | --- |
+| `empty` | a session just started or cleared. Claude's later idle notification does not turn it into `waiting`, and the workspace becomes a Cleanup candidate if nothing is uncommitted or unpushed |
+| `idle` | a session that resumed or compacted |
+| `busy` | working |
+| `waiting` | a permission request or a `permission_prompt`/`elicitation_dialog` notification only: the idle reminder Claude sends a minute after a turn is ignored |
+| `done` | the turn finished |
+| `end` | the session ended, with Claude's SessionEnd `reason`; `/clear` and `/resume` record nothing |
+
+- On `Stop` it also records the pids of shells still running under the session (background tasks). `done` reads as `busy` while a subagent is running, else as `bg` while any shell is alive. `SubagentStart`/`SubagentStop` keep a marker per subagent in `<meta>/agent/<ws>.sub/`, and a running subagent keeps a quiet `busy` from going stale.
+- Plan-mode plans are written to `.overbridge-plans/` in the folder the agent starts in (`plansDirectory` in the generated settings), not `~/.claude/plans`. Claude ignores a `plansDirectory` outside that folder, so in a repo worktree the plans sit inside it, and the repo's shared `info/exclude` keeps them out of `git status`.
+- The root tab's Claude records its state the same way, under its tab name (`<meta>/agent/@root.json`).
+- The hook never blocks or fails the agent and loads none of the rest of the CLI.
+- A `busy` state with no update for 10 minutes (the agent died mid-turn) and any state older than a day show as unknown.
+
+When the top panel's cache is over a minute old, the hook asks the server (below) to refresh it, without waiting. With no server running it starts one `overbridge top refresh` in the background, at most once per 30 seconds.
 
 An agent that stops right after an *automatic* compaction (`PreCompact` with trigger `auto`, then `Stop` with no
 tool call or prompt between) is restarted: the `Stop` hook blocks the stop once with a "continue where you left off"
@@ -2035,120 +2205,134 @@ reason. Manual `/compact` is left alone.
 
 ### Rendering cost
 
-Every pane paints through one writer: a frame is sent as the rows that changed since the last one,
-wrapped in synchronized output (DEC 2026, ignored by terminals without it) when more than one row changed, and a resize
-or `invalidate` sends the next frame in full, and a full frame goes out every 30 s regardless, so a cell something else wrote
-over heals. A write that throws (a dead terminal) never ends the pane; a gone terminal (EPIPE, EIO) exits it, an uncaught
-exception is logged to `<meta>/logs/panes.log` and ends the pane with the screen restored, and a rejected promise is
-logged and survived unless 20 land within 10 s.
-Redraws that events trigger (the sidebar's cache and state changes) run at most 10 times a second, and a burst of resize
-events is one redraw once it is quiet for 40 ms. The shared tab view (`mux-view.json`) is one `tmux list-windows` per
-second for the whole session, whichever panes poll.
+Every pane paints through one writer:
 
-Measure it: set `OVERBRIDGE_RENDER_STATS=<file>` before starting a pane and every tmux spawn (subcommand and time, never
-the arguments) and every written frame (bytes, rows changed) appends one JSON line tagged with the pane's command;
+- A frame is sent as the rows that changed since the last one, wrapped in synchronized output (DEC 2026, ignored by terminals without it) when more than one row changed.
+- A resize or `invalidate` sends the next frame in full. A full frame also goes out every 30 s, so a cell something else wrote over heals.
+- A write that throws (a dead terminal) never ends the pane; a gone terminal (EPIPE, EIO) exits it.
+- An uncaught exception is logged to `<meta>/logs/panes.log` and ends the pane with the screen restored. A rejected promise is logged and survived unless 20 land within 10 s.
+- Redraws that events trigger (the sidebar's cache and state changes) run at most 10 times a second, and a burst of resize events is one redraw once it is quiet for 40 ms.
+
+The shared tab view (`mux-view.json`) is one `tmux list-windows` per second for the whole session, whichever panes poll.
+
+To measure it, set `OVERBRIDGE_RENDER_STATS=<file>` before starting a pane. Every tmux spawn (subcommand and time, never
+the arguments) and every written frame (bytes, rows changed) appends one JSON line tagged with the pane's command.
 `jq -s 'group_by(.who, .kind) | map({who: .[0].who, kind: .[0].kind, n: length})' <file>` counts them per component.
-`OVERBRIDGE_NO_SYNC_OUTPUT=1` turns the synchronized-output markers off and `OVERBRIDGE_NO_ROW_DIFF=1` sends whole frames again. `bun test/bench/render-bench.ts` replays four
-scenarios on a fake tmux and fake clock (21 sidebars polling the view for a minute, a one-row-a-second frame stream, a
-resize storm, an event burst) and prints tmux spawns, bytes and redraws as JSON, so a change can be compared before and
-after.
+`OVERBRIDGE_NO_SYNC_OUTPUT=1` turns the synchronized-output markers off and `OVERBRIDGE_NO_ROW_DIFF=1` sends whole frames again.
+`bun test/bench/render-bench.ts` replays four scenarios on a fake tmux and fake clock (21 sidebars polling the view for a minute, a one-row-a-second frame stream, a
+resize storm, an event burst) and prints tmux spawns, bytes and redraws as JSON, to compare a change before and after.
 
 ### Pane frames
 
-The Claude and diff panes sit in the same rounded, titled frame as the Workspaces pane. Neither program can draw
-inside a frame (Claude is a full-screen TUI, the diff is a full-screen viewer), so the frame is drawn around them:
-tmux puts a one-cell border between every pane, so the pane's title is set into the border above it
+The Claude and diff panes sit in the same rounded, titled frame as the Workspaces pane. Both are full screen and can't draw a frame, so tmux draws it: it puts a one-cell border between every pane and sets the pane's title into the border above it
 (`pane-border-format`).
 
 ### Top panel
 
-`overbridge top` is a pane for the top of every tab, in a rounded frame titled with the task name (the
-message, e.g. a refresh error, sits in the bottom border): one row per PR, as
-status icon, repo, number and title with its actions at the right (**Ready**/**Draft** flips the PR, or every PR of
-its stack, between draft and ready for review; **Merge** appears once the PR is green and not a draft, asks for a
-second press within five seconds, and merges a stack atomically with `gh stack merge`). Between the PR and its actions sit Copilot and CodeRabbit chips: 󰦖 reviewing, 󰗠 reviewed, 󰀨 changes requested or failed, 󰆈 (blue, with a count) unresolved review threads that reviewer opened, which win over every other state, 󰜺 out of quota (CodeRabbit says when it is back, e.g. `󰜺 CodeRabbit 56m`), 󰝦 skipped or no review. Copilot has no check of its own, so 󰝦 also covers a Copilot out of premium requests, a request never made and a repo without Copilot review: GitHub accepts the request and does nothing, so they look the same, a button for the item. With PR rows showing, the launchers get their own section under an `── actions ──` divider, left-aligned: a toggle per app with its state
-(󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff
-buttons. PR buttons are coloured by status: 󰘭 merged, 󰗠 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 󰦖 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 󰀨 failing build or conflicts,
-󰍶 draft, 󰝥 closed. Every workspace tab opens with the diff already
-beside the agent (`overbridge diff pane`: always the live diff viewer, inline with no file list, which follows the changes; `t` flips between the branch and a turn, `q` reads git again, and no key opens a prompt to dismiss); terminal opens a shell in
-the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
-overlay (`overbridge diff viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
-side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`). The list only jumps: arrows or a click
-on a file move the diff to where that file starts, and scrolling moves the list's choice to the file in view. The header gives the files
-changed and the lines added (green) and deleted (red). While an agent works, each file it edits or deletes through a mod that runs
-`overbridge diff focus <file>` (see `mods/compact-work`) makes every open viewer read git again and jump to it; `[` and `]` step back and forward through the
-recent ones. `v` flips the focused and full views, `s` shows a summary (totals, each file's
-counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
-the whole branch and the last turn.
+`overbridge top` is a pane at the top of every tab, in a rounded frame titled with the task name (the message, e.g. a refresh error, sits in the bottom border). It has one row per PR: status icon, repo, number and title, with actions at the right.
 
-**Turns panel.** Every workspace tab opens with `overbridge turns` above the agent (only as tall as its rows, then it scrolls; the top panel is likewise only as tall as its buttons, and Claude fills the rest of the column): a table with a row per turn, newest first, giving the
-first line of the prompt, the time it took, the tool calls, the checks (and how many failed), the diff size and the files changed. The cursor (`j`/`k`, arrows, `g`/`G`
-or a click) points the tab's diff column at that turn: the panel writes the diff view with the turn's start time, and the viewer follows it from
-the diff the hook cached when the turn stopped (`<meta>/turn-diff`, kept three days; a turn that is still running diffs against the worktree), so
-moving between turns runs no git. The newest turn follows the live one. Space (or `l`/`h`) expands a turn into its start and stop times, tools used, checks, repos and
-files, and Enter or a click on a file row jumps the diff to it. `e` opens the turn in your editor (`ide` in `overbridge.yml`, else `$OVERBRIDGE_IDE` or `$EDITOR`): in the
-repo that holds most of the change, or in the folder of all the repos when no one holds over half, on a file the turn edited (the selected file row's, else the biggest change), and, for
-VS Code, Zed and WebStorm, with that file's diff against how the turn found it, which is the nearest their command lines come to opening the diff panel. `d` opens the diff overlay, `f` focuses the diff column and `m`/`c` flip its mode and context.
-The prompt's first line is kept in `<meta>/turn/<ws>.ring.json` beside the turn's trees, never in the history. A tab opened before this layout keeps its old panes until it is reopened.
+- **Ready**/**Draft** flips the PR, or every PR of its stack, between draft and ready for review.
+- **Merge** appears once the PR is green and not a draft, asks for a second press within five seconds, and merges a stack atomically with `gh stack merge`.
 
-**Targeted panel.** A mod's diff button (`overbridge diff panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one
-turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope (the column is respawned into
-`diff pane`, which runs the viewer while a panel is open). An edit's panel shows only that call's hunk: the hook keeps each Edit, Write or MultiEdit's
-patch in `<meta>/diff-panel/<ws>.edits.jsonl` (the newest ~1 MB), and a file a shell command wrote, which has no patch, shows its change in the turn the
-button was on. A turn's panel diffs the tree recorded when its prompt was submitted against the tree recorded when it stopped
-(`<meta>/turn/<ws>.ring.json`, the last 20 turns, so an older turn's button still shows that turn), not the worktree now. Esc or `q`, the same button
-again, `overbridge diff panel close`, or 30 seconds with no key closes it; the view it covered comes back as it was (the panel never writes the diff view
-or diff-focus files), and edits the agent made meanwhile do not move the screen until it closes. The panel's state is `<meta>/diff-panel/<ws>.json`.
+Between the PR and its actions sit Copilot and CodeRabbit chips:
 
-`overbridge diff` prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a
-mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files
-still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`;
-else `delta` from your git config, else plain git), and `--side-by-side` the same side by side. `--turn` shows only what the agent's last
-turn changed: the hook records the tree of each repo when a prompt is submitted (`<meta>/turn/<ws>.json`, built in a throwaway index, so
-the repo's own index is untouched), and the diff is that tree against the tree now, so edits made before the prompt stay out and a file
-changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch, `v` focused and full, and `c` relaxed context. Every
-diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured.
-Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context`
-(default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode asks `difft` for the same number of
-context lines (`DFT_CONTEXT`), and where comments need [approval](#approvals) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment
-proposal is waiting for review. An edited line, in the focused diff viewer and the propose review, shows its changed words bold and the words
-around them dim, so two lines that differ by one word read as one edit; lines that share little are still shown whole. Noise is
-formatting only, import statements, code that only moved within its file, comments, lockfiles (any `*.lock`, `go.sum`, `package-lock.json`,
-`pnpm-lock.yaml` and other managers') and generated files, documentation files (markdown, rst; never `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `*.instructions.md` or
-files under `skills/`, `commands/`, `.claude/`, `.agents/` or `prompts/`, which instruct an agent), pure renames and mode changes, `export`/`readonly`/`declare`/`override`
-added or removed, three more proved from the changed tokens: a name changed one way at three or more places
-with the old name in no added line (`identifiers`), the same tokens added to or removed from three or more lines (`threaded`: the first is
-shown), and a `*.schema.*`, `*.example.*` or `*.sample.*` file restating a setting another changed file names (`mirrors`), new test and story files (listed with their size; a changed test file is shown), and files that carry the same
-edit, line for line, as another file (three or more: shown once, the rest listed). A new file prints as an outline: its top two
-nesting levels, without imports, comments or closers. In the languages it knows (JavaScript and TypeScript, Rust, Python, Go,
-the JVM family, C, shell, Ruby, Nix, TOML, YAML, JSON and CSS) it splits each hunk into tokens and says which lines really changed,
-so re-indented code and comment edits are judged by their tokens. Any other file, or a hunk it cannot read to a clean end, is
-judged line by line. Either way it is
-deterministic and shows anything it cannot prove is noise. `--keep comments,imports` shows those kinds anyway; `--hide-imports` (which wins over `--keep imports`) drops every import change with no marker, count or collapsed line, also the import lines inside a block that changes code; `--stats` prints
-the files and changed lines before and after, and which noise hid how many. `diff.generated` in the root `config.yml` (a list of
-globs, never read from a repo's own file) marks more files as generated; lockfiles, minified files and a file whose own unchanged
-`@generated` header sits in its first lines always are.
-Under tmux the wheel scrolls the diff viewer and Claude: an app that asked for the mouse gets it, an alternate-screen app (the viewer)
-gets arrow keys, and any other pane scrolls its history in copy mode.
-Claude comes back by itself: when its process exits the supervisor starts it again with `--continue` (a session you ended
-with `/exit` stays closed, and quick repeated exits back off), and the focused tab's sidebar reopens a Claude pane that was closed. Click or Enter to
-activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` refresh,
-`q` quit. Every button shows its key and the key presses it: `i` the work item, `p` the PR (`u`, `w`, `c` for more),
-`1`-`9` the apps, `e` the editor, `t` `D` terminal and diff, `C` Cleanup, `y` ready/draft, `m` merge. No button takes a key of the
-shared table above, so those keys keep their meaning. It reads caches and local app records only; `overbridge top refresh` rebuilds
-the cache and the panel refreshes it every minute (`r` forces one).
+| chip | meaning |
+| --- | --- |
+| 󰦖 | reviewing |
+| 󰗠 | reviewed |
+| 󰀨 | changes requested or failed |
+| 󰆈 (blue, with a count) | unresolved review threads that reviewer opened; wins over every other state |
+| 󰜺 | out of quota (CodeRabbit says when it is back, e.g. `󰜺 CodeRabbit 56m`) |
+| 󰝦 | skipped or no review |
+
+Copilot has no check of its own, so 󰝦 also covers a Copilot out of premium requests, a request never made and a repo without Copilot review: GitHub accepts the request and does nothing, so they look the same.
+
+With PR rows showing, the launchers get their own section under an `── actions ──` divider, left-aligned: a toggle per app with its state (󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff buttons.
+
+PR buttons are coloured by status:
+
+| icon | status |
+| --- | --- |
+| 󰘭 | merged |
+| 󰗠 | mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now) |
+| 󰦖 | pending: no conflict, but checks running or not `CLEAN` (review missing, behind, unstable) |
+| 󰀨 | failing build or conflicts |
+| 󰍶 | draft |
+| 󰝥 | closed |
+
+Every workspace tab opens with the diff beside the agent (`overbridge diff pane`: always the live diff viewer, inline with no file list, which follows the changes; `t` flips between the branch and a turn, `q` reads git again, and no key opens a prompt to dismiss). Terminal opens a shell in the first repo, in a column to the agent's right, and a second press closes it.
+
+**Diff viewer.** The diff button (`D`) always opens the diff viewer as an overlay (`overbridge diff viewer`; a second press closes it, and so do `q` and Esc). A file list sits in the left quarter and, beside it, one side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`).
+
+- The list only jumps: arrows or a click on a file move the diff to where that file starts, and scrolling moves the list's choice to the file in view.
+- The header gives the files changed and the lines added (green) and deleted (red).
+- While an agent works, each file it edits or deletes through a mod that runs `overbridge diff focus <file>` (see `mods/compact-work`) makes every open viewer read git again and jump to it. `[` and `]` step back and forward through the recent ones.
+- `v` flips the focused and full views, `s` shows a summary (totals, each file's counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between the whole branch and the last turn.
+
+**Turns panel.** Every workspace tab opens with `overbridge turns` above the agent. It is only as tall as its rows, then scrolls; the top panel is likewise only as tall as its buttons, and Claude fills the rest of the column. It has a row per turn, newest first: the first line of the prompt, the time it took, the tool calls, the checks (and how many failed), the diff size and the files changed.
+
+- The cursor (`j`/`k`, arrows, `g`/`G` or a click) points the tab's diff column at that turn. The panel writes the diff view with the turn's start time, and the viewer follows it from the diff the hook cached when the turn stopped (`<meta>/turn-diff`, kept three days; a running turn diffs against the worktree), so moving between turns runs no git. The newest turn follows the live one.
+- Space (or `l`/`h`) expands a turn into its start and stop times, tools used, checks, repos and files. Enter or a click on a file row jumps the diff to it.
+- `e` opens the turn in your editor (`ide` in `overbridge.yml`, else `$OVERBRIDGE_IDE` or `$EDITOR`): in the repo that holds most of the change, or in the folder of all the repos when none holds over half. It opens on a file the turn edited (the selected file row's, else the biggest change). For VS Code, Zed and WebStorm it shows that file's diff against how the turn found it, the nearest their command lines come to opening the diff panel.
+- `d` opens the diff overlay, `f` focuses the diff column and `m`/`c` flip its mode and context.
+- The prompt's first line is kept in `<meta>/turn/<ws>.ring.json` beside the turn's trees, never in the history.
+- A tab opened before this layout keeps its old panes until it is reopened.
+
+**Targeted panel.** A mod's diff button (`overbridge diff panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope (the column is respawned into `diff pane`, which runs the viewer while a panel is open).
+
+- An edit's panel shows only that call's hunk. The hook keeps each Edit, Write or MultiEdit's patch in `<meta>/diff-panel/<ws>.edits.jsonl` (the newest ~1 MB); a file a shell command wrote has no patch, so it shows its change in the turn the button was on.
+- A turn's panel diffs the tree recorded when its prompt was submitted against the tree recorded when it stopped (`<meta>/turn/<ws>.ring.json`, the last 20 turns, so an older turn's button still shows that turn), not the worktree.
+- Esc or `q`, the same button again, `overbridge diff panel close`, or 30 seconds with no key closes it. The view it covered comes back as it was (the panel never writes the diff view or diff-focus files), and edits the agent made meanwhile do not move the screen until it closes.
+- The panel's state is `<meta>/diff-panel/<ws>.json`.
+
+**`overbridge diff`** prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`; else `delta` from your git config, else plain git), and `--side-by-side` the same side by side.
+
+`--turn` shows only what the agent's last turn changed. The hook records the tree of each repo when a prompt is submitted (`<meta>/turn/<ws>.json`, built in a throwaway index, so the repo's own index is untouched), and the diff is that tree against the tree now, so edits made before the prompt stay out and a file changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch, `v` focused and full, and `c` relaxed context.
+
+Every diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured. Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context` (default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode asks `difft` for the same number of context lines (`DFT_CONTEXT`), and where comments need [approval](#approvals) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment proposal is waiting for review.
+
+An edited line, in the focused diff viewer and the propose review, shows its changed words bold and the words around them dim, so two lines that differ by one word read as one edit. Lines that share little are still shown whole.
+
+The focused view treats these as noise:
+
+- formatting only, import statements, comments, and code that only moved within its file;
+- lockfiles (any `*.lock`, `go.sum`, `package-lock.json`, `pnpm-lock.yaml` and other managers') and generated files;
+- documentation files (markdown, rst). Never `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `*.instructions.md` or files under `skills/`, `commands/`, `.claude/`, `.agents/` or `prompts/`, which instruct an agent;
+- pure renames and mode changes;
+- `export`/`readonly`/`declare`/`override` added or removed;
+- three kinds proved from the changed tokens:
+  - `identifiers`: a name changed one way at three or more places with the old name in no added line;
+  - `threaded`: the same tokens added to or removed from three or more lines (the first is shown);
+  - `mirrors`: a `*.schema.*`, `*.example.*` or `*.sample.*` file restating a setting another changed file names;
+- new test and story files (listed with their size; a changed test file is shown);
+- files that carry the same edit, line for line, as another file (three or more: shown once, the rest listed).
+
+A new file prints as an outline: its top two nesting levels, without imports, comments or closers. In the languages it knows (JavaScript and TypeScript, Rust, Python, Go, the JVM family, C, shell, Ruby, Nix, TOML, YAML, JSON and CSS) it splits each hunk into tokens and says which lines really changed, so re-indented code and comment edits are judged by their tokens. Any other file, or a hunk it cannot read to a clean end, is judged line by line. Both ways are deterministic and show anything they cannot prove is noise.
+
+- `--keep comments,imports` shows those kinds anyway.
+- `--hide-imports` (which wins over `--keep imports`) drops every import change with no marker, count or collapsed line, also the import lines inside a block that changes code.
+- `--stats` prints the files and changed lines before and after, and which noise hid how many.
+- `diff.generated` in the root `config.yml` (a list of globs, never read from a repo's own file) marks more files as generated. Lockfiles, minified files and a file whose own unchanged `@generated` header sits in its first lines always are.
+
+Under tmux the wheel scrolls the diff viewer and Claude: an app that asked for the mouse gets it, an alternate-screen app (the viewer) gets arrow keys, and any other pane scrolls its history in copy mode.
+
+Claude comes back by itself. When its process exits, the supervisor starts it again with `--continue` (a session you ended with `/exit` stays closed, and quick repeated exits back off), and the focused tab's sidebar reopens a Claude pane that was closed.
+
+**Panel keys.** Click or Enter to activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` refresh, `q` quit. Every button shows its key and the key presses it: `i` the work item, `p` the PR (`u`, `w`, `c` for more), `1`-`9` the apps, `e` the editor, `t` `D` terminal and diff, `C` Cleanup, `y` ready/draft, `m` merge. No button takes a key of the shared table above, so those keys keep their meaning.
+
+The panel reads caches and local app records only. `overbridge top refresh` rebuilds the cache and the panel refreshes it every minute (`r` forces one).
 
 ### Native tools (`ob mcp`)
 
-Agents call overbridge through tools, not through the Bash tool. `ob mcp` is a stdio MCP server (Claude is launched with
-`--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`).
-Each tool is a row of `proto/native-tools.json`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
-the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
-shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
-authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
-`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it). `overbridge native-tools json` prints `proto/native-tools.json`, the hand-edited table (with `proto/mcp-tools.json` for the tool server's hints and examples).
-`overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is
-killed by process group on a timeout, none of which a request/response tool carries.
+Agents call overbridge through tools, not through the Bash tool. `ob mcp` is a stdio MCP server (Claude is launched with `--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`). Each tool is a row of `proto/native-tools.json`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent, the orchestrator, or either).
+
+A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment:
+
+- nothing needs shell quoting (a `'` or backtick in a `send` text or a `start` prompt is just text);
+- the result is the CLI's JSON, compacted;
+- the authority is the Bash call's, so the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
+
+`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it). `overbridge native-tools json` prints `proto/native-tools.json`, the hand-edited table (with `proto/mcp-tools.json` for the tool server's hints and examples). `overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is killed by process group on a timeout, none of which a request/response tool carries.
 
 The guard (workspace and orchestrator) refuses an agent's Bash call of `overbridge` or `ws` that has a tool (also in a chain, a pipe, `bash -c`
 or `timeout`), and names the call: `mcp__overbridge__status {"all":true}`. A command with no tool yet, a form the tool cannot carry (a flag it
@@ -2163,7 +2347,7 @@ native-tools:
 ```
 
 `overbridge native-tools coverage [--hours n]` reads the Bash history: the tools cover 93.9% of the 2,586 `overbridge` calls that could move over
-30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
+30 days (`check` and `shell` were 4,558 more), so `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
 
 ### Binaries
@@ -2200,8 +2384,7 @@ The Stats tab's **errors** view (`v`) lists one row per fingerprint (component, 
 
 ### Bulk GitHub reads (`overbridge gh`)
 
-Agents used to read GitHub one item at a time: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each a
-network round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
+Reading GitHub one item at a time costs one call per item: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each costing a round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
 server's shared cache, and says how old each answer is.
 
 ```nu
@@ -2243,11 +2426,9 @@ While paused, held items are served with the reason on stderr and nothing is cal
 is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
 and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
 
-**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view` or `gh pr checks` in one command (also inside
-`bash -c`) is refused with the exact `overbridge gh` command. A second `gh issue view`, `pr view`, `pr list`, `issue list` or `pr checks` of the same
-kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate
-call is never blocked twice. `gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded.
-State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent and is not nudged: run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`), the bulk reads stay on items and PRs.
+**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view` or `gh pr checks` in one command (also inside `bash -c`) is refused with the exact `overbridge gh` command. A second `gh issue view`, `pr view`, `pr list`, `issue list` or `pr checks` of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
+
+`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent and is not nudged: run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`), the bulk reads stay on items and PRs.
 
 The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
 
@@ -2269,7 +2450,7 @@ gh-bulk:
 
 ### PR context bundle (`overbridge pr context`)
 
-Picking a PR up by hand is a chain of reads: the review threads (with their text, file, line and diff hunk), the review summaries, the
+Picking a PR up by hand takes a chain of reads: the review threads (with their text, file, line and diff hunk), the review summaries, the
 failing checks and their logs, whether the branch is behind or conflicts. `overbridge pr context [repo] [--pr n]` returns all of it in one
 call, from a bundle the server keeps per PR in `<meta>/pr-context/<owner>-<repo>-<n>.json` (0600), and says how old it is.
 
@@ -2280,21 +2461,22 @@ overbridge pr context --full             # whole comment bodies, hunks and log t
 overbridge pr context --fresh            # read GitHub again, whatever the bundle's age
 ```
 
-The bundle holds only unresolved threads (id, author, bot flag, text, path, line, outdated, diff hunk), reviews, the failing checks of the
-newest run per name with the tail of each failing step (up to 6; a log that cannot be read says why), and conflict facts: GitHub's
-`mergeStateStatus`, commits behind and ahead of the base, and the files a merge would conflict in (`git merge-tree` on the server's bare
-clone, by commit id, so no ref has to be current; commits not yet in the clone read as `not measured`).
+The bundle holds:
 
-**Freshness.** A bundle is served for 2 minutes. After that it is served only while the shared item store, having looked at the PR since
-(claimed PRs are read every few seconds), still sees the same head, update time, check state and merge state. A merged or closed PR never
-expires. The agent hook's gh-write and push invalidation drops the bundle at once, and `overbridge pr reply|resolve` read it again in the
-same call. Only `--fresh` always calls GitHub; otherwise GitHub is read only when there is no bundle or it is stale. A rate-limit pause, or a
-failed read, serves the held bundle marked `stale` with the reason. With no server the same read runs once in the CLI and writes the file.
-The bundle also keeps every check of the newest run (name, bucket, link) and the reviews still requested (a Copilot or CodeRabbit run in flight), both read in the same single call. A bundle file of an older version is never read: it is rebuilt.
+- unresolved threads only (id, author, bot flag, text, path, line, outdated, diff hunk);
+- reviews;
+- the failing checks of the newest run per name, with the tail of each failing step (up to 6; a log that cannot be read says why);
+- conflict facts: GitHub's `mergeStateStatus`, commits behind and ahead of the base, and the files a merge would conflict in (`git merge-tree` on the server's bare clone, by commit id, so no ref has to be current; commits not yet in the clone read as `not measured`).
+
+**Freshness.** A bundle is served for 2 minutes. After that it is served only while the shared item store, having looked at the PR since (claimed PRs are read every few seconds), still sees the same head, update time, check state and merge state. A merged or closed PR never expires. The agent hook's gh-write and push invalidation drops the bundle at once, and `overbridge pr reply|resolve` read it again in the same call.
+
+Only `--fresh` always calls GitHub; otherwise GitHub is read only when there is no bundle or it is stale. A rate-limit pause, or a failed read, serves the held bundle marked `stale` with the reason. With no server the same read runs once in the CLI and writes the file. The bundle also keeps every check of the newest run (name, bucket, link) and the reviews still requested (a Copilot or CodeRabbit run in flight), both read in the same single call.
+
+A bundle file of an older version is never read: it is rebuilt.
 
 #### `overbridge pr status`
 
-`overbridge pr status [repo] [--pr n] [--fresh]` (tool `pr_status`) is the short form for deciding what to do next. It prints one JSON line built from the same bundle, so it costs no GitHub call of its own (`--fresh` reads GitHub again, as in `pr context`):
+`overbridge pr status [repo] [--pr n] [--fresh]` (tool `pr_status`) is the short form for deciding what to do next. It prints one JSON line built from the same bundle, so it makes no GitHub call of its own (`--fresh` reads GitHub again, as in `pr context`):
 
 - `base`: ref, `behind`, `ahead`, `conflicts` and the conflicting `files`; `mergeStateStatus`; `pushed` (this worktree's HEAD is the PR's head; `null` when the worktree is not on the PR's branch).
 - `checks`: `rollup`; `failed` (name, class `fail`|`infra`|`cancel`, link, a 12-line `logTail`, `rerunsLeft` of the 2-rerun budget); `gates` (checks matching `ci.gates`); `pending`; `passed`.
@@ -2310,7 +2492,7 @@ After a Bash command that only reads part of a file (`cat`, `head`, `tail` or `s
 
 When a `Read` fails because the file is missing, the hook adds a hint as context: the same tail under one of the workspace's repos, a relative path resolved under the repo folders, the closest file name in the nearest folder that exists, and a note when the path is outside the workspace. History records the failure as `error: not found (<cause>)` with the cause `relative`, `outside workspace`, `no directory`, `near name` or `gone` (never the path), so `overbridge history --by failures` shows which cause dominates. Set `OVERBRIDGE_NO_MISSING_HINT` in the environment to turn the hint off (the history class stays).
 
-A REPL script that makes `CHAIN_AT` (30) Bash calls, failed ones included, gets one line of context from the same hook, after the last of them: a loop of Bash calls pays a process and a hook round trip each, and `gh_issues`, `item_brief`, `pr_status` or `status` (`all: true`) answer the same question in one call. It names them with an example call, is advice only and fires once per REPL call. A new prompt, a Stop or the end of the REPL call closes the count; state is `<meta>/repl-chain/<ws>.chain` (one byte per call) and `.advised`. Set `OVERBRIDGE_NO_REPL_CHAIN_NUDGE` in the environment to turn it off.
+A REPL script that makes `CHAIN_AT` (30) Bash calls, failed ones included, gets one line of context from the same hook after the last of them. The line names `gh_issues`, `item_brief`, `pr_status` and `status` (`all: true`) with an example call, because one of them answers in one call what a loop of Bash calls pays a process and a hook round trip each for. It is advice only and fires once per REPL call. A new prompt, a Stop or the end of the REPL call closes the count; state is `<meta>/repl-chain/<ws>.chain` (one byte per call) and `.advised`. Set `OVERBRIDGE_NO_REPL_CHAIN_NUDGE` in the environment to turn it off.
 
 ### The server
 
@@ -2339,8 +2521,34 @@ writer, not a dependency for drawing.
 - **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
   removes only the files that are still its own.
-- **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`: it samples the usage of each workspace (not an orchestration tab, the session or the server). A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: cargo, nx, ng, ngc, tsc, bundlers, test runners; a `just` recipe is not one by itself, the build tools under it are) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing. The workspace's agent is then told, through its inbox, not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`. Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
-- **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first: (1) **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none); (2) **pause**: the worst tree's workspace is paused politely: its checks and apps are stopped, a handoff is written, its tab is closed (so its agent and subagents end) and it is iceboxed with reason `paused`. Only a workspace with nothing unsaved is paused, and only from inside the multiplexer session; anything else goes straight to the next step. An idle agent (no turn in progress) is paused before a busy workspace, lowest class and biggest first, even with no heavy tree of its own. `machine.pause: false` skips this step. An idle pause has no `sleep-max-seconds` cap: it thaws on calm, and one still paused after `pause-die-seconds` (3600; 0 never) is removed, since it holds nothing unsaved and its branch is pushed (the watch recreates it if a PR needs it; a merged PR's workspace is removed by the merged-PR sweep as usual). A paused workspace is thawed by the loop, one per calm step after any sleeper (a workspace you thawed or froze yourself is left alone), and a busy workspace's pause also ends after `sleep-max-seconds`; (3) **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step; (4) **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal). Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by priority class (lowest first), then a check, lint, test or benchmark before another build tool before any other tree, then the biggest by the scarce resource, then the shortest running (least work lost). A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
+- **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`, which samples the usage of each workspace (not an orchestration tab, the session or the server).
+
+  A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: cargo, nx, ng, ngc, tsc, bundlers, test runners; a `just` recipe is not one by itself, the build tools under it are) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing.
+
+  The workspace's agent is then told, through its inbox, not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`.
+
+  Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard.
+
+  `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
+- **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first:
+
+  1. **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none).
+  2. **pause**: the worst tree's workspace is paused politely: its checks and apps are stopped, a handoff is written, its tab is closed (so its agent and subagents end) and it is iceboxed with reason `paused`. Only a workspace with nothing unsaved is paused, and only from inside the multiplexer session; anything else goes straight to the next step. An idle agent (no turn in progress) is paused before a busy workspace, lowest class and biggest first, even with no heavy tree of its own. `machine.pause: false` skips this step. An idle pause has no `sleep-max-seconds` cap: it thaws on calm, and one still paused after `pause-die-seconds` (3600; 0 never) is removed, since it holds nothing unsaved and its branch is pushed (the watch recreates it if a PR needs it; a merged PR's workspace is removed by the merged-PR sweep as usual). A paused workspace is thawed by the loop, one per calm step after any sleeper (a workspace you thawed or froze yourself is left alone), and a busy workspace's pause also ends after `sleep-max-seconds`.
+  3. **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step.
+  4. **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal).
+
+  Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by:
+
+  1. priority class, lowest first;
+  2. a check, lint, test or benchmark, then another build tool, then any other tree;
+  3. the biggest by the scarce resource;
+  4. the shortest running (least work lost).
+
+  A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched.
+
+  Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep.
+
+  Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its
   workspace. A folder holds a workspace when it has a worktree, `.claude`, or `.agents`. A folder that such a process
@@ -2371,8 +2579,7 @@ Every review finding is kept with its source, reviewer, file and line, severity 
 
 ## Extending
 
-overbridge can be extended without a fork. A team or a person can add commands, keep their own settings, and
-set up repos they can't commit to.
+A team or a person can extend overbridge without a fork: add commands, keep their own settings, and set up repos they can't commit to.
 
 - **Commands**: `overbridge <name>` runs the first `overbridge-<name>` executable on PATH when `<name>` is not a
   built-in command, the way git runs `git-<name>`. It gets the arguments as given and its exit code is passed on.
