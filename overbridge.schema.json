@@ -271,7 +271,7 @@
           }
         },
         "close-fully": {
-          "description": "Never partially close an item: a PR always closes it (`Closes #N`, or the Jira transition), and each item the PR leaves unmet becomes a new follow-up ticket listed in the PR body, so no PR leaves its item open. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role. Resolution order: this repo, then owner, then root defaults, then the role default.",
+          "description": "Never partially close an item: a PR always closes it (`Closes #N`, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body, so no PR leaves its item open. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role. Resolution order: this repo, then owner, then root defaults, then the role default.",
           "type": "boolean"
         }
       }

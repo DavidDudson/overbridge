@@ -27,7 +27,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - Include a line only if it changes the review. Drop it otherwise: no "None", "N/A" or empty label.
 - Aim for under 15 visible lines, not counting tables and images.
 - Never write "gap" in a title or body. Name the missing test, behaviour or follow-up.
-- The body never lists unfinished work or untested behaviour, and never mentions manual testing. Those go in the chat report (`check.md`).
+- The body never lists unfinished work or untested behaviour, and never mentions manual testing. Those go in the chat report (`check.md`). The one exception is the unfiled follow-up drafts of an unattended close-fully run (ship-pr, "Close fully").
 - Never name a personal tool, skill, agent or review panel. Write the outcome ("covered by `Foo.spec.ts`").
 - Strip every `<…>` placeholder before publishing.
 
@@ -52,7 +52,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 | dependencies | Dependencies block |
 | `docs`, `chore`, `test`, `ci` | none |
 
-A PR that changes visible UI carries screenshots and one that changes a manifest or lockfile carries the Dependencies block, whatever its type.
+A PR that changes visible UI carries screenshots and one that changes a manifest or lockfile carries the Dependencies block, whatever its type. Performance work carries the Performance table, whatever its type.
 
 ### Screenshots
 
@@ -87,7 +87,7 @@ A PR that changes visible UI carries screenshots and one that changes a manifest
 
 ### Acceptance criteria
 
-The table lives on its own page, not in the body. Publish it as a private artifact with the session's artifact tool and link it. With no artifact tool or no criteria, leave the link out and say so in the chat summary.
+The table lives on its own page, not in the body. Publish it as a private artifact with the session's artifact tool and link it. With no artifact tool or no criteria, leave the link out and say so in the chat summary. The page starts private: tell the user in the summary to share it with reviewers.
 
 | # | AC | Tested by |
 | --- | --- | --- |
@@ -116,6 +116,8 @@ The table lives on its own page, not in the body. Publish it as a private artifa
 
 </details>
 ```
+
+A PR from `update-library` embeds that skill's filled template as it stands, checklists and criteria included, and has no criteria page.
 
 Keep a blank line after `<summary>` and before `</details>`. Per dependency:
 
