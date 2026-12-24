@@ -400,9 +400,16 @@ pub fn adopt_all(dir: &Path) -> Vec<(String, Spawned)> {
 /// A holder's files in a holders folder, not yet asked whether it still runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
-    /// The session it holds.
-    pub id: String,
+    id: String,
     stem: String,
+}
+
+impl Listed {
+    /// The session it holds.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
 }
 
 /// The holders `dir` names, without connecting to any.

@@ -129,7 +129,7 @@ impl SessionHandle {
             return Vec::new();
         };
         let mut held = ob_pty::holder::listed(dir);
-        held.sort_by(|left, right| left.id.cmp(&right.id));
+        held.sort_by(|left, right| left.id().cmp(right.id()));
         if !held.is_empty() {
             self.restore.send_replace(Some(progress(&held, 0)));
         }
@@ -145,7 +145,7 @@ impl SessionHandle {
         let mut taken = 0_usize;
         for (index, holder) in held.iter().enumerate() {
             if ob_pty::holder::adopt(dir, holder)
-                .is_some_and(|spawned| self.take_over(dir, &holder.id, spawned))
+                .is_some_and(|spawned| self.take_over(dir, holder.id(), spawned))
             {
                 taken = taken.saturating_add(1);
             }
@@ -250,7 +250,7 @@ impl SessionHandle {
 fn progress(held: &[Listed], done: usize) -> Restore {
     let agents = |from: &[Listed]| -> Vec<String> {
         from.iter()
-            .filter_map(|holder| holder.id.strip_prefix(AGENT_PREFIX))
+            .filter_map(|holder| holder.id().strip_prefix(AGENT_PREFIX))
             .map(str::to_owned)
             .collect()
     };
@@ -924,7 +924,7 @@ mod tests {
         let waited = tokio::time::timeout(Duration::ZERO, handle.restored()).await;
         assert!(waited.is_err(), "a request waits for the take-over");
 
-        let seen = std::sync::Mutex::new(Vec::new());
+        let seen = Mutex::new(Vec::new());
         handle.restore_held(&held, || seen.lock().unwrap().push(handle.restoring()));
 
         let done = Some(Restore {
