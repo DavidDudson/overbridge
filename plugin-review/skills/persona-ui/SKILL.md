@@ -55,7 +55,7 @@ Read the repo's linter config first (`eslint-plugin-jsx-a11y`, `eslint-plugin-vu
 ### Focus
 
 15. **No visible focus (Change Requested in the shared component library; Nit in app code).** `outline: none` with no `:focus-visible` replacement; a ring on `:focus` that also shows on click; a `focus:ring` with no transparent outline fallback for forced-colours mode; a compound control (input with an inline button) with no `focus-within` style. Row actions revealed by `opacity-0 group-hover:opacity-100` also need `group-focus-within:opacity-100`.
-16. **Partial focus-style sweep (Change Requested).** When a PR changes focus treatment for a theme or the whole library, list every keyboard-focusable element in the library (buttons, links, router links, triggers, collapsible headers), including inline classes in component files. Flag any with their own style or none. Each belongs in the repo's focus test table, if any, so a missed control fails a test.
+16. **Partial focus-style sweep (Change Requested).** When a PR changes focus treatment for a theme or the whole library, list every keyboard-focusable element in the library (buttons, links, router links, triggers, collapsible headers), including inline classes in component files. Flag any that keep their own style or have none. Each belongs in the repo's focus test table, if any, so a missed control fails a test.
 17. **Sticky element covers the focused control (Nit).** A sticky header, footer or save bar with no `scroll-padding` on the scroll container.
 
 ### Form markup

@@ -71,7 +71,7 @@ Read [references/migrations.md](references/migrations.md) when the diff has a mi
 
 ### Native queries
 
-32. **Native-query sort allowlist values are raw SQL column names (Nit).** A native-query endpoint's sort allowlist values go into `ORDER BY` with no entity translation, so they must be SQL column names (`create_date`), not ORM attribute names (`createDate`).
+32. **Native-query sort allowlist values are raw SQL column names (Nit).** Values of a native-query endpoint's sort allowlist that go into `ORDER BY` with no entity translation must be SQL column names (`create_date`), not ORM attribute names (`createDate`).
 
 ## Out of lane: do NOT report
 
