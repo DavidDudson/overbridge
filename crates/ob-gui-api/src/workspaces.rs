@@ -470,6 +470,15 @@ impl Workspaces {
         })?;
         let name = card.ws.clone();
 
+        self.open(&name)
+    }
+
+    /// Select `name` and open it as a tab; `None` (nothing changes) when no card has that name. One in a folded block
+    /// opens with the block's head selected.
+    pub fn open(&mut self, name: &str) -> Option<&str> {
+        let card = self.card(name)?;
+        let name = card.ws.clone();
+
         self.selected = Some(self.stop_for(card));
         if !self.tabs.contains(&name) {
             self.tabs.push(name.clone());
@@ -715,6 +724,21 @@ mod tests {
         list.replace(vec![card("x")]);
         assert_eq!(selected(&list), Some("x"));
         assert_eq!(list.focused(), None);
+    }
+
+    #[test]
+    fn open_by_name_focuses_that_card_and_an_unknown_name_changes_nothing() {
+        let mut list = Workspaces::new(vec![card("a"), card("b")]);
+
+        assert_eq!(list.open("b"), Some("b"));
+        let opened = list.clone();
+        assert_eq!(list.open("gone"), None);
+
+        assert_eq!(list, opened);
+        assert_eq!(
+            (selected(&list), list.tabs()),
+            (Some("b"), &["b".to_owned()][..])
+        );
     }
 
     #[test]

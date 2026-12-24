@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClickEvent, ClipboardItem, Context, Div, FocusHandle, FontFeatures,
-    IntoElement, KeyDownEvent, Render, ScrollHandle, Stateful, Task, WeakEntity, Window, div, px,
-    rgb,
+    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
+    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, Stateful,
+    Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
@@ -21,6 +21,7 @@ use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
+use crate::changes::Change;
 use crate::chords::{
     TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume, is_toggle_diff,
     is_toggle_perf, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
@@ -36,6 +37,7 @@ use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::palette_view::{self, PAD};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
@@ -53,6 +55,9 @@ use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
+/// Where the notices sit, from the window's right and bottom edges, so they clear the composer.
+const NOTICES_RIGHT: f32 = 12.0;
+const NOTICES_BOTTOM: f32 = 68.0;
 /// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -149,6 +154,10 @@ pub(crate) struct Shell {
     actions: Actions,
     /// A line under the workspace list: a prompt for the next key, or why an action failed.
     notice: Option<String>,
+    /// The notices of workspaces that changed, over the window.
+    notices: Entity<NoticeStack>,
+    /// Runs a notice's Go there.
+    _chosen: Subscription,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -200,7 +209,8 @@ impl Shell {
         launch: Launch,
         controller: Controller,
         focus: FocusHandle,
-        cx: &Context<'_, Self>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
@@ -235,7 +245,13 @@ impl Shell {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
+        let notices = cx.new(|cx| NoticeStack::new(&launch.theme, cx));
+        let chosen = cx.subscribe_in(&notices, window, |shell, _, Chosen(ws), window, cx| {
+            shell.go_to(ws, window, cx);
+        });
         Self {
+            notices,
+            _chosen: chosen,
             list_state: launch.settings.sock.as_ref().map_or_else(
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
@@ -1001,12 +1017,44 @@ impl Shell {
         }
     }
 
+    /// Posts and drops the notices `changes` ask for.
+    fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
+        if changes.is_empty() {
+            return;
+        }
+        self.notices.update(cx, |notices, cx| {
+            for change in changes {
+                match change {
+                    Change::Post(notice) => notices.post(notice, cx),
+                    Change::Clear(ws) => notices.clear(&ws, cx),
+                }
+            }
+        });
+    }
+
+    /// Opens the tab of `ws` and hands it the keyboard, as the next-waiting chord does.
+    fn go_to(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.controller.open_workspace(ws) {
+            return;
+        }
+        // Whatever covers the tab would hide the pane the keyboard goes to.
+        self.overlay = Overlay::None;
+        self.diff_open.remove(ws);
+        self.diff_error = None;
+        self.focus_top(false);
+        self.focus_turns(false);
+        self.sync_top(cx);
+        self.focus_tab(window, cx);
+        cx.notify();
+    }
+
     /// Takes in a sidebar body, and redraws when a card changed.
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
-        let changed = self
+        let (changed, notices) = self
             .controller
             .apply_sidebar(body)
             .map_err(|error| format!("bad workspace list: {error}"))?;
+        self.tell(notices, cx);
         if changed {
             cx.notify();
         }
@@ -1044,6 +1092,25 @@ impl Shell {
             .map(|palette| palette_view::view(palette, &self.theme))
     }
 
+    /// The line under the workspace list.
+    fn list_note(&self) -> Option<Div> {
+        self.notice.as_ref().map(|message| {
+            div()
+                .px(px(PAD))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .child(message.clone())
+        })
+    }
+
+    /// The notices, over the panes and under the gallery and the palette.
+    fn notices_layer(&self) -> Div {
+        div()
+            .absolute()
+            .right(px(NOTICES_RIGHT))
+            .bottom(px(NOTICES_BOTTOM))
+            .child(self.notices.clone())
+    }
+
     /// The gallery over the whole window while it is open.
     fn gallery_layer(&self) -> Option<Stateful<Div>> {
         self.gallery.then(|| {
@@ -1071,6 +1138,8 @@ impl Shell {
         self.diffs.set_theme(theme.clone());
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
+        self.notices
+            .update(cx, |notices, _| notices.set_theme(theme.clone()));
         self.theme = theme;
         cx.notify();
     }
@@ -1085,6 +1154,7 @@ impl Shell {
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
+            self.controller.forget_states();
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
                 format!("scenario: {}", scenario.name())
@@ -1486,12 +1556,7 @@ impl Shell {
                             .text_color(rgb(self.theme.color(Token::InkBright).hex()))
                             .child(format!("new workspace <repo> <id>: {line}_"))
                     }))
-                    .children(self.notice.as_ref().map(|message| {
-                        div()
-                            .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                            .child(message.clone())
-                    })),
+                    .children(self.list_note()),
             )
             .child(
                 div()
@@ -1514,6 +1579,7 @@ impl Shell {
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
+            .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.palette_layer())
             .into_any_element()
