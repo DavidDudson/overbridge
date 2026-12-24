@@ -1,10 +1,12 @@
 //! The sidebar the window shows: ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, Ci, Claim, Command, ContextUse, Face, LimitWindow, Priority, Progress,
-    ServerFacts, Target,
+    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitWindow, Priority,
+    Progress, ServerFacts, Target,
 };
-use ob_proto::gui::{Prs, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top};
+use ob_proto::gui::{
+    Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
+};
 use std::collections::BTreeMap;
 
 use ob_state::{Block, Group, Rank, natural, order};
@@ -447,6 +449,7 @@ fn face(row: &SidebarRow) -> Face {
     Face {
         title: row.title.clone(),
         item: row.item.clone(),
+        item_url: row.item_url.clone(),
         priority: row.priority.as_ref().map(|found| Priority {
             name: found.name.clone(),
             icon: found.icon.clone(),
@@ -472,28 +475,55 @@ fn face(row: &SidebarRow) -> Face {
                 closed: found.closed,
             }),
         errors: row.turn.as_ref().and_then(|turn| turn.errors).unwrap_or(0),
+        turn: row.turn.as_ref().map(|turn| LastTurn {
+            ms: turn
+                .ended_at
+                .zip(turn.started_at)
+                .map(|(end, start)| end.saturating_sub(start)),
+            edits: turn.edits.unwrap_or(0),
+        }),
+        inbox: row.inbox_unread.unwrap_or(0),
+        tools: row.recent_tools.iter().map(tool_line).collect(),
+    }
+}
+
+/// A tool call as one line: a shell call by what it ran, any other by its name.
+fn tool_line(call: &RecentTool) -> String {
+    let verb = if call.tool == "Bash" {
+        "run".to_owned()
+    } else {
+        call.tool.to_lowercase()
+    };
+
+    match &call.label {
+        Some(label) => format!("{verb}  {label}"),
+        None => verb,
     }
 }
 
 fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
-    let ci = claim.pr.and_then(|number| {
+    let listed = claim.pr.and_then(|number| {
         prs?.rows
             .iter()
             .find(|row| row.repo == claim.repo && row.number == number)
-            .and_then(|row| row.ci.as_deref())
-            .and_then(Ci::from_name)
     });
+    let ci = claim
+        .ci
+        .as_deref()
+        .or_else(|| listed.and_then(|row| row.ci.as_deref()))
+        .and_then(Ci::from_name);
     Claim {
         repo: claim.repo.clone(),
         branch: claim.branch.clone(),
         pr: claim.pr,
         ci,
+        failing: claim.failing.clone(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Ci, ContextUse, Face, Priority, Progress};
+    use ob_gui_api::{Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress};
     use ob_gui_api::{Command, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
@@ -617,7 +647,7 @@ mod tests {
         assert_eq!(tasks, [Some("1 left · AC 0/1"), None]);
         let first = list.first().and_then(|card| card.claims.first());
         assert_eq!(first.map(|claim| claim.pr), Some(Some(7)));
-        assert_eq!(first.map(|claim| claim.ci), Some(None));
+        assert_eq!(first.map(|claim| claim.ci), Some(Some(Ci::Failing)));
         Ok(())
     }
 
@@ -634,6 +664,7 @@ mod tests {
             Some(Face {
                 title: Some("add x".to_owned()),
                 item: Some("#1".to_owned()),
+                item_url: Some("https://github.com/acme/app/issues/1".to_owned()),
                 priority: Some(Priority {
                     name: "normal".to_owned(),
                     icon: "P".to_owned(),
@@ -642,6 +673,12 @@ mod tests {
                     pct: 62,
                     compacted: false,
                 }),
+                turn: Some(LastTurn {
+                    ms: Some(3_000),
+                    edits: 3,
+                }),
+                inbox: 2,
+                tools: vec!["run  cargo clippy".to_owned(), "edit".to_owned()],
                 ..Face::default()
             })
         );

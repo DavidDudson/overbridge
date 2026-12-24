@@ -32,6 +32,8 @@ pub(crate) enum Outcome {
     Act(ActionCall),
     /// A line to show the user, such as a prompt for the next key.
     Notice(String),
+    /// A web address the shell opens in the browser.
+    Link(String),
     /// Open an editor on this workspace's folder.
     Editor(String),
     /// Open the pull request of this workspace in the browser.
@@ -98,6 +100,23 @@ pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 /// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 
+/// Whether the last key moved the cursor, so the card under it shows its hover card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Peek {
+    Off,
+    OnCursor,
+}
+
+impl Peek {
+    const fn after(action: Action) -> Self {
+        if action.step().is_some() {
+            Self::OnCursor
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// How many work items the empty screen offers, each on its number key.
 const SUGGESTED: usize = 3;
 
@@ -112,6 +131,7 @@ pub(crate) struct Controller {
     states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
+    peek: Peek,
     /// What the decorators said of the held card when it was held.
     held_decor: Option<RowDecor>,
     arrangement: Arrangement,
@@ -151,6 +171,7 @@ impl Controller {
             latest: Vec::new(),
             states: States::default(),
             held: None,
+            peek: Peek::Off,
             held_decor: None,
             arrangement: Arrangement::default(),
             decorations: Decorations::default(),
@@ -194,6 +215,7 @@ impl Controller {
         self.release();
         // the rail has no place for the prompt, which would go on taking every key
         self.prompt = None;
+        self.peek = Peek::Off;
         self.column = match self.column {
             Column::List => Column::Rail,
             Column::Rail => Column::List,
@@ -318,13 +340,13 @@ impl Controller {
         }
     }
 
-    /// The pointer came onto the card of `ws` (`over`) or left it. Returns whether the list changed.
+    /// The pointer came onto the card of `ws` (`over`) or left it. Returns whether the window has to be drawn again.
     pub(crate) fn hover(&mut self, ws: &str, over: bool) -> bool {
         let holding = self.held.as_ref().is_some_and(|held| held.ws == ws);
         if over == holding {
             return false;
         }
-        let before = self.workspaces.clone();
+        self.peek = Peek::Off;
 
         if over {
             self.held = self
@@ -339,7 +361,25 @@ impl Controller {
         }
         self.arrange();
 
-        before != self.workspaces
+        true
+    }
+
+    /// The list lost the keyboard: its cursor shows no hover card until it moves again.
+    pub(crate) const fn stop_peeking(&mut self) {
+        self.peek = Peek::Off;
+    }
+
+    /// The workspace whose hover card shows: the one under the pointer, else the one the cursor was just moved to while
+    /// the list has the `keyboard`.
+    pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
+        self.held
+            .as_ref()
+            .or_else(|| {
+                self.workspaces
+                    .selected()
+                    .filter(|_| keyboard && self.peek == Peek::OnCursor)
+            })
+            .map(|card| card.ws.as_str())
     }
 
     /// Opens or folds `block`, as a click on its head does.
@@ -537,14 +577,22 @@ impl Controller {
         }
     }
 
-    fn run(&mut self, action: Action) -> Outcome {
-        // a list key must never act on a selection the rail does not show: the first one only brings the list back
-        if self.collapsed() && !matches!(action, Action::New | Action::Quit) {
+    /// Whether `action` only brought the list back: a list key must never act on a selection the rail does not show.
+    fn expand_for(&mut self, action: Action) -> bool {
+        let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
+        if hidden {
             self.toggle_sidebar();
+        } else {
+            self.column = Column::List;
+        }
+        hidden
+    }
 
+    fn run(&mut self, action: Action) -> Outcome {
+        if self.expand_for(action) {
             return Outcome::Idle;
         }
-        self.column = Column::List;
+        self.peek = Peek::after(action);
         if let Some(step) = action.step() {
             self.workspaces.select(step);
             return Outcome::Idle;
@@ -557,6 +605,8 @@ impl Controller {
             self.workspaces.toggle_fold();
         } else if action == Action::Enter {
             self.workspaces.open_selected();
+        } else if action == Action::Item {
+            return self.open_item();
         } else if action == Action::New {
             self.prompt = Some(String::new());
         } else if action == Action::Quit {
@@ -575,6 +625,24 @@ impl Controller {
             self.change_view(action);
         }
         Outcome::Idle
+    }
+
+    /// Opens the item of the card whose hover card shows, else of the selected one; web addresses only.
+    fn open_item(&self) -> Outcome {
+        let card = self
+            .peek(true)
+            .and_then(|ws| self.workspaces.cards().iter().find(|card| card.ws == ws))
+            .or_else(|| self.workspaces.selected());
+        let Some(card) = card else {
+            return Outcome::Idle;
+        };
+        let url = card.face.item_url.as_deref();
+
+        url.filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+            .map_or_else(
+                || Outcome::Notice(format!("no item link for {}", card.ws)),
+                |url| Outcome::Link(url.to_owned()),
+            )
     }
 
     /// Runs `action` on the card of `ws`, as its key does on the selected card.
@@ -753,6 +821,32 @@ mod tests {
             press(&mut controller, "c", Modifiers::CTRL, None),
             Outcome::Quit
         );
+    }
+
+    #[test]
+    fn i_opens_the_item_of_the_shown_card_and_only_a_web_address() -> Result<(), String> {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        controller.apply_sidebar(&read(&[("a", "waiting-for-input")]))?;
+        press(&mut controller, "g", Modifiers::NONE, None);
+        let web = press(&mut controller, "i", Modifiers::NONE, None);
+        let cases = [None, Some("file:///etc/passwd")];
+        let refused = cases.map(|url| {
+            let mut card = self::controller().workspaces().cards().first().cloned()?;
+            card.face.item_url = url.map(str::to_owned);
+            let mut other = Controller::new(Workspaces::new(vec![card]), Vec::new(), true);
+
+            Some(press(&mut other, "i", Modifiers::NONE, None))
+        });
+        let none = Some(Outcome::Notice("no item link for a".to_owned()));
+
+        assert_eq!(
+            (web, refused),
+            (
+                Outcome::Link("https://github.com/acme/app/issues/1".to_owned()),
+                [none.clone(), none]
+            )
+        );
+        Ok(())
     }
 
     #[test]
@@ -1004,13 +1098,31 @@ mod tests {
         let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
 
-        assert_eq!(controller.hover("b", true), false);
+        assert_eq!(controller.hover("b", true), true);
+        assert_eq!(controller.peek(false), Some("b"));
         controller.apply_sidebar(&read(&after))?;
         assert_eq!(placed(&controller), before);
 
         assert_eq!(controller.hover("b", false), true);
         assert_eq!(placed(&controller), [after[1], after[0]]);
         Ok(())
+    }
+
+    #[test]
+    fn the_hover_card_follows_the_cursor_only_after_a_move_and_with_the_keyboard() {
+        let mut controller = controller();
+        let at_start = controller.peek(true).map(str::to_owned);
+        press(&mut controller, "j", Modifiers::NONE, None);
+        let moved = (
+            controller.peek(true).map(str::to_owned),
+            controller.peek(false).map(str::to_owned),
+        );
+        controller.stop_peeking();
+
+        assert_eq!(
+            (at_start, moved, controller.peek(true)),
+            (None, (Some("b".to_owned()), None), None)
+        );
     }
 
     #[test]

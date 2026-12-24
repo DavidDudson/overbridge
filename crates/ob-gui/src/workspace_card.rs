@@ -28,9 +28,9 @@ const PRIORITIES: [(&str, Lucide, bool); 6] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PriorityMark {
-    icon: Lucide,
-    ink: Token,
-    name: String,
+    pub(crate) icon: Lucide,
+    pub(crate) ink: Token,
+    pub(crate) name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +72,7 @@ fn plate_of(card: &Card) -> PlateState {
     }
 }
 
-fn priority_of(priority: &Priority) -> PriorityMark {
+pub(crate) fn priority_of(priority: &Priority) -> PriorityMark {
     let (icon, strong) = PRIORITIES
         .iter()
         .find(|(name, ..)| name.eq_ignore_ascii_case(&priority.name))
@@ -178,7 +178,7 @@ impl CardLook {
     }
 }
 
-const fn segment_token(segment: Segment) -> Token {
+pub(crate) const fn segment_token(segment: Segment) -> Token {
     match segment {
         Segment::NotReached => Token::Line,
         Segment::Done => Token::StatusDone,
