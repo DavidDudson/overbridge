@@ -79,7 +79,7 @@ const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
-const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args"];
+const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
 const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully"];
 const REVIEW_KEYS: &[&str] = &[
@@ -550,6 +550,35 @@ fn check_changed(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     if let Some(args) = test_args {
         put_in(config, &["checkChanged", "testArgs"], json!(args));
     }
+    cargo_commands(pred, changed, config);
+}
+
+/// `check-changed.cargo`: commands by target name, each holding `{packages}`.
+fn cargo_commands(pred: &mut Problems, changed: &Obj, config: &mut Value) {
+    let Some(val) = def(changed, "cargo") else {
+        return;
+    };
+    let Value::Object(commands) = val else {
+        pred.add(
+            "check-changed.cargo",
+            "expected a mapping of target to command",
+        );
+
+        return;
+    };
+
+    for (target, command) in commands {
+        if !command
+            .as_str()
+            .is_some_and(|text| text.contains("{packages}"))
+        {
+            pred.add(
+                &format!("check-changed.cargo.{target}"),
+                "expected a command with {packages} in it",
+            );
+        }
+    }
+    put_in(config, &["checkChanged", "cargo"], val.clone());
 }
 
 fn check_assertions(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {

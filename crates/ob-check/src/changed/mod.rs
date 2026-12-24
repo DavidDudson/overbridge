@@ -1,10 +1,15 @@
 //! `overbridge check <repo> --changed`: work out what the branch changed, run the repo's lint, typecheck and test targets for it,
 //! run every one to the end even after a failure, and print one summary.
 //!
-//! A repo with Nx gets one check per changed project and target (or, with `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as its own check. The port of `src/check-changed.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
+//! A repo with Nx gets one check per changed project and target (or, with `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as its own check, and a target with a `check-changed.cargo` command is scoped to the packages the changes reach. The port of `src/check-changed.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
 
 mod ansi;
+mod cargo;
 pub(crate) mod summary;
+
+#[cfg(test)]
+#[path = "cargo_tests.rs"]
+mod cargo_tests;
 
 #[cfg(test)]
 #[path = "tests.rs"]
@@ -43,6 +48,10 @@ pub(crate) struct ChangedPlan {
     pub(crate) split: Option<bool>,
     /// Nx, split: words added to a `test` target; `{base}` is the plan's base ref.
     pub(crate) test_args: Option<Vec<String>>,
+    /// Without Nx: commands by target that take `{packages}`.
+    pub(crate) cargo: BTreeMap<String, String>,
+    /// The files changed since the merge base with `base`; `None` when git could not say.
+    pub(crate) changed: Option<Vec<String>>,
 }
 
 /// One queued check with its output captured.
@@ -414,20 +423,78 @@ fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     }
 }
 
+/// How much of the Cargo workspace the plan's changes reach, saying why when it is everything.
+fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
+    let reach = match plan.changed.as_deref() {
+        None => cargo::Reach::All(format!(
+            "git could not list the changes since {}",
+            plan.base
+        )),
+        Some([]) => cargo::Reach::Nothing,
+        Some(changed) => {
+            let cmd = cargo::METADATA.map(str::to_owned);
+            let listed = deps.step(&cmd, StepKind::List);
+
+            if listed.code == 0 {
+                cargo::reach(&listed.output, changed)
+            } else {
+                cargo::Reach::All(format!("`cargo metadata` exited {}", listed.code))
+            }
+        }
+    };
+
+    if let cargo::Reach::All(why) = &reach {
+        say(deps, &format!("running every package: {why}"));
+    }
+
+    reach
+}
+
+/// The command of each target that has one; a Cargo target with nothing changed has none.
+fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String)>, bool) {
+    let scoped = plan
+        .targets
+        .iter()
+        .any(|target| plan.cargo.contains_key(target));
+    let reach = scoped.then(|| cargo_reach(plan, deps));
+    let mut planned = Vec::new();
+    let mut unchanged = false;
+
+    for target in &plan.targets {
+        let configured = plan.commands.get(target).filter(|text| !text.is_empty());
+        let Some((template, reach)) = plan.cargo.get(target).zip(reach.as_ref()) else {
+            match configured {
+                Some(command) => planned.push((target.clone(), command.clone())),
+                None => say(
+                    deps,
+                    &format!("{} has no `commands.{target}`; skipped", plan.repo),
+                ),
+            }
+            continue;
+        };
+
+        if let Some(command) = cargo::command(template, reach, configured.map(String::as_str)) {
+            planned.push((target.clone(), command));
+        } else {
+            unchanged = true;
+            say(
+                deps,
+                &format!("nothing changed since {}; `{target}` skipped", plan.base),
+            );
+        }
+    }
+
+    (planned, unchanged)
+}
+
 fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
+    let (planned, unchanged) = planned_commands(plan, deps);
     let mut rows: Vec<Row> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
     let mut rerun: Vec<String> = Vec::new();
     let mut total = 0_i64;
 
-    for target in &plan.targets {
-        let Some(command) = plan.commands.get(target).filter(|text| !text.is_empty()) else {
-            say(
-                deps,
-                &format!("{} has no `commands.{target}`; skipped", plan.repo),
-            );
-            continue;
-        };
+    for (target, command) in &planned {
         let words = match split_command(command) {
             Ok(mut segments) if segments.len() == 1 => segments.pop(),
             Ok(_) | Err(_) => None,
@@ -449,6 +516,9 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
             rerun.push(command.clone());
             failures.extend(step_failures(&plan.repo, target, outcome, &result.output));
         }
+    }
+    if rows.is_empty() && unchanged {
+        return exit_only(0);
     }
     if rows.is_empty() {
         say(

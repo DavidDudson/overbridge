@@ -277,12 +277,13 @@
       }
     },
     "check-changed": {
-      "description": "How `overbridge check --changed` runs an Nx repo.",
+      "description": "How `overbridge check --changed` runs a repo.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "split": { "description": "Run each changed project and target as its own check (default true); false is one nx run-many over all of them.", "type": "boolean" },
-        "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } }
+        "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } },
+        "cargo": { "description": "Without Nx: commands by target name, run over only the Cargo packages the branch reaches. {packages} becomes their -p flags; when a change is outside every package, commands.<target> runs, else the command with --workspace.", "type": "object", "additionalProperties": { "type": "string", "pattern": "\\{packages\\}" } }
       }
     },
     "check-inputs": {

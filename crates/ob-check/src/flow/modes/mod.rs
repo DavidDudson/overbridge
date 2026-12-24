@@ -1,6 +1,7 @@
 //! The mode runs of `check`: `--assertions`, `--changed`, `--pre-commit` and `--graph-build`.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -236,6 +237,45 @@ fn graph(
     Exit::Code(graph_build(&build, &steps))
 }
 
+/// The strings of the object at `pointer`, by name.
+fn string_map(config: &Value, pointer: &str) -> BTreeMap<String, String> {
+    config
+        .pointer(pointer)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, word)| word.as_str().map(|word| (key.clone(), word.to_owned())))
+        .collect()
+}
+
+/// The files that differ from the merge base with `base`, untracked ones included; both sides of a rename.
+fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
+    let read = |args: &[&str]| {
+        let mut cmd = git_in(dir);
+        cmd.args(args);
+
+        run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES)
+    };
+    let tracked = read(&[
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        "--merge-base",
+        base,
+    ])?;
+    let untracked = read(&["ls-files", "--others", "--exclude-standard", "-z"])?;
+
+    Some(
+        tracked
+            .split('\0')
+            .chain(untracked.split('\0'))
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 /// `checkChangedCmd`: the assertion gate first, then every changed project's checks and one summary.
 fn changed(
     env: &Env,
@@ -272,6 +312,10 @@ fn changed(
                     .collect()
             })
     };
+    let cargo: BTreeMap<String, String> = string_map(&target.config, "/checkChanged/cargo");
+    let changed = (!cargo.is_empty())
+        .then(|| changed_since(&target.dir, &base))
+        .flatten();
     let plan = ChangedPlan {
         repo: target.repo.clone(),
         base,
@@ -282,19 +326,14 @@ fn changed(
                 .collect()
         }),
         nx: target.dir.join("nx.json").exists(),
-        commands: target
-            .config
-            .pointer("/commands")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter_map(|(key, word)| word.as_str().map(|word| (key.clone(), word.to_owned())))
-            .collect(),
+        commands: string_map(&target.config, "/commands"),
         split: target
             .config
             .pointer("/checkChanged/split")
             .and_then(Value::as_bool),
         test_args: words("/checkChanged/testArgs"),
+        cargo,
+        changed,
     };
     let runner = Runner {
         env,
