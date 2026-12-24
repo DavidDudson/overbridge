@@ -22,7 +22,7 @@ pub(crate) fn remove_orphan(
     let worktrees = worktrees_in(root, specs, name, plan.git_limit);
 
     // before any process is stopped: a folder that cannot be listed refuses the removal
-    if !plan.force {
+    if !plan.guard.discards() {
         refuse_unsaved(plan, &worktrees)?;
     }
     report_leftover(err, name, &stop_leftover(root, name, plan.grace));
@@ -31,7 +31,7 @@ pub(crate) fn remove_orphan(
         let Some(spec) = specs.iter().find(|spec| spec.name == *repo) else {
             continue;
         };
-        ob_git::remove_worktree(root, spec, path, plan.force, plan.git_limit)
+        ob_git::remove_worktree(root, spec, path, plan.guard.discards(), plan.git_limit)
             .map_err(|fault| failed(fault.to_string()))?;
         untrust_claude(plan.env, plan.var, err, path)?;
     }
