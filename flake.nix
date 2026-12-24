@@ -152,8 +152,8 @@
           rust-clippy = r.craneLib.cargoClippy (r.checkCommon // { cargoArtifacts = r.checkArtifacts; cargoClippyExtraArgs = "--all-targets --all-features -- -D warnings"; });
           rust-test = r.craneLib.cargoNextest (r.checkCommon // {
             cargoArtifacts = r.checkArtifacts;
-            # The tests also run `ps` and `setsid`.
-            nativeCheckInputs = r.checkCommon.nativeCheckInputs ++ [ r.pkgs.procps r.pkgs.util-linux ];
+            # The tests also run `ps`.
+            nativeCheckInputs = r.checkCommon.nativeCheckInputs ++ [ r.pkgs.procps ];
             # tmux turns non-ASCII into `_` outside a UTF-8 locale.
             preCheck = ''
               export LANG=C.UTF-8

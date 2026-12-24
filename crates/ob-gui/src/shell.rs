@@ -13,11 +13,12 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use gpui_component::WindowExt as _;
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name,
+    Activity, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
@@ -173,6 +174,13 @@ struct PaletteState {
     _picked: Subscription,
 }
 
+/// Whether a dialog, such as the palette, lies over the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Closed,
+    Open,
+}
+
 /// What is drawn over the whole window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cover {
@@ -193,6 +201,8 @@ pub(crate) struct Shell {
     cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
+    list_scroll: ScrollHandle,
+    dialog: Dialog,
     /// Where the shortcuts sheet is scrolled to.
     shortcuts_scroll: ScrollHandle,
     /// The sheet was opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -329,6 +339,8 @@ impl Shell {
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
+            list_scroll: ScrollHandle::new(),
+            dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
@@ -2033,6 +2045,7 @@ impl Shell {
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
             Outcome::Notice(message) => self.notice = Some(message),
+            Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
         }
@@ -2150,6 +2163,7 @@ impl Shell {
         } else {
             self.carry_out(outcome, window, cx);
         }
+        self.follow_cursor();
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
@@ -2184,6 +2198,14 @@ impl Shell {
 
     /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.dialog = if window.has_active_dialog(cx) {
+            Dialog::Open
+        } else {
+            Dialog::Closed
+        };
+        if self.reported && !self.list_has_keyboard(window) {
+            self.controller.stop_peeking();
+        }
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -2245,19 +2267,45 @@ impl Shell {
             && self.cover == Cover::None
     }
 
+    fn list_caption(&self) -> Option<String> {
+        view_caption(
+            self.controller.arrangement(),
+            self.controller.workspaces().cards(),
+            self.controller.workspaces().hidden(),
+        )
+    }
+
+    /// Scrolls the list to the card the cursor was just moved to, so its hover card has a card beside it.
+    fn follow_cursor(&self) {
+        if self.controller.peek(true).is_none() {
+            return;
+        }
+        let cursor = self
+            .controller
+            .workspaces()
+            .rows()
+            .iter()
+            .position(|row| matches!(row, Row::Card { selected: true, .. }));
+
+        if let Some(index) = cursor {
+            // the caption is the list's first child when there is one
+            self.list_scroll
+                .scroll_to_item(index.saturating_add(usize::from(self.list_caption().is_some())));
+        }
+    }
+
     /// The workspace list; it shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window);
+        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
 
         let view = workspace_list::View {
             keyboard,
             compact: self.controller.compact(),
-            caption: view_caption(
-                self.controller.arrangement(),
-                self.controller.workspaces().cards(),
-                self.controller.workspaces().hidden(),
-            ),
+            caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
+            peek: self.controller.peek(keyboard).filter(|_| !covered),
+            scroll: &self.list_scroll,
         };
 
         workspace_list::list(

@@ -29,24 +29,24 @@ Reload: hot. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|
-| `life.cleanup.gh-timeout` | string (such as 30s) | `"30s"` | How long a `gh` read may run before it is killed and read as failed. |
+| `life.cleanup.gh-timeout` | string (such as 30s) | `"30s"` | Kill a `gh` read after this long and count it as failed. |
 | `life.cleanup.git-timeout` | string (such as 30s) | `"15m"` | How long any other read, a fetch included, may run. |
 | `life.cleanup.fact-ttl` | string (such as 30s) | `"2m"` | How long a saved PR read is reused. Merged PRs never change and are kept for `immutable-max-age`. |
 | `life.cleanup.immutable-max-age` | string (such as 30s) | `"30d"` | How long a merged PR read is kept in the saved file. |
 | `life.cleanup.concurrency` | integer | `24` | How many `gh` reads run at once. |
 | `life.cleanup.max-rounds` | integer | `6` | A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan. |
 | `life.cleanup.pr-search-limit` | integer | `30` | PRs searched per work item. |
-| `life.remove.git-timeout` | string (such as 30s) | `"15m"` | How long one git call (a worktree list, remove or prune) may run before it is killed. |
-| `life.remove.term-grace` | string (such as 30s) | `"3s"` | How long a process of the workspace gets to exit on SIGTERM before it is killed. |
-| `life.remove.tab-gone-timeout` | string (such as 30s) | `"5s"` | How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree. |
+| `life.remove.git-timeout` | string (such as 30s) | `"15m"` | Kill one git call (a worktree list, remove or prune) after this long. |
+| `life.remove.term-grace` | string (such as 30s) | `"3s"` | Time a workspace process gets to exit on SIGTERM before it is killed. |
+| `life.remove.tab-gone-timeout` | string (such as 30s) | `"5s"` | How long the background worker waits for the removed workspace's tab to close, so nothing in it writes to the worktree. |
 | `life.remove.tab-gone-poll` | string (such as 30s) | `"100ms"` | How often the worker looks at the tab list while it waits for the tab to close. |
 | `life.start-many.max-jobs` | integer | `4` | Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this. |
 | `life.start-many.wait` | string (such as 30s) | `"2m"` | How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped. |
 | `life.start-many.stagger` | string (such as 30s) | `"10s"` | Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back. |
 | `life.start-many.max-queue-waiting` | integer | `6` | Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds. |
-| `life.start-many.child-timeout` | string (such as 30s) | `"10m"` | How long one `overbridge start` child may run before it is killed and counted as failed. |
+| `life.start-many.child-timeout` | string (such as 30s) | `"10m"` | Kill one `overbridge start` child after this long and count it as failed. |
 | `life.start-many.poll` | string (such as 30s) | `"1s"` | How long the scheduler sleeps between looks at the machine, the stagger gap and the queue. |
-| `life.start-many.remove-timeout` | string (such as 30s) | `"15m"` | How long `overbridge rm` may run when it removes a workspace a failed start left half made. |
+| `life.start-many.remove-timeout` | string (such as 30s) | `"15m"` | Time limit for `overbridge rm` on a workspace a failed start left half made. |
 | `life.branches.enabled` | boolean | `true` | Whether the server's sweep runs `branches prune --auto` at all. |
 | `life.branches.interval` | string (such as 30s) | `"6h"` | Least time between two automatic culls. |
 | `life.branches.dry-run-first` | boolean | `true` | Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete. |
@@ -64,15 +64,15 @@ Reload: restart. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `lsp.enabled` | boolean | `false` | Whether obd hosts language servers at all. Off by default. |
-| `lsp.max-servers` | integer | `2` | The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that opted in (`overbridge lsp enable`); this caps how many of those run together. |
+| `lsp.max-servers` | integer | `2` | The most servers alive at once across the machine. Servers start only for workspaces that opted in (`overbridge lsp enable`). |
 | `lsp.on-full` | mapping | `"refuse"` | What a call that needs a new server does when `max-servers` are already running. |
-| `lsp.idle-timeout` | string (such as 30s) | `"3m"` | How long a server may go without a query before obd stops it and frees its memory. |
+| `lsp.idle-timeout` | string (such as 30s) | `"3m"` | obd stops a server with no query for this long, freeing its memory. |
 | `lsp.max-target-size` | string (such as 64MiB) | `"12GiB"` | All servers' build folders together may take this much disk; the quietest workspace's folder goes first. |
 | `lsp.max-rss` | string (such as 64MiB) | `"4GiB"` | A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language. |
-| `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that has to start a server waits for it to be ready before it answers "not ready". |
+| `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that starts a server waits for readiness before it answers "not ready". |
 | `lsp.query-timeout` | string (such as 30s) | `"30s"` | How long one query to a ready server may take. |
 | `lsp.watch-interval` | string (such as 30s) | `"2s"` | How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch) and tells the server. Zero turns the look off. |
-| `lsp.watch-max-files` | integer | `20000` | A project with more watched files than this is not watched: past it a look would cost more than it saves. |
+| `lsp.watch-max-files` | integer | `20000` | A project with more watched files than this is not watched: the look would cost more than it saves. |
 | `lsp.watch-skip` | array | `[".git","target","node_modules","dist","build",".next",".nx"]` | Folder names the look never enters. |
 | `lsp.restart.backoff` | string (such as 30s) | `"2s"` | The wait before the first restart; it doubles after each crash. |
 | `lsp.restart.backoff-max` | string (such as 30s) | `"1m"` | The longest wait between restarts. |
@@ -99,8 +99,8 @@ Reload: restart. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|
-| `gui-views.request-timeout` | string (such as 30s) | `"5s"` | How long one read or refresh request to the server may take before it is given up as failed. |
-| `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`. |
+| `gui-views.request-timeout` | string (such as 30s) | `"5s"` | Time limit for one read or refresh request to the server. |
+| `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | Wait before the shell reopens a closed change stream; doubles on each failure up to `reconnect-max`. |
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 | `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
@@ -115,7 +115,7 @@ Reload: restart. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|
-| `gui-chat.enabled` | boolean | `false` | Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only. |
+| `gui-chat.enabled` | boolean | `false` | Whether the shell offers the structured chat pane; off keeps only the terminal Claude pane. |
 | `gui-chat.tool-output-lines` | integer | `8` | How many lines of a tool call's output show before the rest folds into a count. |
 | `gui-chat.history-size` | integer | `100` | How many sent messages the composer remembers for recall with up. |
 | `gui-chat.suggestions` | integer | `5` | How many matches the composer offers while a `/command` or an `@file` is typed. |
@@ -132,12 +132,12 @@ Reload: hot. Set from: the root config.yml and a repo's overbridge.yml.
 | `stack.max-depth` | integer | `4` | The most layers one stack may have; `0` is unlimited. Sibling PRs on the default branch do not count. |
 | `stack.on-depth` | mapping | `"squash"` | What to do with a stack past `max-depth`. |
 | `stack.intensity` | mapping | `"medium"` | How hard to push work into small PRs and stacks. |
-| `stack.thresholds.single-pr-lines` | integer or null | `` | A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack. |
+| `stack.thresholds.single-pr-lines` | integer or null | `` | A change of at most this many lines (added plus removed) is one PR with several commits, not a stack. |
 | `stack.thresholds.target-lines` | integer or null | `` | The size a layer aims for, in changed lines. |
-| `stack.thresholds.min-lines` | integer or null | `` | A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own. |
+| `stack.thresholds.min-lines` | integer or null | `` | A layer with fewer changed lines than this is merged into a neighbour: too small for its own PR. |
 | `stack.thresholds.max-lines` | integer or null | `` | A layer with more changed lines than this must be split. |
 | `stack.thresholds.max-files` | integer or null | `` | A layer touching more files than this must be split. |
-| `stack.thresholds.siblings` | boolean or null | `` | Independent changes become sibling PRs on the default branch instead of layers of one stack. |
+| `stack.thresholds.siblings` | boolean or null | `` | Independent changes become sibling PRs on the default branch, not stack layers. |
 
 ## sandbox
 
@@ -162,7 +162,7 @@ Reload: restart. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|
-| `mux.hidden-poll` | string (such as 30s) | `"30s"` | How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls. |
+| `mux.hidden-poll` | string (such as 30s) | `"30s"` | How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab always polls. |
 
 ## sidebar-run
 
@@ -173,4 +173,4 @@ Reload: restart. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `sidebar-run.presence.every` | string (such as 30s) | `"10s"` | Least time between two pings. A pane pings on its first poll, then at most this often. |
-| `sidebar-run.presence.timeout` | string (such as 30s) | `"5s"` | How long one ping waits for the server before it counts as unanswered and a start is tried. |
+| `sidebar-run.presence.timeout` | string (such as 30s) | `"5s"` | A ping unanswered for this long triggers a server start. |

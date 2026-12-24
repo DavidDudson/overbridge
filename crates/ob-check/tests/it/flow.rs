@@ -97,7 +97,47 @@ fn a_run_is_recorded_in_history_and_estimates() {
     assert_eq!(res.exit, Exit::Code(0));
     assert_eq!(last["kind"], "check");
     assert_eq!(last["exit"], 0);
+    assert_eq!(last.get("nx"), None);
     assert!(file.meta().join("check-estimates.json").exists());
+}
+
+#[test]
+fn a_run_that_runs_nx_records_its_stats_and_drops_the_profile() {
+    let file = Fixture::new("");
+    let script = counted(
+        &file,
+        "nx.sh",
+        // joined onto the cwd, as released Nx does
+        r#"out="$PWD/$NX_PROFILE"
+mkdir -p "${out%/*}"
+printf '[{"ph":"X","ts":%s000000,"args":{"status":"success"}}]' "$(date +%s)" > "$out""#,
+    );
+    let res = file.check(&["--", "sh", &script]);
+    let history = file.history();
+    let nx = &history.last().unwrap()["nx"];
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!((&nx["miss"], &nx["daemon"]), (&1.into(), &false.into()));
+    assert_eq!(
+        std::fs::read_dir(file.meta().join("nx-profile"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn a_profile_the_caller_asked_for_is_left_to_them() {
+    let file = Fixture::new("").with_var("NX_PROFILE", "/theirs.json");
+    let seen = file.root().join("scripts/seen");
+    let script = counted(
+        &file,
+        "own.sh",
+        &format!("echo \"${{NX_PROFILE-unset}}\" > {}", seen.display()),
+    );
+    file.check(&["--", "sh", &script]);
+
+    assert_eq!(std::fs::read_to_string(seen).unwrap(), "unset\n");
 }
 
 #[test]

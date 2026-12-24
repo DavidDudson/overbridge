@@ -326,6 +326,10 @@
 {"k":"fail","err":"Exit code 2\nerror: unknown option '--days'","int":false,"cls":"exit 2: bad flag"}
 {"k":"fail","err":"PreToolUse:Bash hook error: [overbridge guard]: blocked","int":false,"cls":"error: refused"}
 {"k":"fail","err":"Exit code 1\nsomething odd","int":false,"cls":"exit 1: other"}
+{"k":"fail","err":"Exit code 75\nsomething odd","int":false,"cls":"exit 75: other"}
+{"k":"fail","err":"Exit code 75\noverbridge check: queued behind other checks, so it keeps its place and runs detached once its turn comes.","int":false,"cls":"exit 75: check queue"}
+{"k":"fail","err":"Exit code 75\nnx: permission denied\noverbridge check: the queue was still busy after 3s (wait-seconds); running: other/app: build","int":false,"cls":"exit 75: check queue"}
+{"k":"fail","err":"Exit code 1\noverbridge check: waiting behind 1 in the queue\nsomething odd","int":false,"cls":"exit 1: other"}
 {"k":"fail","err":"Exit code 1\nFAIL x not found\noverbridge check failed [test]","int":false,"cls":"exit 1: check test"}
 {"k":"fail","err":"Exit code 2\n...\noverbridge check failed [lint unchanged]","int":false,"cls":"exit 2: check lint unchanged"}
 {"k":"fail","err":"Exit code 124\noverbridge check failed [timeout]","int":false,"cls":"exit 124: check timeout"}
