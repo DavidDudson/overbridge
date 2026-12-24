@@ -46,7 +46,7 @@ use crate::overlays::notification::{NoticeStack, card};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
-use crate::sidebar::Badge;
+use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
@@ -381,6 +381,7 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     let shown = |block, open, ringed, badges| {
         let head = Head {
             block,
+            name: block_name(block),
             open,
             count: 2,
             ringed,

@@ -177,8 +177,11 @@ pub struct ServerFacts {
 pub struct Workspaces {
     /// Every card, in list order; the cards of a block are adjacent.
     cards: Vec<Card>,
-    /// The blocks whose cards are shown.
+    /// The state blocks whose cards are shown.
     open: BTreeSet<String>,
+    /// While `grouped`, the blocks are decorator groups: all shown but these.
+    folded: BTreeSet<String>,
+    grouped: bool,
     selected: Option<Stop>,
     tabs: Vec<String>,
     history: History,
@@ -195,6 +198,8 @@ impl Workspaces {
         let mut list = Self {
             cards,
             open: BTreeSet::new(),
+            folded: BTreeSet::new(),
+            grouped: false,
             selected: None,
             tabs: Vec::new(),
             history: History::default(),
@@ -234,6 +239,21 @@ impl Workspaces {
         self.cards.iter().filter(|card| self.shows(card))
     }
 
+    fn is_open(&self, block: &str) -> bool {
+        if self.grouped {
+            !self.folded.contains(block)
+        } else {
+            self.open.contains(block)
+        }
+    }
+
+    /// Says what the cards' blocks are: decorator groups, which start open, or the state blocks, which keep their folds.
+    /// The cards of the other kind must follow through `replace`.
+    pub fn set_grouped(&mut self, grouped: bool) {
+        self.grouped = grouped;
+        self.folded.clear();
+    }
+
     fn shows(&self, card: &Card) -> bool {
         !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
     }
@@ -261,7 +281,7 @@ impl Workspaces {
 
         for card in self.cards.iter().filter(|card| self.shows(card)) {
             let block = card.block.as_deref();
-            let open = block.is_none_or(|block| self.open.contains(block));
+            let open = block.is_none_or(|block| self.is_open(block));
 
             if let Some(block) = block.filter(|_| last != block) {
                 rows.push(Row::Head {
@@ -362,12 +382,18 @@ impl Workspaces {
     pub fn toggle_block(&mut self, block: &str) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
-        if !self.open.remove(block) {
-            self.open.insert(block.to_owned());
+        let opening = !self.is_open(block);
+        let set = if self.grouped {
+            &mut self.folded
+        } else {
+            &mut self.open
+        };
 
-            if matches!(&self.selected, Some(Stop::Fold(name)) if name == block) {
-                self.selected = self.first_of(block).map(|card| Stop::Card(card.ws.clone()));
-            }
+        if !set.remove(block) {
+            set.insert(block.to_owned());
+        }
+        if opening && matches!(&self.selected, Some(Stop::Fold(name)) if name == block) {
+            self.selected = self.first_of(block).map(|card| Stop::Card(card.ws.clone()));
         }
 
         self.settle(at);
@@ -410,7 +436,7 @@ impl Workspaces {
     /// Where a selection of `card` sits.
     fn stop_for(&self, card: &Card) -> Stop {
         match &card.block {
-            Some(block) if !self.open.contains(block) => Stop::Fold(block.clone()),
+            Some(block) if !self.is_open(block) => Stop::Fold(block.clone()),
             Some(_) | None => Stop::Card(card.ws.clone()),
         }
     }
@@ -781,6 +807,22 @@ mod tests {
         list.toggle_focus_only();
         list.replace(vec![background("b")]);
         assert_eq!(drawn(&list), "[+active 1] *b");
+    }
+
+    #[test]
+    fn decorator_groups_start_open_and_the_state_blocks_keep_their_folds() {
+        let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
+
+        list.set_grouped(true);
+        list.replace(blocks(&[("a", "core"), ("b", "web")]));
+        assert_eq!(drawn(&list), "[+core 1] *a [+web 1] b");
+
+        list.toggle_fold();
+        assert_eq!(drawn(&list), "*[core 1] [+web 1] b");
+
+        list.set_grouped(false);
+        list.replace(blocks(&MIXED));
+        assert_eq!(drawn(&list), "[+you 1] *a [on 2] [rest 1]");
     }
 
     #[test]

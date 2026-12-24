@@ -2177,10 +2177,11 @@ impl Shell {
             keyboard,
             compact: self.controller.compact(),
             caption: view_caption(
-                self.controller.sort(),
+                self.controller.arrangement(),
                 self.controller.workspaces().cards(),
                 self.controller.workspaces().hidden(),
             ),
+            grouped: self.controller.arrangement().grouping.is_some(),
         };
 
         workspace_list::list(
