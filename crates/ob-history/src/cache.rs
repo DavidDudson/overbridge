@@ -137,7 +137,8 @@ fn reuses<'a>(records: &[&'a Record]) -> Vec<Reuse<'a>> {
     for record in records {
         let Record::Check(ch) = *record else { continue };
         // a call that gave up or was stopped while it queued ran nothing
-        let never_ran = ch.run_ms == 0.0 && (ch.exit == 75.0 || ch.killed == Some(true));
+        let never_ran =
+            ch.run_ms == 0.0 && ((ch.exit - 75.0).abs() < f64::EPSILON || ch.killed == Some(true));
         if never_ran {
             continue;
         }
