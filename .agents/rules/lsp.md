@@ -16,7 +16,7 @@ paths:
 - `ob-lsp` is blocking. Put a deadline on every wait and use no sleeps. Answer server requests neutrally so the server never waits on us.
 - A query before the index is built answers "not ready", never a partial list.
 - Cap a frame body at 64 MiB; a broken header is a `FrameError` and ends the session.
-- A hook rule that refuses (`lsp_refuse.rs`) fires once, needs the fresh `<meta>/lsp-promotion.json` at `refuse-once` or `deny` and a ready server, never applies to a subagent, and lets the identical repeat pass.
+- A hook rule that refuses (`lsp_refuse.rs`) fires once and lets the identical repeat pass. It needs the fresh `<meta>/lsp-promotion.json` at `refuse-once` or `deny` and a ready server. It never applies to a subagent.
 - Post-edit diagnostics wait at most 300 ms.
 - Rule logs record counts and rule ids, never text.
 

@@ -27,7 +27,7 @@ paths:
 - Name manifests under `xtask/fixtures/bad-crate` `Cargo.toml.fixture` so tools skip them. When you add a gate, add a violation it must reject to the fixture: `rs-fixture` fails unless every gate rejects it for the intended reason.
 - `rs-fmt`, `rs-clippy`, `rs-doc`, `rs-deny`, `rs-machete` and `rs-fixture` each run as one CI job behind `ci-ok`. Run the narrow form: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets -- -D warnings`.
 
-- Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it, `flake.nix` reads it, the plugin JSON files carry none, and the release job writes it (`cargo xtask version-set`). `just version-check` must pass.
+- Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it and `flake.nix` reads it. The plugin JSON files carry none. The release job writes it (`cargo xtask version-set`). `just version-check` must pass.
 - Keep the toolchain in `rust-toolchain.toml`; `flake.nix` reads it. Add a Rust crate or dependency without breaking the `rust / nix` job (`rust-{fmt,clippy,test}` checks and the release package on every system).
 - Build the Nix `rust-clippy` and `rust-test` checks in the `ci` profile, and release dependencies without tests. A test that needs a host tool or locale gets it in `rust-test` (`nativeCheckInputs`, `preCheck`).
 - Run `just rs-check` for the Rust gates and `just rust-nix` for the Nix build, through `overbridge check`.

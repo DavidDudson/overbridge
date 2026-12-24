@@ -34,7 +34,7 @@ paths:
 
 - Keep `ob-proto` I/O-free: serde and schemars only. New wire types go in it and in `schema::all()`; then run `OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto` to regenerate `proto/schemas/*.schema.json`.
 - Edit `proto/fixtures/**` by hand in the same PR as the behaviour change. Fixtures are frozen; inputs are synthetic.
-- Give every record struct an `extra` map for unnamed fields, and make string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
+- Give every record struct an `extra` map for unnamed fields. Make string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
 - Store durations and percentages as `serde_json::Number`, not `f64`.
 - Use `Doc<T>` for files written back so unchanged files serialize byte-identically.
 - Add a new history `kind` to the `records!` table in `history/mod.rs`. A new field goes in its struct.
