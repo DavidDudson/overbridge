@@ -923,3 +923,35 @@ fn merged_head(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<String> {
 
     Some(head.to_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_check_summary_names_failed_statuses_and_leaves_coderabbit_out() {
+        let checks = [
+            json!({"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}),
+            json!({"context": "ci/deploy", "state": "ERROR"}),
+            json!({"name": "test", "status": "IN_PROGRESS"}),
+            json!({"context": "CodeRabbit", "state": "FAILURE"}),
+        ];
+        let got = check_summary(&checks);
+
+        assert_eq!(
+            got,
+            Some(Json::Obj(vec![
+                pair("passed", int(1)),
+                pair("pending", int(1)),
+                pair(
+                    "failing",
+                    Json::Arr(vec![Json::Str("ci/deploy".to_owned())])
+                ),
+            ]))
+        );
+        assert_eq!(check_summary(&checks[3..]), None);
+    }
+}
