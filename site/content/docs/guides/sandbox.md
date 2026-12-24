@@ -3,7 +3,7 @@ title = "Sandbox (observe mode)"
 weight = 5
 +++
 
-The root `config.yml` can switch on an audit of what agents reach for. Nothing is blocked or prompted. Each access the policy would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+The root `config.yml` can turn on an audit of what agents reach for. It blocks and prompts nothing. Each access the policy would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
 
 ```yaml
 sandbox:

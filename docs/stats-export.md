@@ -1,6 +1,6 @@
 # Stats export, version 1
 
-`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Stats tab's data) as JSON lines. This is the
+`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Stats tab's data) as JSON lines. It is the
 contract with the analysis repo. Within version 1 changes only **add** line types, attributes and fields; nothing is renamed,
 removed or re-typed. A reader must ignore what it does not know. A change that breaks that bumps `overbridge_export_version`,
 and a reader rejects a major version it does not know.
@@ -11,7 +11,7 @@ the same window twice is idempotent when a reader keys on them.
 
 ## Live export
 
-While `overbridge serve` runs, it keeps the default output current, so a reader can treat `<meta>/export/overbridge-stats.jsonl` as a live source and doesn't need to run the command. Every 15 seconds the server checks whether an export is due (`crates/obd/src/export.rs`):
+While `overbridge serve` runs, it keeps the default output current, so a reader can treat `<meta>/export/overbridge-stats.jsonl` as live without running the command. Every 15 seconds the server checks whether an export is due (`crates/obd/src/export.rs`):
 
 - An offline export runs when a history file changed after the last export started, or a links snapshot changed after it finished. Every export rewrites the links snapshots, so a snapshot written during an export doesn't trigger the next one.
 - An online export, which reads `gh`, runs once an hour so that PR state and lifecycle stay current. It waits while `gh` is paused by a rate limit. Offline exports still run during the pause.
@@ -38,12 +38,12 @@ A small synthetic example of every line type is in [stats-export.sample.jsonl](s
 
 | Standard | Used for | Why |
 |---|---|---|
-| OpenTelemetry traces (OTLP/JSON) with the GenAI semantic conventions | turns, tool calls, waits, tokens | Spans are intervals with attributes: a turn, its tool calls and its waits are exactly that. The `gen_ai.*` token attributes are the standard names, and any OTel-aware tool can read it. **Used.** |
-| CTRF (Common Test Report Format) | `overbridge check` runs | It is a standard shape for pass/fail/duration with a suite name. A check run is one command, so it is one test in one report. Queue wait and the command go in `extra`. **Used**, with one report per run. |
-| OTLP metrics | totals | Totals are derived by summing spans; exporting both would let them disagree. **Rejected.** |
-| Claude Code's own OTel telemetry | tokens | It needs a collector running while the agent works and has no workspace-to-PR link; this export reads what overbridge already keeps. **Rejected**; the attribute names match so the two can be joined. |
+| OpenTelemetry traces (OTLP/JSON) with the GenAI semantic conventions | turns, tool calls, waits, tokens | A turn, its tool calls and its waits are intervals with attributes, which is what a span is. `gen_ai.*` are the standard token attribute names, and any OTel-aware tool can read it. **Used.** |
+| CTRF (Common Test Report Format) | `overbridge check` runs | A standard shape for pass/fail/duration with a suite name. A check run is one command, so one test in one report. Queue wait and the command go in `extra`. **Used**, with one report per run. |
+| OTLP metrics | totals | Totals are summed from spans; exporting both would let them disagree. **Rejected.** |
+| Claude Code's own OTel telemetry | tokens | Needs a collector running while the agent works and has no workspace-to-PR link; this export reads what overbridge already keeps. **Rejected**; the attribute names match so the two can be joined. |
 | OpenInference / OpenLLMetry | LLM traces | Same job as the GenAI conventions with a vendor schema; the OTel names are the neutral choice. **Rejected.** |
-| Own JSON schema | link records | Only the workspace-to-PR/item links have no standard home; they are OTel resource attributes (flat arrays) plus the full record as one JSON attribute. |
+| Own JSON schema | link records | Only workspace-to-PR/item links have no standard home; they are OTel resource attributes (flat arrays) plus the full record as one JSON attribute. |
 
 ## Lines
 
@@ -171,7 +171,7 @@ reviewed diff). Each entry of `reviewers` is `{name, inScope, found, kept}`: `fo
 ### Stage spans
 
 One line per stretch of a workspace in one stage of the sidebar's progress bar (added within version 1). The sidebar appends a `stage` history
-record each time a workspace's bar moves to another stage. A span runs from that record to the next, and the last span runs to the export time.
+record each time a workspace's bar changes stage. A span runs from that record to the next, and the last span runs to the export time.
 Each turn, check run and subagent counts against the span it started in. Spans come from the whole history and are cut to the window, so a stage
 entered before the window still owns the time inside it. History from before stages were recorded is one `unknown` span.
 
@@ -194,13 +194,13 @@ entered before the window still owns the time inside it. History from before sta
 
 ### Mob review
 
-A `review` line is one panel. Besides the fields above it holds, when known (added within version 1): `run` (one id per `review plan`), `base`, `trigger` (`ship-pr`, `review-pr` or `manual`), `startedAt` (epoch ms) and `wallMs` (plan to aggregate), `status` (`ok`, `failed`, `timed-out`, `skipped` or `mark-reused`; a `mark-reused` or `skipped` line has no reviewers and is no panel), `skippedWhy` (`{name, reason}` for each persona the plan left out), `codeReview` and `panel` (`review.personas` or the guards chose it). Each entry of `reviewers` may add `status`, `startedAt`, `endedAt` and `ms` (the plan to its result file, so it includes any wait in the agent gate), `effort` (`code-review`'s level), `tokens`, `costUsd` and `findings`: one `{id, severity, category, file, line, summary, outcome}` per finding, `outcome` being `open`, `fixed`, `skipped`, `duplicate`, `copilot-duplicate`, `style-dropped`, `confirmed` or `contradicted`. A summary is the report's one-line summary, cut to 160 characters, with code in fences or long backticks and anything that looks like a secret removed; the diff, the detail and the suggested fix are never kept.
+A `review` line is one panel. It also holds, when known (added within version 1): `run` (one id per `review plan`), `base`, `trigger` (`ship-pr`, `review-pr` or `manual`), `startedAt` (epoch ms) and `wallMs` (plan to aggregate), `status` (`ok`, `failed`, `timed-out`, `skipped` or `mark-reused`; a `mark-reused` or `skipped` line has no reviewers and is no panel), `skippedWhy` (`{name, reason}` for each persona the plan left out), `codeReview` and `panel` (`review.personas` or the guards chose it). Each entry of `reviewers` may add `status`, `startedAt`, `endedAt` and `ms` (the plan to its result file, so it includes any wait in the agent gate), `effort` (`code-review`'s level), `tokens`, `costUsd` and `findings`: one `{id, severity, category, file, line, summary, outcome}` per finding, `outcome` being `open`, `fixed`, `skipped`, `duplicate`, `copilot-duplicate`, `style-dropped`, `confirmed` or `contradicted`. A summary is the report's one-line summary, cut to 160 characters, with code in fences or long backticks and anything that looks like a secret removed; the diff, the detail and the suggested fix are never kept.
 
 `reviewer` lines come after the denial lines, one per reviewer over the window's panels (the newest per `repo` and `tree`): `name`, `runs`, `failed`, `skipped` and `skipped_rate`, `total_ms`, `median_ms` and `p95_ms` (absent with no timed run), `found` (with `found_change_requested`, `found_nit` and `found_future`), `kept`, `useful`, `hit_rate`, `fixed_rate` and `duplicate_rate` (absent when no finding has an outcome), `useful_per_minute`, `useful_per_usd` and `cost_usd` (absent without time or price), and `verdict` (`never-finds` or `only-duplicates` after five runs).
 
 ### Tool denials
 
-One line per case (a `source` and a `rule`) that refused tool calls in the window, after every workspace's own lines, most refused first (added within version 1). The agent hook records a `denial` history record when the guard blocks a call, and when a `PostToolUseFailure` is a refusal by the permission classifier, a permission rule or the user. A line adds up those records over every exported workspace; nothing of the prompt or the command is kept.
+One line per case (a `source` and a `rule`) that refused tool calls in the window, after every workspace's own lines, most refused first (added within version 1). The agent hook writes a `denial` history record when the guard blocks a call, and when a `PostToolUseFailure` is a refusal by the permission classifier, a permission rule or the user. A line sums those records over every exported workspace; nothing of the prompt or command is kept.
 
 `denial` holds:
 

@@ -1,6 +1,6 @@
 # Rust style guide
 
-Short version of the rules in the design section of [#673 epic: Rust strictness and architecture rules](https://github.com/DavidDudson/overbridge/issues/673). The lint config enforces most of it; this page says what to write instead. Every code block below except the wire snippet is compiled and its tests run by `cargo test -p xtask --test guide`, so an example cannot rot. The lint config is `[workspace.lints]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml` and `deny.toml`; `arch/budget.toml` caps dependencies (`just rust-budget`).
+Short form of the design-section rules in [#673 epic: Rust strictness and architecture rules](https://github.com/DavidDudson/overbridge/issues/673). The lint config enforces most of them; this page says what to write instead. `cargo test -p xtask --test guide` compiles and tests every code block below except the wire snippet. The lint config is `[workspace.lints]` in `Cargo.toml`, `clippy.toml`, `rustfmt.toml` and `deny.toml`; `arch/budget.toml` caps dependencies (`just rust-budget`).
 
 ## The ten rules
 
@@ -163,7 +163,7 @@ impl TryFrom<PaneDto> for Pane {
 }
 ```
 
-For types that deserialize directly, use `#[serde(try_from = "u64", into = "u64")]` on the model type so an invalid value cannot be decoded. (Shape shown, not compiled: `serde` is not in the scratch crate.)
+For types that deserialize directly, use `#[serde(try_from = "u64", into = "u64")]` on the model type so an invalid value cannot be decoded. (Not compiled: `serde` is not in the scratch crate.)
 
 ## Behaviour behind a trait, effects as data
 
@@ -318,7 +318,7 @@ mod tests {
 }
 ```
 
-Unit tests may `unwrap` (clippy `allow-*-in-tests`). Helpers in `tests/*.rs` may not, because the allowance does not reach them (verified): return `Result<(), SomeError>` and use `?`.
+Unit tests may `unwrap` (clippy `allow-*-in-tests`). The allowance does not reach helpers in `tests/*.rs` (verified), so they return `Result<(), SomeError>` and use `?`.
 
 ## What not to write
 
@@ -342,7 +342,7 @@ Unit tests may `unwrap` (clippy `allow-*-in-tests`). Helpers in `tests/*.rs` may
 
 - Module files use the `foo.rs` + `foo/` form (`self_named_module_files`), not `foo/mod.rs`.
 - Import order: `std`/`core`, external crates, `crate`/`super`, each group separated by a blank line (not enforced: grouping options are nightly-only).
-- No single-character names: `line`, not `l`; `Item`, not `T` (`min_ident_chars`, threshold 1, empty allow-list, so even `i`, `x` and generic `T` are flagged). There is no allow-list; name the thing.
+- No single-character names: `line`, not `l`; `Item`, not `T` (`min_ident_chars`, threshold 1, empty allow-list, so even `i`, `x` and generic `T` are flagged). Name the thing.
 - Type names are nouns, trait names are capabilities (`Clock`, `Label`), error enums end in `Error` and are never named just `Error` (`error_impl_error`).
 - A doc comment is one sentence that says what the item is. Errors-returning public functions have an `# Errors` section (`missing_errors_doc`).
 - One `impl` block per type for inherent methods (`multiple_inherent_impl`).

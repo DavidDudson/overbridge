@@ -16,7 +16,7 @@ A **workspace** is a folder named for a work item, such as `gh-app-12` for issue
     <repo>/                 worktree
 ```
 
-Each registered repo is cloned once, bare. Every workspace gets a worktree of that clone.
+Each registered repo is cloned once, bare; workspaces are worktrees of that clone.
 
 ## Claims
 
