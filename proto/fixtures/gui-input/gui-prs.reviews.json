@@ -1,0 +1,92 @@
+{
+  "kind": "reviews",
+  "at": 1760000000000,
+  "rows": [
+    {
+      "repo": "acme/app",
+      "number": 7,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/7",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "head": "bbb",
+      "group": "direct",
+      "ci": "success",
+      "mergeable": "MERGEABLE",
+      "humanThreads": 2,
+      "botThreads": 1,
+      "bots": [
+        {
+          "name": "Copilot",
+          "state": "reviewed"
+        },
+        {
+          "name": "CodeRabbit",
+          "state": "limited",
+          "detail": "59m"
+        }
+      ]
+    },
+    {
+      "repo": "acme/app",
+      "number": 8,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/8",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "group": "team",
+      "via": "acme/core, acme/infra",
+      "seenAt": "2026-01-02T00:00:00Z"
+    },
+    {
+      "repo": "acme/app",
+      "number": 9,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/9",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "group": "direct"
+    }
+  ],
+  "silence": {
+    "store": {},
+    "mentions": {}
+  },
+  "envs": [
+    {
+      "ws": "review-7",
+      "slug": "Acme/App",
+      "pr": 7,
+      "status": "ready",
+      "head": "old",
+      "held": {
+        "head": "aaa",
+        "at": "2026-01-03T00:00:00Z",
+        "findings": [
+          {
+            "severity": "change-requested",
+            "keep": true
+          },
+          {
+            "severity": "nit",
+            "keep": false
+          },
+          {
+            "severity": "weird",
+            "keep": true
+          }
+        ]
+      }
+    },
+    {
+      "ws": "review-9",
+      "slug": "acme/app",
+      "pr": 9,
+      "status": "preparing",
+      "head": "ccc"
+    }
+  ]
+}

@@ -197,6 +197,7 @@ fn face(row: &SidebarRow) -> Face {
                 mergeable: found.mergeable,
                 closed: found.closed,
             }),
+        errors: row.turn.as_ref().and_then(|turn| turn.errors).unwrap_or(0),
     }
 }
 
@@ -285,6 +286,20 @@ mod tests {
                 ..Face::default()
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_card_carries_the_errors_of_its_last_turn() -> Result<(), serde_json::Error> {
+        let mut raw: serde_json::Value = serde_json::from_str(SIDEBAR)?;
+        raw["workspaces"][0]["turn"]["errors"] = json!(3);
+        let sidebar: Sidebar = serde_json::from_value(raw)?;
+        let errors: Vec<u64> = cards(&sidebar, None)
+            .iter()
+            .map(|card| card.face.errors)
+            .collect();
+
+        assert_eq!(errors, [3, 0]);
         Ok(())
     }
 

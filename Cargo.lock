@@ -5017,6 +5017,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -5420,6 +5421,7 @@ name = "ob-gui-diff-gpui"
 version = "3.0.0"
 dependencies = [
  "gpui",
+ "ob-action",
  "ob-diff",
  "ob-diffview",
  "ob-gui-api",
@@ -6192,6 +6194,7 @@ name = "ob-view"
 version = "3.0.0"
 dependencies = [
  "ob-apps",
+ "ob-gh",
  "ob-history",
  "ob-proto",
  "ob-request",
@@ -6352,6 +6355,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "jiff 1.1.1",
  "num-traits",
  "ob-action",
  "ob-cache",
@@ -6379,6 +6383,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-sweep",
+ "ob-turn",
  "ob-view",
  "ob-watch",
  "ob-work",

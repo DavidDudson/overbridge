@@ -1165,6 +1165,54 @@
       }
     },
     {
+      "name": "a suffixed iceboxed environment still holds its PR",
+      "input": {
+        "rows": [
+          {
+            "repo": "acme/app",
+            "number": 1,
+            "title": "pr 1",
+            "url": "https://github.com/acme/app/pull/1",
+            "author": "bob",
+            "draft": false,
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "head": "new",
+            "group": "direct"
+          }
+        ],
+        "complete": true,
+        "state": {
+          "version": 1,
+          "workspaces": {
+            "review-app-1-3f9a": {
+              "created": "x",
+              "repos": {},
+              "review": {
+                "slug": "acme/app",
+                "pr": 1,
+                "status": "ready",
+                "head": "old",
+                "since": "x"
+              },
+              "iceboxed": {
+                "since": "x"
+              }
+            }
+          }
+        },
+        "config": {
+          "enabled": true,
+          "maxActive": 3,
+          "includeTeams": false
+        }
+      },
+      "plan": {
+        "open": [],
+        "refresh": [],
+        "finish": []
+      }
+    },
+    {
       "name": "a posted environment finishes once the request is gone",
       "input": {
         "rows": [],

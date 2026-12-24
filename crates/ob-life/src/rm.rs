@@ -22,6 +22,7 @@ use crate::cleanup_rounds::ReadError;
 use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
 use crate::hosted::SessionApi;
+use crate::names;
 use crate::rm_folder::{Folder, remove_folder, untrust_claude};
 use crate::rm_orphan::remove_orphan;
 use crate::rm_sessions::reap_sessions;
@@ -384,6 +385,7 @@ pub(crate) fn remove_guarded(
         let specs = read_repos(&env.root).map_err(from_failure)?;
 
         return if is_orphan(&env.root, &specs, ws, &listed, plan.git_limit) {
+            names::remember(&env.meta(), ws).map_err(|fault| failed(fault.to_string()))?;
             reap_sessions(env, io.obd, ws, &mut *io.err);
 
             remove_orphan(&plan, &specs, &mut *io.err)
@@ -394,6 +396,9 @@ pub(crate) fn remove_guarded(
     let record = record
         .as_object()
         .ok_or_else(|| failed(format!("state.json: workspace {ws} is not a mapping")))?;
+
+    // a workspace older than the ledger is listed as it goes, so its name is not handed out again
+    names::remember(&env.meta(), ws).map_err(|fault| failed(fault.to_string()))?;
 
     remove_listed(&plan, record, io)
 }

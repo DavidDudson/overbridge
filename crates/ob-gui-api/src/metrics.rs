@@ -93,6 +93,12 @@ values! {
     CARD = 58,
     /// A workspace card with a second block.
     CARD_TALL = 80,
+    /// Between a workspace card's plate and its lines, and after the lines.
+    CARD_GAP = 10,
+    /// The priority mark on a workspace card.
+    PRIORITY_ICON = 14,
+    /// The width of one step of a lifecycle track.
+    TRACK_STEP = 8,
     /// The side of the square state plate.
     STATE_PLATE = 28,
     /// A button or field.

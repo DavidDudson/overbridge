@@ -8,20 +8,22 @@ use std::path::Path;
 
 use ob_git::{bare_path, default_branch};
 use ob_stacks::{cover, local_stacks, worktree_path};
-use ob_work::{ItemNames, NameFault};
+use ob_work::{ItemNames, NameFault, branch_stamp};
 
 use super::{
-    GIT_LIMIT, Opened, Prompts, committed_config, fetch_once, git_ok, open_workspace,
-    project_management,
+    GIT_LIMIT, Name, Opened, Prompts, committed_config, fetch_once, git_ok, log, open_workspace,
+    project_management, require_plugins, show_tab,
 };
 use crate::Ctx;
 use crate::add::get_repo;
 use crate::checkout::{claim_owner, holder_note};
 use crate::checkout_pr::Gh;
 use crate::failure::Failure;
+use crate::names;
 use crate::new::valid_name;
-use crate::start_agent::{ItemRef, new_agent};
-use crate::start_branch::Probe;
+use crate::start_agent::{ItemRef, agent_for, new_agent};
+use crate::start_branch::Unique;
+use crate::start_branch::{Probe, workspace_of};
 use crate::state::read_state_value;
 
 /// Suffix of the workspace name derived from the bottom item.
@@ -143,12 +145,112 @@ fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>
     Ok(branches)
 }
 
-/// The layers no local branch exists for yet: the ones a failed build must delete again.
-fn new_branches(probe: &Probe<'_>, branches: &[String]) -> Vec<String> {
-    branches
-        .iter()
-        .filter(|branch| !probe.has_ref(&format!("refs/heads/{branch}")))
-        .cloned()
+/// The workspace made for this stack, wherever its claim has moved, else the one of this name that holds the bottom item.
+fn holder_of(
+    ctx: &Ctx<'_>,
+    state: &serde_json::Value,
+    wanted: names::Wanted<'_>,
+    (name, chosen): (&str, Option<&str>),
+    id_of: &dyn Fn(&str) -> String,
+) -> Option<String> {
+    names::working_on(state, wanted, ctx.now_ms)
+        .filter(|holder| chosen.is_none_or(|asked| holder == asked))
+        // one still being built has no claim yet: opening it by name says what of the flags it ignores
+        .filter(|holder| {
+            state
+                .get("workspaces")
+                .and_then(|all| all.get(holder)?.get("repos")?.get(wanted.repo)?.get("branch"))
+                .is_some()
+        })
+        .or_else(|| {
+            workspace_of(state, (wanted.repo, wanted.branch), ctx.now_ms, &|branch| {
+                id_of(branch)
+            })
+            .filter(|holder| chosen.map_or_else(|| holder.starts_with(name), |asked| holder == asked))
+            // a workspace made for another stack is not this one's, though it holds the bottom item
+            .filter(|holder| {
+                state
+                    .get("workspaces")
+                    .and_then(|all| all.get(holder)?.get("topic")?.as_str())
+                    .is_none_or(|topic| topic == wanted.topic)
+            })
+        })
+}
+
+/// The name the stack's workspace asks for: the chosen one, else the bottom item's with a suffix.
+fn stack_name(
+    names: &ItemNames<'_>,
+    (bottom_id, repo): (&str, &str),
+    chosen: Option<&str>,
+) -> Result<String, Failure> {
+    let name = match chosen {
+        Some(chosen) => chosen.to_owned(),
+        None => format!(
+            "{}{STACK_SUFFIX}",
+            names.workspace_name(bottom_id, repo).map_err(named)?
+        ),
+    };
+
+    if !valid_name(&name) {
+        return Err(Failure::say(format!("invalid workspace name '{name}'")));
+    }
+
+    Ok(name)
+}
+
+/// Show the workspace that already has this stack.
+fn join(
+    ctx: &mut Ctx<'_>,
+    holder: &str,
+    bottom_id: &str,
+    flags: &StackFlags<'_>,
+) -> Result<(), Failure> {
+    let agent = agent_for(ctx, holder, flags.agent)?;
+
+    require_plugins(ctx, &agent)?;
+    log(ctx, &format!("{bottom_id} is in {holder}"));
+    show_tab(ctx, holder, flags.prompt, None)?;
+    drop(writeln!(ctx.out, "{holder}"));
+
+    Ok(())
+}
+
+/// A layer whose plain branch name is left over locally gets a new, stamped one, or is refused under `branch.unique: never`: a
+/// stack starts new branches only.
+fn unused_branches(
+    names: &ItemNames<'_>,
+    probe: &Probe<'_>,
+    (ids, plain): (&[String], &[String]),
+    (mode, now_ms): (Unique, u64),
+) -> Result<Vec<String>, Failure> {
+    let stamp = branch_stamp(now_ms);
+
+    ids.iter()
+        .zip(plain)
+        .map(|(id, branch)| {
+            if !probe.exists(branch) {
+                return Ok(branch.clone());
+            }
+
+            if mode == Unique::Never {
+                return Err(Failure::say(format!(
+                    "branch {branch} already exists; branch.unique is never, so a stack cannot use it"
+                )));
+            }
+            let title = names.title(id).map_err(named)?.unwrap_or_default();
+
+            let stamped = names
+                .branch_name(id, &title, Some(&stamp))
+                .map_err(Failure::say)?;
+
+            if probe.exists(&stamped) {
+                return Err(Failure::say(format!(
+                    "branch {stamped} already exists; try again in a minute"
+                )));
+            }
+
+            Ok(stamped)
+        })
         .collect()
 }
 
@@ -197,20 +299,7 @@ pub(super) fn start_stack(
 ) -> Result<(), Failure> {
     let said = Failure::say;
 
-    if let Some(twice) = repeated(ids) {
-        return Err(said(format!("{twice} is listed twice in --stack")));
-    }
-    let installed = Gh {
-        var: ctx.var,
-        dir: &ctx.env.root,
-    }
-    .has_stack();
-
-    if !installed {
-        return Err(Failure::say(
-            "gh-stack is not installed: run `gh extension install github/gh-stack`",
-        ));
-    }
+    preflight(ctx, ids)?;
     let spec = get_repo(ctx, repo)?;
 
     fetch_once(ctx, &spec)?;
@@ -224,58 +313,118 @@ pub(super) fn start_stack(
 
     // resolve every item before anything exists, so a typo in the last id leaves nothing behind
     let branches = resolve_branches(&names, ids)?;
-    let [bottom_id, ..] = ids else {
-        return Err(Failure::say("a stack needs at least two items"));
-    };
-    let name = match flags.name {
-        Some(chosen) => chosen.to_owned(),
-        None => format!(
-            "{}{STACK_SUFFIX}",
-            names.workspace_name(bottom_id, repo).map_err(named)?
-        ),
-    };
-
-    if !valid_name(&name) {
-        return Err(said(format!("invalid workspace name '{name}'")));
-    }
-    let item = ItemRef {
-        names: &names,
-        id: bottom_id,
-    };
+    let (bottom_id, bottom_branch) = ids
+        .first()
+        .zip(branches.first())
+        .ok_or_else(|| Failure::say("a stack needs at least two items"))?;
+    let name = stack_name(&names, (bottom_id, repo), flags.name)?;
     let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
-    let [bottom_branch, ..] = branches.as_slice() else {
-        return Err(Failure::say("a stack needs at least two items"));
+    let id_of = |branch: &str| names.id_from_branch(branch).unwrap_or_default();
+
+    let topic = format!("stack:{repo}:{}", ids.join(","));
+    let same = |held: &str| ids.contains(&id_of(held));
+    let wanted = names::Wanted {
+        repo,
+        branch: bottom_branch,
+        topic: &topic,
+        same: &same,
     };
 
-    if state.pointer(&format!("/workspaces/{name}")).is_some() {
-        let agent = new_agent(ctx, &name, flags.agent, &item)?;
-        let prompts = Prompts {
-            prompt: flags.prompt,
-            default: None,
-        };
-
-        return open_workspace(
-            ctx,
-            &Opened {
-                name: &name,
-                repo,
-                branch: bottom_branch,
-                prompts,
-                agent: agent.as_deref(),
-                zero_comments: flags.zero_comments,
-                layers: None,
-            },
-        );
+    if let Some(holder) = holder_of(ctx, &state, wanted, (&name, flags.name), &id_of) {
+        return join(ctx, &holder, bottom_id, flags);
     }
     let probe = Probe {
         var: ctx.var,
         bare: &bare,
     };
 
-    refuse_taken(ctx, &probe, &state, (&name, repo), &branches)?;
+    create_stack(
+        ctx,
+        &Planned {
+            names: &names,
+            probe: &probe,
+            config: &config,
+            state: &state,
+            branches: &branches,
+            ids,
+            wanted,
+            name: &name,
+        },
+        flags,
+    )
+}
+
+/// What a new stack workspace is built from.
+struct Planned<'plan> {
+    names: &'plan ItemNames<'plan>,
+    probe: &'plan Probe<'plan>,
+    config: &'plan serde_json::Value,
+    state: &'plan serde_json::Value,
+    /// The plain branch of each item, bottom first.
+    branches: &'plan [String],
+    ids: &'plan [String],
+    wanted: names::Wanted<'plan>,
+    name: &'plan str,
+}
+
+/// Refuse what cannot be a stack before anything is read or made.
+fn preflight(ctx: &Ctx<'_>, ids: &[String]) -> Result<(), Failure> {
+    if let Some(twice) = repeated(ids) {
+        return Err(Failure::say(format!("{twice} is listed twice in --stack")));
+    }
+    let installed = Gh {
+        var: ctx.var,
+        dir: &ctx.env.root,
+    }
+    .has_stack();
+
+    if !installed {
+        return Err(Failure::say(
+            "gh-stack is not installed: run `gh extension install github/gh-stack`",
+        ));
+    }
+
+    Ok(())
+}
+
+/// Create the stack's workspace and branches.
+fn create_stack(
+    ctx: &mut Ctx<'_>,
+    planned: &Planned<'_>,
+    flags: &StackFlags<'_>,
+) -> Result<(), Failure> {
+    let Planned {
+        names,
+        probe,
+        config,
+        state,
+        branches,
+        ids,
+        wanted,
+        name,
+    } = *planned;
+    let repo = wanted.repo;
+    let [bottom_id, ..] = ids else {
+        return Err(Failure::say("a stack needs at least two items"));
+    };
+    let item = ItemRef {
+        names,
+        id: bottom_id,
+    };
+
+    refuse_taken(ctx, probe, state, (name, repo), branches)?;
     // after the cheap refusals, since agent-rules may read the bottom item and its parents
-    let agent = new_agent(ctx, &name, flags.agent, &item)?;
-    let made = new_branches(&probe, &branches);
+    let asks = super::agent_name(ctx, name, wanted.topic)?;
+    let agent = new_agent(ctx, &asks, flags.agent, &item)?;
+    let branches = unused_branches(
+        names,
+        probe,
+        (ids, branches),
+        (Unique::of(config), ctx.now_ms),
+    )?;
+    let [bottom_branch, ..] = branches.as_slice() else {
+        return Err(Failure::say("a stack needs at least two items"));
+    };
     let pairs: Vec<(&str, &str)> = ids
         .iter()
         .map(String::as_str)
@@ -288,19 +437,27 @@ pub(super) fn start_stack(
     };
     let layers = Layers {
         branches: &branches,
-        made: &made,
+        made: &branches,
+    };
+    let asked = if flags.name.is_some() {
+        Name::Exact(name)
+    } else {
+        Name::From(name)
     };
 
     open_workspace(
         ctx,
         &Opened {
-            name: &name,
+            name: asked,
             repo,
             branch: bottom_branch,
             prompts,
             agent: agent.as_deref(),
             zero_comments: flags.zero_comments,
             layers: Some(layers),
+            topic: wanted.topic,
+            same: wanted.same,
+            task: false,
         },
     )
 }

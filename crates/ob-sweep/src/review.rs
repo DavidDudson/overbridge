@@ -154,7 +154,14 @@ pub fn review_plan(
         let team_only = row.group.as_deref() == Some("team") && !config.include_teams;
         if row.draft
             || dismissed.contains(&key)
-            || state.workspaces.contains_key(&ws)
+            // one with no review identity may be this PR's, from before it was recorded
+            || state.workspaces.get(&ws).is_some_and(|held| held.review.is_none())
+            // an iceboxed or leaving environment of this PR may carry a suffixed name
+            || state.workspaces.values().any(|held| {
+                held.review
+                    .as_ref()
+                    .is_some_and(|review| review_key(&review.slug, review.pr) == key)
+            })
             || team_only
             || room == 0
         {
@@ -208,6 +215,14 @@ pub fn refresh_prompt(head: &str, pr: u64) -> String {
 
 /// What one review tick does in the world.
 pub trait ReviewPort {
+    /// The name a new environment asking for `wanted` gets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when no name can be picked.
+    fn name(&self, wanted: &str) -> Result<String, PortError> {
+        Ok(wanted.to_owned())
+    }
     /// Create the workspace on the PR's branch and start its agent with `prompt`.
     ///
     /// # Errors
@@ -278,14 +293,25 @@ pub fn review_tick(
     let plan = review_plan(read, tick, repo_of, alive);
 
     for open in &plan.open {
-        match port.open(open, &review_prompt(&open.row.url)) {
-            Ok(()) => report.opened.push(open.ws.clone()),
+        let mut ws = open.ws.clone();
+        let opened = port.name(&open.ws).and_then(|name| {
+            ws.clone_from(&name);
+            let named = ReviewOpen {
+                ws: name,
+                ..open.clone()
+            };
+
+            port.open(&named, &review_prompt(&open.row.url))
+        });
+
+        match opened {
+            Ok(()) => report.opened.push(ws),
             Err(err) => {
                 report
                     .log
-                    .push(format!("review: could not open {}: {err}", open.ws));
+                    .push(format!("review: could not open {ws}: {err}"));
                 report.failed.push(ReviewFailure {
-                    ws: open.ws.clone(),
+                    ws,
                     error: err.to_string(),
                 });
             }
@@ -405,6 +431,20 @@ mod tests {
             repo_of,
             &|_| true,
         )
+    }
+
+    #[rstest]
+    #[case::iceboxed("iceboxed", json!({"since": "x"}))]
+    #[case::removing("removing", json!({"since": "2100-01-01T00:00:00Z"}))]
+    fn a_suffixed_environment_that_is_not_live_still_holds_its_pr(
+        #[case] mark: &str,
+        #[case] value: Value,
+    ) {
+        let mut held = env("ready", 7, "h7");
+        held[mark] = value;
+        let snapshot = state(json!({"review-app-7-2": held}), json!({}));
+
+        assert_eq!(plan(vec![row(7)], &snapshot, &config(), true).open, []);
     }
 
     fn opened(plan: &ReviewPlan) -> Vec<u64> {

@@ -201,16 +201,19 @@ fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
         let Some(Value::Bool(resolved)) = item.get("isResolved") else {
             return Err(shape());
         };
-        let login = match raw_nodes(item.get("comments"))?.into_iter().next() {
-            Some(Value::Object(ch)) => login_of(ch.get("author"))?,
-            None | Some(Value::Null) => None,
+        let (login, kind) = match raw_nodes(item.get("comments"))?.into_iter().next() {
+            Some(Value::Object(ch)) => (
+                login_of(ch.get("author"))?,
+                object(ch.get("author")).and_then(|author| owned(author, "__typename")),
+            ),
+            None | Some(Value::Null) => (None, None),
             Some(_) => return Err(shape()),
         };
 
         threads.push(Thread {
             resolved: *resolved,
             login: login.unwrap_or_default(),
-            kind: None,
+            kind,
         });
     }
 
@@ -256,6 +259,16 @@ fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
     Ok(out)
 }
 
+fn insert_thread_counts(row: &mut Obj, threads: &[Thread]) {
+    let counts = count_threads(threads);
+
+    for (key, count) in [("humanThreads", counts.human), ("botThreads", counts.bot)] {
+        if count > 0 {
+            row.insert(key.into(), json!(count));
+        }
+    }
+}
+
 /// `rowFromNode`: one review-search node as a row.
 fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     review_strings(
@@ -276,7 +289,8 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     }
     let state = rollup.and_then(|result| owned(result, "state"));
     let checks = rollup.map_or(Ok(Vec::new()), raw_checks)?;
-    let view = raw_view(node, checks, &raw_threads(node)?)?;
+    let threads = raw_threads(node)?;
+    let view = raw_view(node, checks, &threads)?;
     let url = text(node, "url").ok_or_else(shape)?;
     let repo = object(node.get("repository"))
         .and_then(|result| owned(result, "nameWithOwner"))
@@ -353,6 +367,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     if !is_direct {
         row.insert("via".into(), json!(teams.join(", ")));
     }
+    insert_thread_counts(&mut row, &threads);
     let reviews = reviews_of(node)?;
 
     if !reviews.is_empty() {

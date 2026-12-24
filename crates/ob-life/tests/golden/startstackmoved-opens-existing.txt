@@ -1,8 +1,8 @@
 exit 0
-gh-app-5 already exists
-gh-app-5 has no tab outside tmux; run `overbridge up` to open it
+5 is in gh-app-5-stack-2
+gh-app-5-stack-2 has no tab outside tmux; run `overbridge up` to open it
 --- out
-gh-app-5
+gh-app-5-stack-2
 --- state
 {
   "version": 1,
@@ -45,9 +45,14 @@ gh-app-5
       },
       "zeroComments": true
     },
-    "gh-app-5": {
+    "gh-app-5-stack-2": {
       "created": "<at>",
-      "repos": {}
+      "repos": {
+        "app": {
+          "branch": "6-add-more-things"
+        }
+      },
+      "topic": "stack:app:5,6"
     }
   }
 }

@@ -52,7 +52,8 @@ gh-app-7
         "app": {
           "branch": "7-rules-item"
         }
-      }
+      },
+      "topic": "item:app:7"
     }
   }
 }

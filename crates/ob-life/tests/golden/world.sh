@@ -421,8 +421,16 @@ case "${2:-}" in
     git -C "$root/w9/app" commit -q --allow-empty -m ahead
     jq '.workspaces.w9.repos.app = {}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
-  startnamed)
-    jq '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+  startclaimed)
+    jq '.workspaces.w9 = {created: "2026-01-07T00:00:00.000Z", repos: {app: {branch: "task/spike"}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startremoving)
+    jq '.workspaces.w9 = {created: "2026-01-07T00:00:00.000Z", removing: {since: "2100-01-01T00:00:00.000Z"}, repos: {app: {branch: "5-fix-the-thing"}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startnamed | startnamedtask)
+    topic=item:app:5
+    [ "${2:-}" = startnamedtask ] && topic=task:app:gh-app-5
+    jq --arg topic "$topic" '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}, topic: $topic}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   startrules) printf 'version: 1\nagent-rules:\n  - agent: claude\n    labels: [bug]\n' > "$root/config.yml" ;;
   startnoskill | startstacknoskill) rm -r "$root/claude-config/skills" ;;
@@ -430,7 +438,16 @@ case "${2:-}" in
   startstackfail) : > "$root/bin/init-fails" ;;
   startstackrules) printf 'version: 1\nagent-rules:\n  - agent: claude\n    labels: [bug]\n' > "$root/config.yml" ;;
   startstackexists)
-    jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}, topic: "stack:app:5,6"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startstacknever)
+    printf 'project-management:\n  name: github\n  project: o/r\nbranch:\n  unique: never\n' > "$root.src/overbridge.yml"
+    git -C "$root.src" commit -qam never
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    git -C "$root/.bare/app.git" branch 5-fix-the-thing origin/main ;;
+  startstackmoved)
+    holds 6-add-more-things
+    jq '.workspaces["gh-app-5-stack-2"] = (.workspaces.w9 + {topic: "stack:app:5,6"}) | del(.workspaces.w9)' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   startstackremote)
     git -C "$root.src" branch 6-add-more-things

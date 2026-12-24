@@ -48,9 +48,20 @@ fn agent_workspace(name: &str) -> Option<&str> {
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     match dir {
-        "" if name == "state.json" => vec!["sidebar".to_owned(), "review".to_owned()],
-        "" if matches!(name, "silenced.json" | "mentions.json") => vec!["worklist".to_owned()],
+        "" if name == "state.json" => vec![
+            "sidebar".to_owned(),
+            "review".to_owned(),
+            "prs:reviews".to_owned(),
+        ],
+        "" if matches!(name, "silenced.json" | "mentions.json") => vec![
+            "worklist".to_owned(),
+            "prs:prs".to_owned(),
+            "prs:reviews".to_owned(),
+        ],
         "" if name == "limits.json" => vec!["sidebar".to_owned()],
+        "review-held" if Path::new(name).extension().is_some_and(|ext| ext == "json") => {
+            vec!["prs:reviews".to_owned()]
+        }
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
@@ -360,10 +371,12 @@ mod tests {
     use rstest::rstest;
 
     #[rstest]
-    #[case("", "state.json", &["sidebar", "review"])]
-    #[case("", "silenced.json", &["worklist"])]
-    #[case("", "mentions.json", &["worklist"])]
+    #[case("", "state.json", &["sidebar", "review", "prs:reviews"])]
+    #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
+    #[case("review-held", "ws1.json", &["prs:reviews"])]
+    #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
@@ -418,7 +431,7 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), "{}").expect("write");
         assert_eq!(
             scanner.scan(dir.path()),
-            ["agent:ws1", "review", "sidebar"],
+            ["agent:ws1", "prs:reviews", "review", "sidebar"],
             "a file that went, and the state file that came"
         );
         std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");

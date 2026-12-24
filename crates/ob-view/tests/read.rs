@@ -734,6 +734,51 @@ fn a_review_workspace_reads_its_held_findings_and_the_listed_base() -> Res {
 }
 
 #[test]
+fn a_review_row_joins_its_environment_and_silence_from_the_meta_files() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = |number: u64| json!({"repo": "a/b", "number": number, "title": "t", "url": format!("u{number}"), "author": "x", "draft": false, "updatedAt": "x", "group": "direct"});
+    let env = |pr: u64| json!({"repos": {}, "review": {"slug": "a/b", "pr": pr, "head": "h", "status": "ready", "since": "x"}});
+
+    put(
+        meta,
+        "prlist-reviews.json",
+        &json!({"at": 1, "rows": [row(1), row(2)]}),
+    )?;
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"r1": env(1), "r2": env(2)}}),
+    )?;
+    put(
+        meta,
+        "review-held/r1.json",
+        &json!({"head": "i", "at": "y", "findings": [{"severity": "nit", "keep": true}]}),
+    )?;
+    put(meta, "review-held/r2.json", &json!({"findings": "broken"}))?;
+    put(
+        meta,
+        "silenced.json",
+        &json!({"items": {"u2": {"state": "silenced", "at": "2026-01-01T00:00:00Z"}}}),
+    )?;
+
+    let seen = get(meta, "prs/reviews").map_err(|err| err.to_string())?;
+    let rows = field(&seen, "rows")?;
+
+    assert_eq!(
+        rows.pointer("/0/review"),
+        Some(&json!({"ws": "r1", "status": "ready", "head": "i", "at": "y", "kept": 1, "held": 1}))
+    );
+    assert_eq!(
+        rows.pointer("/1/review"),
+        Some(&json!({"ws": "r2", "status": "ready", "head": "h", "kept": 0, "held": 0}))
+    );
+    assert_eq!(rows.pointer("/0/silenced"), None);
+    assert_eq!(rows.pointer("/1/silenced"), Some(&json!(true)));
+    Ok(())
+}
+
+#[test]
 fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

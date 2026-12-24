@@ -74,6 +74,7 @@ use 'remove -f -f' to override or unlock first; no files were removed, but its t
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

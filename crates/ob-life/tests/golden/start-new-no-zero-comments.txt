@@ -53,6 +53,7 @@ gh-app-6
           "branch": "6-add-more-things"
         }
       },
+      "topic": "item:app:6",
       "zeroComments": false
     }
   }
