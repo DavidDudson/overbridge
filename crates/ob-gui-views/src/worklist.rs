@@ -65,13 +65,17 @@ pub struct Row<'model> {
 /// The ticket's readiness.
 #[must_use]
 pub const fn ready_of(work: &WorkRow) -> Ready {
-    match &work.status {
-        WorkStatus::Todo if work.blocked_by.is_empty() => Ready::Yes,
-        WorkStatus::InProgress => Ready::Wip,
-        WorkStatus::Todo | WorkStatus::Blocked | WorkStatus::Done | WorkStatus::Unrecognized(_) => {
-            Ready::No
-        }
+    if matches!(work.status, WorkStatus::InProgress) {
+        return Ready::Wip;
     }
+
+    let ready = match &work.ranking {
+        Some(ranking) => ranking.ready,
+        // a server that does not rank: only a ticket with no blocker is known to be free
+        None => matches!(work.status, WorkStatus::Todo) && work.blocked_by.is_empty(),
+    };
+
+    if ready { Ready::Yes } else { Ready::No }
 }
 
 /// The epic column's text: the epic's title, else its key, else blank.
@@ -183,6 +187,7 @@ pub fn selected_after(rows: &[Row<'_>], key: Option<&str>, index: usize) -> usiz
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::Ranking;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -204,6 +209,7 @@ mod tests {
             priority: None,
             kind: None,
             updated_at: String::new(),
+            ranking: None,
         }
     }
 
@@ -232,6 +238,21 @@ mod tests {
         .map(|row| ready_of(&row));
 
         assert_eq!(got, [Ready::Yes, Ready::No, Ready::Wip, Ready::No]);
+    }
+
+    #[test]
+    fn a_ranked_ticket_is_ready_when_the_server_says_its_blockers_are_done() {
+        let mut freed = work("a", WorkStatus::Todo);
+        freed.blocked_by = vec!["app#1".to_owned()];
+        freed.ranking = Some(Ranking {
+            rank: 1,
+            ready: true,
+            stream: 1,
+            reasons: Vec::new(),
+            silenced: false,
+        });
+
+        assert_eq!(ready_of(&freed), Ready::Yes);
     }
 
     #[test]

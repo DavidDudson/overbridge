@@ -21,7 +21,7 @@ pub(crate) enum Change {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
-    Working,
+    BurningTokens,
     Checks,
     Rest,
     Ready,
@@ -45,8 +45,8 @@ fn state_of(row: &SidebarRow) -> Option<State> {
         State::NeedsYou(group)
     } else if group == Group::WaitingOnChecks || on_ci {
         State::Checks
-    } else if group == Group::Working {
-        State::Working
+    } else if group == Group::BurningTokens {
+        State::BurningTokens
     } else {
         State::Rest
     })
@@ -109,7 +109,7 @@ fn change(from: State, to: State, row: &SidebarRow) -> Option<Change> {
         (State::Frozen, _) => None,
         (_, State::Ready) => post(NoticeKind::Done, "is ready to merge", title_of(row)),
         (_, State::NeedsYou(group)) => post(NoticeKind::NeedsYou, "needs you", ask_of(row, group)),
-        (State::Working, State::Rest) => post(NoticeKind::Done, "finished", title_of(row)),
+        (State::BurningTokens, State::Rest) => post(NoticeKind::Done, "finished", title_of(row)),
         (State::NeedsYou(_) | State::Ready, _) | (_, State::Frozen) => {
             Some(Change::Clear(row.ws.clone()))
         }
@@ -206,13 +206,13 @@ mod tests {
 
     #[test]
     fn only_a_change_worth_telling_is_told() -> Result<(), serde_json::Error> {
-        const WORKING: (&str, &str) = ("working", "run.working");
+        const BURNING: (&str, &str) = ("burning-tokens", "run.working");
         const CHECKS: (&str, &str) = ("waiting-on-checks", "wait.check");
         const IDLE: (&str, &str) = ("idle", "rest.idle");
         const OTHERS: (&str, &str) = ("waiting-on-others", "wait.reviewer");
         const MERGED: (&str, &str) = ("done", "rest.merged");
         const CI_QUEUED: (&str, &str) = ("waiting-on-others", "wait.ci");
-        const CI_RUNNING: (&str, &str) = ("working", "run.ci");
+        const CI_RUNNING: (&str, &str) = ("waiting-on-checks", "run.ci");
         const ASKS: (&str, &str) = ("waiting-for-input", "pending.question");
         const CI: (&str, &str) = ("ci-failing", "failure.ci");
         const REVIEW: (&str, &str) = ("review-ready", "pending.review");
@@ -225,27 +225,27 @@ mod tests {
         let clear = (None, "a", "");
 
         for (from, to, want) in [
-            (WORKING, IDLE, Some(finished)),
-            (WORKING, OTHERS, Some(finished)),
-            (WORKING, MERGED, Some(finished)),
-            (WORKING, CHECKS, None),
+            (BURNING, IDLE, Some(finished)),
+            (BURNING, OTHERS, Some(finished)),
+            (BURNING, MERGED, Some(finished)),
+            (BURNING, CHECKS, None),
             (CHECKS, IDLE, None),
-            (WORKING, CI_QUEUED, None),
+            (BURNING, CI_QUEUED, None),
             (CI_RUNNING, IDLE, None),
-            (WORKING, ASKS, Some(needs)),
+            (BURNING, ASKS, Some(needs)),
             (IDLE, CI, Some(needs)),
-            (WORKING, REVIEW, Some(needs)),
+            (BURNING, REVIEW, Some(needs)),
             (MERGEABLE, ASKS, Some(needs)),
             (ASKS, CI, Some(needs)),
             (REVIEW, ASKS, Some(needs)),
             (OTHERS, MERGEABLE, Some(ready)),
             (REVIEW, MERGEABLE, Some(ready)),
-            (ASKS, WORKING, Some(clear)),
+            (ASKS, BURNING, Some(clear)),
             (MERGEABLE, MERGED, Some(clear)),
             (ASKS, FROZEN, Some(clear)),
             (FROZEN, ASKS, None),
-            (IDLE, WORKING, None),
-            (WORKING, UNKNOWN, None),
+            (IDLE, BURNING, None),
+            (BURNING, UNKNOWN, None),
         ] {
             let mut states = States::default();
             assert_eq!(states.take_in(&read(&[from])?), []);
@@ -262,7 +262,7 @@ mod tests {
     #[test]
     fn a_needs_you_notice_says_what_its_own_group_waits_on() -> Result<(), serde_json::Error> {
         let mut states = States::default();
-        states.take_in(&read(&[("working", "run.working")])?);
+        states.take_in(&read(&[("burning-tokens", "run.working")])?);
         let mut asks = read(&[("waiting-for-input", "pending.question")])?;
         let pending = json!([
             {"kind": "stuck-failure", "count": 1, "since": 1, "detail": "an old failure"},
@@ -286,7 +286,7 @@ mod tests {
     fn a_workspace_made_again_under_a_removed_name_is_a_first_sight()
     -> Result<(), serde_json::Error> {
         let mut states = States::default();
-        states.take_in(&read(&[("working", "run.working")])?);
+        states.take_in(&read(&[("burning-tokens", "run.working")])?);
         states.take_in(&read(&[])?);
 
         assert_eq!(states.take_in(&read(&[("idle", "rest.idle")])?), []);

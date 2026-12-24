@@ -27,7 +27,9 @@ pub use event::{
     WatchEvent,
 };
 pub use gauge::{Gauge, gauge_of};
-pub use group::{Block, Group, GroupFacts, Rank, group_of, order, rank_of};
+pub use group::{
+    Block, Group, GroupFacts, Rank, busy_headline, check_name, group_of, order, rank_of,
+};
 pub use label::{Headline, card_id, sidebar_label};
 pub use limits::{Limit, Limits};
 pub use model::{

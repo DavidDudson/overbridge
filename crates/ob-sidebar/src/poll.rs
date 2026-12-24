@@ -75,7 +75,7 @@ pub fn with_waiting_glyph(mut entry: Entry) -> Entry {
     if entry
         .card
         .as_ref()
-        .is_some_and(|card| card.headline.key == "wait.check")
+        .is_some_and(|card| matches!(card.headline.key.as_str(), "wait.check" | "run.check"))
     {
         WAITING_GLYPH.clone_into(&mut entry.glyph);
     }

@@ -129,7 +129,13 @@ const DEFAULTS: &[(&str, Class, &str, &str, &str)] = &[
         "yellow",
         "changes requested",
     ),
-    ("run.working", Class::Running, "Cog", "blue", "working"),
+    (
+        "run.working",
+        Class::Running,
+        "Cog",
+        "blue",
+        "burning tokens",
+    ),
     (
         "run.background",
         Class::Running,
@@ -142,7 +148,7 @@ const DEFAULTS: &[(&str, Class, &str, &str, &str)] = &[
         Class::Running,
         "PlayCircle",
         "blue",
-        "checking",
+        "waiting on checks",
     ),
     ("run.ci", Class::Running, "Pending", "yellow", "CI running"),
     ("run.review", Class::Running, "Review", "blue", "mob review"),

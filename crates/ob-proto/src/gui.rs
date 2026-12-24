@@ -305,7 +305,7 @@ pub struct SidebarRow {
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
-    /// The sidebar group's key (`comment-proposals`, `working`, ...); absent from a server that predates it.
+    /// The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     /// Epoch ms the workspace began waiting on the user, or its headline began; the order inside a group.
@@ -361,6 +361,34 @@ pub struct Sidebar {
     pub server_version: Option<String>,
 }
 
+open_enum! {
+    /// Where a launch setting comes from, strongest first.
+    SettingSource {
+        Workspace => "workspace",
+        Config => "config",
+        Role => "role",
+        Default => "default",
+    }
+}
+
+/// One launch setting; no value when the agent picks its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Setting {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    pub source: SettingSource,
+}
+
+/// What the workspace's agent starts on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentSettings {
+    pub model: Setting,
+    pub effort: Setting,
+    /// A change waits for the turn in progress to end.
+    #[serde(default)]
+    pub pending: bool,
+}
+
 /// A workspace's agent file and last turn receipt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Agent {
@@ -374,6 +402,9 @@ pub struct Agent {
     /// The workspace's open browser panel; absent while none is running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserCard>,
+    /// Absent from a server that predates it, and for an agent that takes no model or effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<AgentSettings>,
 }
 
 /// A workspace's running browser panel (`overbridge browser open`).
@@ -519,6 +550,24 @@ pub struct WorkRow {
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
     pub kind: Option<String>,
     pub updated_at: String,
+    /// Where the row sits in the served list; absent from the cache file and from a server that predates it.
+    #[serde(flatten)]
+    pub ranking: Option<Ranking>,
+}
+
+/// A served row's place in pick-up order, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Ranking {
+    /// 1 for the ticket to pick up next.
+    pub rank: usize,
+    /// To do, with every blocker done.
+    pub ready: bool,
+    /// Rows joined by blocker or parent links share a number.
+    pub stream: usize,
+    /// Why the row sits where it does, the deciding one first.
+    pub reasons: Vec<String>,
+    /// Muted by the user, with no mention since.
+    pub silenced: bool,
 }
 
 /// `GET /gui/worklist`.

@@ -36,6 +36,29 @@ pub fn at_rest(state: Option<&str>) -> bool {
     state.is_none_or(|word| AT_REST.contains(&word))
 }
 
+/// Whether no turn is in progress, for work that waits for one to end.
+///
+/// A record too old to show still counts by its word, so a long idle agent is at rest and a stale `busy` is not; no record
+/// at all means no turn ran.
+#[must_use]
+pub fn turn_over(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> bool {
+    if let Some(state) = agent_state(meta, ws, now, alive) {
+        return at_rest(Some(&state));
+    }
+
+    fs::read_to_string(agent_state_path(meta, ws)).map_or(true, |text| {
+        serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|record| {
+                record
+                    .get("state")?
+                    .as_str()
+                    .map(|word| at_rest(Some(word)))
+            })
+            .unwrap_or(false)
+    })
+}
+
 /// The modification time of `path` in epoch ms, as `statSync(..).mtimeMs`.
 fn mtime_ms(path: &Path) -> Option<f64> {
     let since = fs::metadata(path)
@@ -107,7 +130,9 @@ pub fn agent_detail(
         return None;
     }
     let agents = subagents.saturating_add(live_bg);
-    let state = if *known == "done" && agents > 0 {
+    let state = if *known == "done" && subagents > 0 {
+        "busy"
+    } else if *known == "done" && live_bg > 0 {
         "bg"
     } else {
         known
@@ -131,6 +156,28 @@ mod tests {
     use rstest::rstest;
 
     use super::{agent_detail, agent_state, at_rest, stale_ms};
+
+    #[rstest]
+    #[case::long_idle(Some(r#"{"state":"done","at":1}"#), true)]
+    #[case::stale_busy(Some(r#"{"state":"busy","at":1}"#), false)]
+    #[case::fresh_busy(Some(r#"{"state":"busy","at":999999000}"#), false)]
+    #[case::no_record(None, true)]
+    #[case::corrupt(Some("x"), false)]
+    fn a_turn_is_over_by_the_recorded_word_however_old(
+        #[case] text: Option<&str>,
+        #[case] want: bool,
+    ) {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent")).expect("mkdir");
+        if let Some(text) = text {
+            std::fs::write(dir.path().join("agent/w.json"), text).expect("write");
+        }
+
+        assert_eq!(
+            super::turn_over(dir.path(), "w", 1_000_000_000.0, &|_| true),
+            want
+        );
+    }
 
     fn state_of(text: &str, now: f64, alive: bool) -> Option<String> {
         let dir = tempfile::tempdir().expect("tmp");
@@ -183,6 +230,19 @@ mod tests {
         let found = agent_detail(dir.path(), "w", 1.0, &|_| alive).expect("a state");
 
         assert_eq!((found.agents, found.state.as_str()), (agents, state));
+    }
+
+    #[test]
+    fn done_with_a_running_subagent_reads_busy() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("agent/w.sub")).expect("mkdir");
+        std::fs::write(dir.path().join("agent/w.json"), r#"{"state":"done"}"#).expect("write");
+        std::fs::write(dir.path().join("agent/w.sub/one"), "").expect("write");
+
+        assert_eq!(
+            agent_state(dir.path(), "w", 1.0, &|_| false).as_deref(),
+            Some("busy")
+        );
     }
 
     #[rstest]

@@ -363,11 +363,11 @@ mod tests {
         let list = arranged(
             vec![
                 grouped("idle", "idle", None),
-                grouped("work-b", "working", Some(5)),
+                grouped("work-b", "burning-tokens", Some(5)),
                 grouped("ask-new", "waiting-for-input", Some(900)),
                 grouped("props", "comment-proposals", Some(800)),
                 grouped("ask-old", "waiting-for-input", Some(100)),
-                grouped("work-a", "working", Some(5)),
+                grouped("work-a", "burning-tokens", Some(5)),
                 grouped("cold", "iceboxed", None),
             ],
             None,
@@ -402,7 +402,7 @@ mod tests {
         let list = [
             grouped("w1", "waiting-on-others", None),
             grouped("ask", "waiting-for-input", None),
-            grouped("b1", "working", None),
+            grouped("b1", "burning-tokens", None),
             grouped("w2", "waiting-on-others", None),
         ];
         let badge = |group, names: &[&str]| Badge {
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(
             badges(&list, "active"),
             [
-                badge(Group::Working, &["b1"]),
+                badge(Group::BurningTokens, &["b1"]),
                 badge(Group::WaitingOnOthers, &["w1", "w2"]),
             ]
         );
@@ -421,12 +421,12 @@ mod tests {
 
     #[test]
     fn a_held_card_keeps_the_group_it_had() {
-        let held = grouped("b", "working", Some(2));
+        let held = grouped("b", "burning-tokens", Some(2));
         let list = arranged(
             vec![
-                grouped("a", "working", Some(1)),
+                grouped("a", "burning-tokens", Some(1)),
                 grouped("b", "comment-proposals", Some(9)),
-                grouped("c", "working", Some(3)),
+                grouped("c", "burning-tokens", Some(3)),
             ],
             Some(&held),
         );
@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(names(&list), ["a", "b", "c"]);
         assert_eq!(
             list.iter()
-                .filter(|card| card.group.as_deref() == Some("working"))
+                .filter(|card| card.group.as_deref() == Some("burning-tokens"))
                 .count(),
             3
         );
@@ -444,7 +444,7 @@ mod tests {
     fn a_list_with_an_unranked_card_keeps_the_servers_order() {
         let mut plain = grouped("a", "idle", None);
         plain.group = None;
-        let list = arranged(vec![grouped("z", "working", Some(1)), plain], None);
+        let list = arranged(vec![grouped("z", "burning-tokens", Some(1)), plain], None);
 
         assert_eq!(
             list.iter().map(|card| card.ws.as_str()).collect::<Vec<_>>(),
@@ -456,9 +456,9 @@ mod tests {
     fn a_group_this_build_does_not_know_never_splits_a_block() {
         let list = arranged(
             vec![
-                grouped("a", "working", Some(1)),
+                grouped("a", "burning-tokens", Some(1)),
                 grouped("new", "a-later-group", None),
-                grouped("b", "working", Some(2)),
+                grouped("b", "burning-tokens", Some(2)),
                 grouped("c", "waiting-for-input", Some(3)),
             ],
             None,

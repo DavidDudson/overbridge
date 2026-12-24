@@ -86,8 +86,11 @@ enum SpecError {
     Lost { ws: String, why: String },
 }
 
-/// The spec of `ws`, built over the env the daemon runs in (plus the root and caller a child would have been given).
-fn build(root: &Path, ws: &str) -> Result<Value, SpecError> {
+/// Run `run` on a launch site over the env the daemon runs in (plus the root and caller a child would have been given).
+fn on_site<Out>(
+    root: &Path,
+    run: impl FnOnce(&mut ob_launch::Site<'_>, &ob_launch::Vars) -> Result<Out, ob_launch::Failure>,
+) -> Result<Out, ob_launch::Failure> {
     let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
@@ -113,7 +116,27 @@ fn build(root: &Path, ws: &str) -> Result<Value, SpecError> {
         err: &mut warnings,
     };
 
-    ob_launch::spawn_spec(&mut site, ws, &process).map_err(SpecError::Launch)
+    run(&mut site, &process)
+}
+
+/// The spec of `ws`.
+fn build(root: &Path, ws: &str) -> Result<Value, SpecError> {
+    on_site(root, |site, process| {
+        ob_launch::spawn_spec(site, ws, process)
+    })
+    .map_err(SpecError::Launch)
+}
+
+/// Reads a workspace's launch settings under `root` again, for a relaunch of its hosted agent.
+#[must_use]
+pub fn rebuilder(root: &Path) -> crate::session_run::Rebuild {
+    let root = root.to_path_buf();
+
+    std::sync::Arc::new(move |ws: &str| {
+        on_site(&root, |site, process| {
+            ob_launch::supervised(site, ws, process)
+        })
+    })
 }
 
 async fn spec(root: &Path, ws: &str) -> Result<Value, SpecError> {

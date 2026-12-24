@@ -20,7 +20,7 @@ pub(crate) enum PlateState {
     CiFailing,
     Conflict,
     Ready,
-    Working,
+    BurningTokens,
     Waiting,
     Idle,
     Done,
@@ -38,7 +38,7 @@ impl PlateState {
         Self::CiFailing,
         Self::Conflict,
         Self::Ready,
-        Self::Working,
+        Self::BurningTokens,
         Self::Waiting,
         Self::Idle,
         Self::Done,
@@ -57,7 +57,7 @@ impl PlateState {
             Group::CiFailing => Self::CiFailing,
             Group::Conflict => Self::Conflict,
             Group::ChangesRequested => Self::Changes,
-            Group::Working => Self::Working,
+            Group::BurningTokens => Self::BurningTokens,
             Group::WaitingOnChecks | Group::WaitingOnOthers => Self::Waiting,
             Group::Idle => Self::Idle,
             Group::Done => Self::Done,
@@ -76,7 +76,7 @@ impl PlateState {
             Self::CiFailing => Lucide::CircleX,
             Self::Conflict => Lucide::TriangleAlert,
             Self::Ready | Self::Done => Lucide::Check,
-            Self::Working => Lucide::Loader,
+            Self::BurningTokens => Lucide::Loader,
             Self::Waiting => Lucide::Clock,
             Self::Idle => Lucide::Minus,
             Self::Iceboxed => Lucide::Asterisk,
@@ -90,7 +90,7 @@ impl PlateState {
             }
             Self::Stuck | Self::CiFailing | Self::Conflict => Token::StatusFailed,
             Self::Ready => Token::StageMergeable,
-            Self::Working => Token::StatusRunning,
+            Self::BurningTokens => Token::StatusRunning,
             Self::Waiting | Self::Idle | Self::Done | Self::Iceboxed => Token::Edge,
         }
     }
@@ -109,7 +109,7 @@ impl PlateState {
             | Self::CiFailing
             | Self::Conflict
             | Self::Ready
-            | Self::Working => self.outline(),
+            | Self::BurningTokens => self.outline(),
         }
     }
 
@@ -179,7 +179,7 @@ mod tests {
                 State::CiFailing,
                 State::Conflict,
                 State::Changes,
-                State::Working,
+                State::BurningTokens,
                 State::Waiting,
                 State::Waiting,
                 State::Idle,
@@ -210,7 +210,7 @@ mod tests {
             (State::CiFailing, Draw::CircleX, BROKEN, false),
             (State::Conflict, Draw::TriangleAlert, BROKEN, false),
             (State::Ready, Draw::Check, READY, false),
-            (State::Working, Draw::Loader, RUNNING, false),
+            (State::BurningTokens, Draw::Loader, RUNNING, false),
             (State::Waiting, Draw::Clock, WAITING, false),
             (State::Idle, Draw::Minus, QUIET, false),
             (State::Done, Draw::Check, QUIET, false),
