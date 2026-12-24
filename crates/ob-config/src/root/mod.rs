@@ -206,7 +206,7 @@ fn default_timeouts() -> Value {
 }
 
 fn default_webhooks() -> Value {
-    json!({ "enabled": false, "port": 47821, "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET", "secretCommand": [], "maxBodyKb": 256, "events": WEBHOOK_EVENTS })
+    json!({ "enabled": true, "port": 47821, "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET", "secretCommand": [], "maxBodyKb": 256, "events": WEBHOOK_EVENTS })
 }
 
 fn default_watch() -> Value {

@@ -94,11 +94,7 @@ fn parse_webhooks(pred: &mut Problems, raw: Option<&Value>) -> Value {
         }
     }
 
-    put(
-        &mut out,
-        "enabled",
-        (raw.get("enabled") == Some(&Value::Bool(true))).into(),
-    );
+    put(&mut out, "enabled", not_false(raw, "enabled").into());
 
     if let Some(number) = port.filter(|number| *number >= 1024) {
         put(&mut out, "port", number.into());

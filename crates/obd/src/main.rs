@@ -193,7 +193,11 @@ async fn main() -> anyhow::Result<ExitCode> {
         )
     };
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
-    let receiver = obd::webhook_run::start_for(&cfg).await;
+    // its own task: retrying a busy port must not delay serving
+    let receiver = {
+        let (cfg, core) = (cfg.clone(), daemon.core());
+        tokio::spawn(async move { obd::webhook_run::start_for(&cfg, core).await })
+    };
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the
     // upstream until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));
@@ -208,7 +212,9 @@ async fn main() -> anyhow::Result<ExitCode> {
         })
         .await;
 
-    if let Some(receiver) = receiver {
+    if !receiver.is_finished() {
+        receiver.abort();
+    } else if let Ok(Some(receiver)) = receiver.await {
         receiver.stop();
     }
     apps_watch.abort();
