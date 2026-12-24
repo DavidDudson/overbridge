@@ -80,7 +80,10 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
             },
         );
 
-    worklist::Input { cache }
+    worklist::Input {
+        cache,
+        facts: worklist::Facts::default(),
+    }
 }
 
 /// The row of `slug#pr` in `<meta>/prlist-reviews.json`, with the time the list was read.

@@ -384,7 +384,7 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     let badges = || {
         vec![
             Badge {
-                group: SidebarGroup::Working,
+                group: SidebarGroup::BurningTokens,
                 names: vec!["ws1".to_owned(), "ws2".to_owned()],
             },
             Badge {
@@ -714,6 +714,7 @@ fn sample_notices() -> [Notice; 3] {
         title: title.to_owned(),
         detail: detail.to_owned(),
         action: action.map(str::to_owned),
+        target: None,
     };
     [
         notice(

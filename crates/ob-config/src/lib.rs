@@ -37,7 +37,7 @@ pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use ob_section::SectionInfo;
 pub use repo::{Options, validate_config};
-pub use root::{RootLayers, root_layers_from};
+pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
 pub use sections::{
     Effective, Layer, Registry, SECTION_NAMES, Source, layers_for, load as load_section,

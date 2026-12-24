@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use ob_proto::gui::DiffNotes;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
@@ -62,6 +63,9 @@ pub struct RepoDiff {
     pub diff: String,
     /// The ref a branch diff was taken against; none for a working tree diff and when no base was found.
     pub base: Option<String>,
+    /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<DiffNotes>,
 }
 
 /// `GET /view/diff/<ws>`.
@@ -151,13 +155,12 @@ impl<G: Git> DiffHost<G> {
     fn read(&self, ws: &str) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
         for (name, dir) in self.repos(ws)? {
-            let diff = self
-                .git
-                .run(&dir, &["diff", "--no-color", "--no-ext-diff", "HEAD"], "")?;
+            let diff = self.diff_of(&dir, &["HEAD"])?;
             repos.push(RepoDiff {
                 repo: name,
                 diff,
                 base: None,
+                notes: None,
             });
         }
         Ok(DiffView { repos })
@@ -171,6 +174,23 @@ impl<G: Git> DiffHost<G> {
             .run(dir, &["rev-parse", "--verify", "--quiet", &full], "")
             .ok()
             .map(|_| format!("origin/{base}"))
+    }
+
+    /// `git diff` with every user setting that changes a path or the text overridden, so it parses.
+    fn diff_of(&self, dir: &Path, revs: &[&str]) -> Result<String, Failure> {
+        let mut args = vec![
+            "-c",
+            "core.quotepath=off",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--submodule=short",
+        ];
+        args.extend_from_slice(revs);
+        self.git.run(dir, &args, "")
     }
 
     /// The branch the repo's work is compared against: the remote's default branch, else `origin/main` or `origin/master`.
@@ -220,20 +240,14 @@ impl<G: Git> DiffHost<G> {
                     (!sha.is_empty()).then_some((against, sha))
                 });
             let (base, diff) = match found {
-                Some((against, sha)) => (
-                    Some(against),
-                    self.git.run(
-                        &dir,
-                        &["diff", "--no-color", "--no-ext-diff", &sha, "HEAD"],
-                        "",
-                    )?,
-                ),
+                Some((against, sha)) => (Some(against), self.diff_of(&dir, &[&sha, "HEAD"])?),
                 None => (None, String::new()),
             };
             repos.push(RepoDiff {
                 repo: name,
                 diff,
                 base,
+                notes: None,
             });
         }
         Ok(DiffView { repos })
@@ -376,6 +390,17 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_from_a_daemon_that_sends_no_notes_still_parses() {
+        let view: DiffView =
+            serde_json::from_str(r#"{"repos":[{"repo":"r","diff":""}]}"#).expect("parses");
+
+        assert_eq!(
+            view.repos.first().map(|repo| repo.notes.is_none()),
+            Some(true)
+        );
+    }
+
+    #[test]
     fn the_view_holds_the_diff_of_each_repo_and_a_staged_hunk_leaves_it_in_the_index() {
         let (_root, host, repo) = fixture();
         let view = host.view("w", Instant::now()).expect("view");
@@ -402,6 +427,22 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(repo.join("a.txt")).unwrap_or_default(),
             "one\ntwo\n"
+        );
+    }
+
+    #[test]
+    fn the_view_names_files_the_same_under_any_git_settings() {
+        let (_root, host, repo) = fixture();
+        git(&repo, &["config", "diff.noprefix", "true"]);
+        std::fs::write(repo.join("café.txt"), "new\n").expect("file");
+        git(&repo, &["add", "café.txt"]);
+        let view = host.view("w", Instant::now()).expect("view");
+
+        assert_eq!(
+            view.repos
+                .first()
+                .map(|repo| repo.diff.contains("+++ b/café.txt\n")),
+            Some(true)
         );
     }
 

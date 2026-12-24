@@ -82,12 +82,13 @@ pub use input::{
     hits_help_hint, step_for, target_for,
 };
 pub use lane::{Lane, group_key, lane_of, wants_you};
-pub use limits::{Hours, Limit, Limits, limit_rows};
+pub use limits::{Hours, limit_rows};
 pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
 pub use look::{BadgeIcon, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
 pub use meters::{receipt_of, tooling_running};
 pub use motion::{Motion, Pace, animate};
 pub use ob_state::{Gauge, Headline, card_id, gauge_of, sidebar_label};
+pub use ob_state::{Limit, Limits};
 pub use order::{Record, workspace_order};
 pub use pane::{ActionHost, BindingHost, Chunk, Pane, PaneHost, Scene, TabHost, ViewHost};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};

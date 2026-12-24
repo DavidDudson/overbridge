@@ -1,5 +1,5 @@
 exit 1
-overbridge: usage: overbridge model <name> [<model>|default] [--fresh] [--force]
+overbridge: usage: overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
 --- state
 {
   "version": 1,
