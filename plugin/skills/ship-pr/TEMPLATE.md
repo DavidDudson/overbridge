@@ -28,8 +28,8 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - **The diff covers how.** No file list or code walkthrough.
 - Include a line only if it changes the review. Drop it otherwise: no "None", "N/A" or empty label.
 - Aim for under 15 visible lines, not counting tables and images.
-- Never write "gap" in a title or body. Name the missing test, behaviour or follow-up.
-- The body never lists unfinished work or untested behaviour, and never mentions manual testing. Those go in the chat report (`check.md`). The one exception is the unfiled follow-up drafts of an unattended close-fully run (ship-pr, "Close fully").
+- State only facts. An assumption the developer accepted is not restated as a risk or a caveat.
+- The title and body never mention missing tests or behaviour, unfinished work, unfiled follow-ups, assumptions or manual testing. Those stay local: the chat report (`check.md`).
 - Never name a personal tool, skill, agent or review panel. Write the outcome ("covered by `Foo.spec.ts`").
 - Strip every `<…>` placeholder before publishing.
 
@@ -41,7 +41,6 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - **Flag:** `feat` PRs only, and only when the diff adds or reads a flag. Read the state from wherever the repo keeps it. A new flag is "new, off everywhere".
 - **Verified:** one line naming the tests that fail without the change, or the before and after run. Add the variations covered when the change spans two or more (role, flag, state, locale). Drop it for docs-only and chore PRs.
 - **Risk:** a `**Risk:**` line for a migration, a breaking change, a rollback that is more than a revert, or a rejected alternative the reviewer needs.
-- **Assumptions:** a `**Assumptions:**` line per unverified guess from the plan, with what breaks if it is wrong.
 
 ### Type blocks
 
@@ -94,7 +93,7 @@ The table lives on its own page, not in the body. Publish it as a private artifa
 </details>
 ```
 
-A PR from `update-library` embeds that skill's filled template as it stands, checklists and criteria included, and has no criteria page.
+A PR from `update-library` embeds that skill's filled template, checklists and criteria included, without unfiled follow-ups or unfinished work, and has no criteria page.
 
 Keep a blank line after `<summary>` and before `</details>`. Per dependency:
 
