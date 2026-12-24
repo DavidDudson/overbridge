@@ -311,6 +311,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use ob_gui_api::Pane as _;
+    use ob_gui_diff::ListRow;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -345,7 +346,9 @@ mod tests {
                 .expect("lock")
                 .push(head.lines().next().unwrap_or_default().to_owned());
             let diff = serde_json::json!(DIFF);
-            format!("{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}")
+            format!(
+                "{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}},{{\"repo\":\"sick\",\"diff\":\"\",\"error\":\"boom\"}}]}}"
+            )
         } else {
             noted.lock().expect("lock").push(body);
             reply.to_owned()
@@ -416,6 +419,29 @@ mod tests {
                 .map(str::to_owned)
                 .to_vec()
             )
+        );
+    }
+
+    #[test]
+    fn the_file_list_heads_every_repo_of_the_read_with_its_failure() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-repos-{}", std::process::id()));
+        let (mut diffs, _sent) = diffs_on(&dir, "{}");
+        let rows = diffs.open("work").expect("opens").list();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        let headers: Vec<(String, usize, Option<String>)> = rows
+            .into_iter()
+            .filter_map(|row| match row {
+                ListRow::Repo { name, files, error } => Some((name, files, error)),
+                ListRow::File { .. } => None,
+            })
+            .collect();
+        assert_eq!(
+            headers,
+            [
+                ("repo".to_owned(), 1, None),
+                ("sick".to_owned(), 0, Some("boom".to_owned())),
+            ]
         );
     }
 
