@@ -73,7 +73,7 @@ pub(crate) fn restoring(theme: &Theme, restore: &Restore) -> Div {
         .child(
             div()
                 .text_color(ink(theme, Token::InkMuted))
-                .child("You can open any workspace that's already in the list."),
+                .child("Their terminals open once every agent is attached."),
         );
 
     centred("Restoring your workspaces", theme, body)
