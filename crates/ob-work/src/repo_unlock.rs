@@ -1,7 +1,7 @@
 //! `overbridge repo unlock`: clear a stale `index.lock` in the git dir of the worktree this workspace claims.
 //!
-//! The one file it can remove is `index.lock` in that git dir: it takes no path, the file must be at least a minute old and no
-//! git process may be using the worktree. Every run, allowed or refused, is an audit record in the workspace's history.
+//! It removes only that file: it takes no path, the file must be at least a minute old and no git process may
+//! be using the worktree. Every run, allowed or refused, is an audit record in the workspace's history.
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};

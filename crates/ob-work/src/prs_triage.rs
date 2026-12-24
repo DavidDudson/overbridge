@@ -1,9 +1,8 @@
-//! `overbridge prs triage [--json] [--cached]`: one decision for every open PR on the @prs list, recorded in `pr-triage.json`
-//! (`src/pr-triage-run.ts` and `src/pr-triage.ts`).
+//! `overbridge prs triage [--json] [--cached]`: one decision per open PR on the @prs list, recorded in
+//! `pr-triage.json`.
 //!
-//! Unless `--cached`, the list is refreshed first: through the server when one answers, else in this process. A list that
-//! cannot be refreshed leaves the cached rows in use and the reason in the record. A row with no `repo` or `number` is left
-//! out (TypeScript stopped on it).
+//! Unless `--cached`, refreshes first (server if it answers, else in process); on failure the cached rows are
+//! used and the reason recorded. Rows with no `repo` or `number` are left out.
 
 use std::collections::BTreeSet;
 use std::path::Path;

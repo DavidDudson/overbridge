@@ -1,4 +1,4 @@
-//! Replays `tests/golden/local-review.json`, recorded from the TypeScript pane, through the pure parts of the Rust one.
+//! Replays `tests/golden/local-review.json` through the pure parts of the pane.
 
 use std::collections::BTreeMap;
 

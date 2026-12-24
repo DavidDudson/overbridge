@@ -1,7 +1,5 @@
-//! The running turns pane.
-//!
-//! What it shows, where the cursor is, and what a key does. Everything it reads or changes outside itself goes through [`Host`], so a
-//! test drives it with a scripted terminal and a fake host.
+//! The running turns pane: what it shows, the cursor and keys. All outside reads and changes go through
+//! [`Host`], so tests use a scripted terminal and a fake host.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;

@@ -1,5 +1,5 @@
-//! What `overbridge start` reads of a repo's `project-management` provider: an item's title, the branch and workspace names for it, the
-//! item an existing branch names and the facts `agent-rules` match on.
+//! What `overbridge start` reads of a `project-management` provider: item title, branch and workspace names, the
+//! item an existing branch names and `agent-rules` facts.
 
 use std::path::Path;
 
@@ -48,7 +48,7 @@ pub fn branch_stamp(now_ms: u64) -> String {
 }
 
 impl<'run> ItemNames<'run> {
-    /// The provider `block` names, or why it cannot be used.
+    /// The provider `block` names.
     ///
     /// # Errors
     /// The block names no known tracker or project, or its settings do not fit the tracker.
@@ -92,7 +92,7 @@ impl<'run> ItemNames<'run> {
         read(&provider)
     }
 
-    /// An item's title, none when it cannot be read.
+    /// An item's title, none when unreadable.
     ///
     /// # Errors
     /// The tracker cannot be reached at all.

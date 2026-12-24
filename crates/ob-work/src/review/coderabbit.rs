@@ -1,5 +1,7 @@
-//! The `CodeRabbit` CLI as a mob-review reviewer: its `review --agent` stream (`NDJSON`, one event a line) as the panel's reviewer
-//! file, and why a run produced no findings. Pure. A reviewer that could not run is never a clean pass: the result carries a `status` and a `reason`.
+//! The `CodeRabbit` CLI as a mob-review reviewer: its `review --agent` `NDJSON` stream as the panel's reviewer
+//! file, or why it gave none.
+//!
+//! Pure. A reviewer that could not run is never a clean pass: the result carries `status` and `reason`.
 
 use regex::{Regex, RegexBuilder};
 use serde_json::{Map, Value, json};
@@ -329,7 +331,7 @@ fn why_unfinished(complete: Option<&Event>, unreadable: Option<&str>) -> String 
     )
 }
 
-/// The reviewer file's JSON, keys in the order TypeScript writes them.
+/// The reviewer file's JSON, keys in a fixed order.
 fn result(
     ms: Option<i64>,
     in_scope: bool,
@@ -355,8 +357,10 @@ fn result(
     Value::Object(out)
 }
 
-/// What a finished run amounts to. A timeout is `timed-out`; an auth, install or rate-limit problem is `skipped` with the reason; any other
-/// failure, or a stream that never completed, is `failed`. Findings seen before a failure are kept, and the status still says it was partial.
+/// A finished run's result: a timeout is `timed-out`; an auth, install or rate-limit problem `skipped` with
+/// reason; any other failure or incomplete stream `failed`.
+///
+/// Earlier findings are kept, the status still marking it partial.
 pub(super) fn outcome_of(run: &Run<'_>) -> Value {
     let (events, stray) = parse_stream(run.stdout);
     let findings: Vec<Value> = events

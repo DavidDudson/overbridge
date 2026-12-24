@@ -20,7 +20,7 @@ pub(super) fn prefix16(text: &str, count: usize) -> &str {
     text
 }
 
-/// C0 and C1 control characters and DEL, which `stripControl` removes.
+/// C0 and C1 control characters and DEL.
 pub(super) fn is_control(letter: char) -> bool {
     let code = u32::from(letter);
 

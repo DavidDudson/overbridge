@@ -1,7 +1,8 @@
-//! `overbridge decorators ls | refresh [id]`: what the root config's decorators last produced, and a request to run them on the next poll.
+//! `overbridge decorators ls | refresh [id]`: the root config's decorators' last output, and a request to run
+//! them on the next poll.
 //!
-//! `run` is `decorators_run` (the detached run the sidebar and the list panes start). The command is total here: every failure is worded in
-//! this crate, where the TypeScript one threw (`refresh` with no decorator to refresh) or printed the same words.
+//! `run` is `decorators_run` (the detached run the sidebar and list panes start). This crate words every
+//! failure.
 
 use ob_cli::Env;
 use std::path::PathBuf;
@@ -22,7 +23,7 @@ struct Ran {
     error: Option<String>,
 }
 
-/// Why the decorators cannot be read: the config's own words, or a shape this port does not read.
+/// Why the decorators cannot be read: the config's own words, or a shape this crate does not read.
 pub(crate) enum SpecError {
     Load(ConfigError),
     Shape(PathBuf),

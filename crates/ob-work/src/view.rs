@@ -1,5 +1,7 @@
-//! `overbridge view <sidebar|requests|worklist|prs [reviews]|agent <ws>|top <ws>|turns <ws>>`: the GUI view models of `GET /view/<path>` as one line of JSON,
-//! built by `ob-view` over the files the panes read. The requests view is the user's inbox, never an agent tool.
+//! `overbridge view <sidebar|requests|worklist|prs [reviews]|agent <ws>|top <ws>|turns <ws>>`: the `GET
+//! /view/<path>` GUI models as one JSON line, built by `ob-view` over the files the panes read.
+//!
+//! The requests view is the user's inbox, never an agent tool.
 
 use ob_cli::Env;
 use ob_cli::git::Cli;

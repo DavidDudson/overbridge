@@ -122,8 +122,7 @@ fn run_lines(run: &[(Option<&SideText>, Option<&SideText>)], width: usize) -> Ve
     removed.chain(added).collect()
 }
 
-/// The same rows as `pair_rows`, one column wide: context once, and each run of changes as its removed lines in red, then its
-/// added lines in green, so a narrow pane never splits the diff in two.
+/// `pair_rows` in one column: context once, each change run as red removed then green added lines, so a narrow pane never splits in two.
 pub(super) fn inline_rows(rows: &[SideRow], width: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = 0_usize;
