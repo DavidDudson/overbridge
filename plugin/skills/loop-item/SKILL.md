@@ -95,6 +95,7 @@ Enter plan mode, in every mode and however the run started (typed, `overbridge s
 - **Design**: the data shape and the one owner of each piece of state. When the change crosses a module or crate boundary, give two shapes and say why this one.
 - **Extension points**: what will vary next (languages, tools, keys, platforms). Say where a new case is added, and whether that is a data entry or a code edit. Prefer the data entry. `none: <reason>` is valid. Never add a table for a single case.
 - **Approach**: ordered steps, riskiest first. Name the files and modules touched.
+- **Receipts**: what the PR has to show, one line per entry: criterion, kind and what is captured, per the table in `../ship-pr/receipts.md`. A change to existing behaviour names its `before`. `none: <reason>` is valid.
 - **Not doing**: nearby work left alone on purpose.
 - **Test approach**: for each criterion, give the seam it is tested at, the test that proves it and its level. The levels are unit, integration and end to end. Or say why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none). Run each through `overbridge check <repo> -- <command>`.
 - **Open questions**: anything you could not settle from the item.
@@ -110,6 +111,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
 
 Then, however the plan was approved, add one task per step of its approach: `overbridge task add "<step>"`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
+- Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs.
 - Follow the plan's order, riskiest first.
 - `overbridge task start` each step as you begin it and resolve it as it ends. Resolve a criterion `done` only once its proof passes, with the proof in `--note`. A re-plan resolves dropped steps `obsolete` and adds the new ones.
 - Surgical diff: every changed line traces to an acceptance criterion or the plan. Do not tidy neighbouring code; mention unrelated problems in the report. Remove only what your change orphaned.

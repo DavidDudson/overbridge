@@ -13,6 +13,8 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 
 <type block>
 
+<!-- receipts -->
+
 **Verified:** <what proves it>
 
 [Acceptance criteria](<artifact url>)
@@ -44,45 +46,20 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 
 | PR type | Block |
 | --- | --- |
-| `feat` | Screenshots |
+| `feat` | Receipts |
 | `fix` | `**Cause:**` one line, then `**Before → after:**` the observed behaviour or error text |
-| `perf` | Performance table |
+| `perf` | Receipts |
 | `refactor` | `**Unchanged:**` the behaviour that must stay the same |
 | dependencies | Dependencies block |
 | `docs`, `chore`, `test`, `ci` | none |
 
-A PR that changes visible UI carries screenshots and one that changes a manifest or lockfile carries the Dependencies block, whatever its type. Performance work carries the Performance table, whatever its type.
+A PR that changes visible UI or does performance work carries receipts and one that changes a manifest or lockfile carries the Dependencies block, whatever its type.
 
-### Screenshots
+### Receipts
 
-- Images from the visual-evidence step, never collapsed. A before/after table when existing UI changed; a single image with its route or story URL otherwise.
-
-```markdown
-| Before | After |
-| --- | --- |
-| ![<what it shows>](<url>) | ![<what it shows>](<url>) |
-```
-
-- No images → omit. The reason goes in the chat summary, not the body.
-
-### Performance
-
-```markdown
-**Performance:** <data size, the action timed and where it ends, runs per side, and the build on each side>
-
-| Metric | Target | Before (median) | Before runs | After (median) | After runs |
-| --- | --- | --- | --- | --- | --- |
-| <metric> | <the item's number, or None> | <value> | <run 1 / run 2 / run 3> | <value> | <run 1 / run 2 / run 3> |
-
-<one or two sentences: whether the targets were met, and if not, where the time goes>
-```
-
-- **When:** the PR is performance work: a `perf` commit or PR type, an item whose ACs set a time, count or size target, or a parent about speed. Leave it out on any other PR.
-- **Never collapse it.** The benchmark is the evidence for a performance change, so a reviewer must see it without expanding anything. **Verified** can point to it.
-- **What to measure:** one row per metric the item sets a target for, plus the metrics that explain the result. **Target** is the item's number for that metric, or `None`.
-- **How to measure:** the same data, the same steps and the same kind of build on both sides, medians of at least three runs. A dev build can't be compared with a production build. Name the test data by its size, never by the customer.
-- **Missed target:** say so in the sentence under the table, and report it in chat.
-- **Not measured:** leave that row out, or the whole block when nothing was measured, and report each unmeasured target in chat.
+- The `<!-- receipts -->` marker, straight after the type block. `overbridge pr receipts` fills it with screenshots, recordings and benchmark tables (`receipts.md`). Never write that block by hand.
+- No manifest → omit the marker. The reason goes in the chat summary to the user, not the body.
+- Performance targets and verdicts stay in the published table, outside every collapsed block; **Verified** can point to it ("see Receipts").
 
 ### Acceptance criteria
 

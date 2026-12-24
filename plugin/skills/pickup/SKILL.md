@@ -110,9 +110,9 @@ overbridge pr status --fresh    # when the branch has a PR: pushed, base.behind/
 - Both: the local branch has diverged. Show `git log --oneline origin/<branch>..HEAD` and ask whether to rebase onto the remote or reset. Never reset without asking.
 - Dirty tree: stop and ask. Do not stash for the user.
 
-Then step 0 brings the branch up to date with `merge-main`, or `gh stack sync` on a stack. Skip it when `git log --oneline HEAD..origin/<default>` is empty. A PR with no review comments stops at step 1 after a short note.
+Then step 0 syncs the branch if it needs it, with `merge-main`, or `gh stack sync` on a stack. A PR with no review comments stops at step 1 after a short note.
 
-## 0. Sync first
+## 0. Sync if needed
 
 `main` moves while you work. Fetch the default branch on its own, then read the PR's status, and check it against local git:
 
@@ -122,8 +122,11 @@ overbridge pr status [--pr <n>]    # base.behind/ahead/conflicts/files, mergeSta
 git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>", local and current
 ```
 
-If `base.conflicts` is `true` (or merge state is `DIRTY`/`CONFLICTING`), or behind > 0 locally, resolve now with `merge-main`, before reading any comments. Use rebase mode when the user wants linear history. The conflicting files are `base.files`. `BLOCKED` with no conflicts is only CI or approvals
-gating. `base.known: false` (the server's clone lacks the commits) says nothing. Rely on the local counts, and run `merge-main`, whose `sync-main` reports a conflict as it happens. `next.action` names the step after that.
+`base.conflicts: true` (or merge state `DIRTY`/`CONFLICTING`) or merge state `BEHIND` means resolve now with `merge-main`, before
+reading any comments; the conflicting files are `base.files`. So does a change on the default branch that this work needs. A branch
+that is only behind is left alone. `BLOCKED` with no conflicts is just CI or approvals gating. `base.known: false` (the server's
+clone lacks the commits) says nothing: check with `git merge-tree --write-tree HEAD origin/<default-branch>`, which exits 1 on a
+conflict. `next.action` names the step after that.
 
 A conflict is a task: add it with `overbridge task add "<pr>: merge conflicts" --kind conflict` unless `overbridge task ls` already lists one. Resolve it once the merge is committed. The task rules are in `../workspace/tasks.md` (from this skill's folder).
 
@@ -215,11 +218,11 @@ overbridge findings dispose --items '[{"id":"b-1a2b3c4d5e6f","outcome":"actioned
 
 A missing reason or note refuses the whole call and names the problem; fix it and send again. Do this before the push so the decision is kept even if the turn ends there.
 
-## 4. Sync again, push, and stop
+## 4. Sync if needed, push, and stop
 
 Push only once every Fix task is resolved.
 
-The default branch may have moved: re-fetch and read `overbridge pr context` again. It is current, because your push dropped the held bundle and `pr reply|resolve` re-read it. If the branch is behind or conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
+The default branch may have moved: re-fetch and read `overbridge pr context` again. It is current, because your push dropped the held bundle and `pr reply|resolve` re-read it. If the branch now conflicts or needs a change from it (step 0), use `merge-main`. On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then stop: do not wait on CI. You need the checks when CI was red before this run, or the watch woke you for it. Then read them once with `overbridge pr checks <repo> --pr <n>`. A failure's log tail is in `overbridge pr context`; for more lines, use `overbridge ci logs <repo> --pr <n>`. Fix what this branch caused, as `ci.md` (beside this file) says. A pending gate (a check in `ci.gates` that waits on a person) is not a

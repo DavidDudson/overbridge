@@ -1,10 +1,11 @@
-//! The keep timer: obd runs `overbridge keep tick` every `KEEP_EVERY`, so the tab and agent keepers and the session-end reaper run
-//! whether or not a sidebar is open, and once however many are.
+//! The keep timer: obd runs `overbridge keep tick` every `KEEP_EVERY`, so the tab and agent keepers
+//! and the session-end reaper run whether or not a sidebar is open, and once however many are.
 //!
-//! The tick reopens a missing orchestration tab, brings Claude back in the tab in view, removes the workspaces whose session ended
-//! for good with their work pushed, and publishes the reaper's marks for the sidebars to read. It opens panes and removes workspaces, so
-//! it runs as a bounded child in the daemon's session view, like the sweep (`sweep_run`). A tick still running when the next is due is
-//! skipped, never stacked.
+//! The tick reopens a missing orchestration tab, brings Claude back in the tab in view, removes the
+//! workspaces whose session ended for good with their work pushed, and publishes the reaper's marks
+//! for the sidebars. It opens panes and removes workspaces, so it runs as a bounded child in the
+//! daemon's session view, like the sweep (`sweep_run`). A tick due while one still runs is skipped,
+//! never stacked.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,6 @@ struct Inner {
     last: Mutex<Option<Instant>>,
 }
 
-/// The keep timer.
 #[derive(Clone)]
 pub(crate) struct KeepHandle {
     inner: Arc<Inner>,
@@ -41,7 +41,6 @@ impl std::fmt::Debug for KeepHandle {
 }
 
 impl KeepHandle {
-    /// A keeper of the workspaces under `root`, running `program` (the `ob` binary) every `every`.
     #[must_use]
     pub(crate) fn new(root: &Path, program: OsString, every: Duration) -> Self {
         Self {
@@ -55,13 +54,13 @@ impl KeepHandle {
         }
     }
 
-    /// The keeper with the `ob` binary the daemon finds.
+    /// Uses the `ob` binary the daemon finds.
     #[must_use]
     pub(crate) fn live(root: &Path) -> Self {
         Self::new(root, ob_program(), KEEP_EVERY)
     }
 
-    /// One beat of the daemon's timer: a tick in the background when one is due. Cheap when nothing is.
+    /// One beat of the daemon's timer: a background tick when one is due. Cheap when nothing is.
     pub(crate) fn tick(&self) {
         let inner = Arc::clone(&self.inner);
 
@@ -72,7 +71,7 @@ impl KeepHandle {
 }
 
 impl Inner {
-    /// Take the interval: true once per `every`, and never while a tick runs.
+    /// True once per `every`, and never while a tick runs.
     fn due(&self, now: Instant) -> bool {
         if self.running.swap(true, Ordering::SeqCst) {
             return false;
@@ -123,7 +122,7 @@ impl Inner {
             ))
     }
 
-    /// One beat: true when a tick ran.
+    /// True when a tick ran.
     async fn run_once(&self, now: Instant) -> bool {
         if !self.due(now) {
             return false;

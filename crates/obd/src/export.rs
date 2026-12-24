@@ -1,7 +1,5 @@
-//! The live stats export: when one is due and the one-at-a-time loop around it.
-//!
-//! Ports `dueExport` and `createExporter` of
-//! `src/server-export.ts`, pure over injected deps so a test fakes the clock and every read.
+//! The live stats export: when one is due and the one-at-a-time loop around it, pure over injected
+//! deps.
 
 use crate::pass;
 use std::time::Duration;
@@ -10,7 +8,7 @@ use serde::Serialize;
 
 use crate::export_status::{Failure, Status, Success, after_failure, after_success};
 
-/// How often the daemon asks whether an export is due; the TS server's `EXPORT_TICK_MS`.
+/// How often the daemon asks whether an export is due.
 pub(crate) const TICK: Duration = Duration::from_secs(15);
 
 /// At most one export per this: a full export re-reads every workspace's history.
@@ -19,7 +17,6 @@ pub(crate) const MIN_INTERVAL_MS: u64 = 60_000;
 /// How often an export reads `gh` for PR state and lifecycle; the others use the links snapshots.
 pub(crate) const ONLINE_INTERVAL_MS: u64 = 60 * 60_000;
 
-/// Whether an export reads `gh`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Mode {
@@ -46,14 +43,16 @@ impl Mode {
     }
 }
 
-/// What the schedule reads. Times are epoch ms; file times are rounded up, which keeps `>` against a whole ms exact.
+/// What the schedule reads. Times are epoch ms; file times are rounded up, which keeps `>` against
+/// a whole ms exact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Due {
     pub now: u64,
     /// Newest change to the history files: turns and check runs.
     pub history_at: u64,
-    /// Newest change to the links snapshots. Every export rewrites them, so they count only when newer than the last
-    /// export's end; that catches a removal's snapshot without one export triggering the next.
+    /// Newest change to the links snapshots. Every export rewrites them, so they count only when
+    /// newer than the last export's end; that catches a removal's snapshot without one export
+    /// triggering the next.
     pub links_at: u64,
     pub last_start_at: u64,
     pub last_end_at: u64,
@@ -92,7 +91,6 @@ pub(crate) const fn due_mode(item: &Due, index: &Intervals) -> Option<Mode> {
     if changed { Some(Mode::Offline) } else { None }
 }
 
-/// Reads the file times and the rate-limit state that fill a `Due`.
 pub(crate) trait Watch {
     fn history_at(&mut self) -> u64;
     fn links_at(&mut self) -> u64;
@@ -113,7 +111,6 @@ pub(crate) trait Store {
     fn path(&self) -> String;
 }
 
-/// What an export does and says.
 pub(crate) trait Run {
     /// Run one export; the lines written, or why it failed.
     ///
@@ -170,7 +167,8 @@ impl Exporter {
         &self.counters
     }
 
-    /// The status after one run. It is read again after the run, so an export by hand that finished during it is built on, not overwritten.
+    /// The status is read again after the run, so an export by hand that finished during it is
+    /// built on, not overwritten.
     fn run_once<Data: Deps>(&mut self, deps: &mut Data, mode: Mode, started_at: u64) -> Status {
         let path = deps.path();
         match deps.run(mode) {
@@ -206,7 +204,7 @@ impl Exporter {
         }
     }
 
-    /// Run an export if one is due; whether one ran.
+    /// Returns whether an export ran.
     pub(crate) fn tick<Data: Deps>(&mut self, deps: &mut Data) -> bool {
         let now = deps.now();
         // what this daemon attempted; the status on disk may be newer, from an export run by hand

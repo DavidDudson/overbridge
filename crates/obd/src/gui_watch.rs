@@ -304,7 +304,7 @@ mod linux {
 
     use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, keys_for_change};
 
-    /// Every kind of change Node's `fs.watch` reports on Linux, for a folder's entries.
+    /// Every kind of change to a folder's entries.
     const CHANGES: WatchFlags = WatchFlags::CREATE
         .union(WatchFlags::MODIFY)
         .union(WatchFlags::ATTRIB)

@@ -173,6 +173,14 @@
         "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it approves its own plan and scope and continues, for unwatched runs. A scope-item SPLIT or CLARIFY still stops it." }
       }
     },
+    "sync": {
+      "description": "How a branch is brought up to date with the default branch. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strategy": { "type": "string", "enum": ["merge", "rebase"], "description": "merge (default): overbridge sync-main merges the default branch in. rebase: it rebases, behind a backup branch, and the merge-main skill pushes with --force-with-lease. --merge and --rebase override it for one run. Stacks always rebase." }
+      }
+    },
     "branch": {
       "description": "How a started item's branch is named. Every key is optional.",
       "type": "object",
@@ -219,7 +227,7 @@
       }
     },
     "pr-artifacts": {
-      "description": "`overbridge pr screenshots` may publish images as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
+      "description": "`overbridge pr receipts` may publish evidence as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
       "type": "boolean"
     },
     "pre-commit": {
@@ -277,12 +285,13 @@
       }
     },
     "check-changed": {
-      "description": "How `overbridge check --changed` runs an Nx repo.",
+      "description": "How `overbridge check --changed` runs a repo.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "split": { "description": "Run each changed project and target as its own check (default true); false is one nx run-many over all of them.", "type": "boolean" },
-        "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } }
+        "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } },
+        "cargo": { "description": "A Cargo repo without Nx: commands by target name, run over only the packages the branch reaches. typecheck defaults to cargo clippy and test to cargo test. {packages} becomes their -p flags; when a change is outside every package, commands.<target> runs, else the command with --workspace.", "type": "object", "additionalProperties": { "anyOf": [{ "type": "string", "pattern": "\\{packages\\}" }, { "const": false }] } }
       }
     },
     "check-inputs": {
