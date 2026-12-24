@@ -457,6 +457,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
             errors,
         },
         block: Some(group.block().label().to_owned()),
+        tasks: None,
     };
     let shown = |name: String, card: Card, marks: Marks| {
         let id = format!("{name}-{}", card.ws);
