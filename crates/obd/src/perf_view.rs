@@ -11,6 +11,7 @@ use ob_perf::{UsageSnapshot, Views, WINDOWS};
 use serde::Serialize;
 use serde_json::json;
 
+use crate::events::Events;
 use crate::handler::Reply;
 use crate::perf_run::PerfHandle;
 use crate::view_extra::PERF_MAX_AGE_MS;
@@ -132,11 +133,11 @@ async fn blocking<T: Send + 'static>(
         .ok()
 }
 
-async fn window_reply(handle: &PerfHandle, window: &'static str) -> Option<Reply> {
+async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
     let (mut views, mut problem) = blocking(handle, load_perf).await?;
 
     if stale(&views) {
-        handle.refresh().await;
+        handle.refresh(events).await;
         (views, problem) = blocking(handle, load_perf).await?;
     }
     let problem = problem.or_else(|| handle.last_error());
@@ -151,7 +152,7 @@ pub(crate) fn claims(rest: &str) -> bool {
 }
 
 /// Answer one `GET /view/<rest>` that [`claims`] took; 404 for a window `perf.json` does not have.
-pub(crate) async fn answer(handle: &PerfHandle, rest: &str) -> Option<Reply> {
+pub(crate) async fn answer(handle: &PerfHandle, events: &Events, rest: &str) -> Option<Reply> {
     if rest == PROCS {
         return blocking(handle, |found| {
             let (snapshot, problem) = load_procs(found);
@@ -163,7 +164,7 @@ pub(crate) async fn answer(handle: &PerfHandle, rest: &str) -> Option<Reply> {
     let asked = rest.strip_prefix("perf/");
 
     match WINDOWS.into_iter().find(|window| Some(*window) == asked) {
-        Some(window) => window_reply(handle, window).await,
+        Some(window) => window_reply(handle, events, window).await,
         None => Some(Reply::json(
             404,
             &json!({ "error": format!("no view {rest}") }),
@@ -176,7 +177,6 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::events::Events;
     use crate::files::meta_dir;
 
     fn root() -> (tempfile::TempDir, PerfHandle) {
@@ -207,7 +207,9 @@ mod tests {
     }
 
     async fn get(handle: &PerfHandle, rest: &str) -> (u16, Value) {
-        let got = answer(handle, rest).await.expect("reply");
+        let got = answer(handle, &Events::default(), rest)
+            .await
+            .expect("reply");
 
         (
             got.status,
@@ -222,6 +224,29 @@ mod tests {
             body["errors"][0]["message"].clone(),
             body["problem"].clone(),
         )
+    }
+
+    #[tokio::test]
+    async fn a_read_that_rebuilds_says_so_on_the_event_stream() {
+        let (_dir, handle) = root();
+        let events = Events::starting_at(100);
+        answer(&handle, &events, "perf/all").await.expect("reply");
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+        let mut frames = Vec::new();
+
+        for _ in 0..4 {
+            let frame = stream.next().await.expect("frame");
+
+            frames.push(String::from_utf8_lossy(&frame).into_owned());
+        }
+
+        assert_eq!(
+            frames[2..],
+            [
+                "event: changed\nid: 101\ndata: {\"key\":\"perf\",\"seq\":101}\n\n",
+                "event: changed\nid: 102\ndata: {\"key\":\"stats\",\"seq\":102}\n\n",
+            ]
+        );
     }
 
     #[tokio::test]

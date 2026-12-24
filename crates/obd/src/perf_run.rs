@@ -79,9 +79,11 @@ impl PerfHandle {
     }
 
     /// Rebuild unless one ran within the window, and wait for it; a failure shows in [`Self::last_error`].
-    pub(crate) async fn refresh(&self) {
-        if let Err(err) = self.get(GetOptions::new(TTL_MS, STALE_MS)).await {
-            tracing::debug!(error = %err.0, "perf views not rebuilt");
+    pub(crate) async fn refresh(&self, events: &Events) {
+        let got = self.get(GetOptions::new(TTL_MS, STALE_MS)).await;
+
+        if let Ok(found) = got.inspect_err(log_rebuild) {
+            publish_fresh(events, found.served);
         }
     }
 
@@ -92,6 +94,17 @@ impl PerfHandle {
         };
 
         self.inner.cache.get("perf", fetch, opts).await
+    }
+}
+
+fn log_rebuild(err: &CacheError) {
+    tracing::debug!(error = %err.0, "perf views not rebuilt");
+}
+
+fn publish_fresh(events: &Events, served: Served) {
+    if served == Served::Fresh {
+        events.publish("perf");
+        events.publish("stats");
     }
 }
 
@@ -158,10 +171,7 @@ pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&
 
     match handle.get(opts).await {
         Ok(got) => {
-            if got.served == Served::Fresh {
-                events.publish("perf");
-                events.publish("stats");
-            }
+            publish_fresh(events, got.served);
             let mut out = Map::new();
 
             out.insert("served".to_owned(), Value::from(served_name(got.served)));

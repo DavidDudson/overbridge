@@ -44,22 +44,29 @@ fn agent_workspace(name: &str) -> Option<&str> {
     .then_some(ws)
 }
 
-/// The view keys a change to `dir/name` makes stale; none for a file no view reads.
-#[must_use]
-fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
-    match dir {
-        "" if name == "state.json" => vec![
+fn root_keys(name: &str) -> Vec<String> {
+    match name {
+        "state.json" => vec![
             "sidebar".to_owned(),
             "review".to_owned(),
             "prs:reviews".to_owned(),
         ],
-        "" if matches!(name, "silenced.json" | "mentions.json") => vec![
+        "silenced.json" | "mentions.json" => vec![
             "worklist".to_owned(),
             "prs:prs".to_owned(),
             "prs:reviews".to_owned(),
         ],
-        "" if name == "usage.json" => vec!["procs".to_owned()],
-        "" if name == "limits.json" => vec!["sidebar".to_owned()],
+        "usage.json" => vec!["procs".to_owned()],
+        "limits.json" => vec!["sidebar".to_owned()],
+        _ => Vec::new(),
+    }
+}
+
+/// The view keys a change to `dir/name` makes stale; none for a file no view reads.
+#[must_use]
+fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
+    match dir {
+        "" => root_keys(name),
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
