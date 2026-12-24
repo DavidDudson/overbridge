@@ -3,8 +3,8 @@
 //! `gh` is a script on `PATH` that answers `pr view <branch> --json number` from the world's table: the process boundary.
 
 mod common;
+mod exe;
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -81,8 +81,7 @@ fn build(world: &World, spec: &Value, bin: &Path) -> Res<()> {
     script.push_str("  *) echo 'no pull requests found' >&2; exit 1;;\nesac\n");
     std::fs::create_dir_all(bin)?;
     let gh = bin.join("gh");
-    std::fs::write(&gh, script)?;
-    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&gh, script)?;
 
     Ok(())
 }
