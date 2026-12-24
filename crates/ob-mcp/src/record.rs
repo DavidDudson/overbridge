@@ -1,6 +1,7 @@
 //! Writes one `call` row for each tool call the server runs, whether a child or this process answers it.
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use crate::server::{Exec, Ran};
@@ -18,18 +19,26 @@ impl Recorded {
     pub(crate) fn new(inner: Box<dyn Exec>, meta: Option<PathBuf>, ws: Option<String>) -> Self {
         Self { inner, meta, ws }
     }
-}
 
-impl Exec for Recorded {
-    fn run(&self, argv: &[String]) -> Ran {
+    fn note(&self, argv: &[String], run: impl FnOnce() -> Ran) -> Ran {
         let started = Instant::now();
-        let ran = self.inner.run(argv);
+        let ran = run();
 
         if let Some(meta) = &self.meta {
             ob_job::calls::note_mcp(meta, self.ws.clone(), argv, started, ran.code);
         }
 
         ran
+    }
+}
+
+impl Exec for Recorded {
+    fn run(&self, argv: &[String]) -> Ran {
+        self.note(argv, || self.inner.run(argv))
+    }
+
+    fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
+        self.note(argv, || self.inner.run_until(argv, stop))
     }
 }
 
