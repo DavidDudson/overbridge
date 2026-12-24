@@ -193,7 +193,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         )
     };
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
-    let receiver = obd::webhook_run::start_for(&cfg).await;
+    let receiver = obd::webhook_run::start_for(&cfg, daemon.core()).await;
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the
     // upstream until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));

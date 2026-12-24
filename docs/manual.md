@@ -184,21 +184,22 @@ for a listed PR newer than the last one seen drops the server's bulk and PR-cont
 An unreadable feed, a failed call or a rate-limit pause runs the old probe, and `r` in @prs always reads in full. The feed misses
 some CI changes, so the periodic probe and 10 minute full read stay. `watch.conditional-poll: false` turns it off.
 
-**Webhooks.** With `watch.webhooks.enabled` the server also listens on `127.0.0.1:<port>/webhook` (loopback only; never
+**Webhooks.** Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:<port>/webhook` (loopback only; never
 binding another address). Each delivery needs a valid `X-Hub-Signature-256` (HMAC-SHA256 of the raw body under the secret) before
 anything is parsed; its `X-GitHub-Delivery` id is kept for an hour (1,000 ids, in `<meta>/webhook-deliveries.json`) so replays and
 retries do nothing twice. GitHub signs no timestamp, so the id ring is the replay defence; a body over `max-body-kb` gets 413 and
 `ping` gets 200. The secret comes from the variable named by `secret-env` or the output of `secret-command` (no shell, 10 s limit,
-kept five minutes), never from the config; with neither the receiver answers 503. A `pull_request`, `pull_request_review`,
+kept five minutes), never from the config. With neither set, the server writes a random one to `<root>/.overbridge/webhook-secret`
+(0600) and uses that; a `secret-command` that fails gets 503. A `pull_request`, `pull_request_review`,
 `pull_request_review_comment`, `issue_comment` (on a PR), `check_suite`, `check_run` or `push` delivery for a repo with a listed PR (or
 an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` entries for the PRs it names (the repo's when it
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick uses `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
 off or the tunnel is down, so the periodic probe, notification feed and 10 minute full read stay.
-For delivery, pick one:
-- Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
-- Always on: a tunnel to the loopback port (cloudflared, or smee.io with its client pointed at `http://127.0.0.1:47821/webhook`), with a repository or organisation webhook of content type `application/json` and the same secret. smee.io relays the raw body and headers, so the signature still verifies; anyone who learns the channel URL can send a delivery, but only a valid signature lets it through.
+GitHub cannot reach a loopback port, so nothing arrives until you set up delivery. Pick one:
+- Tunnel: cloudflared, or smee.io with its client pointed at `http://127.0.0.1:47821/webhook`. Then add a repository or organisation webhook with the tunnel's URL, content type `application/json`, the secret from `<root>/.overbridge/webhook-secret` and the events above. smee.io relays the raw body and headers, so the signature still verifies; anyone who learns the channel URL can send a delivery, but only a valid signature lets it through.
+- Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook --secret="$(cat <root>/.overbridge/webhook-secret)"` (needs the `gh-webhook` extension).
 - A relay you run: any forwarder that keeps the body and the `X-Hub-Signature-256`, `X-GitHub-Delivery` and `X-GitHub-Event` headers works.
 
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
@@ -1094,8 +1095,8 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   landed-refresh: true         # refresh a workspace's PR chip as soon as its PR is seen merged/closed (list read, webhook, gh write), not at the 60 s poll
   conditional-poll: true       # ask GitHub's notification feed (a 304 is free) before the @prs probe; skip the probe while it is quiet
   reconcile-minutes: 5         # a quiet feed stands in for the probe at most this long before one real probe runs
-  webhooks:                    # opt-in receiver, 127.0.0.1 only (see Webhooks under Watching)
-    enabled: false
+  webhooks:                    # receiver on 127.0.0.1 only (see Webhooks under Watching)
+    enabled: true
     port: 47821                # deliveries go to http://127.0.0.1:47821/webhook
     secret-env: OVERBRIDGE_WEBHOOK_SECRET   # NAME of the variable holding the secret, never the secret
     # secret-command: [op, read, "op://vault/overbridge-webhook/secret"]   # or a command that prints it

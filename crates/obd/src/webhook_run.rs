@@ -5,7 +5,8 @@
 
 use std::collections::HashSet;
 use std::convert::Infallible;
-use std::io::Write as _;
+use std::fmt::Write as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -21,6 +22,7 @@ use serde_json::{Number, Value};
 use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 
+use crate::handler::Core;
 use crate::webhook::{self, Decide, DeliveryRing, Reply, WakeBatcher, decide, precheck};
 
 /// How long a secret read by command is kept before the command runs again.
@@ -454,74 +456,102 @@ fn answer(result: &Reply) -> Response<Full<Bytes>> {
     text(result.status, result.body)
 }
 
-/// Effects on the TS server obd fronts, as requests to its socket: `POST /gh/invalidate`, `/watch/expire` and `/watch/wake`.
+/// Effects in this daemon: what `POST /gh/invalidate`, `/watch/expire` and `/watch/wake` do.
 ///
-/// Each is sent on its own task with a short limit; one that fails is only logged, since the hint file still carries the news.
+/// Each handle is looked up per delivery, since they are installed after the socket serves; one not there yet is skipped, and the
+/// hint file still carries the news.
 #[derive(Debug, Clone)]
-pub struct UpstreamEffects {
-    pub sock: PathBuf,
+struct CoreEffects {
+    core: Arc<Core>,
 }
 
-/// How long one request to the TS server may take.
-pub const EFFECT_LIMIT: Duration = Duration::from_millis(500);
-
-impl UpstreamEffects {
-    fn send(&self, target: String) {
-        let sock = self.sock.clone();
-        tokio::spawn(async move {
-            match crate::upstream::post(&sock, &target, EFFECT_LIMIT).await {
-                Ok(status) if status < 300 => {}
-                Ok(status) => tracing::debug!(status, target, "webhooks: the TS server refused"),
-                Err(err) => {
-                    tracing::debug!(error = %err, target, "webhooks: the TS server did not answer");
-                }
-            }
-        });
-    }
-}
-
-impl Effects for UpstreamEffects {
+impl Effects for CoreEffects {
     fn invalidate(&self, repo: &str, numbers: &[Number]) {
-        // the route takes owner/name only, so anything else would be a 400
-        let part = |pred: &str| {
-            !pred.is_empty()
-                && pred.bytes().all(|second| {
-                    second.is_ascii_alphanumeric() || matches!(second, b'_' | b'.' | b'-')
-                })
-        };
-        let ok = repo
-            .split_once('/')
-            .is_some_and(|(owner, name)| part(owner) && part(name));
-        if !ok {
-            return;
-        }
         let nums: Vec<String> = numbers
             .iter()
             .filter_map(Number::as_i64)
             .filter(|count| *count > 0)
             .map(|count| count.to_string())
             .collect();
-        self.send(format!(
-            "/gh/invalidate?repo={repo}&numbers={}",
-            nums.join(",")
-        ));
+        let query = format!("repo={repo}&numbers={}", nums.join(","));
+        let core = Arc::clone(&self.core);
+        tokio::spawn(async move {
+            if let Some(handle) = core.gh() {
+                let reply = crate::gh_run::answer_invalidate(handle, Some(&query)).await;
+                tracing::debug!(?reply, "webhooks: dropped cached reads");
+            }
+        });
     }
 
     fn expire_list(&self) {
-        self.send("/watch/expire".to_owned());
+        if let Some(list) = self.core.prlist() {
+            list.expire(ob_gh::PrListKind::Prs);
+        }
     }
 
     fn wake(&self) {
-        self.send("/watch/wake".to_owned());
+        let core = Arc::clone(&self.core);
+        tokio::spawn(async move {
+            if let Some(waker) = core.wake() {
+                let now = u64::try_from(now_ms()).unwrap_or_default();
+                let reply = crate::watch_route::wake(waker, now).await;
+                tracing::debug!(?reply, "webhooks: woke the watch");
+            }
+        });
     }
+}
+
+/// `<meta>/webhook-secret`, the secret used when the config and environment name none.
+fn secret_path(meta: &Path) -> PathBuf {
+    meta.join("webhook-secret")
+}
+
+/// The secret in [`secret_path`], written there first (0600, 32 random bytes as hex) when there is none.
+fn generated_secret(meta: &Path) -> std::io::Result<String> {
+    let path = secret_path(meta);
+    if let Ok(held) = std::fs::read_to_string(&path)
+        && !held.trim().is_empty()
+    {
+        return Ok(held.trim().to_owned());
+    }
+    let mut bytes = [0_u8; 32];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    let secret = bytes.iter().fold(String::new(), |mut out, byte| {
+        let _infallible = write!(out, "{byte:02x}");
+        out
+    });
+    std::fs::create_dir_all(meta)?;
+    ob_fs::write_atomic_mode(&path, format!("{secret}\n").as_bytes(), 0o600)
+        .map_err(std::io::Error::from)?;
+    Ok(secret)
+}
+
+/// Answer for `secret-env` with the generated secret when neither it nor `secret-command` is set. A configured command that
+/// fails never falls back.
+fn with_generated_secret(cfg: &WebhookConfig, mut wiring: Wiring) -> Wiring {
+    let set = (wiring.env)(&cfg.secret_env).is_some_and(|val| !val.is_empty());
+    if set || !cfg.secret_command.is_empty() {
+        return wiring;
+    }
+    match generated_secret(&wiring.meta) {
+        Ok(secret) => {
+            tracing::info!(
+                "webhooks: give GitHub the secret in {}",
+                secret_path(&wiring.meta).display()
+            );
+            wiring.env = Arc::new(move |_| Some(secret.clone()));
+        }
+        Err(err) => tracing::warn!(error = %err, "webhooks: could not create a secret"),
+    }
+    wiring
 }
 
 /// Start the receiver the daemon's config asks for.
 ///
-/// It starts when obd fronts the TS server and `watch` and `watch.webhooks` are enabled. None when
-/// any is not (the TS server then keeps the receiver), or the port cannot be bound.
-pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
-    let upstream = cfg.upstream.as_ref()?;
+/// It starts when this daemon runs the watch tick and `watch` and `watch.webhooks` are enabled. None when any is not, or the
+/// port cannot be bound.
+pub async fn start_for(cfg: &crate::daemon::Config, core: Arc<Core>) -> Option<Receiver> {
+    cfg.watch.as_ref()?;
     let file = cfg.root.join(ob_config::ROOT_CONFIG_FILE);
     let layers = match ob_config::load_root_layers(&file) {
         Ok(label) => label,
@@ -539,22 +569,18 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
             && json.pointer("/watch/webhooks/enabled") == Some(&Value::Bool(true))
         {
             tracing::warn!(
-                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server leaves its receiver to obd, so fix the config"
+                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events"
             );
         }
         return None;
     };
-    let sock = crate::files::socket_path(&cfg.root, &upstream.stem, cfg.uid, &cfg.runtime_dir);
-    let effects = Arc::new(UpstreamEffects { sock });
-    Receiver::start(
-        wh,
-        Wiring::live(
-            crate::files::meta_dir(&cfg.root),
-            github_orgs(json),
-            effects,
-        ),
-    )
-    .await
+    let wiring = Wiring::live(
+        crate::files::meta_dir(&cfg.root),
+        github_orgs(json),
+        Arc::new(CoreEffects { core }),
+    );
+    let wiring = with_generated_secret(&wh, wiring);
+    Receiver::start(wh, wiring).await
 }
 
 /// Bind 127.0.0.1:`port`, trying again while it is in use: an old daemon that is draining still holds it for a moment, and
@@ -676,5 +702,86 @@ impl Receiver {
             timer.abort();
         }
         locked(&self.shared.batcher).dispose();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::{Config, Daemon};
+    use crate::watch_route::WakeHandle;
+    use hmac::{Hmac, KeyInit as _, Mac as _};
+    use sha2::Sha256;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    fn signature(secret: &str, body: &str) -> String {
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("key");
+        mac.update(body.as_bytes());
+        mac.finalize()
+            .into_bytes()
+            .iter()
+            .fold("sha256=".to_owned(), |mut out, byte| {
+                let _infallible = write!(out, "{byte:02x}");
+                out
+            })
+    }
+
+    async fn woken(state: &Path) {
+        while !std::fs::read_to_string(state).is_ok_and(|text| text.contains("watchAt")) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn with_no_setup_a_signed_delivery_wakes_the_watch() {
+        let dir = tempfile::tempdir_in("/tmp").expect("tempdir");
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|held| held.local_addr())
+            .expect("a free port")
+            .port();
+        std::fs::write(
+            dir.path().join("config.yml"),
+            format!("watch:\n  webhooks:\n    port: {port}\n"),
+        )
+        .expect("config");
+        let meta = crate::files::meta_dir(dir.path());
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(meta.join("prlist-prs.json"), r#"{"rows":[{"repo":"o/r"}]}"#).expect("list");
+        let root = dir.path().to_string_lossy().into_owned();
+        let mut cfg = Config::from_env(
+            |key| (key == "OVERBRIDGE_ROOT").then(|| root.clone()),
+            "t",
+            std::process::id(),
+            0,
+            dir.path(),
+        );
+        cfg.watch = Some(vec!["true".to_owned()]);
+        let daemon = Daemon::start(&cfg, |_| true, SystemTime::now())
+            .expect("start")
+            .expect("no other daemon");
+        daemon.core().set_wake(WakeHandle::new(&cfg.root));
+
+        let receiver = start_for(&cfg, daemon.core()).await;
+        assert!(receiver.is_some(), "no receiver without an upstream");
+
+        let secret = std::fs::read_to_string(secret_path(&meta)).expect("secret");
+        let body = r#"{"ref":"refs/heads/main","repository":{"full_name":"o/r"}}"#;
+        let request = format!(
+            "POST /webhook HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\ncontent-length: {}\r\nx-hub-signature-256: {}\r\nx-github-delivery: 72d3162e-cc78-11e3-81ab-4c9367dc0958\r\nx-github-event: push\r\n\r\n{body}",
+            body.len(),
+            signature(secret.trim(), body),
+        );
+        let mut peer = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .expect("connect");
+        peer.write_all(request.as_bytes()).await.expect("send");
+        let mut answer = String::new();
+        peer.read_to_string(&mut answer).await.expect("answer");
+        assert!(answer.starts_with("HTTP/1.1 202"), "{answer}");
+
+        // the wake is batched and runs on its own task
+        tokio::time::timeout(Duration::from_secs(5), woken(&meta.join("state.json")))
+            .await
+            .expect("the watch was not woken");
     }
 }

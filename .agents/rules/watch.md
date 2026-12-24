@@ -28,7 +28,7 @@ paths:
 - Run the one-point probe before a full list read. Read in full only when the probe count changed or the rows are `FULL_MAX_AGE_MS` old.
 - Poll CI with `overbridge pr checks`, never `gh pr checks`. Keep skills on it.
 - Treat any unusable conditional-poll answer as a cue to run the plain path.
-- Keep the webhook receiver off by default and root-only. Take the secret from `secret-env` or `secret-command`, never from config.
+- Keep the webhook receiver on by default, loopback-only and root-only. Take the secret from `secret-env` or `secret-command`, else generate it into `<meta>/webhook-secret` (0600); never read it from config.
 - Never import the receiver from the hook.
 - Keep `config.schema.json` and the README's Webhooks paragraph in step with `WEBHOOK_EVENTS`.
 
