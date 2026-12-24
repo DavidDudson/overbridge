@@ -1,15 +1,9 @@
-//! What a raw terminal sends, with SGR mouse reporting on (`decodeInput` of `src/term.ts`).
-
-/// One decoded input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
-    /// A named key (`up`, `enter`, `ctrl-c`) or one typed character.
     Key(String),
-    /// A left-button press at a 0-based cell.
     Click { col: usize, row: usize },
 }
 
-/// The multi-character sequences, in the order the TypeScript table lists them.
 const SEQUENCES: [(&str, &str); 7] = [
     ("\u{1b}[A", "up"),
     ("\u{1b}[B", "down"),
@@ -30,7 +24,8 @@ const fn single(letter: char) -> Option<&'static str> {
     }
 }
 
-/// A mouse report at the start of `rest`: its length, and the click when it is a plain left press (no wheel, motion or other-button bits).
+/// An SGR mouse report at the start of `rest`: its length, and the click when it is a plain left press (no wheel,
+/// motion or other-button bits).
 fn mouse(rest: &str) -> Option<(usize, Option<Input>)> {
     let body = rest.strip_prefix("\u{1b}[<")?;
     let end = body.find(['M', 'm'])?;
@@ -60,7 +55,7 @@ fn mouse(rest: &str) -> Option<(usize, Option<Input>)> {
     Some((length, click))
 }
 
-/// The length of the control sequence that starts `rest`: `ESC [`, parameters, intermediates and a final byte. None when it is not one.
+/// None when `rest` is not a control sequence.
 fn csi(rest: &str) -> Option<usize> {
     let body = rest.strip_prefix("\u{1b}[")?;
     let params = body
@@ -83,7 +78,7 @@ fn csi(rest: &str) -> Option<usize> {
     })
 }
 
-/// Decode a chunk read from a raw terminal. Wheel turns and mouse movement are dropped; unknown escape sequences are skipped whole.
+/// Wheel turns and mouse movement are dropped; unknown escape sequences are skipped whole.
 #[must_use]
 pub fn decode(data: &str) -> Vec<Input> {
     let mut out = Vec::new();

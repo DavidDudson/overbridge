@@ -2,10 +2,9 @@ name: release
 
 # Tags the version and publishes the GitHub release with the per-platform binaries. The version comes from the
 # conventional commits since the last v* tag (`cargo xtask release-next`), or from the root Cargo.toml when that is ahead of the tag.
-# The bump job writes it into every place that declares it (`cargo xtask version-set`) in one `chore(release)` commit on main, and the
-# release is built and tagged from that commit, so main never needs a hand edit. Needs a ruleset that lets github-actions push to main.
-# Pull requests are gated by ci-ok before they merge and ci.yml re-runs on main, so this workflow does
-# not run CI again.
+# The bump job writes it into every place that declares it (`cargo xtask version-set`) in one `chore(release)` commit on main; the
+# release is built and tagged from that commit. Needs a ruleset that lets github-actions push to main.
+# This workflow runs no CI: ci-ok gates pull requests and ci.yml re-runs on main.
 
 on:
   push:
@@ -16,8 +15,8 @@ on:
   # Rerun a release by hand from main after a failed run.
   workflow_dispatch:
 
-# One release at a time. A newer push replaces a run still waiting; a release covers every commit
-# since the last tag, so a replaced run loses nothing. A run in progress is never cancelled.
+# One release at a time: a newer push replaces a waiting run (a release covers every commit since the last tag).
+# A run in progress is never cancelled.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -74,8 +73,8 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -qam "chore(release): v$VERSION"
-            # Merges land on main while this job runs, so the push can be rejected (fetch first). Rebase the
-            # release commit onto the latest main, redo the bump there and retry a bounded number of times.
+            # Merges land on main while this job runs and can reject the push, so rebase the release commit onto
+            # the latest main, redo the bump and retry a bounded number of times.
             for attempt in 1 2 3 4 5; do
               git push origin HEAD:main && break
               if [ "$attempt" = 5 ]; then echo "::error::push to main rejected $attempt times"; exit 1; fi
@@ -167,7 +166,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "${{ needs.bump.outputs.sha }}" --generate-notes --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
 
-  # GITHUB_TOKEN's release event starts no workflow, but its dispatch does. A job of its own, so a failed
+  # GITHUB_TOKEN's release event starts no workflow, but its dispatch does. A separate job, so a failed
   # dispatch does not skip the tap and can be rerun alone.
   site:
     needs: publish
@@ -181,8 +180,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
-  # Commits the formula for this release to the Homebrew tap. Skipped until the tap exists and HOMEBREW_TAP_TOKEN
-  # (a fine-grained token with contents:write on the tap repo only) is set, so a release never fails for want of it.
+  # Commits the release's formula to the Homebrew tap. Skipped until the tap exists and HOMEBREW_TAP_TOKEN
+  # (a fine-grained token with contents:write on the tap repo only) is set, so a release never fails without it.
   tap:
     needs: [version, publish]
     runs-on: ubuntu-latest

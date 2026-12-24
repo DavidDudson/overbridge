@@ -1,6 +1,3 @@
-//! The decorators of the Pull Requests list on this machine: the rows a decorator is handed, their key, and the records read back
-//! (`prsInput`, `prsKey` and `decorError` of `src/decor-lists.ts`).
-
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -9,7 +6,6 @@ use ob_prs_cmd::{Decorated, PrRow};
 use serde_json::{Map, Value, json};
 use sha1::{Digest as _, Sha1};
 
-/// The rows a decorator reads: their link, and the reviews each carried in the cache.
 pub(crate) struct Tables<'rows> {
     pub(crate) prs: &'rows [PrRow],
     pub(crate) reviews: &'rows [PrRow],
@@ -66,8 +62,8 @@ fn text_of<'field>(pr: &'field Value, field: &str) -> &'field str {
     pr.get(field).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// A stable key of the PRs a decorator is given, in link order: a push, a review, a draft flip or a new title runs it again; a
-/// reorder does not.
+/// Key of the decorator's PRs, taken in link order. A push, review, draft flip or new title changes it; a reorder does
+/// not.
 pub(crate) fn prs_key(input: &Value) -> String {
     let mut sorted: Vec<&Value> = input
         .get("prs")
@@ -116,7 +112,8 @@ pub(crate) fn prs_key(input: &Value) -> String {
         })
 }
 
-/// The rows and columns the records give, and the first failed decorator's line (`decorator <id>: <error>`).
+/// Rows and columns from the records, plus the first failed decorator's line. The error line reads `decorator <id>:
+/// <error>`.
 pub(crate) fn decorated(records: &[(String, Option<Value>)]) -> Decorated {
     let parsed: Vec<(&str, Option<Record>)> = records
         .iter()

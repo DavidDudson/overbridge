@@ -1,6 +1,3 @@
-//! The usage view's model: every process of a workspaces root grouped by what it belongs to, with CPU and
-//! memory totals and the process tree under each. Pure. Ports `src/proc-usage.ts`.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -13,7 +10,7 @@ use crate::tree::{
     workspace_owners,
 };
 
-/// What a group of processes belongs to, in the order the view lists them.
+/// In the order the view lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupKind {
@@ -25,7 +22,6 @@ pub enum GroupKind {
     Server,
 }
 
-/// A running subagent, shown under its workspace's agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubagentNode {
@@ -35,13 +31,11 @@ pub struct SubagentNode {
     pub started_ms: f64,
 }
 
-/// One process and the processes it started.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcNode {
     pub pid: u32,
     pub comm: String,
-    /// The command line, shortened for a terminal row.
     pub label: String,
     pub cpu_percent: f64,
     pub rss_kb: u64,
@@ -67,22 +61,20 @@ pub struct Snapshot {
     pub at: f64,
     #[serde(default)]
     pub groups: Vec<Group>,
-    /// Every sampled process's CPU seconds, so the next sample can turn the difference into a CPU share.
+    /// So the next sample can turn the difference into a CPU share.
     pub cpu_seconds: BTreeMap<String, f64>,
 }
 
-/// Input to `snapshot`.
 #[derive(Clone, Copy)]
 pub struct Input<'a> {
     pub procs: &'a [ProcInfo],
     pub root: &'a str,
     pub server_pid: Option<u32>,
-    /// The multiplexer server the live session runs in; another server running this root's panes is a stray.
+    /// Another server running this root's panes is a stray.
     pub live_host: Option<u32>,
-    /// Every workspace state lists.
     pub known: &'a HashSet<String>,
     pub subagents: &'a dyn Fn(&str) -> Vec<SubagentNode>,
-    /// The last snapshot, for CPU shares from the CPU seconds used since.
+    /// For CPU shares from the CPU seconds used since.
     pub previous: Option<&'a Snapshot>,
     pub now: f64,
 }
@@ -102,7 +94,7 @@ fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// `/\S*\/node_modules\/\S*\/([^/\s]+)/g` replaced by its capture, within one whitespace-free word.
+// `/\S*\/node_modules\/\S*\/([^/\s]+)/g` replaced by its capture, within one whitespace-free word
 fn collapse_node_modules(word: &str) -> String {
     const NM: &str = "/node_modules/";
     let mut out = String::new();
@@ -143,8 +135,9 @@ fn collapse_node_modules(word: &str) -> String {
     out
 }
 
-/// A command line shortened for a row: a long executable path becomes its name. Control characters are dropped,
-/// since a terminal would run them.
+/// A long executable path becomes its name.
+///
+/// Control characters are dropped, since a terminal would run them.
 #[must_use]
 pub fn short_label(command: &str) -> String {
     let is_control = |ch: char| matches!(u32::from(ch), 0..=0x1f | 0x7f..=0x9f);
@@ -184,8 +177,7 @@ pub fn short_label(command: &str) -> String {
     kept
 }
 
-/// The CPU share each process used since `previous`: the CPU seconds it gained over the wall time. A process that
-/// was not in `previous` (or a first sample) keeps the share `ps` reported.
+/// A process not in `previous`, or a first sample, keeps the share `ps` reported.
 #[must_use]
 pub fn cpu_shares(procs: &[ProcInfo], previous: Option<&Snapshot>, now: f64) -> HashMap<u32, f64> {
     let wall = previous.map_or(0.0, |proc| (now - proc.at) / 1000.0);
@@ -310,7 +302,7 @@ fn root_hosts(procs: &[ProcInfo], by_pid: &ByPid<'_>, root: &str) -> HashSet<u32
         .collect()
 }
 
-/// The usage snapshot: groups by kind (strays and gone workspaces first, as they need action), then by CPU.
+/// Groups go by kind, then CPU; strays and gone workspaces come first, as they need action.
 #[must_use]
 pub fn snapshot(input: &Input<'_>) -> Snapshot {
     let by_pid = by_pid_of(input.procs);

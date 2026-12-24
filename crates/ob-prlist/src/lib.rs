@@ -1,7 +1,7 @@
-//! What the PR list refreshes share, free of any HTTP client or async runtime, so the native CLI, the daemon and the GitHub client
-//! all use one copy: the webhook hints (`src/watch-hints.ts`), the CI gates applied to rows (`src/ci-gate.ts`; `ob_config::gate_lookup` finds a repo's patterns) and the
-//! notification probe's judge and state (`src/notif-probe.ts`). A gate pattern is handed back as text: the caller compiles it with
-//! the regex engine whose matching it must equal (`regress` for JavaScript, `regex` where an engine's difference is accepted).
+//! What the PR list refreshes share, free of any HTTP client or async runtime.
+//!
+//! A gate pattern is handed back as text: the caller compiles it with the regex engine whose matching it must equal
+//! (`regress` for JavaScript, `regex` where an engine's difference is accepted).
 
 mod ci;
 mod coderabbit;

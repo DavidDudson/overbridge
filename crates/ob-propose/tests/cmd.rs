@@ -1,5 +1,3 @@
-//! The `propose` commands against a scratch meta folder, with git and the file system faked.
-
 use std::path::Path;
 
 use ob_propose::{ApplyMode, Clock, Env, run};

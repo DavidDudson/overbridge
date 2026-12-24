@@ -1,14 +1,10 @@
-//! Shell command views and Bash call patterns.
-//!
-//! Pure: no I/O, no async, no dependency on another overbridge crate. Every function returns what its TypeScript
-//! twin returns for the same input; the frozen corpus in `proto/fixtures/shellview`
-//! holds the two together.
+//! Pure: no I/O, no async, no other overbridge crate. The frozen corpus in `proto/fixtures/shellview` pins every
+//! output.
 
 mod bash_pattern;
 #[doc(hidden)]
 pub mod corpus;
 mod invocations;
-/// JavaScript string and regex behaviour the ports depend on.
 pub mod js;
 mod quote;
 mod redact;

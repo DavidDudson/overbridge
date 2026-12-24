@@ -1,5 +1,3 @@
-//! The pane over a fake host: refresh, start, silence and the clock are the host's, so no test touches a file or a child.
-
 use std::collections::HashSet;
 
 use ob_bindings::{BindingTarget, KeyBinding, Outcome};

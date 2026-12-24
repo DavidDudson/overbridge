@@ -1,4 +1,4 @@
-//! `ob-mcp`: the overbridge tool server on stdio. `ob mcp` runs the same code.
+//! `ob-mcp`: the overbridge tool server on stdio; `ob mcp` runs the same code.
 
 use std::io::Write as _;
 use std::process::ExitCode;

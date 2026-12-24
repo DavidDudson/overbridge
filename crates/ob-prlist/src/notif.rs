@@ -1,7 +1,6 @@
-//! The notification probe's judge and state: a free read of whether anything
-//! moved on the PRs you follow. `GET /notifications` with `If-None-Match` and `If-Modified-Since`; a 304 costs no GraphQL points
-//! (it is REST budget). Pure over a [`RestReply`]; the callers keep their old full read as the fallback for every outcome that is
-//! not a clear answer. The state is the `<meta>/notif-probe.json` the TypeScript server reads and writes too.
+//! The notification probe: a conditional `GET /notifications` saying whether anything moved on the PRs you follow.
+//!
+//! A 304 costs no GraphQL points (REST budget). Callers do a full read on every outcome that is not a clear answer.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
@@ -14,48 +13,40 @@ use serde_json::{Map, Value};
 
 use crate::RestReply;
 
-/// Notifications asked for per call; a full page may hide more, so it counts as a change.
+/// A full page may hide more, so it counts as a change.
 pub const NOTIFS_PER_PAGE: usize = 50;
 
-/// Longest a server's `X-Poll-Interval` is believed, so a bad header cannot silence the probe for long.
+/// Caps `X-Poll-Interval`, so a bad header cannot silence the probe for long.
 pub const MAX_POLL_SECONDS: u64 = 300;
 
-/// Poll interval used when the reply names none.
+/// Used when the reply names none.
 pub const DEFAULT_POLL_SECONDS: u64 = 60;
 
-/// What the probe remembers between calls.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NotifState {
-    /// The feed's `ETag`.
     pub etag: Option<String>,
-    /// The feed's `Last-Modified`.
     pub last_modified: Option<String>,
-    /// Not before this (ms since epoch): GitHub's `X-Poll-Interval`.
+    /// No call before this (ms since epoch), from `X-Poll-Interval`.
     pub next_at: u64,
-    /// After a failed call, no call before this: the old probe runs meanwhile, so a token without the scope costs no call per refresh.
+    /// No call before this after a failure, so a token without the scope costs no call per refresh.
     pub retry_at: u64,
-    /// When a real (GraphQL) probe last ran: a quiet notification feed cannot hide a silent CI change for ever.
+    /// Last GraphQL probe: a quiet feed must not hide a silent CI change for ever.
     pub real_at: u64,
-    /// `slug#number` to the `updated_at` of its newest notification already acted on.
+    /// `slug#number` to the newest `updated_at` already acted on.
     pub seen: BTreeMap<String, String>,
 }
 
-/// A clear answer from the feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotifAnswer {
-    /// Nothing watched moved.
     Unchanged(NotifState),
-    /// A watched PR has a new notification (or the page was full: `prs` is then what it named, maybe none).
+    /// Also a full page, where `prs` may be empty.
     Changed {
-        /// The state to keep.
         state: NotifState,
-        /// `slug#number` of each PR named, in the order first seen.
         prs: Vec<String>,
     },
 }
 
 impl NotifAnswer {
-    /// The state to keep.
     #[must_use]
     pub const fn state(&self) -> &NotifState {
         match self {
@@ -64,12 +55,9 @@ impl NotifAnswer {
     }
 }
 
-/// What judging one reply gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotifVerdict {
-    /// A clear answer.
     Answer(NotifAnswer),
-    /// No answer: the caller reads in full.
     Unusable(String),
 }
 
@@ -98,7 +86,6 @@ fn poll_ms(reply: &RestReply) -> u64 {
     secs.min(MAX_POLL_SECONDS).saturating_mul(1000)
 }
 
-/// `slug#number` of a notification's subject, lower-cased.
 fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
     let (_, count) = subject_url.rsplit_once("/pulls/")?;
     (!count.is_empty() && count.bytes().all(|second| second.is_ascii_digit()))
@@ -108,7 +95,7 @@ fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
 static PR_URL: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"github\.com/([^/]+/[^/]+)/pull/([0-9]+)").ok());
 
-/// The `slug#number` of each PR url (`https://github.com/o/r/pull/1`), lower-cased.
+/// The lower-cased `slug#number` of each PR url.
 #[must_use]
 pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     let Some(re) = PR_URL.as_ref() else {
@@ -126,11 +113,7 @@ pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<Str
         .collect()
 }
 
-/// Judge one reply.
-///
-/// A 304 is unchanged. A 200 is changed only when a watched PR has a notification newer than the one already
-/// acted on (reading a notification in the browser moves the feed's validators but not these), or the page is full. Anything
-/// else is unusable and the caller reads in full.
+/// Reading a notification in the browser moves the feed's validators but not `updated_at`, so only a newer one counts.
 #[must_use]
 pub fn judge_notifs(
     reply: &RestReply,
@@ -200,7 +183,7 @@ pub fn judge_notifs(
     })
 }
 
-/// May the cached rows stand: the feed is quiet, and a real probe ran within `reconcile_ms`.
+/// The cached rows may stand: the feed is quiet and a real probe ran within `reconcile_ms`.
 #[must_use]
 pub const fn is_quiet(
     answer: &NotifAnswer,
@@ -211,7 +194,6 @@ pub const fn is_quiet(
     matches!(answer, NotifAnswer::Unchanged(_)) && now.saturating_sub(state.real_at) < reconcile_ms
 }
 
-/// `<meta>/notif-probe.json`.
 #[must_use]
 pub fn notif_state_path(meta: &Path) -> PathBuf {
     meta.join("notif-probe.json")
@@ -221,7 +203,7 @@ fn text_of(opts: &Map<String, Value>, key: &str) -> Option<String> {
     opts.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-/// The stored state; a file that cannot be read starts over.
+/// An unreadable file starts over.
 #[must_use]
 pub fn read_notif_state(meta: &Path) -> NotifState {
     let Ok(text) = std::fs::read_to_string(notif_state_path(meta)) else {
@@ -248,7 +230,7 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
     }
 }
 
-/// Store `state`; only the owner reads it.
+/// Owner-readable only.
 ///
 /// # Errors
 /// The I/O failure.
@@ -282,7 +264,7 @@ pub fn write_notif_state(meta: &Path, state: &NotifState) -> std::io::Result<()>
     write_private(&path, format!("{text}\n").as_bytes())
 }
 
-/// Write `bytes` to `path` through a temp file created private (`0o600`) and a rename, so the file never exists with wider bits.
+/// Writes through a temp file created 0600 and a rename, so the file never exists with wider bits.
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let written = std::fs::OpenOptions::new()

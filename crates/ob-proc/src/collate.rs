@@ -1,15 +1,14 @@
-//! Name ordering equal to `String.prototype.localeCompare` for the characters workspace names use.
+//! Name ordering equal to JavaScript `localeCompare` for the characters workspace names use.
 
 use std::cmp::Ordering;
 
-/// The rank of `ch` counted from `first`, offset by `base`.
 fn rank_from(ch: char, first: char, base: u32) -> u32 {
     u32::from(ch)
         .saturating_sub(u32::from(first))
         .saturating_add(base)
 }
 
-/// ICU puts `_ - : .` before digits and digits before letters, and compares letters without regard to case first.
+// ICU: `_ - : .` before digits, digits before letters, letters compared case-insensitively first
 fn primary(ch: char) -> u32 {
     match ch {
         '_' => 1,
@@ -23,9 +22,8 @@ fn primary(ch: char) -> u32 {
     }
 }
 
-/// Orders `a` and `b` as `a.localeCompare(b)` does for names of ASCII letters, digits and `_-:.`.
-///
-/// Letter and punctuation weight decides first, then lower case before upper case from the left. Other characters sort after those, by code point.
+/// Matches `localeCompare` for ASCII letters, digits and `_-:.`: weight first, then lower case before upper from the
+/// left; other characters sort after, by code point.
 #[must_use]
 pub fn locale_cmp(left: &str, right: &str) -> Ordering {
     left.chars()
@@ -44,7 +42,7 @@ mod tests {
 
     #[test]
     fn orders_like_locale_compare() {
-        // The expected order is what `bun -e` prints for `.sort((a, b) => a.localeCompare(b))` over these names.
+        // expected order is what `bun -e` prints for `.sort((a, b) => a.localeCompare(b))` over these names
         let want = ["a_b", "a-b", "a-B", "A-b", "a:b", "a.b", "a1", "ab", "B"];
         let mut got = ["B", "ab", "a1", "a.b", "a:b", "A-b", "a-B", "a-b", "a_b"];
         got.sort_by(|left, right| locale_cmp(left, right));

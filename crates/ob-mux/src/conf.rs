@@ -1,12 +1,8 @@
-//! The tmux server config `overbridge up` starts the server with (`tmuxConf` in `src/tmux-layout.ts` and `tmuxLeaderLines` in
-//! `src/leader.ts`, both removed once `up` was ported).
-
 use ob_shellview::shell_quote;
 
 use crate::script::{Leader, quote, quote_escaping};
 
-/// tmux events after which the widths are re-fitted: a client attaching or resizing, a pane opening or closing, and a tab
-/// being shown. Each run changes only what differs, so none of them churns the layout.
+// each run changes only what differs, so none churns the layout
 const FIT_HOOKS: [&str; 7] = [
     "client-attached",
     "client-resized",
@@ -17,7 +13,6 @@ const FIT_HOOKS: [&str; 7] = [
     "after-new-window",
 ];
 
-/// The border text of a pane with a border status: its title in bold between corners, as the Workspaces frame has it.
 const BORDER_FORMAT: &str = "╭─ #[bold]#{pane_title}#[nobold] ─╮";
 
 /// The key table the leader chord enters.
@@ -26,8 +21,8 @@ const TABLE: &str = "overbridge";
 /// How many tabs `Alt+<digit>` reaches.
 const DIGIT_TABS: u32 = 9;
 
-/// The wheel over a pane. An app that asked for the mouse gets the event. Else an alternate-screen app (the diff pager) gets
-/// arrow keys, three lines a notch; any other pane scrolls its history in copy mode.
+// mouse-aware apps get the wheel; alternate-screen apps (diff pager) get arrows, three lines a notch; others scroll in
+// copy mode
 fn wheel_binding(direction: &str, copy: &str) -> String {
     format!(
         "bind -n Wheel{direction}Pane if -F -t = \"#{{||:#{{mouse_any_flag}},#{{pane_in_mode}}}}\" \"send-keys -M\" \"if -F -t = '#{{alternate_on}}' 'send-keys -N 3 {direction}' '{copy}'\""
@@ -47,7 +42,7 @@ fn leader_key(leader: &Leader) -> String {
     )
 }
 
-/// The lines that bind the leader chord: it enters the `overbridge` key table, and each of `press_keys` in it runs `top press`.
+/// The chord enters the `overbridge` key table, where each of `press_keys` runs `top press`.
 fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String> {
     let mut lines = vec![format!(
         "bind -n {} switch-client -T {TABLE}",
@@ -65,13 +60,14 @@ fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String>
     lines
 }
 
-/// The server config: no prefix and no status bar, the mouse on, extended keys forwarded, truecolour.
+/// The server config: no prefix or status bar, mouse on, extended keys forwarded, truecolour.
 ///
-/// No key is taken from the apps, so Shift+Enter and Ctrl+Enter reach Claude, and pane titles are left to overbridge. The only bindings are the
-/// root-table Alt keys that run the CLI's `go` and `next`, and the leader chord, if any. `own` is the program that runs
-/// overbridge. `include` (the root `tmux-conf`, resolved) is sourced last, quietly, so the user's own lines can add
-/// bindings or override these, and a missing file is no error. `base-index 0` is set again after it: the layout script
-/// addresses tabs by index from 0, so a personal `base-index 1` would scramble it.
+/// The only bindings are the root-table Alt keys and the leader chord, so Shift+Enter and Ctrl+Enter reach Claude;
+/// pane titles are left to overbridge.
+///
+/// The Alt keys run the CLI's `go` and `next`; `own` is the program that runs overbridge.
+/// `include` (resolved `tmux-conf`) is sourced last and quietly, so user lines override and a missing file is no error.
+/// `base-index 0` is set again after it: layout addresses tabs from 0.
 #[must_use]
 pub fn conf(
     own: &[String],

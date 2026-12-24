@@ -1,5 +1,4 @@
-//! `overbridge propose-ui`: the review pane of the propose-changes gate. `ui` is the keys and the screen, `act` what a key does to the
-//! tree and the batch, `tty` the terminal loop.
+//! `overbridge propose-ui`: the review pane of the propose-changes gate.
 
 mod act;
 mod decide;
@@ -13,7 +12,6 @@ mod tty;
 mod ui;
 mod word;
 
-/// The words `ob` runs in Rust.
 pub const ROUTES: &[&[&str]] = &[&["propose-ui"]];
 
 pub use act::{ActDeps, act};

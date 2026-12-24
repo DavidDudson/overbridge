@@ -1,5 +1,4 @@
-//! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
-//! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
+//! An agent sees only its own requests (`status`, `wait`); the user side here only reads or revokes.
 
 use ob_argv::{Opt, parse};
 
@@ -12,7 +11,7 @@ use crate::store::{
 };
 use crate::view::{age_text, describe_request, short_id};
 
-/// `status` and `wait`: an agent reads its own workspace's request by id; anyone else's looks missing.
+/// Another workspace's request looks missing.
 fn follow_up(wait: bool, id: &str, seconds: i64, facts: &Facts<'_>) -> Reply {
     let found = read_request(facts.meta, id).filter(|record| Some(record.ws.as_str()) == facts.ws);
     let Some(record) = found else {
@@ -39,7 +38,7 @@ fn pad_start(text: &str, width: usize) -> String {
     format!("{}{text}", " ".repeat(width.saturating_sub(units(text))))
 }
 
-/// The first `max` UTF-16 units of `text`, cut at a character.
+/// Cuts at a character, counting UTF-16 units.
 fn slice_units(text: &str, max: usize) -> String {
     let mut used = 0_usize;
 
@@ -106,7 +105,7 @@ fn grants_command(facts: &Facts<'_>, now: i64) -> Reply {
     }
 }
 
-/// `show`: the request named by a prefix of its id, as the user would be asked about it.
+/// `id` may be a prefix.
 fn show_command(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     let Some((id, flags)) = args.split_first().filter(|(id, _)| !id.is_empty()) else {
         return reply(1, &[USER_USAGE]);
@@ -134,7 +133,7 @@ fn revoke_command(args: &[String], facts: &Facts<'_>, now: i64) -> Result<Reply,
     ))
 }
 
-/// The user's side. Refused under an agent.
+/// Refused under an agent.
 fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, StoreError> {
     if facts.under_agent || facts.admin {
         return Ok(reply(
@@ -159,7 +158,7 @@ fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, 
     }
 }
 
-/// The id and the seconds to wait of `status` and `wait`: one id and an optional `--wait`. The error is what the TypeScript parser throws.
+/// One id and an optional `--wait`; the error is the parser's message.
 fn parse_follow_up(rest: &[String]) -> Result<(String, i64), CommandError> {
     let parsed = parse(
         rest,
@@ -178,7 +177,7 @@ fn parse_follow_up(rest: &[String]) -> Result<(String, i64), CommandError> {
     }
 }
 
-/// The reply to `overbridge request ${args}`; the error is a failure to print as `overbridge: <it>`.
+/// The error is printed as `overbridge: <it>`.
 pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, CommandError> {
     let first = args.first().map(String::as_str);
     let help = matches!(first, None | Some("help" | "--help"));
@@ -222,7 +221,7 @@ mod tests {
             .collect()
     }
 
-    /// The TypeScript parser on every recorded `status` command line: the id it reads, or the message it throws.
+    /// Each recorded line gives the id it reads or the message it throws.
     #[test]
     fn every_recorded_follow_up_parses_as_typescript_parsed_it() {
         let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -1,4 +1,4 @@
-//! The proposals file, the cap per file, the numbered rows and the table: `src/comment-recommend.ts` and `readProposals`.
+//! The proposals file, the cap per file, the numbered rows and the table.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -10,10 +10,10 @@ use crate::failure::Failure;
 use crate::family::{Family, family_of, is_docs_path};
 use crate::text::js_trim;
 
-/// Comments proposed for one file at most: a recommendation, not a documentation pass.
+/// A recommendation, not a documentation pass.
 pub(crate) const MAX_PER_FILE: usize = 3;
 
-/// One proposed comment. `line` is none when the file gave a number that is not a whole one.
+/// `line` is none when the file gave a number that is not whole.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Proposal {
     pub(crate) file: String,
@@ -22,14 +22,12 @@ pub(crate) struct Proposal {
     pub(crate) why: String,
 }
 
-/// A proposal that survived the cap, with its 1-based number.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Row {
     pub(crate) proposal: Proposal,
     pub(crate) id: usize,
 }
 
-/// A row as the command prints it: the proposal's keys, then `id`.
 #[derive(Debug, Serialize)]
 pub(crate) struct RowOut<'row> {
     file: &'row str,
@@ -79,7 +77,7 @@ fn proposal_of(item: &Value) -> Option<Proposal> {
     })
 }
 
-/// The proposals in a JSON file: an array of `{file, line, text, why}`. The error is the message the command prints.
+/// A JSON array of `{file, line, text, why}`; the error is the message the command prints.
 pub(crate) fn read_proposals(path: &Path) -> Result<Vec<Proposal>, Failure> {
     let shown = path.display();
     let raw = std::fs::read_to_string(path)
@@ -108,7 +106,6 @@ fn escapes_repo(file: &str) -> bool {
     file.is_empty() || file.starts_with('/') || file.split('/').any(|part| part == "..")
 }
 
-/// Why a proposal cannot be applied, or none when it can.
 pub(crate) fn problem_with(proposal: &Proposal) -> Option<String> {
     let file = proposal.file.as_str();
     let text = proposal.text.as_str();
@@ -171,7 +168,6 @@ fn is_mixed(file: &str) -> bool {
     has_extension(file, "vue") || has_extension(file, "svelte")
 }
 
-/// The numbered rows that survive the cap, and how many proposals it dropped.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Capped {
     pub(crate) rows: Vec<Row>,
@@ -208,7 +204,6 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
-/// The table the user chooses from.
 pub(crate) fn render_table(rows: &[Row]) -> String {
     let mut lines = vec![
         "| # | file:line | comment | why |".to_owned(),
@@ -234,7 +229,7 @@ pub(crate) fn render_table(rows: &[Row]) -> String {
     lines.join("\n")
 }
 
-/// The rows with these ids, in table order; an id that is not in the table is an error, so nothing else is applied.
+/// In table order; an id not in the table is an error, so nothing is applied.
 pub(crate) fn pick(rows: &[Row], chosen: &[i64]) -> Result<Vec<Row>, Failure> {
     let unknown: Vec<String> = chosen
         .iter()

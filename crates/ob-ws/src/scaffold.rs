@@ -1,9 +1,4 @@
-//! The files that bind an agent to a workspace (`scaffold` in `src/scaffold.ts`): the `.claude/settings.json` and its copy in the meta
-//! folder, the brief, the approvals marker.
-//!
-//! The builders live in the sibling modules; this one reads what they are built from (the root config, each repo's
-//! `overbridge.yml`, the package and the user's mods) and writes the results. The generated files must never block a launch, so a
-//! repo whose config does not load is reported to `warn` and left out.
+//! Generated files must never block a launch: a repo whose config does not load is reported to `warn` and left out.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,25 +21,20 @@ use crate::plugins::{
     PluginSettings, bundled_mods_settings, mods_dir, mods_settings, plugin_settings,
 };
 
-/// The agent gate's wait when the root config does not load (the config default).
+/// The config default, for when the root config does not load.
 const DEFAULT_GATE_WAIT_SECONDS: u64 = 600;
 
-/// The plugin settings in the meta folder.
 const PLUGINS_FILE: &str = "plugins.settings.json";
 
-/// How long the git call that finds a repo's exclude file may run.
 const EXCLUDE_LIMIT: Duration = Duration::from_secs(30);
 
-/// Where a workspace's files are made and what they are made from.
 #[derive(Clone, Copy, Debug)]
 pub struct ScaffoldSite<'site> {
     pub root: &'site Path,
     pub home: &'site Path,
-    /// The installed overbridge package: its plugins, bundled mods and skills.
     pub package: &'site Path,
-    /// The folder the workspace's agent starts in.
     pub agent_dir: &'site Path,
-    /// The `ob-hook` binary; none writes no hooks.
+    /// None writes no hooks.
     pub hook_bin: Option<&'site str>,
     /// `CLAUDE_CONFIG_DIR`.
     pub claude_config: Option<&'site str>,
@@ -54,11 +44,10 @@ pub struct ScaffoldSite<'site> {
     pub ide_env: Option<&'site str>,
 }
 
-/// What `state.json` says of the workspace.
 #[derive(Clone, Copy, Debug)]
 pub struct ScaffoldWorkspace<'ws> {
     pub name: &'ws str,
-    /// The repos it holds, in claim order.
+    /// In claim order.
     pub repos: &'ws [String],
     pub admin: bool,
 }
@@ -71,8 +60,9 @@ fn text_at<'json>(json: &'json Json, pointer: &str) -> Option<&'json str> {
     json.pointer(pointer).and_then(Json::as_str)
 }
 
-/// What a workspace Claude loads: the package's plugins, the user's mods, then the bundled mods the user did not override.
-/// A root config that does not load names no mods folder, so the user's mods are skipped with a warning and the bundled ones stay on.
+/// Package plugins, the user's mods, then bundled mods the user did not override.
+///
+/// A root config that does not load skips the user's mods with a warning; bundled ones stay.
 fn workspace_plugins(
     site: &ScaffoldSite<'_>,
     layers: &Result<RootLayers, String>,
@@ -113,7 +103,7 @@ fn workspace_plugins(
     base.merged(&mods).merged(&bundled)
 }
 
-/// The `ide` the file links follow: the first repo's, else the root `defaults`, else `$OVERBRIDGE_IDE`.
+/// First repo's, else root `defaults`, else `$OVERBRIDGE_IDE`.
 fn workspace_ide(
     site: &ScaffoldSite<'_>,
     layers: &Result<RootLayers, String>,
@@ -142,7 +132,7 @@ fn workspace_ide(
     root_ide(site, layers, warn)
 }
 
-/// The `ide` of the root `defaults`, else `$OVERBRIDGE_IDE` (`rootIde` in `src/scaffold.ts`).
+/// Root `defaults`, else `$OVERBRIDGE_IDE`.
 fn root_ide(
     site: &ScaffoldSite<'_>,
     layers: &Result<RootLayers, String>,
@@ -166,7 +156,6 @@ fn root_ide(
     Ide::from_env(site.ide_env)
 }
 
-/// `<xdg cache or ~/.cache>/overbridge/github-repos.json`.
 fn repos_cache(site: &ScaffoldSite<'_>) -> PathBuf {
     site.cache_home
         .filter(|dir| !dir.is_empty())
@@ -175,7 +164,6 @@ fn repos_cache(site: &ScaffoldSite<'_>) -> PathBuf {
         .join("github-repos.json")
 }
 
-/// What the agent-state hooks are written from: the hook binary and the root config's gate and prompt waits.
 fn hook_settings<'site>(
     site: &ScaffoldSite<'site>,
     layers: &Result<RootLayers, String>,
@@ -192,7 +180,6 @@ fn hook_settings<'site>(
     }
 }
 
-/// The workspace's Claude settings (both copies) and the plans folder's git exclusion in each repo.
 fn write_claude_settings(
     site: &ScaffoldSite<'_>,
     ws: &ScaffoldWorkspace<'_>,
@@ -242,13 +229,13 @@ fn write_claude_settings(
     Ok(())
 }
 
-/// (Re)write the plugin settings a workspace Claude loads with `--settings` and return their path (`scaffoldPlugins` in `src/scaffold.ts`).
+/// Writes the plugin settings a workspace Claude loads with `--settings`; returns their path.
 ///
-/// Claude ignores a project's marketplaces in a folder it does not trust, so the agent gets them here as well as in its settings.json.
-/// The file is written through a temp file and a rename: every tab's Claude launches at once, and none may read a half-written one.
+/// They are also outside settings.json because Claude ignores a project's marketplaces in an untrusted folder.
+/// Temp file and rename, as every tab's Claude launches at once.
 ///
 /// # Errors
-/// The file could not be written.
+/// The file cannot be written.
 pub fn scaffold_plugins(
     site: &ScaffoldSite<'_>,
     warn: &dyn Fn(&str),
@@ -265,13 +252,13 @@ pub fn scaffold_plugins(
     Ok(file)
 }
 
-/// (Re)write the settings an orchestration tab's Claude loads with `--settings` and return their path.
+/// Writes the settings an orchestration tab's Claude loads with `--settings`; returns their path.
 ///
-/// They hold the agent-state hooks and the guard, which sees `OVERBRIDGE_TAB` and applies the orchestrator's allow list. They live in
-/// the meta folder, so no Claude starting in a folder picks them up. Idempotent.
+/// They hold the hooks and guard (which applies the orchestrator's allow list via `OVERBRIDGE_TAB`), in the meta folder
+/// so no Claude starting in a folder picks them up. Idempotent.
 ///
 /// # Errors
-/// A file or folder could not be written.
+/// A file or folder cannot be written.
 pub fn scaffold_orchestration(
     site: &ScaffoldSite<'_>,
     tab: &str,
@@ -304,9 +291,6 @@ pub fn scaffold_orchestration(
     Ok(file)
 }
 
-/// The orchestrator's brief, appended to its system prompt (`orchestratorPrompt`).
-///
-/// It names the root, then the file links the root `ide` (or `$OVERBRIDGE_IDE`) gives.
 #[must_use]
 pub fn orchestrator_system_prompt(site: &ScaffoldSite<'_>, warn: &dyn Fn(&str)) -> String {
     let layers: Result<RootLayers, String> =
@@ -316,7 +300,6 @@ pub fn orchestrator_system_prompt(site: &ScaffoldSite<'_>, warn: &dyn Fn(&str)) 
     orchestrator_prompt(site.root, &file_link_section(ide.as_ref()))
 }
 
-/// A scaffold file that could not be written, or an agent file that could not be set up.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct ScaffoldError(String);
@@ -327,10 +310,10 @@ impl ScaffoldError {
     }
 }
 
-/// (Re)write the files that bind the agent to workspace `ws`. Idempotent.
+/// Idempotent.
 ///
 /// # Errors
-/// A file could not be written. A root config that does not load is a warning, and the files are written with the defaults.
+/// A file cannot be written. A root config that does not load only warns, and defaults apply.
 pub fn scaffold(
     site: &ScaffoldSite<'_>,
     ws: &ScaffoldWorkspace<'_>,
@@ -435,7 +418,7 @@ fn write(path: &Path, text: &str) -> Result<(), ScaffoldError> {
     fs::write(path, text).map_err(ScaffoldError::of)
 }
 
-/// What any of the repos needs approval for; a repo whose config does not load takes the root config's answer.
+/// A repo whose config does not load takes the root's answer.
 fn repo_approvals(
     configs: &[(String, Result<Json, String>)],
     root_only: &dyn Fn(&str) -> Option<Json>,
@@ -454,7 +437,7 @@ fn repo_approvals(
     }))
 }
 
-/// The root config's MCP servers of the repo the agent starts in, which Claude enables without asking.
+/// Claude enables these without asking.
 fn agent_mcp_servers(
     site: &ScaffoldSite<'_>,
     ws: &ScaffoldWorkspace<'_>,
@@ -499,7 +482,6 @@ fn agent_mcp_servers(
     }
 }
 
-/// The permission prompt's wait, when `request.prompts` is on.
 fn prompt_seconds(json: &Json) -> Option<u64> {
     let on = |pointer: &str| json.pointer(pointer).and_then(Json::as_bool) == Some(true);
 

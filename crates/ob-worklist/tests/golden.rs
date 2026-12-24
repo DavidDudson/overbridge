@@ -1,5 +1,4 @@
-//! The model against what the TypeScript produced for the same rows (recorded from `src/pm/worklist.ts`, `worklist-filter.ts`,
-//! `worklist-sort.ts`, `worklist-look.ts` and `table-sort.ts`).
+//! The model against golden results for the same rows.
 
 use ob_proto::gui::WorkRow;
 use ob_termtext::Color;

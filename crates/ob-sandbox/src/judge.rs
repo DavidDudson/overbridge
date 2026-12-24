@@ -1,20 +1,16 @@
-//! Judging an access against the rules: the first matching rule decides, then the built-in policy.
+//! The first matching rule decides, then the built-in policy.
 
 use crate::access::{Access, Ctx};
 use crate::config::{Action, Kind, Mode, SandboxSection};
 
-/// What the policy says about an access.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     Allow,
-    /// The human would be asked.
     WouldPrompt,
-    /// The access would be refused.
     WouldBlock,
 }
 
 impl Verdict {
-    /// The name events use.
     #[must_use]
     pub(crate) const fn name(self) -> &'static str {
         match self {
@@ -25,11 +21,10 @@ impl Verdict {
     }
 }
 
-/// A verdict and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Judgement {
     pub(crate) verdict: Verdict,
-    /// The rule that decided: a configured rule's id or a built-in one's name.
+    /// A configured rule's id or a built-in one's name.
     pub(crate) rule: String,
     pub(crate) reason: String,
 }
@@ -74,7 +69,7 @@ fn expand(pattern: &str, home: &str) -> String {
     )
 }
 
-/// Whether `pattern` covers the target: the whole target, its host without the port, or (for a path) a folder above it.
+/// Whether `pattern` covers the whole target, its host without the port, or (for a path) a folder above it.
 fn covers(kind: Kind, pattern: &str, target: &str, home: &str) -> bool {
     match kind {
         Kind::Fs => {
@@ -154,7 +149,7 @@ fn builtin(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Judgement {
     }
 }
 
-/// The judgement for `access`, or `None` when the sandbox is off for it.
+/// None when the sandbox is off for it.
 #[must_use]
 pub(crate) fn judge(cfg: &SandboxSection, access: &Access, ctx: &Ctx<'_>) -> Option<Judgement> {
     if cfg.mode == Mode::Off {

@@ -1,5 +1,4 @@
-//! Building blocks the workspace lifecycle commands share: the handoff file (`src/handoff.ts`), the repo hooks
-//! (`src/hooks.ts`) and the work item id a branch names (`itemIdOf` in `src/pm/index.ts`).
+//! Building blocks the workspace lifecycle commands share.
 
 mod admin;
 mod agent_settings;

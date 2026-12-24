@@ -1,6 +1,3 @@
-//! `propose review`: wait for the user to decide, and `propose open`: show the review pane where the diff is
-//! (`src/change-proposal-cmd.ts` `review`, `src/change-proposal-run.ts` `showReview`).
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -11,16 +8,14 @@ use serde::Serialize;
 use crate::model::{Outcome, result_of};
 use crate::store::{read_batch, update_batch};
 
-/// How often `review` looks at the batch.
 const POLL: Duration = Duration::from_millis(500);
-/// How long a freshly opened pane has to show up in the daemon's session list before `review` calls it closed.
+/// A new pane has this long to show up in the daemon's session list before `review` calls it closed.
 const UI_GRACE_MS: u64 = 15_000;
 
-/// What `review` needs from the process: the clock, whether the daemon hosts the review pane, sleeping, and opening the pane.
 pub struct Clock<'clock> {
     pub pid: u32,
     pub now_ms: &'clock dyn Fn() -> u64,
-    /// Whether the daemon runs the review pane's session right now; none when the daemon cannot be asked.
+    /// None when the daemon cannot be asked.
     pub pane_open: &'clock dyn Fn() -> Option<bool>,
     pub pause: &'clock dyn Fn(Duration),
     pub open: &'clock dyn Fn() -> Option<String>,
@@ -34,7 +29,6 @@ impl std::fmt::Debug for Clock<'_> {
     }
 }
 
-/// The result of a `review` call: the batch outcome, flagged when the pane closed or the wait ran out.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Reviewed {
     #[serde(flatten)]
@@ -45,7 +39,6 @@ pub struct Reviewed {
     pub timed_out: bool,
 }
 
-/// Why a `review` call could not wait.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ReviewError(pub String);
@@ -73,7 +66,7 @@ fn finish(meta: &Path, ws: &str, ending: Ending) -> Reviewed {
     }
 }
 
-/// Waits for the user: until every proposal is decided, a note is waiting for the agent, the pane is closed or the time is up.
+/// Ends when every proposal is decided, a note waits, the pane closes or time is up.
 ///
 /// # Errors
 /// There is nothing to review, or the pane could not be opened.
@@ -138,7 +131,7 @@ fn wait(
             return Ok(finish(meta, ws, Ending::Decided));
         }
 
-        // a daemon that cannot answer says nothing: the pane stays as it was last seen
+        // a daemon that cannot answer says nothing: the pane stays as last seen
         let live = (clock.pane_open)().unwrap_or(was_live);
 
         was_live = live;
@@ -164,13 +157,12 @@ fn wait(
     }
 }
 
-/// The title of the floating review pane.
 #[must_use]
 pub fn review_title(ws: &str) -> String {
     format!("{} (propose)", pane_title(ws, "diff"))
 }
 
-/// Shows the review pane in `ws`'s tab, in place of the diff. An error message when it could not; none when it is open.
+/// Shows the review pane in `ws`'s tab in place of the diff. An error message when it could not; none when it is open.
 ///
 /// `open` is the daemon's word that the review pane's session already runs.
 #[must_use]
@@ -185,7 +177,7 @@ pub fn show_review(
     let title = review_title(ws);
     let column = find_pane(&panes, ws, "diff");
 
-    // the pane that shows the review is selected in every case, or the user's keys never reach it
+    // the pane is selected in every case, or the user's keys never reach it
     if open {
         if let Some(column) = column {
             mux.focus_pane(&column.id);

@@ -1,4 +1,4 @@
-//! The store against what the TypeScript store wrote (deleted; the goldens keep its bytes): the files in `tests/golden` are its output, byte for byte.
+//! The store against the files in `tests/golden`, byte for byte.
 
 use std::fs;
 use std::path::PathBuf;
