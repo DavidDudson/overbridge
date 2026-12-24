@@ -112,8 +112,8 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
     }
 }
 
-/// Tools whose prompt is a question for the user, not a permission.
-pub(crate) const SELF_PROMPTING: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
+/// The one prompt that other calls finish beside. A rejected plan fires no hook of its own, so it must not be held open.
+const QUESTION_TOOL: &str = "AskUserQuestion";
 
 /// The question `ws` waits on the user to answer, if any.
 pub(crate) fn open_question(meta: &Path, ws: &str, now: u64) -> Option<String> {
@@ -124,7 +124,7 @@ pub(crate) fn open_question(meta: &Path, ws: &str, now: u64) -> Option<String> {
     let raw: Value = serde_json::from_slice(&fs::read(agent_file(meta, ws)).ok()?).ok()?;
 
     str_field(&raw, "tool")
-        .filter(|tool| SELF_PROMPTING.contains(tool))
+        .filter(|tool| *tool == QUESTION_TOOL)
         .map(str::to_owned)
 }
 

@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 
 use crate::env::Env;
 use crate::origin;
-use crate::state::SELF_PROMPTING;
+
+/// Tools whose prompt is a question for the user, not a permission: Claude shows these itself, since declining would stop the agent from asking or getting a plan approved.
+const SELF_PROMPTING: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 const POLL_MS: u64 = 500;
 
@@ -244,7 +246,6 @@ pub fn run_hook(env: &Env, settings: &Settings, stdin: &str, ports: &Ports<'_>) 
     let input: Value = serde_json::from_str(stdin).ok()?;
     let ws = workspace_of(env, &input)?;
 
-    // Claude shows a question itself: declining it would stop the agent from asking or getting a plan approved
     if input
         .get("tool_name")
         .and_then(Value::as_str)

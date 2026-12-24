@@ -222,6 +222,19 @@ fn an_open_question_stays_waiting_until_its_own_call_ends() {
 }
 
 #[test]
+fn a_plan_prompt_clears_on_the_next_finished_call() {
+    let seed = format!(
+        r#"{{"state":"waiting","at":{},"tool":"ExitPlanMode"}}"#,
+        now_ms()
+    );
+    let input = serde_json::json!({"hook_event_name": "PostToolUse", "tool_name": "Read"});
+    let (files, _) = record_over(&input, &[("agent/ws1.json", &seed)]).unwrap();
+    let card = &files["agent/ws1.json"];
+
+    assert!(card.contains(r#""state":"busy""#), "{card}");
+}
+
+#[test]
 fn handled_events_write_what_typescript_wrote() {
     let mut checked = Vec::new();
 
