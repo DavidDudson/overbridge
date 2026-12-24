@@ -155,9 +155,9 @@ watched again. `watch.enabled: false` in the root `config.yml` turns this off.
 tick also reads every claimed PR's needs from the same @prs list (no per-PR `gh` call): a merge conflict, failing
 checks (named), unresolved bot review threads, behind the base branch, and a reviewer's block (changes requested, open
 threads from people). When the owning agent is at rest, the watch puts one message listing them in its inbox:
-`/merge-main` for conflicts and being behind, `/pickup` for bot threads, and the standing steps: check whether a
-failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), merge
-the default branch, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
+`/merge-main` for conflicts and for a branch GitHub needs up to date to merge, `/pickup` for bot threads, and the standing steps: check whether a
+failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), sync
+only if needed, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
 message to its workspace, layers listed bottom to top. A nudge never reopens a tab or recreates a workspace.
 
 The need-set is hashed per PR (the head commit is not in it). The same hash is not resent within
@@ -489,7 +489,12 @@ Skills call commands for the panel's deterministic parts and keep only the judge
 Other former hand steps are commands:
 
 - `overbridge ship prepare` prints `ship-pr`'s state as one JSON blob: branch, claim, local gh stack and its base layer, item, commits ahead of the base, PR, `dirty`, and `own` (the viewer is `ADMIN`).
-- `overbridge sync-main [--rebase]` is `merge-main`'s clean path. It refuses a dirty tree, the default branch, a detached HEAD, a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases, behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files, and never pushes. Exit 1 on a refusal or a conflict.
+- `overbridge sync-main [--merge | --rebase]` is `merge-main`'s clean path. With neither flag it follows `sync.strategy` in
+  `overbridge.yml` (`merge`, the default, or `rebase`; stacks always rebase). A branch that is only behind is not synced:
+  the skills sync on a conflict, a change the work needs, or GitHub's `BEHIND` merge state. It refuses a dirty tree, the default branch, a detached HEAD,
+  a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases,
+  behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files,
+  and never pushes. Exit 1 on a refusal or a conflict.
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`, `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks, by comparing patches, that a push drops no origin commit. Exit 1 when a push would not be safe.
 - Nothing waits on CI: an agent pushes, checks the PR is open and everything is pushed, then stops. The watch takes every PR it owns (each layer of a stack, each claimed branch) and brings the workspace back on a CI failure, a conflict, or a review. The `pr_checks` tool reads the checks once.
   - In every workspace and every turn, the guard denies `ci wait` (which does not exist), `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`.
@@ -978,6 +983,7 @@ out; move it up if it must run.
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats them as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in `overbridge.yml` and in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) |
 | `loop.pr` | `true` | `true`: it then implements, self-reviews and opens the PR. `false`: it stops after self-review with the work committed on the branch and no PR (same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
+| `sync.strategy` | `merge` | `merge` or `rebase`: how `sync-main` brings a branch up to date. A rebase keeps a backup branch; `merge-main` pushes it with `--force-with-lease` without asking only when every commit on the branch is yours and nothing on origin would be lost. Stacks always rebase. |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
 | `browser.mode` | `manual` | panel opens: `auto` when an app is ready, `manual` only on `overbridge browser open`, `off` never |
 | `browser.idle-close-minutes` | `10` | minutes a hidden browser stays alive before closing; `0` keeps it |

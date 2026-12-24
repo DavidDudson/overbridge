@@ -193,12 +193,13 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     }));
 
     let usage = crate::usage_pass::usage_path(&meta);
+    let marker = crate::pass::marker_path(&meta);
     let mut waited = 0;
-    while !usage.exists() && waited < 500 {
+    while !(usage.exists() && marker.exists()) && waited < 500 {
         tokio::time::sleep(Duration::from_millis(20)).await;
         waited += 1;
     }
-    let marker = fs::read_to_string(crate::pass::marker_path(&meta)).unwrap();
+    let marker = fs::read_to_string(marker).unwrap();
     stop.send(()).unwrap();
     run.await.unwrap();
 

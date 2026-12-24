@@ -20216,7 +20216,7 @@
     "root": "defaults:\n  wat: 1\n",
     "repoName": "app",
     "expect": {
-      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
+      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
     }
   },
   {
@@ -20248,6 +20248,33 @@
       "ok": {
         "value": "auto"
       }
+    }
+  },
+  {
+    "name": "get: sync.strategy",
+    "kind": "get",
+    "yaml": "sync:\n  strategy: rebase\n",
+    "key": "sync.strategy",
+    "expect": {
+      "ok": {
+        "value": "rebase"
+      }
+    }
+  },
+  {
+    "name": "sync strategy squash",
+    "kind": "repo",
+    "yaml": "sync:\n  strategy: squash\n",
+    "expect": {
+      "err": "f.yml:\n  sync.strategy: expected merge or rebase"
+    }
+  },
+  {
+    "name": "sync not mapping",
+    "kind": "repo",
+    "yaml": "sync: rebase\n",
+    "expect": {
+      "err": "f.yml:\n  sync: expected a mapping with strategy"
     }
   },
   {
@@ -22069,7 +22096,7 @@
     "kind": "repo",
     "yaml": "base: &b\n  test: a\ncommands:\n  <<: *b\n",
     "expect": {
-      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
+      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
     }
   },
   {
