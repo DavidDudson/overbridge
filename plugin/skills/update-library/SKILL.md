@@ -16,11 +16,11 @@ resolve versions → research changelog/breaking/deprecations → build template
     → loop-item → implement upgrade + migrations → ship-pr (PR body = template)
 ```
 
-This skill **delegates the lifecycle** to `loop-item --tech-debt`, which files the item and then runs it (scope gate, plan approval, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
+`loop-item --tech-debt` files the item and runs it (scope gate, plan approval, implement, ship-pr). This skill does only the library-specific work: version research, the template, the code migration and the deprecation judgment call.
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin update-library --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+Extension files can add to this skill without changing it. Run `overbridge skill begin update-library --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `create-item`, `prose`.
 
 ## Guard
@@ -34,18 +34,22 @@ Empty `OVERBRIDGE_NAME` → stop: run this from a Claude session inside an overb
 
 ## Arguments
 
-Free text naming the **library** and, ideally, the **target version**. Examples: `update vue-router to 4.5`, `bump axios to latest`, `upgrade pydantic`.
+Free text naming the library and, ideally, the target version. Examples: `update vue-router to 4.5`, `bump axios to latest`, `upgrade pydantic`.
 
 If the library is missing, ask which one. If the target version is missing, default to **latest stable** and state that you did.
 
 Two optional forms:
 
 - **Several libraries** (`bump axios to 1.20.0, undici@6 to 6.28.0, dompurify to latest`): batch mode, below.
-- **An existing item id** (`123`, `#123`, `ENG-123`), as `audit-vulns` passes for items it filed up front: read the libraries and versions from the item body, run Phases 1 to 3 to fill in whatever the body left out, update the item body with the result (`overbridge item edit <id> --body-file -`), and in Phase 4 invoke `loop-item` on that id instead of `loop-item --tech-debt`. Never file a second item for the same work.
+- **An existing item id** (`123`, `#123`, `ENG-123`), as `audit-vulns` passes for items it filed up front:
+  1. Read the libraries and versions from the item body.
+  2. Run Phases 1 to 3 to fill in whatever the body left out.
+  3. Update the item body with the result (`overbridge item edit <id> --body-file -`).
+  4. In Phase 4, invoke `loop-item` on that id instead of `loop-item --tech-debt`. Never file a second item for the same work.
 
 ## Find the ecosystem
 
-Read `ecosystem.md` (this skill's folder) before Phase 1: it names the manager's commands (latest-version query, dedupe, refresh) and how to run the repo's checks and installs.
+Read `ecosystem.md` (this skill's folder) before Phase 1. It names the manager's commands (latest-version query, dedupe, refresh) and how to run the repo's checks and installs.
 
 ## Batch mode: several libraries, one item, one PR
 
@@ -53,9 +57,9 @@ Read `batch.md` when the arguments name several libraries or `audit-vulns` passe
 
 ## Phase 1: Resolve from/to versions
 
-- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-item --tech-debt`.
+- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a manifest range is not the installed version. Read both from the default branch, not the workspace's current branch (an earlier item's branch may already have bumped it). Run `git fetch origin`, then `git show origin/<default>:<path>/<manifest>`, and the same for the lockfile. Claim nothing here; Phase 4's `loop-item --tech-debt` does.
 - **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
-- Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
+- If the from→to range crosses multiple majors, cover every major in between in the changelog and breaking-change work, not just the endpoints.
 
 State both versions explicitly before continuing.
 
@@ -69,51 +73,50 @@ Read `research.md` (beside this file) and follow it: Phase 2 (changelog, breakin
 
 Given an existing item id: update its body with the filled template, then invoke **`loop-item`** with that id and skip the rest of this phase.
 
-Otherwise invoke **`loop-item --tech-debt`** with the filled template as the problem description and item body. It files the item under the repo's tech-debt container (`project-management.tech-debt`), then runs it. Because the template is already the full body, pass it as the item description rather than the usual minimal problem plus acceptance criteria, and tell it to skip its step 1a investigation.
+Otherwise invoke **`loop-item --tech-debt`** with the filled template as the problem description and item body. It files the item under the repo's tech-debt container (`project-management.tech-debt`), then runs it. The template is already the full body: pass it as the item description instead of the usual minimal problem plus acceptance criteria. Tell it to skip its step 1a investigation.
 
-`loop-item` stops for the user to approve its plan (plan mode; with `loop.approve: auto` it writes the plan and carries on): put the migration plan (Phase 5) in it. After approval it carries on. Its other stop is the scope gate (`SPLIT` or `CLARIFY`).
+`loop-item` stops for the user to approve its plan (plan mode; with `loop.approve: auto` it writes the plan and carries on). Put the migration plan (Phase 5) in it. Its other stop is the scope gate (`SPLIT` or `CLARIFY`).
 
-Stay in this workspace for related work (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)). An upgrade that must land on top of another open upgrade (a bump that needs the previous major first) is a layer: `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
+Stay in this workspace for related work (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)). An upgrade that must land on top of another open upgrade is a layer (a bump that needs the previous major first). Use `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
 
 ## Phase 5: Implement (bump, migrate, judge deprecations)
 
 During the implement phase:
 
-1. **Bump the version** in every manifest that declares it, respecting the repo's single-version policy if it has one (a syncpack or `cargo deny` config, a shared version catalogue). Install with the repo's install command. If the registry is unreachable (timeout, `ERR_SOCKET_TIMEOUT`, `FetchError`), stop and ask the user to restore access (VPN, proxy, credentials). Do not retry.
-2. **Tidy the dependency tree** (every run, single or batch). Do this after the install and before verifying, so the PR leaves the lockfile and the policy exceptions tidier than it found them:
-   - **Dedupe.** Run the manager's dedupe from `ecosystem.md` (re-read it now if it is out of context) and commit the lockfile change in this PR. A bump can strand an older copy of a shared transitive. If dedupe moves a direct dependency (it can, when a range already admits a newer version), name it in the PR's Dependencies block and cover it in step 5.
-   - **Stale exceptions.** If the repo keeps policy exceptions (pnpm's `trustPolicyExclude` and `minimumReleaseAgeExclude`, npm `overrides`, yarn `resolutions`, cargo-deny skips, audit ignore lists), drop each that is no longer needed. Delete one, re-run the check that justified it (`pnpm dedupe --check` for trust exceptions, since a frozen install never re-resolves and never shows the error; the audit or resolver for the rest), and leave it deleted only if the check stays clean. An exception pinned to a version released more than three days ago is a candidate for removal under a release-age policy.
+1. **Bump the version** in every manifest that declares it. Respect the repo's single-version policy if it has one (a syncpack or `cargo deny` config, a shared version catalogue). Install with the repo's install command. If the registry is unreachable (timeout, `ERR_SOCKET_TIMEOUT`, `FetchError`), stop and ask the user to restore access (VPN, proxy, credentials). Don't retry.
+2. **Tidy the dependency tree** (every run, single or batch). Do this after the install and before verifying, so the PR leaves lockfile and policy exceptions tidier:
+   - **Dedupe.** Run the manager's dedupe from `ecosystem.md` (re-read it now if it is out of context) and commit the lockfile change in this PR. A bump can strand an older copy of a shared transitive. Dedupe can move a direct dependency when a range already admits a newer version. If it does, name it in the PR's Dependencies block and cover it in step 5.
+   - **Stale exceptions.** If the repo keeps policy exceptions, drop each that is no longer needed. Examples are pnpm's `trustPolicyExclude` and `minimumReleaseAgeExclude`, npm `overrides`, yarn `resolutions`, cargo-deny skips and audit ignore lists. Delete one, re-run the check that justified it, and leave it deleted only if the check stays clean. For trust exceptions, run `pnpm dedupe --check`, since a frozen install never re-resolves and never shows the error. For the rest, run the audit or resolver. An exception pinned to a version released more than three days ago is a candidate for removal under a release-age policy.
 
    Removing an exception only tightens policy, so it needs no approval. Adding one still does (see `audit-vulns`). List each removed entry in the PR's Dependencies block.
-3. **Carry out every breaking-change migration that affects us**: these are mandatory. This is the minimum shippable change: after it, the project builds, typechecks and tests pass on the new version.
-4. **Deprecations are a judgment call (optional):** when Phase 2 found any, read `deprecations.md` (this skill's folder): apply small ones now, defer large ones to follow-up items, and say why in the template.
+3. **Carry out every breaking-change migration that affects us** (mandatory). This is the minimum shippable change: after it, the project builds, typechecks and tests pass on the new version.
+4. **Deprecations are a judgment call (optional):** when Phase 2 found any, read `deprecations.md` (this skill's folder). Apply small ones now, defer large ones to follow-up items, and say why in the template.
 5. Verify with the **smallest** scope that proves it: the repo's `commands.typecheck`, then `commands.test` on the touched files or project only, or the repo's affected-only mode. CI runs the full suite.
 
-The outcome is always: **the mandatory breaking-change-only code change ships**, plus whatever small deprecations you judged safe. Large deprecations become recommended or filed follow-up items, not scope creep.
+The mandatory breaking-change code always ships, plus any small deprecations you judged safe.
 
 ## Phase 6: PR
 
-`ship-pr` (via the lifecycle) opens the PR. When `approvals.comments` is `true` it first runs `propose-changes` in comments mode (its step 4a), so the migration's diff stays comment-free for the panel and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
+`ship-pr` (via the lifecycle) opens the PR. When `approvals.comments` is `true` it first runs `propose-changes` in comments mode (its step 4a). So the migration's diff stays comment-free for the panel, and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
 
 The item body stays the full library-update template.
 
 ## Report
 
-One-line summary: library (or, for a batch, each library), from→to, the item as a link, the PR as a link, build status, and a count of deprecations applied vs deferred (with links to the follow-up items).
+One-line summary: library (or, for a batch, each library), from→to, the item as a link, the PR as a link and build status. Add a count of deprecations applied vs deferred (with links to the follow-up items).
 
 ## Rules
 
-- Delegate the lifecycle to `loop-item` (`--tech-debt`) / `ship-pr`. Never reimplement start or PR logic. The item body is the library-update template; the PR body carries it in its collapsed Dependencies block.
-- The **from and to versions are non-negotiable content**: always resolve the real installed version, never the manifest range.
-- Cover **every major** between from and to, not just the endpoints.
-- "Affects us" must be evidence-based: search the repo, don't guess.
-- **Publish the verdict, not the route to it.** Each row states what changed and what it means for this repo. When a later phase overturns an earlier verdict, rewrite that row to the correct answer rather than narrating the correction: no "I first read this as types-only and was wrong", no "turned out to be". Same rule as code comments: no archaeology.
-- **Keep it short enough to be read.** A reviewer needs the breaking-change table, the callsites and what shipped. Cut anything that only records how the work felt: no "worth flagging", no meta-commentary on what your own local checks did or did not catch, no changelog dump of unrelated minor-release features. If a fact would not change what a reviewer does, it does not belong in the body.
-- **Approvals.** From `overbridge ship prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section: add no comments or commented-out code while `approvals.comments` is `true`, and leave a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) that is `true` to `propose-changes`, in the migration and in any fix. Leave existing comments alone unless the code they describe is deleted.
+- Delegate the lifecycle to `loop-item` (`--tech-debt`) / `ship-pr`. Never reimplement item creation, branching or PR logic.
+- Always resolve the real installed version, never the manifest range.
+- **Publish the verdict, not the route to it.** Each row states what changed and what it means for this repo. If a later phase overturns a verdict, rewrite the row instead of narrating the correction. Write no "I first read this as types-only and was wrong" and no "turned out to be".
+- **Keep it short.** A reviewer needs the breaking-change table, the callsites and what shipped. No "worth flagging", no commentary on what your local checks caught or missed, no changelog dump of unrelated minor-release features. If a fact would not change what a reviewer does, cut it.
+- **Approvals.** From `overbridge ship prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section. In the migration and in any fix:
+    - While `approvals.comments` is `true`, add no comments or commented-out code.
+    - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Leave existing comments alone unless the code they describe is deleted.
 - Always include blog-announcement and migration-guide links when they exist.
-- Breaking-change migrations that affect us are **mandatory**; deprecation migrations are **optional** and decided per cluster (apply small, defer large).
-- Never let deprecation work bloat the upgrade PR: defer and recommend instead.
-- Every run ends with a dedupe and drops the policy exceptions that no longer apply (Phase 5, step 2), so the tree never needs a dedupe item of its own.
+- Deprecation migrations are optional and decided per cluster: apply small ones, defer large ones so they don't bloat the upgrade PR.
+- Every run ends with a dedupe and drops stale policy exceptions (Phase 5, step 2), so the tree never needs its own dedupe item.
 - Respect `loop-item`'s two stops, the scope gate and plan approval (the latter skipped under `loop.approve: auto`), and the registry-access rule for installs.
 
 ## Published text

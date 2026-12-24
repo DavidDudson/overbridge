@@ -31,4 +31,4 @@ An agent that needs a rule changed files a proposal with `overbridge guard propo
 
 <div class="callout warn" role="note"><p>The guard is a guardrail, not a sandbox. Bash is checked by pattern, so an obfuscated command can get past it. On macOS the default filesystem ignores case, which the guard's path checks do not.</p></div>
 
-For an audit of what agents reach for, see [Sandbox](@/docs/guides/sandbox.md).
+To audit what agents reach for, see [Sandbox](@/docs/guides/sandbox.md).

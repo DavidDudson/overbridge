@@ -106,12 +106,29 @@ fn mcp_is_served_in_rust() -> Res {
     Ok(())
 }
 
-/// A root whose `.overbridge` is the history golden meta folder.
+fn copy(from: &Path, to: &Path) -> Res {
+    std::fs::create_dir_all(to)?;
+
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+
+        if entry.file_type()?.is_dir() {
+            copy(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// A root whose `.overbridge` is a copy of the history golden meta folder: commands record call rows in it.
 fn history_root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden");
 
-    std::os::unix::fs::symlink(golden.join("meta"), dir.path().join(".overbridge"))?;
+    copy(&golden.join("meta"), &dir.path().join(".overbridge"))?;
     std::fs::write(dir.path().join("config.yml"), "version: 1\n")?;
 
     Ok(dir)
@@ -121,6 +138,7 @@ fn history(cli: &Path, root: &Path, args: &[&str]) -> Result<Command, Box<dyn Er
     let mut cmd = ob(cli)?;
     cmd.env("OVERBRIDGE_ROOT", root)
         .env_remove("OVERBRIDGE_NAME")
+        .env_remove("OVERBRIDGE_CALLS")
         .arg("history")
         .args(args);
 
@@ -140,6 +158,26 @@ fn history_is_answered_in_rust() -> Res {
         .assert()
         .success()
         .stdout(want);
+
+    Ok(())
+}
+
+#[test]
+fn a_history_call_is_recorded_in_the_root_not_in_the_golden() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let root = history_root()?;
+
+    history(&cli, root.path(), &["--by", "hooks"])?
+        .assert()
+        .success();
+
+    assert!(root.path().join(".overbridge/calls/calls.jsonl").is_file());
+    assert!(
+        !Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../ob-history/tests/golden/meta/calls")
+            .exists()
+    );
 
     Ok(())
 }

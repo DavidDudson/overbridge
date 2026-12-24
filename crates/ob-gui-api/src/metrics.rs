@@ -99,6 +99,10 @@ values! {
     CARD_GAP = 10,
     /// The priority mark on a workspace card.
     PRIORITY_ICON = 14,
+    /// The width of a workspace's hover card.
+    HOVER_CARD = 378,
+    /// The label column of the hover card.
+    HOVER_LABEL = 72,
     /// The width of one step of a lifecycle track.
     TRACK_STEP = 8,
     /// The side of the square state plate.

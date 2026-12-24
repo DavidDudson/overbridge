@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct MuxSection {
-    /// How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.
+    /// How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab
+    /// always polls.
     pub hidden_poll: Duration,
 }
 
