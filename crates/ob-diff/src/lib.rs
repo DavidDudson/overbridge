@@ -3,7 +3,6 @@
 //! kinds that need to know what a word is read those.
 
 mod analyze;
-mod comments;
 mod error;
 mod facts;
 mod glob;
@@ -18,12 +17,11 @@ mod syntax;
 mod types;
 
 pub use analyze::analyze;
-pub use comments::without_comment_hunks;
 pub use error::DiffError;
 pub use parse::parse_diff;
 pub use render::{
-    MAX_WHOLE_FILE_LINES, SideRow, SideText, focused_diff, import_target, render_focused,
-    show_file, side_rows,
+    MAX_WHOLE_FILE_LINES, SideRow, SideText, focused_diff, full_rows, import_target,
+    render_focused, show_file, side_rows,
 };
 pub use rules::{
     INSTRUCTIONS_NOTE, is_docs_file, is_ident, is_instruction_file, is_mirror_file, modifiers_only,

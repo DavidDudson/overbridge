@@ -8,7 +8,7 @@ mod data;
 mod input;
 mod marks;
 mod panel_data;
-mod rows;
+pub(crate) mod rows;
 mod select;
 mod session;
 mod step;

@@ -13,7 +13,7 @@ use ob_turn::ring;
 use ob_turn::snapshot::read_start;
 
 use crate::diff_git::DiffGit;
-use crate::diff_render::{Place, Render, ignores_comments, pick_tool, render_repo};
+use crate::diff_render::{MIN_SPLIT_WIDTH, Place, Render, ignores_comments, render_repo};
 use crate::diff_show::{Settings, branch_base, read_raw, repos_of, settings_for};
 
 use super::marks::{self, Mark};
@@ -288,11 +288,8 @@ pub(super) struct Doc {
     pub(super) starts: Vec<usize>,
 }
 
-/// Below this many columns the two cells and the divider of a split row cannot all show, so the inline rows are used.
-const MIN_SPLIT_WIDTH: usize = 5;
-
 /// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
-/// change. Full: delta for each file (git when it is missing). The split layout shows both sides side by side, the
+/// change. Full: every change of each file. The split layout shows both sides side by side, the
 /// inline one in a single column.
 pub(super) fn build_doc(
     deps: &Deps<'_>,
@@ -302,7 +299,6 @@ pub(super) fn build_doc(
     layout: Layout,
 ) -> Doc {
     let split = layout == Layout::Split;
-    let tool = pick_tool(deps.git);
     let mut doc = Doc::default();
 
     for loaded in files {
@@ -336,16 +332,16 @@ pub(super) fn build_doc(
                     loaded.settings.context
                 }),
                 ignore_comments: loaded.ignore_comments,
+                headers: false,
             };
             let place = Place {
                 dir: &at.dir,
                 base: &at.base,
                 target: at.against.as_deref(),
             };
-            let text = render_repo(deps.git, &place, tool, &render);
-            let body = sgr_only(&text);
+            let body = render_repo(deps.git, &place, &render);
 
-            if text.trim().is_empty() {
+            if body.trim().is_empty() {
                 doc.lines.push(format!("{DIM}(no content change){RESET}"));
             } else {
                 doc.lines

@@ -5,11 +5,22 @@ use ob_diff::{SideRow, SideText};
 use super::term::{GREEN, RED, RESET, clip_ansi, dim, fit, strip_control, text_width};
 use super::words::{Seg, WordPair, paint_segs, word_segments};
 
+/// The width of an inline view that cuts no line and pads none.
+pub(crate) const UNCUT: usize = usize::MAX;
+
+fn pad(text: &str, width: usize) -> String {
+    if width == UNCUT {
+        text.to_owned()
+    } else {
+        fit(text, width)
+    }
+}
+
 /// The text in the colour, tabs expanded, fitted to the width in columns.
 fn colour_cell(text: &str, width: usize, color: &str) -> String {
     let tail = if color.is_empty() { "" } else { RESET };
 
-    format!("{color}{}{tail}", fit(&text.replace('\t', "  "), width))
+    format!("{color}{}{tail}", pad(&text.replace('\t', "  "), width))
 }
 
 fn is_changed(side: Option<&SideText>) -> bool {
@@ -41,6 +52,10 @@ fn seg_cell(sign: &str, segs: &[Seg], width: usize, color: &str) -> String {
     };
     let body = format!("{head}{}", paint_segs(segs, color));
 
+    if width == UNCUT {
+        return body;
+    }
+
     if used <= width {
         return format!("{body}{}", " ".repeat(width.saturating_sub(used)));
     }
@@ -52,14 +67,14 @@ fn seg_cell(sign: &str, segs: &[Seg], width: usize, color: &str) -> String {
 }
 
 /// Side-by-side rows laid out in the width: the old line on the left, red when removed, the new one on the right, green when added.
-pub(super) fn pair_rows(rows: &[SideRow], width: usize) -> Vec<String> {
+pub(crate) fn pair_rows(rows: &[SideRow], width: usize) -> Vec<String> {
     let half = (width.saturating_sub(3) / 2).max(1);
 
     rows.iter()
         .map(|row| {
             let SideRow::Pair { left, right } = row else {
                 return match row {
-                    SideRow::Note(note) => dim(&fit(note, width)),
+                    SideRow::Note(note) => dim(&pad(note, width)),
                     SideRow::Pair { .. } => String::new(),
                 };
             };
@@ -124,7 +139,7 @@ fn run_lines(run: &[(Option<&SideText>, Option<&SideText>)], width: usize) -> Ve
 
 /// The same rows as `pair_rows`, one column wide: context once, and each run of changes as its removed lines in red, then its
 /// added lines in green, so a narrow pane never splits the diff in two.
-pub(super) fn inline_rows(rows: &[SideRow], width: usize) -> Vec<String> {
+pub(crate) fn inline_rows(rows: &[SideRow], width: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = 0_usize;
 
@@ -132,7 +147,7 @@ pub(super) fn inline_rows(rows: &[SideRow], width: usize) -> Vec<String> {
         at = at.saturating_add(1);
 
         match row {
-            SideRow::Note(note) => out.push(dim(&fit(note, width))),
+            SideRow::Note(note) => out.push(dim(&pad(note, width))),
             SideRow::Pair { left, right } if !is_change(row) => {
                 let text = right
                     .as_ref()

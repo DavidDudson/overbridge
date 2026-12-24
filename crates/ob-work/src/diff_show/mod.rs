@@ -1,7 +1,7 @@
 //! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats] [--ws name]`: each claimed
 //! repo's diff, printed once, as `diff` of `src/panes.ts` does. The branch scope compares the worktree with the merge base of HEAD and
 //! the default branch; the turn scope compares the tree recorded when the last prompt began with the tree now. The focused mode (the
-//! default) collapses noise; the full mode draws the whole diff with delta, else git (`diff_render`).
+//! default) collapses noise; the full mode draws the whole diff with `diff_render` from `ob-diff`'s rows.
 //!
 //! `--toggle scope|mode|context` flips one switch of the saved view instead, and `--overlay` opens the viewer overlay.
 //! The command is total: nothing here is left to TypeScript. A config that does not load gives the default settings, so a bad
@@ -21,10 +21,11 @@ use serde_json::Value;
 
 use crate::diff_git::DiffGit;
 use crate::diff_overlay::Overlay;
-use crate::diff_render::{Place, Render, Tool, ignores_comments, pick_tool, render_repo};
+use crate::diff_render::{Place, Render, ignores_comments, plain_git, render_repo};
 use crate::diff_toggle::toggle;
 use crate::diff_ws::{Failure, workspace};
 use crate::node_args::{Parsed, parse};
+use crate::viewer::rows::UNCUT;
 use crate::{Exit, Io};
 
 /// The most a `git diff` may take.
@@ -249,7 +250,6 @@ struct Ctx<'a> {
     layers: Option<ob_config::RootLayers>,
     start: Option<Vec<(String, String)>>,
     columns: usize,
-    tool: Tool,
     ignore_comments: bool,
 }
 
@@ -341,17 +341,7 @@ pub(crate) fn read_raw(
 
 /// The focused diff of one repo; the plain render when git fails, so a failure never reads as no changes.
 fn focused(ctx: &Ctx<'_>, place: &Place<'_>, settings: &Settings) -> String {
-    let plain = || {
-        let render = Render {
-            columns: ctx.columns,
-            side_by_side: false,
-            paths: &[],
-            context: None,
-            ignore_comments: false,
-        };
-
-        render_repo(ctx.git, place, ctx.tool, &render)
-    };
+    let plain = || plain_git(ctx.git, place);
     let context = MIN_CONTEXT.max(settings.context).max(settings.relaxed);
     let Some(raw) = read_raw(
         ctx.git,
@@ -413,7 +403,12 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
     };
     let text = if ctx.flags.full() {
         let render = Render {
-            columns: ctx.columns,
+            // an inline line is never cut: it is printed once, often into a pipe
+            columns: if ctx.flags.layout == Layout::SideBySide {
+                ctx.columns
+            } else {
+                UNCUT
+            },
             side_by_side: ctx.flags.layout == Layout::SideBySide,
             paths: &[],
             context: Some(if ctx.flags.relaxed {
@@ -422,9 +417,10 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
                 settings.context
             }),
             ignore_comments: ctx.ignore_comments,
+            headers: true,
         };
 
-        render_repo(ctx.git, &place, ctx.tool, &render)
+        render_repo(ctx.git, &place, &render)
     } else {
         focused(ctx, &place, &settings)
     };
@@ -501,7 +497,6 @@ fn show(
         layers: ob_config::load_root_layers(&env.root.join("config.yml")).ok(),
         start: read_start(&env.meta(), ws).map(|(_, trees)| trees),
         columns: git.columns(),
-        tool: pick_tool(git),
         ignore_comments: ignores_comments(&env.meta(), ws),
     };
     let sections: Vec<Section> = repos

@@ -529,6 +529,31 @@ pub fn side_rows(
     Ok(side_rows_in(patterns()?, file, max_whole, context))
 }
 
+/// Every hunk of a file as rows, with all the context git gave and new and deleted files whole. A block the caller did
+/// not ask to keep is its one-line note.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
+pub fn full_rows(file: &AnalyzedFile) -> Result<Vec<SideRow>, DiffError> {
+    let pred = patterns()?;
+
+    if file.binary {
+        return Ok(vec![SideRow::Note("binary file differs".to_owned())]);
+    }
+    let mut rows = Vec::new();
+
+    if file.mode_change {
+        rows.push(SideRow::Note("mode changed".to_owned()));
+    }
+
+    for handle in &file.hunks {
+        rows.extend(hunk_side_rows(pred, handle, usize::MAX));
+    }
+
+    Ok(rows)
+}
+
 /// The rows of a file that shows nothing line by line, when it is one.
 fn hidden_file_rows(file: &AnalyzedFile, cs: &[&Change]) -> Option<Vec<SideRow>> {
     if let Some(kind) = file.noise {
