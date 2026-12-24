@@ -1,5 +1,59 @@
 {
   "$defs": {
+    "CategoryTotal": {
+      "description": "One category's share of the served turns. `tokens` is context plus output of the turns with a usage record.",
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/TurnCategory"
+        },
+        "ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "category",
+        "turns",
+        "ms",
+        "tokens",
+        "output"
+      ],
+      "type": "object"
+    },
+    "ToolCalls": {
+      "description": "How many times a turn called one tool.",
+      "properties": {
+        "calls": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "calls"
+      ],
+      "type": "object"
+    },
     "Turn": {
       "description": "One turn of a workspace's ring. The prompt is its first line only, as the ring keeps it.",
       "properties": {
@@ -7,6 +61,44 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TurnCategory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TurnChecks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unset when the turn ran no check."
+        },
+        "contextAdded": {
+          "description": "Tokens the turn added to the context; negative after a compaction.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "contextAfter": {
+          "description": "The context size the turn ended on, in tokens.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "endedAt": {
           "format": "uint64",
@@ -27,11 +119,61 @@
             "string",
             "null"
           ]
+        },
+        "running": {
+          "default": false,
+          "description": "The latest turn, which has not stopped.",
+          "type": "boolean"
+        },
+        "tools": {
+          "default": [],
+          "description": "Most used first.",
+          "items": {
+            "$ref": "#/$defs/ToolCalls"
+          },
+          "type": "array"
         }
       },
       "required": [
         "at",
         "files"
+      ],
+      "type": "object"
+    },
+    "TurnCategory": {
+      "examples": [
+        "planning",
+        "exploring",
+        "implementing",
+        "validating",
+        "reviewing",
+        "feedback",
+        "syncing main",
+        "fixing CI",
+        "shipping",
+        "delegating",
+        "waiting",
+        "other"
+      ],
+      "type": "string"
+    },
+    "TurnChecks": {
+      "description": "The `overbridge check` runs of a turn.",
+      "properties": {
+        "failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run",
+        "failed"
       ],
       "type": "object"
     },
@@ -67,6 +209,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /gui/turns/<ws>`: the turns, oldest first.",
   "properties": {
+    "categories": {
+      "default": [],
+      "description": "Longest time first; categories with no turn are left out.",
+      "items": {
+        "$ref": "#/$defs/CategoryTotal"
+      },
+      "type": "array"
+    },
     "turns": {
       "items": {
         "$ref": "#/$defs/Turn"

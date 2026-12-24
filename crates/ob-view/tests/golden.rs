@@ -149,7 +149,7 @@ fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String
     let got = build(&input, "turns", |index: turns::Input| turns(index))?;
     assert_eq!(
         got,
-        serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [] }] })
+        serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [], "running": false, "category": "other", "tools": [] }], "categories": [{ "category": "other", "turns": 1, "ms": 0, "tokens": 0, "output": 0 }] })
     );
     Ok(())
 }

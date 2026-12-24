@@ -167,3 +167,16 @@ fn matches_typescript_on_every_case() {
         }
     }
 }
+
+#[test]
+fn a_path_with_a_space_has_no_trailing_tab() {
+    let diff = "diff --git a/my notes.ts b/my notes.ts\n--- a/my notes.ts\t\n+++ b/my notes.ts\t\n@@ -1 +1 @@\n-a\n+b\n";
+    let files = parse_diff(diff).expect("parses");
+
+    assert_eq!(
+        files
+            .first()
+            .map(|file| (file.old_path.as_str(), file.path.as_str())),
+        Some(("my notes.ts", "my notes.ts"))
+    );
+}

@@ -888,7 +888,7 @@ pub fn starts_lane(list: &[Entry], index: usize) -> bool {
 const fn lane_glyph(lane: Lane) -> &'static str {
     match lane {
         Lane::Group(group) => match group {
-            Group::Working => "\u{f0493}",
+            Group::BurningTokens => "\u{f0493}",
             Group::WaitingOnChecks | Group::WaitingOnOthers => "\u{f051f}",
             Group::Idle => "■",
             Group::Done => "◇",

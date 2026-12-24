@@ -12,6 +12,7 @@ const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.fu
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
+const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
 const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
@@ -215,7 +216,7 @@ const GROUPS: [Row; 15] = [
     ("ci-failing", "idle", "failure.ci", "CI failing · lint", None),
     ("conflict", "idle", "failure.conflict", "conflicts with main", None),
     ("changes-requested", "idle", "failure.changes", "changes requested", None),
-    ("working", "busy", "run.working", "implementing", None),
+    ("burning-tokens", "busy", "run.working", "implementing", None),
     ("waiting-on-checks", "idle", "wait.check", "waiting on checks", None),
     ("waiting-on-others", "idle", "wait.review", "waiting on review", None),
     ("idle", "idle", "rest.idle", "idle", None),
@@ -374,6 +375,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
+        Scenario::Requests => views.requests = load(REQUEST_KINDS),
     }
     serve(&views)
 }
@@ -497,12 +499,32 @@ mod tests {
                 "ci-failing",
                 "conflict",
                 "changes-requested",
-                "working",
+                "burning-tokens",
                 "waiting-on-checks",
                 "waiting-on-others",
                 "idle",
                 "done",
                 "iceboxed",
+            ]
+        );
+    }
+
+    #[test]
+    fn requests_lists_each_kind_the_user_can_meet() {
+        let requests = body(&table(Scenario::Requests), "/view/requests");
+        let kinds: Vec<Value> = requests["rows"].as_array().map_or_default(|rows| {
+            rows.iter()
+                .map(|row| json!([row["status"], row["kind"], row["tainted"], row["expiresAt"]]))
+                .collect()
+        });
+
+        assert_eq!(
+            kinds,
+            [
+                json!(["pending", "permission", false, 4_102_444_800_000_u64]),
+                json!(["manual", null, false, 4_102_444_800_000_u64]),
+                json!(["pending", null, true, 4_102_444_800_000_u64]),
+                json!(["pending", null, false, 1_760_000_060_000_u64]),
             ]
         );
     }

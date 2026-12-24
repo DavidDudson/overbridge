@@ -10,6 +10,7 @@ use ob_gui_api::{
 use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
 
+use crate::changes::{Change, States};
 use crate::sidebar;
 
 /// What the window must do after a key press.
@@ -67,6 +68,8 @@ pub(crate) struct Controller {
     workspaces: Workspaces,
     /// The cards as the server last told them.
     latest: Vec<Card>,
+    /// What each workspace was last seen in, so a notice tells only a change.
+    states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
     commands: Vec<Command>,
@@ -95,6 +98,7 @@ impl Controller {
         Self {
             workspaces: workspaces.with_open(sidebar::first_open()),
             latest: Vec::new(),
+            states: States::default(),
             held: None,
             commands,
             buttons: Vec::new(),
@@ -194,9 +198,11 @@ impl Controller {
     }
 
     /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
-    /// a sidebar leaves the list as it was and says why. Returns whether any card changed.
-    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<bool, String> {
+    /// a sidebar leaves the list as it was and says why. Returns whether any card changed, and what changed since the last
+    /// body as notices.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
+        self.workspaces.set_server(sidebar::server_facts(&sidebar));
         let cards = sidebar::cards(&sidebar, None);
         let changed = cards != self.latest;
         self.latest = cards;
@@ -205,7 +211,17 @@ impl Controller {
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
         self.arrange();
 
-        Ok(changed)
+        Ok((changed, self.states.take_in(&sidebar)))
+    }
+
+    /// Drops what was seen, for a switch to another server: its first read posts nothing.
+    pub(crate) fn forget_states(&mut self) {
+        self.states = States::default();
+    }
+
+    /// Open and focus the workspace `ws`; false when it is gone.
+    pub(crate) fn open_workspace(&mut self, ws: &str) -> bool {
+        self.workspaces.open(ws).is_some()
     }
 
     /// Takes in a `GET /view/top/<ws>` body: its buttons become palette commands. A body that is not a top view leaves them as they were.
@@ -652,10 +668,20 @@ mod tests {
     }
 
     #[test]
+    fn neither_the_first_read_nor_an_unchanged_one_after_a_bad_read_tells_anything() {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let waiting = read(&[("a", "waiting-for-input")]);
+
+        assert_eq!(controller.apply_sidebar(&waiting), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar("not json").is_err(), true);
+        assert_eq!(controller.apply_sidebar(&waiting), Ok((false, Vec::new())));
+    }
+
+    #[test]
     fn a_card_under_the_pointer_changes_group_only_after_it_leaves() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let before = [("a", "working"), ("b", "working")];
-        let after = [("a", "working"), ("b", "waiting-for-input")];
+        let before = [("a", "burning-tokens"), ("b", "burning-tokens")];
+        let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
 
         assert_eq!(controller.hover("b", true), false);
@@ -670,17 +696,17 @@ mod tests {
     #[test]
     fn a_sidebar_read_says_whether_the_cards_changed() {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let one = read(&[("a", "working")]);
+        let one = read(&[("a", "burning-tokens")]);
 
-        assert_eq!(controller.apply_sidebar(&one), Ok(true));
-        assert_eq!(controller.apply_sidebar(&one), Ok(false));
-        assert_eq!(controller.apply_sidebar(&read(&[])), Ok(true));
+        assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&read(&[])), Ok((true, Vec::new())));
     }
 
     #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        controller.apply_sidebar(&read(&[("a", "working")]))?;
+        controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
 
         assert_eq!(controller.workspaces().selected().is_none(), true);
         press(&mut controller, "enter", Modifiers::NONE, None);
@@ -784,7 +810,7 @@ mod tests {
         press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
 
         let names: Vec<_> = controller
             .workspaces()
@@ -794,6 +820,21 @@ mod tests {
             .collect();
         assert_eq!(names, ["ws1", "ws2"]);
         assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
+        let mut controller = controller();
+
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+
+        let server = controller.workspaces().server();
+        assert_eq!(server.version.as_deref(), Some("1.2.3"));
+        assert_eq!(server.five_hour.map(|window| window.pct), Some(43));
+        assert_eq!(
+            server.weekly.map(|window| window.resets_at),
+            Some(1_760_300_000_000)
+        );
     }
 
     #[test]

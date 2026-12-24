@@ -127,7 +127,7 @@ A PR's merge time and state are read from `gh` when the export runs (or when the
 | `overbridge.turn.index` | int | 1-based among the workspace's finished turns in the export window |
 | `overbridge.turn.tool_calls` | int | tool calls in the turn |
 | `overbridge.turn.tool_failures` | int | calls that failed or were denied |
-| `overbridge.turn.working_ms` | int | duration − tool time − blocked time: the model working (parallel tool calls overlap once) |
+| `overbridge.turn.working_ms` | int | duration − tool time − blocked time: the model burning tokens; checks are tool time, so they are not counted (parallel tool calls overlap once) |
 | `overbridge.turn.tool_ms` | int | tool time, apart from waits on the user |
 | `overbridge.turn.blocked_ms` | int | `permission_ms + question_ms` |
 | `overbridge.turn.permission_ms`, `overbridge.turn.question_ms` | int | the two kinds of blocked time |
