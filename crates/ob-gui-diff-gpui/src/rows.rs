@@ -4,6 +4,7 @@
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Token;
+use ob_gui_diff::{Findings, HeldMark, Tier};
 
 use crate::syntax::{Colour, Syntax};
 
@@ -29,6 +30,43 @@ pub enum Tone {
     Removed,
 }
 
+/// The held finding marking a line or a note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flag {
+    /// How much it matters.
+    pub tier: Tier,
+    /// Whether the review sends it.
+    pub keep: bool,
+}
+
+impl Flag {
+    const fn of(held: &HeldMark) -> Self {
+        Self {
+            tier: held.severity,
+            keep: held.keep,
+        }
+    }
+
+    /// Filled for a finding that will be sent, hollow for one toggled off.
+    #[must_use]
+    pub const fn glyph(self) -> &'static str {
+        if self.keep { "\u{25c6}" } else { "\u{25c7}" }
+    }
+
+    /// The colour it draws in: its tier's when it will be sent, muted when toggled off.
+    #[must_use]
+    pub const fn token(self) -> Token {
+        if !self.keep {
+            return Token::InkMuted;
+        }
+        match self.tier {
+            Tier::ChangeRequested => Token::StatusFailed,
+            Tier::Nit => Token::StatusAttention,
+            Tier::Future => Token::InkBright,
+        }
+    }
+}
+
 /// One side of a row: a line with its number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
@@ -38,6 +76,8 @@ pub struct Cell {
     pub tone: Tone,
     /// The text, in order.
     pub segments: Vec<Segment>,
+    /// The held finding on the line.
+    pub finding: Option<Flag>,
 }
 
 /// A row ready to draw.
@@ -57,6 +97,19 @@ pub enum RowView {
         added: usize,
         /// Lines removed.
         removed: usize,
+        /// Held findings on the file that will be sent.
+        kept: usize,
+        /// Held findings on the file that were toggled off.
+        off: usize,
+    },
+    /// Heads the findings that are on no file of the diff.
+    Outside,
+    /// A held finding.
+    Note {
+        /// The finding's mark.
+        flag: Flag,
+        /// Its line, tier and summary.
+        text: String,
     },
     /// A hunk header.
     Hunk {
@@ -175,6 +228,7 @@ const fn cell(line: &DiffLine, segments: Vec<Segment>) -> Cell {
         number: line.no,
         tone: tone_of(line.kind),
         segments,
+        finding: None,
     }
 }
 
@@ -222,7 +276,55 @@ fn file_header(file: &FileDiff) -> RowView {
         tag: (!tags.is_empty()).then(|| tags.join(", ")),
         added: count(LineKind::Added),
         removed: count(LineKind::Removed),
+        kept: 0,
+        off: 0,
     }
+}
+
+/// The row of a finding; `place` says where it is when no file header above does.
+fn note(held: &HeldMark, place: &str) -> RowView {
+    let flag = Flag::of(held);
+    let tier = match held.severity {
+        Tier::ChangeRequested => "change",
+        Tier::Nit => "nit",
+        Tier::Future => "later",
+    };
+    RowView::Note {
+        flag,
+        text: format!(
+            "{} {place}L{} {tier}: {}{}",
+            flag.glyph(),
+            held.line,
+            held.summary,
+            if held.stale {
+                " (the checkout moved since the review)"
+            } else {
+                ""
+            }
+        ),
+    }
+}
+
+/// Puts the findings of the file at `path` on the header or the new-side line of `view`.
+fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> RowView {
+    let on = |cell: &mut Cell| {
+        if cell.tone != Tone::Removed {
+            cell.finding = findings.on_line(file, path, cell.number).map(Flag::of);
+        }
+    };
+    match &mut view {
+        RowView::File { kept, off, .. } => (*kept, *off) = findings.counts(file, path),
+        RowView::Line { cell, .. }
+        | RowView::Split {
+            right: Some(cell), ..
+        } => on(cell),
+        RowView::Split { right: None, .. }
+        | RowView::Hunk { .. }
+        | RowView::Gap { .. }
+        | RowView::Note { .. }
+        | RowView::Outside => {}
+    }
+    view
 }
 
 fn pair(
@@ -258,11 +360,30 @@ fn pair(
 /// The view of one layout row. `None` when the row points at nothing (a stale layout).
 pub fn row_view(
     files: &[FileDiff],
+    findings: &Findings,
     row: &Row,
     mode: Mode,
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
-    Some(match *row {
+    let file = match *row {
+        Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
+        Row::Loose { note: None } => return Some(RowView::Outside),
+        Row::Loose { note: Some(at) } => {
+            return findings
+                .get(at)
+                .map(|held| note(held, &format!("{} ", held.file)));
+        }
+        Row::File { file } => file,
+        Row::Hunk { id, .. }
+        | Row::Context { id, .. }
+        | Row::Removed { id, .. }
+        | Row::Added { id, .. }
+        | Row::Gap { id, .. }
+        | Row::Pair { id, .. } => id.file,
+    };
+    let path = files.get(file)?.path.as_str();
+    let view = match *row {
+        Row::Note { .. } | Row::Loose { .. } => return None,
         Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
@@ -311,12 +432,14 @@ pub fn row_view(
             left: removed.and_then(|line| whole(files, id, line, syntax)),
             right: added.and_then(|line| whole(files, id, line, syntax)),
         },
-    })
+    };
+    Some(flagged(view, file, path, findings))
 }
 
 #[cfg(test)]
 mod tests {
     use ob_diff::parse_diff;
+    use ob_diffview::Extras;
     use ob_diffview::{Folds, Layout};
     use pretty_assertions::assert_eq;
 
@@ -344,7 +467,15 @@ mod tests {
         layout
             .window(0, layout.len())
             .iter()
-            .filter_map(|row| row_view(&files, row, mode, (&mut cache, &mut syntax)))
+            .filter_map(|row| {
+                row_view(
+                    &files,
+                    &Findings::default(),
+                    row,
+                    mode,
+                    (&mut cache, &mut syntax),
+                )
+            })
             .collect()
     }
 
@@ -391,6 +522,8 @@ mod tests {
                 RowView::File { .. }
                 | RowView::Gap { .. }
                 | RowView::Hunk { .. }
+                | RowView::Note { .. }
+                | RowView::Outside
                 | RowView::Split { .. } => None,
             })
             .collect();
@@ -431,6 +564,7 @@ mod tests {
                 tag,
                 added,
                 removed,
+                ..
             }) = header
             else {
                 panic!("no header for {patch}");
@@ -449,6 +583,114 @@ mod tests {
     }
 
     #[test]
+    fn findings_show_on_the_header_in_a_note_and_on_the_new_side_of_their_line() {
+        let files = parse_diff(DIFF).unwrap_or_default();
+        let held = |line, severity, keep| HeldMark {
+            repo: String::new(),
+            stale: false,
+            file: "a.rs".to_owned(),
+            line,
+            severity,
+            keep,
+            summary: "s".to_owned(),
+        };
+        let findings = Findings::new(vec![
+            held(2, Tier::ChangeRequested, true),
+            held(20, Tier::Nit, false),
+        ]);
+        let layout = Layout::build_noted(
+            &files,
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                notes: &findings.notes(&files),
+                loose: &findings.loose(&files),
+                ..Extras::default()
+            },
+        );
+        let (mut cache, mut syntax) = (SpanCache::new(16), Syntax::new(0));
+        let rows: Vec<RowView> = layout
+            .window(0, layout.len())
+            .iter()
+            .filter_map(|row| {
+                row_view(
+                    &files,
+                    &findings,
+                    row,
+                    Mode::Split,
+                    (&mut cache, &mut syntax),
+                )
+            })
+            .collect();
+        let counts = rows.iter().find_map(|row| match row {
+            RowView::File { kept, off, .. } => Some((*kept, *off)),
+            RowView::Note { .. }
+            | RowView::Outside
+            | RowView::Hunk { .. }
+            | RowView::Line { .. }
+            | RowView::Gap { .. }
+            | RowView::Split { .. } => None,
+        });
+        let notes: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| match row {
+                RowView::Note { text, .. } => Some(text.as_str()),
+                RowView::File { .. }
+                | RowView::Outside
+                | RowView::Hunk { .. }
+                | RowView::Line { .. }
+                | RowView::Gap { .. }
+                | RowView::Split { .. } => None,
+            })
+            .collect();
+        let marked: Vec<(usize, Flag, bool)> = rows
+            .iter()
+            .filter_map(|row| match row {
+                RowView::Split { left, right } => right.as_ref().and_then(|cell| {
+                    let old = left.as_ref().is_some_and(|cell| cell.finding.is_some());
+                    cell.finding.map(|flag| (cell.number, flag, old))
+                }),
+                RowView::File { .. }
+                | RowView::Note { .. }
+                | RowView::Outside
+                | RowView::Hunk { .. }
+                | RowView::Line { .. }
+                | RowView::Gap { .. } => None,
+            })
+            .collect();
+        let flag = |tier, keep| Flag { tier, keep };
+        assert_eq!(
+            (counts, notes, marked),
+            (
+                Some((1, 1)),
+                vec!["\u{25c6} L2 change: s", "\u{25c7} L20 nit: s"],
+                vec![
+                    (2, flag(Tier::ChangeRequested, true), false),
+                    (20, flag(Tier::Nit, false), false)
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn a_finding_takes_its_tier_colour_until_it_is_toggled_off() {
+        let cases = [
+            (Tier::ChangeRequested, true, "\u{25c6}", Token::StatusFailed),
+            (Tier::Nit, true, "\u{25c6}", Token::StatusAttention),
+            (Tier::Future, true, "\u{25c6}", Token::InkBright),
+            (Tier::ChangeRequested, false, "\u{25c7}", Token::InkMuted),
+        ];
+        for (tier, keep, glyph, token) in cases {
+            let flag = Flag { tier, keep };
+            assert_eq!(
+                (flag.glyph(), flag.token()),
+                (glyph, token),
+                "{tier:?} {keep}"
+            );
+        }
+    }
+
+    #[test]
     fn headers_name_the_file_and_the_hunk() {
         let rows = views(Mode::Split);
         assert_eq!(
@@ -459,7 +701,9 @@ mod tests {
                     name: "a.rs".to_owned(),
                     tag: None,
                     added: 2,
-                    removed: 2
+                    removed: 2,
+                    kept: 0,
+                    off: 0
                 }),
                 Some(RowView::Hunk {
                     header: "@@ -1,4 +1,4 @@".to_owned(),

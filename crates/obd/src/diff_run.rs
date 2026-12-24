@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ob_action::{DiffHost, DiffView, Failure, Scope, SystemGit};
+use ob_action::{DiffHost, DiffView, Failure, Git as _, HeldMark, Scope, SystemGit, Tier};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
+use ob_findings::held::{Read, Severity, read_held};
 use serde_json::{Value, json};
 
 use crate::diff_notes::notes_of;
@@ -58,11 +59,12 @@ impl DiffHandle {
     /// A host over the workspaces in `root`.
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
+        let held_root = root.clone();
+        let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
+            .with_context(context_of(root.clone()))
+            .with_held(move |ws| held_marks(&held_root, ws));
         Self {
-            host: Arc::new(
-                DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
-                    .with_context(context_of(root.clone())),
-            ),
+            host: Arc::new(host),
             root,
         }
     }
@@ -133,6 +135,69 @@ fn context_of(root: PathBuf) -> impl Fn(&Path) -> u32 + Send + Sync + 'static {
     }
 }
 
+/// The findings held for `ws`, on the repo folder their PR is from.
+fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
+    let Read::Held(held) = read_held(&crate::files::meta_dir(root), ws) else {
+        return Vec::new();
+    };
+    if held.findings.is_empty() {
+        return Vec::new();
+    }
+    let git = SystemGit::new(GIT_LIMIT);
+    let ask = |dir: &Path, args: &[&str]| {
+        git.run(dir, args, "")
+            .ok()
+            .map(|text| text.trim().to_owned())
+    };
+    let repo = review_repo(&root.join(ws), &held.slug, ask);
+    let stale = repo.as_ref().is_some_and(|(_, dir)| {
+        !held.head.is_empty() && ask(dir, &["rev-parse", "HEAD"]).as_ref() != Some(&held.head)
+    });
+    let name = repo.map_or_default(|(name, _)| name);
+    held.findings
+        .into_iter()
+        .map(|found| HeldMark {
+            repo: name.clone(),
+            file: found.file,
+            line: usize::try_from(found.line).unwrap_or(0),
+            severity: match found.severity {
+                Severity::ChangeRequested => Tier::ChangeRequested,
+                Severity::Nit => Tier::Nit,
+                Severity::Future => Tier::Future,
+            },
+            keep: found.keep,
+            stale,
+            summary: found.summary,
+        })
+        .collect()
+}
+
+/// The repo folder of the workspace at `ws` whose `origin` is `slug`, or its only one.
+fn review_repo(
+    ws: &Path,
+    slug: &str,
+    ask: impl Fn(&Path, &[&str]) -> Option<String>,
+) -> Option<(String, PathBuf)> {
+    let repos: Vec<(String, PathBuf)> = std::fs::read_dir(ws)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join(".git").exists())
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .collect();
+    if let [only] = repos.as_slice() {
+        return Some(only.clone());
+    }
+    let wanted = slug.to_lowercase();
+    repos.into_iter().find(|(_, dir)| {
+        ask(dir, &["remote", "get-url", "origin"]).is_some_and(|url| {
+            let url = url.to_lowercase();
+            let path = url.strip_suffix(".git").unwrap_or(&url);
+            path.strip_suffix(&wanted)
+                .is_some_and(|host| host.ends_with(['/', ':']))
+        })
+    })
+}
+
 /// The scope `?scope=` names; the uncommitted diff when the query names none it knows.
 #[must_use]
 pub fn scope_of(query: Option<&str>) -> Scope {
@@ -180,11 +245,48 @@ pub async fn watch(handle: DiffHandle, publish: impl Fn(&str) + Send + Sync + 's
 
 #[cfg(test)]
 mod tests {
-    use ob_action::Git as _;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
+
+    #[test]
+    fn held_findings_name_the_repo_of_their_pr_and_say_when_the_checkout_left_their_commit() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let ws = root.path().join("w");
+        for (name, origin) in [
+            ("lib", "git@github.com:o/lib.git"),
+            ("app", "https://github.com/o/app"),
+        ] {
+            let repo = ws.join(name);
+            std::fs::create_dir_all(&repo).expect("repo dir");
+            let git = |args: &[&str]| SystemGit::new(GIT_LIMIT).run(&repo, args, "").expect("git");
+            git(&["init", "-q"]);
+            git(&["remote", "add", "origin", origin]);
+        }
+        let held = root.path().join(".overbridge").join("review-held");
+        std::fs::create_dir_all(&held).expect("held dir");
+        std::fs::write(
+            held.join("w.json"),
+            r#"{"slug":"o/app","pr":1,"head":"abc","findings":[{"id":0,"severity":"nit","file":"a.rs","line":3,"summary":"s","keep":true}]}"#,
+        )
+        .expect("held file");
+
+        let marks = held_marks(root.path(), "w");
+
+        assert_eq!(
+            marks,
+            [HeldMark {
+                repo: "app".to_owned(),
+                file: "a.rs".to_owned(),
+                line: 3,
+                severity: Tier::Nit,
+                keep: true,
+                stale: true,
+                summary: "s".to_owned(),
+            }]
+        );
+    }
 
     /// Whether `gen.txt` is hidden in a workspace whose root config is `root_yml` and whose repo config is `repo_yml`.
     fn hidden_under(root_yml: &str, repo_yml: &str) -> Option<bool> {

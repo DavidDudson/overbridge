@@ -183,6 +183,7 @@ mod tests {
                 Row::Added { .. } => "+".to_owned(),
                 Row::Gap { lines, .. } => format!("G{lines}"),
                 Row::Pair { .. } => "P".to_owned(),
+                Row::Note { .. } | Row::Loose { .. } => "N".to_owned(),
             })
             .collect::<Vec<_>>()
             .join(" ")

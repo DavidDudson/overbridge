@@ -31,6 +31,7 @@ pub(crate) fn rows_text(files: &[FileDiff], rows: &[Row]) -> String {
     let mut out = String::new();
     for row in rows {
         match row {
+            Row::Note { .. } | Row::Loose { .. } | Row::Gap { .. } => {}
             Row::File { file } => {
                 if let Some(diff) = files.get(*file) {
                     out.push_str("--- ");
@@ -44,7 +45,6 @@ pub(crate) fn rows_text(files: &[FileDiff], rows: &[Row]) -> String {
                     out.push('\n');
                 }
             }
-            Row::Gap { .. } => {}
             Row::Context { line, .. } | Row::Removed { line, .. } | Row::Added { line, .. } => {
                 push_line(&mut out, files, row, Some(*line));
             }

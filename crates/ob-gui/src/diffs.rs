@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView, Scope, TurnSpan};
+use ob_action::{Action, DiffView, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
-use ob_gui_diff::{FileFocus, PatchAction};
+use ob_gui_diff::{FileFocus, Findings, PatchAction};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
 use ob_proto::gui::DiffNotes;
@@ -29,6 +29,8 @@ pub(crate) struct Loaded {
     hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
+    /// The review findings held for the workspace.
+    held: Vec<HeldMark>,
 }
 
 /// What the analysis says of each parsed file of one repo; nothing for a repo it could not read.
@@ -59,6 +61,7 @@ struct Shown {
     hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
+    findings: Findings,
 }
 
 /// What a read of one workspace's diff needs, so a background thread can do it without the shell.
@@ -110,6 +113,7 @@ impl Loader {
             hidden_lines,
             turn: view.turn,
             note: view.note,
+            held: view.held,
         })
     }
 }
@@ -178,8 +182,14 @@ impl Diffs {
     /// Keeps the folders of a diff read for `workspace` and hands back the rest of it.
     fn keep_folders(&mut self, workspace: &str, loaded: Loaded) -> Shown {
         let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.files.into_iter().unzip();
+        let repos = folders
+            .iter()
+            .filter_map(|dir| dir.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
         self.folders.insert(workspace.to_owned(), folders);
         Shown {
+            findings: Findings::new(loaded.held).in_repos(repos),
             files,
             focus: loaded.focus,
             hidden_lines: loaded.hidden_lines,
@@ -201,6 +211,7 @@ impl Diffs {
             .entry(workspace.to_owned())
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
         pane.set_files(shown.files, shown.focus);
+        pane.set_findings(shown.findings);
         pane.count_hidden(shown.hidden_lines);
         pane.describe(shown.turn, shown.note);
         Ok(pane)
@@ -222,6 +233,7 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loader.load()?);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.show(scope, shown.files, shown.focus);
+        pane.set_findings(shown.findings);
         pane.count_hidden(shown.hidden_lines);
         pane.describe(shown.turn, shown.note);
         Ok(())
@@ -262,7 +274,8 @@ impl Diffs {
         self.panes.get_mut(workspace).is_some_and(|pane| {
             let described = pane.describe(shown.turn, shown.note);
             let counted = pane.count_hidden(shown.hidden_lines);
-            pane.refresh(shown.files, shown.focus) || described || counted
+            let moved = pane.refresh(shown.files, shown.focus);
+            pane.set_findings(shown.findings) || moved || described || counted
         })
     }
 
@@ -311,6 +324,7 @@ impl Diffs {
         pane.describe(shown.turn, shown.note);
         pane.count_hidden(shown.hidden_lines);
         pane.refresh_in_place(shown.files, shown.focus);
+        pane.set_findings(shown.findings);
         Ok(())
     }
 
@@ -373,6 +387,11 @@ mod tests {
                 .push(head.lines().next().unwrap_or_default().to_owned());
             let diff = serde_json::json!(DIFF);
             format!("{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}")
+        } else if head.starts_with("GET /view/diff/held") {
+            let diff = serde_json::json!(DIFF);
+            format!(
+                "{{\"held\":[{{\"repo\":\"repo\",\"file\":\"a.txt\",\"line\":2,\"severity\":\"nit\",\"keep\":true,\"summary\":\"s\"}}],\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}"
+            )
         } else {
             noted.lock().expect("lock").push(body);
             reply.to_owned()
@@ -462,6 +481,18 @@ mod tests {
                 Some("GET /view/diff/work?scope=turn&at=1000 HTTP/1.0")
             )
         );
+    }
+
+    #[test]
+    fn the_findings_of_a_read_mark_the_file_of_their_repo() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-held-{}", std::process::id()));
+        let (mut diffs, _posted) = diffs_on(&dir, "{}");
+        let counts = diffs
+            .open("held")
+            .map(|pane| pane.state().findings().counts(0, "a.txt"));
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(counts, Ok((1, 0)));
     }
 
     #[test]

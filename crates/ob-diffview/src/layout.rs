@@ -42,6 +42,15 @@ pub enum Row {
     File {
         file: usize,
     },
+    /// A note on a file, under its header; `note` indexes the caller's own list.
+    Note {
+        file: usize,
+        note: usize,
+    },
+    /// A note no file of the diff takes, at the top; `None` heads them.
+    Loose {
+        note: Option<usize>,
+    },
     Hunk {
         id: HunkId,
         folded: bool,
@@ -73,6 +82,17 @@ pub enum Row {
     },
 }
 
+/// What a layout adds to a diff and leaves out of it.
+///
+/// `shown` and `notes` are by file index; a file `shown` does not reach is drawn whole. Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a
+/// [`Row::Loose`] section above the first file.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Extras<'a> {
+    pub shown: &'a [Shown],
+    pub notes: &'a [Vec<usize>],
+    pub loose: &'a [usize],
+}
+
 /// The rows of a diff for one mode and fold set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Layout {
@@ -89,13 +109,24 @@ pub fn line_of(files: &[FileDiff], id: HunkId, line: usize) -> Option<&DiffLine>
 impl Layout {
     #[must_use]
     pub fn build(files: &[FileDiff], mode: Mode, folds: &Folds) -> Self {
-        Self::build_shown(files, mode, folds, &[])
+        Self::build_noted(files, mode, folds, Extras::default())
     }
 
-    /// [`Self::build`] with only what `shown` names, by file index; a file it does not reach is drawn whole.
+    /// [`Self::build`] with what `extras` adds or leaves out.
     #[must_use]
-    pub fn build_shown(files: &[FileDiff], mode: Mode, folds: &Folds, shown: &[Shown]) -> Self {
+    pub fn build_noted(files: &[FileDiff], mode: Mode, folds: &Folds, extras: Extras<'_>) -> Self {
+        let Extras {
+            shown,
+            notes,
+            loose,
+        } = extras;
         let mut layout = Self::default();
+        if !loose.is_empty() {
+            layout.rows.push(Row::Loose { note: None });
+            layout
+                .rows
+                .extend(loose.iter().map(|&note| Row::Loose { note: Some(note) }));
+        }
         for (file, diff) in files.iter().enumerate() {
             let lines = match shown.get(file) {
                 Some(Shown::Hidden) => {
@@ -107,6 +138,10 @@ impl Layout {
             };
             layout.file_starts.push(Some(layout.rows.len()));
             layout.rows.push(Row::File { file });
+            let under = notes.get(file).map_or(&[][..], Vec::as_slice);
+            layout
+                .rows
+                .extend(under.iter().map(|&note| Row::Note { file, note }));
             let drawn = diff
                 .hunks
                 .iter()
@@ -272,6 +307,8 @@ diff --git a/b.rs b/b.rs
     fn tag(row: &Row) -> String {
         match row {
             Row::File { file } => format!("F{file}"),
+            Row::Note { note, .. } => format!("N{note}"),
+            Row::Loose { note } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
             Row::Hunk { id, folded } => {
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
             }
@@ -317,6 +354,23 @@ diff --git a/b.rs b/b.rs
         let folds = Folds::from([HunkId { file: 0, hunk: 0 }]);
         let layout = Layout::build(&files(), Mode::Split, &folds);
         assert_eq!(tags(&layout)[..4], ["F0", "H0.0!", "H0.1", "P0:1"]);
+    }
+
+    #[test]
+    fn notes_sit_under_their_file_header() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                notes: &[vec![], vec![2, 0]],
+                loose: &[1],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(tags(&layout)[..3], ["L", "L1", "F0"]);
+        assert_eq!(tags(&layout)[12..16], ["F1", "N2", "N0", "H1.0"]);
+        assert_eq!(layout.file_row(1), Some(12));
     }
 
     #[test]

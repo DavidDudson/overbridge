@@ -10,10 +10,10 @@ use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
-use ob_gui_diff::{DiffState, FileFocus, Mark, PatchAction};
+use ob_gui_diff::{DiffState, FileFocus, Findings, Mark, PatchAction};
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
-use crate::rows::{Cell, RowView, Tone, row_view};
+use crate::rows::{Cell, Flag, RowView, Tone, row_view};
 use crate::syntax::Syntax;
 
 /// Spaces a tab is drawn as.
@@ -224,6 +224,11 @@ impl DiffPane {
         })
     }
 
+    /// Shows the held review findings of the diff, which stay over later reloads. True when they differ from those shown.
+    pub fn set_findings(&mut self, findings: Findings) -> bool {
+        self.state.set_findings(findings, self.rows)
+    }
+
     /// What the diff shown compares.
     #[must_use]
     pub const fn scope(&self) -> Scope {
@@ -367,7 +372,7 @@ impl DiffPane {
         rgb(self.theme.color(token).hex())
     }
 
-    fn number(&self, number: usize, tone: Tone, marked: bool) -> Div {
+    fn number(&self, number: usize, tone: Tone, marked: bool, finding: Option<Flag>) -> Div {
         let column = div()
             .flex()
             .flex_row()
@@ -376,6 +381,12 @@ impl DiffPane {
             .pr(px(f32::from(space::S8)))
             .flex_none()
             .text_color(self.colour(gutter_token(tone)))
+            .gap(px(f32::from(space::S4)))
+            .children(finding.map(|flag| {
+                div()
+                    .text_color(self.colour(flag.token()))
+                    .child(flag.glyph())
+            }))
             .child(number.to_string());
         match number_ground(tone, marked) {
             Some(token) => column.bg(self.colour(token)),
@@ -426,7 +437,7 @@ impl DiffPane {
             .overflow_hidden();
         match cell {
             Some(cell) => side
-                .child(self.number(cell.number, cell.tone, marked))
+                .child(self.number(cell.number, cell.tone, marked, cell.finding))
                 .child(self.text(cell)),
             None => side.bg(self.colour(Token::Deck)),
         }
@@ -446,6 +457,8 @@ impl DiffPane {
                 tag,
                 added,
                 removed,
+                kept,
+                off,
             } => {
                 let part =
                     |token, text: &str| div().text_color(self.colour(token)).child(display(text));
@@ -460,7 +473,21 @@ impl DiffPane {
                     .children(tag.as_deref().map(|tag| part(Token::InkMuted, tag)))
                     .child(part(Token::StatusDone, &format!("+{added}")))
                     .child(part(Token::StatusFailed, &format!("\u{2212}{removed}")))
+                    .children(
+                        (*kept > 0)
+                            .then(|| part(Token::StatusAttention, &format!("\u{25c6}{kept}"))),
+                    )
+                    .children((*off > 0).then(|| part(Token::InkMuted, &format!("\u{25c7}{off}"))))
             }
+            RowView::Outside => wide
+                .pl(px(f32::from(space::S8)))
+                .text_color(self.colour(Token::InkBright))
+                .child(display("Findings outside this diff")),
+            RowView::Note { flag, text } => wide
+                .whitespace_nowrap()
+                .pl(px(f32::from(space::S8)))
+                .text_color(self.colour(flag.token()))
+                .child(display(text)),
             RowView::Hunk { header, folded } => wide
                 .bg(self.colour(Token::Deck))
                 .text_color(self.colour(Token::InkMuted))
@@ -476,7 +503,7 @@ impl DiffPane {
                     )))
             }
             RowView::Line { cell, .. } => wide
-                .child(self.number(cell.number, cell.tone, marked))
+                .child(self.number(cell.number, cell.tone, marked, cell.finding))
                 .child(self.text(cell)),
             RowView::Split { left, right } => wide
                 .child(self.half(left.as_ref(), marked))
@@ -604,6 +631,7 @@ impl Pane<AnyElement> for DiffPane {
                 Some((
                     row_view(
                         self.state.files(),
+                        self.state.findings(),
                         row,
                         mode,
                         (&mut self.cache, &mut self.syntax),

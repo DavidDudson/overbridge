@@ -1,11 +1,12 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
 use ob_diff::FileDiff;
-use ob_diffview::{Folds, HunkId, Layout, Mode, Row, Shown, line_of};
+use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
+use crate::findings::Findings;
 use crate::focus::{FileFocus, hides_change, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
@@ -34,6 +35,7 @@ pub struct DiffState {
     /// The row a selection started on; the selection runs from it to the cursor.
     mark: Option<usize>,
     comments: Comments,
+    findings: Findings,
 }
 
 impl DiffState {
@@ -53,6 +55,7 @@ impl DiffState {
             cursor: 0,
             mark: None,
             comments: Comments::default(),
+            findings: Findings::default(),
         }
     }
 
@@ -62,6 +65,7 @@ impl DiffState {
         let mut next = Self::new(files, self.mode);
         next.everything = self.everything;
         next.relaxed = self.relaxed;
+        next.set_findings(self.findings.clone(), 1);
         next.set_focus(focus, 1);
         next
     }
@@ -118,6 +122,21 @@ impl DiffState {
     #[must_use]
     pub fn files(&self) -> &[FileDiff] {
         &self.files
+    }
+
+    #[must_use]
+    pub const fn findings(&self) -> &Findings {
+        &self.findings
+    }
+
+    /// Shows `findings`, the cursor staying on its line. True when they differ from those shown.
+    pub fn set_findings(&mut self, findings: Findings, height: usize) -> bool {
+        if findings == self.findings {
+            return false;
+        }
+        self.findings = findings;
+        self.relayout(height);
+        true
     }
 
     #[must_use]
@@ -198,22 +217,21 @@ impl DiffState {
     #[must_use]
     pub fn current_file(&self) -> Option<usize> {
         match self.layout.row(self.cursor)? {
-            Row::File { file } => Some(*file),
+            Row::File { file } | Row::Note { file, .. } => Some(*file),
             Row::Hunk { id, .. }
             | Row::Context { id, .. }
             | Row::Removed { id, .. }
             | Row::Added { id, .. }
             | Row::Gap { id, .. }
             | Row::Pair { id, .. } => Some(id.file),
+            Row::Loose { .. } => None,
         }
     }
 
     /// Puts the cursor on the next drawn file's header. False on the last one.
     pub fn next_file(&mut self, height: usize) -> bool {
-        let next = self.current_file().and_then(|file| {
-            (file.saturating_add(1)..self.files.len())
-                .find(|&next| self.layout.file_row(next).is_some())
-        });
+        let from = self.current_file().map_or(0, |file| file.saturating_add(1));
+        let next = (from..self.files.len()).find(|&next| self.layout.file_row(next).is_some());
         next.is_some_and(|file| self.goto_file(file, height))
     }
 
@@ -355,7 +373,9 @@ impl DiffState {
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
         let row = self.layout.row(self.cursor)?;
         match anchor_of(row) {
+            Anchor::Loose(_) => None,
             Anchor::File(file) => Some((file, None)),
+            Anchor::Note(file, note) => Some((file, self.findings.get(note).map(|held| held.line))),
             Anchor::Hunk(id) => {
                 let first = self.files.get(id.file)?.hunks.get(id.hunk)?.lines.first()?;
                 Some((id.file, Some(first.no)))
@@ -385,12 +405,25 @@ impl DiffState {
 
     fn relayout(&mut self, height: usize) {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
-        let mask: Vec<Shown> = if self.everything {
+        let notes = self.findings.notes(&self.files);
+        let loose = self.findings.loose(&self.files);
+        let mut mask: Vec<Shown> = if self.everything {
             Vec::new()
         } else {
             shown(&self.files, &self.focus, self.relaxed)
         };
-        self.layout = Layout::build_shown(&self.files, self.mode, &self.folds, &mask);
+        // A file with a held finding is drawn whole: focus must not hide what a review flagged.
+        for (file, under) in mask.iter_mut().zip(&notes) {
+            if !under.is_empty() {
+                *file = Shown::All;
+            }
+        }
+        let extras = Extras {
+            shown: &mask,
+            notes: &notes,
+            loose: &loose,
+        };
+        self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, extras);
         self.mark = None;
         let found = anchor.and_then(|wanted: Anchor| {
             anchor::find(self.layout.window(0, self.layout.len()), wanted)
@@ -436,6 +469,7 @@ pub(crate) fn shifted(from: usize, step: Move, max: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use ob_action::{HeldMark, Tier};
     use ob_diff::parse_diff;
     use pretty_assertions::assert_eq;
 
@@ -652,6 +686,30 @@ diff --git a/b.rs b/b.rs
                 "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -20,2 +21,2 @@\n-x\n+y\n z\n"
             )
         );
+    }
+
+    #[test]
+    fn a_finding_adds_a_row_under_its_file_that_opens_at_its_line_and_keeps_the_cursor() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
+        let held = vec![HeldMark {
+            repo: String::new(),
+            stale: false,
+            file: "a.rs".to_owned(),
+            line: 22,
+            severity: Tier::Nit,
+            keep: true,
+            summary: "s".to_owned(),
+        }];
+        let findings = Findings::new(held);
+        assert!(diff.set_findings(findings.clone(), 20));
+        assert!(!diff.set_findings(findings, 20));
+        assert_eq!((diff.layout().len(), diff.cursor()), (15, 5));
+        diff.move_cursor(Move::Up(4), 20);
+        assert_eq!(diff.cursor_target(), Some((0, Some(22))));
+        assert_eq!(diff.cursor_hunk_patch(), None);
+        diff.fold_all(20);
+        assert_eq!((diff.layout().len(), diff.cursor()), (6, 1));
     }
 
     #[test]

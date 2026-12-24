@@ -4,6 +4,7 @@
 mod anchor;
 mod comments;
 mod copy;
+mod findings;
 mod focus;
 mod marks;
 mod patch;
@@ -12,8 +13,10 @@ mod review_pane;
 mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
+pub use findings::Findings;
 pub use focus::FileFocus;
 pub use marks::{Mark, gutter, minimap};
+pub use ob_action::{HeldMark, Tier};
 pub use patch::{PatchAction, hunk_patch};
 pub use review::{
     Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, SHIP_PROMPT, ThawError, change_request,
