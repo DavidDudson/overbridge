@@ -121,6 +121,8 @@ fn report_palette_open(controller: &Controller) {
         workspaces: &[],
         focused: false,
         selected: false,
+        tabs: 0,
+        waiting: 0,
         covered: false,
         setup: palette_model::Setup::default(),
         commands,

@@ -15,7 +15,9 @@ use gpui::{
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name};
+use ob_gui_api::{
+    Activity, Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name,
+};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
@@ -1358,6 +1360,12 @@ impl Shell {
             workspaces: &listed,
             focused: workspaces.focused().is_some(),
             selected: workspaces.selected().is_some(),
+            tabs: workspaces.tabs().len(),
+            waiting: workspaces
+                .cards()
+                .iter()
+                .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
+                .count(),
             covered: self.overlay != Overlay::None,
             setup: palette_model::Setup {
                 chat: self.chat.enabled,

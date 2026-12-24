@@ -43,6 +43,9 @@ pub(crate) struct State<'a> {
     pub(crate) workspaces: &'a [(&'a str, bool)],
     pub(crate) focused: bool,
     pub(crate) selected: bool,
+    /// How many tabs are open, and how many workspaces wait and are not iceboxed.
+    pub(crate) tabs: usize,
+    pub(crate) waiting: usize,
     /// Whether something covers the pane, which the leader chord does not reach through.
     pub(crate) covered: bool,
     pub(crate) setup: Setup,
@@ -80,6 +83,9 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
             (state.focused, NO_WORKSPACE)
         }
         NUMBERED => (false, "no workspaces"),
+        "alt-." | "alt-," => (!state.workspaces.is_empty(), "no workspaces"),
+        "alt-]" | "alt-[" => (state.tabs > 0, "no tab is open"),
+        "alt-w" => (state.waiting > 0, "no workspace is waiting"),
         leader if state.leader == Some(leader) && state.covered => {
             (false, "something covers the pane")
         }
@@ -278,6 +284,8 @@ mod tests {
             workspaces,
             focused: false,
             selected: false,
+            tabs: 0,
+            waiting: 0,
             covered: false,
             setup: Setup::default(),
             commands: &[],
@@ -342,6 +350,18 @@ mod tests {
         assert_eq!(reason("key:alt-d"), Some("no workspace is open".to_owned()));
         assert_eq!(reason("list:d"), Some("no row is selected".to_owned()));
         assert_eq!(reason("list:j"), None);
+        assert_eq!(
+            [
+                reason("key:alt-]"),
+                reason("key:alt-w"),
+                reason("key:alt-.")
+            ],
+            [
+                Some("no tab is open".to_owned()),
+                Some("no workspace is waiting".to_owned()),
+                Some("no workspaces".to_owned()),
+            ]
+        );
     }
 
     #[test]
