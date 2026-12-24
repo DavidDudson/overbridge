@@ -80,14 +80,18 @@ pub(crate) fn restoring(theme: &Theme, restore: &Restore) -> Div {
 }
 
 /// The top items of the work list, each beside the number key that starts it.
-fn suggestions(theme: &Theme, items: &[WorkRow]) -> Div {
+fn suggestions(
+    theme: &Theme,
+    items: &[WorkRow],
+    pressed: &dyn Fn(&WorkRow, Div) -> AnyElement,
+) -> Div {
     div()
         .w_full()
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S4)))
         .children(items.iter().zip(1_u8..).map(|(item, number)| {
-            div()
+            let row = div()
                 .flex()
                 .items_center()
                 .gap(px(f32::from(space::S8)))
@@ -106,7 +110,9 @@ fn suggestions(theme: &Theme, items: &[WorkRow]) -> Div {
                         .text_color(ink(theme, Token::InkBright))
                         .child(item.title.replace(char::is_control, " ")),
                 )
-                .child(KeyHint::new(&number.to_string(), theme))
+                .child(KeyHint::new(&number.to_string(), theme));
+
+            pressed(item, row)
         }))
 }
 
@@ -114,6 +120,7 @@ fn suggestions(theme: &Theme, items: &[WorkRow]) -> Div {
 pub(crate) fn no_workspaces(
     theme: &Theme,
     items: &[WorkRow],
+    pressed: &dyn Fn(&WorkRow, Div) -> AnyElement,
     start: Option<AnyElement>,
     open: impl IntoElement,
 ) -> Div {
@@ -133,7 +140,7 @@ pub(crate) fn no_workspaces(
                 "Pick an issue to start an agent in its own worktree. \
                  These are at the top of your work list.",
             )
-            .child(suggestions(theme, items))
+            .child(suggestions(theme, items, pressed))
             .child(buttons);
 
         return centred("No workspaces yet", theme, body);

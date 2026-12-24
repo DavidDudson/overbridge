@@ -22,6 +22,7 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration};
+use ob_proto::gui::WorkRow;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
@@ -1678,13 +1679,33 @@ impl Shell {
                         this.toggle_tab(Tab::Work, window, cx);
                     }));
                 let items = self.controller.suggested();
+                let pressed = |item: &WorkRow, row: Div| self.suggestion_row(item, row, cx);
+                let start = self.start_button(cx);
                 Some(
-                    empty_state::no_workspaces(&self.theme, items, self.start_button(cx), open)
+                    empty_state::no_workspaces(&self.theme, items, &pressed, start, open)
                         .into_any_element(),
                 )
             }
             Shown::Failed(_) => None,
         }
+    }
+
+    /// A suggested item's row, which starts it on a click.
+    fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
+        let hull = rgb(self.theme.color(Token::Hull).hex());
+        let call = start_call(&item.repo, &item.id);
+
+        row.id(SharedString::from(format!(
+            "suggested-{}-{}",
+            item.repo, item.id
+        )))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hull))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.carry_out(Outcome::Act(call.clone()), cx);
+            cx.notify();
+        }))
+        .into_any_element()
     }
 
     /// Starts the first suggested item; none while there is nothing to suggest.
