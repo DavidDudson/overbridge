@@ -221,7 +221,7 @@ fn deliveries_match_ts() -> Res {
     Ok(())
 }
 
-/// The wake batcher over a hand-moved clock and a task list, as the recorder drives `WakeBatcher`.
+/// The wake batcher over a hand-moved clock and a task list.
 #[test]
 fn the_wake_batcher_matches_ts() -> Res {
     for stream in cases()?["batcher"].as_array().expect("list") {

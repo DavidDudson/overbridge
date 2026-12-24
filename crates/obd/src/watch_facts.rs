@@ -1,10 +1,7 @@
-//! The per-workspace reads the TS watch asks of `overbridge watch effect facts`, read straight from the meta dir.
+//! The per-workspace facts of `overbridge watch effect facts`, read straight from the meta dir.
 //!
-//! Ports
-//! `readAgentDetail`, `readAgentAt` (`src/agent-state.ts`), `readTurn` (`src/gauge.ts`), `claimedCache` (`src/top.ts`),
-//! `openProposals` (`src/change-proposal-store.ts`) and `pendingCount(readWake(..))` (`src/check-wake.ts`,
-//! `src/check-wake-store.ts`). A missing or corrupt file gives the default TS gives. Times are epoch ms as `f64`, as in JS.
-//! The `wakesOn` gate (root `check-wake.enabled`) is the caller's.
+//! A missing or corrupt file gives the default. Times are epoch ms as `f64`. The `wakesOn` gate
+//! (root `check-wake.enabled`) is the caller's.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,31 +13,29 @@ use ob_proto::state::State;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
-/// The `Kind` values of `src/change-proposal-classify.ts`.
 const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "other"];
 
-/// The `Status` values of `src/change-proposal.ts`.
 const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited"];
 
-/// `<meta>/agent/<ws>.turn.json` (`turnPath`).
+/// `<meta>/agent/<ws>.turn.json`.
 #[must_use]
 pub(crate) fn turn_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.turn.json"))
 }
 
-/// `<meta>/top/<ws>.json` (`cacheFile` of `src/top.ts`).
+/// `<meta>/top/<ws>.json`.
 #[must_use]
 pub(crate) fn top_cache_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("top").join(format!("{ws}.json"))
 }
 
-/// `<meta>/propose/<ws>.json` (`batchPath`).
+/// `<meta>/propose/<ws>.json`.
 #[must_use]
 pub(crate) fn proposals_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("propose").join(format!("{ws}.json"))
 }
 
-/// `<meta>/check-wake/<ws>.json` (`wakePath`).
+/// `<meta>/check-wake/<ws>.json`.
 #[must_use]
 pub(crate) fn wake_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("check-wake").join(format!("{ws}.json"))
@@ -50,7 +45,7 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-/// `numberField`: the field when it is a finite number.
+/// The field when it is a finite number.
 fn num_field(obj: &Map<String, Value>, key: &str) -> Option<f64> {
     obj.get(key)
         .and_then(Value::as_f64)
@@ -72,7 +67,7 @@ fn js_opt<Field: Copy + Into<Option<f64>>, Source: Serializer>(
     }
 }
 
-/// `readAgentDetail(ws)?.state`: the recorded agent state (`ob_ws::agent_state`).
+/// The recorded agent state (`ob_ws::agent_state`).
 #[must_use]
 pub(crate) fn agent_state(
     meta: &Path,
@@ -83,7 +78,8 @@ pub(crate) fn agent_state(
     ob_ws::agent_state(meta, ws, now, alive)
 }
 
-/// `readAgentAt(ws)`: the `at` of the agent file however old; none when the file is missing, corrupt or has no finite `at`.
+/// The `at` of the agent file however old; none when the file is missing, corrupt or has no finite
+/// `at`.
 #[must_use]
 pub(crate) fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
     read_json(&agent_state_path(meta, ws))?
@@ -91,7 +87,8 @@ pub(crate) fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
         .and_then(|opts| num_field(opts, "at"))
 }
 
-/// `readTurn(ws)?.startedAt`: the last prompt's time; none when the turn file is missing, corrupt or has no finite `startedAt`.
+/// The last prompt's time; none when the turn file is missing, corrupt or has no finite
+/// `startedAt`.
 #[must_use]
 pub(crate) fn turn_started_at(meta: &Path, ws: &str) -> Option<f64> {
     read_json(&turn_path(meta, ws))?
@@ -111,7 +108,7 @@ pub(crate) struct AgentFacts {
     pub turn_start_ms: Option<f64>,
 }
 
-/// `{ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws), turnStartMs: readTurn(ws)?.startedAt }`.
+/// The agent's `state`, `atMs` and `turnStartMs`.
 #[must_use]
 pub(crate) fn agent_facts(
     meta: &Path,
@@ -126,7 +123,7 @@ pub(crate) fn agent_facts(
     }
 }
 
-/// The `cache` fact of one workspace: `{ prsOpen, merged, title }` of `claimedCache(ws)`.
+/// The `cache` fact of one workspace: `{ prsOpen, merged, title }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CacheFacts {
@@ -139,7 +136,7 @@ pub(crate) struct CacheFacts {
     pub title: Option<String>,
 }
 
-/// `topCacheFault(raw) === undefined`: an object whose optional fields have the right type, with `links` an array and `at` a number.
+/// An object whose optional fields have the right type, with `links` an array and `at` a number.
 fn is_top_cache(opts: &Map<String, Value>) -> bool {
     let opt = |kind: &str, ok: fn(&Value) -> bool| opts.get(kind).is_none_or(ok);
     opt("headline", Value::is_string)
@@ -159,11 +156,12 @@ fn is_top_cache(opts: &Map<String, Value>) -> bool {
         && opts.get("at").is_some_and(Value::is_number)
 }
 
-/// `claimedCache(ws)` over the cache file `readTopCache` reads.
+/// The workspace's claimed PRs, from its top cache file.
 ///
-/// A missing, unreadable or misshapen file is the empty cache:
-/// `merged` and `prsOpen` are dropped once a claim in `state` moved off the branch the cache was built for. A cache with no
-/// `branches`, or with neither, is trusted. Errors, as `getWorkspace` does, when that check needs `ws` and `state` has no such workspace.
+/// A missing, unreadable or misshapen file is the empty cache. `merged` and `prsOpen` are dropped
+/// once a claim in `state` moved off the branch the cache was built for. A cache with no
+/// `branches`, or with neither, is trusted. It is an error when that check needs `ws` and `state`
+/// has no such workspace.
 ///
 /// # Errors
 /// `no workspace '<ws>'`.
@@ -213,7 +211,7 @@ pub(crate) fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<Cach
     })
 }
 
-/// `proposalOf(v) !== undefined`: every field present with the right type, `kind` and `status` known.
+/// Every field present with the right type, `kind` and `status` known.
 fn is_proposal(value: &Value) -> bool {
     let Some(pred) = value.as_object() else {
         return false;
@@ -231,7 +229,7 @@ fn is_proposal(value: &Value) -> bool {
         && num_field(pred, "rev").is_some()
 }
 
-/// `openProposals(meta, ws)`: the stored proposals still `pending` or `changed`.
+/// The stored proposals still `pending` or `changed`.
 ///
 /// A missing file, invalid JSON or a batch
 /// whose `v` is not 1 or whose `proposals` is not an array holds none; a proposal that does not parse is skipped.
@@ -261,7 +259,7 @@ pub fn open_proposals(meta: &Path, ws: &str) -> usize {
         })
 }
 
-/// `parseEntry(v)` has an entry: `repo`, `command`, `stamp` and `passDir` strings.
+/// The entry has `repo`, `command`, `stamp` and `passDir` strings.
 fn is_wake_entry(value: &Value) -> bool {
     value.as_object().is_some_and(|err| {
         ["repo", "command", "stamp", "passDir"]

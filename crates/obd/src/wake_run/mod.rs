@@ -1,6 +1,8 @@
-//! The check wake that runs before each watch tick: delivers the results of finished queued checks to
-//! the agent, stores those of an iceboxed one in its inbox and iceboxes one that only waits. The rules are `ob_checkq::wake_tick`;
-//! this is the order of reads and writes around them, over injected ports.
+//! The check wake before each watch tick: delivers finished queued check results to the agent,
+//! stores an iceboxed agent's in its inbox and iceboxes one that only waits.
+//!
+//! The rules are `ob_checkq::wake_tick`; this is the order of reads and writes around them, over
+//! injected ports.
 
 use std::path::Path;
 
@@ -23,7 +25,6 @@ pub(crate) struct WakeConfig {
     pub icebox_after_minutes: i64,
 }
 
-/// What the agent of a workspace is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct AgentView {
     pub known: bool,
@@ -31,7 +32,7 @@ pub(crate) struct AgentView {
     pub at_ms: Option<i64>,
 }
 
-/// Why an act on the machine was refused: the words that reach the log and the retry note.
+/// The words that reach the log and the retry note.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Refusal(String);
 
@@ -53,27 +54,23 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// What is read from the machine.
 pub(crate) trait WakeWorld {
     /// A detached run of `check` for `ws` is alive.
     fn live(&self, ws: &str, check: &Check) -> bool;
     fn agent(&self, ws: &str) -> AgentView;
-    /// The workspace's agent pane is open.
     fn pane_open(&self, ws: &str) -> bool;
     fn focused(&self) -> Option<String>;
     fn in_session(&self) -> bool;
 }
 
-/// What is done to the machine.
 pub(crate) trait WakeActs {
-    /// Write the results out; the path of the file.
+    /// Returns the path of the file.
     fn report(&mut self, ws: &str, batches: &[Batch]) -> Result<String, Refusal>;
-    /// Hand `prompt` to the agent, opening its tab when it has none; a line saying what was sent.
+    /// Opens the agent's tab when it has none; returns a line saying what was sent.
     fn deliver(&mut self, ws: &str, prompt: &str) -> Result<String, Refusal>;
     fn icebox(&mut self, ws: &str, next: &str) -> Result<(), Refusal>;
 }
 
-/// What a tick did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct WakeReport {
     pub delivered: Vec<String>,
@@ -88,7 +85,6 @@ impl WakeReport {
     }
 }
 
-/// Everything a tick reads that is not a port.
 pub(crate) struct Tick<'a> {
     pub meta: &'a Path,
     pub state: &'a State,
@@ -253,7 +249,7 @@ fn deliver_results(
     Ok(())
 }
 
-/// A refused delivery: back off on disk, or stop delivering for good. The refusal count.
+/// Back off on disk, or stop delivering for good; returns the refusal count.
 fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Vec<String>) -> u64 {
     let Job {
         tick,
@@ -386,7 +382,8 @@ fn wake_one(
 
             deliver_ready(&job, acts, report)
         }
-        // no session to deliver to: the inbox holds them, and the waker thaws it when its reason lets them
+        // no session to deliver to: the inbox holds them, and the waker thaws it when its reason
+        // lets them
         Step::Store => {
             let job = Job {
                 tick,
@@ -414,7 +411,7 @@ fn wake_one(
     }
 }
 
-/// One wake tick: each workspace with a wake file, one failure never stopping the next.
+/// One failure never stops the next workspace.
 pub(crate) fn wake_tick(
     tick: &Tick<'_>,
     world: &dyn WakeWorld,

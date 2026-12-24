@@ -1,8 +1,10 @@
 //! `GET /view/<path>` answered in obd.
 //!
-//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`, `held/<ws>`) are read on a blocking thread from the meta
+//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`,
+//! `top/<ws>`, `worklist`, `prs/<kind>`, `held/<ws>`) are read on a blocking thread from the meta
 //! directory; `stats` and `review` are built by `view_extra`, `apps` from `view_apps`'s reads.
-//! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
+//! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502
+//! `{error}`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -22,10 +24,8 @@ use crate::spawn_run;
 use crate::view_apps;
 use crate::view_extra;
 
-/// The path prefix of the route.
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-/// The views this port builds.
 const BUILT: [&str; 16] = [
     "apps",
     "sidebar",
@@ -45,10 +45,12 @@ const BUILT: [&str; 16] = [
     "procs",
 ];
 
-/// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its own reads.
+/// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its
+/// own reads.
 const CONFIG_SECTIONS: [&str; 2] = ["gui-views", "gui-chat"];
 
-/// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a section not on the list.
+/// `GET /view/config/<section>`: the root config's section, `{}` when it sets none; 404 for a
+/// section not on the list.
 fn config_section(root: &Path, name: &str) -> Reply {
     if !CONFIG_SECTIONS.contains(&name) {
         return Reply::json(
@@ -66,7 +68,6 @@ fn config_section(root: &Path, name: &str) -> Reply {
     )
 }
 
-/// The `apps` model.
 fn apps(meta: &Path, root: &Path) -> Result<Value, ViewError> {
     let input = view_apps::input(meta, root).map_err(ViewError::State)?;
 
@@ -78,7 +79,6 @@ fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewErro
     built.map_err(|err| ViewError::State(err.0))
 }
 
-/// The view reader.
 #[derive(Clone, Debug)]
 pub(crate) struct ViewHandle {
     meta: Arc<Path>,
@@ -87,7 +87,6 @@ pub(crate) struct ViewHandle {
 }
 
 impl ViewHandle {
-    /// A reader of the views over the workspaces under `root`.
     #[must_use]
     pub(crate) fn new(root: &Path) -> Self {
         Self {
@@ -98,7 +97,7 @@ impl ViewHandle {
     }
 }
 
-/// The view a path names, when this port builds it: `/view/<name>[/<arg>]`, or the spawn spec of `/ws/<ws>/spawn/agent`.
+/// Matches `/view/<name>[/<arg>]`, or the spawn spec of `/ws/<ws>/spawn/agent`.
 #[must_use]
 pub(crate) fn view_of(path: &str) -> Option<&str> {
     if spawn_run::named(path).is_some() {
@@ -118,7 +117,7 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
-/// The root `config.yml` parsed, or null when there is none or it does not parse (`config show` says why).
+/// Null when there is no root `config.yml` or it does not parse (`config show` says why).
 fn root_config(root: &Path) -> Value {
     std::fs::read_to_string(root.join("config.yml"))
         .ok()
@@ -136,7 +135,8 @@ fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
     worklist_facts(&env, &GitCli, rows)
 }
 
-/// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read leaves it out.
+/// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read
+/// leaves it out.
 fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
     let Some(ws) = rest.strip_prefix("agent/") else {
         return;
@@ -156,7 +156,8 @@ fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
     }
 }
 
-/// Add how far the take-over of held agents is to a `sidebar` reply; a failed read, or a take-over of no agent, is left as is.
+/// How far the take-over of held agents is; a failed read, or a take-over of no agent, leaves the
+/// reply as is.
 pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     if reply.status != 200 || restore.total == 0 {
         return reply;
@@ -171,7 +172,7 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     Reply::json(reply.status, &model)
 }
 
-/// The view `rest` as JSON, read on a blocking thread; none when it cannot be built.
+/// Read on a blocking thread; none when the view cannot be built.
 pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
     let root = handle.root.clone();
@@ -200,7 +201,7 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
     .flatten()
 }
 
-/// Answer one `GET /view/<path>` for `rest` (what `view_of` gave).
+/// `rest` is what `view_of` gave.
 pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
@@ -282,7 +283,8 @@ mod tests {
         );
     }
 
-    /// Every path the GUI's views read is one this router answers, so a renamed route fails here and not as a blank window.
+    /// Every path the GUI's views read is one this router answers, so a renamed route fails here
+    /// and not as a blank window.
     #[test]
     fn every_view_the_gui_reads_is_served() {
         use ob_gui_views::{PrKind, ViewKey};

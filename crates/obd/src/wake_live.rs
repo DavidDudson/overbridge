@@ -1,5 +1,5 @@
-//! The real ports of the check wake: the queue, agent and multiplexer it reads, the report file it writes, and the watch
-//! effects it runs (a tab to reopen, an icebox).
+//! The real ports of the check wake: the queue, agent and multiplexer it reads, the report file it
+//! writes, and the watch effects it runs (a tab to reopen, an icebox).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,7 +28,7 @@ use crate::watch_host::{MuxFacts, live_mux_facts};
 /// The marker the watch puts in front of a task.
 const MARKER: &str = "overbridge watch:";
 
-/// `<meta>/../.overbridge/tmp/<ws>/check-wake`: the agent's scratch folder, where it may read.
+/// The agent's scratch folder, where it may read.
 fn report_dir(root: &Path, ws: &str) -> PathBuf {
     root.join(".overbridge")
         .join("tmp")
@@ -36,7 +36,7 @@ fn report_dir(root: &Path, ws: &str) -> PathBuf {
         .join("check-wake")
 }
 
-/// Writes the results of `batches` in a 0600 file under a 0700 folder; its path.
+/// A 0600 file under a 0700 folder; returns its path.
 pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<String, Refusal> {
     let dir = report_dir(root, ws);
 
@@ -169,7 +169,7 @@ fn config_of(root: &Path) -> WakeConfig {
     }
 }
 
-/// The epoch time in ms, whole and as the float the agent files are read against.
+/// Epoch ms, whole and as the float the agent files are read against.
 fn epoch() -> (i64, f64) {
     let span = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -181,7 +181,7 @@ fn epoch() -> (i64, f64) {
     )
 }
 
-/// One wake tick over the real machine; `effect` runs the watch effects.
+/// `effect` runs the watch effects.
 pub(crate) fn run(
     meta: &Path,
     state: &State,
