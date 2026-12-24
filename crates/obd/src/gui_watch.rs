@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 7] = [
+const WATCHED_DIRS: [&str; 8] = [
     "",
     "agent",
+    "decorators",
     "propose",
     "requests",
     "review-held",
@@ -63,6 +64,17 @@ fn root_keys(name: &str) -> Vec<String> {
     }
 }
 
+/// Whether `name` is the workspaces list's record of a decorator, and not one of its sidecars or another list's.
+fn is_decorator_record(name: &str) -> bool {
+    name.strip_suffix(".json").is_some_and(|stem| {
+        !stem.starts_with('.')
+            && !stem.contains('@')
+            && ![".input", ".started", ".refresh"]
+                .iter()
+                .any(|sidecar| stem.ends_with(sidecar))
+    })
+}
+
 /// The view keys a change to `dir/name` makes stale; none for a file no view reads.
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
@@ -71,6 +83,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
+        "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
         "top" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
@@ -395,6 +408,9 @@ mod tests {
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]
     #[case("top", "ws1.json", &["sidebar"])]
+    #[case("decorators", "a.b.json", &["sidebar"])]
+    #[case("decorators", "a.started.json", &[])]
+    #[case("decorators", "a@tickets.json", &[])]
     #[case("top", "ws1.json.tmp", &[])]
     #[case(
         "review-held",
