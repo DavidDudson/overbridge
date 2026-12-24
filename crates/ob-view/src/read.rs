@@ -514,7 +514,7 @@ fn sidebar_view(
         .iter()
         .map(|ws| {
             let asked = waiting.get(ws).copied().unwrap_or(0);
-            let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
+            let seen = facts::gather(meta, ws, agents.get(ws), &read, asked, probe.alive);
 
             (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
         })
@@ -678,7 +678,7 @@ pub fn view_with(
                 .get(&ws)
                 .copied()
                 .unwrap_or(0);
-            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked, probe.alive);
 
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
@@ -718,7 +718,7 @@ pub fn view_with(
                 .get(&ws)
                 .copied()
                 .unwrap_or(0);
-            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked, probe.alive);
             let mut input = caches::top(meta, &ws);
 
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));

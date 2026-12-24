@@ -159,28 +159,32 @@ const fn under_way(state: &State) -> bool {
         || matches!(state.ci, Ci::Queued | Ci::Running { .. })
 }
 
-/// A failure is its own item only while the workspace is at rest, and a running one while something is under way.
+/// A failure is its own item while nobody works on it, and a running one while the agent does. A failed CI or a conflict
+/// also waits while anything else is under way.
 fn failure_items(state: &State) -> Vec<Item> {
-    let fixing = under_way(state);
-    let pick = |own: &'static str, demoted: &'static str| if fixing { demoted } else { own };
+    let working = matches!(state.agent, Agent::Working { .. });
+    let busy = under_way(state);
+    let pick = |demote: bool, own: &'static str, demoted: &'static str| {
+        if demote { demoted } else { own }
+    };
     let mut items = Vec::new();
 
     if let Ci::Failed { failing } = &state.ci {
         items.push(with_detail(
-            pick("failure.ci", "fixing.ci"),
+            pick(busy, "failure.ci", "fixing.ci"),
             (!failing.is_empty()).then(|| failing.join(", ")),
         ));
     }
     if state.merge == Merge::Conflicted {
-        items.push(item(pick("failure.conflict", "fixing.conflict")));
+        items.push(item(pick(busy, "failure.conflict", "fixing.conflict")));
     }
     if state.review == Review::ChangesRequested {
-        items.push(item(pick("failure.changes", "fixing.changes")));
+        items.push(item(pick(working, "failure.changes", "fixing.changes")));
     }
     if let Phase::Check {
         run: CheckRun::Failed { group },
     } = &state.phase
-        && matches!(state.agent, Agent::Working { .. })
+        && working
     {
         items.push(with_detail("fixing.check", group.clone()));
     }
