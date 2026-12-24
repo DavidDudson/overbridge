@@ -67,7 +67,11 @@ fn render(events: &[Event]) -> String {
                 ""
             };
 
-            format!("[{}]{seen} {}{body}{report}", event.category(), event.summary)
+            format!(
+                "[{}]{seen} {}{body}{report}",
+                event.category(),
+                event.summary
+            )
         })
         .collect::<Vec<_>>()
         .join("\n\n")
