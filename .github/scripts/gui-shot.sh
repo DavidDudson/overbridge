@@ -44,6 +44,11 @@ done
 sleep "$GUI_SHOT_SETTLE"
 grim "$GUI_SHOT_OUT"
 kill "$window" 2>/dev/null || true
+if grep 'failed to load font' "$GUI_SHOT_LOG" >&2; then
+  echo "gui-shot: the window asked for a font it does not have" >&2
+  rm -f "$GUI_SHOT_OUT"
+  exit 1
+fi
 INSIDE
 chmod +x "$work/inside.sh"
 
