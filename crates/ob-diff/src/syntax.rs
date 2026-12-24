@@ -20,10 +20,15 @@ pub(crate) enum Feature {
     RegexLiterals,
     /// Indentation carries meaning, so it is a token of its own.
     Indent,
+    /// `<<` may open a body the scanner does not follow.
+    Heredocs,
+    /// A line ending in `|` or `>` opens a body the scanner does not follow.
+    BlockScalars,
 }
 
 use Feature::{
-    BareQuotes, BlockComments, Indent, MultilineStrings, RegexLiterals, RustLiterals, SpacedComment,
+    BareQuotes, BlockComments, BlockScalars, Heredocs, Indent, MultilineStrings, RegexLiterals,
+    RustLiterals, SpacedComment,
 };
 
 /// What the scanner has to know about a language.
@@ -305,10 +310,10 @@ const PYTHON: Syntax = Syntax {
 
 const SHELL: Syntax = Syntax {
     keywords: &[
-        "case", "do", "done", "elif", "else", "esac", "export", "false", "fi", "for", "function",
-        "if", "in", "local", "readonly", "return", "then", "true", "until", "while",
+        "case", "do", "done", "elif", "else", "esac", "false", "fi", "for", "function", "if", "in",
+        "return", "then", "true", "until", "while",
     ],
-    features: &[SpacedComment, MultilineStrings],
+    features: &[SpacedComment, MultilineStrings, Heredocs],
     ..HASH
 };
 
@@ -318,7 +323,7 @@ const RUBY: Syntax = Syntax {
         "module", "nil", "rescue", "return", "self", "super", "then", "true", "unless", "until",
         "when", "while", "yield",
     ],
-    features: &[SpacedComment, MultilineStrings],
+    features: &[SpacedComment, MultilineStrings, Heredocs],
     ..HASH
 };
 
@@ -339,7 +344,7 @@ const TOML: Syntax = Syntax {
 };
 
 const YAML: Syntax = Syntax {
-    features: &[SpacedComment, BareQuotes, Indent],
+    features: &[SpacedComment, BareQuotes, Indent, BlockScalars],
     ..HASH
 };
 
@@ -441,7 +446,13 @@ impl<'a> Scanner<'a> {
     }
 
     fn emit(&mut self, kind: TokenKind, len: usize) {
-        let text = self.advance(len).trim();
+        let taken = self.advance(len);
+        // the spaces inside a string are part of its value
+        let text = if kind == TokenKind::String {
+            taken
+        } else {
+            taken.trim()
+        };
 
         if !text.is_empty() {
             self.out.push(token(kind, text));
@@ -478,7 +489,10 @@ impl<'a> Scanner<'a> {
             return true;
         }
         let spaced = !self.syntax.has(SpacedComment) || self.before.is_none_or(char::is_whitespace);
+        let in_url = self.before == Some(':')
+            || matches!(self.out.as_slice(), [.., name, open] if name.text == "url" && open.text == "(");
         let line = spaced
+            && !in_url
             && self
                 .syntax
                 .line_comment
@@ -641,9 +655,19 @@ impl<'a> Scanner<'a> {
     }
 }
 
-/// Whether the side starts part way through a block comment: its first line is a `*` continuation.
+/// Whether the side starts part way through a block comment: its first line is a `*` continuation and a
+/// closer comes before any opener.
 fn starts_in_comment(syntax: Syntax, lines: &[&str]) -> bool {
+    let closes_first = lines
+        .iter()
+        .find_map(|line| match (line.find("/*"), line.find("*/")) {
+            (None, None) => None,
+            (opener, closer) => Some(closer.is_some_and(|at| opener.is_none_or(|open| at < open))),
+        })
+        .unwrap_or(false);
+
     syntax.has(BlockComments)
+        && closes_first
         && lines
             .iter()
             .map(|line| line.trim())

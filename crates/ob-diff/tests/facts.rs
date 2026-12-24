@@ -141,6 +141,42 @@ const CASES: &[Case] = &[
         edits: &[(&["    done()"], &["done()"])],
         want: &["-done() +done()"],
     },
+    Case {
+        name: "a space that splits a shell path stays",
+        path: "a.sh",
+        edits: &[(&["rm -rf /tmp/x/", "n=1"], &["rm -rf /tmp/x /", "n=2"])],
+        want: &["-rm -rf /tmp/x/ -n=1 +rm -rf /tmp/x / +n=2"],
+    },
+    Case {
+        name: "an added python comment line is a comment",
+        path: "a.py",
+        edits: &[(&[], &["    # explain"])],
+        want: &["comments"],
+    },
+    Case {
+        name: "a comment mark in a heredoc is content",
+        path: "a.sh",
+        edits: &[(&["cat <<EOF", "# old"], &["cat <<EOF", "# new"])],
+        want: &["-cat <<EOF -# old +cat <<EOF +# new"],
+    },
+    Case {
+        name: "a heading in a yaml block is content",
+        path: "a.yml",
+        edits: &[(&["body: |", "  # Old"], &["body: |", "  # New"])],
+        want: &["-body: | -# Old +body: | +# New"],
+    },
+    Case {
+        name: "a url in unquoted css is not a comment",
+        path: "a.scss",
+        edits: &[(&["a: url(https://a.com);"], &["a: url(https://b.com);"])],
+        want: &["-a: url(https://a.com); +a: url(https://b.com);"],
+    },
+    Case {
+        name: "a shell export is no modifier",
+        path: "a.sh",
+        edits: &[(&["T=1"], &["export T=1"])],
+        want: &["-T=1 +export T=1"],
+    },
 ];
 
 #[test]
@@ -169,6 +205,16 @@ fn a_schema_line_mirrors_a_setting_changed_in_code() -> Result<(), DiffError> {
         .collect();
 
     assert_eq!(noise, [Some(Noise::Mirrors), None]);
+
+    Ok(())
+}
+
+#[test]
+fn code_commented_out_around_its_context_stays() -> Result<(), DiffError> {
+    let diff =
+        "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,3 @@\n+/*\n guard();\n+*/\n";
+
+    assert_eq!(verdicts(diff)?, ["+/*", "+*/"]);
 
     Ok(())
 }

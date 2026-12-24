@@ -27,6 +27,10 @@ pub(crate) struct Facts {
 struct Placed {
     line: usize,
     token: Token,
+    /// Whether space parts it from the token before it, which some languages read; `None` for the first.
+    spaced: Option<bool>,
+    /// Paired with a token that sits differently against its neighbour.
+    respaced: bool,
     partner: Option<usize>,
 }
 
@@ -41,6 +45,29 @@ fn side(syntax: Syntax, hunk: &Hunk, skip: LineKind) -> Option<Lexed<'_>> {
     Some(lines.into_iter().zip(tokens).collect())
 }
 
+/// For each token of a line, whether space parts it from the one before.
+fn spacing(text: &str, tokens: &[Token]) -> Vec<Option<bool>> {
+    let mut rest = text;
+
+    tokens
+        .iter()
+        .enumerate()
+        .map(|(index, token)| {
+            let at = rest.find(&token.text).unwrap_or(0);
+            rest = rest
+                .get(at.saturating_add(token.text.len())..)
+                .unwrap_or("");
+
+            (index > 0).then_some(at > 0)
+        })
+        .collect()
+}
+
+/// Indentation and line-ending tokens, which are not code.
+fn is_layout(token: &Token) -> bool {
+    token.text.starts_with('⇥') || token.text == "␍"
+}
+
 /// The tokens of the changed lines, in blocks split at the context lines.
 fn blocks(syntax: Syntax, lexed: Lexed<'_>) -> Vec<Vec<Placed>> {
     let mut blocks = vec![Vec::new()];
@@ -51,7 +78,10 @@ fn blocks(syntax: Syntax, lexed: Lexed<'_>) -> Vec<Vec<Placed>> {
             continue;
         }
 
+        let mut spaces = spacing(&line.text, &tokens);
+
         if syntax.has(Feature::Indent) && !tokens.is_empty() {
+            spaces.insert(0, None);
             tokens.insert(
                 0,
                 Token {
@@ -62,6 +92,7 @@ fn blocks(syntax: Syntax, lexed: Lexed<'_>) -> Vec<Vec<Placed>> {
         }
 
         if line.text.ends_with('\r') {
+            spaces.push(None);
             tokens.push(Token {
                 text: "␍".to_owned(),
                 kind: TokenKind::Delimiter,
@@ -69,11 +100,18 @@ fn blocks(syntax: Syntax, lexed: Lexed<'_>) -> Vec<Vec<Placed>> {
         }
 
         if let Some(block) = blocks.last_mut() {
-            block.extend(tokens.into_iter().map(|token| Placed {
-                line: line.no,
-                token,
-                partner: None,
-            }));
+            block.extend(
+                tokens
+                    .into_iter()
+                    .zip(spaces)
+                    .map(|(token, spaced)| Placed {
+                        line: line.no,
+                        token,
+                        spaced,
+                        partner: None,
+                        respaced: false,
+                    }),
+            );
         }
     }
 
@@ -107,7 +145,13 @@ fn suffix_lengths(old: &[Placed], new: &[Placed]) -> Vec<Vec<u32>> {
     rows
 }
 
-const fn pair(old: &mut Placed, new: &mut Placed) {
+fn pair(old: &mut Placed, new: &mut Placed) {
+    let respaced = old
+        .spaced
+        .zip(new.spaced)
+        .is_some_and(|(before, after)| before != after);
+    old.respaced = respaced;
+    new.respaced = respaced;
     old.partner = Some(new.line);
     new.partner = Some(old.line);
 }
@@ -140,16 +184,28 @@ fn align(old: &mut [Placed], new: &mut [Placed]) {
     }
 }
 
-/// How many tokens, and how many that are not comments, each line holds.
-fn counts(side: &[Placed]) -> HashMap<usize, (usize, usize)> {
-    let mut counts: HashMap<usize, (usize, usize)> = HashMap::new();
+#[derive(Clone, Copy, Default)]
+struct Count {
+    all: usize,
+    /// Tokens that are not comments.
+    code: usize,
+    /// Code tokens that are not layout either.
+    words: usize,
+}
+
+fn counts(side: &[Placed]) -> HashMap<usize, Count> {
+    let mut counts: HashMap<usize, Count> = HashMap::new();
 
     for placed in side {
-        let (all, code) = counts.entry(placed.line).or_default();
-        *all = all.saturating_add(1);
+        let count = counts.entry(placed.line).or_default();
+        count.all = count.all.saturating_add(1);
 
         if placed.token.kind != TokenKind::Comment {
-            *code = code.saturating_add(1);
+            count.code = count.code.saturating_add(1);
+
+            if !is_layout(&placed.token) {
+                count.words = count.words.saturating_add(1);
+            }
         }
     }
 
@@ -162,17 +218,22 @@ fn one_line<'a>(
     mine: usize,
     theirs: impl Fn(usize) -> usize,
 ) -> bool {
-    let Some(target) = tokens.next().and_then(|first| first.partner) else {
+    let Some(target) = tokens
+        .next()
+        .filter(|first| !first.respaced)
+        .and_then(|first| first.partner)
+    else {
         return false;
     };
 
-    theirs(target) == mine && tokens.all(|placed| placed.partner == Some(target))
+    theirs(target) == mine
+        && tokens.all(|placed| placed.partner == Some(target) && !placed.respaced)
 }
 
 /// Records what one side of a block changed.
 fn record(
     side: &[Placed],
-    other: &HashMap<usize, (usize, usize)>,
+    other: &HashMap<usize, Count>,
     changed: &mut HashSet<usize>,
     comment: &mut HashSet<usize>,
     tokens: &mut HashMap<usize, Vec<Token>>,
@@ -180,7 +241,7 @@ fn record(
     let mine = counts(side);
 
     for line in side.chunk_by(|left, right| left.line == right.line) {
-        let Some((no, (all, code))) = line
+        let Some((no, count)) = line
             .first()
             .and_then(|first| Some((first.line, *mine.get(&first.line)?)))
         else {
@@ -194,18 +255,18 @@ fn record(
                 .collect(),
         );
 
-        if one_line(line.iter(), all, |at| {
-            other.get(&at).map_or(0, |found| found.0)
+        if one_line(line.iter(), count.all, |at| {
+            other.get(&at).map_or(0, |found| found.all)
         }) {
             continue;
         }
         changed.insert(no);
-        let same_code = code == 0
+        let same_code = count.words == 0
             || one_line(
                 line.iter()
                     .filter(|placed| placed.token.kind != TokenKind::Comment),
-                code,
-                |at| other.get(&at).map_or(0, |found| found.1),
+                count.code,
+                |at| other.get(&at).map_or(0, |found| found.code),
             );
 
         if same_code {
@@ -214,10 +275,57 @@ fn record(
     }
 }
 
+/// Whether a line opens a body the scanner does not follow, where a comment mark is content.
+fn opens_unread_body(syntax: Syntax, line: &str) -> bool {
+    let line = line.trim_end().trim_end_matches(['-', '+']);
+
+    (syntax.has(Feature::Heredocs) && line.contains("<<"))
+        || (syntax.has(Feature::BlockScalars) && line.ends_with(['|', '>']))
+}
+
+/// Whether a context line reads differently on the two sides, as when a change comments it out.
+fn context_differs(old: &Lexed<'_>, new: &Lexed<'_>) -> bool {
+    let context = |line: &&(&DiffLine, Vec<Token>)| line.0.kind == LineKind::Context;
+
+    old.iter()
+        .filter(context)
+        .zip(new.iter().filter(context))
+        .any(|(before, after)| before.1 != after.1)
+}
+
+/// Every changed line counts as a code change, so no noise rule that reads facts hides it.
+fn all_changed(hunk: &Hunk) -> Facts {
+    let mut facts = Facts::default();
+
+    for line in &hunk.lines {
+        match line.kind {
+            LineKind::Removed => facts.old_changed.insert(line.no),
+            LineKind::Added => facts.new_changed.insert(line.no),
+            LineKind::Context => false,
+        };
+    }
+
+    facts
+}
+
 /// The facts of a hunk, or `None` when either side cannot be lexed.
 pub(crate) fn facts_of(syntax: Syntax, hunk: &Hunk) -> Option<Facts> {
-    let old = blocks(syntax, side(syntax, hunk, LineKind::Added)?);
-    let new = blocks(syntax, side(syntax, hunk, LineKind::Removed)?);
+    if hunk
+        .lines
+        .iter()
+        .any(|line| opens_unread_body(syntax, &line.text))
+    {
+        return Some(all_changed(hunk));
+    }
+    let (old, new) = (
+        side(syntax, hunk, LineKind::Added)?,
+        side(syntax, hunk, LineKind::Removed)?,
+    );
+
+    if context_differs(&old, &new) {
+        return Some(all_changed(hunk));
+    }
+    let (old, new) = (blocks(syntax, old), blocks(syntax, new));
     let mut facts = Facts::default();
 
     // a blank line has no tokens to pair: it stays on show, since dropping it would run new code together
