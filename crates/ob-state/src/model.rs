@@ -48,6 +48,7 @@ pub enum Agent {
 pub enum CheckRun {
     /// Waiting in the queue behind `ahead` others.
     Queued {
+        /// Checks in front of this one.
         ahead: u32,
     },
     Running {
