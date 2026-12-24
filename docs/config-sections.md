@@ -1,6 +1,6 @@
 # Adding a config section (for new crates and ports)
 
-Read [decisions/config-per-crate.md](decisions/config-per-crate.md) first. Use the section pattern from a new or ported crate's first PR. Do not add a `const` for a value a user or operator could reasonably tune.
+Read [decisions/config-per-crate.md](decisions/config-per-crate.md) first. A new or ported crate uses the section pattern from its first PR. Do not add a `const` for a value a user or operator could reasonably tune.
 
 1. If a constant is a protocol, format version, security boundary, arch/lint ceiling or platform fact, keep it a plain `const` and record why in a doc comment. Otherwise it is a tunable.
 2. In the crate add `src/config.rs` with one struct, `#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]`, `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`, a hand-written `Default` holding the old constants as literals, and a doc comment on every field (it becomes the schema description and the reference doc).

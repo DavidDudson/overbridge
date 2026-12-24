@@ -10,7 +10,7 @@
 - **A guard around every agent.** A PreToolUse hook blocks file access in other workspaces, writes outside the workspace, raw branch switching and admin commands. It fails closed.
 - **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears or a review bot comments.
-- **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. Optional native GUI, background daemon (`obd`), MCP tools for agents.
+- **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, plus a background daemon (`obd`) and MCP tools for agents.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox logs what agents would have been refused.
 
 ## Quick start
