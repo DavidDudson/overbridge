@@ -1,4 +1,4 @@
-//! `overbridge sync-main [--rebase]`: the clean path of `merge-main`.
+//! `overbridge sync-main [--merge | --rebase]`: the clean path of `merge-main`.
 //!
 //! It refuses what the skill refuses, fetches the default branch on its own and merges (or rebases, behind a backup
 //! branch). It stops at the first conflict and leaves it in place for the skill to resolve by intent. It never pushes.
@@ -8,12 +8,13 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_cli::stack::{containing, read_stacks};
+use ob_config::ConfigError;
 use serde_json::{Map, Value};
 
 use crate::git::{Out, run_out};
 use crate::{Exit, Io};
 
-const USAGE: &str = "usage: overbridge sync-main [--rebase]";
+const USAGE: &str = "usage: overbridge sync-main [--merge | --rebase]";
 
 /// Git in one folder, and the two facts about the branch that are not git's.
 pub(crate) trait Repo {
@@ -273,11 +274,20 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
     Exit::Code(1)
 }
 
+/// Whether `sync.strategy` of the worktree's config asks for a rebase.
+fn configured_rebase(root: &Path, dir: &Path, repo: Option<&str>) -> Result<bool, ConfigError> {
+    let layers = ob_config::load_root_layers(&root.join("config.yml"))?;
+    let config = ob_config::load_config_file(&dir.join("overbridge.yml"), repo, &layers, None)?;
+
+    Ok(config.pointer("/sync/strategy").and_then(Value::as_str) == Some("rebase"))
+}
+
 /// `sync-main` with its arguments after the command word.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let rebase = match args {
-        [] => false,
-        ["--rebase"] => true,
+    let asked = match args {
+        [] => None,
+        ["--merge"] => Some(false),
+        ["--rebase"] => Some(true),
         _ => return refuse(io, USAGE),
     };
     let top = run_out(&env.cwd, &["rev-parse", "--show-toplevel"]);
@@ -314,6 +324,13 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         dir,
         git_dir,
         layers,
+    };
+    let rebase = match asked.map_or_else(
+        || configured_rebase(&env.root, dir, repo_name.as_deref()),
+        Ok,
+    ) {
+        Ok(rebase) => rebase,
+        Err(error) => return refuse(io, &error.to_string()),
     };
     let result = sync(&tree, &default_branch, rebase);
 
@@ -424,6 +441,20 @@ mod tests {
 
     fn json(text: &str) -> Value {
         serde_json::from_str(text).unwrap()
+    }
+
+    #[rstest::rstest]
+    #[case::unset("", false)]
+    #[case::merge("sync:\n  strategy: merge\n", false)]
+    #[case::rebase("sync:\n  strategy: rebase\n", true)]
+    fn the_repo_config_picks_the_strategy(#[case] yaml: &str, #[case] rebase: bool) {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(dir.path().join("overbridge.yml"), yaml).unwrap();
+
+        assert_eq!(
+            configured_rebase(dir.path(), dir.path(), None).unwrap(),
+            rebase
+        );
     }
 
     #[test]

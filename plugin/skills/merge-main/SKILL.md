@@ -1,6 +1,6 @@
 ---
 name: merge-main
-description: 'Bring the branch up to date with main (merge; rebase only on request). Use for "merge main", "this branch is behind", "rebase on main".'
+description: 'Bring the branch up to date with main (merge or rebase, per sync.strategy). Use for "merge main", "this branch is behind", "rebase on main".'
 requires: gh-stack
 ---
 
@@ -8,7 +8,9 @@ requires: gh-stack
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Two modes. Merge is the default: it never rewrites commits, so it is safe on a branch other people build on. Rebase only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
+Sync when the user asks, the branch conflicts with the default branch, the branch needs a change that landed there, or GitHub blocks the merge until it is up to date (merge state `BEHIND`). Being behind alone is not a reason: say so and stop.
+
+Two modes, picked by `sync.strategy` in `overbridge.yml` (`overbridge config get sync.strategy`; unset means `merge`). `sync-main` follows it; pass `--merge` or `--rebase` only when the user asks for the other one. Merge never rewrites commits, so it is safe on a branch other people build on. Rebase rewrites them: do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
 
 ## Stacks first
 
@@ -27,7 +29,8 @@ Before any of those writes, run `overbridge stack verify --fix`: a stale local c
 When the branch has a PR, read its status first (cached): `overbridge pr status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`. Use `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that brought you here, or something changed on the same head since (a check finished). `base.known: false` (not measured) says nothing; carry on.
 
 ```sh
-overbridge sync-main              # merge (the default)
+overbridge sync-main              # per sync.strategy, merge when unset
+overbridge sync-main --merge      # merge
 overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
 ```
 
@@ -44,7 +47,7 @@ git merge-base --is-ancestor <old-base-tip> origin/<default> && echo "plain reba
 git rebase --onto origin/<default> <old-base-tip>    # after checking git log --oneline <old-base-tip>..HEAD lists exactly your commits
 ```
 
-Do that before `sync-main --rebase`, which would replay them.
+Do that before a rebasing `sync-main`, which would replay them.
 
 ## 2. Resolve conflicts by intent
 
@@ -76,9 +79,10 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 
 **Rebase:** compare with the backup so nothing was lost:
 `git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The rewrite changes
-published history, so show the range-diff result and ask the user once before
-`git push --force-with-lease`. With no one to answer (a watch-started run), do not push: report the range-diff and
-the backup ref and leave the push to the user. If rejected, fetch, read what they added and
+published history. When `sync.strategy` is `rebase` and the range-diff shows nothing lost, that setting is the
+agreement: `git push --force-with-lease`. Otherwise show the range-diff result and ask the user once first; with no
+one to answer (a watch-started run), do not push: report the range-diff and the backup ref and leave the push to the
+user. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 

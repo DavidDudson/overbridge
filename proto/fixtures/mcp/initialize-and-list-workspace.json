@@ -1949,13 +1949,17 @@
           },
           {
             "name": "sync_main",
-            "description": "Merge (or rebase onto) the default branch; stops at the first conflict, never pushes.",
+            "description": "Merge (or rebase onto, per sync.strategy) the default branch; stops at the first conflict, never pushes.",
             "inputSchema": {
               "type": "object",
               "properties": {
+                "merge": {
+                  "type": "boolean",
+                  "description": "Merge, whatever sync.strategy says [boolean, e.g. true]"
+                },
                 "rebase": {
                   "type": "boolean",
-                  "description": "Rebase instead of merge [boolean, e.g. true]"
+                  "description": "Rebase, whatever sync.strategy says [boolean, e.g. true]"
                 }
               },
               "required": [],

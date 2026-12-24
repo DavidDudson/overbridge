@@ -47,6 +47,7 @@ const TOP_KEYS: &[&str] = &[
     "pre-commit",
     "pr-artifacts",
     "loop",
+    "sync",
     "branch",
     "diff",
     "hooks",
@@ -351,6 +352,7 @@ pub fn validate_config(
     review(&mut pred, raw, &mut config);
     ci(&mut pred, raw, &mut config, root);
     loop_config(&mut pred, raw, &mut config);
+    sync_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);
     browser(&mut pred, raw, &mut config);
@@ -966,6 +968,25 @@ fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         &["loop", "pr"],
         bool_or_true(pred, lp, "pr", "loop").into(),
     );
+}
+
+fn sync_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "sync") else { return };
+    let Value::Object(map) = val else {
+        pred.add("sync", "expected a mapping with strategy");
+
+        return;
+    };
+
+    pred.unknown_keys(map, &["strategy"], "sync");
+
+    match def(map, "strategy") {
+        None => {}
+        Some(Value::String(sval)) if sval == "merge" || sval == "rebase" => {
+            put(config, "sync", json!({ "strategy": sval }));
+        }
+        Some(_) => pred.add("sync.strategy", "expected merge or rebase"),
+    }
 }
 
 fn branch(pred: &mut Problems, raw: &Obj, config: &mut Value) {

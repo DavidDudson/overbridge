@@ -1024,7 +1024,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ],
       "kept": [
@@ -1036,7 +1036,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ]
     },
@@ -1102,7 +1102,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ],
       "kept": [
@@ -1114,7 +1114,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ]
     },
@@ -1582,7 +1582,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ],
       "kept": [
@@ -1604,7 +1604,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ]
     },
@@ -1696,7 +1696,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ],
       "kept": [
@@ -1718,7 +1718,7 @@
         {
           "kind": "behind",
           "key": "behind",
-          "text": "behind the base branch: run /merge-main"
+          "text": "behind a base branch that must be up to date to merge: run /merge-main"
         }
       ]
     },

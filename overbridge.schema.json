@@ -173,6 +173,14 @@
         "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it treats its own plan and scope as approved and carries on, for runs nobody is watching. A scope-item SPLIT or CLARIFY still stops it." }
       }
     },
+    "sync": {
+      "description": "How a branch is brought up to date with the default branch. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strategy": { "type": "string", "enum": ["merge", "rebase"], "description": "merge (default): overbridge sync-main merges the default branch in. rebase: it rebases, behind a backup branch, and the merge-main skill pushes with --force-with-lease. --merge and --rebase override it for one run. Stacks always rebase." }
+      }
+    },
     "branch": {
       "description": "How a started item's branch is named. Every key is optional.",
       "type": "object",
