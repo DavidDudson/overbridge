@@ -3580,11 +3580,137 @@
     }
   },
   {
+    "name": "check-changed cargo",
+    "kind": "repo",
+    "yaml": "check-changed:\n  cargo:\n    test: cargo test {packages}\n",
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ]
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ],
+          "cargo": {
+            "test": "cargo test {packages}"
+          }
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask"
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": []
+      }
+    }
+  },
+  {
+    "name": "check-changed cargo bad",
+    "kind": "repo",
+    "yaml": "check-changed:\n  cargo:\n    test: cargo test\n",
+    "expect": {
+      "err": "f.yml:\n  check-changed.cargo.test: expected false or a command with {packages} in it"
+    }
+  },
+  {
     "name": "check-changed bad",
     "kind": "repo",
     "yaml": "check-changed:\n  split: 1\n  test-args: x\n  wat: 1\n",
     "expect": {
-      "err": "f.yml:\n  check-changed.wat: unknown key (allowed: split, test-args)\n  check-changed.split: expected true or false (got 1)\n  check-changed.test-args: expected a list of strings"
+      "err": "f.yml:\n  check-changed.wat: unknown key (allowed: split, test-args, cargo)\n  check-changed.split: expected true or false (got 1)\n  check-changed.test-args: expected a list of strings"
     }
   },
   {
@@ -3592,7 +3718,7 @@
     "kind": "repo",
     "yaml": "check-changed: x\n",
     "expect": {
-      "err": "f.yml:\n  check-changed: expected a mapping with split, test-args"
+      "err": "f.yml:\n  check-changed: expected a mapping with split, test-args, cargo"
     }
   },
   {
