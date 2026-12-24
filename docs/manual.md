@@ -9,7 +9,7 @@ Multi-repo tmux workspaces for parallel Claude Code sessions.
   Related work stays together: `overbridge start` inside a `task/` workspace (ticket writer, spike)
   continues it into the item it filed or explored, and `--here` re-binds any clean workspace.
   All layers of a stack share one workspace, and the skills (`loop-item`, `update-library`,
-  `ship-pr`) follow the table in the `workspace` skill's `items.md` not one per related item.
+  `ship-pr`) follow the table in the `workspace` skill's `items.md` instead of opening a workspace per related item.
 - **Several repos per workspace.** `~/workspaces/ENG-123/{app,infra}` etc.
 - **Claims.** Each workspace tracks its branch/PR per repo; a claimed branch or PR
   cannot be checked out by another. A `<type>/<n>-<slug>` branch
@@ -92,7 +92,7 @@ branch with no PR and no commits past the default branch, and nothing is uncommi
 That covers a workspace that only filed a ticket, or an empty spike. The merged-PR check never removes
 one by itself; `overbridge cleanup` reports it once its session is at rest.
 
-A `overbridge cleanup mark` workspace needs no PR either: it shows the button and can be removed while the
+A workspace marked with `overbridge cleanup mark` needs no PR either: it shows the button and can be removed while the
 mark is live (no commit, push or PR since) and nothing is unsaved.
 
 **Ending a session.** When you exit a workspace's Claude on purpose (`/exit` or Ctrl-D), overbridge removes the
@@ -148,7 +148,7 @@ With no bundle, one of an older head, or one read before the PR last changed, th
 after its next tool call. A workspace with no agent pane running (such as a closed tab) has nothing to finish: its tab or
 agent reopens with the task, whatever state the agent last recorded. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, keeping the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
-list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch ls` lists watched PRs; `overbridge watch rm <owner/repo#n>` stops watching one, and `overbridge watch rm` keeps it from being
+list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch ls` lists watched PRs; `overbridge watch rm <owner/repo#n>` stops watching one and keeps it from being
 watched again. `watch.enabled: false` in the root `config.yml` turns this off.
 
 **Nudges.** A trigger fires once per head commit, so a workspace stopped on a still-red PR would sit there. So each
@@ -178,7 +178,7 @@ iceboxed workspace; with `watch.nudge-thaw: true` the nudge goes to the iceboxed
   default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
 **Cheaper polling.** The @prs refresh asks GitHub's notification feed first (`GET /notifications` with `If-None-Match` and
-`If-Modified-Since`, REST budget; a 304 costs no points) not the one-point GraphQL probe. While the feed is quiet (it honours
+`If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet (it honours
 `X-Poll-Interval`) and a real probe ran within `watch.reconcile-minutes` (5), cached rows stand and nothing is probed. A notification
 for a listed PR newer than the last one seen drops the server's bulk and PR-context caches for it and makes the next refresh read in full.
 An unreadable feed, a failed call or a rate-limit pause runs the old probe, and `r` in @prs always reads in full. The feed misses
@@ -239,7 +239,7 @@ show it; a record from before reasons reads as `frozen`, or `blocked` when it na
 
 **Inbox and tasks.** A work-requesting event opens a task, or reopens the done one of the same source (blocked and skipped ones stay): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message or a proposal change. Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
 
-**Waking.** An unread inbox event revives its workspace: a dead session reopens (on its conversation if less than a day old), and an iceboxed one is thawed when its reason lets the event through. `info` events never wake. An iceboxed
+**Waking.** An unread inbox event revives its workspace: a dead session reopens on its conversation for an event less than a day old, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake. An iceboxed
 workspace takes events of any age; `blocked`, `paused` and `local review` take only those that arrived after it was frozen.
 
 | Reason | Check results | Tasks (review, CI, conflict, proposal, blocker) |
@@ -275,7 +275,7 @@ only when no tracked file is changed and it has no commits of its own; untracked
 Apps started there take ports from the same pool as the workspaces', and stop when you switch to another repo. Apps
 marked `when: feature-branch` are not offered. `q` closes the pane.
 
-Reclaiming is opt-in. `icebox <name> --prune` deletes the paths listed in the repo's
+`icebox` deletes nothing unless you ask. `icebox <name> --prune` deletes the paths listed in the repo's
 `icebox.prune` (`node_modules`, `target`) once the workspace is marked iceboxed, skipping anything git does not ignore,
 anything it tracks, and anything that leaves the repo through a symlink. `.git` and `.claude` are never valid paths. `icebox <name> --drop-worktree` removes the worktrees, keeping every claimed branch, so the
 workspace folder is empty (its claims keep the name reserved). `thaw` recreates each worktree
@@ -445,7 +445,7 @@ You don't install the plugins: every workspace and orchestration Claude starts w
 
 It reads `review.*` from `overbridge.yml` (see below).
 
-`mob-review` uses only the built-in `code-review` skill. Reviewing by handle claims the PR with `overbridge checkout`. `ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). It does not need `pickup`; `overbridge`'s `merge-main` and `pickup` are optional.
+`mob-review` uses only the built-in `code-review` skill. Reviewing by handle claims the PR with `overbridge checkout`. `ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in `overbridge-review` needs `pickup`; `merge-main` and `pickup` from `overbridge` are optional.
 
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`, in built-in format. A same-named local persona replaces a built-in. The root `config.yml`'s `persona-dirs` (absolute, `~/`, or root-relative) adds shared personas for all repos: overbridge reads each one's `persona-*` folders after built-ins and before repo personas.
 
@@ -464,7 +464,7 @@ Skills call commands for the panel's deterministic parts and keep only the judge
 - `overbridge review plan [--base <ref>] [--out <dir>]` writes `diff.patch`, `files.txt` and the PR's Copilot comments (`copilot.jsonl`) to a scratch folder and prints JSON:
   - the base (a named one, the PR's base, the stack layer below, or the default branch)
   - `own`
-  - whether the branch is `behind` and a merge would clearly shrink the diff
+  - whether the branch is `behind`, and whether a merge would clearly shrink the diff
   - whether this tree was `alreadyReviewed`
   - the panel (`review.personas`, `review.exclude` and guards applied; unmatched names are errors). `judge` personas still decide from the hunks whether they have work.
   - `size`, the changed lines; its `split` is true from 400 lines, where proposing a stack split is worthwhile
@@ -851,7 +851,8 @@ defaults:
    overbridge replaces the hook only given something to run instead: `pre-commit.run` in `overbridge.yml` or a hook it recognises:
    - A hook that only runs lint-staged (12.5.0 or later, read from `node_modules`) becomes `lint-staged --diff={base}...HEAD`.
    - A hook the pre-commit framework wrote becomes `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD`, through the interpreter the hook names.
-   - Any other hook runs on every commit, and so does every hook when `pre-commit.skip` is `false`.
+
+   Any other hook runs on every commit, and so does every hook when `pre-commit.skip` is `false`.
 
    When no claimed repo has a replaceable hook, the agent's git is untouched, so `pre-commit.skip: false` under the root `defaults` turns the whole feature off after a relaunch. Otherwise the agent's env sets `core.hooksPath` to `<meta>/tmp/<ws>/git-hooks` through `GIT_CONFIG_COUNT`, so no git config file changes. Each script there runs `overbridge git-hook --dir <folder> <name>`, which forwards the hook to the repo's own hooks folder: its `core.hooksPath`, such as husky's `.husky/_`, else `.git/hooks`. If the overbridge that wrote a script is gone, it runs the repo's hook itself. The folder holds the client-side hooks husky installs, so an agent's git does not run a repo's `reference-transaction` or `post-index-change` hook. `commit-msg` and every other hook still run, and a commit from your terminal or editor runs every hook. While this is on, a hook installer that writes to `git rev-parse --git-path hooks` (`lefthook install`, `simple-git-hooks`) writes into the agent's folder, and `pre-commit install` refuses. CI runs as before. `ship prepare` reports the command as `preCommit`.
 7. **One command.** A check is one command. `overbridge check` refuses a `sh -c` script that chains several with `;`,
