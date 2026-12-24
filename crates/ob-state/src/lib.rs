@@ -11,6 +11,7 @@ mod event;
 mod gauge;
 mod group;
 mod label;
+mod limits;
 mod model;
 mod progress;
 mod registry;
@@ -30,6 +31,7 @@ pub use group::{
     Block, Group, GroupFacts, Rank, busy_headline, check_name, group_of, order, rank_of,
 };
 pub use label::{Headline, card_id, sidebar_label};
+pub use limits::{Limit, Limits};
 pub use model::{
     Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
     Watch,

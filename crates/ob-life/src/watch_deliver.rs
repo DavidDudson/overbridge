@@ -9,7 +9,7 @@ use ob_ws::{Conversation, Reopen, ensure_agent_pane};
 use serde_json::Value;
 
 use crate::Ctx;
-use crate::add::scaffold;
+use crate::add::{add_repo, scaffold};
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::layout::{agent_dir, own_command};
@@ -77,8 +77,15 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
     )?;
 
     let reference = format!("#{}", entry.pr);
+    // the add fetches, so the checkout does not
+    let options = Options {
+        fetch: false,
+        ..Options::plain()
+    };
+    let held = add_repo(ctx, &entry.repo, Some(ws))
+        .and_then(|()| checkout(ctx, (ws, &entry.repo), &reference, &options));
 
-    if let Err(fault) = checkout(ctx, (ws, &entry.repo), &reference, &Options::plain()) {
+    if let Err(fault) = held {
         let mut io = RemoveIo {
             err: &mut *ctx.err,
             mux: ctx.mux,
@@ -86,7 +93,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         };
 
-        // the checkout's own failure is the one to report
+        // the add's or checkout's own failure is the one to report
         match remove_workspace(ctx.env, ws, true, &mut io) {
             Ok(()) | Err(RemoveError::Failed(_)) => {}
         }

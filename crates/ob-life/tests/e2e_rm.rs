@@ -386,3 +386,206 @@ fn a_file_that_cannot_be_deleted_fails_the_removal_and_keeps_the_state() -> Res<
 
     Ok(())
 }
+
+fn git(dir: &std::path::Path, words: &[&str]) -> Res<String> {
+    let ran = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(words)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()?;
+    assert!(
+        ran.status.success(),
+        "git {words:?}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    Ok(String::from_utf8(ran.stdout)?.trim().to_owned())
+}
+
+/// The clone's `origin`: the repository `world.sh` made beside the root.
+fn origin(world: &World, suffix: &str) -> std::path::PathBuf {
+    let mut path = world.root.clone().into_os_string();
+    path.push(suffix);
+
+    path.into()
+}
+
+fn identity(world: &World, repo: &str) -> Res<()> {
+    let bare = world.root.join(format!(".bare/{repo}.git"));
+    git(&bare, &["config", "user.name", "t"])?;
+    git(&bare, &["config", "user.email", "t@t"])?;
+
+    Ok(())
+}
+
+/// The digest `GET /view/local/<ws>` would list now.
+fn listed_digest(world: &World, ws: &str) -> Res<String> {
+    let claims = ob_ws::local_claims(&world.root.join(".overbridge"), ws).ok_or("no workspace")?;
+    let found = ob_ws::snapshots(&ob_ws::SystemLocalGit, &world.root.join(ws), &claims);
+
+    Ok(ob_ws::digest(&found))
+}
+
+fn backups(remote: &std::path::Path) -> Res<Vec<String>> {
+    Ok(git(
+        remote,
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/heads/backup",
+        ],
+    )?
+    .lines()
+    .map(str::to_owned)
+    .collect())
+}
+
+/// `w1` with one unpushed commit, an edit of it, an untracked file and a stash.
+fn with_local_work(world: &World) -> Res<()> {
+    let wt = world.root.join("w1/app");
+    identity(world, "app")?;
+    std::fs::write(wt.join("kept.txt"), "one\n")?;
+    git(&wt, &["add", "kept.txt"])?;
+    git(&wt, &["commit", "-q", "-m", "local"])?;
+    std::fs::write(wt.join("kept.txt"), "stashed\n")?;
+    git(&wt, &["stash", "push", "-q", "-m", "set aside"])?;
+    std::fs::write(wt.join("kept.txt"), "two\n")?;
+    std::fs::write(wt.join("new.txt"), "new\n")?;
+
+    Ok(())
+}
+
+#[test]
+fn a_backup_holds_the_commit_the_edit_and_the_new_file_and_the_workspace_goes() -> Res<()> {
+    let server = Server::start("rm-backup");
+    session(&server, &["w1", "w2"])?;
+    let world = world("rm")?;
+    with_local_work(&world)?;
+    let seen = listed_digest(&world, "w1")?;
+
+    let got = run(&server, &world, &["rm", "w1", "--backup", &seen])?;
+
+    assert_eq!(got.code, 0, "{}", got.err);
+    let remote = origin(&world, ".src");
+    let branches = backups(&remote)?;
+    let [branch] = branches.as_slice() else {
+        return Err(format!("one backup branch, got {branches:?}").into());
+    };
+    assert!(branch.starts_with("backup/w1/"), "{branch}");
+    assert!(
+        got.err.contains(&format!("backed up app: {branch}")),
+        "{}",
+        got.err
+    );
+    assert_eq!(
+        git(&remote, &["show", &format!("{branch}:kept.txt")])?,
+        "two"
+    );
+    assert_eq!(
+        git(&remote, &["show", &format!("{branch}:new.txt")])?,
+        "new"
+    );
+    assert_eq!(
+        git(&remote, &["show", &format!("{branch}~1:kept.txt")])?,
+        "one"
+    );
+    assert!(!world.root.join("w1").exists());
+    assert_eq!(windows(&server), ["@root", "w2"]);
+
+    Ok(())
+}
+
+#[test]
+fn a_rejected_push_removes_nothing() -> Res<()> {
+    let server = Server::start("rm-backup-reject");
+    session(&server, &["w5"])?;
+    let world = world("rmmulti")?;
+    identity(&world, "app")?;
+    identity(&world, "lib")?;
+    std::fs::write(world.root.join("w5/app/a.txt"), "a")?;
+    std::fs::write(world.root.join("w5/lib/b.txt"), "b")?;
+    let hook = origin(&world, ".lib.src").join(".git/hooks/pre-receive");
+    std::fs::write(&hook, "#!/bin/sh\necho closed >&2\nexit 1\n")?;
+    chmod(&hook, 0o755)?;
+    let seen = listed_digest(&world, "w5")?;
+
+    let got = run(&server, &world, &["rm", "w5", "--backup", &seen])?;
+
+    assert_eq!(got.code, 1, "{}", got.err);
+    assert!(
+        got.err.contains("backing up w5/lib failed: ")
+            && got
+                .err
+                .contains("nothing was removed (already pushed: app: backup/w5/"),
+        "{}",
+        got.err
+    );
+    assert!(world.root.join("w5/app/a.txt").exists());
+    assert!(world.root.join("w5/lib/b.txt").exists());
+    assert!(workspaces(&world)?.contains(&"w5".to_owned()));
+    assert_eq!(windows(&server), ["@root", "w5"]);
+
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::stale_digest("rm", "", Some("0000"), "changed since they were listed")]
+#[case::admin("rm", "admin", None, "an admin workspace")]
+#[case::review("rm", "review", None, "a review workspace")]
+#[case::iceboxed("rm", "iceboxed", None, "is iceboxed")]
+#[case::blocked("rm", "nested", None, "w1/app cannot be backed up")]
+#[case::claim_added("rm", "claim-added", None, "changed after the backup")]
+#[case::failing_hook("rmhookfail", "", None, "pre-remove")]
+#[case::changed_after_the_push("rm", "late-hook", None, "changed after the backup")]
+fn a_refused_backup_keeps_the_worktree(
+    #[case] variant: &str,
+    #[case] setup: &str,
+    #[case] digest: Option<&str>,
+    #[case] why: &str,
+) -> Res<()> {
+    let server = Server::start(&format!("rm-backup-{variant}-{setup}"));
+    session(&server, &["w1"])?;
+    let world = world(variant)?;
+    with_local_work(&world)?;
+
+    if setup == "nested" {
+        git(&world.root.join("w1/app"), &["init", "-q", "inner"])?;
+        std::fs::write(world.root.join("w1/app/inner/f"), "x")?;
+    } else if setup == "claim-added" {
+        let root = world.root.display();
+        let state = format!("{root}/.overbridge/state.json");
+        std::fs::write(
+            world.root.join("config.yml"),
+            format!(
+                "defaults:\n  hooks:\n    pre-remove:\n      - 'git init -q {root}/w1/extra && jq .workspaces.w1.repos.extra={{}} {state} > {state}.new && mv {state}.new {state}'\n"
+            ),
+        )?;
+    } else if setup == "late-hook" {
+        std::fs::write(
+            world.root.join("config.yml"),
+            "defaults:\n  hooks:\n    pre-remove:\n      - 'echo late > late.txt'\n",
+        )?;
+    } else if !setup.is_empty() {
+        let file = world.root.join(".overbridge/state.json");
+        let mut state: Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+        state["workspaces"]["w1"][setup] = serde_json::json!({});
+        std::fs::write(&file, state.to_string())?;
+    }
+    let seen = match digest {
+        Some(given) => given.to_owned(),
+        None => listed_digest(&world, "w1")?,
+    };
+
+    let got = run(&server, &world, &["rm", "w1", "--backup", &seen])?;
+
+    assert_eq!(got.code, 1, "{}", got.err);
+    assert!(got.err.contains(why), "{}", got.err);
+    assert_eq!(
+        std::fs::read_to_string(world.root.join("w1/app/new.txt"))?,
+        "new\n"
+    );
+    assert!(workspaces(&world)?.contains(&"w1".to_owned()));
+
+    Ok(())
+}

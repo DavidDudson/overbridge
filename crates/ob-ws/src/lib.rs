@@ -15,6 +15,7 @@ mod hooks;
 mod item;
 mod keep;
 mod launch;
+mod local_work;
 mod plugins;
 mod precommit;
 mod problems;
@@ -48,6 +49,9 @@ pub use launch::{
     launch_model, launch_of, layer_launch, layer_role, merge_launch, model_fault,
     only_model_changed, only_shorthands, parse_env_pairs, probe_models, role_launch,
     uses_claude_only, with_model,
+};
+pub use local_work::{
+    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots,
 };
 pub use ob_config::ConfigError;
 pub use plugins::{

@@ -87,22 +87,26 @@ fn path_header(file: &mut FileDiff, left: &str) -> bool {
     if left.starts_with("--- ") && file.hunks.is_empty() {
         if left != "--- /dev/null" {
             let skip = if left.starts_with("--- a/") { 6 } else { 4 };
-            left.get(skip..)
-                .unwrap_or("")
-                .clone_into(&mut file.old_path);
+            path_of(left, skip).clone_into(&mut file.old_path);
         }
     } else if left.starts_with("+++ ") && file.hunks.is_empty() {
         if left == "+++ /dev/null" {
             file.path.clone_from(&file.old_path);
         } else {
             let skip = if left.starts_with("+++ b/") { 6 } else { 4 };
-            left.get(skip..).unwrap_or("").clone_into(&mut file.path);
+            path_of(left, skip).clone_into(&mut file.path);
         }
     } else {
         return false;
     }
 
     true
+}
+
+/// The path of a `---` or `+++` line. Git ends one that holds a space with a tab.
+fn path_of(line: &str, skip: usize) -> &str {
+    let path = line.get(skip..).unwrap_or("");
+    path.strip_suffix('\t').unwrap_or(path)
 }
 
 /// Reads the body of the hunk whose header `msg` matched, from `lines[*idx]`, and leaves `*idx` past it.

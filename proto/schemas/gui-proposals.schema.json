@@ -6,6 +6,13 @@
         "diff": {
           "type": "string"
         },
+        "dir": {
+          "description": "The folder an approval applies the diff in. Absent from an older server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "file": {
           "type": "string"
         },

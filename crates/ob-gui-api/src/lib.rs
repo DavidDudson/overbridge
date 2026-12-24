@@ -23,5 +23,6 @@ pub use palette::{Command, Palette, Target, action_commands};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use theme::{ContrastCheck, Rgb, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
-    Activity, Card, Ci, Claim, ContextUse, Face, Priority, Progress, Row, Step, Workspaces,
+    Activity, Card, Ci, Claim, ContextUse, Face, LimitWindow, Priority, Progress, Row, ServerFacts,
+    Step, Workspaces,
 };
