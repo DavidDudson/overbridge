@@ -2,6 +2,7 @@
 //! Mirrors `handle`, `call` and `definition` in `src/mcp.ts`.
 
 use std::fmt;
+use std::sync::atomic::AtomicBool;
 
 use crate::args::{Kind, Param, describe_param, failure_text, soft_failure, to_argv};
 use crate::js;
@@ -44,6 +45,11 @@ pub struct Ran {
 /// Runs the overbridge CLI with `argv`, in a child process or in this one.
 pub trait Exec: Send + Sync + fmt::Debug {
     fn run(&self, argv: &[String]) -> Ran;
+
+    /// `run`, given up once `stop` is set. One that cannot give up runs to its end.
+    fn run_until(&self, argv: &[String], _stop: &AtomicBool) -> Ran {
+        self.run(argv)
+    }
 }
 
 /// Saves a reply that is too long to send whole, and says where.
@@ -268,6 +274,10 @@ impl Server {
     /// Run one tool call. A bad argument or a failing command comes back as a tool error the model can read, never a protocol error.
     #[must_use]
     pub fn call(&self, who: Who, name: &str, given: &Json) -> Json {
+        self.call_until(who, name, given, None)
+    }
+
+    fn call_until(&self, who: Who, name: &str, given: &Json, stop: Option<&AtomicBool>) -> Json {
         let Some(spec) = self.tools_for(who).find(|item| item.tool == name) else {
             let names: Vec<&str> = self.tools_for(who).map(|item| item.tool.as_str()).collect();
 
@@ -282,7 +292,10 @@ impl Server {
             Err(why) => return text_result(format!("{name}: {why}"), true),
         };
 
-        let ran = self.exec.run(&argv);
+        let ran = stop.map_or_else(
+            || self.exec.run(&argv),
+            |stop| self.exec.run_until(&argv, stop),
+        );
 
         if ran.code != 0 {
             let err = js::trim(&ran.stderr);
@@ -313,8 +326,30 @@ impl Server {
         )
     }
 
+    /// Whether `req` calls a tool that may be stopped midway.
+    #[must_use]
+    pub fn cancellable(&self, who: Who, req: &Request) -> bool {
+        let name = req
+            .params
+            .as_ref()
+            .and_then(|params| params.get("name"))
+            .and_then(Json::as_str);
+
+        req.method.as_deref() == Some("tools/call")
+            && self
+                .tools_for(who)
+                .any(|spec| spec.cancellable && Some(spec.tool.as_str()) == name)
+    }
+
     /// The reply to one request, or none for a notification.
+    #[must_use]
     pub fn handle(&self, who: Who, req: &Request) -> Option<Json> {
+        self.handle_until(who, req, None)
+    }
+
+    /// `handle`, with the call given up once `stop` is set.
+    #[must_use]
+    pub fn handle_until(&self, who: Who, req: &Request, stop: Option<&AtomicBool>) -> Option<Json> {
         let id = req.id.clone()?;
 
         Some(match req.method.as_deref() {
@@ -365,7 +400,9 @@ impl Server {
                 };
 
                 match (name, args) {
-                    (Some(name), Some(args)) => reply(id, "result", self.call(who, name, &args)),
+                    (Some(name), Some(args)) => {
+                        reply(id, "result", self.call_until(who, name, &args, stop))
+                    }
                     _ => failure(
                         id,
                         -32602.0,

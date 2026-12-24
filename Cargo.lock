@@ -5670,6 +5670,7 @@ dependencies = [
  "ob-job",
  "ob-localreview",
  "ob-recommend",
+ "ob-spawn",
  "ob-testkit",
  "ob-units",
  "pretty_assertions",

@@ -21,6 +21,7 @@ paths:
 - Edit `proto/fixtures/mcp/*.json` by hand with the behaviour change. `replay.rs` requires equal replies in value and key order, so keep `src/json.rs` order-keeping; do not switch to `serde_json::Value`.
 - Serve a command in process only through `crates/ob-mcp/src/native.rs`: add the parse there and a golden check against the CLI. `OVERBRIDGE_MCP_NATIVE` lists the first words served in process. Error text stays the CLI's, so any error runs the child.
 - Make `ob mcp` the only MCP server.
+- Set `cancellable` in `proto/mcp-tools.json` on a tool that waits and is safe to kill midway. `notifications/cancelled` or a closed stdin then kills its child; never set it on one that writes to a remote.
 - An agent-only command has no CLI subcommand. Put it in a crate below `ob-mcp`'s layer, add an arm in `InProcess::run`, and record its golden before deleting any older implementation. Raise `ob-mcp`'s fan-out ceiling in `arch/arch.toml` only as far as the new dependency needs.
 - `comment-recommend` reads whether comments need approval from the `<meta>/agent/<ws>.approvals` marker, not from config. Keep it so.
 - `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
