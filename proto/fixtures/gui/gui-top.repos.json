@@ -1,0 +1,60 @@
+{
+  "ws": "repos",
+  "at": 1760000000000,
+  "headline": "ENG-1 feat: do it",
+  "title": "do it",
+  "item": "ENG-1",
+  "priority": {
+    "name": "high",
+    "icon": "P"
+  },
+  "links": [
+    {
+      "label": "ENG-1",
+      "url": "https://example.test/ENG-1",
+      "item": {
+        "id": "ENG-1",
+        "title": "do it",
+        "status": "In Progress"
+      }
+    },
+    {
+      "label": "app #7",
+      "url": "https://example.test/app/pull/7",
+      "status": "mergeable",
+      "pr": {
+        "repo": "app",
+        "number": 7,
+        "title": "feat: x",
+        "draft": false,
+        "stack": [],
+        "checks": {
+          "passed": 3,
+          "pending": 0,
+          "failing": []
+        }
+      }
+    },
+    {
+      "label": "lib #3",
+      "url": "https://example.test/lib/pull/3",
+      "status": "failing",
+      "pr": {
+        "repo": "lib",
+        "number": 3,
+        "title": "fix: z",
+        "draft": false,
+        "stack": [],
+        "checks": {
+          "passed": 1,
+          "pending": 0,
+          "failing": [
+            "test",
+            "build"
+          ]
+        }
+      }
+    }
+  ],
+  "buttons": []
+}
