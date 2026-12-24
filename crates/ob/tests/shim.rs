@@ -138,6 +138,7 @@ fn history(cli: &Path, root: &Path, args: &[&str]) -> Result<Command, Box<dyn Er
     let mut cmd = ob(cli)?;
     cmd.env("OVERBRIDGE_ROOT", root)
         .env_remove("OVERBRIDGE_NAME")
+        .env_remove("OVERBRIDGE_CALLS")
         .arg("history")
         .args(args);
 
