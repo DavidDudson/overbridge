@@ -23,6 +23,7 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
         | Row::Context { id, .. }
         | Row::Removed { id, .. }
         | Row::Added { id, .. }
+        | Row::Gap { id, .. }
         | Row::Pair { id, .. } => Some(*id),
     }
 }
@@ -34,7 +35,7 @@ pub(crate) const fn anchor_of(row: &Row) -> Anchor {
         Row::File { file } => Anchor::File(*file),
         Row::Note { file, note } => Anchor::Note(*file, *note),
         Row::Loose { note } => Anchor::Loose(*note),
-        Row::Hunk { id, .. } => Anchor::Hunk(*id),
+        Row::Hunk { id, .. } | Row::Gap { id, .. } => Anchor::Hunk(*id),
         Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
             Anchor::Line(*id, *line)
         }
@@ -74,6 +75,17 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
             },
         ) => id == *have && (*removed == Some(line) || *added == Some(line)),
         _ => false,
+    }
+}
+
+impl Anchor {
+    /// The file it is in; none for a note no file takes.
+    pub(crate) const fn file(self) -> Option<usize> {
+        match self {
+            Self::Line(id, _) | Self::Hunk(id) => Some(id.file),
+            Self::Note(file, _) | Self::File(file) => Some(file),
+            Self::Loose(_) => None,
+        }
     }
 }
 

@@ -1,14 +1,15 @@
 //! The noise analysis of one repo's diff as the wire carries it. `ob-diff` decides; this only maps its answer.
 
+use ob_cli::diff_settings::Settings;
 use ob_diff::{AnalyzedFile, AnalyzedHunk, Change, FocusOptions, Noise, Part, Stats};
 use ob_proto::gui::{
     BlockNote, DiffCounts, DiffNotes, FileNote, HiddenCount, HideReason, HunkNote,
 };
 
-/// What `ob-diff` hides in `diff`, with the `generated` globs of the repo; none when it cannot tell.
-pub(crate) fn notes_of(diff: &str, generated: Vec<String>) -> Option<DiffNotes> {
+/// What `ob-diff` hides in `diff` under the repo's `diff` settings; none when it cannot tell.
+pub(crate) fn notes_of(diff: &str, settings: Settings) -> Option<DiffNotes> {
     let options = FocusOptions {
-        generated,
+        generated: settings.generated,
         ..FocusOptions::default()
     };
     let files = ob_diff::analyze(&ob_diff::parse_diff(diff).ok()?, &options).ok()?;
@@ -16,6 +17,8 @@ pub(crate) fn notes_of(diff: &str, generated: Vec<String>) -> Option<DiffNotes> 
     Some(DiffNotes {
         counts: counts_of(&ob_diff::stats_of(&files)),
         files: files.iter().map(file_note).collect(),
+        context: settings.context,
+        relaxed_context: settings.relaxed,
     })
 }
 
@@ -104,6 +107,8 @@ mod tests {
 
     const IMPORTS: &str = "diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1,2 +1,2 @@\n-import { one } from \"one\";\n+import { two } from \"two\";\n const keep = 1;\n";
 
+    const RENAME: &str = "diff --git a/c.ts b/c.ts\n--- a/c.ts\n+++ b/c.ts\n@@ -1,6 +1,6 @@\n-use(before, 1);\n+use(after, 1);\n keep();\n-use(before, 2);\n+use(after, 2);\n keep();\n-use(before, 3);\n+use(after, 3);\n";
+
     const BINARY: &str =
         "diff --git a/i.png b/i.png\nindex 1..2 100644\nBinary files a/i.png and b/i.png differ\n";
 
@@ -118,6 +123,13 @@ mod tests {
         BlockNote {
             reason: Some(reason),
             note: None,
+        }
+    }
+
+    fn renamed_name() -> BlockNote {
+        BlockNote {
+            reason: Some(HideReason::Identifiers),
+            note: Some("before\u{2192}after".to_owned()),
         }
     }
 
@@ -146,17 +158,19 @@ mod tests {
     #[case::a_generated_file(LOCK, file("Cargo.lock", true, Some(HideReason::Generated), &[shown()]))]
     #[case::one_hunk_with_two_verdicts(MIXED, file("a.ts", false, None, &[hid(HideReason::Imports), shown()]))]
     #[case::only_noise_blocks(IMPORTS, file("b.ts", true, None, &[hid(HideReason::Imports)]))]
+    #[case::a_consistent_rename(RENAME, file("c.ts", true, None, &[renamed_name(), renamed_name(), renamed_name()]))]
     #[case::a_binary_file(BINARY, file("i.png", false, None, &[]))]
     fn each_file_and_block_says_why_it_is_hidden(#[case] diff: &str, #[case] want: FileNote) {
         assert_eq!(
-            notes_of(diff, Vec::new()).map(|notes| notes.files),
+            notes_of(diff, Settings::defaults()).map(|notes| notes.files),
             Some(vec![want])
         );
     }
 
     #[test]
     fn the_counts_say_what_is_left_to_read_and_what_hid_the_rest() {
-        let got = notes_of(&format!("{LOCK}{MIXED}"), Vec::new()).map(|notes| notes.counts);
+        let got =
+            notes_of(&format!("{LOCK}{MIXED}"), Settings::defaults()).map(|notes| notes.counts);
 
         assert_eq!(
             got,
@@ -185,7 +199,7 @@ mod tests {
 
     #[test]
     fn an_empty_diff_has_nothing_to_count() {
-        let got = notes_of("", Vec::new());
+        let got = notes_of("", Settings::defaults());
 
         assert_eq!(
             got.map(|notes| (notes.files.len(), notes.counts.lines)),
