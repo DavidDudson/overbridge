@@ -1,0 +1,23 @@
+{
+  "ws": "ws2",
+  "agent": {
+    "state": "waiting",
+    "since": 1759999991000,
+    "tool": "Bash",
+    "agents": 0
+  },
+  "turn": {
+    "startedAt": 1759999980000,
+    "errors": 1
+  },
+  "settings": {
+    "model": {
+      "value": "opus",
+      "source": "workspace"
+    },
+    "effort": {
+      "source": "default"
+    },
+    "pending": true
+  }
+}

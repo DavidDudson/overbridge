@@ -42,7 +42,7 @@ pub enum Group {
     CiFailing,
     Conflict,
     ChangesRequested,
-    Working,
+    BurningTokens,
     WaitingOnChecks,
     WaitingOnOthers,
     Idle,
@@ -62,7 +62,7 @@ impl Group {
         Self::CiFailing,
         Self::Conflict,
         Self::ChangesRequested,
-        Self::Working,
+        Self::BurningTokens,
         Self::WaitingOnChecks,
         Self::WaitingOnOthers,
         Self::Idle,
@@ -83,7 +83,7 @@ impl Group {
             Self::CiFailing => "ci-failing",
             Self::Conflict => "conflict",
             Self::ChangesRequested => "changes-requested",
-            Self::Working => "working",
+            Self::BurningTokens => "burning-tokens",
             Self::WaitingOnChecks => "waiting-on-checks",
             Self::WaitingOnOthers => "waiting-on-others",
             Self::Idle => "idle",
@@ -111,7 +111,7 @@ impl Group {
             Self::CiFailing => "CI failing",
             Self::Conflict => "Conflict",
             Self::ChangesRequested => "Changes requested",
-            Self::Working => "Working",
+            Self::BurningTokens => "Burning Tokens",
             Self::WaitingOnChecks => "Waiting on checks",
             Self::WaitingOnOthers => "Waiting on others",
             Self::Idle => "Idle",
@@ -133,7 +133,7 @@ impl Group {
             Self::CiFailing => "failure.ci",
             Self::Conflict => "failure.conflict",
             Self::ChangesRequested => "failure.changes",
-            Self::Working => "run.working",
+            Self::BurningTokens => "run.working",
             Self::WaitingOnChecks => "wait.check",
             Self::WaitingOnOthers => "wait.reviewer",
             Self::Idle => "rest.idle",
@@ -155,7 +155,7 @@ impl Group {
             | Self::CiFailing
             | Self::Conflict
             | Self::ChangesRequested => Block::NeedsYou,
-            Self::Working | Self::WaitingOnChecks | Self::WaitingOnOthers => Block::Active,
+            Self::BurningTokens | Self::WaitingOnChecks | Self::WaitingOnOthers => Block::Active,
             Self::Idle | Self::Done => Block::Quiet,
             Self::Iceboxed => Block::Frozen,
         }
@@ -187,6 +187,22 @@ pub struct Rank {
 
 fn has(facts: &GroupFacts<'_>, kinds: &[&str]) -> bool {
     facts.pending.iter().any(|(kind, _)| kinds.contains(kind))
+}
+
+/// The check a busy agent's running call waits on: `lint` of `checking:lint`.
+#[must_use]
+pub fn check_name(action: Option<&str>) -> Option<&str> {
+    action?.strip_prefix("checking:")
+}
+
+/// The headline of a busy agent when there is no card to read it from.
+#[must_use]
+pub fn busy_headline(action: Option<&str>) -> &'static str {
+    if check_name(action).is_some() {
+        "run.check"
+    } else {
+        "run.working"
+    }
 }
 
 /// The group of a workspace. Iceboxed and removing override all; an open pending item then outranks the headline, so a
@@ -225,11 +241,12 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
         "failure.conflict" => Group::Conflict,
         "failure.changes" => Group::ChangesRequested,
         "pending.review" | "ready.mergeable" => Group::ReviewReady,
-        // the headline of a working agent is `run.working`, so this one means the agent stopped
-        "wait.check" | "run.check" => Group::WaitingOnChecks,
-        key if key.starts_with("run.") || key.starts_with("fixing.") => Group::Working,
+        // only Claude itself working burns tokens: these mean it stopped or is blocked on a check
+        "wait.check" | "run.check" | "wait.ci" | "run.ci" => Group::WaitingOnChecks,
+        "run.working" => Group::BurningTokens,
+        key if key.starts_with("fixing.") => Group::BurningTokens,
         _ if has(facts, &["checks"]) => Group::WaitingOnChecks,
-        key if key.starts_with("wait.") => Group::WaitingOnOthers,
+        key if key.starts_with("wait.") || key.starts_with("run.") => Group::WaitingOnOthers,
         "rest.merged" | "rest.closed" => Group::Done,
         _ if facts.cleanup_marked => Group::Done,
         _ => Group::Idle,
@@ -290,7 +307,7 @@ mod tests {
 
     #[test]
     fn a_state_lands_in_its_group() {
-        let table: [Case<'_>; 19] = [
+        let table: [Case<'_>; 23] = [
             ("pending.plan", &[], Group::PlanToApprove),
             (
                 "run.working",
@@ -324,10 +341,14 @@ mod tests {
             ("failure.ci", &[], Group::CiFailing),
             ("failure.conflict", &[], Group::Conflict),
             ("failure.changes", &[], Group::ChangesRequested),
-            ("fixing.ci", &[], Group::Working),
+            ("fixing.ci", &[], Group::BurningTokens),
             ("wait.reviewer", &[], Group::WaitingOnOthers),
             ("wait.check", &[], Group::WaitingOnChecks),
             ("run.check", &[], Group::WaitingOnChecks),
+            ("run.ci", &[], Group::WaitingOnChecks),
+            ("wait.ci", &[], Group::WaitingOnChecks),
+            ("run.background", &[], Group::WaitingOnOthers),
+            ("run.review", &[], Group::WaitingOnOthers),
             ("rest.merged", &[], Group::Done),
             ("", &[], Group::Idle),
         ];
@@ -389,7 +410,7 @@ mod tests {
             ("", Group::WaitingOnChecks),
             ("rest.idle", Group::WaitingOnChecks),
             ("wait.reviewer", Group::WaitingOnChecks),
-            ("run.working", Group::Working),
+            ("run.working", Group::BurningTokens),
             ("failure.unsaved", Group::Stuck),
         ];
 
