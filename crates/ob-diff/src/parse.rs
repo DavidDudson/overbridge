@@ -46,6 +46,7 @@ fn new_file(rest: &str) -> FileDiff {
         status: FileStatus::Modified,
         similarity: None,
         mode_change: false,
+        notes: Vec::new(),
         binary: false,
         hunks: Vec::new(),
     }
@@ -57,10 +58,12 @@ fn file_header(file: &mut FileDiff, left: &str) -> bool {
 }
 
 fn meta_header(file: &mut FileDiff, left: &str) -> bool {
-    if left.starts_with("new file mode") {
+    if let Some(mode) = left.strip_prefix("new file mode") {
         file.status = FileStatus::Added;
-    } else if left.starts_with("deleted file mode") {
+        note_mode(file, left, mode);
+    } else if let Some(mode) = left.strip_prefix("deleted file mode") {
         file.status = FileStatus::Deleted;
+        note_mode(file, left, mode);
     } else if let Some(from) = left.strip_prefix("rename from ") {
         file.status = FileStatus::Renamed;
         from.clone_into(&mut file.old_path);
@@ -70,6 +73,7 @@ fn meta_header(file: &mut FileDiff, left: &str) -> bool {
         file.similarity = parse_int(sim);
     } else if left.starts_with("old mode ") || left.starts_with("new mode ") {
         file.mode_change = true;
+        file.notes.push(left.to_owned());
     } else if left.starts_with("Binary files ") || left.starts_with("GIT binary patch") {
         file.binary = true;
     } else {
@@ -77,6 +81,28 @@ fn meta_header(file: &mut FileDiff, left: &str) -> bool {
     }
 
     true
+}
+
+/// Notes a new or deleted file that is not a plain one: an executable, a symlink or a submodule.
+fn note_mode(file: &mut FileDiff, line: &str, mode: &str) {
+    if mode.trim() != "100644" {
+        file.notes.push(line.to_owned());
+    }
+}
+
+/// Which side of a hunk ends without a newline, when only one does: `\ No newline` follows that side's last line.
+fn missing_newline(lines: &[&str]) -> Option<&'static str> {
+    let after = |kind: char| {
+        lines.windows(2).any(
+            |pair| matches!(pair, [line, next] if line.starts_with(kind) && next.starts_with('\\')),
+        )
+    };
+
+    match (after('-'), after('+')) {
+        (true, false) => Some("no newline at end of old file"),
+        (false, true) => Some("no newline at end of new file"),
+        _ => None,
+    }
 }
 
 /// The `---` and `+++` lines, only before the first hunk.
@@ -209,8 +235,13 @@ fn parse_in(pred: &Patterns, text: &str) -> Vec<FileDiff> {
         }
 
         if let Some(msg) = pred.hunk_header.captures(left) {
+            let start = idx;
+
             file.hunks
                 .push(read_hunk(pred, &lines, &mut idx, &msg, left));
+            let body = lines.get(start..idx).unwrap_or_default();
+
+            file.notes.extend(missing_newline(body).map(str::to_owned));
         }
     }
 

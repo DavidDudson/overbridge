@@ -155,6 +155,7 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
         status: file.status,
         similarity: file.similarity,
         mode_change: file.mode_change,
+        notes: file.notes.clone(),
         binary: file.binary,
         noise,
         same_as: None,
@@ -349,6 +350,7 @@ fn analyze_change(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[Stri
     if let Some(num) = noise.filter(|num| !scope.keep.contains(num)) {
         change.noise = Some(num);
     } else if noise.is_none()
+        && !scope.keep.contains(&Noise::Format)
         && let Some(func) = scope.facts.filter(|_| !whole_file)
     {
         trim_layout(&mut change, &block.removed_lines, &block.added_lines, func);

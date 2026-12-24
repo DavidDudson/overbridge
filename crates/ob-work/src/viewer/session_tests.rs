@@ -31,22 +31,12 @@ impl DiffGit for Fake {
         }
     }
 
-    fn raw(
-        &self,
-        _dir: &Path,
-        _args: &[String],
-        _env: &[(&str, &str)],
-        _limit: Duration,
-    ) -> Option<String> {
+    fn raw(&self, _dir: &Path, _args: &[String], _limit: Duration) -> Option<String> {
         Some(DIFF.to_owned())
     }
 
     fn tree(&self, _dir: &Path) -> Option<String> {
         None
-    }
-
-    fn difft(&self) -> bool {
-        false
     }
 }
 

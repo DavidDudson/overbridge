@@ -20,13 +20,7 @@ impl DiffGit for Fake {
         }
     }
 
-    fn raw(
-        &self,
-        _dir: &Path,
-        args: &[String],
-        _env: &[(&str, &str)],
-        _limit: Duration,
-    ) -> Option<String> {
+    fn raw(&self, _dir: &Path, args: &[String], _limit: Duration) -> Option<String> {
         if args.iter().any(|arg| arg == "--numstat") {
             return Some(self.numstat.to_owned());
         }
@@ -35,10 +29,6 @@ impl DiffGit for Fake {
 
     fn tree(&self, _dir: &Path) -> Option<String> {
         Some("c".repeat(40))
-    }
-
-    fn difft(&self) -> bool {
-        false
     }
 }
 
@@ -114,13 +104,7 @@ impl DiffGit for Flaky {
         None
     }
 
-    fn raw(
-        &self,
-        _dir: &Path,
-        args: &[String],
-        _env: &[(&str, &str)],
-        _limit: Duration,
-    ) -> Option<String> {
+    fn raw(&self, _dir: &Path, args: &[String], _limit: Duration) -> Option<String> {
         args.iter()
             .any(|arg| arg == "--color=always")
             .then(|| "PLAIN\n".to_owned())
@@ -128,10 +112,6 @@ impl DiffGit for Flaky {
 
     fn tree(&self, _dir: &Path) -> Option<String> {
         None
-    }
-
-    fn difft(&self) -> bool {
-        false
     }
 }
 
@@ -208,20 +188,48 @@ fn a_turn_with_no_changes_says_so() {
 }
 
 #[test]
-fn the_full_mode_prints_the_plain_diff_under_a_full_header() {
+fn the_full_mode_draws_every_change_under_a_header_per_file() {
     let (_d, env) = world(ONE);
     let git = Fake {
         diff: Some(DIFF),
         numstat: "2\t1\tsrc/a.ts\n1\t1\tREADME.md\n",
     };
-    let head = "\u{1b}[1mbranch \u{b7} full\u{1b}[0m \u{b7} 2 files \u{1b}[32m+3\u{1b}[0m \u{1b}[31m\u{2212}2\u{1b}[0m\u{1b}[2m  (t: turn/branch, v: focused/full, c: relaxed)\u{1b}[0m";
+    let plain = |text: &str| {
+        let mut parts = text.split('\u{1b}');
+        let head = parts.next().unwrap_or_default().to_owned();
 
-    for flag in ["--full", "--side-by-side"] {
-        assert_eq!(
-            shown(&env, &git, &[flag]),
-            (Exit::Code(0), format!("{head}\n{DIFF}\n\n"))
-        );
-    }
+        parts.fold(head, |out, part| {
+            out + part.split_once('m').map_or("", |(_, rest)| rest)
+        })
+    };
+    let (_, inline) = shown(&env, &git, &["--full"]);
+
+    assert_eq!(
+        plain(&inline),
+        "branch \u{b7} full \u{b7} 2 files +3 \u{2212}2  (t: turn/branch, v: focused/full, c: relaxed)\n\
+         \u{2500}\u{2500} src/a.ts (modified) +2 \u{2212}1\n\
+         @@ -1,7 +1,8 @@\n \
+         import { x } from \"./x\";\n\
+         +import { y } from \"./y\";\n \n \
+         export function f() {\n\
+         -  return x;\n\
+         +  return x + y;\n \
+         }\n \n \
+         export const z = 1;\n\
+         \u{2500}\u{2500} README.md (modified) +1 \u{2212}1\n\
+         @@ -1,2 +1,2 @@\n\
+         -old title\n\
+         +new title\n \
+         text\n\n"
+    );
+
+    let (_, split) = shown(&env, &git, &["--side-by-side"]);
+    let title = plain(&split)
+        .lines()
+        .find(|line| line.starts_with("old title"))
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "));
+
+    assert_eq!(title.as_deref(), Some("old title \u{2502} new title"));
 }
 
 #[test]
